@@ -56,7 +56,7 @@ function answerPlans(page: Page, answer: "a new line" | "no way"): { after: bool
       await route.fulfill({ status: 503, json: { error: { code: "router-unavailable", message: "The routing service could not plan this trip.", recoverable: true } } });
       return;
     }
-    const { request } = route.request().postDataJSON() as RoutePlanRequestBody;
+    const { identity, request } = route.request().postDataJSON() as RoutePlanRequestBody;
     const from = request.origin;
     const to = request.destination;
     const bend: Coordinate = {
@@ -66,7 +66,7 @@ function answerPlans(page: Page, answer: "a new line" | "no way"): { after: bool
     const metersBetween = (a: Coordinate, b: Coordinate): number => Math.hypot((a.lon - b.lon) * 85_000, (a.lat - b.lat) * 111_000);
     const first = metersBetween(from, bend);
     const second = metersBetween(bend, to);
-    await route.fulfill({ json: { ...kept, bundle: { ...kept.bundle,
+    await route.fulfill({ json: { ...kept, identity, bundle: { ...kept.bundle,
       candidates: kept.bundle.candidates.map((candidate, index) => ({ ...candidate,
         geometry: [from, bend, to],
         distanceMeters: first + second,
