@@ -11,10 +11,11 @@
  *   zero distance.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   MIN_SURFACE_RUN_METERS,
+  createSurfaceVoice,
   isSurfaceRunSpan,
   isSurfaceRunSpans,
   mergeSurfaceRuns,
@@ -157,5 +158,29 @@ describe("run validation", () => {
     expect(isSurfaceRunSpans([])).toBe(false);
     expect(isSurfaceRunSpans([run(0, 100, "paved")])).toBe(true);
     expect(isSurfaceRunSpans([run(0, 100, "paved"), { from: 100, to: 50, kind: "gravel" }])).toBe(false);
+  });
+});
+
+describe("createSurfaceVoice", () => {
+  const runs = [
+    { from: 0, to: 5_000, kind: "paved" as const },
+    { from: 5_000, to: 8_000, kind: "gravel" as const },
+    { from: 8_000, to: 9_000, kind: "unknown" as const },
+    { from: 9_000, to: 10_000, kind: "paved" as const },
+  ];
+  const at = (meters: number): number => meters / 10_000;
+
+  it("speaks a change only when it is close, once, and never for unknown surface", async () => {
+    const speakText = vi.fn();
+    const speech = { speak: vi.fn(), speakText };
+    const voice = createSurfaceVoice(runs, () => "imperial");
+    await voice(at(100), speech); // gravel is 3 miles away: silent
+    await voice(at(4_000), speech); // 1 km away: still silent
+    expect(speakText).not.toHaveBeenCalled();
+    await voice(at(4_400), speech);
+    await voice(at(4_600), speech);
+    expect(speakText.mock.calls.flat()).toEqual(["Gravel for 1.9 miles ahead."]);
+    await voice(at(7_500), speech); // unknown stretch 500 m ahead: card only
+    expect(speakText).toHaveBeenCalledTimes(1);
   });
 });

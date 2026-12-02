@@ -194,13 +194,22 @@ function spokenStretch(meters: number, units: UnitSystem): string {
 
 export type SurfaceVoice = (progress: number, speech: SpeechPort) => Promise<void>;
 
+/**
+ * Speak a surface change only when it is this close (about half a mile). The
+ * card can name a change miles away; a voice saying "Gravel ahead" fifteen
+ * miles early tells the rider something false about the road in front of them.
+ */
+export const SURFACE_SPEAK_AHEAD_METERS = 800;
+
 /** Keep the announced stretches for this route when its GPS engine restarts. */
 export function createSurfaceVoice(runs: readonly SurfaceRunSpan[], units: () => UnitSystem): SurfaceVoice {
   const announced = new Set<number>();
   return async (progress: number, speech: SpeechPort): Promise<void> => {
     if (speech.speakText === undefined) return;
     const change = surfaceAheadAtProgress(runs, progress);
-    if (change === null || announced.has(change.startMeters)) return;
+    // "Surface not known" stays on the card: it is not a change the rider can prepare for.
+    if (change === null || change.kind === "unknown" || change.inMeters > SURFACE_SPEAK_AHEAD_METERS) return;
+    if (announced.has(change.startMeters)) return;
     announced.add(change.startMeters);
     try {
       await speech.speakText(`${surfaceWord(change.kind)} for ${spokenStretch(change.forMeters, units())} ahead.`);
