@@ -325,6 +325,16 @@ describe("native shell live activity", () => {
     expect(await liveActivitySupported(app(plugin))).toBe(false);
   });
 
+  it("speaks a surface cue without sending a turn alert", async () => {
+    const speakText = vi.fn();
+    const alert = vi.fn();
+    const speech = withTurnAlerts({ speak: vi.fn(), speakText }, alert);
+
+    await speech.speakText?.("Gravel for 2 miles ahead.");
+    expect(speakText).toHaveBeenCalledWith("Gravel for 2 miles ahead.");
+    expect(alert).not.toHaveBeenCalled();
+  });
+
   it("alerts with the words the rider hears, and still speaks them", async () => {
     const speak = vi.fn();
     const alerts: string[] = [];

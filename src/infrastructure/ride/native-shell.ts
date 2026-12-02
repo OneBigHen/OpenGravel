@@ -214,6 +214,7 @@ export function withTurnAlerts(speech: SpeechPort | undefined, alert: (title: st
       alert(spokenManeuver(cue).replace(/\.$/, ""), "");
       return speech?.speak(cue);
     },
+    ...(speech?.speakText === undefined ? {} : { speakText: (text: string) => speech.speakText?.(text) }),
     cancel() {
       return speech?.cancel?.();
     },

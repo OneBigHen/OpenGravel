@@ -37,6 +37,7 @@ import {
   type SpeechPort,
   type SpeechState,
 } from "./speech";
+import type { SurfaceVoice } from "./surface-ahead";
 import {
   createWakeLockCoordinator,
   type WakeLockCoordinator,
@@ -55,6 +56,7 @@ export interface RideNavigationEngineOptions {
   readonly route: ResolvedNavigationRoute | null;
   readonly positionSource: PositionSource;
   readonly speech?: SpeechPort;
+  readonly surfaceVoice?: SurfaceVoice;
   readonly wakeLock?: WakeLockPort | null;
   /** Accepted positions are sent to the recording authority after session journaling. */
   readonly onAcceptedFix?: (fix: PositionFix, state: RideSessionState) => Promise<void> | void;
@@ -203,15 +205,24 @@ export function createRideNavigationEngine(
     if (sourceOffRoute === null && navigation.offRouteState !== frame.offRouteState) {
       await options.session.dispatch(offRouteChangedEvent(frame.offRouteState, eventAt));
     }
-    const maneuver = frame.nextManeuver;
     if (
-      maneuver === null ||
       options.route?.mode !== "guided" ||
       navigation.activity !== "guided" ||
       frame.offRouteState !== "on-route"
-    ) {
-      return;
+    ) return;
+
+    const routeProgress = frame.routeProgress;
+    await announceManeuver(frame, eventAt);
+    if (status !== "active" || options.surfaceVoice === undefined || options.speech === undefined) return;
+    const current = options.session.navigationState();
+    if (current?.activity === "guided" && sameBinding(current.plan.route, options.route.binding)) {
+      void options.surfaceVoice(routeProgress, options.speech);
     }
+  }
+
+  async function announceManeuver(frame: ProgressFrame, eventAt: string): Promise<void> {
+    const maneuver = frame.nextManeuver;
+    if (maneuver === null) return;
 
     // The matcher's own measurement of this frame, never a stored snapshot: a
     // card or a sentence built from the distance at issue time freezes at the

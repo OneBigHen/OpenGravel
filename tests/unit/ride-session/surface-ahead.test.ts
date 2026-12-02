@@ -33,6 +33,7 @@ describe("surfaceAhead", () => {
 
     expect(surfaceAhead(runs, 1_360)).toEqual({
       kind: "gravel",
+      startMeters: 2_000,
       inMeters: 640,
       forMeters: 2_000,
     });
@@ -71,6 +72,7 @@ describe("surfaceAhead", () => {
     // The 100 m unknown sliver does not make the line flicker to "unknown".
     expect(surfaceAhead(runs, 0)).toEqual({
       kind: "gravel",
+      startMeters: 1_100,
       inMeters: 1_100,
       forMeters: 1_900,
     });
@@ -98,8 +100,8 @@ describe("surfaceAhead", () => {
 
     // Standing at the boundary means the change has happened: the next one is
     // the dirt, a full kilometre on — never "paved in 0 m".
-    expect(surfaceAhead(runs, 1_000)).toEqual({ kind: "dirt", inMeters: 1_000, forMeters: 1_000 });
-    expect(surfaceAhead(runs, 1_500)).toEqual({ kind: "dirt", inMeters: 500, forMeters: 1_000 });
+    expect(surfaceAhead(runs, 1_000)).toEqual({ kind: "dirt", startMeters: 2_000, inMeters: 1_000, forMeters: 1_000 });
+    expect(surfaceAhead(runs, 1_500)).toEqual({ kind: "dirt", startMeters: 2_000, inMeters: 500, forMeters: 1_000 });
     // Past the last change there is nothing left to announce.
     expect(surfaceAhead(runs, 2_000)).toBeNull();
     expect(surfaceAhead(runs, 3_500)).toBeNull();

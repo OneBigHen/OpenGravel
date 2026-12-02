@@ -72,8 +72,8 @@ import type {
 import { buildRideMetricStrip, type RideMetricStripModel } from "@/application/ride-metrics/strip";
 import { createRiderSettings, type RiderSettings } from "@/application/ride-metrics/rider-settings";
 import {
-  surfaceAhead,
-  surfaceRunLengthMeters,
+  surfaceAheadAtProgress,
+  surfaceWord,
   type SurfaceKind,
   type SurfaceRunSpan,
 } from "./surface-ahead";
@@ -201,12 +201,6 @@ function speedLimitOf(
 }
 
 /** Rider-facing names for the three measured surfaces; `unknown` has its own sentence. */
-const SURFACE_WORD: Readonly<Record<Exclude<SurfaceKind, "unknown">, string>> = {
-  paved: "Pavement",
-  gravel: "Gravel",
-  dirt: "Dirt",
-};
-
 /**
  * Below this the printed distance would round to "0.0 mi", which reads as a
  * measurement the line cannot stand behind. The change is happening now.
@@ -227,16 +221,12 @@ function surfaceAheadOf(
   runs: readonly SurfaceRunSpan[] | null | undefined,
   telemetry: RideFocusTelemetryInput | null,
 ): RideFocusSurfaceAhead | null {
-  if (runs === undefined || runs === null || runs.length === 0) return null;
-  const total = surfaceRunLengthMeters(runs);
-  const progress = telemetry?.routeProgress ?? null;
-  if (!(total > 0) || progress === null || !Number.isFinite(progress)) return null;
-  const change = surfaceAhead(runs, Math.min(1, Math.max(0, progress)) * total);
+  const change = surfaceAheadAtProgress(runs, telemetry?.routeProgress ?? null);
   if (change === null) return null;
   if (change.kind === "unknown") {
     return { kind: change.kind, text: `Surface not known for ${formatDistance(change.forMeters)}` };
   }
-  const word = SURFACE_WORD[change.kind];
+  const word = surfaceWord(change.kind);
   return {
     kind: change.kind,
     text: change.inMeters < SURFACE_NOW_METERS ? `${word} now` : `${word} in ${formatDistance(change.inMeters)}`,

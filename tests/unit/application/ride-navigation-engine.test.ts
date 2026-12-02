@@ -12,6 +12,8 @@ import {
   liveManeuverOf,
   type RideFocusGuidance,
 } from "@/application/ride-session/ride-focus-view-model";
+import { createSurfaceVoice } from "@/application/ride-session/surface-ahead";
+import { mutableSpeech, setVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { SpeechCue } from "@/application/ride-session/speech";
 import type { RideFocusEnvironmentSnapshot } from "@/application/ride-session/ports/ride-focus-environment";
 import { deriveSessionNavigation } from "@/domain/ride-session/navigation";
@@ -89,6 +91,50 @@ function observedAt(seconds: number): string {
 }
 
 describe("RideSession navigation engine", () => {
+  it.each([
+    ["imperial", false, ["Gravel for 2 miles ahead."]],
+    ["metric", false, ["Gravel for 3.2 kilometers ahead."]],
+    ["imperial", true, []],
+  ] as const)("announces a surface once with %s units and mute=%s", async (units, muted, expected) => {
+    const binding = { planningGeneration: 7, routeId: asRouteCandidateId("route_surface") };
+    const now = tickingClock();
+    const controller = createRideSessionController({ now });
+    await controller.start({
+      activity: "guided", rideId: newRideId(), rideRevision: 1, route: binding,
+      at: "2026-09-21T11:59:59.000Z",
+    });
+    const positions = fakePositionSource();
+    const speakText = vi.fn();
+    const engine = createRideNavigationEngine({
+      session: controller,
+      route: {
+        mode: "guided", binding,
+        geometry: [position(lonAt(0), observedAt(0)).coordinate, position(lonAt(4_000), observedAt(0)).coordinate],
+        maneuvers: [],
+      },
+      positionSource: positions.source,
+      speech: mutableSpeech({ speak: vi.fn(), speakText }),
+      surfaceVoice: createSurfaceVoice([
+        { from: 0, to: 800, kind: "paved" },
+        { from: 800, to: 4_000, kind: "gravel" },
+      ], () => units),
+      now,
+    });
+
+    setVoiceMuted(muted);
+    try {
+      await engine.start();
+      positions.position(position(lonAt(100), observedAt(0)));
+      await engine.flush();
+      positions.position(position(lonAt(110), observedAt(1)));
+      await engine.flush();
+      expect(speakText.mock.calls.flat()).toEqual(expected);
+    } finally {
+      await engine.stop();
+      setVoiceMuted(false);
+    }
+  });
+
   it("dispatches fixes and one routed instruction through the existing controller", async () => {
     const routeId = asRouteCandidateId("route_navigation");
     const binding = { planningGeneration: 7, routeId };

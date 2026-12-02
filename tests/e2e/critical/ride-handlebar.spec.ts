@@ -272,7 +272,17 @@ for (const theme of ["day", "night"] as const) {
       await expect(panel.locator("input")).toHaveCount(2);
     });
 
-    test("names the surface coming up on the card, in the surface bar's colours", async ({ page }) => {
+    test("shows the upcoming surface and announces it once", async ({ page }) => {
+      const spoken: string[] = [];
+      await page.exposeFunction("recordRideSpeech", (text: string) => { spoken.push(text); });
+      await page.addInitScript(() => {
+        const record = (window as typeof window & { recordRideSpeech: (text: string) => Promise<void> }).recordRideSpeech;
+        window.speechSynthesis.speak = (utterance) => {
+          void record(utterance.text).then(() => {
+            utterance.onend?.call(utterance, new Event("end") as SpeechSynthesisEvent);
+          });
+        };
+      });
       await planWithSurface(page);
       await rideWithAFix(page, theme);
 
@@ -300,6 +310,7 @@ for (const theme of ["day", "night"] as const) {
         }, token[kind]);
         expect(await swatch.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(expected);
       }
+      await expect.poll(() => spoken.filter((text) => /^Gravel for .+ ahead\.$/.test(text))).toHaveLength(1);
       const [box] = await visibleBoxes(page, '[data-testid="ride-surface-swatch"]');
       expect(box?.width).toBeLessThanOrEqual(24);
     });

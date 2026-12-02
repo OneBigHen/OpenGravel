@@ -25,6 +25,9 @@
  * distance along the route in metres.
  */
 
+import type { UnitSystem } from "@/application/ride-metrics/rider-settings";
+import type { SpeechPort } from "./speech";
+
 /** One of the four classes the engine measures. `unknown` is a real answer. */
 export type SurfaceKind = "paved" | "gravel" | "dirt" | "unknown";
 
@@ -40,6 +43,7 @@ export interface SurfaceRunSpan {
 /** The next change of surface and the stretch it starts. */
 export interface SurfaceAhead {
   readonly kind: SurfaceKind;
+  readonly startMeters: number;
   /** Metres until the change; never negative. */
   readonly inMeters: number;
   /** How long the new surface lasts; at least {@link MIN_SURFACE_RUN_METERS}. */
@@ -147,6 +151,7 @@ export function surfaceAhead(
   const at = Math.max(0, distanceAlongMeters);
   const change = (run: SurfaceRunSpan, from: number): SurfaceAhead => ({
     kind: run.kind,
+    startMeters: run.from,
     inMeters: Math.max(0, run.from - from),
     forMeters: run.to - run.from,
   });
@@ -161,4 +166,55 @@ export function surfaceAhead(
   // change. Past the last run there is nothing left to announce.
   const upcoming = merged.find((run) => run.from > at);
   return upcoming === undefined ? null : change(upcoming, at);
+}
+
+/** Use the same surface measurements and progress for the card and the voice. */
+export function surfaceAheadAtProgress(
+  runs: readonly SurfaceRunSpan[] | null | undefined,
+  progress: number | null,
+): SurfaceAhead | null {
+  if (runs == null || runs.length === 0 || progress === null || !Number.isFinite(progress)) return null;
+  const total = surfaceRunLengthMeters(runs);
+  return total > 0 ? surfaceAhead(runs, Math.min(1, Math.max(0, progress)) * total) : null;
+}
+
+const SURFACE_WORD = { paved: "Pavement", gravel: "Gravel", dirt: "Dirt", unknown: "Surface not known" };
+
+export function surfaceWord(kind: SurfaceKind): string {
+  return SURFACE_WORD[kind];
+}
+
+function spokenStretch(meters: number, units: UnitSystem): string {
+  const metric = units === "metric";
+  const largeUnit = metric ? 1000 : 1609.344;
+  const rounded = Math.round(meters / largeUnit * 10) / 10;
+  const unit = metric ? "kilometer" : "mile";
+  return `${rounded} ${unit}${rounded === 1 ? "" : "s"}`;
+}
+
+export type SurfaceVoice = (progress: number, speech: SpeechPort) => Promise<void>;
+
+/** Keep the announced stretches for this route when its GPS engine restarts. */
+export function createSurfaceVoice(runs: readonly SurfaceRunSpan[], units: () => UnitSystem): SurfaceVoice {
+  const announced = new Set<number>();
+  return async (progress: number, speech: SpeechPort): Promise<void> => {
+    if (speech.speakText === undefined) return;
+    const change = surfaceAheadAtProgress(runs, progress);
+    if (change === null || announced.has(change.startMeters)) return;
+    announced.add(change.startMeters);
+    try {
+      await speech.speakText(`${surfaceWord(change.kind)} for ${spokenStretch(change.forMeters, units())} ahead.`);
+    } catch {
+      // Speech failure must not stop the next GPS fix or retry this prompt.
+    }
+  };
+}
+
+/** Reuse announcements across engine restarts for the same ride and route. */
+export function createSurfaceVoiceCache(units: () => UnitSystem) {
+  let current: { readonly key: string; readonly announce: SurfaceVoice } | undefined;
+  return (key: string, runs: readonly SurfaceRunSpan[]): SurfaceVoice => {
+    if (current?.key !== key) current = { key, announce: createSurfaceVoice(runs, units) };
+    return current.announce;
+  };
 }
