@@ -26,6 +26,9 @@ import { appCss, cssRule, cssRuleRaw, tokensCss } from "../../helpers/app-css";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { saveRiderReport } from "@/application/persistence/rider-report-repository";
+import { newRiderReport } from "@/application/roads/rider-reports";
+
 import type {
   RideFocusEnvironmentPort,
   RideFocusEnvironmentSnapshot,
@@ -933,6 +936,29 @@ function recordingViewModel(
     }),
   };
 }
+
+describe("road blocked while riding (#295)", () => {
+  it("reroutes the ride in progress at once; a failure says so, keeps the old line and keeps the spot", async () => {
+    const plan = vi.fn<GuidedReroutePlanner["plan"]>(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
+    const { store } = await harness({ position: "fresh", instruction: "turn", reroutePlanner: { plan } });
+    const lineBefore = store.getState().routeLine;
+    expect(lineBefore.length).toBeGreaterThan(1);
+    const now = Date.now();
+    const here = { lon: -75.4385, lat: 40.1385 };
+    window.localStorage.removeItem("og-rider-reports");
+    await act(async () => {
+      expect(saveRiderReport(newRiderReport({ id: "rr_test_here", point: here, headingDegrees: 212, kind: "gate-closed", nowMs: now }), now)).toBe(true);
+    });
+    await waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    expect(plan.mock.calls[0]![0]).toMatchObject({ reason: "report" });
+    await waitFor(() => expect(store.getState().rerouteBusy).toBe(false));
+    expect(store.getState().rerouteError).toBe("Couldn't find a way around the spot you marked. Your route is unchanged and the spot is saved.");
+    // Never a blank map: the line the rider had is still the line.
+    expect(store.getState().routeLine).toBe(lineBefore);
+    // The spot is still saved.
+    expect(JSON.parse(window.localStorage.getItem("og-rider-reports") ?? "[]")).toHaveLength(1);
+  });
+});
 
 describe("recording from the map screen", () => {
   it("names the recording on one line above the readouts, and speaks the elapsed time", async () => {
@@ -2516,7 +2542,12 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
 
   it("changes one readout from the picker while paused, saves it and announces it", async () => {
     const settings = settingsDouble();
-    await harness({ autoResume: false, riderSettings: settings });
+    // Ride with a fix, then stop: the speed readout is on screen (OG-20 hides it
+    // before the first fix) and the picker is open to the rider.
+    const { store } = await harness({ position: "fresh", riderSettings: settings });
+    await act(async () => {
+      await store.getState().pause();
+    });
     expect(screen.getByTestId("ride-metric-strip")).toHaveAttribute("data-customizable", "true");
 
     fireEvent.click(screen.getByTestId("ride-metric-slot-1"));
@@ -2567,7 +2598,8 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
 
   it("closes an open picker by itself once the rider is moving", async () => {
     const { store, controller } = await harness({ autoResume: false });
-    fireEvent.click(screen.getByTestId("ride-metric-slot-0"));
+    // No fix yet, so the speed slot is hidden (OG-20); any shown readout opens it.
+    fireEvent.click(screen.getByTestId("ride-metric-slot-1"));
     expect(screen.getByTestId("ride-metric-picker")).toBeInTheDocument();
     await act(async () => {
       await store.getState().resume();
@@ -2823,6 +2855,17 @@ describe("the ride screen's number scale and controls (small-screen design syste
     // A long road name wraps instead of being clamped away.
     expect(street).not.toMatch(/-webkit-line-clamp/);
     expect(street).not.toMatch(/text-overflow/);
+    // OG-19: the action shares the first row with the distance but may take a
+    // whole line of its own, so "Turn left onto West Monument Avenue" wraps
+    // as words instead of being cut after "Aven".
+    const turn = rule(".og-ride__maneuver-turn");
+    expect(turn).toMatch(/flex-wrap:\s*wrap/);
+    const actionInTurn = rule(".og-ride__maneuver-turn .og-ride__maneuver-action");
+    expect(actionInTurn).toMatch(/min-width:\s*0/);
+    expect(actionInTurn).toMatch(/flex:\s*1 1/);
+    const then = rule(".og-ride__maneuver-then-action");
+    expect(then).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(then).not.toMatch(/text-overflow/);
 
     expect(rule(".og-ride-metrics__value")).toMatch(/font-size:\s*var\(--og-ride-text-readout\)/);
     expect(rule(".og-ride-metrics__value")).toMatch(/font-variant-numeric:\s*tabular-nums/);
