@@ -22,7 +22,7 @@ const config: CapacitorConfig = {
   server,
   ios: {
     contentInset: "never",
-    limitsNavigationsToAppBoundDomains: false,
+    limitsNavigationsToAppBoundDomains: server.url !== undefined,
     scheme: "OpenGravel",
   },
   plugins: {

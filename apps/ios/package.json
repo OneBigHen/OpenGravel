@@ -4,6 +4,7 @@
   "description": "Native iOS shell for OpenGravel, built with Capacitor.",
   "scripts": {
     "sync": "cap sync ios",
+    "capacitor:copy:after": "node scripts/write-app-info.mjs",
     "open": "cap open ios"
   },
   "dependencies": {
