@@ -269,14 +269,23 @@ describe("RoutePreparationSection", () => {
       expect(screen.queryByText("Clear", { exact: true })).not.toBeInTheDocument();
     });
 
-    it("keeps the long-trip considerations that a rider has to act on", () => {
+    it("keeps start weather and omits long-trip considerations from the route page", () => {
       render(<RoutePreparationSection
         variant="brief"
         preparation={{ ...brief([weatherItem("ready", "Sunny · 72°F")]), considerations: longTripConsiderations }}
       />);
 
-      expect(screen.getByRole("group", { name: "Long-trip considerations" })).toBeInTheDocument();
-      expect(screen.getByTestId("long-trip-consideration-fuel")).toHaveTextContent("Plan a fuel stop before the range gap.");
+      expect(screen.getByTestId("route-conditions")).toHaveTextContent("Sunny · 72°F at the start");
+      expect(screen.queryByRole("group", { name: "Long-trip considerations" })).not.toBeInTheDocument();
+    });
+
+    it("omits the conditions section when it only has long-trip considerations", () => {
+      render(<RoutePreparationSection
+        variant="brief"
+        preparation={{ ...brief([]), considerations: longTripConsiderations }}
+      />);
+
+      expect(screen.queryByTestId("route-conditions")).not.toBeInTheDocument();
     });
   });
 });

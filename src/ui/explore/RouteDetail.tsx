@@ -488,7 +488,7 @@ export function RouteDetail({
   // section is absent when the stored profile cannot say.
   const elevation = elevationSummaryOf(entry.stats?.elevationProfile);
 
-  const basePreparation = providedPreparation ?? prepareRoute({
+  const preparation = providedPreparation ?? prepareRoute({
     ...preparationContext,
     providers: registeredProviders,
     ...(entry.stats?.surfaceHint === undefined
@@ -502,10 +502,6 @@ export function RouteDetail({
           },
         }),
   });
-  // The planner's long-trip checklist is not this page's job: the ride page
-  // tells the rider the surface, the bike fit, the closure check and the fuel
-  // line, in that order, and stops there (R3-8).
-  const preparation = { ...basePreparation, considerations: [] };
   const truth = storedRideTruth({
     surfaceSummary: entry.surfaceSummary,
     distanceMeters: entry.distanceKm === null ? null : entry.distanceKm * 1000,
