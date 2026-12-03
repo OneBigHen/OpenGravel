@@ -35,11 +35,11 @@ it("does not register in development", () => {
   expect(register).not.toHaveBeenCalled();
 });
 
-it("leaves the Capacitor native shell in charge of its own startup", () => {
+it("registers the same worker in a Capacitor web view that supports it", () => {
   const register = browser();
   vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
   render(<OfflineShell />);
-  expect(register).not.toHaveBeenCalled();
+  expect(register).toHaveBeenCalledWith("/sw.js?build=build-123", { scope: "/", updateViaCache: "none" });
 });
 
 it("does nothing when the browser does not support service workers", () => {

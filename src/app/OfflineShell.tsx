@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import { inNativeShell } from "@/infrastructure/ride/native-shell";
 
-/** The native app owns its shell. Development never installs a persistent SW. */
+/** Cache the production shell in browsers and supported native web views. */
 export function OfflineShell({ assetBasePath = "" }: { readonly assetBasePath?: string }) {
   useEffect(() => {
-    if (process.env.NODE_ENV !== "production" || inNativeShell(window) || !("serviceWorker" in navigator)) return;
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     const buildId = process.env.NEXT_PUBLIC_OGV_SHELL_BUILD_ID;
     if (!buildId) return;
     void navigator.serviceWorker.register(`${assetBasePath}/sw.js?build=${encodeURIComponent(buildId)}`, {
