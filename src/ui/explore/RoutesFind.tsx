@@ -108,8 +108,10 @@ export function RoutesResults({ title, rows, sources, origin, near, onClear }: {
   readonly near: NearResult | null;
   readonly onClear: () => void;
 }) {
+  const count = `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "ride" : "rides"}`;
+  // Near me's sentence already says how many; saying it twice read "99 rides. 99 rides start…".
   const note = near === null
-    ? "Best rides first."
+    ? `${count}. Best rides first.`
     : near.radiusMiles === null
       ? `Fewer than 5 rides start within 75 mi, so these are the nearest ${rows.length}.`
       : `${rows.length} ${rows.length === 1 ? "ride starts" : "rides start"} within ${near.radiusMiles} mi, best first.`;
@@ -120,7 +122,7 @@ export function RoutesResults({ title, rows, sources, origin, near, onClear }: {
         <button type="button" className="og-routes__all" onClick={onClear} data-testid="routes-clear">All rides</button>
       </div>
       <p className="og-routes__note" data-testid="routes-results-note">
-        {rows.length.toLocaleString("en-US")} {rows.length === 1 ? "ride" : "rides"}. {note}
+        {note}
       </p>
       {rows.length === 0 ? (
         <p className="og-explore__empty" role="status">Nothing matches that. Try fewer filters.</p>

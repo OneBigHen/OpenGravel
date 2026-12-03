@@ -103,6 +103,8 @@ describe("Explore across the country", () => {
     expect(list[0]).toHaveTextContent("Cherohala Skyway");
     expect(within(list[0]!).getByTestId("library-away")).toHaveTextContent("Starts near you");
     expect(screen.getByTestId("routes-results-note")).toHaveTextContent("Fewer than 5 rides start within 75 mi");
+    // The count is said once, in the sentence, never as "4 rides. Fewer than 5 rides…".
+    expect(screen.getByTestId("routes-results-note").textContent).not.toMatch(/^\d[\d,]* rides?\./);
   });
 
   it("says 'Also on other sites' on a card that merged several sources, and only there", () => {
