@@ -63,7 +63,7 @@ function engineDouble(): {
       start,
       syncLifecycle,
       stop,
-      flush: async () => undefined,
+      flush: async () => "durable" as const,
     },
   };
 }
@@ -1474,4 +1474,44 @@ it("recovers pending opt-out trace cleanup after a reload", async () => {
   expect(pointed.status === "found" && pointed.pointer.pendingRecordingDiscardId).toBeUndefined();
   store.getState().stop();
   ride.database.close();
+});
+
+describe("review findings: Finish and the journal", () => {
+  it("hands over the fixes the engine already accepted before it seals the recording", async () => {
+    const order: string[] = [];
+    const engine = engineDouble();
+    const drain = vi.fn(async () => { order.push("drain"); });
+    const ride = await makeRide({
+      suggestions: "on",
+      record: true,
+      createNavigationEngine: () => ({ ...engine.engine, drainRecording: drain, reopenRecording: () => { order.push("reopen"); } }),
+    });
+    const finish = ride.recording.finish.bind(ride.recording);
+    vi.spyOn(ride.recording, "finish").mockImplementation(async (at) => { order.push("seal"); return finish(at); });
+    ride.advance();
+
+    await ride.store.getState().finish();
+
+    expect(order.slice(0, 2)).toEqual(["drain", "seal"]);
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+
+  it("tells the rider when the journal is behind, and clears it once it catches up", async () => {
+    const journal = { failed: false };
+    const ride = await makeRide({ suggestions: "off", failingJournal: journal });
+
+    journal.failed = true;
+    await ride.moveTo({ lon: -77.199, lat: 40.101 });
+    ride.tick();
+    expect(ride.store.getState().statusMessage).toMatch(/could not be saved on this device yet/);
+
+    journal.failed = false;
+    await ride.moveTo({ lon: -77.1989, lat: 40.1011 });
+    ride.tick();
+    expect(ride.store.getState().statusMessage).toBeNull();
+
+    ride.store.getState().stop();
+    ride.database.close();
+  });
 });

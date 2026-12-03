@@ -23,7 +23,7 @@ import {
 } from "@/domain/ride-session/create";
 import type { SessionRouteBinding } from "@/domain/ride-session/types";
 import type { PositionFix, RideSessionState } from "@/domain/ride-session/types";
-import type { RideSessionController } from "./ride-session-controller";
+import type { RideSessionController, SessionPersistenceStatus } from "./ride-session-controller";
 import {
   createPositionPipeline,
   type PositionPipeline,
@@ -100,7 +100,19 @@ export interface RideNavigationEngine {
   retryPosition?(): Promise<void>;
   /** Stops engine resources without ending or mutating the RideSession. */
   stop(): Promise<void>;
-  flush(): Promise<void>;
+  /**
+   * Waits for work in flight (recording hand-offs, spoken sentences, journal
+   * writes) and says whether the session's journal has everything.
+   */
+  flush(): Promise<SessionPersistenceStatus>;
+  /**
+   * Finish: stop handing new fixes to the recording and wait until every fix
+   * already accepted has been handed over, so sealing the trace loses none.
+   * Guidance is untouched.
+   */
+  drainRecording?(): Promise<void>;
+  /** Finish did not complete: hand fixes to the recording again. */
+  reopenRecording?(): void;
 }
 
 function sameBinding(
@@ -141,13 +153,32 @@ export function createRideNavigationEngine(
   let message: string | null = null;
   /** Why turn guidance is off while the ride keeps tracking; `null` when usable. */
   let guidanceMessage: string | null = null;
+  /** The recording's own queue: it alone needs every fix, in order. */
   let chain: Promise<unknown> = Promise.resolve();
+  /** Set while Finish seals the trace: no new fix is handed to the recording. */
+  let recordingFenced = false;
   // null means this source is plain GPS and the web matcher owns deviation.
   // Once a native navigator reports deviation, its verdict is authoritative
   // for that engine lifetime so native UI and automatic rerouting agree.
   let sourceOffRoute: boolean | null = null;
 
+  /**
+   * Whether the session still rides the route this engine was built for. A
+   * reroute rebinds the session at once (only its journal write is awaited), so
+   * an engine that has not been replaced yet must not guide, speak or take a
+   * deviation verdict for the old route. Positions are still accepted.
+   */
+  function routeStillBound(): boolean {
+    const state = options.session.snapshot();
+    if (state === null || options.route === null) return false;
+    if (options.route.mode === "guided") {
+      return state.activity === "guided" && sameBinding(state.plan.route, options.route.binding);
+    }
+    return state.activity === "track";
+  }
+
   function handleSourceRouteDeviation(offRoute: boolean): void {
+    if (!routeStillBound()) return;
     sourceOffRoute = offRoute;
     const navigation = options.session.navigationState();
     if (navigation === null || navigation.activity !== "guided") return;
@@ -217,7 +248,7 @@ export function createRideNavigationEngine(
     }
     // The recording gets every fix, in order, after the session journaled it.
     let recorded: Promise<void> = Promise.resolve();
-    if (appliedState.recordingId !== null && options.onAcceptedFix !== undefined) {
+    if (appliedState.recordingId !== null && options.onAcceptedFix !== undefined && !recordingFenced) {
       const hand = options.onAcceptedFix;
       recorded = chain.then(async () => {
         await dispatched;
@@ -247,7 +278,7 @@ export function createRideNavigationEngine(
     }
     // A route this engine may not guide by is not matched at all: matching it
     // would let a foreign line decide the ride's off-route state.
-    if (model === null || guidanceMessage !== null) return;
+    if (model === null || guidanceMessage !== null || !routeStillBound()) return;
 
     const matchedFrame = matchRouteProgress(model, fix, frame ?? undefined);
     frame = sourceOffRoute === null
@@ -270,10 +301,15 @@ export function createRideNavigationEngine(
 
     announceManeuver(frame, eventAt);
     if (status !== "active" || options.surfaceVoice === undefined || options.speech === undefined) return;
-    const current = options.session.navigationState();
-    if (current?.activity === "guided" && sameBinding(current.plan.route, options.route.binding)) {
-      void options.surfaceVoice(frame.routeProgress, options.speech);
-    }
+    // Surface prompts go through the same coordinator as turns: they wait for a
+    // turn being spoken (never cut it off) and are dropped once the route is gone.
+    void options.surfaceVoice(frame.routeProgress, {
+      speakText: (text) => {
+        const spoken = speech.announceText(text, routeStillBound);
+        trackSpeech(spoken);
+        return spoken;
+      },
+    });
   }
 
   function announceManeuver(frame: ProgressFrame, eventAt: string): void {
@@ -343,6 +379,11 @@ export function createRideNavigationEngine(
     return routeFailure;
   }
 
+  /** Stops GPS and the screen lock, and silences speech (a pause, a stop, a replaced route). */
+  async function stopResources(): Promise<void> {
+    await Promise.all([position.stop(), wakeLock.release(), speech.reset()]);
+  }
+
   async function activate(): Promise<void> {
     status = "active";
     message = null;
@@ -387,18 +428,18 @@ export function createRideNavigationEngine(
         status = "failed";
         message = "There is no active RideSession to navigate.";
         guidanceMessage = message;
-        await Promise.all([position.stop(), wakeLock.release()]);
+        await stopResources();
         return;
       }
       guidanceMessage = guidanceFailure();
       if (navigation.activity === "paused") {
         status = "paused";
-        await Promise.all([position.stop(), wakeLock.release()]);
+        await stopResources();
         return;
       }
       if (navigation.activity === "completed") {
         status = "stopped";
-        await Promise.all([position.stop(), wakeLock.release()]);
+        await stopResources();
         return;
       }
       await activate();
@@ -411,15 +452,25 @@ export function createRideNavigationEngine(
 
     async stop(): Promise<void> {
       status = "stopped";
-      await Promise.all([position.stop(), wakeLock.release()]);
+      await stopResources();
       await chain;
     },
 
-    async flush(): Promise<void> {
+    async drainRecording(): Promise<void> {
+      recordingFenced = true;
+      await position.flush();
+      await chain;
+    },
+
+    reopenRecording(): void {
+      recordingFenced = false;
+    },
+
+    async flush(): Promise<SessionPersistenceStatus> {
       await position.flush();
       await chain;
       await Promise.all([...speaking]);
-      await options.session.flush();
+      return options.session.flush();
     },
   };
 }

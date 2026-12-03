@@ -164,6 +164,10 @@ const EXCURSION_ARM_METERS = 80;
 const JOURNAL_WRITE_FAILED =
   "The ride was updated on this device but could not be saved. Free device storage, then retry.";
 
+/** The ride keeps going while its journal is behind; the rider is told, and it retries on its own. */
+const JOURNAL_BEHIND =
+  "Your ride is still tracking, but the latest updates could not be saved on this device yet. They will retry automatically.";
+
 export type RideFocusStoreStatus =
   | "loading"
   | "ready"
@@ -992,8 +996,13 @@ export function createRideFocusStore(
               surfaceRuns,
             });
       const fix = navigation?.position.coordinate ?? null;
+      const journalBehind = controller.journalWriteFailed();
       set({
         navigation,
+        // Never over another message the rider is reading.
+        ...(journalBehind
+          ? current.statusMessage === null ? { statusMessage: JOURNAL_BEHIND } : {}
+          : current.statusMessage === JOURNAL_BEHIND ? { statusMessage: null } : {}),
         sunlight: fix === null ? null : sunState(fix, Date.parse(instant)),
         suggestions: state?.suggestions ?? "off",
         canSaveFreeRideSummary: options.saveFreeRideSummary !== undefined && state !== null &&
@@ -2791,7 +2800,12 @@ export function createRideFocusStore(
         if (get().recordingToggleBusy || get().recordingCleanupPending || !get().viewModel?.controls.finish.enabled) return;
         set({ stopConfirm: false });
         if (get().navigation?.recordingId !== null && recording !== undefined) {
+          // Fixes the engine already accepted may still be queued for the trace;
+          // sealing first would refuse them. Fence new ones, hand over the
+          // rest, then seal.
+          await navigationEngine?.drainRecording?.();
           const finished = await recording.finish(now());
+          if (finished.outcome !== "finished") navigationEngine?.reopenRecording?.();
           if (finished.outcome === "failed") {
             set({ lastError: finished.message, statusMessage: finished.message });
           } else if (finished.outcome !== "finished") {

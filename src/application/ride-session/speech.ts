@@ -57,6 +57,14 @@ export interface SpeechCoordinator {
    * starts the bands over.
    */
   announce(cue: SpeechCue): Promise<boolean>;
+  /**
+   * A sentence that is not a maneuver (a surface change). Turns come first: it
+   * waits for a turn being spoken instead of cutting it off, and it is dropped
+   * (not spoken late) when `reset()` ran or `stillWanted()` says it no longer
+   * applies by the time its turn comes.
+   */
+  announceText(text: string, stillWanted?: () => boolean): Promise<void>;
+  /** Stops speech and forgets what was spoken; sentences still waiting are dropped. */
   reset(): Promise<void>;
 }
 
@@ -70,9 +78,26 @@ export function createSpeechCoordinator(port: SpeechPort | null): SpeechCoordina
     message: port === null ? "Spoken guidance is not supported on this device." : null,
   };
 
+  /** The turn being spoken now; a sentence waits for it, never talks over it. */
+  let turnInProgress: Promise<unknown> | null = null;
+  /** Bumped by `reset()`: a sentence that waited across a reset is stale. */
+  let generation = 0;
+
   return {
     snapshot(): SpeechState {
       return state;
+    },
+
+    async announceText(text: string, stillWanted: () => boolean = () => true): Promise<void> {
+      if (port?.speakText === undefined) return;
+      const issuedIn = generation;
+      while (turnInProgress !== null && issuedIn === generation) await turnInProgress;
+      if (issuedIn !== generation || !stillWanted()) return;
+      try {
+        await port.speakText(text);
+      } catch {
+        // A sentence that fails to speak never stops the ride.
+      }
     },
 
     async announce(cue: SpeechCue): Promise<boolean> {
@@ -94,8 +119,11 @@ export function createSpeechCoordinator(port: SpeechPort | null): SpeechCoordina
         lastInstructionId: cue.instructionId,
         message: null,
       };
+      const speaking = new Promise<void>((resolve) => resolve(port.speak(cue)));
+      const settled = speaking.then(() => undefined, () => undefined);
+      turnInProgress = settled;
       try {
-        await port.speak(cue);
+        await speaking;
         state = {
           status: "ready",
           lastInstructionId: cue.instructionId,
@@ -109,11 +137,15 @@ export function createSpeechCoordinator(port: SpeechPort | null): SpeechCoordina
           message: "Spoken guidance is unavailable.",
         };
         return false;
+      } finally {
+        if (turnInProgress === settled) turnInProgress = null;
       }
     },
 
     async reset(): Promise<void> {
       bands = null;
+      generation += 1;
+      turnInProgress = null;
       if (port === null) return;
       try {
         await port.cancel?.();
