@@ -68,6 +68,9 @@ export interface SpeechCoordinator {
   reset(): Promise<void>;
 }
 
+/** The longest one sentence may hold the speech queue (the browser adapter gives up at 10 s). */
+export const SPEECH_JOB_CAP_MS = 12_000;
+
 export function createSpeechCoordinator(port: SpeechPort | null): SpeechCoordinator {
   // Per maneuver, the bands already announced. Keyed by identity so the next
   // turn is announced even at a distance the previous one already covered.
@@ -119,9 +122,12 @@ export function createSpeechCoordinator(port: SpeechPort | null): SpeechCoordina
       playNext();
     };
     // Invoke the adapter now so the first cue starts on the fix that issued it.
+    // A platform that never reports the end of a sentence must not silence the
+    // rest of the ride: after SPEECH_JOB_CAP_MS the queue moves on regardless.
+    const cap = setTimeout(() => complete(true), SPEECH_JOB_CAP_MS);
     void new Promise<void>((resolve) => resolve(job.say())).then(
-      () => complete(true),
-      () => complete(false),
+      () => { clearTimeout(cap); complete(true); },
+      () => { clearTimeout(cap); complete(false); },
     );
   }
 

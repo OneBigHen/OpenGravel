@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createSpeechCoordinator,
+  SPEECH_JOB_CAP_MS,
   type SpeechCue,
 } from "@/application/ride-session/speech";
 import {
@@ -39,6 +40,28 @@ describe("speech coordinator", () => {
     expect(await speech.announce({ ...CUE, distanceMeters: 70 })).toBe(false);
     expect(speak).toHaveBeenCalledTimes(2);
     expect(speech.snapshot()).toMatchObject({ status: "ready", lastInstructionId: CUE.instructionId });
+  });
+
+  it("a platform that never finishes a sentence cannot silence the rest of the ride", async () => {
+    vi.useFakeTimers();
+    try {
+      // The first sentence hangs forever (no end event, no error); later ones finish.
+      const speak = vi.fn()
+        .mockImplementationOnce(() => new Promise<void>(() => undefined))
+        .mockResolvedValue(undefined);
+      const speech = createSpeechCoordinator({ speak });
+      const first = speech.announce(CUE);
+      const next = speech.announce({ ...CUE, instructionId: asSessionInstructionId("instr_route_1_1") });
+      await vi.advanceTimersByTimeAsync(SPEECH_JOB_CAP_MS - 1);
+      expect(speak).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(first).resolves.toBe(true);
+      // The waiting turn is spoken once the cap frees the queue.
+      await expect(next).resolves.toBe(true);
+      expect(speak).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("starts the bands over for the next maneuver", async () => {
