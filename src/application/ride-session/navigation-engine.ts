@@ -101,6 +101,10 @@ export interface RideNavigationEngine {
   /** Stops engine resources without ending or mutating the RideSession. */
   stop(): Promise<void>;
   flush(): Promise<void>;
+  /** Hold new recording fixes and wait for hand-offs accepted before Finish. */
+  drainRecording?(): Promise<void>;
+  /** Resume forwards held fixes in order, or discards them after sealing. */
+  endRecordingDrain?(resume: boolean): void;
 }
 
 function sameBinding(
@@ -141,45 +145,122 @@ export function createRideNavigationEngine(
   let message: string | null = null;
   /** Why turn guidance is off while the ride keeps tracking; `null` when usable. */
   let guidanceMessage: string | null = null;
+  /** The recording's own queue: it alone needs every fix, in order. */
   let chain: Promise<unknown> = Promise.resolve();
+  /** Fixes accepted during Finish, held until the recording can take them again. */
+  let heldRecordingFixes: Array<() => Promise<void>> | null = null;
   // null means this source is plain GPS and the web matcher owns deviation.
   // Once a native navigator reports deviation, its verdict is authoritative
   // for that engine lifetime so native UI and automatic rerouting agree.
   let sourceOffRoute: boolean | null = null;
 
-  async function handleSourceRouteDeviation(offRoute: boolean): Promise<void> {
+  /**
+   * Whether the session still rides the route this engine was built for. A
+   * reroute rebinds the session at once (only its journal write is awaited), so
+   * an engine that has not been replaced yet must not guide, speak or take a
+   * deviation verdict for the old route. Positions are still accepted.
+   */
+  function routeStillBound(): boolean {
+    const state = options.session.snapshot();
+    if (state === null || options.route === null) return false;
+    if (options.route.mode === "guided") {
+      return state.activity === "guided" && sameBinding(state.plan.route, options.route.binding);
+    }
+    return state.activity === "track";
+  }
+
+  function handleSourceRouteDeviation(offRoute: boolean): void {
+    if (!routeStillBound()) return;
     sourceOffRoute = offRoute;
     const navigation = options.session.navigationState();
     if (navigation === null || navigation.activity !== "guided") return;
     const state = offRoute ? "off-route" : "on-route";
     if (navigation.offRouteState === state) return;
-    await options.session.dispatch(offRouteChangedEvent(state, now()));
+    send(offRouteChangedEvent(state, now()));
   }
 
-  async function handleFix(fix: PositionPipelineState["lastFix"]): Promise<void> {
-    if (fix === null) return;
+  /**
+   * Speech in flight. A spoken cue can take seconds (a browser whose speech
+   * engine never says it finished holds it for 10 s), so it is tracked here and
+   * never waited on by guidance: the next fix must not wait for a sentence.
+   */
+  const speaking = new Set<Promise<void>>();
+  function trackSpeech(run: Promise<unknown>): void {
+    const settled = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    speaking.add(settled);
+    void settled.then(() => {
+      speaking.delete(settled);
+    });
+  }
+
+  /**
+   * Applies one event to the session now. The controller reduces synchronously
+   * (only its journal write is awaited), so the session reads as changed on the
+   * very next line and guidance never waits for storage.
+   */
+  function send(event: Parameters<RideSessionController["dispatch"]>[0]): ReturnType<RideSessionController["dispatch"]> {
+    const done = options.session.dispatch(event);
+    done.catch(() => undefined);
+    return done;
+  }
+
+  function handOffRecording(work: () => Promise<void>): Promise<void> {
+    const handedOff = chain.then(work, work).catch(() => undefined);
+    chain = handedOff;
+    return handedOff;
+  }
+
+  /**
+   * A fix is worked on the moment it arrives, never queued behind an earlier
+   * one. Position, matching, off-route, the next turn and the spoken cue all
+   * run for the newest fix in this one synchronous step, so the card and the
+   * stored fix can never trail the rider by a backlog (freshness is derived
+   * from the stored fix's age, 8 §4: a queue of slow per-fix work once made a
+   * rider with a fresh fix every second read "Waiting for a GPS fix", and then
+   * a turn card that ran behind the road). Only the recording needs every fix,
+   * so it alone has a queue, and nothing on the guidance path waits for it, for
+   * storage, or for a spoken sentence.
+   */
+  function acceptFix(fix: PositionPipelineState["lastFix"]): Promise<void> {
+    if (fix === null) return Promise.resolve();
     const navigationBefore = options.session.navigationState();
     if (
       navigationBefore === null ||
       navigationBefore.activity === "paused" ||
       navigationBefore.activity === "completed"
     ) {
-      return;
+      return Promise.resolve();
     }
     const eventAt = now();
-    const positioned = await options.session.dispatch(positionUpdatedEvent(fix, eventAt));
-    if (positioned.outcome !== "applied") return;
+    const dispatched = send(positionUpdatedEvent(fix, eventAt));
+    // The state this very fix produced; a refused fix leaves the old fix in place.
     const appliedState = options.session.snapshot();
-    if (appliedState !== null) {
-      try {
-        options.onSessionFix?.(fix, appliedState);
-      } catch {
-        // A telemetry observer never stops navigation.
-      }
+    if (appliedState === null || appliedState.position !== fix) return dispatched.then(() => undefined);
+    try {
+      options.onSessionFix?.(fix, appliedState);
+    } catch {
+      // A telemetry observer never stops navigation.
     }
-    if (appliedState !== null && appliedState.recordingId !== null) {
-      await options.onAcceptedFix?.(fix, appliedState);
+    // The recording gets every fix, in order, after the session journaled it.
+    let recorded: Promise<void> = Promise.resolve();
+    if (appliedState.recordingId !== null && options.onAcceptedFix !== undefined) {
+      const hand = options.onAcceptedFix;
+      const work = async (): Promise<void> => {
+        await dispatched;
+        await hand(fix, appliedState);
+      };
+      if (heldRecordingFixes === null) recorded = handOffRecording(work);
+      else heldRecordingFixes.push(work);
     }
+    guide(fix, eventAt);
+    return recorded;
+  }
+
+  /** Matches the newest fix and moves the card, the off-route state and the voice. */
+  function guide(fix: NonNullable<PositionPipelineState["lastFix"]>, eventAt: string): void {
     const navigation = options.session.navigationState();
     if (
       navigation === null ||
@@ -190,7 +271,7 @@ export function createRideNavigationEngine(
     }
     // A route this engine may not guide by is not matched at all: matching it
     // would let a foreign line decide the ride's off-route state.
-    if (model === null || guidanceMessage !== null) return;
+    if (model === null || guidanceMessage !== null || !routeStillBound()) return;
 
     const matchedFrame = matchRouteProgress(model, fix, frame ?? undefined);
     frame = sourceOffRoute === null
@@ -203,7 +284,7 @@ export function createRideNavigationEngine(
     // that reports deviation owns this verdict instead: Ferrostar\'s
     // "Return to the Route" state must be the same state that wakes rerouting.
     if (sourceOffRoute === null && navigation.offRouteState !== frame.offRouteState) {
-      await options.session.dispatch(offRouteChangedEvent(frame.offRouteState, eventAt));
+      send(offRouteChangedEvent(frame.offRouteState, eventAt));
     }
     if (
       options.route?.mode !== "guided" ||
@@ -211,23 +292,34 @@ export function createRideNavigationEngine(
       frame.offRouteState !== "on-route"
     ) return;
 
-    const routeProgress = frame.routeProgress;
-    await announceManeuver(frame, eventAt);
-    if (status !== "active" || options.surfaceVoice === undefined || options.speech === undefined) return;
-    const current = options.session.navigationState();
-    if (current?.activity === "guided" && sameBinding(current.plan.route, options.route.binding)) {
-      void options.surfaceVoice(routeProgress, options.speech);
-    }
+    announceManeuver(frame, eventAt);
+    if (status !== "active" || options.surfaceVoice === undefined || options.speech?.speakText === undefined) return;
+    void options.surfaceVoice(frame.routeProgress, {
+      speakText: (text, stillAhead) => {
+        const spoken = speech.announceText(text, () =>
+          canSpeak() && frame !== null && (stillAhead?.(frame.routeProgress) ?? true),
+        );
+        trackSpeech(spoken);
+        return spoken;
+      },
+    });
   }
 
-  async function announceManeuver(frame: ProgressFrame, eventAt: string): Promise<void> {
-    const maneuver = frame.nextManeuver;
+  function canSpeak(): boolean {
+    if (status !== "active" || !routeStillBound() || frame?.offRouteState !== "on-route") return false;
+    const navigation = options.session.navigationState();
+    return navigation?.offRouteState === "on-route" &&
+      navigation.position.quality !== "stale" && navigation.position.quality !== "unavailable";
+  }
+
+  function announceManeuver(matched: ProgressFrame, eventAt: string): void {
+    const maneuver = matched.nextManeuver;
     if (maneuver === null) return;
 
     // The matcher's own measurement of this frame, never a stored snapshot: a
     // card or a sentence built from the distance at issue time freezes at the
     // leg's first length (8 §6, DV-06).
-    const distanceMeters = frame.distanceToManeuverMeters;
+    const distanceMeters = matched.distanceToManeuverMeters;
     if (distanceMeters === null) return;
     const cue: SpeechCue = {
       instructionId: maneuver.instructionId,
@@ -241,35 +333,22 @@ export function createRideNavigationEngine(
       targetStopId: maneuver.targetStopId,
     };
     if (!issuedInstructions.has(maneuver.instructionId)) {
-      const issued = await options.session.dispatch(
-        instructionIssuedEvent(cue, eventAt),
-      );
-      if (issued.outcome !== "applied") return;
+      send(instructionIssuedEvent(cue, eventAt));
+      // Applied now or refused now: the session says which, without a wait.
+      if (options.session.snapshot()?.activeInstruction?.instructionId !== maneuver.instructionId) return;
       issuedInstructions.add(maneuver.instructionId);
     }
     // Offered on every fix; the coordinator speaks one maneuver once per
     // distance band (2 mi, 0.5 mi, 100 m) and nothing after it is passed.
-    await speech.announce(cue);
+    trackSpeech(speech.announce(cue, () =>
+      canSpeak() && frame?.nextManeuver?.instructionId === cue.instructionId,
+    ));
   }
 
   const position: PositionPipeline = createPositionPipeline({
     source: options.positionSource,
-    onRouteDeviation(offRoute) {
-      const run = chain.then(() => handleSourceRouteDeviation(offRoute));
-      chain = run.then(
-        () => undefined,
-        () => undefined,
-      );
-      return run;
-    },
-    onFix(fix) {
-      const run = chain.then(() => handleFix(fix));
-      chain = run.then(
-        () => undefined,
-        () => undefined,
-      );
-      return run;
-    },
+    onRouteDeviation: handleSourceRouteDeviation,
+    onFix: acceptFix,
   });
 
   /**
@@ -300,6 +379,11 @@ export function createRideNavigationEngine(
       return "Free Ride cannot be driven by a bound navigation route, so turn-by-turn guidance is off. Your ride is still tracking.";
     }
     return routeFailure;
+  }
+
+  /** Stops GPS and the screen lock, and silences speech (a pause, a stop, a replaced route). */
+  async function stopResources(): Promise<void> {
+    await Promise.all([position.stop(), wakeLock.release(), speech.reset()]);
   }
 
   async function activate(): Promise<void> {
@@ -346,18 +430,18 @@ export function createRideNavigationEngine(
         status = "failed";
         message = "There is no active RideSession to navigate.";
         guidanceMessage = message;
-        await Promise.all([position.stop(), wakeLock.release()]);
+        await stopResources();
         return;
       }
       guidanceMessage = guidanceFailure();
       if (navigation.activity === "paused") {
         status = "paused";
-        await Promise.all([position.stop(), wakeLock.release()]);
+        await stopResources();
         return;
       }
       if (navigation.activity === "completed") {
         status = "stopped";
-        await Promise.all([position.stop(), wakeLock.release()]);
+        await stopResources();
         return;
       }
       await activate();
@@ -370,13 +454,27 @@ export function createRideNavigationEngine(
 
     async stop(): Promise<void> {
       status = "stopped";
-      await Promise.all([position.stop(), wakeLock.release()]);
+      await stopResources();
       await chain;
+    },
+
+    async drainRecording(): Promise<void> {
+      heldRecordingFixes ??= [];
+      await chain;
+    },
+
+    endRecordingDrain(resume: boolean): void {
+      const held = heldRecordingFixes;
+      heldRecordingFixes = null;
+      if (resume && held !== null) {
+        for (const work of held) void handOffRecording(work);
+      }
     },
 
     async flush(): Promise<void> {
       await position.flush();
       await chain;
+      await Promise.all([...speaking]);
       await options.session.flush();
     },
   };

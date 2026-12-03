@@ -179,8 +179,17 @@ describe("createSurfaceVoice", () => {
     expect(speakText).not.toHaveBeenCalled();
     await voice(at(4_400), speech);
     await voice(at(4_600), speech);
-    expect(speakText.mock.calls.flat()).toEqual(["Gravel for 1.9 miles ahead."]);
+    expect(speakText.mock.calls.map(([text]) => text)).toEqual(["Gravel for 1.9 miles ahead."]);
     await voice(at(7_500), speech); // unknown stretch 500 m ahead: card only
     expect(speakText).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a queued prompt if the rider has already reached the change", async () => {
+    const speakText = vi.fn((_text: string, stillAhead?: (progress: number) => boolean) => {
+      expect(stillAhead?.(at(4_600))).toBe(true);
+      expect(stillAhead?.(at(5_100))).toBe(false);
+    });
+    await createSurfaceVoice(runs, () => "imperial")(at(4_400), { speakText });
+    expect(speakText).toHaveBeenCalledOnce();
   });
 });

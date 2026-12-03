@@ -481,6 +481,15 @@ describe("dark chrome and honest states", () => {
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
   });
 
+  it("shows the journal warning even when ride controls are closed", async () => {
+    const { store } = await harness({ position: "fresh" });
+    act(() => store.setState({ journalWriteFailed: true, statusMessage: "Recording is off." }));
+
+    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
+    expect(screen.getByTestId("ride-journal-warning")).toBeVisible();
+    expect(screen.getByTestId("ride-status")).toHaveTextContent("Recording is off.");
+  });
+
   it("puts the unavailable GPS warning in the top card once", async () => {
     await harness({ position: "none" });
     expect(screen.getByTestId("ride-warning-gps-unavailable")).toBeInTheDocument();

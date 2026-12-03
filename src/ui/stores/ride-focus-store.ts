@@ -164,6 +164,8 @@ const EXCURSION_ARM_METERS = 80;
 const JOURNAL_WRITE_FAILED =
   "The ride was updated on this device but could not be saved. Free device storage, then retry.";
 
+const FINISH_DRAIN_TIMEOUT_MS = 5_000;
+
 export type RideFocusStoreStatus =
   | "loading"
   | "ready"
@@ -178,6 +180,7 @@ export interface RideFocusStoreState {
   readonly status: RideFocusStoreStatus;
   /** A recovery note ("Ride restored — paused"), or `null`. */
   readonly statusMessage: string | null;
+  readonly journalWriteFailed: boolean;
   /** A refused command, in rider copy, or `null`. */
   readonly lastError: string | null;
   readonly navigation: SessionNavigationState | null;
@@ -556,6 +559,7 @@ export function createRideFocusStore(
   let rideActive: boolean | null = null;
   let navigationEngine: RideNavigationEngine | null = null;
   let navigationEngineKey: string | null = null;
+  let finishingRecording = false;
   let suggestionAbort: AbortController | null = null;
   let lastSuggestionAt: string | null = null;
   let lastSuggestionQueryAt = Number.NEGATIVE_INFINITY;
@@ -994,6 +998,7 @@ export function createRideFocusStore(
       const fix = navigation?.position.coordinate ?? null;
       set({
         navigation,
+        journalWriteFailed: controller.journalWriteFailed(),
         sunlight: fix === null ? null : sunState(fix, Date.parse(instant)),
         suggestions: state?.suggestions ?? "off",
         canSaveFreeRideSummary: options.saveFreeRideSummary !== undefined && state !== null &&
@@ -1510,9 +1515,9 @@ export function createRideFocusStore(
           result.outcome === "rejected"
             ? (result.message ?? "The ride could not be updated.")
             : null,
-        statusMessage: unsaved
+        statusMessage: unsaved && !controller.journalWriteFailed()
           ? JOURNAL_WRITE_FAILED
-          : applied ? null : get().statusMessage,
+          : applied && !unsaved ? null : get().statusMessage,
       });
       await syncNavigationEngine(result.state);
       refresh();
@@ -1737,6 +1742,8 @@ export function createRideFocusStore(
     }
 
     async function syncNavigationEngine(state = controller.snapshot()): Promise<void> {
+      // Finish holds fixes on the current engine until the recording is sealed or reopened.
+      if (finishingRecording) return;
       if (state === null || state.activity === "completed" || createNavigationEngine === undefined) {
         if (navigationEngine !== null && state?.activity === "completed") {
           await navigationEngine.stop();
@@ -1758,7 +1765,7 @@ export function createRideFocusStore(
           ? read.pointer.routeGeometryRef
           : null;
         const retried = await resolveRouteLine(ref);
-        if (!running) return;
+        if (!running || finishingRecording) return;
         if (retried !== null && retried.length >= 2) {
           set({ routeLine: retried, routeLineAvailable: true });
           line = retried;
@@ -1782,6 +1789,7 @@ export function createRideFocusStore(
         navigationEngine = null;
         navigationEngineKey = null;
       }
+      if (finishingRecording) return;
       if (navigationEngine === null) {
         const engine = createNavigationEngine(state, line);
         navigationEngine = engine;
@@ -1965,6 +1973,7 @@ export function createRideFocusStore(
       backtrackBusy: false,
       status: "loading",
       statusMessage: null,
+      journalWriteFailed: false,
       lastError: null,
       navigation: null,
       suggestions: "off",
@@ -2789,24 +2798,52 @@ export function createRideFocusStore(
 
       async finish(saveSummary = true): Promise<void> {
         if (get().recordingToggleBusy || get().recordingCleanupPending || !get().viewModel?.controls.finish.enabled) return;
-        set({ stopConfirm: false });
         if (get().navigation?.recordingId !== null && recording !== undefined) {
-          const finished = await recording.finish(now());
-          if (finished.outcome === "failed") {
-            set({ lastError: finished.message, statusMessage: finished.message });
-          } else if (finished.outcome !== "finished") {
-            set({ lastError: null, statusMessage: finished.message });
-          } else {
-            emitTelemetry("ride_completed");
-            // The ride card is the message now (R3-2): the numbers, the line
-            // and the way to My rides. No second sentence, and no metres in a
-            // miles app.
-            set({ lastError: null, statusMessage: null });
+          const engine = navigationEngine;
+          finishingRecording = true;
+          set({ stopConfirm: false, recordingToggleBusy: true });
+          try {
+            if (engine?.drainRecording !== undefined) {
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              try {
+                await Promise.race([
+                  engine.drainRecording(),
+                  new Promise<never>((_, reject) => {
+                    timer = setTimeout(() => reject(new Error("Recording drain timed out")), FINISH_DRAIN_TIMEOUT_MS);
+                  }),
+                ]);
+              } finally {
+                clearTimeout(timer);
+              }
+            }
+            const finished = await recording.finish(now());
+            if (finished.outcome === "finished") {
+              emitTelemetry("ride_completed");
+              set({ lastError: null, statusMessage: null });
+            } else {
+              set({
+                lastError: finished.outcome === "failed" ? finished.message : null,
+                statusMessage: finished.message,
+              });
+            }
+          } catch {
+            const message = "Your ride could not be saved. Try again.";
+            set({ lastError: message, statusMessage: message });
+          } finally {
+            engine?.endRecordingDrain?.(recording.snapshot()?.status === "open");
+            finishingRecording = false;
+            set({ recordingToggleBusy: false });
           }
-          await syncNavigationEngine();
+          if (running) {
+            const sync = syncNavigationEngine();
+            // A lifecycle change can wait on the same hand-off that just timed out.
+            if (recording.snapshot()?.status === "open") void sync.catch(() => undefined);
+            else await sync;
+          }
           refresh();
           return;
         }
+        set({ stopConfirm: false });
         const state = controller.snapshot();
         if (saveSummary && get().canSaveFreeRideSummary && options.saveFreeRideSummary !== undefined && state !== null) {
           try {

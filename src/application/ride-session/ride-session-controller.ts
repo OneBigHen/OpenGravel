@@ -158,6 +158,8 @@ export interface RideSessionController extends RideSessionNavigationPort {
   recovery(): SessionRecoveryReport | null;
   /** Waits for every queued durable write; it never forces a checkpoint. */
   flush(): Promise<void>;
+  /** Whether an append failed since the last durable checkpoint for this ride. */
+  journalWriteFailed(): boolean;
   /** Detaches the controller: later commands are refused, not queued. */
   dispose(): void;
 }
@@ -182,6 +184,7 @@ export function createRideSessionController(
   let lastRecovery: SessionRecoveryReport | null = null;
   let disposed = false;
   let chain: Promise<unknown> = Promise.resolve();
+  let failedJournal: RideSessionId | null = null;
 
   /**
    * Serializes durable writes. `dispatch` awaits its own write, and a write that
@@ -212,7 +215,15 @@ export function createRideSessionController(
     const entry: RideSessionJournalEntry = { seq, event };
     try {
       const appended = await repository.appendEvents(sessionId, [entry]);
-      if (!appended.ok) return "failed";
+      if (!appended.ok) {
+        failedJournal = sessionId;
+        return "failed";
+      }
+    } catch {
+      failedJournal = sessionId;
+      return "failed";
+    }
+    try {
       lastSeq = seq;
       uncheckpointed += 1;
       if (
@@ -224,7 +235,10 @@ export function createRideSessionController(
           checkpointSeq: seq,
           writerToken,
         });
-        if (folded.ok) uncheckpointed = 0;
+        if (folded.ok) {
+          uncheckpointed = 0;
+          if (failedJournal === sessionId) failedJournal = null;
+        }
       }
       return "durable";
     } catch (error: unknown) {
@@ -329,6 +343,7 @@ export function createRideSessionController(
 
       const reconstructed = reconstruction.state;
       state = reconstructed;
+      if (failedJournal === sessionId) failedJournal = null;
       lastSeq = reconstruction.checkpointSeq + reconstruction.appliedEventCount;
       uncheckpointed = reconstruction.appliedEventCount;
 
@@ -359,6 +374,10 @@ export function createRideSessionController(
 
     async flush(): Promise<void> {
       await chain;
+    },
+
+    journalWriteFailed(): boolean {
+      return failedJournal !== null && failedJournal === state?.sessionId;
     },
 
     dispose(): void {
