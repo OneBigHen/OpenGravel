@@ -34,6 +34,7 @@ import { personalRideHistory } from "@/application/roads/personal-road-history";
 import { createLibraryService } from "@/application/library/library-service";
 import { createBrowserPositionSource } from "@/infrastructure/ride/browser-position-source";
 import { createBrowserSpeech } from "@/infrastructure/ride/browser-speech";
+import { createSurfaceVoiceCache, type SurfaceVoice } from "@/application/ride-session/surface-ahead";
 import { isVoiceMuted, mutableSpeech, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import { readNavScreen } from "@/ui/navigation/nav-screen";
 import { LIVE_ACTIVITY_CHANGE_EVENT, readLiveActivityEnabled } from "@/ui/navigation/live-activity-setting";
@@ -262,6 +263,8 @@ export function RideClient({
       void opportunityVoice?.speakText?.(text);
       haptic("heavy");
     });
+    const riderSettings = createLocalStorageRiderSettings();
+    const surfaceVoiceFor = createSurfaceVoiceCache(() => riderSettings.read().units);
     const store = createRideFocusStore({
       controller: sessions,
       announceOpportunity: (text) => { void opportunityVoice?.speakText?.(text); },
@@ -269,7 +272,7 @@ export function RideClient({
       environment: () => createBrowserRideEnvironment({ nativeLocation: nativeShellPositionSource() !== undefined }),
       motion: () => createBrowserLeanMotion(),
       pointer,
-      riderSettings: createLocalStorageRiderSettings(),
+      riderSettings,
       freeRideTelemetry,
       recording,
       saveBacktrack: (input) => saveBacktrack({ ...input, rides, geometry }),
@@ -306,6 +309,7 @@ export function RideClient({
       createNavigationEngine: (state, routeLine) => {
         const activity = state.activity === "paused" ? state.resumeActivity : state.activity;
         let route: ResolvedNavigationRoute | null = null;
+        let announceSurface: SurfaceVoice | undefined;
         if (activity === "guided" && state.plan.route !== null && routeLine.length >= 2) {
           const pointerState = pointer.read();
           const instructions = pointerState.status === "found" &&
@@ -313,6 +317,13 @@ export function RideClient({
             ? pointerState.pointer.instructions ?? []
             : [];
           route = buildGuidedNavigationRoute(state.plan.route, routeLine, instructions);
+          const runs = pointerState.status === "found" && pointerState.pointer.sessionId === state.sessionId
+            ? pointerState.pointer.surfaceRuns
+            : undefined;
+          if (runs !== undefined) {
+            const { routeId, planningGeneration } = state.plan.route;
+            announceSurface = surfaceVoiceFor(JSON.stringify([state.sessionId, routeId, planningGeneration]), runs);
+          }
         } else if (activity === "track" && routeLine.length >= 2) {
           route = { mode: "track", geometry: routeLine };
         }
@@ -356,6 +367,7 @@ export function RideClient({
         const navigationEngine = createRideNavigationEngine({
           session: sessions,
           ...(speech === undefined ? {} : { speech }),
+          ...(announceSurface === undefined ? {} : { surfaceVoice: announceSurface }),
           route,
           positionSource: nativeSource ?? (fixturePosition
             ? createFixturePositionSource({

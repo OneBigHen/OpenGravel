@@ -275,8 +275,8 @@ test("shows rides near the rider this weekend, opens one, and tells the truth ab
   await expect(truth.locator(".og-truth__line")).toHaveCount(3);
   await expect(truth).toContainText(/Surface unknown|\d+(?:\.\d+)? mi (?:gravel|dirt|unpaved)|all paved/);
   await expect(truth).toContainText("Closures not checked for this ride");
-  // The planner's long-trip checklist is no longer this page's box.
-  await expect(page.getByText("Long-trip considerations")).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Long-trip considerations" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Long-trip consideration list" })).toHaveCount(0);
   // Share and GPX live under "Take it with you"; the bar is the two commitments.
   const actions = page.getByRole("region", { name: "Route actions" });
   await expect(actions.getByRole("button")).toHaveCount(2);

@@ -195,8 +195,7 @@ function ConsiderationList({ items }: { readonly items: readonly Consideration[]
 function BriefPreparation({ preparation }: { readonly preparation: RoutePreparation }) {
   const weather = weatherLine(preparation.items);
   const warning = trafficWarning(preparation.items);
-  const considerations = preparation.considerations ?? [];
-  if (weather === null && warning === null && considerations.length === 0) return null;
+  if (weather === null && warning === null) return null;
   return (
     <section
       className="og-preparation og-preparation--brief"
@@ -205,7 +204,6 @@ function BriefPreparation({ preparation }: { readonly preparation: RoutePreparat
     >
       {weather === null ? null : <p className="og-preparation__weather-line">{weather}</p>}
       {warning === null ? null : <p className="og-preparation__warning-line">{warning}</p>}
-      <ConsiderationList items={considerations} />
     </section>
   );
 }

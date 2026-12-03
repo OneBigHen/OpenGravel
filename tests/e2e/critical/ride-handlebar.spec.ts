@@ -38,13 +38,14 @@ test.use({ viewport: VIEWPORT });
 test.describe.configure({ timeout: 90_000 });
 
 /** Adds a paved, a gravel and a paved stretch to every planned candidate. */
-async function planWithSurface(page: Page): Promise<void> {
+async function planWithSurface(page: Page, firstMeters?: number): Promise<void> {
   await page.route("**/api/route-plan", async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as RoutePlanSuccessBody;
     const candidates = body.bundle.candidates.map((candidate) => {
       const total = Math.round(candidate.distanceMeters);
-      const first = Math.round(total * 0.35);
+      // The voice speaks a change only within half a mile, so the voice test starts the gravel close by.
+      const first = firstMeters === undefined ? Math.round(total * 0.35) : Math.min(firstMeters, Math.round(total * 0.35));
       const gravel = Math.round(total * 0.3);
       const last = total - first - gravel;
       return {
@@ -272,8 +273,18 @@ for (const theme of ["day", "night"] as const) {
       await expect(panel.locator("input")).toHaveCount(2);
     });
 
-    test("names the surface coming up on the card, in the surface bar's colours", async ({ page }) => {
-      await planWithSurface(page);
+    test("shows the upcoming surface and announces it once", async ({ page }) => {
+      const spoken: string[] = [];
+      await page.exposeFunction("recordRideSpeech", (text: string) => { spoken.push(text); });
+      await page.addInitScript(() => {
+        const record = (window as typeof window & { recordRideSpeech: (text: string) => Promise<void> }).recordRideSpeech;
+        window.speechSynthesis.speak = (utterance) => {
+          void record(utterance.text).then(() => {
+            utterance.onend?.call(utterance, new Event("end") as SpeechSynthesisEvent);
+          });
+        };
+      });
+      await planWithSurface(page, 400);
       await rideWithAFix(page, theme);
 
       const line = page.getByTestId("ride-maneuver").getByTestId("ride-surface-ahead");
@@ -300,6 +311,7 @@ for (const theme of ["day", "night"] as const) {
         }, token[kind]);
         expect(await swatch.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(expected);
       }
+      await expect.poll(() => spoken.filter((text) => /^Gravel for .+ ahead\.$/.test(text))).toHaveLength(1);
       const [box] = await visibleBoxes(page, '[data-testid="ride-surface-swatch"]');
       expect(box?.width).toBeLessThanOrEqual(24);
     });
