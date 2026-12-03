@@ -93,11 +93,30 @@ describe("a fresh fix is never called stale because earlier work is slow", () =>
   async function startRide(options: {
     readonly speakMs: number;
     readonly appendMs?: number;
+    /** Whether the ride has a journal at all (its writes are slowed with `slowJournal`). */
+    readonly journal?: boolean;
+    readonly recorded?: string[];
     readonly routeId?: string;
   }) {
     const now = (): string => new Date().toISOString();
     const binding = { planningGeneration: 1, routeId: asRouteCandidateId(options.routeId ?? "route_fresh") };
-    const controller = createRideSessionController({ now });
+    const pause = (ms: number): Promise<void> =>
+      ms <= 0 ? Promise.resolve() : new Promise<void>((resolve) => setTimeout(resolve, ms));
+    let journalMs = 0;
+    const controller = createRideSessionController({
+      now,
+      ...(options.journal !== true
+        ? {}
+        : {
+            repository: {
+              appendEvents: async () => { await pause(journalMs); return { ok: true as const }; },
+              checkpoint: async () => { await pause(journalMs); return { ok: true as const }; },
+              loadSession: async () => null,
+              listSessions: async () => [],
+              deleteSession: async () => undefined,
+            },
+          }),
+    });
     await controller.start({ activity: "guided", rideId: newRideId(), rideRevision: 1, route: binding, at: now() });
     const positions = recordingSource();
     const route: ResolvedNavigationRoute = { mode: "guided", binding, geometry: lineOf(6_000), maneuvers: turnsEvery120(40) };
@@ -108,12 +127,17 @@ describe("a fresh fix is never called stale because earlier work is slow", () =>
       speech: { speak: () => new Promise<void>((resolve) => setTimeout(resolve, options.speakMs)) },
       ...(options.appendMs === undefined
         ? {}
-        : { onAcceptedFix: () => new Promise<void>((resolve) => setTimeout(resolve, options.appendMs)) }),
+        : {
+            onAcceptedFix: async (fix) => {
+              await pause(options.appendMs ?? 0);
+              options.recorded?.push(fix.observedAt);
+            },
+          }),
       now,
     });
     // `onAcceptedFix` only runs for a recording ride; give the session one.
     await engine.start();
-    return { controller, engine, positions, now };
+    return { controller, engine, positions, now, slowJournal: (ms: number): void => { journalMs = ms; } };
   }
 
   /** One rider second-ish: a fix every 750 ms, checked the way the ride card is built. */
@@ -210,33 +234,69 @@ describe("a fresh fix is never called stale because earlier work is slow", () =>
     expect(stale).toEqual([]);
   });
 
-  it("keeps issuing each next turn while a spoken cue hangs and each fix takes longer than the gap between fixes", async () => {
-    // A recording ride whose per-fix work (journal and recording writes) takes
-    // 900 ms against a 750 ms gap: fixes are always being worked on while newer
-    // ones land. The card must still move on to each next turn.
-    const harness = await startRide({ speakMs: 3_600_000, appendMs: 900 });
-    await harness.controller.dispatch({
-      type: "recording.started",
-      at: harness.now(),
-      recordingId: "rec_turns" as never,
-    });
-    const issued: string[] = [];
-    const stale: number[] = [];
+  it.each([900, 1_500])(
+    "guides the newest fix when every fix costs %i ms of work against a 750 ms gap and a spoken cue never ends",
+    async (perFixMs) => {
+      // A recording ride: the journal write and the recording write each take
+      // `perFixMs` per fix, and speech never finishes. None of that may sit
+      // between a fix and the card.
+      const recorded: string[] = [];
+      const harness = await startRide({ speakMs: 3_600_000, appendMs: perFixMs, journal: true, recorded });
+      await harness.controller.dispatch({
+        type: "recording.started",
+        at: harness.now(),
+        recordingId: "rec_turns" as never,
+      });
+      harness.slowJournal(perFixMs);
+      const maneuvers = turnsEvery120(40);
+      const issued: string[] = [];
+      const stale: number[] = [];
+      const behind: string[] = [];
+      let worstDistanceErrorMeters = 0;
+      const sent: string[] = [];
 
-    for (let step = 0; step < 70; step += 1) {
-      await vi.advanceTimersByTimeAsync(FIX_EVERY_MS);
-      harness.positions.fix(step * METERS_PER_FIX, 0);
-      await vi.advanceTimersByTimeAsync(1);
-      const navigation = harness.controller.navigationState();
-      const id = navigation?.instruction?.instructionId;
-      if (id !== undefined && issued.at(-1) !== id) issued.push(id);
-      if (navigation?.position.quality === "stale") stale.push(step);
-    }
+      for (let step = 0; step < 100; step += 1) {
+        await vi.advanceTimersByTimeAsync(FIX_EVERY_MS);
+        const alongMeters = step * METERS_PER_FIX;
+        harness.positions.fix(alongMeters, 0);
+        sent.push(new Date().toISOString());
+        await vi.advanceTimersByTimeAsync(1);
 
-    expect(stale).toEqual([]);
-    // Turns at 300 m, 420 m, 540 m, 660 m: the rider has ridden 690 m. The card
-    // is allowed to trail the rider by the work still queued, not to freeze on turn one.
-    expect(issued.length).toBeGreaterThanOrEqual(3);
-    expect(issued).toEqual([...issued].sort());
-  });
+        const navigation = harness.controller.navigationState();
+        const frame = harness.engine.snapshot().frame;
+        if (navigation === null || frame === null) throw new Error("the ride has no frame");
+        // (a) the stored fix is the newest one, so never stale
+        if (navigation.position.quality === "stale") stale.push(step);
+        // (d) nothing waits to be guided: the frame is the newest fix's, every step
+        if (frame.observedAt !== sent.at(-1)) behind.push(`${step}: frame ${frame.observedAt} vs fix ${sent.at(-1)}`);
+        // (b) the distance on the card is the true one to the next turn
+        const nextTurn = maneuvers.find((maneuver) => maneuver.atDistanceMeters > alongMeters);
+        if (frame.distanceToManeuverMeters !== null && frame.nextManeuver !== null && nextTurn !== undefined) {
+          // Within two fix intervals of a turn the matcher may still call the turn just passed "next".
+          const justPassed = maneuvers.find((maneuver) => maneuver.atDistanceMeters <= alongMeters && alongMeters - maneuver.atDistanceMeters <= 2 * METERS_PER_FIX);
+          expect([nextTurn.instructionId, justPassed?.instructionId]).toContain(frame.nextManeuver.instructionId);
+          if (frame.nextManeuver.instructionId === nextTurn.instructionId) {
+            worstDistanceErrorMeters = Math.max(
+              worstDistanceErrorMeters,
+              Math.abs(frame.distanceToManeuverMeters - (nextTurn.atDistanceMeters - alongMeters)),
+            );
+          }
+          expect(navigation.instruction?.instructionId).toBe(frame.nextManeuver.instructionId);
+        }
+        const id = navigation.instruction?.instructionId;
+        if (id !== undefined && issued.at(-1) !== id) issued.push(id);
+      }
+
+      expect(stale).toEqual([]);
+      expect(behind).toEqual([]);
+      // Two fix intervals of riding, at most (the pipeline smooths each fix a little).
+      expect(worstDistanceErrorMeters).toBeLessThanOrEqual(2 * METERS_PER_FIX);
+      // (c) every turn the rider rode up to was issued, in order, none skipped
+      expect(issued).toEqual(maneuvers.slice(0, issued.length).map((maneuver) => maneuver.instructionId));
+      expect(issued.length).toBeGreaterThanOrEqual(6);
+      // The recording is the one place that still gets every fix, in order.
+      await vi.advanceTimersByTimeAsync(100 * perFixMs + 60_000);
+      expect(recorded).toEqual(sent);
+    },
+  );
 });
