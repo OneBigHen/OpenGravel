@@ -7,7 +7,8 @@ import { gunzipSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { buildPack } from "../../../scripts/route-library/pack-builder";
-import { FLAG, type IndexRow, type RideDetail } from "@/application/route-library/types";
+import { decodeIndex } from "@/application/route-library/index-codec";
+import { FLAG, type RideDetail } from "@/application/route-library/types";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const SOURCE = path.join(ROOT, "tests/fixtures/route-library/dedupe-source");
@@ -20,10 +21,8 @@ describe("one road listed by three sites becomes one card", () => {
   const database = new DatabaseSync(built.packPath, { readOnly: true });
   const detail = (id: string): RideDetail =>
     JSON.parse(gunzipSync((database.prepare("SELECT detail FROM ride WHERE id = ?").get(id) as { detail: Uint8Array }).detail).toString("utf8")) as RideDetail;
-  const index = JSON.parse(gunzipSync((database.prepare("SELECT body FROM asset WHERE key = 'index'").get() as { body: Uint8Array }).body).toString("utf8")) as {
-    sources: string[];
-    rows: IndexRow[];
-  };
+  const body = (database.prepare("SELECT body FROM asset WHERE key = 'index'").get() as { body: Uint8Array }).body;
+  const index = decodeIndex(JSON.parse(gunzipSync(body).toString("utf8")))!;
 
   it("passes the gates with three records, one card, two aliases", () => {
     expect(built.failures).toEqual([]);

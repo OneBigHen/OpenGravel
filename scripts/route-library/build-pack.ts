@@ -10,7 +10,8 @@
  */
 import path from "node:path";
 
-import { buildPack } from "./pack-builder";
+import locations from "./locations.json";
+import { buildPack, type LocatedRide } from "./pack-builder";
 
 function argument(name: string): string | undefined {
   const index = process.argv.indexOf(`--${name}`);
@@ -29,6 +30,7 @@ const snapshotArgument = argument("snapshot");
 const tombstones = argument("tombstones");
 
 const result = buildPack({
+  locations: locations as Readonly<Record<string, LocatedRide>>,
   libraryDir: path.resolve(libraryDir),
   outDir: path.resolve(outDir),
   policyPath: path.resolve(argument("policy") ?? path.join(import.meta.dirname, "sources-policy.json")),

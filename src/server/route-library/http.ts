@@ -3,6 +3,7 @@ import "server-only";
 import { gunzipSync } from "node:zlib";
 
 import { rideGpx } from "@/application/route-library/gpx-out";
+import { decodeIndex, INDEX_FORMAT } from "@/application/route-library/index-codec";
 import { splitSegments } from "@/application/route-library/geometry";
 
 import { packAsset, packManifest, packRide, packTombstone, packVersion, type PackTombstone } from "./pack";
@@ -52,11 +53,15 @@ export function manifestResponse(): Response {
   return Response.json(manifest, { headers: { "cache-control": FIVE_MINUTES } });
 }
 
-export function indexResponse(version: string): Response {
+export function indexResponse(version: string, compact = false): Response {
   if (packVersion() !== version) return notFound();
   const asset = packAsset("index");
   if (asset === null) return notFound();
-  return packedJson(asset.body, version);
+  if (compact) return packedJson(asset.body, `${version}-${INDEX_FORMAT}`);
+  // An older app can still be open when the current pack switches to columns.
+  const index = decodeIndex(JSON.parse(gunzipSync(asset.body).toString("utf8")));
+  if (index === null) return notFound();
+  return Response.json(index, { headers: { "cache-control": IMMUTABLE, etag: `"${version}"` } });
 }
 
 export function linesResponse(version: string, stateFile: string): Response {

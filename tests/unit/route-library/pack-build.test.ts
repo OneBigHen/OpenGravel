@@ -6,7 +6,8 @@ import { gunzipSync } from "node:zlib";
 
 import { afterAll, describe, expect, it } from "vitest";
 
-import { buildPack } from "../../../scripts/route-library/pack-builder";
+import { buildPack, type LocatedRide } from "../../../scripts/route-library/pack-builder";
+import { decodeIndex } from "@/application/route-library/index-codec";
 import type { IndexRow, RideDetail } from "@/application/route-library/types";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -23,7 +24,9 @@ function open(packPath: string) {
   const database = new DatabaseSync(packPath, { readOnly: true });
   const asset = (key: string): unknown => {
     const stored = database.prepare("SELECT body FROM asset WHERE key = ?").get(key) as { body: Uint8Array } | undefined;
-    return stored === undefined ? null : JSON.parse(gunzipSync(stored.body).toString("utf8"));
+    if (stored === undefined) return null;
+    const raw: unknown = JSON.parse(gunzipSync(stored.body).toString("utf8"));
+    return key === "index" ? decodeIndex(raw) : raw;
   };
   const detail = (id: string): RideDetail => JSON.parse(gunzipSync((database.prepare("SELECT detail FROM ride WHERE id = ?").get(id) as { detail: Uint8Array }).detail).toString("utf8")) as RideDetail;
   return { database, asset, detail };
@@ -70,6 +73,31 @@ describe("the pack builder on the fixture library", () => {
     expect(area.bb).toBeNull();
     expect(area.k).toBe("area");
     expect(area.f).toBe(0);
+  });
+
+  it("adds a town pin only when its location evidence matches the list-only record", () => {
+    const id = "ok-white-water-orv-area";
+    const listed = detail(id);
+    const location: LocatedRide = {
+      rideSource: listed.credit.sourceUrl,
+      state: "OK", lat: 35.61, lon: -94.91, precision: "town",
+      source: "https://example.com/gazetteer", evidence: "The source names the nearby town.",
+    };
+    const options = { libraryDir: SOURCE, policyPath: POLICY };
+    const located = open(buildPack({ ...options, outDir: path.join(work, "located"), locations: { [id]: location } }).packPath);
+    expect(located.detail(id)).toMatchObject({ start: null, place: { lat: 35.61, lon: -94.91, precision: "town" }, bounds: null });
+    expect((located.asset("index") as { rows: IndexRow[] }).rows.find((candidate) => candidate.id === id)).toMatchObject({
+      p: [35.61, -94.91], pp: "town", bb: null, f: 0,
+    });
+
+    const stale = open(buildPack({
+      ...options, outDir: path.join(work, "stale"), locations: {
+        [id]: { ...location, rideSource: "https://example.com/old-source" },
+      },
+    }).packPath);
+    expect(stale.detail(id).place).toBeNull();
+    located.database.close();
+    stale.database.close();
   });
 
   it("covers the ride shapes the fixture exists for", () => {

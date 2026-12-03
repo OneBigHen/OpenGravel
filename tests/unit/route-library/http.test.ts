@@ -10,6 +10,7 @@ vi.mock("server-only", () => ({}));
 import { parseCatalogEntry } from "@/application/explore/catalog";
 import { GET as getIndex } from "@/app/api/route-library/[version]/index.json/route";
 import { GET as getLines } from "@/app/api/route-library/[version]/lines/[state]/route";
+import { decodeIndex, INDEX_FORMAT } from "@/application/route-library/index-codec";
 import { parseGpx } from "@/infrastructure/import/gpx-parser";
 import { libraryRideAsCatalogEntry } from "@/server/route-library/as-catalog-entry";
 import { gpxResponse, indexResponse, linesResponse, manifestResponse, rideResponse } from "@/server/route-library/http";
@@ -78,6 +79,18 @@ describe("the index and the state lines", () => {
     const response = await getIndex(request(), { params: Promise.resolve({ version: await version() }) });
     expect(response.headers.get("content-encoding")).toBeNull();
     expect(((await response.json()) as { rows: unknown[] }).rows).toHaveLength(14);
+  });
+
+  it("serves the same cards in compact form when requested", async () => {
+    const current = await version();
+    const compactRequest = new Request(`http://localhost/api/route-library/${current}/index.json?format=${INDEX_FORMAT}`);
+    const response = await getIndex(compactRequest, { params: Promise.resolve({ version: current }) });
+    const body: unknown = await response.json();
+    expect(body).toHaveProperty("format", INDEX_FORMAT);
+    expect(body).not.toHaveProperty("rows");
+    const legacy = indexResponse(current);
+    expect(response.headers.get("etag")).not.toBe(legacy.headers.get("etag"));
+    expect(decodeIndex(body)).toEqual(await legacy.json());
   });
 
   it("answers 404 for a wrong version", async () => {

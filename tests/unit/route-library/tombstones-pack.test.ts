@@ -7,7 +7,8 @@ import { gunzipSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { buildPack } from "../../../scripts/route-library/pack-builder";
-import type { IndexRow, Tombstone } from "@/application/route-library/types";
+import { decodeIndex } from "@/application/route-library/index-codec";
+import type { Tombstone } from "@/application/route-library/types";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const SOURCE = path.join(ROOT, "tests/fixtures/route-library/source");
@@ -36,11 +37,11 @@ function tombstones(packPath: string): Tombstone[] {
   }
 }
 
-function index(packPath: string): { rows: IndexRow[]; version: string } {
+function index(packPath: string) {
   const database = new DatabaseSync(packPath, { readOnly: true });
   try {
     const body = (database.prepare("SELECT body FROM asset WHERE key = 'index'").get() as { body: Uint8Array }).body;
-    return JSON.parse(gunzipSync(body).toString("utf8")) as { rows: IndexRow[]; version: string };
+    return decodeIndex(JSON.parse(gunzipSync(body).toString("utf8")))!;
   } finally {
     database.close();
   }
