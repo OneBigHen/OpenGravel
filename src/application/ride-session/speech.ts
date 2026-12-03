@@ -56,14 +56,14 @@ export interface SpeechCoordinator {
    * A repeated call in the same band is silent, and a new instruction identity
    * starts the bands over.
    */
-  announce(cue: SpeechCue): Promise<boolean>;
+  announce(cue: SpeechCue, stillWanted?: () => boolean): Promise<boolean>;
   /**
    * A sentence that is not a maneuver (a surface change). Turns come first: it
    * waits for a turn being spoken instead of cutting it off, and it is dropped
    * (not spoken late) when `reset()` ran or `stillWanted()` says it no longer
-   * applies by the time its turn comes.
+   * applies by the time its turn comes. Returns whether playback was attempted.
    */
-  announceText(text: string, stillWanted?: () => boolean): Promise<void>;
+  announceText(text: string, stillWanted?: () => boolean): Promise<boolean>;
   /** Stops speech and forgets what was spoken; sentences still waiting are dropped. */
   reset(): Promise<void>;
 }
@@ -78,29 +78,83 @@ export function createSpeechCoordinator(port: SpeechPort | null): SpeechCoordina
     message: port === null ? "Spoken guidance is not supported on this device." : null,
   };
 
-  /** The turn being spoken now; a sentence waits for it, never talks over it. */
-  let turnInProgress: Promise<unknown> | null = null;
-  /** Bumped by `reset()`: a sentence that waited across a reset is stale. */
-  let generation = 0;
+  interface SpeechJob {
+    readonly cue: SpeechCue | null;
+    readonly say: () => Promise<void> | void | undefined;
+    readonly stillWanted: () => boolean;
+    readonly resolve: (spoken: boolean) => void;
+  }
+  let active: SpeechJob | null = null;
+  let pendingTurn: SpeechJob | null = null;
+  let pendingSurface: SpeechJob | null = null;
+
+  function playNext(): void {
+    if (active !== null) return;
+    const job = pendingTurn ?? pendingSurface;
+    if (job === null) return;
+    if (job === pendingTurn) pendingTurn = null;
+    else pendingSurface = null;
+    if (!job.stillWanted()) {
+      job.resolve(false);
+      playNext();
+      return;
+    }
+
+    active = job;
+    const cue = job.cue;
+    if (cue !== null) {
+      state = { status: "speaking", lastInstructionId: cue.instructionId, message: null };
+    }
+    const complete = (spoken: boolean): void => {
+      if (active !== job) return;
+      active = null;
+      if (cue !== null) {
+        state = {
+          status: spoken ? "ready" : "failed",
+          lastInstructionId: cue.instructionId,
+          message: spoken ? null : "Spoken guidance is unavailable.",
+        };
+      }
+      job.resolve(cue === null || spoken);
+      playNext();
+    };
+    // Invoke the adapter now so the first cue starts on the fix that issued it.
+    void new Promise<void>((resolve) => resolve(job.say())).then(
+      () => complete(true),
+      () => complete(false),
+    );
+  }
+
+  function enqueue(
+    cue: SpeechCue | null,
+    say: SpeechJob["say"],
+    stillWanted: SpeechJob["stillWanted"],
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      const job = { cue, say, stillWanted, resolve };
+      // Only the newest waiting cue of either kind can still describe the road ahead.
+      if (cue === null) {
+        pendingSurface?.resolve(false);
+        pendingSurface = job;
+      } else {
+        pendingTurn?.resolve(false);
+        pendingTurn = job;
+      }
+      playNext();
+    });
+  }
 
   return {
     snapshot(): SpeechState {
       return state;
     },
 
-    async announceText(text: string, stillWanted: () => boolean = () => true): Promise<void> {
-      if (port?.speakText === undefined) return;
-      const issuedIn = generation;
-      while (turnInProgress !== null && issuedIn === generation) await turnInProgress;
-      if (issuedIn !== generation || !stillWanted()) return;
-      try {
-        await port.speakText(text);
-      } catch {
-        // A sentence that fails to speak never stops the ride.
-      }
+    announceText(text: string, stillWanted: () => boolean = () => true): Promise<boolean> {
+      if (port?.speakText === undefined) return Promise.resolve(false);
+      return enqueue(null, () => port.speakText?.(text), stillWanted);
     },
 
-    async announce(cue: SpeechCue): Promise<boolean> {
+    async announce(cue: SpeechCue, stillWanted: () => boolean = () => true): Promise<boolean> {
       if (port === null) return false;
       if (bands === null || bands.instructionId !== cue.instructionId) {
         bands = { instructionId: cue.instructionId, spoken: new Set() };
@@ -110,53 +164,31 @@ export function createSpeechCoordinator(port: SpeechPort | null): SpeechCoordina
         (threshold) => cue.distanceMeters <= threshold,
       );
       if (crossed.every((threshold) => current.spoken.has(threshold))) return false;
-      // Fence every crossed band before awaiting: two fixes cannot race the same
-      // band into the speech queue, a jump across several bands speaks once, and
-      // a failing adapter cannot retry-spam every second.
-      for (const threshold of crossed) current.spoken.add(threshold);
-      state = {
-        status: "speaking",
-        lastInstructionId: cue.instructionId,
-        message: null,
-      };
-      const speaking = new Promise<void>((resolve) => resolve(port.speak(cue)));
-      const settled = speaking.then(() => undefined, () => undefined);
-      turnInProgress = settled;
-      try {
-        await speaking;
-        state = {
-          status: "ready",
-          lastInstructionId: cue.instructionId,
-          message: null,
-        };
-        return true;
-      } catch {
-        state = {
-          status: "failed",
-          lastInstructionId: cue.instructionId,
-          message: "Spoken guidance is unavailable.",
-        };
-        return false;
-      } finally {
-        if (turnInProgress === settled) turnInProgress = null;
-      }
+      return enqueue(cue, () => {
+        // Count a band only when playback starts. A dropped cue can be
+        // offered again, and a failed adapter still cannot spam the rider.
+        for (const threshold of crossed) current.spoken.add(threshold);
+        return port.speak(cue);
+      }, stillWanted);
     },
 
     async reset(): Promise<void> {
       bands = null;
-      generation += 1;
-      turnInProgress = null;
+      const discarded = [active, pendingTurn, pendingSurface];
+      active = pendingTurn = pendingSurface = null;
+      for (const job of discarded) job?.resolve(false);
       if (port === null) return;
-      try {
-        await port.cancel?.();
-        state = { status: "idle", lastInstructionId: null, message: null };
-      } catch {
-        state = {
+      const idle: SpeechState = { status: "idle", lastInstructionId: null, message: null };
+      state = idle;
+      // The bridge can leave canceled promises pending. Reset immediately and
+      // ignore results from the old job, including a late cancellation error.
+      void new Promise<void>((resolve) => resolve(port.cancel?.())).catch(() => {
+        if (state === idle) state = {
           status: "failed",
           lastInstructionId: null,
           message: "Spoken guidance could not be stopped.",
         };
-      }
+      });
     },
   };
 }

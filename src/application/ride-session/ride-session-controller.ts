@@ -156,18 +156,9 @@ export interface RideSessionController extends RideSessionNavigationPort {
   resume(sessionId: RideSessionId): Promise<SessionRecoveryReport>;
   /** The last recovery this controller performed, if any. */
   recovery(): SessionRecoveryReport | null;
-  /**
-   * Waits for every queued durable write and, if some events never reached the
-   * journal, tries them once more. It says how it ended: `durable` (everything
-   * is in the journal), `failed` (some events are still only in memory) or
-   * `unsaved` (no repository is wired). It never forces a checkpoint.
-   */
-  flush(): Promise<SessionPersistenceStatus>;
-  /**
-   * `true` while the live session is ahead of its journal: a write failed and
-   * those events are waiting to be written again. A reload now would restore
-   * older state, so the ride says so (and keeps retrying with every event).
-   */
+  /** Waits for every queued durable write; it never forces a checkpoint. */
+  flush(): Promise<void>;
+  /** Whether an append failed since the last durable checkpoint for this ride. */
   journalWriteFailed(): boolean;
   /** Detaches the controller: later commands are refused, not queued. */
   dispose(): void;
@@ -193,12 +184,7 @@ export function createRideSessionController(
   let lastRecovery: SessionRecoveryReport | null = null;
   let disposed = false;
   let chain: Promise<unknown> = Promise.resolve();
-  /**
-   * Applied events the journal has not taken yet, oldest first. They are written
-   * ahead of the next event (same order, consecutive sequence numbers), so a
-   * failed write delays the journal; it never leaves a hole in it.
-   */
-  let unsaved: RideSessionEvent[] = [];
+  let failedJournal: RideSessionId | null = null;
 
   /**
    * Serializes durable writes. `dispatch` awaits its own write, and a write that
@@ -214,8 +200,7 @@ export function createRideSessionController(
   }
 
   /**
-   * Journals one applied event (after any events a failed write left behind,
-   * so the journal never has a hole) and folds a checkpoint when the batch is full or
+   * Journals one applied event and folds a checkpoint when the batch is full or
    * the event is a boundary. A checkpoint failure leaves the event journaled:
    * the caller is told the event is durable, and the fold is retried by the next
    * command because `uncheckpointed` is left standing.
@@ -226,30 +211,23 @@ export function createRideSessionController(
     appliedState: RideSessionState,
   ): Promise<SessionPersistenceStatus> {
     if (repository === null) return "unsaved";
-    // Anything an earlier failure left behind goes first, then this event.
-    const pending = [...unsaved, event];
-    const entries: RideSessionJournalEntry[] = pending.map((pendingEvent, index) => ({
-      seq: lastSeq + 1 + index,
-      event: pendingEvent,
-    }));
-    const seq = lastSeq + pending.length;
-    const remember = (): void => {
-      // Only the newest position matters to a restored ride: keep one.
-      unsaved = event.type === "position.updated"
-        ? [...pending.filter((kept) => kept === event || kept.type !== "position.updated")]
-        : pending;
-    };
+    const seq = lastSeq + 1;
+    const entry: RideSessionJournalEntry = { seq, event };
     try {
-      const appended = await repository.appendEvents(sessionId, entries);
+      const appended = await repository.appendEvents(sessionId, [entry]);
       if (!appended.ok) {
-        remember();
+        failedJournal = sessionId;
         return "failed";
       }
+    } catch {
+      failedJournal = sessionId;
+      return "failed";
+    }
+    try {
       lastSeq = seq;
-      unsaved = [];
-      uncheckpointed += pending.length;
+      uncheckpointed += 1;
       if (
-        pending.some((pendingEvent) => SESSION_BOUNDARY_EVENT_TYPES.includes(pendingEvent.type)) ||
+        SESSION_BOUNDARY_EVENT_TYPES.includes(event.type) ||
         uncheckpointed >= checkpointInterval
       ) {
         const folded = await repository.checkpoint({
@@ -257,12 +235,14 @@ export function createRideSessionController(
           checkpointSeq: seq,
           writerToken,
         });
-        if (folded.ok) uncheckpointed = 0;
+        if (folded.ok) {
+          uncheckpointed = 0;
+          if (failedJournal === sessionId) failedJournal = null;
+        }
       }
       return "durable";
     } catch (error: unknown) {
       void error;
-      remember();
       return "failed";
     }
   }
@@ -282,7 +262,6 @@ export function createRideSessionController(
     if (newSession) {
       lastSeq = 0;
       uncheckpointed = 0;
-      unsaved = [];
     }
     state = applied;
     const persistence = await enqueue(() => persist(applied.sessionId, event, applied));
@@ -364,7 +343,7 @@ export function createRideSessionController(
 
       const reconstructed = reconstruction.state;
       state = reconstructed;
-      unsaved = [];
+      if (failedJournal === sessionId) failedJournal = null;
       lastSeq = reconstruction.checkpointSeq + reconstruction.appliedEventCount;
       uncheckpointed = reconstruction.appliedEventCount;
 
@@ -393,21 +372,12 @@ export function createRideSessionController(
       return lastRecovery;
     },
 
-    async flush(): Promise<SessionPersistenceStatus> {
+    async flush(): Promise<void> {
       await chain;
-      if (repository === null) return "unsaved";
-      const current = state;
-      const last = unsaved[unsaved.length - 1];
-      if (current !== null && last !== undefined) {
-        // One more try for what the journal missed; the next event would anyway.
-        unsaved = unsaved.slice(0, -1);
-        await enqueue(() => persist(current.sessionId, last, current));
-      }
-      return unsaved.length > 0 ? "failed" : "durable";
     },
 
     journalWriteFailed(): boolean {
-      return unsaved.length > 0;
+      return failedJournal !== null && failedJournal === state?.sessionId;
     },
 
     dispose(): void {

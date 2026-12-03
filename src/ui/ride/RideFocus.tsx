@@ -314,6 +314,7 @@ export function RideFocus({
 }: RideFocusProps) {
   const status = useStore(store, (state) => state.status);
   const statusMessage = useStore(store, (state) => state.statusMessage);
+  const journalWriteFailed = useStore(store, (state) => state.journalWriteFailed);
   const lastError = useStore(store, (state) => state.lastError);
   const viewModel = useStore(store, (state) => state.viewModel);
   const navigation = useStore(store, (state) => state.navigation);
@@ -1200,6 +1201,12 @@ export function RideFocus({
         )}
 
         {!noSignalRide.noSignal || terminal !== null ? null : <RideNoSignalChip kept={noSignalRide.kept !== null} />}
+
+        {journalWriteFailed ? (
+          <div className="og-ride__card" data-testid="ride-journal-warning" role="alert">
+            <p className="og-ride__card-text">Some ride updates couldn&apos;t be saved on this device.</p>
+          </div>
+        ) : null}
 
         {farFromStart === null || terminal !== null ? null : (
           <div className="og-ride__card" data-testid="ride-far-from-start" role="alert">

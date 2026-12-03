@@ -63,7 +63,7 @@ function engineDouble(): {
       start,
       syncLifecycle,
       stop,
-      flush: async () => "durable" as const,
+      flush: async () => undefined,
     },
   };
 }
@@ -1242,9 +1242,7 @@ describe("Ride Focus journal write failures", () => {
     await ride.store.getState().finish();
 
     expect(ride.controller.snapshot()?.activity).toBe("completed");
-    expect(ride.store.getState().statusMessage).toBe(
-      "The ride was updated on this device but could not be saved. Free device storage, then retry.",
-    );
+    expect(ride.store.getState().journalWriteFailed).toBe(true);
     // Not durable, so the pointer stays: the ride must still be recoverable.
     expect(ride.pointer.read().status).toBe("found");
     expect(telemetry.intents).not.toContain("ride_completed");
@@ -1263,9 +1261,7 @@ describe("Ride Focus journal write failures", () => {
 
     expect(ride.controller.snapshot()?.activity).toBe("paused");
     expect(ride.store.getState().lastError).toBeNull();
-    expect(ride.store.getState().statusMessage).toBe(
-      "The ride was updated on this device but could not be saved. Free device storage, then retry.",
-    );
+    expect(ride.store.getState().journalWriteFailed).toBe(true);
 
     ride.store.getState().stop();
     ride.database.close();
@@ -1484,7 +1480,7 @@ describe("review findings: Finish and the journal", () => {
     const ride = await makeRide({
       suggestions: "on",
       record: true,
-      createNavigationEngine: () => ({ ...engine.engine, drainRecording: drain, reopenRecording: () => { order.push("reopen"); } }),
+      createNavigationEngine: () => ({ ...engine.engine, drainRecording: drain, endRecordingDrain: () => { order.push("reopen"); } }),
     });
     const finish = ride.recording.finish.bind(ride.recording);
     vi.spyOn(ride.recording, "finish").mockImplementation(async (at) => { order.push("seal"); return finish(at); });
@@ -1497,19 +1493,68 @@ describe("review findings: Finish and the journal", () => {
     ride.database.close();
   });
 
-  it("tells the rider when the journal is behind, and clears it once it catches up", async () => {
+  it("times out a stuck Finish once and reopens the recording without sealing", async () => {
+    const engine = engineDouble();
+    const drain = vi.fn(() => new Promise<void>(() => undefined));
+    const reopen = vi.fn();
+    const ride = await makeRide({
+      suggestions: "off",
+      record: true,
+      createNavigationEngine: () => ({ ...engine.engine, drainRecording: drain, endRecordingDrain: reopen }),
+    });
+    const seal = vi.spyOn(ride.recording, "finish");
+    vi.useFakeTimers();
+    try {
+      const finishing = ride.store.getState().finish();
+      void ride.store.getState().finish();
+      expect(drain).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await finishing;
+      expect(seal).not.toHaveBeenCalled();
+      expect(reopen).toHaveBeenCalledExactlyOnceWith(true);
+      expect(ride.store.getState().lastError).toMatch(/try again/i);
+    } finally {
+      vi.useRealTimers();
+      ride.store.getState().stop();
+      ride.database.close();
+    }
+  });
+
+  it("reopens a recording if saving throws before it is sealed", async () => {
+    const engine = engineDouble();
+    const reopen = vi.fn();
+    const ride = await makeRide({
+      suggestions: "off",
+      record: true,
+      createNavigationEngine: () => ({ ...engine.engine, drainRecording: async () => undefined, endRecordingDrain: reopen }),
+    });
+    vi.spyOn(ride.recording, "finish").mockRejectedValueOnce(new Error("storage unavailable"));
+    await expect(ride.store.getState().finish()).resolves.toBeUndefined();
+    expect(reopen).toHaveBeenCalledExactlyOnceWith(true);
+    expect(ride.store.getState().lastError).toMatch(/try again/i);
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+
+  it("shows journal health independently of the recording status", async () => {
     const journal = { failed: false };
-    const ride = await makeRide({ suggestions: "off", failingJournal: journal });
+    const ride = await makeRide({ suggestions: "off", record: true, failingJournal: journal });
+    await ride.store.getState().stopRecording();
+    const recordingMessage = ride.store.getState().statusMessage;
+    expect(recordingMessage).toMatch(/recording is off/i);
 
     journal.failed = true;
     await ride.moveTo({ lon: -77.199, lat: 40.101 });
     ride.tick();
-    expect(ride.store.getState().statusMessage).toMatch(/could not be saved on this device yet/);
+    expect(ride.store.getState().statusMessage).toBe(recordingMessage);
+    expect(ride.store.getState()).toMatchObject({ journalWriteFailed: true });
 
     journal.failed = false;
     await ride.moveTo({ lon: -77.1989, lat: 40.1011 });
     ride.tick();
-    expect(ride.store.getState().statusMessage).toBeNull();
+    expect(ride.store.getState()).toMatchObject({ journalWriteFailed: true });
+    await ride.store.getState().pause();
+    expect(ride.store.getState()).toMatchObject({ journalWriteFailed: false });
 
     ride.store.getState().stop();
     ride.database.close();

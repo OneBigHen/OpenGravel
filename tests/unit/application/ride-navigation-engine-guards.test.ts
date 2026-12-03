@@ -8,7 +8,7 @@ import type { PositionSource, PositionSourceObserver } from "@/application/ride-
 import { createRideSessionController } from "@/application/ride-session/ride-session-controller";
 import type { RideSessionRepositoryPort } from "@/application/persistence/ride-session-repository";
 import type { SpeechCue, SpeechPort } from "@/application/ride-session/speech";
-import { modeChangedEvent, recordingStartedEvent } from "@/domain/ride-session/create";
+import { modeChangedEvent, recordingStartedEvent, sessionPausedEvent, sessionResumedEvent } from "@/domain/ride-session/create";
 import { asSessionInstructionId } from "@/domain/ride-session/ids";
 import { newRideId } from "@/domain/ride/ids";
 import { asRouteCandidateId } from "@/domain/route/ids";
@@ -153,7 +153,7 @@ describe("a reroute that has not finished saving does not let the old route guid
 });
 
 describe("Finish keeps every accepted track point", () => {
-  it("drains the fixes still waiting for the recording, then refuses new ones", async () => {
+  it("drains earlier fixes and replays held fixes in order if Finish fails", async () => {
     const journal = gatedJournal();
     const { time, bindingA, controller, positions } = await guidedRide({ journal });
     await controller.dispatch(recordingStartedEvent("rec_guard" as RecordingId, time.now()));
@@ -174,15 +174,21 @@ describe("Finish keeps every accepted track point", () => {
 
     let drained = false;
     const draining = engine.drainRecording?.().then(() => { drained = true; });
-    // A fix after Finish began is not the recording's any more.
+    // A fix after Finish began is held until we know whether the trace was sealed.
     time.advance(750);
     positions.fix(40, time.now());
+    const heldAt = time.now();
     await Promise.resolve();
     expect(drained).toBe(false);
     release();
     await draining;
 
     expect(recorded).toEqual(sent);
+    engine.endRecordingDrain?.(true);
+    time.advance(750);
+    positions.fix(50, time.now());
+    await engine.flush();
+    expect(recorded).toEqual([...sent, heldAt, time.now()]);
     await engine.stop();
   });
 });
@@ -236,13 +242,12 @@ describe("speech waiting behind a turn is dropped when the route is replaced", (
     await controller.start({ activity: "guided", rideId: newRideId(), rideRevision: 1, route: bindingA, at: time.now() });
     const positions = source();
     const events: string[] = [];
-    let finishTurn: () => void = () => undefined;
     const engine = createRideNavigationEngine({
       session: controller, route: routeFor(bindingA, "instr_turn"), positionSource: positions.source,
       speech: {
-        speak: () => new Promise<void>((resolve) => { finishTurn = resolve; }),
+        speak: () => new Promise<void>(() => undefined),
         speakText: (text: string) => { events.push(`text:${text}`); },
-        cancel: () => { events.push("cancel"); },
+        cancel: () => { events.push("cancel"); return new Promise<void>(() => undefined); },
       },
       surfaceVoice: async (_progress, voice) => { await voice.speakText?.("Gravel ahead."); },
       now: time.now,
@@ -252,16 +257,22 @@ describe("speech waiting behind a turn is dropped when the route is replaced", (
     positions.fix(450, time.now());
     await Promise.resolve();
 
-    await engine.stop();
-    finishTurn();
-    await engine.flush();
+    const stopped = engine.stop().then(() => engine.flush());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      expect(await Promise.race([stopped.then(() => "stopped"), new Promise((resolve) => {
+        timer = setTimeout(() => resolve("stuck"), 100);
+      })])).toBe("stopped");
+    } finally {
+      clearTimeout(timer);
+    }
 
     expect(events).toEqual(["cancel"]);
   });
 });
 
-describe("a journal write that fails is reported and retried, not forgotten", () => {
-  it("keeps the unsaved events, writes them in order on the next write, and says so on flush()", async () => {
+describe("journal health without event replay", () => {
+  it("never retries missed appends, even when flush and a new write overlap", async () => {
     const journal = gatedJournal();
     const { time, controller } = await guidedRide({ journal });
     journal.failing.on = true;
@@ -269,18 +280,58 @@ describe("a journal write that fails is reported and retried, not forgotten", ()
     const first = await controller.dispatch(modeChangedEvent("guided", time.now(), { planningGeneration: 2, routeId: asRouteCandidateId("route_b") }));
     expect(first.persistence).toBe("failed");
     expect(controller.journalWriteFailed()).toBe(true);
-    expect(await controller.flush()).toBe("failed");
+    await controller.flush();
 
     journal.failing.on = false;
     time.advance(1_000);
+    const flushing = Promise.all([controller.flush(), controller.flush()]);
     await controller.dispatch({
       type: "position.updated",
       at: time.now(),
       position: { coordinate: { lon: START_LON, lat: LAT }, observedAt: time.now(), accuracyMeters: 5, headingDegrees: 90, speedMps: 10 },
     });
 
+    await flushing;
+    expect(journal.written).toEqual(["session.started", "position.updated"]);
+    expect(controller.journalWriteFailed()).toBe(true);
+    journal.failing.on = true;
+    for (let index = 0; index < 100; index += 1) {
+      await controller.dispatch(sessionPausedEvent(time.now(), "rider"));
+      await controller.dispatch(sessionResumedEvent(time.now()));
+    }
+    journal.failing.on = false;
+    await controller.dispatch(sessionPausedEvent(time.now(), "rider"));
+    expect(journal.written).toEqual(["session.started", "position.updated", "session.paused"]);
     expect(controller.journalWriteFailed()).toBe(false);
-    expect(journal.written.slice(-2)).toEqual(["mode.changed", "position.updated"]);
-    expect(await controller.flush()).toBe("durable");
   });
+});
+
+it("serializes turns and then drops a surface cue when guidance is off-route", async () => {
+  const { time, bindingA, controller, positions } = await guidedRide();
+  const events: string[] = [];
+  const done: Array<() => void> = [];
+  const engine = createRideNavigationEngine({
+    session: controller, route: routeFor(bindingA, "instr_turn"), positionSource: positions.source, now: time.now,
+    speech: {
+      speak: (cue) => {
+        events.push(cue.distanceMeters < 100 ? "near turn" : "turn");
+        return new Promise<void>((resolve) => { done.push(resolve); });
+      },
+      speakText: () => { events.push("gravel"); },
+    },
+    surfaceVoice: async (_progress, voice) => { await voice.speakText?.("Gravel ahead."); },
+  });
+  await engine.start();
+  time.advance(750);
+  positions.fix(100, time.now());
+  time.advance(750);
+  positions.fix(450, time.now());
+  expect(events).toEqual(["turn"]);
+  done[0]?.();
+  await vi.waitFor(() => expect(events).toEqual(["turn", "near turn"]));
+  positions.deviation(true);
+  done[1]?.();
+  await engine.flush();
+  expect(events).toEqual(["turn", "near turn"]);
+  await engine.stop();
 });

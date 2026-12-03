@@ -53,6 +53,23 @@ describe("speech coordinator", () => {
     expect(speak).toHaveBeenCalledTimes(3);
   });
 
+  it("offers a dropped turn band again once it is current", async () => {
+    let finishTurn: (() => void) | undefined;
+    const speak = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { finishTurn = resolve; }))
+      .mockResolvedValue(undefined);
+    const speech = createSpeechCoordinator({ speak });
+    const first = speech.announce(CUE);
+    const near = { ...CUE, distanceMeters: 80 };
+    const dropped = speech.announce(near, () => false);
+
+    finishTurn?.();
+    await first;
+    await expect(dropped).resolves.toBe(false);
+    await expect(speech.announce(near)).resolves.toBe(true);
+    expect(speak.mock.calls.map(([cue]) => cue.distanceMeters)).toEqual([180, 80]);
+  });
+
   it("surfaces speech failure without throwing or retry-spamming the cue", async () => {
     const speech = createSpeechCoordinator({
       speak: vi.fn(async () => {
