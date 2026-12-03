@@ -62,13 +62,29 @@ if [ ! -f .next/BUILD_ID ] || [ "$(cat .ogv-release-sha 2>/dev/null)" != "$SHA" 
 fi
 
 log "candidate on :$CANDIDATE_PORT"
-node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$CANDIDATE_PORT" >"$DIR/.ogv-candidate.log" 2>&1 &
+# A candidate left running for QA (CANDIDATE_ONLY=1) still holds the port. Stop
+# it; anything else on the port is not ours, so stop here. Without this the new
+# candidate fails to bind and the smoke below tests the OLD build (2026-12-03).
+for pid in $(ss -Htlnp "sport = :$CANDIDATE_PORT" 2>/dev/null | grep -oP 'pid=\K[0-9]+' | sort -u); do
+  if [[ "$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" == */og-release-* ]]; then
+    log "stopping old candidate pid $pid on :$CANDIDATE_PORT"
+    kill "$pid" 2>/dev/null || true
+    for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
+  else
+    log ":$CANDIDATE_PORT is held by pid $pid, which is not an OpenGravel release; production untouched"
+    exit 1
+  fi
+done
+OGV_BUILD_ID=$SHA node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$CANDIDATE_PORT" >"$DIR/.ogv-candidate.log" 2>&1 &
 CANDIDATE=$!
 trap 'kill $CANDIDATE 2>/dev/null || true' EXIT
 for _ in $(seq 1 60); do
   curl -fsS -o /dev/null "http://127.0.0.1:$CANDIDATE_PORT/api/health" 2>/dev/null && break
   sleep 1
 done
+kill -0 "$CANDIDATE" 2>/dev/null || { log "candidate exited at start; production untouched"; tail -20 "$DIR/.ogv-candidate.log"; exit 1; }
+SERVED=$(curl -fsS "http://127.0.0.1:$CANDIDATE_PORT/api/health" 2>/dev/null | grep -oP '"buildId":"\K[0-9a-f]+' || true)
+[ "$SERVED" = "$SHA" ] || { log "candidate answers as build '${SERVED:-none}', expected $SHA; production untouched"; exit 1; }
 "$HERE/smoke.sh" "http://127.0.0.1:$CANDIDATE_PORT" || { log "candidate smoke failed; production untouched"; tail -20 "$DIR/.ogv-candidate.log"; exit 1; }
 if [ "${CANDIDATE_ONLY:-0}" = 1 ]; then
   trap - EXIT
