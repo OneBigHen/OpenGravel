@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   RIDE_FOCUS_DIM,
+  RIDE_FOCUS_KEEP_LAYER_IDS,
+  RIDE_FOCUS_LINE_DIM,
   RIDE_FOCUS_ROAD_OPACITY,
   type RoadOpacityEntry,
   SATELLITE_RIDE_ROAD_OPACITY,
@@ -18,10 +20,10 @@ describe("map first: discovery layers step back while a ride is shown", () => {
   it("dims the twisty/gravel lines when a ride appears and restores them when it is cleared", () => {
     const originals = new Map<string, unknown>();
     const on = rideFocusChanges([twisty(0.9)], true, originals);
-    expect(on).toEqual([{ id: "ogv-info-line", property: "line-opacity", value: 0.9 * RIDE_FOCUS_DIM }]);
+    expect(on).toEqual([{ id: "ogv-info-line", property: "line-opacity", value: ["*", 0.9, RIDE_FOCUS_LINE_DIM] }]);
     // Already dimmed: nothing more to do.
-    expect(rideFocusChanges([twisty(0.9 * RIDE_FOCUS_DIM)], true, originals)).toEqual([]);
-    const off = rideFocusChanges([twisty(0.9 * RIDE_FOCUS_DIM)], false, originals);
+    expect(rideFocusChanges([twisty(["*", 0.9, RIDE_FOCUS_LINE_DIM])], true, originals)).toEqual([]);
+    const off = rideFocusChanges([twisty(["*", 0.9, RIDE_FOCUS_LINE_DIM])], false, originals);
     expect(off).toEqual([{ id: "ogv-info-line", property: "line-opacity", value: 0.9 }]);
   });
 
@@ -35,7 +37,33 @@ describe("map first: discovery layers step back while a ride is shown", () => {
     const originals = new Map<string, unknown>();
     rideFocusChanges([twisty(0.9)], true, originals);
     const again = rideFocusChanges([twisty(0.9)], true, originals);
-    expect(again).toEqual([{ id: "ogv-info-line", property: "line-opacity", value: 0.9 * RIDE_FOCUS_DIM }]);
+    expect(again).toEqual([{ id: "ogv-info-line", property: "line-opacity", value: ["*", 0.9, RIDE_FOCUS_LINE_DIM] }]);
+  });
+
+  it("takes rider-picked ride lines off the map while a ride is shown, keeps warnings, dims the rest to a third", () => {
+    expect(RIDE_FOCUS_LINE_DIM).toEqual(["match", ["get", "layerId"], "rider-picked", 0, [...RIDE_FOCUS_KEEP_LAYER_IDS], 1, RIDE_FOCUS_DIM]);
+    // Never hide a warning: access, closures and road work stay at full strength.
+    for (const id of ["mvum", "trail-closures", "gates", "private-roads", "work-zones", "active-fire", "live-traffic"]) {
+      expect(RIDE_FOCUS_KEEP_LAYER_IDS).toContain(id);
+    }
+    expect(RIDE_FOCUS_KEEP_LAYER_IDS).not.toContain("rider-picked");
+    expect(RIDE_FOCUS_KEEP_LAYER_IDS).not.toContain("great-roads");
+    // A MapLibre match refuses a label twice.
+    expect(new Set(RIDE_FOCUS_KEEP_LAYER_IDS).size).toBe(RIDE_FOCUS_KEEP_LAYER_IDS.length);
+    // A zoom step keeps ["zoom"] at the top: the data factor goes in at each output.
+    const stepped = ["step", ["zoom"], ["case", ["==", ["get", "layerId"], "great-roads"], 0.75, 0.85], 11, 0.85];
+    const [change] = rideFocusChanges([twisty(stepped)], true, new Map());
+    expect(change?.value).toEqual([
+      "step", ["zoom"],
+      ["*", ["case", ["==", ["get", "layerId"], "great-roads"], 0.75, 0.85], RIDE_FOCUS_LINE_DIM],
+      11, ["*", 0.85, RIDE_FOCUS_LINE_DIM],
+    ]);
+    // Dots keep warnings too, and have no rider-picked exit.
+    const point: HostedStyleLayer = { id: "ogv-info-point", type: "circle", paint: { "circle-opacity": 1 } };
+    const dot = rideFocusChanges([point], true, new Map())[0]?.value as unknown[];
+    expect(dot[0]).toBe("*");
+    expect(JSON.stringify(dot)).toContain("work-zones");
+    expect(JSON.stringify(dot)).not.toContain("rider-picked");
   });
 
   it("leaves layers alone when there is no ride and nothing was dimmed", () => {

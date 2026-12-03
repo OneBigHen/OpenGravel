@@ -2,13 +2,15 @@
  * Map first (owner, 2026-11-12): two quiet-down rules the host applies to the
  * style it is given, written as pure plans so they can be tested without a map.
  *
- * - While a ride is on the map, the discovery layers (twisty roads, gravel,
- *   curated rides, road history) step back to a third of their strength, so the
- *   ride and its choices are what the eye finds. They return in full when the
- *   ride is cleared.
+ * - While a ride is on the map (planning or riding), the discovery layers
+ *   (twisty roads, gravel, road history) step back to a third of their
+ *   strength, rider-picked ride lines leave, and warnings keep full strength, so the ride and its choices are
+ *   what the eye finds. They return in full when the ride is cleared.
  * - Over satellite imagery, the basemap's street lines step back: the imagery
  *   already shows the roads, and white streets made every ride look the same.
  */
+
+import { MAP_LAYERS } from "@/application/map-layers/catalog";
 
 import { scaleOpacity } from "./scale-opacity";
 import type { HostedStyleLayer } from "./visual-detail";
@@ -18,14 +20,45 @@ export const RIDE_FOCUS_DIM = 0.35;
 /** How strong the basemap streets stay over satellite imagery. */
 export const SATELLITE_ROAD_OPACITY = 0.4;
 
-export const RIDE_FOCUS_DIM_LAYERS: readonly (readonly [string, string])[] = [
-  ["ogv-info-line", "line-opacity"],
-  ["ogv-info-line-casing", "line-opacity"],
-  ["ogv-info-line-minor", "line-opacity"],
-  ["ogv-info-line-casing-minor", "line-opacity"],
-  ["ogv-info-surface", "line-opacity"],
-  ["ogv-info-point", "circle-opacity"],
-  ["ogv-info-point", "circle-stroke-opacity"],
+/**
+ * Rider-picked ride lines leave the map entirely while a ride is shown
+ * (2026-12-03): with the national library on, a zoomed-out route sat in a web
+ * of plum lines the same hue as the ride itself. The rides worth a detour are
+ * named and drawn beside the route by "Great roads near your route" instead.
+ */
+/**
+ * Warnings never step back (owner rule: never hide a warning): access rules,
+ * closures, gates, fords, hunting season, road work, fire and live traffic keep
+ * their full strength while a ride is shown, on the handlebar screen above all.
+ */
+export const RIDE_FOCUS_KEEP_LAYER_IDS: readonly string[] = [...new Set([
+  ...MAP_LAYERS
+    .filter((layer) => layer.category === "access" || layer.category === "conditions")
+    .map((layer): string => layer.id),
+  "live-traffic",
+])];
+
+export const RIDE_FOCUS_LINE_DIM: readonly unknown[] = [
+  "match", ["get", "layerId"],
+  "rider-picked", 0,
+  [...RIDE_FOCUS_KEEP_LAYER_IDS], 1,
+  RIDE_FOCUS_DIM,
+];
+/** Dots: the same rule without the rider-picked exit (their starts are not lines). */
+export const RIDE_FOCUS_POINT_DIM: readonly unknown[] = [
+  "match", ["get", "layerId"],
+  [...RIDE_FOCUS_KEEP_LAYER_IDS], 1,
+  RIDE_FOCUS_DIM,
+];
+
+export const RIDE_FOCUS_DIM_LAYERS: readonly (readonly [string, string, number | readonly unknown[]])[] = [
+  ["ogv-info-line", "line-opacity", RIDE_FOCUS_LINE_DIM],
+  ["ogv-info-line-casing", "line-opacity", RIDE_FOCUS_LINE_DIM],
+  ["ogv-info-line-minor", "line-opacity", RIDE_FOCUS_LINE_DIM],
+  ["ogv-info-line-casing-minor", "line-opacity", RIDE_FOCUS_LINE_DIM],
+  ["ogv-info-surface", "line-opacity", RIDE_FOCUS_DIM],
+  ["ogv-info-point", "circle-opacity", RIDE_FOCUS_POINT_DIM],
+  ["ogv-info-point", "circle-stroke-opacity", RIDE_FOCUS_POINT_DIM],
 ];
 
 export interface PaintChange {
@@ -46,16 +79,16 @@ export function rideFocusChanges(
   originals: Map<string, unknown>,
 ): readonly PaintChange[] {
   const changes: PaintChange[] = [];
-  for (const [id, property] of RIDE_FOCUS_DIM_LAYERS) {
+  for (const [id, property, factor] of RIDE_FOCUS_DIM_LAYERS) {
     const layer = layers.find((candidate) => candidate.id === id);
     if (layer === undefined) continue;
     const key = `${id}|${property}`;
     const now = layer.paint?.[property];
     if (focused) {
-      const dimmed = originals.has(key) ? JSON.stringify(scaleOpacity(originals.get(key), RIDE_FOCUS_DIM)) : null;
+      const dimmed = originals.has(key) ? JSON.stringify(scaleOpacity(originals.get(key), factor)) : null;
       if (JSON.stringify(now) === dimmed) continue;
       originals.set(key, now);
-      changes.push({ id, property, value: scaleOpacity(now, RIDE_FOCUS_DIM) });
+      changes.push({ id, property, value: scaleOpacity(now, factor) });
     } else if (originals.has(key)) {
       changes.push({ id, property, value: originals.get(key) ?? null });
       originals.delete(key);
