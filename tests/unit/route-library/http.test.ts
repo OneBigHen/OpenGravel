@@ -2,13 +2,14 @@ import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { gunzipSync } from "node:zlib";
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
 import { parseCatalogEntry } from "@/application/explore/catalog";
+import { GET as getIndex } from "@/app/api/route-library/[version]/index.json/route";
+import { GET as getLines } from "@/app/api/route-library/[version]/lines/[state]/route";
 import { parseGpx } from "@/infrastructure/import/gpx-parser";
 import { libraryRideAsCatalogEntry } from "@/server/route-library/as-catalog-entry";
 import { gpxResponse, indexResponse, linesResponse, manifestResponse, rideResponse } from "@/server/route-library/http";
@@ -62,36 +63,36 @@ describe("the manifest", () => {
 });
 
 describe("the index and the state lines", () => {
-  it("sends the stored gzip as it is, cached for a year", async () => {
-    const response = indexResponse(request({ "accept-encoding": "gzip" }), await version());
+  it("returns JSON for the HTTP server to encode, cached for a year", async () => {
+    const response = await getIndex(request({ "accept-encoding": "gzip" }), { params: Promise.resolve({ version: await version() }) });
     expect(response.status).toBe(200);
-    expect(response.headers.get("content-encoding")).toBe("gzip");
+    expect(response.headers.get("content-encoding")).toBeNull();
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
-    const body = JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer())).toString("utf8")) as { rows: unknown[]; precision: number };
+    const body = (await response.json()) as { rows: unknown[]; precision: number };
     expect(body.rows).toHaveLength(14);
     expect(body.precision).toBe(5);
   });
 
-  it("unpacks it for a client that cannot read gzip", async () => {
-    const response = indexResponse(request(), await version());
+  it("serves the same index without gzip negotiation", async () => {
+    const response = await getIndex(request(), { params: Promise.resolve({ version: await version() }) });
     expect(response.headers.get("content-encoding")).toBeNull();
     expect(((await response.json()) as { rows: unknown[] }).rows).toHaveLength(14);
   });
 
   it("answers 404 for a wrong version", async () => {
-    expect(indexResponse(request(), "deadbeef0000").status).toBe(404);
-    expect(linesResponse(request(), "deadbeef0000", "PA.json").status).toBe(404);
+    expect(indexResponse("deadbeef0000").status).toBe(404);
+    expect(linesResponse("deadbeef0000", "PA.json").status).toBe(404);
   });
 
   it("serves a state's lines as <ST>.json", async () => {
-    const response = linesResponse(request({ "accept-encoding": "gzip" }), await version(), "PA.json");
+    const response = await getLines(request({ "accept-encoding": "gzip" }), { params: Promise.resolve({ version: await version(), state: "PA.json" }) });
     expect(response.status).toBe(200);
-    const body = JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer())).toString("utf8")) as { state: string; lines: [string, string][] };
+    const body = (await response.json()) as { state: string; lines: [string, string][] };
     expect(body.state).toBe("PA");
     expect(body.lines).toHaveLength(4);
-    expect(linesResponse(request(), await version(), "ZZ.json").status).toBe(404);
-    expect(linesResponse(request(), await version(), "../index.json").status).toBe(404);
+    expect(linesResponse(await version(), "ZZ.json").status).toBe(404);
+    expect(linesResponse(await version(), "../index.json").status).toBe(404);
   });
 });
 
