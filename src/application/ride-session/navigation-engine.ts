@@ -156,20 +156,65 @@ export function createRideNavigationEngine(
     await options.session.dispatch(offRouteChangedEvent(state, now()));
   }
 
-  async function handleFix(fix: PositionPipelineState["lastFix"]): Promise<void> {
-    if (fix === null) return;
+  /**
+   * Speech in flight. A spoken cue can take seconds (a browser whose speech
+   * engine never says it finished holds it for 10 s), so it is tracked here and
+   * never awaited by the fix chain: the next fix must not wait for a sentence.
+   */
+  const speaking = new Set<Promise<void>>();
+  function trackSpeech(run: Promise<unknown>): void {
+    const settled = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    speaking.add(settled);
+    void settled.then(() => {
+      speaking.delete(settled);
+    });
+  }
+
+  /**
+   * A fix reaches the session the moment it arrives. The controller reduces an
+   * event synchronously (only its journal write is awaited), so dispatching
+   * here, outside the chain, keeps the ride's position as new as the newest
+   * fix whatever the earlier fixes are still doing. Freshness is derived from
+   * the stored fix's age (8 §4): if the fix waited behind a spoken turn or a
+   * recording write, a rider with a fresh fix every second was told "Waiting
+   * for a GPS fix" once those steps added up to 20 s. Everything slower than
+   * the position itself (recording, matching, speech) still runs in order on
+   * the chain.
+   */
+  function acceptFix(fix: PositionPipelineState["lastFix"]): Promise<void> {
+    if (fix === null) return Promise.resolve();
     const navigationBefore = options.session.navigationState();
     if (
       navigationBefore === null ||
       navigationBefore.activity === "paused" ||
       navigationBefore.activity === "completed"
     ) {
-      return;
+      return Promise.resolve();
     }
     const eventAt = now();
-    const positioned = await options.session.dispatch(positionUpdatedEvent(fix, eventAt));
+    const dispatched = options.session.dispatch(positionUpdatedEvent(fix, eventAt));
+    // The chain step below awaits this; until it runs, a rejection is not "unhandled".
+    dispatched.catch(() => undefined);
+    const run = chain.then(() => handleFix(fix, eventAt, dispatched));
+    chain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  async function handleFix(
+    fix: NonNullable<PositionPipelineState["lastFix"]>,
+    eventAt: string,
+    dispatched: ReturnType<RideSessionController["dispatch"]>,
+  ): Promise<void> {
+    const positioned = await dispatched;
     if (positioned.outcome !== "applied") return;
-    const appliedState = options.session.snapshot();
+    // The state this fix produced, not whatever newer fixes have made of it since.
+    const appliedState = positioned.state;
     if (appliedState !== null) {
       try {
         options.onSessionFix?.(fix, appliedState);
@@ -249,7 +294,7 @@ export function createRideNavigationEngine(
     }
     // Offered on every fix; the coordinator speaks one maneuver once per
     // distance band (2 mi, 0.5 mi, 100 m) and nothing after it is passed.
-    await speech.announce(cue);
+    trackSpeech(speech.announce(cue));
   }
 
   const position: PositionPipeline = createPositionPipeline({
@@ -262,14 +307,7 @@ export function createRideNavigationEngine(
       );
       return run;
     },
-    onFix(fix) {
-      const run = chain.then(() => handleFix(fix));
-      chain = run.then(
-        () => undefined,
-        () => undefined,
-      );
-      return run;
-    },
+    onFix: acceptFix,
   });
 
   /**
@@ -377,6 +415,7 @@ export function createRideNavigationEngine(
     async flush(): Promise<void> {
       await position.flush();
       await chain;
+      await Promise.all([...speaking]);
       await options.session.flush();
     },
   };

@@ -159,4 +159,38 @@ describe("position normalization", () => {
     expect(fixes[1]).not.toHaveProperty("altitudeMeters");
     expect(fixes[2]).not.toHaveProperty("altitudeMeters");
   });
+
+  it("hands a fix over the moment it arrives, even while the consumer is still busy with the one before", async () => {
+    const fake = source("granted");
+    const delivered: string[] = [];
+    let release: () => void = () => undefined;
+    const pipeline = createPositionPipeline({
+      source: fake.positionSource,
+      onFix: (fix) => {
+        delivered.push(fix.observedAt);
+        // The first fix keeps the consumer busy; the rest are instant.
+        return delivered.length === 1 ? new Promise<void>((resolve) => { release = resolve; }) : undefined;
+      },
+    });
+    await pipeline.start();
+
+    fake.position(raw(-75.44, 40.14, "2026-09-21T12:00:00.000Z"));
+    fake.position(raw(-75.4399, 40.14, "2026-09-21T12:00:01.000Z"));
+    fake.position(raw(-75.4398, 40.14, "2026-09-21T12:00:02.000Z"));
+    await Promise.resolve();
+
+    expect(delivered).toEqual([
+      "2026-09-21T12:00:00.000Z",
+      "2026-09-21T12:00:01.000Z",
+      "2026-09-21T12:00:02.000Z",
+    ]);
+    // Flush still waits for the busy consumer.
+    let flushed = false;
+    void pipeline.flush().then(() => { flushed = true; });
+    await Promise.resolve();
+    expect(flushed).toBe(false);
+    release();
+    await pipeline.flush();
+    expect(flushed).toBe(true);
+  });
 });

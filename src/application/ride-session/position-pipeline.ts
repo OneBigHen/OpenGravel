@@ -159,7 +159,13 @@ export function createPositionPipeline(options: PositionPipelineOptions): Positi
   // Recent raw fixes, the baseline for a derived speed.
   let speedHistory: SpeedFix[] = [];
   let recoveryPending = false;
-  let chain: Promise<unknown> = Promise.resolve();
+  /**
+   * Hand-offs still running. A fix is delivered the moment it is received, never
+   * queued behind the one before it: the consumer owns ordering for its own slow
+   * work, and a slow step on an old fix must not make a new fix late (a fix's
+   * freshness is its age when the session stores it).
+   */
+  const inFlight = new Set<Promise<void>>();
   const listeners = new Set<(state: PositionPipelineState) => void>();
 
   function publish(patch: Partial<PositionPipelineState>): void {
@@ -216,21 +222,35 @@ export function createPositionPipeline(options: PositionPipelineOptions): Positi
       lastFix: fix,
       lastError: null,
     });
-    const run = chain.then(() => options.onFix(fix));
-    chain = run.then(
+    deliver(() => options.onFix(fix));
+  }
+
+  /** Calls the consumer now, in arrival order, and tracks it until it settles. */
+  function deliver(work: () => Promise<unknown> | unknown): void {
+    let run: Promise<unknown>;
+    try {
+      run = Promise.resolve(work());
+    } catch {
+      return;
+    }
+    const settled = run.then(
       () => undefined,
       () => undefined,
     );
+    inFlight.add(settled);
+    void settled.then(() => {
+      inFlight.delete(settled);
+    });
+  }
+
+  async function settle(): Promise<void> {
+    while (inFlight.size > 0) await Promise.all([...inFlight]);
   }
 
   function receiveRouteDeviation(offRoute: boolean): void {
     const onRouteDeviation = options.onRouteDeviation;
     if (onRouteDeviation === undefined) return;
-    const run = chain.then(() => onRouteDeviation(offRoute));
-    chain = run.then(
-      () => undefined,
-      () => undefined,
-    );
+    deliver(() => onRouteDeviation(offRoute));
   }
 
   function fail(error: PositionSourceError): void {
@@ -299,11 +319,11 @@ export function createPositionPipeline(options: PositionPipelineOptions): Positi
     async stop(): Promise<void> {
       stopWatch();
       publish({ status: "stopped" });
-      await chain;
+      await settle();
     },
 
     async flush(): Promise<void> {
-      await chain;
+      await settle();
     },
   };
 }
