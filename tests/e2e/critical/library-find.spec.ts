@@ -188,8 +188,8 @@ for (const size of SIZES) {
 
         // The BDR carries the source's season, quoted, and the credit line stays.
         await open(page, "/explore/az-arizona-bdr");
-        await expect(page.getByTestId("worth-known")).toContainText("May, June, September, October");
-        await expect(page.getByTestId("worth-more")).toContainText("What the source says");
+        // L7: a trip's season and permit sit in the trip's own facts block, quoted.
+        await expect(page.getByTestId("library-facts")).toContainText("May, June, September, October");
         await expect(page.getByTestId("ride-credit").getByRole("link")).toHaveAttribute("href", /^https?:\/\//);
         expect(await audit(page, { scope: ".og-worth", inlineLinks: INLINE })).toEqual([]);
         await shot(page, "ride-bdr-full", size.name, theme, true);

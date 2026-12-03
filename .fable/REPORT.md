@@ -1,111 +1,95 @@
-# L6 report: great roads on the map and along a planned route
+# L7 + L8 report: big trips and trail areas on the ride page
 
-**Branch:** `library/l6-great-roads`  
-**Not merged, not deployed.**
+**Rider sentences:** "A BDR or a long trip reads as days and sections, with fuel and camps." /
+"A trail system is a place the rider can ride to, with its permit and season."
 
-## What a rider sees
+Branch `library/l7-l8-trips-trails`. Nothing pushed, merged or deployed.
 
-When a ride is planned, the ride sheet now shows **Great roads near your route**:
-up to three national-library rides whose stated start is within 15 miles of the
-line on screen. Each row says the ride’s name, quality and type (for example
-“Great ride · Twisty”), its length, how far its start is from the route, and the
-site it came from. **Open** goes to the ride page.
+## What changed
 
-The same rides are drawn on the planner’s map as thin plum lines, dashed where
-the ride is dirt or trail, with a small start dot. They are a suggestion beside
-the chosen route, never a second route and never a claim that they are on it.
-The existing “Twisty roads” layer from the curvature catalogue is unchanged and
-still opens on the planner map by default.
+### A trip reads as days and sections (L7)
 
-With no library pack, no route, or no ride within 15 miles, nothing is shown.
-The planner stays exactly as it was.
+- **`src/application/route-library/trip-sections.ts` (new).** Reads the source's own section names
+  ("Section 1: Mexico border to Benson (128 mi)") into `{ day, label, miles }`; adds up only the
+  distances the source stated; reads a day count only when the source wrote one ("4-6 days").
+  A single track name ("FortBraggt") is the file's name, not a section, and a repeated name is one
+  track split into segments, so neither is shown as a section.
+- **`ride-detail.ts`.** `sections` is now set only for a trip whose source published more than one
+  named track (or one name worded as a section). This stops a 300-mile road with one track from
+  appearing as a one-section trip.
+- **`src/ui/explore/LibraryRideSections.tsx` (new).** The ride page gains:
+  - **Days and sections** — the source's day count when it wrote one, then one row per section
+    ("Day 1 · Mexico border to Benson · 128 mi") and the stated section miles added up.
+  - **Fuel and camps** — every stop the source lists, with its own source link, and a plain
+    "The source lists no fuel stops / no camps" when the source lists none.
+  - **Good to know** — access, permit, season and surface in the source's words.
 
-## How it works
+### A trail system is a place to ride to (L8)
 
-- `src/application/route-library/along-route.ts` is a pure projection. It takes
-  the index rows and the planned line, keeps rides with a stated start inside
-  the 15-mile reach, sorts best first (score, then has a line, then nearest),
-  and returns at most three. It never invents a start or a distance. A ride with
-  no coordinates is left out.
-- The planner asks for the library only once a route exists. The index is
-  fetched once and the browser caches it by version.
-- `PlannerGreatRoads` renders the three rows in the existing along-ride visual
-  language. `GreatRoadsOnMap` fetches the rides’ own state line files and draws
-  them in one small map overlay.
-- Credits are the library’s own: “Route from <site>”. No author or fact is added
-  that the index does not carry.
+- **`place` on the ride detail** (contract addition to `.fable/LIBRARY-PLAN.md` §6): the index pin
+  with its precision (`start` | `area` | `town`), so a trail area has a place without a line.
+- **`src/application/explore/directions.ts` (new).** "Ride to the trailhead" for a trailhead pin,
+  "Directions to the area" / "Directions to the town" by how exact the source's pin is; Apple Maps
+  on Apple devices, Google Maps elsewhere. The destination is the source's point; we do not draw a
+  route to it.
+- **The area ride page** now draws the place on a map with a pin (`RoadLocationMap`) instead of a
+  missing line, offers the one directions action, hides the line-only truth lines, and shows a
+  **Ride here** block with access, permit and season — permit and season always said, even as
+  "not stated". The header credit still links the source.
+- **`src/application/route-library/fact-wording.ts` (new).** The four wording helpers moved out of
+  `facts.ts`, so the ride page does not carry the 278-row surface phrase table into its bundle.
+  `facts.ts` re-exports them, so nothing else changed.
 
-## Real data
+### Data honesty
 
-- Ride names, starts, scores, types, lengths, state lines and credits come only
-  from the route-library pack (`scripts/route-library/*`,
-  `src/server/route-library/*`).
-- No permit, access, surface or closure fact is inferred; the rows repeat only
-  what the index says.
-- The 15-mile rule is the one in `.fable/LIBRARY-PLAN.md` section 3.1.
-- The browser test’s planned line is the real stored Lancaster County Loop Tour
-  line from `tests/fixtures/route-library/pack.sqlite`; the test only routes the
-  page’s fixture answer onto that real line.
-
-## Files
-
-New:
-
-- `src/application/route-library/along-route.ts`
-- `src/ui/planner/PlannerGreatRoads.tsx`
-- `src/ui/planner/GreatRoadsOnMap.tsx`
-- `src/ui/planner/hooks/usePlannerRouteLibrary.ts`
-- `src/ui/planner/hooks/usePlannerGreatRoads.ts`
-- `tests/unit/route-library/along-route.test.ts`
-- `tests/unit/ui/planner-great-roads.test.tsx`
-- `tests/e2e/critical/great-roads.spec.ts`
-
-Changed (wiring only):
-
-- `src/ui/planner/PlannerPreparation.tsx`
-- `src/ui/planner/PlannerRouteBriefing.tsx`
-- `src/ui/planner/PlannerWorkspace.tsx`
-- `src/ui/planner/PlannerWorkspaceSurfaces.ts`
-- `src/ui/planner/controllers.ts`
-
-No CSS was added or changed. The planner composition root still meets its
-line and static-import budget by putting the new concern in its own hook.
+No fact was invented or upgraded. Every section, mileage, day count, stop, permit and season on
+these pages is copied from the pack; a silence stays a silence. Fuel and camps come only from the
+record's `ancillary` stops (the fixture has real ones on the Cherohala and Lovelady records). A
+trip whose source lists none says so. A trail area with no coordinates (White Water ORV Area) gets
+no pin and no directions action; the source link is the way on.
 
 ## Checks run
 
-| Check | Result |
+| Command | Result |
 |---|---|
-| `npm ci` | passed |
-| `npx tsc --noEmit` | passed |
-| `npm run lint` | 0 errors (6 existing warnings in `.fable/phonefirst-shot.mjs`) |
-| `npx vitest run tests/unit/route-library tests/unit/ui/planner-great-roads.test.tsx tests/unit/ui/planner-workspace.test.tsx` | 239 passed |
-| `npm run test:architecture` | 179 passed |
-| `npm run css:budget` | ok, 428 lines under budget; budget file unchanged |
-| `npm run build` | passed |
-| `npx playwright install chromium` | no download needed |
-| `npx playwright test tests/e2e/critical/great-roads.spec.ts --project=critical-chromium` | 2 passed (390×844 and 320×568) |
+| `npm ci` | installed |
+| `npx tsc --noEmit` | clean |
+| `npm run lint` | 0 errors, 6 warnings (pre-existing, `.fable/*.mjs`) |
+| `npx vitest run tests/unit/ui tests/unit/explore tests/unit/application/ride-credits.test.tsx tests/unit/route-library` | 132 files, 1527 tests, all pass |
+| `npx vitest run --project architecture` | 15 files, 179 tests, all pass |
+| `npm run css:budget` | ok; no change to `scripts/qa/css-budget.json` (19941 lines now vs 20195 budget) |
+| `npm run build` | success |
+| `npx playwright test tests/e2e/critical/library-trip-and-area.spec.ts --project=critical-chromium` | 4 passed (390x844 and 320x568, trip and area) |
+| fixture pack rebuild (`build-pack.ts --library tests/fixtures/route-library/source`) | PASS, version `6484592570bf`, 14 rides, all gates pass |
 
-The browser test proves, at both phone sizes:
+The committed `pack.sqlite` and `dedupe-pack.sqlite` were rebuilt because the ride detail gained
+`place` and the section rule; both fixture tests compare the committed pack's version to a fresh
+build.
 
-- the section is present after a real library line is planned;
-- the row names the real ride, says “Great ride · Twisty”, “On route”, and
-  “Route from …”;
-- the Open link points at the ride page;
-- the map overlay reports the ride line drawn (`data-count="1"`);
-- the page and the section do not overflow horizontally.
+## Screenshots
 
-Screenshots taken during the run: `/tmp/og-l6-shots/great-roads-390x844.png`
-and `/tmp/og-l6-shots/great-roads-320x568.png` (not committed).
+`.fable/shots/l7-l8/` — trip and area, 390x844 and 320x568, Day and Night, plus the area's map and
+pin at 390 in both themes. The pages hold at 320 without sideways scrolling (the critical spec
+asserts it).
 
-## Commits
+## Contract change
 
-- `5cc0f38` Great roads near a planned route, within 15 miles of its line
-- `7784339` A planned ride names and draws the great roads beside its line
-- `388a5f1` Prove great roads along a planned route at 390 and 320 pixels
+`.fable/LIBRARY-PLAN.md` §6 ride detail now lists `place` and states that `sections` holds only a
+trip's published multi-section names. No endpoint path or response envelope changed.
 
 ## Not done
 
-- No “add this road to my route” action; the issue asks for showing, not
-  replanning.
-- No new map colour, no new filter switch, no card re-ranking.
-- Nothing merged, pushed, or deployed.
+No push, merge or deploy. BDR and MotorcycleRoads.com remain link-only; no track was fetched.
+
+## Merge with origin/main (PR #346)
+
+Main's `CatalogEntry.libraryDetail` (the pack's own `RideDetail`) is now the one shape. The parallel
+`routeLibrary` / `CatalogRouteLibrary` was removed: `place` stays on `RideDetail`, and the L7/L8
+blocks read `libraryDetail` (kind, sections, stops, facts, place). `isLibraryDetail` now also checks
+kind, stop lists, sections and place, and drops a damaged block instead of half-showing it.
+Ride page: main's "Worth the trip?" card and eyebrow stay ("Standout · Dirt · Big trip"; an area reads
+"Trail area"). A trip adds Days and sections, Fuel and camps and Good to know; an area adds the
+map pin, directions and Ride here. Main's own Good to know (stops, season, permits) is trimmed on those
+two so nothing is said twice; its riders' notes and "part of" remain under "More from the library".
+An area hides the track and "riding here" lines from the worth card (it has no line).
+Shots re-taken against the merged build: `.fable/shots/l7-l8/` (script `.fable/l78shots.mjs`).
