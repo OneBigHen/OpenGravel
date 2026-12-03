@@ -4,11 +4,13 @@
  *
  * - While a ride is on the map (planning or riding), the discovery layers
  *   (twisty roads, gravel, road history) step back to a third of their
- *   strength and rider-picked ride lines leave, so the ride and its choices are
+ *   strength, rider-picked ride lines leave, and warnings keep full strength, so the ride and its choices are
  *   what the eye finds. They return in full when the ride is cleared.
  * - Over satellite imagery, the basemap's street lines step back: the imagery
  *   already shows the roads, and white streets made every ride look the same.
  */
+
+import { MAP_LAYERS } from "@/application/map-layers/catalog";
 
 import { scaleOpacity } from "./scale-opacity";
 import type { HostedStyleLayer } from "./visual-detail";
@@ -24,7 +26,30 @@ export const SATELLITE_ROAD_OPACITY = 0.4;
  * of plum lines the same hue as the ride itself. The rides worth a detour are
  * named and drawn beside the route by "Great roads near your route" instead.
  */
-export const RIDE_FOCUS_LINE_DIM: readonly unknown[] = ["case", ["==", ["get", "layerId"], "rider-picked"], 0, RIDE_FOCUS_DIM];
+/**
+ * Warnings never step back (owner rule: never hide a warning): access rules,
+ * closures, gates, fords, hunting season, road work, fire and live traffic keep
+ * their full strength while a ride is shown, on the handlebar screen above all.
+ */
+export const RIDE_FOCUS_KEEP_LAYER_IDS: readonly string[] = [...new Set([
+  ...MAP_LAYERS
+    .filter((layer) => layer.category === "access" || layer.category === "conditions")
+    .map((layer): string => layer.id),
+  "live-traffic",
+])];
+
+export const RIDE_FOCUS_LINE_DIM: readonly unknown[] = [
+  "match", ["get", "layerId"],
+  "rider-picked", 0,
+  [...RIDE_FOCUS_KEEP_LAYER_IDS], 1,
+  RIDE_FOCUS_DIM,
+];
+/** Dots: the same rule without the rider-picked exit (their starts are not lines). */
+export const RIDE_FOCUS_POINT_DIM: readonly unknown[] = [
+  "match", ["get", "layerId"],
+  [...RIDE_FOCUS_KEEP_LAYER_IDS], 1,
+  RIDE_FOCUS_DIM,
+];
 
 export const RIDE_FOCUS_DIM_LAYERS: readonly (readonly [string, string, number | readonly unknown[]])[] = [
   ["ogv-info-line", "line-opacity", RIDE_FOCUS_LINE_DIM],
@@ -32,8 +57,8 @@ export const RIDE_FOCUS_DIM_LAYERS: readonly (readonly [string, string, number |
   ["ogv-info-line-minor", "line-opacity", RIDE_FOCUS_LINE_DIM],
   ["ogv-info-line-casing-minor", "line-opacity", RIDE_FOCUS_LINE_DIM],
   ["ogv-info-surface", "line-opacity", RIDE_FOCUS_DIM],
-  ["ogv-info-point", "circle-opacity", RIDE_FOCUS_DIM],
-  ["ogv-info-point", "circle-stroke-opacity", RIDE_FOCUS_DIM],
+  ["ogv-info-point", "circle-opacity", RIDE_FOCUS_POINT_DIM],
+  ["ogv-info-point", "circle-stroke-opacity", RIDE_FOCUS_POINT_DIM],
 ];
 
 export interface PaintChange {

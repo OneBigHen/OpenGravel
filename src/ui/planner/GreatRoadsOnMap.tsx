@@ -28,6 +28,8 @@ const LAYER_HALO = "og-near-rides-halo";
 const LAYER_SOLID = "og-near-rides-solid";
 const LAYER_DASH = "og-near-rides-dash";
 const LAYER_DOTS = "og-near-rides-dots-layer";
+/** Under every route line, so a suggestion never paints across the ride. */
+const UNDER_ROUTES = "ogv-route-alternative-casing";
 
 type Feature = {
   readonly type: "Feature";
@@ -109,18 +111,19 @@ export function GreatRoadsOnMap({
         layout: { "line-cap": "round", "line-join": "round" },
       };
       const width = ["interpolate", ["linear"], ["zoom"], 7, 1.2, 12, 2.2, 16, 3.2];
+      const below = (): string | undefined => (map.getLayer(UNDER_ROUTES) === undefined ? undefined : UNDER_ROUTES);
       const halo = ["interpolate", ["linear"], ["zoom"], 7, 3.2, 12, 4.6, 16, 6];
       if (map.getLayer(LAYER_HALO) === undefined) {
-        map.addLayer({ ...common, id: LAYER_HALO, paint: { "line-color": colours.paper, "line-width": halo, "line-opacity": 0.7 } });
+        map.addLayer({ ...common, id: LAYER_HALO, paint: { "line-color": colours.paper, "line-width": halo, "line-opacity": 0.7 } }, below());
       }
       if (map.getLayer(LAYER_SOLID) === undefined) {
-        map.addLayer({ ...common, id: LAYER_SOLID, filter: ["match", ["get", "t"], ["dirt", "trail"], false, true], paint: { "line-color": colours.ink, "line-width": width, "line-opacity": 0.8 } });
+        map.addLayer({ ...common, id: LAYER_SOLID, filter: ["match", ["get", "t"], ["dirt", "trail"], false, true], paint: { "line-color": colours.ink, "line-width": width, "line-opacity": 0.8 } }, below());
       }
       if (map.getLayer(LAYER_DASH) === undefined) {
-        map.addLayer({ ...common, id: LAYER_DASH, filter: ["match", ["get", "t"], ["dirt", "trail"], true, false], paint: { "line-color": colours.ink, "line-width": width, "line-opacity": 0.85, "line-dasharray": [2, 1.4] } });
+        map.addLayer({ ...common, id: LAYER_DASH, filter: ["match", ["get", "t"], ["dirt", "trail"], true, false], paint: { "line-color": colours.ink, "line-width": width, "line-opacity": 0.85, "line-dasharray": [2, 1.4] } }, below());
       }
       if (map.getLayer(LAYER_DOTS) === undefined) {
-        map.addLayer({ id: LAYER_DOTS, type: "circle", source: SOURCE_DOTS, minzoom: 6, paint: { "circle-radius": 3.5, "circle-color": colours.ink, "circle-stroke-color": colours.paper, "circle-stroke-width": 1.5 } });
+        map.addLayer({ id: LAYER_DOTS, type: "circle", source: SOURCE_DOTS, minzoom: 6, paint: { "circle-radius": 3.5, "circle-color": colours.ink, "circle-stroke-color": colours.paper, "circle-stroke-width": 1.5 } }, below());
       }
       map.getSource(SOURCE_LINES)?.setData({ type: "FeatureCollection", features });
       map.getSource(SOURCE_DOTS)?.setData({ type: "FeatureCollection", features: dots });

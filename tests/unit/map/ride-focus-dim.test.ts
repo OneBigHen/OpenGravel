@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   RIDE_FOCUS_DIM,
+  RIDE_FOCUS_KEEP_LAYER_IDS,
   RIDE_FOCUS_LINE_DIM,
   RIDE_FOCUS_ROAD_OPACITY,
   type RoadOpacityEntry,
@@ -39,8 +40,16 @@ describe("map first: discovery layers step back while a ride is shown", () => {
     expect(again).toEqual([{ id: "ogv-info-line", property: "line-opacity", value: ["*", 0.9, RIDE_FOCUS_LINE_DIM] }]);
   });
 
-  it("takes rider-picked ride lines off the map while a ride is shown, and dims the rest to a third", () => {
-    expect(RIDE_FOCUS_LINE_DIM).toEqual(["case", ["==", ["get", "layerId"], "rider-picked"], 0, RIDE_FOCUS_DIM]);
+  it("takes rider-picked ride lines off the map while a ride is shown, keeps warnings, dims the rest to a third", () => {
+    expect(RIDE_FOCUS_LINE_DIM).toEqual(["match", ["get", "layerId"], "rider-picked", 0, [...RIDE_FOCUS_KEEP_LAYER_IDS], 1, RIDE_FOCUS_DIM]);
+    // Never hide a warning: access, closures and road work stay at full strength.
+    for (const id of ["mvum", "trail-closures", "gates", "private-roads", "work-zones", "active-fire", "live-traffic"]) {
+      expect(RIDE_FOCUS_KEEP_LAYER_IDS).toContain(id);
+    }
+    expect(RIDE_FOCUS_KEEP_LAYER_IDS).not.toContain("rider-picked");
+    expect(RIDE_FOCUS_KEEP_LAYER_IDS).not.toContain("great-roads");
+    // A MapLibre match refuses a label twice.
+    expect(new Set(RIDE_FOCUS_KEEP_LAYER_IDS).size).toBe(RIDE_FOCUS_KEEP_LAYER_IDS.length);
     // A zoom step keeps ["zoom"] at the top: the data factor goes in at each output.
     const stepped = ["step", ["zoom"], ["case", ["==", ["get", "layerId"], "great-roads"], 0.75, 0.85], 11, 0.85];
     const [change] = rideFocusChanges([twisty(stepped)], true, new Map());
@@ -49,9 +58,12 @@ describe("map first: discovery layers step back while a ride is shown", () => {
       ["*", ["case", ["==", ["get", "layerId"], "great-roads"], 0.75, 0.85], RIDE_FOCUS_LINE_DIM],
       11, ["*", 0.85, RIDE_FOCUS_LINE_DIM],
     ]);
-    // Dots and the surface wash keep the plain third.
+    // Dots keep warnings too, and have no rider-picked exit.
     const point: HostedStyleLayer = { id: "ogv-info-point", type: "circle", paint: { "circle-opacity": 1 } };
-    expect(rideFocusChanges([point], true, new Map())[0]?.value).toBe(RIDE_FOCUS_DIM);
+    const dot = rideFocusChanges([point], true, new Map())[0]?.value as unknown[];
+    expect(dot[0]).toBe("*");
+    expect(JSON.stringify(dot)).toContain("work-zones");
+    expect(JSON.stringify(dot)).not.toContain("rider-picked");
   });
 
   it("leaves layers alone when there is no ride and nothing was dimmed", () => {
