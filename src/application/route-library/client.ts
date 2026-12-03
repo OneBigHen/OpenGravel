@@ -1,5 +1,8 @@
 import { decodeLine, splitSegments } from "./geometry";
+import { decodeIndex, INDEX_FORMAT } from "./index-codec";
 import { FLAG, type IndexRow } from "./types";
+
+export type { LibraryIndex } from "./index-codec";
 
 /**
  * The phone's side of the national ride library: fetch the manifest, then the
@@ -14,14 +17,6 @@ export interface LibraryManifest {
   readonly located: number;
   readonly withLine: number;
   readonly states: Readonly<Record<string, number>>;
-}
-
-export interface LibraryIndex {
-  readonly version: string;
-  readonly precision: number;
-  readonly sources: readonly string[];
-  readonly stateCounts: Readonly<Record<string, number>>;
-  readonly rows: readonly IndexRow[];
 }
 
 /** One drawn line: its parts as [lon, lat] pairs (a trail bundle has many parts). */
@@ -144,19 +139,6 @@ export function lineParts(stored: string): readonly LinePart[] {
   return parts;
 }
 
-function parseIndex(value: unknown): LibraryIndex | null {
-  if (typeof value !== "object" || value === null) return null;
-  const record = value as Record<string, unknown>;
-  if (typeof record["version"] !== "string" || !Array.isArray(record["rows"]) || !Array.isArray(record["sources"])) return null;
-  return {
-    version: record["version"],
-    precision: typeof record["precision"] === "number" ? record["precision"] : 5,
-    sources: record["sources"] as readonly string[],
-    stateCounts: (record["stateCounts"] ?? {}) as Readonly<Record<string, number>>,
-    rows: record["rows"] as readonly IndexRow[],
-  };
-}
-
 type Fetcher = (input: string) => Promise<Response>;
 
 /**
@@ -169,9 +151,9 @@ export async function loadRouteLibrary(fetcher: Fetcher = (input) => fetch(input
     if (!manifestResponse.ok) return null;
     const manifest = await manifestResponse.json() as Partial<LibraryManifest>;
     if (typeof manifest.version !== "string") return null;
-    const indexResponse = await fetcher(`/api/route-library/${encodeURIComponent(manifest.version)}/index.json`);
+    const indexResponse = await fetcher(`/api/route-library/${encodeURIComponent(manifest.version)}/index.json?format=${INDEX_FORMAT}`);
     if (!indexResponse.ok) return null;
-    const index = parseIndex(await indexResponse.json());
+    const index = decodeIndex(await indexResponse.json());
     if (index === null || index.rows.length === 0) return null;
     const lines = new Map<string, Promise<StateLines | null>>();
     return {

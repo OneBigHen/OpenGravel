@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseExploreQuery, serializeExploreQuery } from "@/application/explore/query";
 import { countByState, filterRows, hasLine, loadRouteLibrary, sortBest } from "@/application/route-library/client";
+import { encodeIndex, INDEX_FORMAT } from "@/application/route-library/index-codec";
 import { creditWord, qualityAndType, qualityWord } from "@/application/route-library/row-words";
 import { FLAG, type IndexRow } from "@/application/route-library/types";
 import { bubblesFor, extentFromCamera, groupBubbles, stateBubbles, statesInView } from "@/ui/explore/routes-camera";
@@ -136,11 +137,11 @@ describe("the store", () => {
     const library = await loadRouteLibrary(async (url) => {
       calls.push(url);
       if (url.endsWith("/manifest")) return Response.json({ version: "v1" });
-      if (url.endsWith("/index.json")) return Response.json({ version: "v1", precision: 5, sources: ["S"], stateCounts: { NC: 1 }, rows: [row("a")] });
+      if (url.endsWith(`/index.json?format=${INDEX_FORMAT}`)) return Response.json(encodeIndex({ version: "v1", precision: 5, sources: ["S"], stateCounts: { NC: 1 }, rows: [row("a")] }));
       return Response.json({ state: "NC", precision: 5, lines: [["a", "_p~iF~ps|U_ulLnnqC"]] });
     });
-    expect(library?.rows).toHaveLength(1);
-    expect(calls).toEqual(["/api/route-library/manifest", "/api/route-library/v1/index.json"]);
+    expect(library?.rows).toEqual([row("a")]);
+    expect(calls).toEqual(["/api/route-library/manifest", `/api/route-library/v1/index.json?format=${INDEX_FORMAT}`]);
     const first = await library!.linesFor("NC");
     await library!.linesFor("NC");
     expect(calls.filter((url) => url.includes("/lines/NC"))).toHaveLength(1);

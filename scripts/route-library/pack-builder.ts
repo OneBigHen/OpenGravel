@@ -12,6 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { gunzipSync, gzipSync } from "node:zlib";
 
 import { findSameRoad, type DedupeItem, type DedupePair } from "@/application/route-library/dedupe";
+import { encodeIndex } from "@/application/route-library/index-codec";
 import { buildIndexRow } from "@/application/route-library/index-row";
 import { buildGeometry, decodeLine, MAX_RIDE_POINTS, type BuiltGeometry } from "@/application/route-library/geometry";
 import { FACT_NAMES, hasFactRow, phraseFor, saysNothing, unsourcedClaims, type FactName, type RideFacts } from "@/application/route-library/facts";
@@ -40,12 +41,21 @@ export interface GateResult {
   readonly problems: readonly string[];
 }
 
+export interface LocatedRide extends NonNullable<LibraryRecord["location"]> {
+  readonly rideSource: string;
+  readonly state: string;
+  readonly source: string;
+  readonly evidence: string;
+}
+
 export interface BuildOptions {
   readonly libraryDir: string;
   readonly outDir: string;
   readonly policyPath: string;
   /** Curated catalog (`data/catalog/routes.json.gz`); library ids may not collide with it. */
   readonly catalogPath?: string | undefined;
+  /** Evidence-backed pins for list-only records. */
+  readonly locations?: Readonly<Record<string, LocatedRide>> | undefined;
   /** Deliberate removals. Default `<library>/tombstones.json`; a missing file means none. */
   readonly tombstonePath?: string | undefined;
   /** Exact file name for the pack (the fixture uses `pack.sqlite`); default `route-library-<version>.sqlite`. */
@@ -213,16 +223,7 @@ function readPreviousPack(dir: string, packName: string | undefined): PreviousPa
       return row?.value ?? null;
     };
     const rides = value("rides");
-    let ids: readonly string[] = [];
-    const asset = database.prepare("SELECT body FROM asset WHERE key = 'index'").get() as { body: Uint8Array } | undefined;
-    if (asset !== undefined) {
-      const index = JSON.parse(gunzipSync(asset.body).toString("utf8")) as { rows?: unknown };
-      if (Array.isArray(index.rows)) {
-        ids = index.rows
-          .map((row) => (typeof row === "object" && row !== null ? stringId((row as { id?: unknown }).id) : null))
-          .filter((id): id is string => id !== null);
-      }
-    }
+    const ids = database.prepare("SELECT id FROM ride").all().map((row) => stringId(row["id"])).filter((id) => id !== null);
     let tombstones: readonly Tombstone[] = [];
     try {
       const rows = database.prepare("SELECT id, removed_at, reason FROM tombstone").all() as { id: string; removed_at: string; reason: string }[];
@@ -417,7 +418,12 @@ export function buildPack(options: BuildOptions): BuildResult {
           if (rule.mode === "host") unreadable.push({ id: record.id, why: error instanceof Error ? error.message : "unreadable track" });
         }
       }
-      const derived = deriveRide(record, rule, built);
+      let derived = deriveRide(record, rule, built);
+      const located = options.locations?.[record.id];
+      // A source update or newly available track always wins over this locating pass.
+      if (derived.pin === null && located?.rideSource === record.source.url && record.states.includes(located.state)) {
+        derived = deriveRide({ ...record, location: located }, rule, built);
+      }
       if (record.author_credit.credit_line === undefined || record.author_credit.credit_line.trim() === "") derivedCredit += 1;
       if (derived.detail.credit.creditLine.trim() === "" || derived.detail.credit.sourceUrl.trim() === "") creditProblems.push(`${record.id} has no credit line or source address`);
       maxPoints = Math.max(maxPoints, derived.detail.points);
@@ -572,11 +578,12 @@ export function buildPack(options: BuildOptions): BuildResult {
     withdrawn: hidden,
     removedAt: builtAt,
   });
-  hash.update(JSON.stringify({ rows: indexRows, sources, stateFiles: [...stateFiles.entries()], tombstones }));
+  const index = encodeIndex({ version: "", precision: 5, sources, stateCounts: sortedStateCounts, rows: indexRows });
+  hash.update(JSON.stringify({ index, stateFiles: [...stateFiles.entries()], tombstones }));
   const version = hash.digest("hex").slice(0, 12);
 
   const insertAsset = db.prepare("INSERT INTO asset (key, body, content_type) VALUES (?, ?, ?)");
-  const indexBody = gzipJson({ version, precision: 5, sources, stateCounts: sortedStateCounts, rows: indexRows });
+  const indexBody = gzipJson({ ...index, version });
   insertAsset.run("index", indexBody, "application/json");
   const stateSizes: { state: string; bytes: number }[] = [];
   const stateProblems: string[] = [];

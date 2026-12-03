@@ -19,9 +19,9 @@ import { spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { gunzipSync } from "node:zlib";
 
-import { buildPack } from "./pack-builder";
+import locations from "./locations.json";
+import { buildPack, type LocatedRide } from "./pack-builder";
 
 const PACK_NAME = /^route-library-[0-9a-f]{12}\.sqlite$/;
 const LOCK_STALE_MS = 2 * 60 * 60 * 1000;
@@ -93,16 +93,7 @@ export function packSummary(packPath: string): PackSummary | null {
     } catch {
       removed = 0;
     }
-    let ids: readonly string[] = [];
-    const asset = database.prepare("SELECT body FROM asset WHERE key = 'index'").get() as { body: Uint8Array } | undefined;
-    if (asset !== undefined) {
-      const index = JSON.parse(gunzipSync(asset.body).toString("utf8")) as { rows?: unknown };
-      if (Array.isArray(index.rows)) {
-        ids = index.rows
-          .map((row) => (typeof row === "object" && row !== null ? (row as { id?: unknown }).id : null))
-          .filter((id): id is string => typeof id === "string");
-      }
-    }
+    const ids = database.prepare("SELECT id FROM ride").all().flatMap((row) => typeof row["id"] === "string" ? [row["id"]] : []);
     return { path: packPath, version: value("version"), rides: rides === null ? null : Number(rides), removed, ids };
   } catch {
     return null;
@@ -234,6 +225,7 @@ export async function runRefresh(options: RefreshOptions): Promise<RefreshResult
     let built: ReturnType<typeof buildPack>;
     try {
       built = buildPack({
+        locations: locations as Readonly<Record<string, LocatedRide>>,
         libraryDir: path.resolve(options.libraryDir),
         outDir,
         policyPath: options.policyPath ?? path.join(import.meta.dirname, "sources-policy.json"),
