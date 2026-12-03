@@ -65,16 +65,22 @@ log "candidate on :$CANDIDATE_PORT"
 # A candidate left running for QA (CANDIDATE_ONLY=1) still holds the port. Stop
 # it; anything else on the port is not ours, so stop here. Without this the new
 # candidate fails to bind and the smoke below tests the OLD build (2026-12-03).
-for pid in $(ss -Htlnp "sport = :$CANDIDATE_PORT" 2>/dev/null | grep -oP 'pid=\K[0-9]+' | sort -u); do
-  if [[ "$(readlink -f "/proc/$pid/cwd" 2>/dev/null)" == */og-release-* ]]; then
-    log "stopping old candidate pid $pid on :$CANDIDATE_PORT"
+# Production is never touched: not its port, and never ogv.service's process.
+[ "$CANDIDATE_PORT" != "$PORT" ] || { log "CANDIDATE_PORT equals the production port $PORT; production untouched"; exit 1; }
+PROD_PID=$(systemctl show -p MainPID --value "$SERVICE" 2>/dev/null || echo 0)
+port_pids() { ss -Htlnp "sport = :$1" 2>/dev/null | grep -oP 'pid=\K[0-9]+' | sort -u || true; }
+for pid in $(port_pids "$CANDIDATE_PORT"); do
+  cwd=$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)
+  if [ "$pid" != "$PROD_PID" ] && [[ "$cwd" =~ ^${RELEASE_ROOT}/og-release-[0-9a-f]{12}$ ]]; then
+    log "stopping old candidate pid $pid ($cwd) on :$CANDIDATE_PORT"
     kill "$pid" 2>/dev/null || true
     for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
   else
-    log ":$CANDIDATE_PORT is held by pid $pid, which is not an OpenGravel release; production untouched"
+    log ":$CANDIDATE_PORT is held by pid $pid ($cwd), not a leftover candidate; production untouched"
     exit 1
   fi
 done
+[ -z "$(port_pids "$CANDIDATE_PORT")" ] || { log ":$CANDIDATE_PORT is still held; production untouched"; exit 1; }
 OGV_BUILD_ID=$SHA node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port "$CANDIDATE_PORT" >"$DIR/.ogv-candidate.log" 2>&1 &
 CANDIDATE=$!
 trap 'kill $CANDIDATE 2>/dev/null || true' EXIT
@@ -83,6 +89,7 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 kill -0 "$CANDIDATE" 2>/dev/null || { log "candidate exited at start; production untouched"; tail -20 "$DIR/.ogv-candidate.log"; exit 1; }
+[ "$(port_pids "$CANDIDATE_PORT")" = "$CANDIDATE" ] || { log "the new candidate (pid $CANDIDATE) does not own :$CANDIDATE_PORT; production untouched"; exit 1; }
 SERVED=$(curl -fsS "http://127.0.0.1:$CANDIDATE_PORT/api/health" 2>/dev/null | grep -oP '"buildId":"\K[0-9a-f]+' || true)
 [ "$SERVED" = "$SHA" ] || { log "candidate answers as build '${SERVED:-none}', expected $SHA; production untouched"; exit 1; }
 "$HERE/smoke.sh" "http://127.0.0.1:$CANDIDATE_PORT" || { log "candidate smoke failed; production untouched"; tail -20 "$DIR/.ogv-candidate.log"; exit 1; }
