@@ -2123,17 +2123,22 @@ export async function createMapLibreHost(
 
   /**
    * Map first (owner, 2026-11-12): while a ride is on the map, the discovery
-   * layers (twisty roads, gravel, curated rides, road history) step back to a
-   * third of their strength so the ride and its choices are what the eye finds.
+   * layers (twisty roads, gravel, road history) step back to a third of their
+   * strength, and rider-picked ride lines leave, so the ride and its choices are
+   * what the eye finds — on the planner and on the handlebar screen alike.
    * They come back in full as soon as the ride is cleared. A reloaded style
    * re-adds the layers at full strength, so the dim is re-checked per sync
    * against what the style actually holds.
    */
   const rideFocusOriginals = new Map<string, unknown>();
+  /** A ride is on the map, planning or on the handlebar screen (2026-12-03: both). */
+  function rideFocused(scene: MapScene): boolean {
+    return scene.routes.some((route) => route.state === "selected" && isDrawableRoute(route));
+  }
   function syncRideFocusDim(current: HostAttempt, scene: MapScene): void {
     const { map } = current;
     if (map.setPaintProperty === undefined) return;
-    const focused = scene.mode !== "ride" && scene.routes.some((route) => route.state === "selected" && isDrawableRoute(route));
+    const focused = rideFocused(scene);
     try {
       for (const change of rideFocusChanges(map.getStyle?.()?.layers ?? [], focused, rideFocusOriginals)) {
         map.setPaintProperty(change.id, change.property, change.value);
@@ -2142,7 +2147,7 @@ export async function createMapLibreHost(
       // Cosmetic only: the layers stay at full strength.
     }
     // The streets also step back on the handlebar screen: there the ride line is the one bright line.
-    basemapRoadsRideShown = focused || (scene.mode === "ride" && scene.routes.some((route) => route.state === "selected" && isDrawableRoute(route)));
+    basemapRoadsRideShown = focused;
     applySatelliteRoads(map);
   }
 
@@ -2428,7 +2433,10 @@ export async function createMapLibreHost(
     const pixel = map.project([coordinate.lon, coordinate.lat]);
     const box: [[number, number], [number, number]] = [[pixel.x - 8, pixel.y - 8], [pixel.x + 8, pixel.y + 8]];
     const hits = map.queryRenderedFeatures(box, { layers });
-    const id = hits.find((hit) => typeof hit.properties?.["id"] === "string")?.properties?.["id"];
+    // Rider-picked lines are off the map while a ride is shown (ride-focus-dim):
+    // a line the rider cannot see must not answer their tap.
+    const hidden = latestScene !== null && rideFocused(latestScene) ? "rider-picked" : null;
+    const id = hits.find((hit) => typeof hit.properties?.["id"] === "string" && hit.properties?.["layerId"] !== hidden)?.properties?.["id"];
     return typeof id === "string" ? id : null;
   }
 
