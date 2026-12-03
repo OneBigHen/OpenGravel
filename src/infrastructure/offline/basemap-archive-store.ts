@@ -162,7 +162,7 @@ export class BasemapArchiveStore {
     const offset = resumed ? resumeFrom : 0;
     const totalBytes = resumed
       ? Number(response.headers.get("content-range")?.split("/")[1] ?? Number.NaN)
-      : Number(response.headers.get("content-length") ?? Number.NaN);
+      : Number(response.headers.get("x-og-archive-bytes") ?? response.headers.get("content-length") ?? Number.NaN);
     if (!Number.isFinite(totalBytes) || totalBytes <= 0) {
       throw new BasemapArchiveError("integrity", "The offline map's size is unknown.");
     }

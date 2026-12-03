@@ -180,6 +180,7 @@ export async function handleBasemapArchive(
     });
   }
   return new Response(includeBody ? streamArchive(archive, 0, size - 1) : null, {
-    headers: { ...headers, "content-length": String(size) },
+    // App metadata survives Next's response framing and still describes the saved file.
+    headers: { ...headers, "content-length": String(size), "x-og-archive-bytes": String(size) },
   });
 }

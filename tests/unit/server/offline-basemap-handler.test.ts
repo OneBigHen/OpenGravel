@@ -25,6 +25,7 @@ describe("basemap archive handler", () => {
     expect(whole.status).toBe(200);
     const bytes = new Uint8Array(await whole.arrayBuffer());
     expect(new TextDecoder().decode(bytes.subarray(0, 7))).toBe("PMTiles");
+    expect(whole.headers.get("x-og-archive-bytes")).toBe(String(bytes.byteLength));
     const etag = whole.headers.get("etag") ?? "";
 
     const part = await handleBasemapArchive(get({ range: "bytes=100-199", "if-range": etag }), "lehigh-fixture", deps);
@@ -34,6 +35,7 @@ describe("basemap archive handler", () => {
     const changed = await handleBasemapArchive(get({ range: "bytes=100-", "if-range": '"old"' }), "lehigh-fixture", deps);
     expect(changed.status).toBe(200);
     expect(changed.headers.get("content-length")).toBe(String(bytes.byteLength));
+    expect(changed.headers.get("x-og-archive-bytes")).toBe(String(bytes.byteLength));
     await changed.body?.cancel();
   });
 

@@ -31,13 +31,11 @@ export function removedRideResponse(tombstone: PackTombstone): Response {
   );
 }
 
-/** A stored gzip body is sent as it is; a client that cannot read gzip gets it unpacked. */
-function storedGzip(request: Request, body: Buffer, headers: Record<string, string>): Response {
-  const accepts = /\bgzip\b/i.test(request.headers.get("accept-encoding") ?? "");
-  if (accepts) {
-    return new Response(new Uint8Array(body), { headers: { ...headers, "content-encoding": "gzip", vary: "accept-encoding" } });
-  }
-  return new Response(new Uint8Array(gunzipSync(body)), { headers: { ...headers, vary: "accept-encoding" } });
+/** Next owns HTTP compression and strips Content-Encoding from route handler responses. */
+function packedJson(body: Buffer, version: string): Response {
+  return new Response(new Uint8Array(gunzipSync(body)), {
+    headers: { "content-type": JSON_TYPE, "cache-control": IMMUTABLE, etag: `"${version}"` },
+  });
 }
 
 function etagMatches(request: Request, etag: string): boolean {
@@ -54,19 +52,19 @@ export function manifestResponse(): Response {
   return Response.json(manifest, { headers: { "cache-control": FIVE_MINUTES } });
 }
 
-export function indexResponse(request: Request, version: string): Response {
+export function indexResponse(version: string): Response {
   if (packVersion() !== version) return notFound();
   const asset = packAsset("index");
   if (asset === null) return notFound();
-  return storedGzip(request, asset.body, { "content-type": JSON_TYPE, "cache-control": IMMUTABLE, etag: `"${version}"` });
+  return packedJson(asset.body, version);
 }
 
-export function linesResponse(request: Request, version: string, stateFile: string): Response {
+export function linesResponse(version: string, stateFile: string): Response {
   const state = stateFile.replace(/\.json$/, "");
   if (!STATE_CODE.test(state) || packVersion() !== version) return notFound();
   const asset = packAsset(`lines/${state}`);
   if (asset === null) return notFound();
-  return storedGzip(request, asset.body, { "content-type": JSON_TYPE, "cache-control": IMMUTABLE, etag: `"${version}"` });
+  return packedJson(asset.body, version);
 }
 
 export function rideResponse(request: Request, id: string): Response {
