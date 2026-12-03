@@ -153,7 +153,7 @@ export function createRideNavigationEngine(
     if (navigation === null || navigation.activity !== "guided") return;
     const state = offRoute ? "off-route" : "on-route";
     if (navigation.offRouteState === state) return;
-    await options.session.dispatch(offRouteChangedEvent(state, now()));
+    await options.session.dispatch(offRouteChangedEvent(state, receiptAt(now())));
   }
 
   /**
@@ -171,6 +171,18 @@ export function createRideNavigationEngine(
     void settled.then(() => {
       speaking.delete(settled);
     });
+  }
+
+  /**
+   * The receipt instant for an event the chain dispatches after a fix. The
+   * journal's timeline never goes backwards (`timestamp-regression`), and by
+   * the time the chain reaches an older fix, newer fixes have already moved
+   * the session's clock on. An event stamped with the old fix's arrival time
+   * would be refused, so the card would never issue its next turn.
+   */
+  function receiptAt(arrivedAt: string): string {
+    const latest = options.session.snapshot()?.updatedAt;
+    return latest !== undefined && Date.parse(latest) > Date.parse(arrivedAt) ? latest : arrivedAt;
   }
 
   /**
@@ -248,7 +260,7 @@ export function createRideNavigationEngine(
     // that reports deviation owns this verdict instead: Ferrostar\'s
     // "Return to the Route" state must be the same state that wakes rerouting.
     if (sourceOffRoute === null && navigation.offRouteState !== frame.offRouteState) {
-      await options.session.dispatch(offRouteChangedEvent(frame.offRouteState, eventAt));
+      await options.session.dispatch(offRouteChangedEvent(frame.offRouteState, receiptAt(eventAt)));
     }
     if (
       options.route?.mode !== "guided" ||
@@ -287,7 +299,7 @@ export function createRideNavigationEngine(
     };
     if (!issuedInstructions.has(maneuver.instructionId)) {
       const issued = await options.session.dispatch(
-        instructionIssuedEvent(cue, eventAt),
+        instructionIssuedEvent(cue, receiptAt(eventAt)),
       );
       if (issued.outcome !== "applied") return;
       issuedInstructions.add(maneuver.instructionId);

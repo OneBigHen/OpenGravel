@@ -209,4 +209,34 @@ describe("a fresh fix is never called stale because earlier work is slow", () =>
 
     expect(stale).toEqual([]);
   });
+
+  it("keeps issuing each next turn while a spoken cue hangs and each fix takes longer than the gap between fixes", async () => {
+    // A recording ride whose per-fix work (journal and recording writes) takes
+    // 900 ms against a 750 ms gap: fixes are always being worked on while newer
+    // ones land. The card must still move on to each next turn.
+    const harness = await startRide({ speakMs: 3_600_000, appendMs: 900 });
+    await harness.controller.dispatch({
+      type: "recording.started",
+      at: harness.now(),
+      recordingId: "rec_turns" as never,
+    });
+    const issued: string[] = [];
+    const stale: number[] = [];
+
+    for (let step = 0; step < 70; step += 1) {
+      await vi.advanceTimersByTimeAsync(FIX_EVERY_MS);
+      harness.positions.fix(step * METERS_PER_FIX, 0);
+      await vi.advanceTimersByTimeAsync(1);
+      const navigation = harness.controller.navigationState();
+      const id = navigation?.instruction?.instructionId;
+      if (id !== undefined && issued.at(-1) !== id) issued.push(id);
+      if (navigation?.position.quality === "stale") stale.push(step);
+    }
+
+    expect(stale).toEqual([]);
+    // Turns at 300 m, 420 m, 540 m, 660 m: the rider has ridden 690 m. The card
+    // is allowed to trail the rider by the work still queued, not to freeze on turn one.
+    expect(issued.length).toBeGreaterThanOrEqual(3);
+    expect(issued).toEqual([...issued].sort());
+  });
 });
