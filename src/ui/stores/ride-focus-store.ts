@@ -62,12 +62,12 @@ import type { RideNavigationEngine } from "@/application/ride-session/navigation
 import type { RideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
 import type { FreeRideTelemetry } from "@/application/ride-session/free-ride-telemetry";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
-import type { RideSessionState, SessionSuggestions } from "@/domain/ride-session/types";
+import type { RideSessionEvent, RideSessionState, SessionSuggestions } from "@/domain/ride-session/types";
 import type { RecordingTelemetry } from "@/domain/recording/telemetry";
 import type { LiveSuggestionCandidate, LiveSuggestionResult } from "@/application/free-ride/live-suggestions";
 import type { ExplicitReturnTarget, ReturnMode } from "@/application/free-ride/return-routing";
 import type { ReturnPlanResult } from "@/application/free-ride/return-plan";
-import type { GuidedReroutePlanner, RerouteDetour } from "@/application/ride-session/guided-reroute";
+import type { GuidedReroutePlanner, GuidedRerouteResult, RerouteDetour } from "@/application/ride-session/guided-reroute";
 import { lineAhead, loopRejoinAnchors } from "@/application/ride-session/loop-rejoin";
 import { currentRiderReportRings, subscribeRiderReports } from "@/application/persistence/rider-report-repository";
 import { resolveHeadHomeTarget } from "@/application/free-ride/head-home-target";
@@ -554,6 +554,8 @@ export function createRideFocusStore(
   let environment: RideFocusEnvironmentPort | null = null;
   let unsubscribeEnvironment: (() => void) | null = null;
   let timer: number | null = null;
+  let journalRetryPending = false;
+  let nextJournalRetryAt = 0;
   let running = false;
   /** The activity the environment was last told about (8 §8). */
   let rideActive: boolean | null = null;
@@ -667,15 +669,54 @@ export function createRideFocusStore(
     }
   }
 
-  function writePointer(next: Omit<RideFocusPointer, "version">, acceptedRef?: GeometryRef | null): void {
-    const current = pointer.read();
-    const previous = current.status === "found" && current.pointer.sessionId === next.sessionId
-      ? current.pointer.acceptedSuggestionGeometryRefs ?? [] : [];
-    const refs = [...new Set([...previous, ...(acceptedRef == null ? [] : [acceptedRef])])].slice(-512);
-    const pendingDiscard = current.status === "found" && current.pointer.sessionId === next.sessionId
-      ? current.pointer.pendingRecordingDiscardId : undefined;
-    pointer.write({ ...next, ...(refs.length === 0 ? {} : { acceptedSuggestionGeometryRefs: refs }),
-      ...(pendingDiscard === undefined ? {} : { pendingRecordingDiscardId: pendingDiscard }) });
+  function currentRoutePointer(state: RideSessionState | null): RideFocusPointer | null {
+    if (state === null) return null;
+    const live = controller.routePresentation();
+    if (live !== undefined) return live;
+    const read = pointer.read();
+    return read.status === "found" && read.pointer.sessionId === state.sessionId ? read.pointer : null;
+  }
+
+  async function changeRoute(
+    event: RideSessionEvent,
+    state: RideSessionState,
+    route: Omit<RideFocusPointer, "version" | "sessionId" | "rideId" | "updatedAt">,
+    acceptedRef?: GeometryRef,
+  ) {
+    const cached = pointer.read();
+    const oldRefs = cached.status === "found" && cached.pointer.sessionId === state.sessionId
+      ? cached.pointer.acceptedSuggestionGeometryRefs ?? [] : [];
+    const attachedRefs = controller.routePresentation()?.acceptedSuggestionGeometryRefs ?? [];
+    const refs = [...new Set([...oldRefs, ...attachedRefs, ...(acceptedRef === undefined ? [] : [acceptedRef])])].slice(-512);
+    const next = {
+      ...route,
+      sessionId: state.sessionId,
+      rideId: state.plan.rideId,
+      updatedAt: event.at,
+      ...(refs.length === 0 ? {} : { acceptedSuggestionGeometryRefs: refs }),
+    };
+    const result = await controller.dispatch(event, { version: 1, ...next });
+    if (result.outcome === "applied" && result.persistence === "durable") {
+      const current = pointer.read();
+      const pendingDiscard = current.status === "found" && current.pointer.sessionId === next.sessionId
+        ? current.pointer.pendingRecordingDiscardId : undefined;
+      pointer.write({ ...next, ...(pendingDiscard === undefined ? {} : { pendingRecordingDiscardId: pendingDiscard }) });
+    }
+    return result;
+  }
+
+  function bindGuidedRoute(
+    state: RideSessionState,
+    plan: Extract<ReturnPlanResult | GuidedRerouteResult, { status: "planned" }>,
+    acceptedRef?: GeometryRef,
+  ) {
+    return changeRoute(modeChangedEvent("guided", now(), plan.route), state, {
+      routeGeometryRef: plan.routeGeometryRef,
+      routeDurationSeconds: plan.durationSeconds,
+      ...(plan.instructions === undefined ? {} : { instructions: plan.instructions }),
+      ...("speedLimits" in plan && plan.speedLimits !== undefined ? { speedLimits: plan.speedLimits } : {}),
+      ...("surfaceRuns" in plan && plan.surfaceRuns !== undefined ? { surfaceRuns: plan.surfaceRuns } : {}),
+    }, acceptedRef);
   }
 
   const store = createStore<RideFocusStore>((set, get) => {
@@ -900,14 +941,8 @@ export function createRideFocusStore(
       const current = get();
       const recordingSnapshot = recording?.snapshot() ?? null;
       const liveTelemetry = liveTelemetryFor(state);
-      // The pointer is cheap and the one place the ride's presentation facts
-      // live after a reload. It must name this session: a pointer left by
-      // another ride says nothing about this one.
-      const pointed = pointer.read();
-      const surfaceRuns =
-        state !== null && pointed.status === "found" && pointed.pointer.sessionId === state.sessionId
-          ? pointed.pointer.surfaceRuns ?? NO_SURFACE_RUNS
-          : NO_SURFACE_RUNS;
+      const routePointer = currentRoutePointer(state);
+      const surfaceRuns = routePointer?.surfaceRuns ?? NO_SURFACE_RUNS;
       if (state !== null && surfaceRuns.length > 0) cardSurfaceRuns = { sessionId: state.sessionId, runs: surfaceRuns };
       const routeTelemetry =
         navigation === null
@@ -933,7 +968,7 @@ export function createRideFocusStore(
       // Before the rider is first matched on the line (a ride that starts off the
       // route), the whole route's distance and time are the honest numbers left.
       if (heldRouteId !== null && heldRoute === null && current.routeLine.length >= 2) {
-        const duration = pointed.status === "found" ? pointed.pointer.routeDurationSeconds ?? null : null;
+        const duration = routePointer?.routeDurationSeconds ?? null;
         heldRoute = {
           routeId: heldRouteId,
           telemetry: {
@@ -1483,7 +1518,23 @@ export function createRideFocusStore(
     function syncTimer(navigation: SessionNavigationState | null): void {
       const shouldTick = navigation !== null && get().status === "ready";
       if (shouldTick && timer === null) {
-        timer = schedule(() => refresh(), tickIntervalMs);
+        timer = schedule(() => {
+          refresh();
+          const instant = Date.parse(now());
+          if (!controller.journalWriteFailed() || journalRetryPending || instant < nextJournalRetryAt) return;
+          // A paused ride may have no more GPS events to trigger the next write.
+          nextJournalRetryAt = instant + 5_000;
+          journalRetryPending = true;
+          void controller.flush()
+            .then(async () => {
+              if (running && !controller.journalWriteFailed() && !get().routeLineAvailable) await syncNavigationEngine();
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              journalRetryPending = false;
+              refresh();
+            });
+        }, tickIntervalMs);
         return;
       }
       if (!shouldTick && timer !== null) {
@@ -1680,9 +1731,8 @@ export function createRideFocusStore(
         return;
       }
 
-      const at = now();
-      const applied = await controller.dispatch(modeChangedEvent("guided", at, plan.route));
-      if (applied.outcome !== "applied" || applied.state === null || applied.persistence !== "durable") {
+      const applied = await bindGuidedRoute(state, plan);
+      if (applied.outcome !== "applied" || applied.state === null) {
         const message = applied.message ?? "The return route could not be saved to this ride.";
         if (guided) {
           set({ rerouteBusy: false, rerouteMessage: null, rerouteError: message });
@@ -1692,14 +1742,6 @@ export function createRideFocusStore(
         return;
       }
 
-      writePointer({
-        sessionId: applied.state.sessionId,
-        rideId: applied.state.plan.rideId,
-        routeGeometryRef: plan.routeGeometryRef,
-        routeDurationSeconds: plan.durationSeconds,
-        ...(plan.instructions === undefined ? {} : { instructions: plan.instructions }),
-        updatedAt: at,
-      });
       const routeLine = await loadRouteLine(plan.routeGeometryRef);
       await syncNavigationEngine(applied.state);
       const boundNavigation = controller.navigationState() ?? deriveSessionNavigation(applied.state, { now: now() });
@@ -1760,10 +1802,7 @@ export function createRideFocusStore(
       // the pointer this session owns, so a later sync self-heals when the line
       // was only slow to read; then either build with it or do not build at all.
       if ((activity === "guided" || activity === "track") && line.length < 2) {
-        const read = pointer.read();
-        const ref = read.status === "found" && read.pointer.sessionId === state.sessionId
-          ? read.pointer.routeGeometryRef
-          : null;
+        const ref = currentRoutePointer(state)?.routeGeometryRef ?? null;
         const retried = await resolveRouteLine(ref);
         if (!running || finishingRecording) return;
         if (retried !== null && retried.length >= 2) {
@@ -1926,9 +1965,10 @@ export function createRideFocusStore(
             return;
           }
           const dropped = report.droppedEvents.length;
+          const routePointer = report.routePointer ?? read.pointer;
           set({
             status: "ready",
-            breadcrumbWaypoints: read.pointer.breadcrumbWaypoints ?? null,
+            breadcrumbWaypoints: routePointer.breadcrumbWaypoints ?? null,
             statusMessage: get().recordingCleanupPending
               ? "Recording cleanup is pending. Retry turning recording off before finishing this ride."
               : recordingMessage ?? (report.pausedByRecovery
@@ -1937,7 +1977,7 @@ export function createRideFocusStore(
                 ? `Ride restored. ${dropped} unreadable journal ${dropped === 1 ? "entry was" : "entries were"} skipped.`
                 : null),
           });
-          await loadRouteLine(read.pointer.routeGeometryRef);
+          await loadRouteLine(routePointer.routeGeometryRef);
           const recorded = await recording?.trace?.();
           if (recorded !== undefined && recorded !== null) set({ recordedLine: recorded });
           await syncNavigationEngine(report.state);
@@ -2089,12 +2129,13 @@ export function createRideFocusStore(
           const latest = controller.snapshot();
           if (latest === null || latest.sessionId !== state.sessionId || latest.recordingId !== state.recordingId || latest.activity === "paused" || latest.activity === "completed") throw new Error("The ride changed. Try Back to start again.");
           if (latest.activity !== "track") {
-            const changed = await controller.dispatch(modeChangedEvent("track", now()));
-            if (changed.outcome !== "applied" || changed.persistence !== "durable") throw new Error("The return route could not be started.");
+            const changed = await changeRoute(modeChangedEvent("track", now()), latest,
+              { routeGeometryRef: saved.geometryRef, breadcrumbWaypoints: saved.waypoints });
+            if (changed.outcome !== "applied") throw new Error("The return route could not be started.");
           }
-          const revised = await controller.dispatch(rideRevisedEvent({ rideRevision: saved.revision, route: null }, now()));
-          if (revised.outcome !== "applied" || revised.persistence !== "durable") throw new Error("The return route could not be attached to this ride.");
-          writePointer({ sessionId: state.sessionId, rideId: state.plan.rideId, routeGeometryRef: saved.geometryRef, breadcrumbWaypoints: saved.waypoints, updatedAt: now() });
+          const revised = await changeRoute(rideRevisedEvent({ rideRevision: saved.revision, route: null }, now()),
+            latest, { routeGeometryRef: saved.geometryRef, breadcrumbWaypoints: saved.waypoints });
+          if (revised.outcome !== "applied") throw new Error("The return route could not be attached to this ride.");
           set({ routeLine: saved.line, routeLineAvailable: true, breadcrumbWaypoints: saved.waypoints, freeRideStatusMessage: "Following your recorded track back to start.", freeRideError: null });
           await syncNavigationEngine(revised.state ?? undefined);
           refresh();
@@ -2156,20 +2197,11 @@ export function createRideFocusStore(
         offerEndedAtMs = Date.parse(now());
         set({ rideOffer: null, suggestionPreviewLine: NO_COORDINATES });
         abortPendingReturn();
-        const at = now();
-        const applied = await controller.dispatch(modeChangedEvent("guided", at, plan.route));
-        if (applied.outcome !== "applied" || applied.state === null || applied.persistence !== "durable") {
+        const applied = await bindGuidedRoute(state, plan, plan.routeGeometryRef);
+        if (applied.outcome !== "applied" || applied.state === null) {
           set({ freeRideError: applied.message ?? "That ride could not be started." });
           return;
         }
-        writePointer({
-          sessionId: applied.state.sessionId,
-          rideId: applied.state.plan.rideId,
-          routeGeometryRef: plan.routeGeometryRef,
-          routeDurationSeconds: plan.durationSeconds,
-          ...(plan.instructions === undefined ? {} : { instructions: plan.instructions }),
-          updatedAt: at,
-        }, plan.routeGeometryRef);
         // The line must be in the store before the engine is built: a guided
         // engine created without geometry never starts. Re-read the offered
         // plan's line so a corrected one wins, and keep the line the card was
@@ -2271,19 +2303,15 @@ export function createRideFocusStore(
             get().liveSuggestion?.id !== suggestion.id) return;
         }
         const at = now();
-        const applied = await controller.dispatch(modeChangedEvent("guided", at, suggestion.route));
-        if (applied.outcome !== "applied" || applied.state === null || applied.persistence !== "durable") {
-          set({ freeRideError: applied.message ?? "That route could not be started." });
-          return;
-        }
-        writePointer({
-          sessionId: applied.state.sessionId,
-          rideId: applied.state.plan.rideId,
+        const applied = await changeRoute(modeChangedEvent("guided", at, suggestion.route), state, {
           routeGeometryRef: geometryRef,
           ...(suggestion.durationSeconds === undefined ? {} : { routeDurationSeconds: suggestion.durationSeconds }),
           ...(suggestion.instructions === undefined ? {} : { instructions: suggestion.instructions }),
-          updatedAt: at,
         }, geometryRef);
+        if (applied.outcome !== "applied" || applied.state === null) {
+          set({ freeRideError: applied.message ?? "That route could not be started." });
+          return;
+        }
         // Publish the line before the engine is built, so guidance is bound to
         // geometry that exists rather than failing after the card is gone.
         set({ routeLine: segment, routeLineAvailable: true });
@@ -2385,9 +2413,8 @@ export function createRideFocusStore(
           });
           return;
         }
-        const at = now();
-        const applied = await controller.dispatch(modeChangedEvent("guided", at, plan.route));
-        if (applied.outcome !== "applied" || applied.state === null || applied.persistence !== "durable") {
+        const applied = await bindGuidedRoute(state, plan);
+        if (applied.outcome !== "applied" || applied.state === null) {
           set({
             returnBusy: false,
             freeRideError: applied.message ?? "The return route could not be saved to this ride.",
@@ -2395,14 +2422,6 @@ export function createRideFocusStore(
           });
           return;
         }
-        writePointer({
-          sessionId: applied.state.sessionId,
-          rideId: applied.state.plan.rideId,
-          routeGeometryRef: plan.routeGeometryRef,
-          routeDurationSeconds: plan.durationSeconds,
-          ...(plan.instructions === undefined ? {} : { instructions: plan.instructions }),
-          updatedAt: at,
-        });
         const routeLine = await loadRouteLine(plan.routeGeometryRef);
         await syncNavigationEngine(applied.state);
         const boundNavigation = controller.navigationState() ?? deriveSessionNavigation(applied.state, { now: now() });
@@ -2488,8 +2507,7 @@ export function createRideFocusStore(
           const along = wholeRoute ? 0 : navigationEngine?.snapshot().frame?.distanceAlongMeters;
           const aheadLine = along === undefined ? undefined : lineAhead(get().routeLine, along);
           // RM-6: the bound line and its facts, so a missed turn routes only the way back.
-          const pointed = pointer.read();
-          const facts = pointed.status === "found" && pointed.pointer.sessionId === state.sessionId ? pointed.pointer : null;
+          const facts = currentRoutePointer(state);
           const boundRoute = along === undefined || facts === null || facts.instructions === undefined
             ? undefined
             : {
@@ -2541,9 +2559,8 @@ export function createRideFocusStore(
           });
           return;
         }
-        const at = now();
-        const applied = await controller.dispatch(modeChangedEvent("guided", at, plan.route));
-        if (applied.outcome !== "applied" || applied.state === null || applied.persistence !== "durable") {
+        const applied = await bindGuidedRoute(state, plan);
+        if (applied.outcome !== "applied" || applied.state === null) {
           set({
             rerouteBusy: false,
             rerouteMessage: null,
@@ -2551,16 +2568,6 @@ export function createRideFocusStore(
           });
           return;
         }
-        writePointer({
-          sessionId: applied.state.sessionId,
-          rideId: applied.state.plan.rideId,
-          routeGeometryRef: plan.routeGeometryRef,
-          routeDurationSeconds: plan.durationSeconds,
-          ...(plan.instructions === undefined ? {} : { instructions: plan.instructions }),
-          ...(plan.speedLimits === undefined ? {} : { speedLimits: plan.speedLimits }),
-          ...(plan.surfaceRuns === undefined ? {} : { surfaceRuns: plan.surfaceRuns }),
-          updatedAt: at,
-        });
         const routeLine = await loadRouteLine(plan.routeGeometryRef);
         await syncNavigationEngine(applied.state);
         const boundNavigation = controller.navigationState() ?? deriveSessionNavigation(applied.state, { now: now() });
@@ -2589,17 +2596,11 @@ export function createRideFocusStore(
         const state = controller.snapshot();
         if (!running || state === null || state.activity !== "guided") return;
         const at = now();
-        const applied = await controller.dispatch(modeChangedEvent("free", at));
-        if (applied.outcome !== "applied" || applied.state === null || applied.persistence !== "durable") {
+        const applied = await changeRoute(modeChangedEvent("free", at), state, { routeGeometryRef: null });
+        if (applied.outcome !== "applied" || applied.state === null) {
           set({ freeRideError: applied.message ?? "Free Ride could not be resumed." });
           return;
         }
-        writePointer({
-          sessionId: applied.state.sessionId,
-          rideId: applied.state.plan.rideId,
-          routeGeometryRef: null,
-          updatedAt: at,
-        });
         await loadRouteLine(null);
         await syncNavigationEngine(applied.state);
         set({ freeRideError: null, freeRideStatusMessage: "Free Ride resumed." });
@@ -2849,7 +2850,7 @@ export function createRideFocusStore(
           try {
             const pointed = pointer.read();
             if (pointed.status !== "found" || pointed.pointer.sessionId !== state.sessionId) throw new Error("The active ride could not be checked.");
-            const rideId = await options.saveFreeRideSummary({ state, telemetry: liveTelemetryFor(state), acceptedGeometryRefs: pointed.pointer.acceptedSuggestionGeometryRefs ?? [] });
+            const rideId = await options.saveFreeRideSummary({ state, telemetry: liveTelemetryFor(state), acceptedGeometryRefs: currentRoutePointer(state)?.acceptedSuggestionGeometryRefs ?? pointed.pointer.acceptedSuggestionGeometryRefs ?? [] });
             set({ savedSummaryRideId: rideId });
           } catch {
             set({ stopConfirm: true, lastError: "Your ride summary could not be saved. Try again or finish without saving.", statusMessage: "Your ride summary could not be saved. Try again or finish without saving." });

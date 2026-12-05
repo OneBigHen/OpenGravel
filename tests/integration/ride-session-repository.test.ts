@@ -23,7 +23,7 @@
 
 import "fake-indexeddb/auto";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createRideSessionController } from "@/application/ride-session/ride-session-controller";
 import { reconstructRideSession } from "@/application/ride-session/ride-session-recovery";
@@ -44,6 +44,8 @@ import type {
 } from "@/domain/ride-session/types";
 import { asRouteCandidateId } from "@/domain/route/ids";
 import { VNextDatabase } from "@/infrastructure/storage/db";
+import { createIndexedDbGeometryStore } from "@/infrastructure/storage/indexeddb-geometry-store";
+import { createRideRepository } from "@/infrastructure/storage/ride-repository";
 import {
   createRideSessionRepository,
   journalRecordId,
@@ -321,6 +323,22 @@ describe("RideSession repository", () => {
     expect(await repository.checkpoint({ state, checkpointSeq: 3, writerToken: "tab-b" })).toMatchObject(
       { ok: false, reason: "stale-checkpoint", storedCheckpointSeq: 4 },
     );
+    expect(await repository.checkpoint({ state: applied(state, positionEvent(5)), checkpointSeq: 4, writerToken: "tab-b" }))
+      .toMatchObject({ ok: false, reason: "stale-checkpoint", storedCheckpointSeq: 4 });
+  });
+
+  it("refuses to replace a journal tail that another writer advanced", async () => {
+    const database = new VNextDatabase(databaseName());
+    const repository = createRideSessionRepository({ database });
+    const started = applied(null, startedEvent(0));
+    await repository.checkpoint({ state: started, checkpointSeq: 1, writerToken: "tab-a" });
+    await repository.appendEvents(SESSION_ID, [{ seq: 2, event: positionEvent(1) }]);
+
+    const behind = applied(started, positionEvent(2, 40.5));
+    expect(await repository.checkpoint({ state: behind, checkpointSeq: 2, expectedHeadSeq: 1, writerToken: "tab-b" }))
+      .toMatchObject({ ok: false, reason: "stale-checkpoint" });
+    expect(reconstructRideSession(await repository.loadSession(SESSION_ID), SESSION_ID).state?.position?.coordinate.lat).toBe(40.1);
+    await database.delete();
   });
 
   it("lists and deletes sessions", async () => {
@@ -370,6 +388,91 @@ describe("RideSessionController", () => {
       },
     };
   }
+
+  it("restores the original Turn Around origin after failed fixes and concurrent flushes", async () => {
+    const { controller, repository } = harness();
+    await controller.start({ activity: "free", rideId: RIDE_ID, rideRevision: 1, sessionId: SESSION_ID });
+    const append = vi.spyOn(repository, "appendEvents").mockResolvedValue({ ok: false, reason: "write-failed" });
+    const checkpoint = vi.spyOn(repository, "checkpoint").mockRejectedValue(new Error("storage offline"));
+    expect((await controller.dispatch(positionEvent(1, 40.21))).persistence).toBe("failed");
+    const pause = await controller.dispatch({ type: "session.paused", at: at(2), reason: "rider" });
+    expect(pause.persistence).toBe("failed");
+    expect(controller.journalWriteFailed()).toBe(true);
+
+    append.mockRestore();
+    checkpoint.mockRestore();
+    const write = repository.checkpoint.bind(repository);
+    vi.spyOn(repository, "checkpoint").mockImplementation((input) => input.expectedHeadSeq === undefined
+      ? Promise.reject(new Error("routine compaction failed"))
+      : write(input));
+    const firstFlush = controller.flush();
+    const resumed = controller.dispatch({ type: "session.resumed", at: at(3) });
+    await Promise.all([firstFlush, controller.flush()]);
+    expect((await resumed).persistence).toBe("durable");
+    await controller.dispatch(positionEvent(4, 40.22));
+    const replay = reconstructRideSession(await repository.loadSession(SESSION_ID), SESSION_ID);
+    expect(replay.droppedEvents).toEqual([]);
+    expect(replay.state).toEqual(controller.snapshot());
+    expect(replay.state?.sessionStartPosition).toEqual({ lon: -105.2, lat: 40.21 });
+    expect(controller.journalWriteFailed()).toBe(false);
+  });
+
+  it("keeps unsaved live progress if the same ride surface remounts during the outage", async () => {
+    const { controller, repository, advance } = harness();
+    await controller.start({ activity: "free", rideId: RIDE_ID, rideRevision: 1, sessionId: SESSION_ID });
+    vi.spyOn(repository, "appendEvents").mockResolvedValue({ ok: false, reason: "write-failed" });
+    vi.spyOn(repository, "checkpoint").mockResolvedValue({ ok: false, reason: "write-failed" });
+    await controller.dispatch(positionEvent(1, 40.21));
+    advance(2);
+
+    expect(await controller.resume(SESSION_ID)).toMatchObject({ status: "restored", state: {
+      activity: "paused", sessionStartPosition: { lon: -105.2, lat: 40.21 },
+    } });
+    expect(controller.journalWriteFailed()).toBe(true);
+  });
+
+  it("saves a long outage in constant write space and leaves the previous trace intact if recovery fails", async () => {
+    const { controller, repository } = harness();
+    await controller.start({ activity: "free", rideId: RIDE_ID, rideRevision: 1, sessionId: SESSION_ID });
+    const before = await repository.loadSession(SESSION_ID);
+    const append = vi.spyOn(repository, "appendEvents").mockResolvedValue({ ok: false, reason: "write-failed" });
+    const checkpoint = vi.spyOn(repository, "checkpoint").mockResolvedValue({ ok: false, reason: "write-failed" });
+    for (let second = 1; second < 100; second += 2) {
+      expect((await controller.dispatch({ type: "session.paused", at: at(second), reason: "rider" })).persistence).toBe("failed");
+      expect((await controller.dispatch({ type: "session.resumed", at: at(second + 1) })).persistence).toBe("failed");
+    }
+    await controller.flush();
+    expect(await repository.loadSession(SESSION_ID)).toEqual(before);
+    expect(append.mock.calls.every(([, entries]) => entries.length <= 1)).toBe(true);
+    append.mockRestore();
+    checkpoint.mockRestore();
+    const recoveredFold = vi.spyOn(repository, "checkpoint");
+    await Promise.all([controller.flush(), controller.flush()]);
+    expect(recoveredFold).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expectedHeadSeq: 1, checkpointSeq: 2 }));
+    const recovered = await repository.loadSession(SESSION_ID);
+    expect(recovered?.events).toEqual([]);
+    expect(recovered?.checkpoint?.state).toEqual(controller.snapshot());
+    expect(controller.journalWriteFailed()).toBe(false);
+  });
+
+  it("keeps the active checkpoint's route through geometry cleanup without a bootstrap pointer", async () => {
+    const { controller, database } = harness();
+    await controller.start({ activity: "free", rideId: RIDE_ID, rideRevision: 1, sessionId: SESSION_ID });
+    const geometry = createIndexedDbGeometryStore({ databaseName: database.name });
+    const { geometryRef } = await geometry.put({
+      kind: "line", coordinates: [{ lon: -105.2, lat: 40.2 }, { lon: -105.2, lat: 40.3 }],
+    }, { kind: "route", now: at(1) });
+    await controller.dispatch({ type: "mode.changed", activity: "guided", route: ROUTE, at: at(1) }, {
+      version: 1, sessionId: SESSION_ID, rideId: RIDE_ID, updatedAt: at(1), routeGeometryRef: geometryRef,
+    });
+
+    const rides = createRideRepository({ database });
+    await rides.sweepUnreferencedGeometry();
+    expect(await geometry.get(geometryRef)).not.toBeNull();
+    await controller.dispatch({ type: "session.completed", at: at(2) });
+    await rides.sweepUnreferencedGeometry();
+    expect(await geometry.get(geometryRef)).toBeNull();
+  });
 
   it("starts a fresh durable journal after ending a leftover ride", async () => {
     const { controller, repository, advance } = harness();

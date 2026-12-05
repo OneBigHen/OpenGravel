@@ -25,6 +25,7 @@
  */
 
 import type { RideSessionId } from "@/domain/ride-session/ids";
+import type { RideFocusPointer } from "./ride-focus-pointer";
 import type {
   RideSessionActivity,
   RideSessionErrorCode,
@@ -39,6 +40,8 @@ export interface RideSessionCheckpoint {
   readonly checkpointSeq: number;
   /** Monotonic per-session checkpoint revision (writer fencing, §15). */
   readonly revision: number;
+  /** Presentation for a route change committed with this checkpoint. */
+  readonly routePointer?: RideFocusPointer;
 }
 
 /** One journaled event; `seq` is 1-based, contiguous and monotonic. */
@@ -119,6 +122,10 @@ export interface WriteCheckpointInput {
   readonly checkpointSeq: number;
   /** The tab/writer that owns this session; fencing for late writes. */
   readonly writerToken: string;
+  /** Fence an atomic replacement against the durable journal head. */
+  readonly expectedHeadSeq?: number;
+  /** Replace route presentation in the same transaction as its binding. */
+  readonly routePointer?: RideFocusPointer;
 }
 
 export interface RideSessionRepositoryPort {
@@ -132,9 +139,9 @@ export interface RideSessionRepositoryPort {
     entries: readonly RideSessionJournalEntry[],
   ): Promise<SessionWriteResult>;
   /**
-   * Folds `state` (which must already include every row up to
-   * `checkpointSeq`) and compacts those rows atomically. A checkpoint older
-   * than the durable one is refused: durable state never rewinds.
+   * Folds `state`, including every row through `checkpointSeq`, and compacts
+   * those rows atomically. A replacement can advance from `expectedHeadSeq`
+   * without an append. The checkpoint sequence must always advance.
    */
   checkpoint(input: WriteCheckpointInput): Promise<SessionCheckpointWriteResult>;
   /** `null` only when this session has no durable trace at all. */

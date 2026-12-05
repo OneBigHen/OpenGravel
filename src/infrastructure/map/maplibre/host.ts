@@ -1041,6 +1041,7 @@ export async function createMapLibreHost(
       reportTerrain(map?.getSource(TERRAIN_SOURCE_ID) !== undefined && map?.isSourceLoaded?.(TERRAIN_SOURCE_ID) === true ? "ready" : "unavailable");
     }, 15_000);
   }
+  const emptyStyle = emptyBasemapStyle(palette, options.assetBasePath);
   let style: string | MapStyleSpec =
     options.basemap === "mapbox"
       ? mapboxToken !== null && spec.styleUrl !== null
@@ -1050,7 +1051,7 @@ export async function createMapLibreHost(
       ? spec.styleUrl
       : options.basemap === "osm" && spec.rasterTiles !== null && spec.attribution !== null
         ? osmBasemapStyle(palette, spec.rasterTiles, spec.attribution)
-        : emptyBasemapStyle(palette);
+        : emptyStyle;
 
   if (options.basemap === "mapbox" && mapboxToken === null) activeBasemap = "openfreemap";
   container.setAttribute(MAP_BASEMAP_ATTRIBUTE, activeBasemap);
@@ -1504,7 +1505,11 @@ export async function createMapLibreHost(
     // First, so the scrim sits under the line layers added below it.
     syncNightScrim(map);
     const failed: string[] = [];
-    const fonts = placeFontStack(map);
+    const localPlaceFonts = map.getStyle?.()?.glyphs === emptyStyle.glyphs;
+    const fonts = localPlaceFonts ? ["Noto Sans Medium"] : placeFontStack(map);
+    // The fixture adds fonts for event and place labels. The tile-free mode
+    // retains its existing route and stop decoration for screenshot baselines.
+    const otherLabelFonts = localPlaceFonts ? null : fonts;
     let placeImagesReady = false;
     if (fonts !== null) {
       placeImagesReady = true;
@@ -1617,7 +1622,7 @@ export async function createMapLibreHost(
       if (layer.id === INFO_LAYER_IDS.windArrow && !windArrowsReady) continue;
       if (layer.id === MAP_LAYER_IDS.riderHeading && !puckReady) continue;
       // Info labels need the basemap's glyphs; without them the dots still draw.
-      if ((layer.id === INFO_LAYER_IDS.label || layer.id === MAP_LAYER_IDS.routeLabel) && fonts === null) continue;
+      if ((layer.id === INFO_LAYER_IDS.label || layer.id === MAP_LAYER_IDS.routeLabel) && otherLabelFonts === null) continue;
       if (map.getLayer(layer.id) !== undefined) continue;
       try {
         // Appending puts our cartography above every basemap layer: a hosted style
@@ -1630,9 +1635,9 @@ export async function createMapLibreHost(
         // Stop numbers are map text: with the basemap's fonts, or not at all.
         if (layer.id === MAP_LAYER_IDS.pointPin) {
           const layout = { ...(layer.layout ?? {}) } as Record<string, unknown>;
-          if (fonts === null) {
+          if (otherLabelFonts === null) {
             for (const key of Object.keys(layout)) if (key.startsWith("text-")) delete layout[key];
-          } else layout["text-font"] = fonts;
+          } else layout["text-font"] = otherLabelFonts;
           added["layout"] = layout;
         }
         if (layer.id === MAP_LAYER_IDS.riderPosition && !puckReady) delete added["filter"];

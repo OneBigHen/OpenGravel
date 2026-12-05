@@ -125,6 +125,8 @@ export function createRideRecordingWorkflow(
     const state = options.session.snapshot();
     if (state === null) return false;
     if (state.activity === "completed") {
+      await options.session.flush();
+      if (options.session.journalWriteFailed()) return false;
       options.pointer.clear();
       return true;
     }

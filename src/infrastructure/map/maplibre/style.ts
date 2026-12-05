@@ -27,6 +27,7 @@
 
 import { INFO_SOURCE_ID, infoLayerSpecs } from "./info-layers";
 import { alternativeTintMatch } from "@/application/map/route-colors";
+import { assetUrl } from "@/application/map/asset-path";
 import { ALTERNATIVE_COLORS, PLACE_IMAGE_IDS, ROUTE_LABEL_IMAGE_IDS } from "./place-images";
 
 export { ALTERNATIVE_COLORS };
@@ -209,14 +210,16 @@ export interface MapLayerSpec {
 
 export interface MapStyleSpec {
   readonly version: 8;
+  readonly glyphs?: string;
   readonly sources: Readonly<Record<string, MapSourceSpec | Record<string, unknown>>>;
   readonly layers: readonly MapLayerSpec[];
 }
 
-/** The empty basemap: a paper background and our own layers only (05 §22). */
-export function emptyBasemapStyle(palette: MapPalette): MapStyleSpec {
+/** The empty basemap: paper and same-origin glyphs, with no tile provider. */
+export function emptyBasemapStyle(palette: MapPalette, assetBasePath?: string): MapStyleSpec {
   return {
     version: 8,
+    glyphs: assetUrl(assetBasePath, "/basemap-assets/fonts/{fontstack}/{range}.pbf"),
     sources: {},
     layers: [
       {
@@ -1007,7 +1010,7 @@ export function placeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "text-field": ["get", "pill"],
         "text-font": ["Open Sans Bold"],
         "text-size": 12.5,
-        "text-anchor": "center",
+        "text-variable-anchor-offset": ["center", [0, 0], "bottom", [0, -3.5], "top", [0, 3.5]],
         "text-allow-overlap": false,
         "text-ignore-placement": false,
         "text-padding": 2,
@@ -1181,28 +1184,27 @@ export function riderPositionLayers(palette: MapPalette): readonly MapLayerSpec[
       },
     },
     {
-      // The Google-Maps-style heading arrow: rotated to the direction of
-      // travel and laid on the tilted ground, so heading-up it points up the road.
+      // The heading arrow's collision box also keeps text off the location
+      // dot when heading is unavailable and the arrow is transparent.
       id: MAP_LAYER_IDS.riderHeading,
       type: "symbol",
       source: MAP_SOURCE_IDS.riderPosition,
-      filter: ["has", "heading"],
       layout: {
         "icon-image": PUCK_IMAGE_ID,
         // PF-7: the arrow and its white ring measure 44 px on screen on both
         // looks (the image is 72 px at ratio 2, the ring is 65 of its 72).
         "icon-size": PUCK_ICON_SIZE,
-        "icon-rotate": ["get", "heading"],
+        "icon-rotate": ["coalesce", ["get", "heading"], 0],
         "icon-rotation-alignment": "map",
         // Upright on the screen, not laid on the tilted ground: a map-aligned
         // icon z-fights with the street names' depth and a road name painted
         // over the puck (PF-7).
         "icon-pitch-alignment": "viewport",
         "icon-allow-overlap": true,
-        "icon-ignore-placement": true,
+        "icon-ignore-placement": false,
       },
       paint: {
-        "icon-opacity": ["match", ["get", "confidence"], "good", 1, 0.75],
+        "icon-opacity": ["case", ["has", "heading"], ["match", ["get", "confidence"], "good", 1, 0.75], 0],
       },
     },
   ];

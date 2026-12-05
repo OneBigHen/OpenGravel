@@ -211,6 +211,12 @@ export function RideClient({
     const sessions = createRideSessionController({
       repository: createRideSessionRepository(),
     });
+    const routePresentation = () => {
+      const live = sessions.routePresentation();
+      if (live !== undefined) return live;
+      const hint = pointer.read();
+      return hint.status === "found" && hint.pointer.sessionId === sessions.snapshot()?.sessionId ? hint.pointer : undefined;
+    };
     const library = createLibraryService(rides, { geometryStore: geometry });
     const recording = createRideRecordingWorkflow({
       session: sessions,
@@ -310,16 +316,10 @@ export function RideClient({
         const activity = state.activity === "paused" ? state.resumeActivity : state.activity;
         let route: ResolvedNavigationRoute | null = null;
         let announceSurface: SurfaceVoice | undefined;
+        const routeFacts = routePresentation();
         if (activity === "guided" && state.plan.route !== null && routeLine.length >= 2) {
-          const pointerState = pointer.read();
-          const instructions = pointerState.status === "found" &&
-            pointerState.pointer.sessionId === state.sessionId
-            ? pointerState.pointer.instructions ?? []
-            : [];
-          route = buildGuidedNavigationRoute(state.plan.route, routeLine, instructions);
-          const runs = pointerState.status === "found" && pointerState.pointer.sessionId === state.sessionId
-            ? pointerState.pointer.surfaceRuns
-            : undefined;
+          route = buildGuidedNavigationRoute(state.plan.route, routeLine, routeFacts?.instructions ?? []);
+          const runs = routeFacts?.surfaceRuns;
           if (runs !== undefined) {
             const { routeId, planningGeneration } = state.plan.route;
             announceSurface = surfaceVoiceFor(JSON.stringify([state.sessionId, routeId, planningGeneration]), runs);
@@ -333,13 +333,12 @@ export function RideClient({
         const nativeNavigation = route?.mode === "guided" ? nativeNavigationBridge() : undefined;
         let nativeSource: PositionSource | null = null;
         if (nativeNavigation !== undefined && route !== null) {
-          const pointerState = pointer.read();
           try {
             nativeSource = createFerrostarPositionSource({
               bridge: nativeNavigation,
               payload: guidedNativeNavigationPayload(
                 route,
-                pointerState.status === "found" ? pointerState.pointer.routeDurationSeconds : undefined,
+                routeFacts?.routeDurationSeconds,
               ),
               simulate: fixturePosition,
               presentation: readNavScreen() === "native" ? "native" : "headless",
@@ -400,12 +399,9 @@ export function RideClient({
       telemetryFromEngine: (engine, instant) => {
         const frame = engine.snapshot().frame;
         if (frame === null) return null;
-        const pointerState = pointer.read();
-        const routeDurationSeconds =
-          pointerState.status === "found" ? pointerState.pointer.routeDurationSeconds : undefined;
-        // Limits index the line the engine matches against; a reroute's pointer carries none.
-        const speedLimitKmh =
-          pointerState.status === "found" ? speedLimitAt(pointerState.pointer.speedLimits, frame.segmentIndex) : null;
+        const routeFacts = routePresentation();
+        const routeDurationSeconds = routeFacts?.routeDurationSeconds;
+        const speedLimitKmh = speedLimitAt(routeFacts?.speedLimits, frame.segmentIndex);
         const remainingDurationSeconds =
           routeDurationSeconds === undefined
             ? null

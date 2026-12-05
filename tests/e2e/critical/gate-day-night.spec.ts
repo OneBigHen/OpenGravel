@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import sharp from "sharp";
+import { asPlaceId, type NearbyPlace, type PlacesResult } from "@/application/places/types";
 
 import { fractionOf, placeEndpoint, plannerMap, settledExtent, type Coordinate } from "./map-helpers";
 import { contrast, faintText, pinAppearance, sharedLinePoint } from "./rider-gate-helpers";
@@ -10,11 +12,7 @@ import { contrast, faintText, pinAppearance, sharedLinePoint } from "./rider-gat
  *  - every piece of chrome text that sits on a solid background clears 4.5:1;
  *  - the route line, sampled from the pixels the rider actually sees, clears 3:1 against the map around it.
  *
- * Limit, stated plainly: the gate's fixture basemap has no glyph URL, so the map host draws no place or
- * event label text there. The label-pill colours themselves (QA-05's "black box with no text") are guarded
- * by tests/integration/maplibre-host.test.ts and tests/unit/infrastructure/maplibre/style-places.test.ts,
- * which read the pixels the host hands MapLibre. A label-pixel and pin-over-location-dot gate needs a
- * basemap with fonts and is filed as a follow-up.
+ *  - nearby event labels and the location dot remain readable when events are on.
  */
 test.describe.configure({ timeout: 120_000 });
 
@@ -119,4 +117,125 @@ for (const look of ["day", "night"] as const) {
     await page.waitForTimeout(800);
     expect(await faintText(page), `${look}: faint text in Explore`).toEqual([]);
   });
+}
+
+const RIDER = { lon: -75.44, lat: 40.14 };
+const NEARBY_EVENT = { lon: -75.43, lat: 40.133 };
+
+function eventPlace(id: string, name: string, coordinate: Coordinate): NearbyPlace {
+  return {
+    id: asPlaceId(id), name, coordinate, kind: "event", status: "later",
+    category: "Event", label: "7 PM", city: "", address: "", specials: [], schedule: null,
+    rating: null, popular: false, dogFriendly: null, patio: null,
+    url: "https://example.test/event", mapsUrl: null, offRouteMiles: null, routeMile: null,
+  };
+}
+
+async function decodeMap(png: Buffer) {
+  const { data, info } = await sharp(png).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  return {
+    pixel: (at: { x: number; y: number }, dx: number, dy: number) => {
+      const index = ((Math.round(at.y * info.height) + dy) * info.width + Math.round(at.x * info.width) + dx) * 3;
+      return Array.from(data.subarray(index, index + 3));
+    },
+  };
+}
+
+/** The interior excludes the pill outline, which can have high contrast even with missing text. */
+function pillPixels(
+  before: Awaited<ReturnType<typeof decodeMap>>,
+  after: Awaited<ReturnType<typeof decodeMap>>,
+  at: { x: number; y: number },
+  offsetY = 0,
+  halfWidth = 35,
+): number {
+  const colors = new Map<string, { color: number[]; count: number }>();
+  for (let y = -5; y <= 5; y++) {
+    for (let x = -halfWidth; x <= halfWidth; x++) {
+      const color = after.pixel(at, x, y + offsetY);
+      if (color.join() === before.pixel(at, x, y + offsetY).join()) continue;
+      const sample = colors.get(color.join()) ?? { color, count: 0 };
+      sample.count++;
+      colors.set(color.join(), sample);
+    }
+  }
+  const fill = [...colors.values()].sort((a, b) => b.count - a.count)[0];
+  return fill === undefined ? 0 : [...colors.values()]
+    .filter(({ color }) => contrast(color, fill.color) > 3)
+    .reduce((sum, sample) => sum + sample.count, 0);
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+  for (const look of ["day", "night"] as const) {
+    test(`${look} ${viewport.width}: event text stands out and no event pin covers the rider dot`, async ({ page }, testInfo) => {
+      await pinAppearance(page, look);
+      await page.setViewportSize(viewport);
+      await page.context().grantPermissions(["geolocation"]);
+      await page.context().setGeolocation({ latitude: RIDER.lat, longitude: RIDER.lon, accuracy: 5 });
+      await page.addInitScript(() => localStorage.setItem("opengravel-vnext-planner-places-enabled", "false"));
+      const placesResult: PlacesResult = {
+        availability: "available",
+        fetchedAt: "2026-06-15T18:00:00.000Z",
+        attribution: "Event-label fixture",
+        places: [
+          eventPlace("ev:nearby", "Ridge Festival", NEARBY_EVENT),
+          eventPlace("ev:rider", "Meetup", RIDER),
+        ],
+      };
+      await page.route("**/api/places?*", (route) => route.fulfill({ json: placesResult }));
+      await page.goto("/");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", look);
+      const map = plannerMap(page);
+      await expect(map).toHaveAttribute("data-map-load", "ready");
+      await page.getByTestId("map-locate-me").click();
+      await expect(map).toHaveAttribute("data-map-scene", /position:good/);
+      await expect(map).toHaveAttribute("data-map-painted", "true");
+      let extent = await settledExtent(page, 6);
+      let before = await decodeMap(await map.screenshot({ scale: "css" }));
+      await expect.poll(async () => {
+        extent = await settledExtent(page);
+        before = await decodeMap(await map.screenshot({ scale: "css" }));
+        const [red = 0, , blue = 0] = before.pixel(fractionOf(extent, RIDER), 0, 0);
+        return blue - red;
+      }, { message: "the baseline must show the rider dot at the settled location" }).toBeGreaterThan(35);
+      const rider = fractionOf(extent, RIDER);
+      const event = fractionOf(extent, NEARBY_EVENT);
+      expect(event.x).toBeGreaterThan(0.15);
+      expect(event.x).toBeLessThan(0.85);
+      await page.screenshot({ path: testInfo.outputPath(`places-off-${look}-${viewport.width}.png`) });
+
+      await page.getByTestId("map-layers-toggle").click();
+      const places = page.getByTestId("places-sheet-toggle");
+      await expect(places).toHaveAttribute("aria-checked", "false");
+      const glyphResponses: number[] = [];
+      page.on("response", (response) => {
+        if (response.url().includes("/basemap-assets/fonts/") && response.url().endsWith("/0-255.pbf")) {
+          glyphResponses.push(response.status());
+        }
+      });
+      await places.click();
+      await expect(places).toContainText("2 in view");
+      await page.getByRole("button", { name: "Close map layers" }).click();
+      await expect.poll(async () => pillPixels(before, await decodeMap(await map.screenshot({ scale: "css" })), event),
+        { message: "the nearby event must contain multiple rendered glyph pixels over 3:1" }).toBeGreaterThan(12);
+      expect(glyphResponses).toContain(200);
+
+      const after = await decodeMap(await map.screenshot({ scale: "css" }));
+      for (let y = -5; y <= 5; y++) {
+        for (let x = -5; x <= 5; x++) {
+          if (x * x + y * y <= 25) {
+            expect(after.pixel(rider, x, y), "the blue location dot stays above the overlapping event").toEqual(before.pixel(rider, x, y));
+          }
+        }
+      }
+      for (const x of [-17, 17]) {
+        expect(after.pixel(rider, x, 0), "an event label must stay clear of the location halo").toEqual(before.pixel(rider, x, 0));
+      }
+      const offsetInk = Math.max(...[-55, -50, -45, -40, 40, 45, 50, 55].map((offset) => pillPixels(before, after, rider, offset, 22)));
+      expect(offsetInk, "the event at the rider's location must still have readable text beside the dot").toBeGreaterThan(12);
+      const path = testInfo.outputPath(`event-labels-${look}-${viewport.width}.png`);
+      await page.screenshot({ path });
+      await testInfo.attach("Rendered event labels", { path, contentType: "image/png" });
+    });
+  }
 }

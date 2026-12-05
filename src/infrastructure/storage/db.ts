@@ -39,6 +39,7 @@ import type { RoadEvidenceRecord } from "@/application/roads/road-evidence";
 import type { RoadEntity } from "@/domain/roads/road-entity";
 import type { ShareRecord } from "@/application/sharing/ports/share-repository";
 import type { ShareId } from "@/domain/sharing/ids";
+import type { RideFocusPointer } from "@/application/persistence/ride-focus-pointer";
 
 /** VNext database name (15-MIGRATION-AND-CUTOVER §4). */
 export const VNEXT_DB_NAME = "opengravel-vnext";
@@ -74,6 +75,7 @@ export interface RideSessionCheckpointRow {
   readonly writerToken: string;
   readonly updatedAt: string;
   readonly state: RideSessionState;
+  readonly routePointer?: RideFocusPointer;
 }
 
 /**

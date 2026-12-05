@@ -7,11 +7,13 @@
  * The controller owns exactly three things the pure domain must not:
  *
  * 1. **The durable sequence.** It assigns the monotonic journal `seq`, appends
- *    one row per applied event, and folds a *bounded batch* into a checkpoint
+ *    ordinary events, and folds a *bounded batch* into a checkpoint
  *    when the batch fills (`SESSION_CHECKPOINT_EVENT_INTERVAL`) or the event is
  *    a state-machine boundary (start, pause, resume, completion, abandonment,
  *    mode change, ride revision). A checkpoint failure never loses the event:
  *    the append is the durable record and the next dispatch retries the fold.
+ *    After an append failure the next write checkpoints a fully reduced state.
+ *    A route change also checkpoints its binding and presentation together.
  * 2. **The live session.** `snapshot()` is the current frozen state; the state
  *    only ever advances through `reduce`, and writes are serialized so a slow
  *    journal write can never reorder the history.
@@ -57,6 +59,7 @@ import type {
   RideSessionJournalEntry,
   RideSessionRepositoryPort,
 } from "@/application/persistence/ride-session-repository";
+import type { RideFocusPointer } from "@/application/persistence/ride-focus-pointer";
 import type { RideSessionNavigationPort } from "./ports/ride-session-navigation";
 import { reconstructRideSession } from "./ride-session-recovery";
 
@@ -114,9 +117,9 @@ export interface RideSessionControllerOptions {
 }
 
 /**
- * How durable the last command is. `durable` means the event is in the journal
- * (so a crash replays it); `failed` means the live state is ahead of durable
- * state; `unsaved` means no repository is wired at all.
+ * How durable the last command is. `durable` means the journal or checkpoint
+ * preserves the command's result. `failed` means storage is behind live state.
+ * `unsaved` means no repository is wired at all.
  */
 export type SessionPersistenceStatus = "durable" | "failed" | "unsaved";
 
@@ -138,6 +141,7 @@ export type SessionRecoveryReport =
       readonly droppedEvents: readonly DroppedSessionEvent[];
       /** `true` when this recovery applied §13's pause to a moving session. */
       readonly pausedByRecovery: boolean;
+      readonly routePointer?: RideFocusPointer;
     }
   | { readonly status: "absent" }
   | {
@@ -151,14 +155,16 @@ export interface RideSessionController extends RideSessionNavigationPort {
   /** Applies `session.started` through the reducer (one physical activity). */
   start(input: StartRideSessionInput): Promise<RideSessionCommandResult>;
   /** The only mutation entry after start. */
-  dispatch(event: RideSessionEvent): Promise<RideSessionCommandResult>;
+  dispatch(event: RideSessionEvent, routePointer?: RideFocusPointer): Promise<RideSessionCommandResult>;
+  /** Presentation paired with the live route binding, including while storage is behind. */
+  routePresentation(): RideFocusPointer | undefined;
   /** Durable reconstruction + §13 restore-paused, reporting dropped events. */
   resume(sessionId: RideSessionId): Promise<SessionRecoveryReport>;
   /** The last recovery this controller performed, if any. */
   recovery(): SessionRecoveryReport | null;
-  /** Waits for every queued durable write; it never forces a checkpoint. */
+  /** Waits for queued commands and retries a failed journal from the current state. */
   flush(): Promise<void>;
-  /** Whether an append failed since the last durable checkpoint for this ride. */
+  /** Whether the live session is ahead of its durable state. */
   journalWriteFailed(): boolean;
   /** Detaches the controller: later commands are refused, not queued. */
   dispose(): void;
@@ -185,6 +191,7 @@ export function createRideSessionController(
   let disposed = false;
   let chain: Promise<unknown> = Promise.resolve();
   let failedJournal: RideSessionId | null = null;
+  let routePresentation: RideFocusPointer | undefined;
 
   /**
    * Serializes durable writes. `dispatch` awaits its own write, and a write that
@@ -199,72 +206,118 @@ export function createRideSessionController(
     return run;
   }
 
-  /**
-   * Journals one applied event and folds a checkpoint when the batch is full or
-   * the event is a boundary. A checkpoint failure leaves the event journaled:
-   * the caller is told the event is durable, and the fold is retried by the next
-   * command because `uncheckpointed` is left standing.
-   */
-  async function persist(
-    sessionId: RideSessionId,
-    event: RideSessionEvent,
-    appliedState: RideSessionState,
-  ): Promise<SessionPersistenceStatus> {
-    if (repository === null) return "unsaved";
+  /** One folded write recovers the entire live state with no queued event backlog.
+   * The durable head is fenced and advanced only when replacement commits. */
+  async function saveSnapshot(
+    applied: RideSessionState,
+    routePointer?: RideFocusPointer,
+  ): Promise<boolean> {
     const seq = lastSeq + 1;
-    const entry: RideSessionJournalEntry = { seq, event };
     try {
-      const appended = await repository.appendEvents(sessionId, [entry]);
-      if (!appended.ok) {
-        failedJournal = sessionId;
-        return "failed";
-      }
+      const saved = await repository?.checkpoint({
+        state: applied,
+        checkpointSeq: seq,
+        writerToken,
+        expectedHeadSeq: lastSeq,
+        ...(routePointer === undefined ? {} : { routePointer }),
+      });
+      if (saved?.ok !== true) return false;
     } catch {
-      failedJournal = sessionId;
-      return "failed";
+      return false;
     }
-    try {
-      lastSeq = seq;
-      uncheckpointed += 1;
-      if (
-        SESSION_BOUNDARY_EVENT_TYPES.includes(event.type) ||
-        uncheckpointed >= checkpointInterval
-      ) {
-        const folded = await repository.checkpoint({
-          state: appliedState,
-          checkpointSeq: seq,
-          writerToken,
-        });
-        if (folded.ok) {
-          uncheckpointed = 0;
-          if (failedJournal === sessionId) failedJournal = null;
-        }
-      }
-      return "durable";
-    } catch (error: unknown) {
-      void error;
-      return "failed";
-    }
+    lastSeq = seq;
+    uncheckpointed = 0;
+    failedJournal = null;
+    return true;
   }
 
-  async function applyEvent(event: RideSessionEvent, newSession = false): Promise<RideSessionCommandResult> {
-    const outcome = reduce(newSession ? null : state, event);
+  async function persist(
+    event: RideSessionEvent,
+    applied: RideSessionState,
+    presentation: RideFocusPointer | undefined,
+    routeChanged: boolean,
+  ): Promise<SessionPersistenceStatus> {
+    if (repository === null) return "unsaved";
+    if (routeChanged || failedJournal === applied.sessionId) {
+      if (await saveSnapshot(applied, presentation)) return "durable";
+      failedJournal = applied.sessionId;
+      return "failed";
+    }
+
+    const seq = lastSeq + 1;
+    let appended = false;
+    try {
+      const entry: RideSessionJournalEntry = { seq, event };
+      appended = (await repository.appendEvents(applied.sessionId, [entry])).ok;
+    } catch {
+      // A failed append leaves a gap between the live and durable state.
+    }
+    if (!appended) {
+      failedJournal = applied.sessionId;
+      return "failed";
+    }
+
+    lastSeq = seq;
+    uncheckpointed += 1;
+    if (SESSION_BOUNDARY_EVENT_TYPES.includes(event.type) || uncheckpointed >= checkpointInterval) {
+      try {
+        const folded = await repository.checkpoint({ state: applied, checkpointSeq: seq, writerToken });
+        if (folded.ok) uncheckpointed = 0;
+      } catch {
+        // The append is already durable and the next command can retry the fold.
+      }
+    }
+    return "durable";
+  }
+
+  async function applyEvent(
+    event: RideSessionEvent,
+    routePointer?: RideFocusPointer,
+  ): Promise<RideSessionCommandResult> {
+    if (disposed) {
+      return { outcome: "rejected", code: "no-session", message: "the ride-session controller is disposed", state, persistence: "unsaved" };
+    }
+    const newSession = state?.activity === "completed" && event.type === "session.started" && state.sessionId !== event.sessionId;
+    if (newSession && state !== null) {
+      const prior = state;
+      const priorPresentation = routePresentation;
+      // The old session's writes must settle before reusing its sequence counter.
+      return enqueue(async () => {
+        if (state !== prior) return { outcome: "rejected", state, persistence: "failed" };
+        if (failedJournal === prior.sessionId && !await saveSnapshot(prior, priorPresentation)) {
+          return { outcome: "rejected", state, persistence: "failed", message: "The previous ride could not be saved." };
+        }
+        const outcome = reduce(null, event);
+        if (outcome.outcome === "rejected") return { ...outcome, state, persistence: "unsaved" };
+        lastSeq = 0;
+        uncheckpointed = 0;
+        routePresentation = undefined;
+        state = outcome.state;
+        const persistence = await persist(event, outcome.state, undefined, false);
+        return { outcome: "applied", state: outcome.state, persistence };
+      });
+    }
+    const outcome = reduce(state, event);
     if (outcome.outcome === "rejected") {
       return {
         outcome: "rejected",
         code: outcome.code,
         message: outcome.message,
         state,
-        persistence: repository === null ? "unsaved" : "durable",
+        persistence: repository === null ? "unsaved" : failedJournal !== null ? "failed" : "durable",
       };
     }
     const applied = outcome.state;
-    if (newSession) {
-      lastSeq = 0;
-      uncheckpointed = 0;
+    if (routePointer !== undefined && (routePointer.sessionId !== applied.sessionId || routePointer.rideId !== applied.plan.rideId)) {
+      return { outcome: "rejected", code: "invalid-plan", state, persistence: "failed" };
     }
+    if (routePointer !== undefined || event.type === "mode.changed" || event.type === "ride.revised") {
+      routePresentation = routePointer;
+    }
+    // Guidance reads state in the same stack as dispatch, even when storage is slow.
     state = applied;
-    const persistence = await enqueue(() => persist(applied.sessionId, event, applied));
+    const presentation = routePresentation;
+    const persistence = await enqueue(() => persist(event, applied, presentation, routePointer !== undefined));
     return { outcome: "applied", state: applied, persistence };
   }
 
@@ -291,79 +344,69 @@ export function createRideSessionController(
         recordingId: input.recordingId ?? null,
         suggestions: input.suggestions ?? "off",
       });
-      // A finished session stays in its own journal. A new ride gets a fresh
-      // reducer and sequence, while an active ride still rejects a second start.
-      return applyEvent(event, state?.activity === "completed" && event.type === "session.started" && state.sessionId !== event.sessionId);
-    },
-
-    dispatch(event: RideSessionEvent): Promise<RideSessionCommandResult> {
-      if (disposed) {
-        return Promise.resolve({
-          outcome: "rejected",
-          code: "no-session",
-          message: "the ride-session controller is disposed",
-          state,
-          persistence: "unsaved",
-        });
-      }
       return applyEvent(event);
     },
 
+    dispatch(event: RideSessionEvent, routePointer?: RideFocusPointer): Promise<RideSessionCommandResult> {
+      return applyEvent(event, routePointer);
+    },
+
+    routePresentation(): RideFocusPointer | undefined {
+      return routePresentation;
+    },
+
     async resume(sessionId: RideSessionId): Promise<SessionRecoveryReport> {
-      if (repository === null) {
-        const report: SessionRecoveryReport = {
-          status: "unavailable",
-          error: new Error("no ride-session repository is wired"),
-        };
-        lastRecovery = report;
-        return report;
-      }
-      let loaded;
-      try {
-        loaded = await repository.loadSession(sessionId);
-      } catch (error: unknown) {
-        const report: SessionRecoveryReport = { status: "unavailable", error };
-        lastRecovery = report;
-        return report;
-      }
-      if (loaded === null) {
-        const report: SessionRecoveryReport = { status: "absent" };
-        lastRecovery = report;
-        return report;
-      }
-      const reconstruction = reconstructRideSession(loaded, sessionId);
-      if (reconstruction.state === null) {
-        const report: SessionRecoveryReport = {
-          status: "unrecoverable",
+      const report = await enqueue(async (): Promise<SessionRecoveryReport> => {
+        if (repository === null) {
+          return { status: "unavailable", error: new Error("no ride-session repository is wired") };
+        }
+        const before = state;
+        const keepLive = (): SessionRecoveryReport => state?.sessionId === sessionId
+          ? { status: "restored", state, checkpointSeq: lastSeq - uncheckpointed, appliedEventCount: 0,
+              droppedEvents: [], pausedByRecovery: false,
+              ...(routePresentation === undefined ? {} : { routePointer: routePresentation }) }
+          : { status: "unavailable", error: new Error("another ride is active in this controller") };
+        // A remount during an outage must not replace the live ride with its
+        // older durable prefix. New commands can also apply during the read.
+        if (failedJournal !== null) return keepLive();
+        let loaded;
+        try {
+          loaded = await repository.loadSession(sessionId);
+        } catch (error: unknown) {
+          return { status: "unavailable", error };
+        }
+        if (state !== before) return keepLive();
+        if (loaded === null) return { status: "absent" };
+        const reconstruction = reconstructRideSession(loaded, sessionId);
+        if (reconstruction.state === null) {
+          return { status: "unrecoverable", droppedEvents: reconstruction.droppedEvents };
+        }
+
+        const reconstructed = reconstruction.state;
+        state = reconstructed;
+        routePresentation = loaded.checkpoint?.routePointer;
+        failedJournal = null;
+        lastSeq = reconstruction.checkpointSeq + reconstruction.appliedEventCount;
+        uncheckpointed = reconstruction.appliedEventCount;
+
+        return {
+          status: "restored",
+          state: reconstructed,
+          checkpointSeq: reconstruction.checkpointSeq,
+          appliedEventCount: reconstruction.appliedEventCount,
           droppedEvents: reconstruction.droppedEvents,
+          pausedByRecovery: false,
+          ...(routePresentation === undefined ? {} : { routePointer: routePresentation }),
         };
-        lastRecovery = report;
-        return report;
-      }
-
-      const reconstructed = reconstruction.state;
-      state = reconstructed;
-      if (failedJournal === sessionId) failedJournal = null;
-      lastSeq = reconstruction.checkpointSeq + reconstruction.appliedEventCount;
-      uncheckpointed = reconstruction.appliedEventCount;
-
-      // §13: a session that was moving comes back paused, with the reason in the
-      // journal. A session that was already paused is left exactly as it was.
-      let pausedByRecovery = false;
-      if (isMoving(reconstructed)) {
+      });
+      // Restore-paused is an ordinary event and joins the same write queue.
+      if (report.status === "restored" && isMoving(report.state) && state === report.state) {
         const pause = await applyEvent(sessionPausedEvent(now(), "interruption"));
-        pausedByRecovery = pause.outcome === "applied";
+        if (pause.outcome === "applied" && pause.state !== null) {
+          lastRecovery = { ...report, state: pause.state, pausedByRecovery: true };
+          return lastRecovery;
+        }
       }
-
-      const current = state ?? reconstructed;
-      const report: SessionRecoveryReport = {
-        status: "restored",
-        state: current,
-        checkpointSeq: reconstruction.checkpointSeq,
-        appliedEventCount: reconstruction.appliedEventCount,
-        droppedEvents: reconstruction.droppedEvents,
-        pausedByRecovery,
-      };
       lastRecovery = report;
       return report;
     },
@@ -373,7 +416,11 @@ export function createRideSessionController(
     },
 
     async flush(): Promise<void> {
-      await chain;
+      const snapshot = state;
+      const presentation = routePresentation;
+      await enqueue(async () => {
+        if (snapshot !== null && failedJournal === snapshot.sessionId) await saveSnapshot(snapshot, presentation);
+      });
     },
 
     journalWriteFailed(): boolean {
