@@ -110,7 +110,9 @@ async function makeRide(input: {
           appendEvents: async (sessionId, entries) => failingJournal.failed
             ? { ok: false, reason: "write-failed" as const }
             : repository.appendEvents(sessionId, entries),
-          checkpoint: (checkpoint) => repository.checkpoint(checkpoint),
+          checkpoint: async (checkpoint) => failingJournal.failed
+            ? { ok: false, reason: "write-failed" as const }
+            : repository.checkpoint(checkpoint),
           loadSession: (sessionId) => repository.loadSession(sessionId),
           listSessions: () => repository.listSessions(),
           deleteSession: (sessionId) => repository.deleteSession(sessionId),
@@ -681,6 +683,44 @@ describe("Ride Focus reroute", () => {
     expect(ride.writes.at(-1)).toMatchObject({ routeGeometryRef: "geo_via_fuel", routeDurationSeconds: 700 });
     expect(ride.store.getState()).toMatchObject({ rerouteBusy: false, rerouteError: null, rerouteMessage: "Via Sunoco · 3.1 mi to go" });
 
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+
+  it("commits a reroute and its geometry together, even if the bootstrap pointer is stale", async () => {
+    const journal = { failed: false };
+    const plan = vi.fn<GuidedReroutePlanner["plan"]>(async () => ({
+      status: "planned" as const,
+      route: { planningGeneration: 12, routeId: asRouteCandidateId("route_recovered") },
+      routeGeometryRef: "geo_recovered" as GeometryRef,
+      durationSeconds: 700,
+      distanceMeters: 5_000,
+    }));
+    const ride = await makeRide({ suggestions: "off", failingJournal: journal, readSavedHome: () => SAVED_HOME,
+      returnPlanner: { plan: homePlan }, reroutePlanner: { plan } });
+    await ride.store.getState().headHome();
+    const before = ride.controller.snapshot()!;
+    const detour = { coordinate: { lon: -77.3, lat: 40.2 }, label: "Sunoco" };
+
+    journal.failed = true;
+    await ride.store.getState().reroute(detour);
+    expect(ride.controller.snapshot()?.plan.route?.routeId).toBe("route_recovered");
+    expect(ride.writes.at(-1)?.routeGeometryRef).toBe("geo_home");
+    expect(ride.store.getState().journalWriteFailed).toBe(true);
+    const repository = createRideSessionRepository({ database: ride.database });
+    expect((await repository.loadSession(before.sessionId))?.checkpoint).toMatchObject({
+      state: { plan: { route: before.plan.route } },
+      routePointer: { routeGeometryRef: "geo_home" },
+    });
+
+    journal.failed = false;
+    await ride.controller.flush();
+    const reload = createRideSessionController({ repository, now: () => new Date(BASE + 90_000).toISOString() });
+    expect(await reload.resume(before.sessionId)).toMatchObject({
+      status: "restored",
+      state: { plan: { route: { routeId: "route_recovered" } } },
+      routePointer: { routeGeometryRef: "geo_recovered", routeDurationSeconds: 700 },
+    });
     ride.store.getState().stop();
     ride.database.close();
   });
@@ -1263,6 +1303,13 @@ describe("Ride Focus journal write failures", () => {
     expect(ride.store.getState().lastError).toBeNull();
     expect(ride.store.getState().journalWriteFailed).toBe(true);
 
+    // A paused rider gets no fresh fixes to trigger a write.
+    journal.failed = false;
+    ride.tick();
+    await vi.waitFor(() => expect(ride.store.getState().journalWriteFailed).toBe(false));
+    const stored = await createRideSessionRepository({ database: ride.database }).loadSession(ride.controller.snapshot()!.sessionId);
+    expect(stored?.checkpoint?.state.activity).toBe("paused");
+
     ride.store.getState().stop();
     ride.database.close();
   });
@@ -1552,7 +1599,7 @@ describe("review findings: Finish and the journal", () => {
     journal.failed = false;
     await ride.moveTo({ lon: -77.1989, lat: 40.1011 });
     ride.tick();
-    expect(ride.store.getState()).toMatchObject({ journalWriteFailed: true });
+    expect(ride.store.getState()).toMatchObject({ journalWriteFailed: false, statusMessage: recordingMessage });
     await ride.store.getState().pause();
     expect(ride.store.getState()).toMatchObject({ journalWriteFailed: false });
 

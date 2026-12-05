@@ -30,7 +30,9 @@ import type {
   RideSessionSummary,
   SessionCheckpointWriteResult,
   SessionWriteResult,
+  WriteCheckpointInput,
 } from "@/application/persistence/ride-session-repository";
+import { isRideFocusPointer } from "@/application/persistence/ride-focus-pointer";
 import type { RideSessionId } from "@/domain/ride-session/ids";
 import { isRideSessionEvent, isRideSessionState } from "@/domain/ride-session/validate";
 import type { RideSessionState } from "@/domain/ride-session/types";
@@ -238,12 +240,8 @@ class RideSessionRepository implements RideSessionRepositoryPort {
     return refusal ?? { ok: true };
   }
 
-  async checkpoint(input: {
-    readonly state: RideSessionState;
-    readonly checkpointSeq: number;
-    readonly writerToken: string;
-  }): Promise<SessionCheckpointWriteResult> {
-    const { state, checkpointSeq, writerToken } = input;
+  async checkpoint(input: WriteCheckpointInput): Promise<SessionCheckpointWriteResult> {
+    const { state, checkpointSeq, writerToken, expectedHeadSeq, routePointer } = input;
     if (!isRideSessionState(state)) {
       return { ok: false, reason: "invalid", message: "the checkpoint state is malformed" };
     }
@@ -258,6 +256,10 @@ class RideSessionRepository implements RideSessionRepositoryPort {
       return { ok: false, reason: "invalid", message: "the writer token must not be empty" };
     }
     const sessionId = state.sessionId;
+    if (routePointer !== undefined && (!isRideFocusPointer(routePointer) ||
+      routePointer.sessionId !== sessionId || routePointer.rideId !== state.plan.rideId)) {
+      return { ok: false, reason: "invalid", message: "the route presentation belongs to another ride" };
+    }
 
     let refusal: SessionCheckpointWriteResult | null = null;
     try {
@@ -268,15 +270,29 @@ class RideSessionRepository implements RideSessionRepositoryPort {
         async () => {
           const stored = await this.database.rideSessions.get(sessionId);
           const previous = isCheckpointRow(stored) ? stored : null;
-          if (previous !== null && previous.checkpointSeq > checkpointSeq) {
+          if (previous !== null && previous.checkpointSeq >= checkpointSeq) {
             refusal = {
               ok: false,
               reason: "stale-checkpoint",
               storedCheckpointSeq: previous.checkpointSeq,
-              message: `a newer checkpoint at ${previous.checkpointSeq} is already durable`,
+              message: `a checkpoint at ${previous.checkpointSeq} is already durable`,
             };
             return;
           }
+          const rows = await this.database.rideSessionJournal.where("sessionId").equals(sessionId).toArray();
+          if (expectedHeadSeq !== undefined) {
+            const head = rows.reduce((seq, row) => Math.max(seq, row.seq), previous?.checkpointSeq ?? 0);
+            if (head !== expectedHeadSeq || checkpointSeq !== head + 1) {
+              refusal = { ok: false, reason: "stale-checkpoint", message: "the durable session head changed" };
+              return;
+            }
+          }
+          const previousPlan = normalizeStoredState(previous?.state)?.plan;
+          const sameBinding = previousPlan?.rideId === state.plan.rideId &&
+            previousPlan.rideRevision === state.plan.rideRevision &&
+            previousPlan.route?.routeId === state.plan.route?.routeId &&
+            previousPlan.route?.planningGeneration === state.plan.route?.planningGeneration;
+          const attachedRoute = routePointer ?? (sameBinding ? previous?.routePointer : undefined);
           await this.database.rideSessions.put({
             sessionId,
             checkpointSeq,
@@ -284,13 +300,10 @@ class RideSessionRepository implements RideSessionRepositoryPort {
             writerToken,
             updatedAt: state.updatedAt,
             state,
+            ...(attachedRoute === undefined ? {} : { routePointer: attachedRoute }),
           });
           // Compaction shares the transaction: the rows this checkpoint folded
           // are gone only if the checkpoint itself is durable.
-          const rows = await this.database.rideSessionJournal
-            .where("sessionId")
-            .equals(sessionId)
-            .toArray();
           const obsolete = rows
             .filter((row) => isPositiveInteger(row.seq) && row.seq <= checkpointSeq)
             .map((row) => row.id);
@@ -338,6 +351,8 @@ class RideSessionRepository implements RideSessionRepositoryPort {
               state: normalizeStoredState(stored.state) as RideSessionState,
               checkpointSeq: stored.checkpointSeq,
               revision: stored.revision,
+              ...(isRideFocusPointer(stored.routePointer) && stored.routePointer.sessionId === sessionId
+                && stored.routePointer.rideId === stored.state.plan.rideId ? { routePointer: stored.routePointer } : {}),
             };
           }
         }

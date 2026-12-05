@@ -83,7 +83,9 @@ function gatedJournal(): { readonly repository: RideSessionRepositoryPort; hold(
         for (const entry of entries) written.push(entry.event.type);
         return { ok: true as const };
       },
-      checkpoint: async () => ({ ok: true as const }),
+      checkpoint: async () => failing.on
+        ? { ok: false as const, reason: "write-failed" as const }
+        : { ok: true as const },
       loadSession: async () => null,
       listSessions: async () => [],
       deleteSession: async () => undefined,
@@ -272,7 +274,7 @@ describe("speech waiting behind a turn is dropped when the route is replaced", (
 });
 
 describe("journal health without event replay", () => {
-  it("never retries missed appends, even when flush and a new write overlap", async () => {
+  it("recovers via a checkpoint without retrying missed appends", async () => {
     const journal = gatedJournal();
     const { time, controller } = await guidedRide({ journal });
     journal.failing.on = true;
@@ -293,7 +295,7 @@ describe("journal health without event replay", () => {
 
     await flushing;
     expect(journal.written).toEqual(["session.started", "position.updated"]);
-    expect(controller.journalWriteFailed()).toBe(true);
+    expect(controller.journalWriteFailed()).toBe(false);
     journal.failing.on = true;
     for (let index = 0; index < 100; index += 1) {
       await controller.dispatch(sessionPausedEvent(time.now(), "rider"));
@@ -301,7 +303,7 @@ describe("journal health without event replay", () => {
     }
     journal.failing.on = false;
     await controller.dispatch(sessionPausedEvent(time.now(), "rider"));
-    expect(journal.written).toEqual(["session.started", "position.updated", "session.paused"]);
+    expect(journal.written).toEqual(["session.started", "position.updated"]);
     expect(controller.journalWriteFailed()).toBe(false);
   });
 });
