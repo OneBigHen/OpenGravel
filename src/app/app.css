@@ -17,7 +17,7 @@ body {
   font-size: var(--og-text-body);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  word-spacing: 0.08em;
+  text-rendering: optimizeLegibility;
 }
 
 /* The backdrop every non-map page sits on (DESIGN.md §2, v4): a green and plum
@@ -451,11 +451,11 @@ html[data-native="1"] :is(input, textarea, [contenteditable="true"]) {
 h1,
 h2,
 h3 {
-  letter-spacing: -0.012em;
+  letter-spacing: -0.018em;
 }
 
 h1 {
-  letter-spacing: -0.022em;
+  letter-spacing: -0.028em;
 }
 
 ::selection {
@@ -630,17 +630,6 @@ a.og-secondary {
   50% {
     opacity: 0.6;
   }
-}
-body {
-  background: var(--og-bg);
-  color: var(--og-ink);
-  font-size: var(--og-text-body);
-  word-spacing: 0.1em;
-}
-h1,
-h2,
-h3 {
-  letter-spacing: -0.01em;
 }
 input,
 select,

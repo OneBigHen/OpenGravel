@@ -181,9 +181,8 @@
   max-width: 100%;
 }
 
-.og-settings__row--danger .og-settings__row-label {
-  color: var(--og-danger);
-}
+.og-settings__row--action .og-settings__row-label { color: var(--og-primary-text); font-weight: 600; } /* a row that does something now */
+.og-settings__row--danger .og-settings__row-label { color: var(--og-danger); }
 
 .og-settings__row--bike {
   gap: 0;

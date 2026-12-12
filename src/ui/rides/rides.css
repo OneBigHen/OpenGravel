@@ -1040,6 +1040,15 @@
 
 .og-rides__empty-lede { display: block; }
 
+/* The empty library leads with a small drawn ride: plum line, green start. */
+.og-rides__empty { justify-items: center; padding-block: var(--og-space-6); text-align: center; }
+.og-rides__empty .og-library__empty-actions { justify-content: center; }
+.og-rides__empty-art { width: min(240px, 70%); height: auto; margin-bottom: var(--og-space-2); }
+.og-rides__empty-contours { stroke: var(--og-line-strong); }
+.og-rides__empty-line { stroke: var(--og-route); }
+.og-rides__empty-start { fill: var(--og-primary); stroke: var(--og-surface); stroke-width: 3; }
+.og-rides__empty-finish { fill: var(--og-surface); stroke: var(--og-ink); stroke-width: 3; }
+
 .og-import__more-toggle,
 .og-rides__empty-more,
 .og-rides__empty-link {
@@ -1049,9 +1058,12 @@
   color: var(--og-ink-2);
   font: inherit;
   font-size: var(--og-text-meta);
-  text-decoration: underline;
+  font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
+
+.og-rides__empty-more { min-height: var(--og-touch); }
 
 .og-import__more-toggle {
   justify-self: start;

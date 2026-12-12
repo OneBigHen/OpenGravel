@@ -16,6 +16,8 @@ const GOLD: Color = [224, 174, 77];
 export function searchPinImageId(glyph: PlaceGlyph): string { return `ogv-search-pin-${glyph}`; }
 /** The exact name keys the image; no hash collision can leave another place's name. */
 export function searchLabelImageId(name: string): string { return `ogv-search-name:${name}`; }
+/** The place name a label image id was made from (the inverse of searchLabelImageId). */
+export function searchLabelName(id: string): string { return id.slice("ogv-search-name:".length); }
 
 function stroke(x: number, y: number, segments: readonly Segment[], width = 1.5): boolean {
   return segments.some(([[ax, ay], [bx, by]]) => {
@@ -85,23 +87,26 @@ export function createSearchPinImages(): readonly MarkerImage[] {
 }
 
 /** Browser text is rasterized into one image; the map never requests a font range. */
-export function createSelectedPlaceLabel(name: string): MarkerImage | null {
+export function createSelectedPlaceLabel(name: string, night = false): MarkerImage | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (context === null) return null;
-  const font = "600 13px sans-serif";
+  // The interface face, so the map's one label reads like the rest of the app.
+  const family = (typeof getComputedStyle === "function" && document.body !== null ? getComputedStyle(document.body).fontFamily : "") || "sans-serif";
+  const font = `700 13px ${family}`;
   context.font = font;
   const width = Math.min(220, Math.ceil(context.measureText(name).width) + 20);
   canvas.width = width * RATIO;
   canvas.height = 30 * RATIO;
   context.scale(RATIO, RATIO);
   context.font = font;
-  context.fillStyle = "#fffdf7";
-  context.strokeStyle = "#161d1c";
+  // Day: paper on ink. Night: the night surface with a faint edge, never a white slab.
+  context.fillStyle = night ? "#1b2421" : "#fffdf7";
+  context.strokeStyle = night ? "rgba(236, 241, 238, 0.22)" : "rgba(22, 29, 28, 0.28)";
   context.lineWidth = 1;
-  context.beginPath(); context.roundRect(.5, .5, width - 1, 29, 8); context.fill(); context.stroke();
-  context.fillStyle = "#161d1c";
+  context.beginPath(); context.roundRect(.5, .5, width - 1, 29, 15); context.fill(); context.stroke();
+  context.fillStyle = night ? "#ecf1ee" : "#161d1c";
   context.textAlign = "center";
   context.textBaseline = "middle";
   let shown = name;
