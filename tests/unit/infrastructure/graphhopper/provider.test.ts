@@ -222,6 +222,46 @@ describe("GraphHopper provider", () => {
     expect(calls.every(({ body }) => body["headings"] === undefined)).toBe(true);
   });
 
+  it("points a loop another way when its first leg runs off the map, and keeps the rider's own way", async () => {
+    const offMap = () => jsonResponse({ message: "Could not find a valid point after 3 tries, for the point:39.79,-79.14" }, 400);
+    const { calls, fetcher } = stubFetch([offMap, offMap, () => jsonResponse(RESPONSE_FIXTURE)]);
+    const provider = createGraphHopperProvider({ baseUrl: "http://router.test", fetcher });
+
+    const answer = await provider.candidates({
+      ...REQUEST,
+      destination: HARRISBURG,
+      discovery: { targetMinutes: 75, toleranceMinutes: 15, seedCount: 1 },
+    }, new AbortController().signal);
+
+    expect(answer.candidates).toHaveLength(1);
+    expect(calls[0]?.body["headings"]).toBeUndefined();
+    const headings = calls.slice(1, 3).map(({ body }) => (body["headings"] as number[] | undefined)?.[0]);
+    expect(headings.every((heading) => typeof heading === "number")).toBe(true);
+    expect(new Set(headings).size).toBe(2);
+    expect(calls.slice(0, 3).every(({ body }) => body["round_trip.seed"] === calls[0]?.body["round_trip.seed"])).toBe(true);
+
+    // A loop the rider pointed is never turned another way.
+    const chosen = stubFetch([offMap, () => jsonResponse(RESPONSE_FIXTURE)]);
+    await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: chosen.fetcher }).candidates({
+      ...REQUEST,
+      destination: HARRISBURG,
+      discovery: { targetMinutes: 75, toleranceMinutes: 15, seedCount: 1, headingDegrees: 180 },
+    }, new AbortController().signal).catch(() => undefined);
+    expect(chosen.calls.every(({ body }) => (body["headings"] as number[] | undefined)?.[0] === 180)).toBe(true);
+
+    // A different refusal on the second heading stops the turning: it keeps its own handling.
+    const other = () => jsonResponse({ message: "No path found due to maximum nodes exceeded 1000000" }, 400);
+    const mixed = stubFetch([offMap, other, offMap, offMap, offMap, offMap, offMap, offMap]);
+    await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: mixed.fetcher }).candidates({
+      ...REQUEST,
+      destination: HARRISBURG,
+      discovery: { targetMinutes: 75, toleranceMinutes: 15, seedCount: 1 },
+    }, new AbortController().signal).catch(() => undefined);
+    // The call after the different refusal is the existing recovery (no heading), not another turn.
+    expect(mixed.calls[1]?.body["headings"]).toBeDefined();
+    expect(mixed.calls[2]?.body["headings"]).toBeUndefined();
+  });
+
   it("keeps successful loop seeds when one optional round-trip attempt has no path", async () => {
     const { fetcher } = stubFetch([
       () => jsonResponse(RESPONSE_FIXTURE),

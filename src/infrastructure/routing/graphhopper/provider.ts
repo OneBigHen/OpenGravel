@@ -229,6 +229,9 @@ function detailFrom(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The engine could not place a loop's turn-around point on the map (it ran off the graph). */
+const LOOP_POINT_MISS = /could not find a valid point/i;
+
 /** The seeds a loop tries when the caller does not narrow them. */
 const DISCOVERY_SEED_COUNT = 3;
 
@@ -369,7 +372,9 @@ export function createGraphHopperProvider(
         roundTripSeed?: number,
         distanceScale?: number,
         chunk?: SketchChunkOverride,
+        headingOverride?: number,
       ): Promise<RouteAttempt> => {
+        const startHeading = headingOverride ?? request.discovery?.headingDegrees;
         const built = createGraphHopperRequest(request, {
           ...(chunk === undefined ? {} : { points: chunk.points, sketchBand: chunk.band }),
           details: hosted === undefined
@@ -389,9 +394,7 @@ export function createGraphHopperProvider(
                   // "Which way?" at the start of the loop. The engine biases
                   // the round trip toward this bearing; the returned line is
                   // measured against it afterwards (plan-service).
-                  ...(request.discovery.headingDegrees === undefined
-                    ? {}
-                    : { heading: request.discovery.headingDegrees }),
+                  ...(startHeading === undefined ? {} : { heading: startHeading }),
                 },
               }),
         });
@@ -480,21 +483,34 @@ export function createGraphHopperProvider(
       ): Promise<SeedAnswer> => {
         let attempt = await postRoute(details, false, seed, distanceScale, chunk);
         let degraded = false;
+        let sentDetails: readonly string[] = details;
+        let sentOmitSmoothness = false;
 
         if (!attempt.response.ok) {
           const unsupportedDetails = unsupportedDetailsFrom(attempt.payload.message);
           const unsupportedEncodedValue = unsupportedEncodedValueFrom(attempt.payload.message);
           if (unsupportedDetails.length > 0 || unsupportedEncodedValue === "smoothness") {
             degraded = true;
-            attempt = await postRoute(
-              unsupportedDetails.length === 0
-                ? details
-                : details.filter((detail) => !unsupportedDetails.includes(detail)),
-              unsupportedEncodedValue === "smoothness",
-              seed,
-              distanceScale,
-              chunk,
-            );
+            sentDetails = unsupportedDetails.length === 0
+              ? details
+              : details.filter((detail) => !unsupportedDetails.includes(detail));
+            sentOmitSmoothness = unsupportedEncodedValue === "smoothness";
+            attempt = await postRoute(sentDetails, sentOmitSmoothness, seed, distanceScale, chunk);
+          }
+        }
+
+        // Near the edge of the map (a start a few miles from Maryland) a loop's
+        // random first leg can point off the graph, and the engine answers
+        // "Could not find a valid point". When the rider did not pick a way,
+        // the same seed is asked again pointing the other three ways.
+        if (
+          !attempt.response.ok && hosted === undefined && request.discovery !== undefined &&
+          request.discovery.headingDegrees === undefined && LOOP_POINT_MISS.test(attempt.payload.message ?? "")
+        ) {
+          const first = ((seed ?? 0) * 137) % 360;
+          // Only an off-map miss turns again: any other refusal goes on to its own handling.
+          for (let turn = 1; turn < 4 && !attempt.response.ok && !signal.aborted && LOOP_POINT_MISS.test(attempt.payload.message ?? ""); turn += 1) {
+            attempt = await postRoute(sentDetails, sentOmitSmoothness, seed, distanceScale, chunk, (first + turn * 90) % 360);
           }
         }
 
