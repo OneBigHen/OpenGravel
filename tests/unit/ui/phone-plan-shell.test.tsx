@@ -356,7 +356,7 @@ describe("phone ride options", () => {
     // The row's colour is the colour of its own line on the map.
     expect(rows.map((row) => row.getAttribute("data-tint"))).toEqual(["0", "1", "2"]);
     expect(rows[0]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Twistiest");
-    expect(rows[1]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Option 2");
+    expect(rows[1]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Fastest");
     expect(rows[2]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Most dirt");
     // The numbers and the cost over the fastest stay.
     expect(rows[0]!.querySelector(".og-phone-choice__meta")?.textContent).toBe("53 min · 33 mi");

@@ -285,6 +285,10 @@ the primary button.
   routes are glass pills like the map's own buttons; the night toast is a dark card. A missing Explore
   ride uses the not-found card, every Settings on/off is the same switch, and the share sheet's inputs
   are the app's inputs. Tablets get one-column Explore with the map on top and a wider search bar.
+- 2026-12-12 Live QA on prod (PR #378): the one-line route pill says "You → Jim Thorpe" (a GPS start
+  took half a 320px phone and cut the destination to "J…"). The fastest line is called Fastest on the map
+  and in Compare, never "Option 2". With no closure feed for the area the ride says so ("No closure feed
+  for this area") instead of "Closure check did not answer". "Climb 2,104 ft" never breaks.
 
 ## Open proposals
 
