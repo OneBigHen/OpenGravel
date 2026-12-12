@@ -777,7 +777,8 @@ describe("Explore UI", () => {
     // The tile used to say "paved" while the truth line right under it said
     // "1.6 mi dirt": the surface match only knew gravel.
     const surface = facts.querySelector('[data-stat="surface"]');
-    expect(surface?.querySelector(".og-route-detail__stat-value")?.textContent).toBe("dirt");
+    expect(surface?.querySelector(".og-route-detail__stat-value")?.textContent).toBe("1.6 mi");
+    expect(surface?.textContent).toMatch(/^Dirt/);
     // A screen reader heard "77 mi 77 mi": the visible value and its spoken
     // copy were the same string twice.
     const distance = facts.querySelector('[data-stat="distance"]');

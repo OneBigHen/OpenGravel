@@ -178,7 +178,8 @@ export function RideRoadOpenings({
           </ul>
         </section>
       ) : null}
-      {token === undefined ? null : (
+      {/* Credit only under road cards with map images: with none it repeated the Explore list's line. */}
+      {token === undefined || (events.length === 0 && closing.length === 0 && (data === null || data.undated.length === 0)) ? null : (
         <p className="og-explore__attribution">
           Map images © Mapbox © OpenStreetMap
         </p>

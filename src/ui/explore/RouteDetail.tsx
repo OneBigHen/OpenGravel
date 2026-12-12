@@ -310,6 +310,10 @@ function repeatsStory(summary: string, story: string | undefined): boolean {
   return head.length > 0 && words(story).startsWith(head);
 }
 
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** A short instrument value; the complete source wording remains accessible. */
 function statOf(fact: RideFact): { label: string; value: string } {
   switch (fact.key) {
@@ -320,9 +324,11 @@ function statOf(fact: RideFact): { label: string; value: string } {
       // The catalog's surface summary names the unpaved class and its mileage:
       // "Mostly paved, 1.6 mi dirt". Reading it as "paved" (the old gravel-only
       // match) made the tile contradict the truth line right under it.
-      const unpaved = fact.text.match(/(?:^|[·,])\s*[\d.,]+\s*mi\s+(gravel|dirt|unpaved)\b/i);
-      if (unpaved !== null) return { label: "Surface", value: unpaved[1]!.toLowerCase() };
-      return { label: "Surface", value: fact.text.split(",")[0]!.replace(/^Mostly /i, "") };
+      // The tile reads like its neighbours, a class over a number ("Gravel 42 mi"),
+      // not a bare lowercase "gravel" beside "104 mi" and "17 mi".
+      const unpaved = fact.text.match(/(?:^|[·,])\s*([\d.,]+)\s*mi\s+(gravel|dirt|unpaved)\b/i);
+      if (unpaved !== null) return { label: capitalize(unpaved[2]!.toLowerCase()), value: `${unpaved[1]} mi` };
+      return { label: "Surface", value: capitalize(fact.text.split(",")[0]!.replace(/^Mostly /i, "").trim()) };
     }
   }
 }
@@ -727,7 +733,8 @@ export function RouteDetail({
       {status !== null ? <p className="og-route-detail__status" role="status">{status}</p> : null}
 
       {/* The group post usually opens with the same words; say them once. */}
-      {repeatsStory(entry.summary, entry.story?.description) ? null : <p className="og-route-detail__summary">{entry.summary}</p>}
+      {/* "104 mi route" is the catalog's filler for a ride with no blurb: the distance tile already says it. */}
+      {repeatsStory(entry.summary, entry.story?.description) || /^\d+ mi route$/.test(entry.summary.trim()) ? null : <p className="og-route-detail__summary">{entry.summary}</p>}
 
       {/* L7: a trip's days and sections, its fuel and camps. L8: a trail area's
           permit and season. The rest of "Good to know" is the pack's own. */}
