@@ -954,9 +954,12 @@
    sit under every route, where nobody scrolled to it. */
 @media (max-width: 1180px) {
   .og-explore__split {
-    grid-template-areas: "map" "list";
+    grid-template-areas: "map" "list" "attribution";
     gap: var(--og-space-3);
   }
+
+  /* The image credit follows the rows it credits, never above them. */
+  .og-explore__split > .og-explore__attribution { grid-area: attribution; }
 
   .og-explore__split .og-explore-map {
     height: 240px;
