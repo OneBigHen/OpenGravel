@@ -1564,7 +1564,7 @@ export async function createMapLibreHost(
       wantedLabels.add(id);
       if (map.hasImage(id)) continue;
       try {
-        const image = createSelectedPlaceLabel(place.pill);
+        const image = createSelectedPlaceLabel(place.pill, basemapLook === "night");
         if (image !== null) map.addImage(image.id, image.data, image.options as PlacePillImage["options"]);
       } catch {
         recordError({ kind: "renderer", detail: `image:${id}` });

@@ -566,6 +566,18 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
             if (dropped !== undefined) setDroppedFile(dropped);
           }}
         >
+          {/* A drawn ride on contour lines: the page's one picture, tokens only. */}
+          <svg className="og-rides__empty-art" viewBox="0 0 240 120" aria-hidden="true" focusable="false">
+            <g className="og-rides__empty-contours" fill="none" strokeWidth="1.2">
+              <path d="M8 96c30-22 62-30 98-18s70 14 126-20" />
+              <path d="M8 76c34-24 70-34 106-22s64 10 118-24" />
+              <path d="M30 50c26-18 54-24 82-14s48 8 84-14" />
+              <path d="M60 28c18-10 36-12 54-6s34 4 54-8" />
+            </g>
+            <path className="og-rides__empty-line" d="M36 92c14-2 22-14 34-26s22-8 30 2 20 14 34 2 18-30 34-34 24 6 36-2" fill="none" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+            <circle className="og-rides__empty-start" cx="36" cy="92" r="7" />
+            <circle className="og-rides__empty-finish" cx="204" cy="32" r="7" />
+          </svg>
           <h2>No saved rides yet</h2>
           <p className="og-library__empty-hint og-rides__empty-lede">
             Got a GPX from a friend or another app? Import it and ride it from wherever you are.
