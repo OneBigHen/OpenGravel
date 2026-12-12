@@ -614,7 +614,8 @@ export function placeFieldLines(label: string, coordinate: string | null): Place
  */
 function townOfFix(label: string): string {
   const parts = label.split(",").map((part) => part.trim()).filter((part) => part.length > 0);
-  return parts.length >= 3 ? parts.slice(1).join(", ") : label;
+  // Only `Place, Town, ST`: abroad the region is `State, Country`, so three parts may be the town itself.
+  return parts.length >= 3 && /^[A-Z]{2}$/.test(parts[parts.length - 1] ?? "") ? parts.slice(-2).join(", ") : label;
 }
 
 /**

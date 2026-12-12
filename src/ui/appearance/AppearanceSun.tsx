@@ -20,9 +20,7 @@ import {
   readAppearanceMode,
   readResolvedTheme,
   rememberRiderPlace,
-  resolveTheme,
   riderSunTheme,
-  systemPrefersLight,
   type ResolvedTheme,
 } from "./appearance";
 
@@ -32,8 +30,8 @@ export function AppearanceSun(): null {
   useEffect(() => {
     // A page React had to render in the browser (a bad share link's 404)
     // never runs the boot script, so the stored Day/Night is put back here.
-    const mode = readAppearanceMode();
-    if (readResolvedTheme() !== resolveTheme(mode, systemPrefersLight(), mode === "auto" ? riderSunTheme() : null)) applyAppearance(mode);
+    // The boot script leaves a mark, so a page it did set up is never second-guessed.
+    if ((window as Window & { __ogThemeBooted?: number }).__ogThemeBooted !== 1) applyAppearance(readAppearanceMode());
     let last: ResolvedTheme | null = null;
     const check = (): void => {
       if (readAppearanceMode() !== "auto") {

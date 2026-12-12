@@ -266,6 +266,20 @@ describe("buildPlannerViewModel — plan commitment and disabled reasons", () =>
     expect(vm.finishLabel).toBe("Centre Area Transit Authority, State College, PA");
   });
 
+  it("keeps a foreign town, whose region is a state and a country", () => {
+    const vm = buildPlannerViewModel(
+      input({
+        document: documentWith({
+          start: { ...endpoint("pt_start", "start", ORIGIN), provenance: { type: "gps", accuracyMeters: 8, observedAt: "2026-12-12T12:00:00.000Z" } },
+          finish: endpoint("pt_finish", "finish", DESTINATION),
+        }),
+        placeNameFor: () => "Garmisch-Partenkirchen, Bavaria, Germany",
+      }),
+    );
+
+    expect(vm.startLabel).toBe("Garmisch-Partenkirchen, Bavaria, Germany");
+  });
+
   it("names a placed point the rider named, and never invents one", () => {
     const vm = buildPlannerViewModel(
       input({

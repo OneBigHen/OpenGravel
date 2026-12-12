@@ -311,7 +311,7 @@ export function usePlannerPlaces(input: {
         settleEndpointPlacement(plannerUiStore, "start");
         plannerUiStore.getState().requestFit(searchFitExtent(result.document));
       }
-    }).catch(() => undefined);
+    }).catch(() => { settled = true; });
     return () => {
       cancelled = true;
       // Torn down before the permission answer came back (React's dev double

@@ -734,7 +734,7 @@ export function RouteDetail({
 
       {/* The group post usually opens with the same words; say them once. */}
       {/* "104 mi route" is the catalog's filler for a ride with no blurb: the distance tile already says it. */}
-      {repeatsStory(entry.summary, entry.story?.description) || /^\d+ mi route$/.test(entry.summary.trim()) ? null : <p className="og-route-detail__summary">{entry.summary}</p>}
+      {repeatsStory(entry.summary, entry.story?.description) || /^[\d,.]+ mi route$/.test(entry.summary.trim()) ? null : <p className="og-route-detail__summary">{entry.summary}</p>}
 
       {/* L7: a trip's days and sections, its fuel and camps. L8: a trail area's
           permit and season. The rest of "Good to know" is the pack's own. */}
