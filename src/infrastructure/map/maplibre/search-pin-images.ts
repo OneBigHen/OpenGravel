@@ -16,6 +16,8 @@ const GOLD: Color = [224, 174, 77];
 export function searchPinImageId(glyph: PlaceGlyph): string { return `ogv-search-pin-${glyph}`; }
 /** The exact name keys the image; no hash collision can leave another place's name. */
 export function searchLabelImageId(name: string): string { return `ogv-search-name:${name}`; }
+/** The place name a label image id was made from (the inverse of searchLabelImageId). */
+export function searchLabelName(id: string): string { return id.slice("ogv-search-name:".length); }
 
 function stroke(x: number, y: number, segments: readonly Segment[], width = 1.5): boolean {
   return segments.some(([[ax, ay], [bx, by]]) => {

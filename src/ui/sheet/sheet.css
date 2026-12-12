@@ -180,16 +180,14 @@
     display: none;
   }
 
-  /* One calm row: status, then Edit, Undo, Redo, then the close at the end. */
-  .og-planner__sheet .og-sheet__head { flex-wrap: nowrap; }
-  .og-planner__sheet .og-sheet__head > .og-planner__status { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--og-ink-2); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-  .og-planner__sheet .og-sheet__head > :is(.og-sheet__clear, .og-sheet__undo-clear) { order: 9; }
+  /* The status keeps room to be read; the tools wrap under it rather than squeeze it. */
+  .og-planner__sheet .og-sheet__head > .og-planner__status { flex: 1 1 5.5rem; min-width: 5.5rem; color: var(--og-ink-2); font-weight: 600; }
 
   /* The route's edit tools sit in the head beside Undo / Redo. */
   .og-planner__sheet .og-sheet__head > .og-sheet__tools {
     display: flex;
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: var(--og-space-2);
@@ -214,16 +212,10 @@
     justify-content: flex-end;
   }
 
-  .og-planner__sheet .og-sheet__head .og-editbar__btn {
-    min-height: 44px;
-    padding: 0 var(--og-space-3);
-    border: 0;
-    background: var(--og-surface-2);
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    font-size: var(--og-text-meta);
-  }
+  .og-planner__sheet .og-sheet__head .og-editbar__btn:not(.og-editbar__btn--go) { border: 0; background: var(--og-surface-2); }
+  .og-planner__sheet .og-sheet__head :is(.og-editbar__row, .og-editbar__btn) { padding: 0 var(--og-space-3); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .og-planner__sheet .og-sheet__head .og-editbar__row { padding: 0; border: 0; background: transparent; }
+  .og-planner__sheet .og-sheet__head .og-editbar__btn { min-height: 44px; font-size: var(--og-text-meta); }
 }
 
 /* Landscape phones: the rail beside the map, edge to edge. */

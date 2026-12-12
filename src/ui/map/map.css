@@ -140,7 +140,8 @@
 .og-planner__map-slot .og-map__cluster { gap: 0; border: 1px solid var(--og-glass-edge); border-radius: var(--og-radius-pill); background: var(--og-glass); box-shadow: var(--og-glass-highlight), var(--og-shadow-float); -webkit-backdrop-filter: var(--og-glass-blur); backdrop-filter: var(--og-glass-blur); }
 .og-planner__map-slot .og-map__compass[data-visible="false"] { display: none; }
 .og-planner__map-slot .og-map__cluster > :is(button, div):not(.og-map__locate-failure) { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.og-planner__map-slot .og-map__cluster > :is(button, div):not(.og-map__locate-failure, [data-visible="false"]) ~ :is(button, div):not(.og-map__locate-failure) { border-top: 1px solid var(--og-line); border-radius: 0; }
+.og-planner__map-slot .og-map__cluster > :is(button, div):not(.og-map__locate-failure, .og-map__compass, [data-visible="false"]) ~ :is(button, div):not(.og-map__locate-failure, .og-map__compass) { border-top: 1px solid var(--og-line); border-radius: 0; }
+.og-planner__map-slot .og-map__compass { border-bottom: 1px solid var(--og-line); } /* first on a laptop; a phone puts it last (below) */
 
 .og-map__compass,
 .og-map__zoom,
@@ -555,9 +556,7 @@
     height: var(--og-touch);
   }
 
-  .og-planner__map-slot .og-map__compass {
-    order: 2;
-  }
+  .og-planner__map-slot .og-map__compass { order: 2; border-top: 1px solid var(--og-line); border-bottom: 0; }
 
   .og-planner__map-slot .og-map__compass[data-visible="false"] {
     display: none;
