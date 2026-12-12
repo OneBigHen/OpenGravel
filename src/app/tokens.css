@@ -36,7 +36,6 @@
   --og-scrim: rgb(15 26 21 / 36%);
 
   --og-shadow-float: 0 1px 2px rgb(15 26 21 / 10%), 0 8px 24px -4px rgb(15 26 21 / 16%);
-  /* The one primary action sits a hair proud of its sheet: a lit top edge and a short shadow. */
   --og-shadow-action: inset 0 1px 0 rgb(255 255 255 / 22%), 0 1px 2px rgb(10 60 33 / 28%), 0 6px 16px -6px rgb(10 60 33 / 45%);
 
   /* Glass (DESIGN.md §2, v4): every surface that sits on the map or on the
@@ -189,7 +188,6 @@
   --og-focus-width: 2px;
   --og-focus-offset: 2px;
   --og-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --og-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --og-press-scale: 0.97;
   --og-dur-fast: 140ms;
   --og-dur-base: 220ms;
@@ -219,8 +217,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   :root {
     --og-dur-fast: 0ms;
-    --og-dur-base: 0ms;
-    --og-press-scale: 1;
+    --og-dur-base: 0ms; --og-press-scale: 1;
   }
 }
 
