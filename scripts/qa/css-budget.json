@@ -1,5 +1,5 @@
 {
-  "totalLines": 20184,
+  "totalLines": 20188,
   "maxFileLines": 2807,
   "backdropFilter": 81,
   "mediaQueries": 23,
@@ -12,7 +12,7 @@
     "src/app/share/[token]/share.module.css": 6,
     "src/app/tokens.css": 263,
     "src/ui/credit/ride-credit.css": 23,
-    "src/ui/explore/explore.css": 987,
+    "src/ui/explore/explore.css": 991,
     "src/ui/explore/hike-explore.css": 84,
     "src/ui/explore/library-ride.css": 174,
     "src/ui/explore/ride-worth.css": 74,
