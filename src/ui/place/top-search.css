@@ -17,10 +17,9 @@
     pointer-events: none;
   }
 
-  /* On a tablet the search is a little wider than a phone's, still clear of the map's controls. */
+  /* On a tablet the search keeps a phone's width, beside the map's controls (wider on a tall tablet, at the end). */
   @media (min-width: 761px) {
-    .og-top-search { right: auto; width: 480px; }
-    .og-top-search .og-conditions__note { max-width: 132px; }
+    .og-top-search { right: auto; width: 400px; }
   }
 
   .og-top-search__row {
@@ -520,3 +519,4 @@
   .og-top-search .og-place-search { min-width: 96px; }
   .og-top-search .og-conditions { flex: 0 1 auto; min-width: 0; }
 }
+@media (min-width: 761px) and (max-width: 1180px) and (min-height: 501px) { .og-top-search { width: 480px; } .og-top-search .og-conditions__note { max-width: 132px; } } /* a sideways phone keeps 400px: the 3D button sits beside it */
