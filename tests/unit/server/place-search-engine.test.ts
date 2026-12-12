@@ -254,6 +254,25 @@ describe("place search engine", () => {
     expect(tomtomUrls[0]?.searchParams.get("lon")).toBe("-75.71380");
   });
 
+  it("answers a bare 'gas' with fuel stations near the rider when the POI source is down", async () => {
+    const tags: string[][] = [];
+    const nearStation = photonFeature("Sunoco", { lat: 40.88, lon: -75.74 }, { osm_key: "amenity", osm_value: "fuel" });
+    const farStation = photonFeature("Rutter's", { lat: 40.27, lon: -76.88 }, { osm_key: "amenity", osm_value: "fuel" });
+    const base = stub(() => [nearStation, farStation], "fail");
+    const fetcher = (async (input: string | URL | Request) => {
+      const url = input instanceof URL ? input : new URL(typeof input === "string" ? input : input.url);
+      if (url.hostname === "photon.test") tags.push(url.searchParams.getAll("osm_tag"));
+      return base.fetcher(input as string);
+    }) as unknown as typeof fetch;
+    const places = await engine(fetcher)("gas", JIM_THORPE, signal());
+
+    // Places of that kind, not every name holding the word ("Gas Line Drive"),
+    // and only within a ride's reach of the rider.
+    expect(base.photonQueries).toEqual(["gas station"]);
+    expect(tags[0]).toEqual(["amenity:fuel"]);
+    expect(places.map((place) => place.name)).toEqual(["Sunoco"]);
+  });
+
   it("keeps 'Blue Mountain Ski' in Pennsylvania instead of Utah", async () => {
     const { fetcher, tomtomUrls } = stub(
       (query) => (query === "Blue Mountain Ski" ? [PA_BLUE_MOUNTAIN, UTAH_BLUE_MOUNTAIN] : []),

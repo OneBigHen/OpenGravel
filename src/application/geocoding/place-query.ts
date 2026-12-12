@@ -24,18 +24,23 @@ export interface PlaceCategory {
   readonly query: string;
   /** TomTom Search category id, when this category has a stable one. */
   readonly tomtomCategoryId: string | null;
+  /**
+   * OpenStreetMap tags ("amenity:fuel") a text geocoder filters on, so a bare
+   * "gas" never answers with "Gas Line Drive" or a lab named "Gastro…".
+   */
+  readonly osmTags: readonly string[];
 }
 
-function category(query: string, tomtomCategoryId: string | null): PlaceCategory {
-  return { query, tomtomCategoryId };
+function category(query: string, tomtomCategoryId: string | null, osmTags: readonly string[]): PlaceCategory {
+  return { query, tomtomCategoryId, osmTags };
 }
 
-const GAS = category("gas station", "7311");
-const COFFEE = category("coffee shop", "9376");
-const FOOD = category("restaurant", "7315");
-const MOTORCYCLE = category("motorcycle shop", null);
-const CAMPING = category("campground", "7360");
-const LODGING = category("hotel", "7314");
+const GAS = category("gas station", "7311", ["amenity:fuel"]);
+const COFFEE = category("coffee shop", "9376", ["amenity:cafe"]);
+const FOOD = category("restaurant", "7315", ["amenity:restaurant", "amenity:fast_food", "amenity:cafe"]);
+const MOTORCYCLE = category("motorcycle shop", null, ["shop:motorcycle", "shop:motorcycle_repair"]);
+const CAMPING = category("campground", "7360", ["tourism:camp_site"]);
+const LODGING = category("hotel", "7314", ["tourism:hotel", "tourism:motel", "tourism:guest_house"]);
 
 /** Words a rider uses for a category, normalized to lower case single spaces. */
 export const PLACE_CATEGORIES: ReadonlyMap<string, PlaceCategory> = new Map<string, PlaceCategory>([

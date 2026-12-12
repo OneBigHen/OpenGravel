@@ -336,6 +336,9 @@ function placeNamedExactlyFirst(
   return exact === undefined ? [...places] : [exact, ...places.filter((place) => place !== exact)];
 }
 
+/** How far a category's fallback answers may be from the rider: a ride's reach, not the state. */
+const CATEGORY_REACH_METERS = 40_000;
+
 async function settled<T>(work: Promise<T>, fallback: T): Promise<T> {
   try {
     return await work;
@@ -352,8 +355,15 @@ export function createPlaceSearchEngine(options: PlaceSearchEngineOptions): Plac
   const { photon, tomtom } = options;
   return async (query, bias, signal) => {
     const parsed = parsePlaceQuery(query);
+    // A bare category ("gas", "coffee") asks the text geocoder for places of
+    // that kind, kept within reach of the rider; as typed it answered "Gas Line
+    // Drive" and "Gastroentric Disease Laboratory" whenever the POI source was out.
+    const bare = parsed.category !== null && parsed.place === null && PLACE_CATEGORIES.get(nameWords(query)) === parsed.category;
     const photonAnswer = settled(
-      photon.search(query, { ...(bias === undefined ? {} : { bias }), signal }),
+      bare && parsed.category !== null
+        ? photon.search(parsed.category.query, { ...(bias === undefined ? {} : { bias }), signal, osmTags: parsed.category.osmTags })
+          .then((rows) => bias === undefined ? rows : rows.filter((row) => haversine(bias, row.coordinate) <= CATEGORY_REACH_METERS))
+        : photon.search(query, { ...(bias === undefined ? {} : { bias }), signal }),
       null,
     );
     const poiAnswer = tomtom === undefined

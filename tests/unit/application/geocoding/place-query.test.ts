@@ -24,13 +24,13 @@ describe("place query parsing", () => {
     const parsed = parsePlaceQuery("gas near Lehighton");
     expect(parsed.term).toBe("gas");
     expect(parsed.place).toBe("Lehighton");
-    expect(parsed.category).toEqual({ query: "gas station", tomtomCategoryId: "7311" });
+    expect(parsed.category).toEqual({ query: "gas station", tomtomCategoryId: "7311", osmTags: ["amenity:fuel"] });
     expect(parsed.placeCandidates).toEqual([]);
 
     expect(parsePlaceQuery("coffee in Jim Thorpe")).toMatchObject({
       term: "coffee",
       place: "Jim Thorpe",
-      category: { query: "coffee shop", tomtomCategoryId: "9376" },
+      category: { query: "coffee shop", tomtomCategoryId: "9376", osmTags: ["amenity:cafe"] },
     });
   });
 
@@ -38,13 +38,14 @@ describe("place query parsing", () => {
     expect(parsePlaceQuery("coffee")).toMatchObject({
       term: "coffee",
       place: null,
-      category: { query: "coffee shop", tomtomCategoryId: "9376" },
+      category: { query: "coffee shop", tomtomCategoryId: "9376", osmTags: ["amenity:cafe"] },
       placeCandidates: [],
     });
     expect(parsePlaceQuery("food").category?.tomtomCategoryId).toBe("7315");
     expect(parsePlaceQuery("motorcycle shop").category).toEqual({
       query: "motorcycle shop",
       tomtomCategoryId: null,
+      osmTags: ["shop:motorcycle", "shop:motorcycle_repair"],
     });
   });
 

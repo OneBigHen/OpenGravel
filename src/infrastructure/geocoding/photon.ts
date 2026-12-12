@@ -34,7 +34,7 @@ export interface PhotonOptions {
 export interface PhotonGeocoder {
   search(
     query: string,
-    options?: { readonly bias?: Coordinate; readonly limit?: number; readonly signal?: AbortSignal },
+    options?: { readonly bias?: Coordinate; readonly limit?: number; readonly signal?: AbortSignal; readonly osmTags?: readonly string[] },
   ): Promise<PlaceMatch[]>;
   reverse(coordinate: Coordinate, options?: { readonly signal?: AbortSignal }): Promise<PlaceMatch | null>;
 }
@@ -321,6 +321,10 @@ export function createPhotonGeocoder(options: PhotonOptions = {}): PhotonGeocode
       url.searchParams.set("q", query);
       url.searchParams.set("limit", String(Math.max(1, Math.min(searchOptions.limit ?? 8, 12))));
       url.searchParams.set("lang", "en");
+      // A category answer is places of that kind near the rider, not every
+      // name containing the word: filter on the OSM tags and lean on the bias.
+      for (const tag of searchOptions.osmTags ?? []) url.searchParams.append("osm_tag", tag);
+      if ((searchOptions.osmTags ?? []).length > 0) url.searchParams.set("location_bias_scale", "0.1");
       const namedState = namedUsState(query);
       // A named state is the rider's own answer to "where": the location bias
       // (their ride, or OpenGravel's home region) would only pull namesakes in.
