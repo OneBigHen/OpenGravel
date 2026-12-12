@@ -121,7 +121,11 @@ describe("Explore's filter toolbar", () => {
       && rule.media.includes("min-width: 1181px")
       && selectorsOf(rule).includes(".og-explore__toolbar"));
     expect(oneLine).toHaveLength(1);
-    expect(declaration(oneLine[0]!.body, "grid-template-columns")).toBe("minmax(0, 420px) minmax(0, 1fr)");
+    expect(declaration(oneLine[0]!.body, "grid-template-columns")).toBe("minmax(240px, 320px) minmax(0, 1fr)");
+    // The chips scroll sideways in that one row instead of wrapping into a second and third.
+    const chips = allRules().filter((rule) => rule.media !== null && rule.media.includes("min-width: 1181px")
+      && selectorsOf(rule).includes(".og-explore__toolbar > .og-explore__quick"));
+    expect(chips.some((rule) => declaration(rule.body, "flex-wrap") === "nowrap")).toBe(true);
   });
 
   it("opens the remaining filters as a popover that is not there while closed", () => {
