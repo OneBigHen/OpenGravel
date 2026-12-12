@@ -1057,10 +1057,4 @@
   justify-self: start;
   min-height: var(--og-touch);
 }
-
-.og-rides__empty-link {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  min-height: var(--og-touch);
-}
+.og-rides__empty-link { display: inline-flex; align-items: center; justify-self: start; min-height: var(--og-touch); }

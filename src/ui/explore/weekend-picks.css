@@ -20,8 +20,7 @@
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-snap-type: x mandatory;
-  /* Snap to the page's 16px margin, not the screen edge. */
-  scroll-padding-inline: var(--og-space-4);
+  scroll-padding-inline: var(--og-space-4); /* snap to the page margin, not the screen edge */
   scrollbar-width: none;
   list-style: none;
 }
@@ -74,9 +73,7 @@
   line-clamp: 2;
 }
 
-/* Each fact carries its dot in front; the box is pulled one dot-width left and
-   clipped there, so whichever fact starts a line hides its dot. No line ends on
-   a stranded "·" and none starts with one, however the card wraps. */
+/* Each fact leads with its dot; the box is pulled a dot-width left and clipped, so no line starts or ends on "·". */
 .og-weekend-card__facts {
   display: flex;
   flex-wrap: wrap;
