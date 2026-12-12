@@ -41,7 +41,12 @@
   text-align: center;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--og-dur-fast) var(--og-ease), color var(--og-dur-fast) var(--og-ease);
+  transition: background-color var(--og-dur-fast) var(--og-ease), color var(--og-dur-fast) var(--og-ease), transform var(--og-dur-fast) var(--og-ease);
+}
+
+/* A press you can feel: every button gives a little under the thumb. */
+:is(.og-primary, .og-secondary, .og-chip):active:not(:disabled) {
+  transform: scale(var(--og-press-scale));
 }
 
 .og-primary {
@@ -49,6 +54,9 @@
   background: var(--og-primary);
   color: var(--og-on-primary);
   font-size: var(--og-text-body);
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  box-shadow: var(--og-shadow-action);
 }
 
 .og-primary:hover:not(:disabled) {
@@ -58,6 +66,7 @@
 /* Never a grey slab: still the action, just faded. */
 .og-primary:disabled {
   opacity: 0.45;
+  box-shadow: none;
   cursor: not-allowed;
 }
 

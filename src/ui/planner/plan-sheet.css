@@ -161,7 +161,7 @@
 
   /* Full sheet width (N3): the bar is a button that shows the longest unpaved
      stretch, so it is as wide as the sheet and reads at a glance. */
-  .og-phone-summary .og-phone-summary__strip { display: flex; width: 100%; max-width: none; height: 10px; flex: none; margin: 2px 0 4px; padding: 0; border: 0; background: none; }
+  .og-phone-summary .og-phone-summary__strip { display: flex; width: 100%; max-width: none; height: 8px; gap: 3px; overflow: visible; flex: none; margin: 2px 0 4px; padding: 0; border: 0; background: none; }
   .og-phone-summary button.og-phone-summary__strip { cursor: pointer; min-height: 10px; }
   .og-phone-summary .og-truth { margin-top: var(--og-space-2); }
 
@@ -169,19 +169,6 @@
     width: 100%;
     min-height: 52px;
     font-size: var(--og-text-body);
-  }
-
-  .og-phone-summary__compare {
-    align-self: flex-start;
-    min-height: var(--og-touch);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--og-primary-text);
-    font: inherit;
-    font-size: var(--og-text-meta);
-    font-weight: 600;
-    cursor: pointer;
   }
 
   /* One-tap ride style: Roads and Surface as segmented tracks. */
