@@ -949,7 +949,8 @@
    sit under every route, where nobody scrolled to it. */
 @media (max-width: 1180px) {
   .og-explore__split {
-    grid-template-areas: "map" "list";
+    grid-template-columns: minmax(0, 1fr); /* tablet: one column, or the 761px two-column grid leaves skinny implicit tracks */
+    grid-template-areas: "map" "list" "attribution";
     gap: var(--og-space-3);
   }
 

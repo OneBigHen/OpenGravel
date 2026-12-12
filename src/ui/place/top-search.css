@@ -17,12 +17,10 @@
     pointer-events: none;
   }
 
-  /* On a tablet the search keeps a phone's width, beside the map's controls. */
+  /* On a tablet the search is a little wider than a phone's, still clear of the map's controls. */
   @media (min-width: 761px) {
-    .og-top-search {
-      right: auto;
-      width: 400px;
-    }
+    .og-top-search { right: auto; width: 480px; }
+    .og-top-search .og-conditions__note { max-width: 132px; }
   }
 
   .og-top-search__row {
