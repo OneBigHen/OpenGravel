@@ -250,6 +250,22 @@ describe("buildPlannerViewModel — plan commitment and disabled reasons", () =>
     expect(vm.finishCoordinateLabel).toBe("40.2000, -74.8000");
   });
 
+  it("names the rider's own location by its town, not the nearest business", () => {
+    const vm = buildPlannerViewModel(
+      input({
+        document: documentWith({
+          start: { ...endpoint("pt_start", "start", ORIGIN), provenance: { type: "gps", accuracyMeters: 8, observedAt: "2026-12-12T12:00:00.000Z" } },
+          finish: endpoint("pt_finish", "finish", DESTINATION),
+        }),
+        placeNameFor: () => "Centre Area Transit Authority, State College, PA",
+      }),
+    );
+
+    expect(vm.startLabel).toBe("State College, PA");
+    // A pin the rider dropped keeps the place the lookup found there.
+    expect(vm.finishLabel).toBe("Centre Area Transit Authority, State College, PA");
+  });
+
   it("names a placed point the rider named, and never invents one", () => {
     const vm = buildPlannerViewModel(
       input({

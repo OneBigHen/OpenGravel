@@ -340,13 +340,14 @@ export function SettingsSurface({
             chevron={false}
             testId="settings-save-home"
           />
-          <SettingsRowButton
-            label="Clear"
+          {/* Only a saved home can be cleared: a greyed "Clear" under "Not set" read as broken. */}
+          {homeSaved ? <SettingsRowButton
+            label="Clear home"
             onClick={() => onClearHome?.()}
-            disabled={!homeSaved || homeBusy || onClearHome === undefined}
+            disabled={homeBusy || onClearHome === undefined}
             chevron={false}
             testId="settings-clear-home"
-          />
+          /> : null}
           {homeFeedback === null ? null : (
             <p className="og-settings__home-feedback" role="status" data-testid="settings-home-feedback">{homeFeedback}</p>
           )}

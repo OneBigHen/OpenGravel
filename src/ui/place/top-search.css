@@ -300,6 +300,14 @@
   .og-conditions__note, .og-conditions__glyph { display: none; }
 }
 
+/* Phones up to the Pro Max: "Dark 4:34 PM" is the least urgent note and it
+   squeezed "Search here" down to "Se…". It waits in the panel a tap away;
+   rain, wind and alerts still show, kept short. */
+@media (max-width: 460px) {
+  .og-conditions__pill[data-tone="info"] .og-conditions__note { display: none; }
+  .og-conditions__note { max-width: 76px; }
+}
+
 /* Typing a search: the weather steps aside on every phone, so the words typed have the whole bar (at 390 with an alert the field was 50px wide). */
 .og-top-search__bar:focus-within .og-conditions { display: none; }
 

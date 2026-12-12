@@ -114,7 +114,7 @@ describe("settings surface", () => {
 
     expect(screen.getByText("Saved on this device")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Use current location" }));
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear home" }));
     expect(onUseCurrentLocationAsHome).toHaveBeenCalledOnce();
     expect(onClearHome).toHaveBeenCalledOnce();
   });

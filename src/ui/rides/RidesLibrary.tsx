@@ -205,7 +205,6 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   const [rides, setRides] = useState<readonly RideSummary[]>([]);
   const [segment, setSegment] = useState<RideSegment>(askedTab ?? "planned");
   const [search, setSearch] = useState("");
-  const [emptyMoreOpen, setEmptyMoreOpen] = useState(false);
   const { origin: riderOrigin } = useRiderOrigin();
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
@@ -576,17 +575,9 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
             </button>
             <Link className="og-secondary" href="/">Plan a ride</Link>
           </div>
-          <button
-            type="button"
-            className="og-rides__empty-more"
-            aria-expanded={emptyMoreOpen}
-            onClick={() => setEmptyMoreOpen((open) => !open)}
-          >
-            More ways to add a ride
-          </button>
-          {emptyMoreOpen ? (
-            <Link className="og-rides__empty-link" href="/explore">Find a ride in Explore</Link>
-          ) : null}
+          {/* The third way in is a plain link: a toggle that opened one link
+              sat right above the import panel's own "More import options". */}
+          <Link className="og-rides__empty-link" href="/explore">Or find a ride in Explore</Link>
         </section>
       ) : null}
 

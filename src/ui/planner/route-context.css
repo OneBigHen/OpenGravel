@@ -34,3 +34,5 @@
 /* The climb is a headline fact: it wraps to a second line, it is never cut with an ellipsis (QA-09). */
 .og-phone-summary__meta-text { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .og-phone-summary__meta .og-route-daylight { flex: none; }
+/* Each fact keeps its words together ("Climb 3,105 ft" never splits); lines break between facts. */
+.og-phone-summary__fact { white-space: nowrap; }

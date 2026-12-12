@@ -607,6 +607,17 @@ export function placeFieldLines(label: string, coordinate: string | null): Place
 }
 
 /**
+ * Where the rider is standing reads as their town, not the nearest business:
+ * a GPS fix beside "Centre Area Transit Authority, State College, PA" made a
+ * loop called "Loop from Centre Area Transit Authority". A name with a town
+ * and state after it drops the business; a plain "Town, ST" is kept.
+ */
+function townOfFix(label: string): string {
+  const parts = label.split(",").map((part) => part.trim()).filter((part) => part.length > 0);
+  return parts.length >= 3 ? parts.slice(1).join(", ") : label;
+}
+
+/**
  * A placed point's label: its authored name, else the place a geocoder found at
  * its coordinate, else "Your location" for an unnamed GPS start, else
  * {@link DROPPED_PIN_LABEL}. Never an invented name: the geocoded one is a
@@ -623,7 +634,7 @@ function formatEndpointLabel(
   if (point === null) return "";
   if (point.label !== undefined && point.label.length > 0) return point.label;
   const resolved = placeNameFor?.(point.coordinate);
-  if (resolved !== undefined && resolved.length > 0) return resolved;
+  if (resolved !== undefined && resolved.length > 0) return point.provenance?.type === "gps" ? townOfFix(resolved) : resolved;
   if (point.provenance?.type === "gps") return YOUR_LOCATION_LABEL;
   return DROPPED_PIN_LABEL;
 }
