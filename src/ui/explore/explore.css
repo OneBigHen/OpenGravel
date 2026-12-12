@@ -786,9 +786,13 @@
   }
 
   .og-explore__toolbar {
-    grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+    grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
     align-items: center;
   }
+
+  /* One row: the chips scroll sideways rather than stacking under the search. */
+  .og-explore__toolbar > .og-explore__quick { flex-wrap: nowrap; overflow-x: auto; }
+  .og-explore__toolbar > .og-explore__quick > .og-explore__filters-toggle { position: sticky; right: 0; z-index: 1; background: var(--og-surface); }
 
   .og-explore__split {
     grid-template-columns: minmax(0, 1fr) minmax(420px, 44%);
