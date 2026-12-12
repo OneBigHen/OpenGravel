@@ -325,7 +325,7 @@ function RouteLoadFailure({ kind, onRetry }: {
       <div className="og-explore-detail-status">
         <section className="og-not-found__card" aria-labelledby="route-missing-title">
           <div className="og-not-found__copy">
-            <p className="og-eyebrow">{kind === "missing" ? "Ride not found" : "No connection"}</p>
+            <p className="og-eyebrow">{kind === "missing" ? "Ride not found" : "Couldn’t load"}</p>
             <h1 id="route-missing-title">{kind === "missing" ? "This ride has moved on." : "This ride didn’t load."}</h1>
             <p role="alert">
               {kind === "missing"
