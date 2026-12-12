@@ -15,11 +15,14 @@ import { useEffect } from "react";
 
 import {
   APPEARANCE_CHANGE_EVENT,
+  applyAppearance,
   applyResolvedTheme,
   readAppearanceMode,
   readResolvedTheme,
   rememberRiderPlace,
+  resolveTheme,
   riderSunTheme,
+  systemPrefersLight,
   type ResolvedTheme,
 } from "./appearance";
 
@@ -27,6 +30,10 @@ const CHECK_MS = 60_000;
 
 export function AppearanceSun(): null {
   useEffect(() => {
+    // A page React had to render in the browser (a bad share link's 404)
+    // never runs the boot script, so the stored Day/Night is put back here.
+    const mode = readAppearanceMode();
+    if (readResolvedTheme() !== resolveTheme(mode, systemPrefersLight(), mode === "auto" ? riderSunTheme() : null)) applyAppearance(mode);
     let last: ResolvedTheme | null = null;
     const check = (): void => {
       if (readAppearanceMode() !== "auto") {
