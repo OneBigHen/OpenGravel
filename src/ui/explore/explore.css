@@ -634,9 +634,8 @@
   pointer-events: auto;
 }
 
-.og-explore-map__tools > button {
-  margin-left: auto;
-}
+/* Map chrome is glass (DESIGN §2), like the round buttons beside it, not a white slab. */
+.og-explore-map__tools > button { margin-left: auto; border: 1px solid var(--og-glass-edge); border-radius: var(--og-radius-pill); background: var(--og-glass); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); backdrop-filter: var(--og-glass-blur); }
 
 .og-explore-map__tools span {
   padding: var(--og-space-2);
