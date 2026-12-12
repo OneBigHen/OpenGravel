@@ -790,3 +790,5 @@
 @media (prefers-reduced-motion: reduce) {
   .og-phone-summary__skeleton { animation: none; }
 }
+/* Desktop lists every choice under the summary, so the phone's "Compare rides" switch (unstyled there) is not needed. */
+@media (min-width: 1181px) { .og-phone-summary[data-comparing="false"] > .og-phone-summary__compare { display: none; } }
