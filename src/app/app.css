@@ -681,11 +681,7 @@ textarea {
   font-weight: 500;
   resize: vertical;
 }
-.og-feedback__status {
-  margin: 0;
-  color: var(--og-primary-text);
-  font-weight: 600;
-}
+.og-feedback__status { margin: 0; color: var(--og-primary-text); font-weight: 600; }
 @media (min-width: 761px) and (max-width: 1180px) and (min-height: 501px) {
   :root {
     --og-tablet-card-w: min(400px, calc(100vw - 32px - var(--og-safe-left) - var(--og-safe-right)));

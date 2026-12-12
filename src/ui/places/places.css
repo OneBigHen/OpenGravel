@@ -664,13 +664,8 @@
   cursor: pointer;
 }
 
-.og-rider-toast :is(button, a):focus-visible {
-  outline: var(--og-focus-width) solid var(--og-bg);
-  outline-offset: -2px;
-}
-/* Night is dark everywhere (DESIGN §3): no white toast bar on the dark map. */
-:root[data-theme="night"] .og-rider-toast { border: 1px solid var(--og-line-strong); background: var(--og-surface-2); color: var(--og-ink); }
-:root[data-theme="night"] .og-rider-toast button { color: var(--og-primary-text); }
+.og-rider-toast :is(button, a):focus-visible { outline: var(--og-focus-width) solid var(--og-bg); outline-offset: -2px; }
+:root[data-theme="night"] .og-rider-toast { border: 1px solid var(--og-line-strong); background: var(--og-surface-2); color: var(--og-ink); } /* Night is dark everywhere (DESIGN §3) */ :root[data-theme="night"] .og-rider-toast button { color: var(--og-primary-text); }
 
 /* --------------------------------------------------------------------------
    Sizes.

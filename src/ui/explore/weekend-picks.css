@@ -74,16 +74,7 @@
 }
 
 /* Each fact leads with its dot; the box is pulled a dot-width left and clipped, so no line starts or ends on "·". */
-.og-weekend-card__facts {
-  display: flex;
-  flex-wrap: wrap;
-  margin-left: -14px;
-  clip-path: inset(0 0 0 14px);
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
+.og-weekend-card__facts { display: flex; flex-wrap: wrap; margin-left: -14px; clip-path: inset(0 0 0 14px); color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .og-weekend-card__facts > * { white-space: nowrap; }
 .og-weekend-card__facts > *::before { content: "·"; display: inline-block; width: 14px; text-align: center; }

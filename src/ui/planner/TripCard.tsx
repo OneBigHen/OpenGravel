@@ -38,7 +38,7 @@ export function TripCard({ startLabel, finishLabel, loop, onEdit, onClose, close
     <button type="button" className="og-trip__lines og-trip__one" data-testid="trip-edit" aria-label={editLabel} onClick={onEdit}>
       {loop ? <>
         <span className="og-trip__dot" data-end="loop" aria-hidden="true"/>
-        <span className="og-trip__label og-trip__label--finish">{`Loop from ${startLabel}`}</span>
+        <span className="og-trip__label og-trip__label--finish">{`Loop from ${startLabel === "Your location" ? "your location" : startLabel}`}</span>
       </> : <>
         <span className="og-trip__dot" data-end="start" aria-hidden="true"/>
         <span className="og-trip__label og-trip__label--start">{startLabel}</span>
