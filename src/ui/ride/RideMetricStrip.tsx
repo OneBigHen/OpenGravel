@@ -66,6 +66,7 @@ export function RideMetricStrip({ model, onShowControls, onChooseSlot, slotRef }
             <span
               className="og-ride-metrics__reading"
               aria-hidden="true"
+              data-compact={reading.displayValue.length >= 4 || undefined}
               data-long={reading.displayValue.length > 5 ? "true" : undefined}
             >
               <span className="og-ride-metrics__value" data-testid={`ride-metric-value-${slot.index}`}>

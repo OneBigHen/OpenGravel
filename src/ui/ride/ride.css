@@ -67,6 +67,22 @@
   height: 56px;
 }
 
+.og-ride__maneuver[data-kind="maneuver"] .og-ride__maneuver-symbol {
+  background: var(--og-on-primary);
+  color: var(--og-primary);
+  border-radius: var(--og-radius-card);
+}
+
+.og-ride__maneuver[data-kind="maneuver"] .og-ride__maneuver-symbol .og-ride__maneuver-glyph {
+  width: 44px;
+  height: 44px;
+}
+
+.og-ride__distance-unit {
+  font-size: var(--og-ride-text-street);
+  letter-spacing: normal;
+}
+
 .og-ride__maneuver-glyph {
   width: 56px;
   height: 56px;
@@ -263,14 +279,35 @@
   grid-row: auto;
 }
 
+.og-ride__maneuver[data-kind="suspended"][data-compact="true"][data-blocked] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--og-space-2) var(--og-space-3);
+  gap: var(--og-space-2);
+}
+
+.og-ride__blocked {
+  font-size: var(--og-ride-text-street);
+  font-weight: 700;
+  color: var(--og-danger);
+  line-height: 1.2;
+}
+
+.og-ride__blocked span {
+  display: block;
+  color: var(--og-ink-2);
+  font-size: var(--og-text-meta);
+  font-weight: 600;
+  margin-top: var(--og-space-1);
+}
+
 .og-ride__gps-badge {
   position: absolute;
   top: 4px;
   right: 4px;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--og-touch-ride);
+  height: var(--og-touch-ride);
   padding: 0;
   border: 0;
   border-radius: var(--og-radius-pill);
@@ -279,9 +316,12 @@
   cursor: pointer;
 }
 
+.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:has(.og-ride__gps-badge) {
+  min-height: calc(var(--og-touch-ride) + var(--og-space-2));
+}
+
 .og-ride__maneuver:has(.og-ride__gps-badge) {
-  /* PF-7: the text never runs under the 44px warning button. */
-  padding-right: 52px;
+  padding-right: calc(var(--og-touch-ride) + var(--og-space-2));
 }
 
 .og-ride__gps-badge[data-tone="bad"] {
@@ -399,6 +439,7 @@
 }
 
 .og-ride-metrics__slot {
+  container: readout / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -444,6 +485,13 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* Use available instrument width, including the narrow landscape side rail. */
+@container readout (max-width: 99px) {
+  .og-ride-metrics__reading[data-compact] .og-ride-metrics__value {
+    font-size: var(--og-text-headline);
+  }
+}
+
 .og-ride-metrics__reading[data-long="true"] .og-ride-metrics__value {
   font-size: var(--og-text-headline);
 }
@@ -458,6 +506,7 @@
 .og-ride-metrics__caption {
   max-width: 100%;
   line-height: 1.15;
+  letter-spacing: 0.025em;
   text-align: center;
   white-space: nowrap;
 }
@@ -481,8 +530,8 @@
   padding: 0;
   border: 0;
   border-radius: var(--og-radius-control);
-  background: transparent;
-  color: var(--og-ink-2);
+  background: var(--og-surface-2);
+  color: var(--og-ink);
   cursor: pointer;
 }
 
@@ -846,6 +895,58 @@
   border-radius: var(--og-radius-sheet);
   background: var(--og-surface);
   box-shadow: var(--og-shadow-float);
+}
+
+.og-ride__save-warning {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--og-space-2);
+  padding: var(--og-space-2) var(--og-space-3);
+  background: var(--og-surface);
+  border: 1px solid var(--og-warn);
+  border-radius: var(--og-radius-card);
+  box-shadow: var(--og-shadow-float);
+  font-size: var(--og-text-meta);
+  line-height: 1.3;
+}
+
+.og-ride__save-warning strong {
+  display: block;
+  font-size: var(--og-text-body);
+  color: var(--og-warn);
+}
+
+.og-ride__save-warning svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--og-warn);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.og-ride__card.og-ride__start {
+  gap: var(--og-space-2);
+  padding: var(--og-space-2) var(--og-space-3) var(--og-space-3);
+}
+
+.og-ride__start strong {
+  font-family: var(--og-face-display);
+  font-size: var(--og-text-headline);
+  font-variant-numeric: tabular-nums;
+}
+
+.og-ride__start .og-ride__actions {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: var(--og-space-2);
+}
+
+.og-ride__start .og-ride__action {
+  padding: var(--og-space-1);
 }
 
 .og-ride__card-text {
@@ -1326,6 +1427,7 @@
 }
 
 .og-ride__action--primary {
+  color: var(--og-on-primary);
   background: var(--og-primary);
   border-color: var(--og-primary);
 }
@@ -2617,24 +2719,12 @@
   z-index: 8;
 }
 
-/* A narrow phone: the ✕ and the Menu chevron shrink and Menu loses its word,
-   so three glove-size readouts still fit side by side. */
+/* Keep the full glove target on narrow bars. */
 @media (max-width: 360px) {
   .og-ride__strip {
-    gap: 2px;
-    padding-inline: max(var(--og-space-2), var(--og-safe-left));
-  }
-
-  .og-ride-metrics__toggle {
-    width: 40px;
-  }
-
-  .og-ride-metrics__toggle-label {
-    display: none;
-  }
-
-  .og-ride-metrics__unit {
-    font-size: var(--og-text-caption);
+    gap: var(--og-space-1);
+    padding-left: max(var(--og-space-1), var(--og-safe-left));
+    padding-right: max(var(--og-space-2), var(--og-safe-right));
   }
 }
 

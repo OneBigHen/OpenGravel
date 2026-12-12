@@ -279,6 +279,11 @@ function isLandscapePhone(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia(LANDSCAPE_QUERY).matches;
 }
 
+function TurnDistance({ text }: { readonly text: string }) {
+  const parts = /^(.*) (mi|ft|km|m)$/.exec(text);
+  return parts === null ? text : <>{parts[1]} <span className="og-ride__distance-unit">{parts[2]}</span></>;
+}
+
 /** "31 mi" / "2,400 ft": how far the ride's start is, the way a rider says it. */
 function farText(meters: number): string {
   return formatDistance(meters);
@@ -867,6 +872,8 @@ export function RideFocus({
   // as good: the rider has been told location is blocked, so "try again" is
   // always one press away rather than waiting for the fix to age out.
   const locationBlocked = critical.some((warning) => warning.id === "location-denied");
+  const blockedCard = locationBlocked && !followingBreadcrumb &&
+    guidance.kind === "suspended" && guidance.reason === "gps-unavailable";
   const sheetCritical = critical.filter((warning) => warning.id !== "gps-unavailable");
   // Free Ride has no route: no maneuver to wait for and no ETA or distance to
   // go, so those boxes stay off the screen instead of saying so (UX rework 2).
@@ -883,7 +890,7 @@ export function RideFocus({
   const wakeNote = warnings.find((warning) => warning.id === "wake-lock") ?? null;
   // On the map, only what needs the rider now: a lost or blocked location is a
   // small badge on the card, other critical conditions one chip (DV-10).
-  const alerts = critical.filter((warning) => warning.id !== "gps-unavailable");
+  const alerts = sheetCritical.filter((warning) => !blockedCard || warning.id !== "location-denied");
   const alert = alerts[0] ?? null;
   const toast = rerouteError ?? rerouteMessage;
   const musicShown = musicConnected && terminal === null;
@@ -1027,6 +1034,7 @@ export function RideFocus({
           <div
             className="og-ride__maneuver"
             data-testid="ride-maneuver"
+            data-blocked={blockedCard || undefined}
             data-kind={guidance.kind}
             data-reason={guidance.kind === "suspended" ? guidance.reason : undefined}
             data-compact={guidance.kind === "suspended" ? "true" : undefined}
@@ -1067,7 +1075,7 @@ export function RideFocus({
                     road name wraps under the distance rather than being cut. */}
                 <div className="og-ride__maneuver-turn">
                   <p className="og-ride__maneuver-distance" data-testid="ride-maneuver-distance">
-                    {guidance.maneuver.distanceText}
+                    <TurnDistance text={guidance.maneuver.distanceText} />
                   </p>
                   <p className="og-ride__maneuver-action">
                     {guidance.maneuver.actionText}
@@ -1122,6 +1130,23 @@ export function RideFocus({
                     </span>
                   </p>
                 )}
+              </>
+            ) : blockedCard ? (
+              <>
+                <p className="og-ride__blocked" data-testid="ride-guidance-state">
+                  Location is blocked
+                  <span>Allow location in settings</span>
+                </p>
+                <button
+                  type="button"
+                  className="og-ride__action"
+                  data-testid="ride-card-retry-location"
+                  aria-label="Retry location"
+                  disabled={!controls.retryLocation.enabled}
+                  onClick={() => { void store.getState().retryLocationPermission(); }}
+                >
+                  Retry
+                </button>
               </>
             ) : guidance.kind === "suspended" && guidance.reason === "off-route" ? (
               <>
@@ -1182,7 +1207,7 @@ export function RideFocus({
                 ) : null}
               </>
             )}
-            {position.tone === "good" || terminal !== null ? null : (
+            {blockedCard || position.tone === "good" || terminal !== null ? null : (
               <button
                 type="button"
                 className="og-ride__gps-badge"
@@ -1203,15 +1228,18 @@ export function RideFocus({
         {!noSignalRide.noSignal || terminal !== null ? null : <RideNoSignalChip kept={noSignalRide.kept !== null} />}
 
         {journalWriteFailed ? (
-          <div className="og-ride__card" data-testid="ride-journal-warning" role="alert">
-            <p className="og-ride__card-text">Some ride updates couldn&apos;t be saved on this device.</p>
+          <div className="og-ride__save-warning" data-testid="ride-journal-warning" role="alert">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.5" />
+            </svg>
+            <p><strong>Ride changes unsaved</strong>Keep the app open to retry.</p>
           </div>
         ) : null}
 
         {farFromStart === null || terminal !== null ? null : (
-          <div className="og-ride__card" data-testid="ride-far-from-start" role="alert">
+          <div className="og-ride__card og-ride__start" data-testid="ride-far-from-start" role="alert">
             <p className="og-ride__card-text">
-              You&apos;re {farText(farFromStart.meters)} from the start of this ride.
+              <strong>{farText(farFromStart.meters)}</strong> from the start
             </p>
             <div className="og-ride__actions">
               <button

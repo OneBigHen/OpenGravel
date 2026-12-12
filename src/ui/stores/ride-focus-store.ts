@@ -160,10 +160,6 @@ const REROUTE_MESSAGE_MS = 10_000;
 const EXCURSION_END_METERS = 40;
 /** …having first been at least this far from it. */
 const EXCURSION_ARM_METERS = 80;
-/** The command applied here, but the journal write failed: say so, in rider copy. */
-const JOURNAL_WRITE_FAILED =
-  "The ride was updated on this device but could not be saved. Free device storage, then retry.";
-
 const FINISH_DRAIN_TIMEOUT_MS = 5_000;
 
 export type RideFocusStoreStatus =
@@ -1566,9 +1562,9 @@ export function createRideFocusStore(
           result.outcome === "rejected"
             ? (result.message ?? "The ride could not be updated.")
             : null,
-        statusMessage: unsaved && !controller.journalWriteFailed()
-          ? JOURNAL_WRITE_FAILED
-          : applied && !unsaved ? null : get().statusMessage,
+        // The independent save alert follows current journal health. A retry
+        // can already have recovered by the time this command resolves.
+        statusMessage: applied && !unsaved ? null : get().statusMessage,
       });
       await syncNavigationEngine(result.state);
       refresh();
