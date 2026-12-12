@@ -29,18 +29,20 @@ export interface PlaceCategory {
    * "gas" never answers with "Gas Line Drive" or a lab named "Gastro…".
    */
   readonly osmTags: readonly string[];
+  /** Words such places carry in their names: a text geocoder matches names only. */
+  readonly nameWords: readonly string[];
 }
 
-function category(query: string, tomtomCategoryId: string | null, osmTags: readonly string[]): PlaceCategory {
-  return { query, tomtomCategoryId, osmTags };
+function category(query: string, tomtomCategoryId: string | null, osmTags: readonly string[], nameWords: readonly string[]): PlaceCategory {
+  return { query, tomtomCategoryId, osmTags, nameWords };
 }
 
-const GAS = category("gas station", "7311", ["amenity:fuel"]);
-const COFFEE = category("coffee shop", "9376", ["amenity:cafe"]);
-const FOOD = category("restaurant", "7315", ["amenity:restaurant", "amenity:fast_food", "amenity:cafe"]);
-const MOTORCYCLE = category("motorcycle shop", null, ["shop:motorcycle", "shop:motorcycle_repair"]);
-const CAMPING = category("campground", "7360", ["tourism:camp_site"]);
-const LODGING = category("hotel", "7314", ["tourism:hotel", "tourism:motel", "tourism:guest_house"]);
+const GAS = category("gas station", "7311", ["amenity:fuel"], ["gas station", "station", "fuel"]);
+const COFFEE = category("coffee shop", "9376", ["amenity:cafe"], ["coffee", "cafe"]);
+const FOOD = category("restaurant", "7315", ["amenity:restaurant", "amenity:fast_food", "amenity:cafe"], ["restaurant", "diner", "grill", "pizza"]);
+const MOTORCYCLE = category("motorcycle shop", null, ["shop:motorcycle", "shop:motorcycle_repair"], ["motorcycle", "cycle", "powersports"]);
+const CAMPING = category("campground", "7360", ["tourism:camp_site"], ["campground", "camp"]);
+const LODGING = category("hotel", "7314", ["tourism:hotel", "tourism:motel", "tourism:guest_house"], ["hotel", "motel", "inn"]);
 
 /** Words a rider uses for a category, normalized to lower case single spaces. */
 export const PLACE_CATEGORIES: ReadonlyMap<string, PlaceCategory> = new Map<string, PlaceCategory>([

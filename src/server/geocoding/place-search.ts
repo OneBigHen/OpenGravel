@@ -31,7 +31,7 @@
 
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { mergePlaceResults } from "@/application/geocoding/place-merge";
-import { parsePlaceQuery, PLACE_CATEGORIES, matchesWholeQuery, type ParsedPlaceQuery } from "@/application/geocoding/place-query";
+import { parsePlaceQuery, PLACE_CATEGORIES, matchesWholeQuery, type ParsedPlaceQuery, type PlaceCategory } from "@/application/geocoding/place-query";
 import { withoutTrailingUsState } from "@/application/geocoding/us-states";
 import type { Coordinate } from "@/domain/ride/types";
 import { haversine } from "@/domain/geometry/analysis";
@@ -339,6 +339,38 @@ function placeNamedExactlyFirst(
 /** How far a category's fallback answers may be from the rider: a ride's reach, not the state. */
 const CATEGORY_REACH_METERS = 40_000;
 
+/**
+ * "gas", "coffee": the POI source first. Only when it has nothing does the
+ * text geocoder answer, and then only with places of that kind (OSM tags),
+ * asked under each word such places are named with ("Rutter's Gas Station",
+ * "Fuel On", "College Heights Service Station"), within a ride's reach.
+ */
+async function bareCategory(
+  photon: Pick<PhotonGeocoder, "search">,
+  tomtom: TomTomPlaceSearch | undefined,
+  parsed: ParsedPlaceQuery,
+  category: PlaceCategory,
+  query: string,
+  bias: Coordinate | undefined,
+  signal: AbortSignal,
+): Promise<PlaceMatch[]> {
+  const poi = tomtom === undefined
+    ? NO_POI_ANSWER
+    : await settled(tomtomPlaces(photon, tomtom, parsed, Promise.resolve(null), bias, signal), NO_POI_ANSWER);
+  if (poi.places.length > 0) return answerRows(query, poi, [], bias);
+  const answers = await Promise.all(category.nameWords.map((word) =>
+    settled(photon.search(word, { ...(bias === undefined ? {} : { bias }), signal, osmTags: category.osmTags }), null)));
+  if (answers.every((answer) => answer === null)) throw new Error("Place search is unavailable");
+  const seen = new Set<string>();
+  const rows = answers.flatMap((answer) => answer ?? []).filter((row) => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return bias === undefined || haversine(bias, row.coordinate) <= CATEGORY_REACH_METERS;
+  });
+  if (bias !== undefined) rows.sort((left, right) => haversine(bias, left.coordinate) - haversine(bias, right.coordinate));
+  return rows.slice(0, 8);
+}
+
 async function settled<T>(work: Promise<T>, fallback: T): Promise<T> {
   try {
     return await work;
@@ -355,15 +387,14 @@ export function createPlaceSearchEngine(options: PlaceSearchEngineOptions): Plac
   const { photon, tomtom } = options;
   return async (query, bias, signal) => {
     const parsed = parsePlaceQuery(query);
-    // A bare category ("gas", "coffee") asks the text geocoder for places of
-    // that kind, kept within reach of the rider; as typed it answered "Gas Line
-    // Drive" and "Gastroentric Disease Laboratory" whenever the POI source was out.
-    const bare = parsed.category !== null && parsed.place === null && PLACE_CATEGORIES.get(nameWords(query)) === parsed.category;
+    // A bare category ("gas", "coffee") is a question about businesses, which
+    // the POI source answers. As text it answered "Gas Line Drive" and
+    // "Gastroentric Disease Laboratory" whenever that source was out.
+    if (parsed.category !== null && parsed.place === null && PLACE_CATEGORIES.get(nameWords(query)) === parsed.category) {
+      return bareCategory(photon, tomtom, parsed, parsed.category, query, bias, signal);
+    }
     const photonAnswer = settled(
-      bare && parsed.category !== null
-        ? photon.search(parsed.category.query, { ...(bias === undefined ? {} : { bias }), signal, osmTags: parsed.category.osmTags })
-          .then((rows) => bias === undefined ? rows : rows.filter((row) => haversine(bias, row.coordinate) <= CATEGORY_REACH_METERS))
-        : photon.search(query, { ...(bias === undefined ? {} : { bias }), signal }),
+      photon.search(query, { ...(bias === undefined ? {} : { bias }), signal }),
       null,
     );
     const poiAnswer = tomtom === undefined

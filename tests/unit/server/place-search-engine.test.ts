@@ -256,8 +256,8 @@ describe("place search engine", () => {
 
   it("answers a bare 'gas' with fuel stations near the rider when the POI source is down", async () => {
     const tags: string[][] = [];
-    const nearStation = photonFeature("Sunoco", { lat: 40.88, lon: -75.74 }, { osm_key: "amenity", osm_value: "fuel" });
-    const farStation = photonFeature("Rutter's", { lat: 40.27, lon: -76.88 }, { osm_key: "amenity", osm_value: "fuel" });
+    const nearStation = photonFeature("Sunoco Station", { lat: 40.88, lon: -75.74 }, { osm_id: 11, osm_key: "amenity", osm_value: "fuel" });
+    const farStation = photonFeature("Rutter's Gas Station", { lat: 40.27, lon: -76.88 }, { osm_id: 12, osm_key: "amenity", osm_value: "fuel" });
     const base = stub(() => [nearStation, farStation], "fail");
     const fetcher = (async (input: string | URL | Request) => {
       const url = input instanceof URL ? input : new URL(typeof input === "string" ? input : input.url);
@@ -267,10 +267,23 @@ describe("place search engine", () => {
     const places = await engine(fetcher)("gas", JIM_THORPE, signal());
 
     // Places of that kind, not every name holding the word ("Gas Line Drive"),
-    // and only within a ride's reach of the rider.
-    expect(base.photonQueries).toEqual(["gas station"]);
-    expect(tags[0]).toEqual(["amenity:fuel"]);
-    expect(places.map((place) => place.name)).toEqual(["Sunoco"]);
+    // asked under the words stations are named with, within a ride's reach.
+    expect([...base.photonQueries].sort()).toEqual(["fuel", "gas station", "station"]);
+    expect(tags.every((tag) => tag.join() === "amenity:fuel")).toBe(true);
+    expect(places.map((place) => place.name)).toEqual(["Sunoco Station"]);
+  });
+
+  it("answers a bare 'gas' with the POI source alone when it has stations", async () => {
+    const { fetcher, photonQueries } = stub(
+      () => [photonFeature("Gas Line Drive", { lat: 40.88, lon: -75.74 }, { osm_key: "highway", osm_value: "residential" })],
+      () => GAS_STATIONS,
+    );
+    const places = await engine(fetcher)("gas", LEHIGHTON, signal());
+
+    expect(places.length).toBeGreaterThan(0);
+    expect(places.every((place) => place.provider === "tomtom")).toBe(true);
+    expect(places.map((place) => place.name)).not.toContain("Gas Line Drive");
+    expect(photonQueries).toEqual([]);
   });
 
   it("keeps 'Blue Mountain Ski' in Pennsylvania instead of Utah", async () => {

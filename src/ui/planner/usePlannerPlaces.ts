@@ -294,8 +294,10 @@ export function usePlannerPlaces(input: {
     };
     const askAllowed = autoLocateMode === "ask";
     void position.permission().then(async (permission) => {
-      if ((permission !== "granted" && !(askAllowed && permission === "prompt")) || !stillFresh()) return;
+      if (cancelled) return;
+      // Answered (yes or no): a later re-run never asks again.
       settled = true;
+      if ((permission !== "granted" && !(askAllowed && permission === "prompt")) || !stillFresh()) return;
       const outcome = await locateOnce(position);
       // Startup seeds a new ride with the garage's active bike only while the
       // ride is untouched; a fix that lands first would keep the default bike.
