@@ -143,6 +143,16 @@ describe("compareChoiceNames", () => {
     expect(names).toEqual({ best: "Twistiest", fast: "Fastest" });
   });
 
+  it("gives a role's word back only when the measurement proves it", () => {
+    // The Most dirt role is awarded on surface fit; with another option's unpaved
+    // miles unknown the word is not earned, so the row stays an Option.
+    const names = compareChoiceNames([
+      card("a", { roleKey: "more-dirt", addedMinutes: 9, measurements: measured({ unpavedMi: 6 }) }),
+      card("b", { roleKey: "best-ride", addedMinutes: 2, measurements: measured({ unpavedMi: null }) }),
+    ]);
+    expect(names["a"]).toBe("Option 1");
+  });
+
   it("never gives two rows the same name", () => {
     const names = compareChoiceNames([
       card("a", { roleKey: "fastest", addedMinutes: 0 }),

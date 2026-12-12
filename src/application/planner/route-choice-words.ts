@@ -145,8 +145,13 @@ export function compareChoiceNames(
     // A card whose role already says the word (the Fastest route) is skipped by
     // routeChoiceWords so the word is not repeated beside its role label; here
     // the row name is the only label, so it says it (was "Option 2", 2026-12-12).
+    // Only a measured winner gets its role's word back: the role alone is no proof
+    // (Most dirt is awarded on surface fit, not unpaved miles).
     const role = ROLE_SAYS[card.roleKey];
-    const roleName = word === undefined && role !== undefined && !taken.has(said(role)) ? said(role) : undefined;
+    const trait = role === undefined ? undefined : TRAITS.find((entry) => entry.word === role);
+    const roleName = word === undefined && trait !== undefined && strictWinner(cards, trait) === card && !taken.has(said(trait.word))
+      ? said(trait.word)
+      : undefined;
     if (roleName !== undefined) taken.add(roleName);
     names[card.routeId] = word !== undefined ? said(word) : roleName ?? `Option ${index + 1}`;
   });
