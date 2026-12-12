@@ -19,18 +19,21 @@ function subscribe(onChange: () => void): () => void {
 export function LiveActivityRow() {
   const enabled = useSyncExternalStore<boolean>(subscribe, readLiveActivityEnabled, () => DEFAULT_LIVE_ACTIVITY);
   return (
-    <label className="og-settings__row og-settings__row--check">
+    <label className="og-settings__row og-settings__row--switch">
       <span className="og-settings__row-text">
         <span className="og-settings__row-label">Lock screen Live Activity</span>
         <span className="og-settings__row-meta">Shows your next turn or your hike on the Lock Screen and Dynamic Island while a ride is running.</span>
       </span>
-      <input
-        type="checkbox"
-        aria-label="Lock screen Live Activity"
-        data-testid="live-activity-toggle"
-        checked={enabled}
-        onChange={(event) => setLiveActivityEnabled(event.target.checked)}
-      />
+      <span className="og-style__switch">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Lock screen Live Activity"
+          data-testid="live-activity-toggle"
+          checked={enabled}
+          onChange={(event) => setLiveActivityEnabled(event.target.checked)}
+        />
+      </span>
     </label>
   );
 }

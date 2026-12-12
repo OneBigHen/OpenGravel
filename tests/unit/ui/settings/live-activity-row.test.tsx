@@ -9,7 +9,7 @@ describe("Lock screen Live Activity setting", () => {
   it("is on by default and stores only the off choice", () => {
     expect(readLiveActivityEnabled()).toBe(true);
     render(<LiveActivityRow />);
-    const toggle = screen.getByRole("checkbox", { name: "Lock screen Live Activity" });
+    const toggle = screen.getByRole("switch", { name: "Lock screen Live Activity" });
     expect((toggle as HTMLInputElement).checked).toBe(true);
     fireEvent.click(toggle);
     expect(window.localStorage.getItem(LIVE_ACTIVITY_STORAGE_KEY)).toBe("off");
