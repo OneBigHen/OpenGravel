@@ -270,6 +270,14 @@ the primary button.
   area), and the same quoted access, permit and season in a **Ride here** block. Both are solid cards
   on the page, tokens only, and neither turns a silence into a fact.
 
+- 2026-12-12 Polish round (PR #378): the phone map keeps two floating controls, so the 3D button
+  leaves phones (tablets and desktop keep it). The search bar says "Search here" and drops the weather
+  note on a phone when it only repeats the sky. A GPS start is named by its town ("Loop from State
+  College"), never the nearest business. Route facts never break mid-fact; Explore's Recenter and Fit
+  routes are glass pills like the map's own buttons; the night toast is a dark card. A missing Explore
+  ride uses the not-found card, every Settings on/off is the same switch, and the share sheet's inputs
+  are the app's inputs. Tablets get one-column Explore with the map on top and a wider search bar.
+
 ## Open proposals
 
 (none)
