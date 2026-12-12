@@ -789,9 +789,7 @@
     grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
     align-items: center;
   }
-
-  /* One row: the chips scroll sideways rather than stacking under the search. */
-  .og-explore__toolbar > .og-explore__quick { flex-wrap: nowrap; overflow-x: auto; }
+  .og-explore__toolbar > .og-explore__quick { flex-wrap: nowrap; overflow-x: auto; } /* one row: chips scroll, never stack */
   .og-explore__toolbar > .og-explore__quick > .og-explore__filters-toggle { position: sticky; right: 0; z-index: 1; background: var(--og-surface); }
 
   .og-explore__split {
@@ -957,9 +955,7 @@
     grid-template-areas: "map" "list" "attribution";
     gap: var(--og-space-3);
   }
-
-  /* The image credit follows the rows it credits, never above them. */
-  .og-explore__split > .og-explore__attribution { grid-area: attribution; }
+  .og-explore__split > .og-explore__attribution { grid-area: attribution; } /* the credit follows the rows it credits */
 
   .og-explore__split .og-explore-map {
     height: 240px;
