@@ -180,11 +180,16 @@
     display: none;
   }
 
+  /* One calm row: status, then Edit, Undo, Redo, then the close at the end. */
+  .og-planner__sheet .og-sheet__head { flex-wrap: nowrap; }
+  .og-planner__sheet .og-sheet__head > .og-planner__status { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--og-ink-2); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .og-planner__sheet .og-sheet__head > :is(.og-sheet__clear, .og-sheet__undo-clear) { order: 9; }
+
   /* The route's edit tools sit in the head beside Undo / Redo. */
   .og-planner__sheet .og-sheet__head > .og-sheet__tools {
     display: flex;
     flex: 0 0 auto;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: flex-end;
     gap: var(--og-space-2);
@@ -212,6 +217,11 @@
   .og-planner__sheet .og-sheet__head .og-editbar__btn {
     min-height: 44px;
     padding: 0 var(--og-space-3);
+    border: 0;
+    background: var(--og-surface-2);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     font-size: var(--og-text-meta);
   }
 }
