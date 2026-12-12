@@ -128,7 +128,7 @@ import { createPuckImage } from "@/infrastructure/map/maplibre/puck-image";
 import { scaleOpacity } from "@/infrastructure/map/maplibre/scale-opacity";
 import { type RoadOpacityEntry, basemapRoadChanges, basemapRoadOpacityFactor, rideFocusChanges } from "@/infrastructure/map/maplibre/ride-focus-dim";
 import { routeLineAnchorId, routeLineBelowRoads } from "@/infrastructure/map/maplibre/route-anchor";
-import { createSearchPinImages, createSelectedPlaceLabel, searchLabelImageId } from "@/infrastructure/map/maplibre/search-pin-images";
+import { createSearchPinImages, createSelectedPlaceLabel, searchLabelImageId, searchLabelName } from "@/infrastructure/map/maplibre/search-pin-images";
 import { createMarkerImages, createRouteArrowImage, type RouteArrowTone } from "@/infrastructure/map/maplibre/marker-images";
 import { createWindArrowImages } from "@/infrastructure/map/maplibre/wind-arrow-image";
 import { planSceneSync, type SceneFingerprints } from "@/infrastructure/map/maplibre/scene-diff";
@@ -1463,6 +1463,8 @@ export async function createMapLibreHost(
       ...placePillImages,
       puckImage,
       ...windArrowImages,
+      // The picked place's name tag is drawn in the theme's colours too.
+      ...[...(searchLabelImages.get(map) ?? [])].flatMap((id) => createSelectedPlaceLabel(searchLabelName(id), basemapLook === "night") ?? []),
     ];
     for (const image of themed) {
       if (!map.hasImage(image.id)) continue;
@@ -1564,7 +1566,7 @@ export async function createMapLibreHost(
       wantedLabels.add(id);
       if (map.hasImage(id)) continue;
       try {
-        const image = createSelectedPlaceLabel(place.pill);
+        const image = createSelectedPlaceLabel(place.pill, basemapLook === "night");
         if (image !== null) map.addImage(image.id, image.data, image.options as PlacePillImage["options"]);
       } catch {
         recordError({ kind: "renderer", detail: `image:${id}` });

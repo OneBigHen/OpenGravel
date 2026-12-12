@@ -635,7 +635,7 @@
 }
 
 /* Map chrome is glass (DESIGN §2), like the round buttons beside it, not a white slab. */
-.og-explore-map__tools > button { margin-left: auto; border: 1px solid var(--og-glass-edge); border-radius: var(--og-radius-pill); background: var(--og-glass); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); backdrop-filter: var(--og-glass-blur); }
+.og-explore-map__tools > button { margin-left: auto; border: 1px solid var(--og-glass-edge); border-radius: var(--og-radius-pill); background: var(--og-glass); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); }
 
 .og-explore-map__tools span {
   padding: var(--og-space-2);
@@ -785,9 +785,11 @@
   }
 
   .og-explore__toolbar {
-    grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+    grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
     align-items: center;
   }
+  .og-explore__toolbar > .og-explore__quick { flex-wrap: nowrap; overflow-x: auto; } /* one row: chips scroll, never stack */
+  .og-explore__toolbar > .og-explore__quick > .og-explore__filters-toggle { position: sticky; right: 0; z-index: 1; background: var(--og-surface); }
 
   .og-explore__split {
     grid-template-columns: minmax(0, 1fr) minmax(420px, 44%);
@@ -953,6 +955,7 @@
     grid-template-areas: "map" "list" "attribution";
     gap: var(--og-space-3);
   }
+  .og-explore__split > .og-explore__attribution { grid-area: attribution; } /* the credit follows the rows it credits */
 
   .og-explore__split .og-explore-map {
     height: 240px;

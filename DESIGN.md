@@ -270,6 +270,14 @@ the primary button.
   area), and the same quoted access, permit and season in a **Ride here** block. Both are solid cards
   on the page, tokens only, and neither turns a silence into a fact.
 
+- 2026-12-12 Owner ("improve its UX design look from crappy to awesome"; look calls delegated to Opus,
+  see 2026-11-10): v5 polish, tokens and the glass recipe unchanged in spirit. Body text has normal word
+  spacing (the 0.1em extra made every line look loose) and headings track tighter. The one primary action
+  carries `--og-shadow-action` (a lit top edge and a short green shadow; still no glow, no gradient) and every
+  button gives slightly under the thumb (`--og-press-scale`). Radii: control 14, card 18, sheet 24. The ride
+  summary's time is 30–38px heavy numerals; the ride's name is headline size, two lines at most; Compare rides
+  is a full-width quiet row with a chevron at every width. The planner's map buttons share one glass capsule
+  split by hairlines. The selected place's map label is a pill in the interface face, night-coloured at Night.
 - 2026-12-12 Polish round (PR #378): the phone map keeps two floating controls, so the 3D button
   leaves phones (tablets and desktop keep it). The search bar says "Search here" and drops the weather
   note on a phone when it only repeats the sky. A GPS start is named by its town ("Loop from State

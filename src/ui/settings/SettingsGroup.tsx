@@ -92,7 +92,7 @@ export function SettingsRowButton({
   return (
     <button
       type="button"
-      className={`og-settings__row og-settings__row--button${danger ? " og-settings__row--danger" : ""}`}
+      className={`og-settings__row og-settings__row--button${danger ? " og-settings__row--danger" : ""}${chevron ? "" : " og-settings__row--action"}`}
       onClick={onClick}
       aria-label={ariaLabel}
       aria-expanded={expanded}
