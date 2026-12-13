@@ -27,6 +27,11 @@ final class OpenGravelRideStyleTests: XCTestCase {
         XCTAssertFalse(OpenGravelRideStyle.isStyle(Data("<html>".utf8)))
     }
 
+    func testTheFallbackStaysDarkAtNight() {
+        XCTAssertTrue(OpenGravelRideStyle.fallback(.night).absoluteString.hasSuffix("/styles/dark"))
+        XCTAssertTrue(OpenGravelRideStyle.fallback(.day).absoluteString.hasSuffix("/styles/liberty"))
+    }
+
     func testStyleURLsPointAtOpenGravel() {
         XCTAssertEqual(OpenGravelRideStyle.remoteURL(.night).absoluteString, "https://opengravel.henning.rodeo/api/map-style/night")
     }

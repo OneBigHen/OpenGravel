@@ -16,8 +16,13 @@ public enum OpenGravelRideStyle {
     }
 
     public static let server = URL(string: "https://opengravel.henning.rodeo")!
-    /// The stock basemap the screen drew before OpenGravel had its own.
-    public static let fallback = URL(string: "https://tiles.openfreemap.org/styles/liberty")!
+    /// The stock basemaps, used only when neither a saved copy nor the server
+    /// answers: still dark at night, never a white screen on the handlebars.
+    public static func fallback(_ look: Look) -> URL {
+        URL(string: look == .day
+            ? "https://tiles.openfreemap.org/styles/liberty"
+            : "https://tiles.openfreemap.org/styles/dark")!
+    }
 
     public static func remoteURL(_ look: Look) -> URL {
         server.appendingPathComponent("api/map-style/\(look.rawValue)")
@@ -57,7 +62,14 @@ public enum OpenGravelRideStyle {
 
     /// Downloads the look and saves it; returns the saved file, or nil.
     @discardableResult
-    static func download(_ look: Look, session: URLSession, timeout: TimeInterval) async -> URL? {
+    static func download(_ look: Look, timeout: TimeInterval) async -> URL? {
+        // A whole-request deadline, not just an idle gap between bytes: a
+        // trickling signal must not hold the ride screen closed.
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = timeout
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
         let request = URLRequest(url: remoteURL(look), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         guard let (data, response) = try? await session.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200,
@@ -69,12 +81,23 @@ public enum OpenGravelRideStyle {
     }
 
     /// The style URL to open the ride screen with. Never throws, never blank.
-    public static func resolve(_ look: Look, session: URLSession = .shared) async -> URL {
-        let saved = cacheURL(look)
-        if let data = try? Data(contentsOf: saved), isStyle(data) {
-            Task.detached { await download(look, session: session, timeout: 15) }
-            return saved
+    /// Whatever it returns, both looks are refreshed in the background, so the
+    /// first ride after dark already has its night copy saved.
+    public static func resolve(_ look: Look) async -> URL {
+        defer { refreshInBackground() }
+        if let saved = saved(look) { return saved }
+        return await download(look, timeout: 4) ?? fallback(look)
+    }
+
+    static func saved(_ look: Look) -> URL? {
+        let file = cacheURL(look)
+        guard let data = try? Data(contentsOf: file), isStyle(data) else { return nil }
+        return file
+    }
+
+    static func refreshInBackground() {
+        Task.detached(priority: .background) {
+            for look in [Look.day, .night] { await download(look, timeout: 20) }
         }
-        return await download(look, session: session, timeout: 4) ?? fallback
     }
 }
