@@ -218,8 +218,10 @@ function lastGas(
   let toFinish = false;
   if (after !== undefined) gapMiles = after.aheadMiles - next.aheadMiles;
   else if (remainingMiles !== null && Number.isFinite(remainingMiles)) {
-    gapMiles = remainingMiles - next.aheadMiles;
-    toFinish = true;
+    // Stations are only known inside the look-ahead window: past it the
+    // finish cannot be called gas-free, only the window's dry stretch can.
+    toFinish = remainingMiles <= FUEL_LOOK_AHEAD_MILES;
+    gapMiles = Math.min(remainingMiles, FUEL_LOOK_AHEAD_MILES) - next.aheadMiles;
   } else {
     // No station after it and no known finish: the stretch is not measured,
     // so the line stays the plain next station rather than a guessed alarm.

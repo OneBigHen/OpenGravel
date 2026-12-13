@@ -283,6 +283,11 @@ describe("fuelAhead: the last gas before a dry stretch", () => {
     expect(verdict).toMatchObject({ kind: "last", gapMiles: 56, toFinish: true });
   });
 
+  it("never calls a finish past the look-ahead window gas-free: it names only the dry stretch it can see", () => {
+    const verdict = fuelAhead([station("a", "Sunoco", 4)], 150, 300);
+    expect(verdict).toMatchObject({ kind: "last", gapMiles: 116, toFinish: false });
+  });
+
   it("stays the plain next-station line when gas keeps coming, or the station is far off", () => {
     expect(fuelAhead([station("a", "Sunoco", 6), station("b", "Wawa", 20)], 150).kind).toBe("next");
     expect(fuelAhead([station("a", "Sunoco", 25), station("b", "Wawa", 90)], 150).kind).toBe("next");
