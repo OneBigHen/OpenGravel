@@ -6,8 +6,11 @@
  */
 
 import { atlasDirtLoopSequences, loopDirtTarget } from "./atlas-dirt-loops";
+import { deadEndSpurRuleApplies, deadEndSpursOf } from "./dead-end-spur-eligibility";
+import type { DeadEndSpur } from "@/domain/geometry/dead-end-spurs";
 import { isUsableEvidence } from "@/domain/evidence/types";
 import { haversine } from "@/domain/geometry/analysis";
+import { distanceToLineMeters } from "@/domain/road/spans";
 import type { Coordinate } from "@/domain/ride/types";
 import { routeSimilarity } from "@/domain/route/diversity";
 import type { RouteEvidence } from "@/domain/route/types";
@@ -759,7 +762,8 @@ function corridorAdherence(route: readonly Coordinate[], corridors: readonly Gra
   return total > 0 ? clamp01(ridden / total) : null;
 }
 
-function observedUnpavedShare(candidate: ProviderCandidate): number | null {
+/** Gravel and dirt share of a route's measured road surfaces; null when unknown or sandy. */
+export function observedUnpavedShare(candidate: ProviderCandidate): number | null {
   const summary = candidate.roadSummary;
   if (summary === undefined || !(summary.totalMeters > 0)) return null;
   const keys = Object.entries(summary.surfaceByRoadClassMeters);
@@ -804,6 +808,58 @@ function withMetadata(
       atlasEstimatedSeconds: Math.round(sequence.estimatedSeconds),
     },
   };
+}
+
+/**
+ * Atlas roads the router could only ride as an out-and-back (a gate or a
+ * missing link the atlas does not know about). They stay that way, so the
+ * server remembers them across plans, for a day, and later tours leave them
+ * out. Bounded; the oldest are forgotten first.
+ */
+const SPUR_ROADS = new Map<string, number>();
+const SPUR_ROADS_LIMIT = 4_096;
+const SPUR_ROAD_MEMORY_MS = 24 * 60 * 60 * 1000;
+function rememberSpurRoad(id: string, now = Date.now()): void {
+  SPUR_ROADS.delete(id);
+  SPUR_ROADS.set(id, now);
+  if (SPUR_ROADS.size > SPUR_ROADS_LIMIT) SPUR_ROADS.delete(SPUR_ROADS.keys().next().value as string);
+}
+function knownSpurRoad(id: string, now = Date.now()): boolean {
+  const at = SPUR_ROADS.get(id);
+  if (at === undefined) return false;
+  if (now - at <= SPUR_ROAD_MEMORY_MS) return true;
+  SPUR_ROADS.delete(id);
+  return false;
+}
+/** Test seam: forget every remembered out-and-back road. */
+export function forgetSpurRoads(): void {
+  SPUR_ROADS.clear();
+}
+
+/** The point `meters` along a line (clamped to its ends). */
+function pointAlong(line: readonly Coordinate[], meters: number): Coordinate {
+  let walked = 0;
+  for (let index = 1; index < line.length; index += 1) {
+    const a = line[index - 1]!, b = line[index]!;
+    const step = haversine(a, b);
+    if (walked + step >= meters && step > 0) {
+      const t = (meters - walked) / step;
+      return { lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t };
+    }
+    walked += step;
+  }
+  return line.at(-1)!;
+}
+
+/**
+ * True when one of the route's out-and-back stretches runs on this atlas road:
+ * the turnaround and the stretch halfway back both lie on it. A turnaround on
+ * a nearby connector or parallel road does not count against the road.
+ */
+function retracesCorridor(route: readonly Coordinate[], spurs: readonly DeadEndSpur[], corridor: GravelAtlasCorridor): boolean {
+  return spurs.some(spur =>
+    distanceToLineMeters(spur.turnaround, corridor.geometry) <= 60 &&
+    distanceToLineMeters(pointAlong(route, spur.turnaroundMeters - spur.oneWayMeters / 2), corridor.geometry) <= 60);
 }
 
 /** Why an attempt failed in a way a narrower sequence might fix. */
@@ -858,6 +914,8 @@ function makeProbe(
       let last: FunProbeExecution = { candidate: null, adherence: null, note: "no-path" };
       let sequence: SelectedSequence | undefined = widest;
       const tried = new Set<string>();
+      const banned = new Set<string>();
+      const usesBanned = (candidate: SelectedSequence): boolean => candidate.corridors.some(corridor => banned.has(corridor.id));
       let errorFactor = 1;
       for (let attempt = 0; attempt < plan.attempts && sequence !== undefined; attempt += 1) {
         tried.add(sequence.key);
@@ -866,12 +924,29 @@ function makeProbe(
           ...evaluateAnswer(id, answer, sequence, fastestSeconds, request),
           sourceIds: sequence.corridors.flatMap(corridor => corridor.sourceIds.length > 0 ? corridor.sourceIds : [corridor.id]),
         };
+        if (last.candidate !== null && answer !== null && deadEndSpurRuleApplies(request)) {
+          // The planner refuses a ride that goes down a dead-end road and back.
+          // Drop the atlas roads that end at the turnaround and try the
+          // next-best tour without them, instead of spending the probe on it.
+          const spurs = deadEndSpursOf(answer.geometry);
+          if (spurs.length > 0) {
+            for (const corridor of sequence.corridors) if (retracesCorridor(answer.geometry, spurs, corridor)) { banned.add(corridor.id); rememberSpurRoad(corridor.id); }
+            last = { candidate: null, adherence: last.adherence, note: "dead-end-spur", ...(last.sourceIds === undefined ? {} : { sourceIds: last.sourceIds }) };
+            const previousEstimate: number = sequence.estimatedSeconds;
+            const far = (candidate: SelectedSequence): number => Number(Math.abs(candidate.estimatedSeconds - previousEstimate) > previousEstimate * 0.25);
+            sequence = plan.alternatives
+              .filter(candidate => !tried.has(candidate.key) && !usesBanned(candidate))
+              // Next-best tour of about the same length: its time was right.
+              .sort((a, b) => far(a) - far(b) || b.prize - a.prize)[0];
+            continue;
+          }
+        }
         if (last.candidate !== null) return last;
         if (id === "gravel-prize" && loopDirtTarget(request) > 0 && request.discovery !== undefined && (last.note === "time-cap" || last.note === "loop-shortfall") && answer !== null) {
           const wantedEstimate: number = sequence.estimatedSeconds * request.discovery.targetMinutes * 60 / answer.durationSeconds;
           const longer = last.note === "loop-shortfall";
           const previousEstimate: number = sequence.estimatedSeconds;
-          const untried = plan.alternatives.filter(candidate => !tried.has(candidate.key));
+          const untried = plan.alternatives.filter(candidate => !tried.has(candidate.key) && !usesBanned(candidate));
           const directed: SelectedSequence[] = untried.filter(candidate => longer ? candidate.estimatedSeconds > previousEstimate : candidate.estimatedSeconds < previousEstimate);
           // Estimates miss river crossings and useful dirt on connectors. If
           // no larger/smaller tour remains, explore the nearest untried one.
@@ -889,7 +964,7 @@ function makeProbe(
         }
         const cap: number = (base ?? fastestSeconds ?? 0) * MAX_DETOUR_FACTOR * 0.97;
         sequence = plan.alternatives.find((candidate) => {
-          if (tried.has(candidate.key)) return false;
+          if (tried.has(candidate.key) || usesBanned(candidate)) return false;
           if (candidate.baseSeconds === undefined) return true;
           return candidate.baseSeconds + (candidate.estimatedSeconds - candidate.baseSeconds) * errorFactor <= cap;
         });
@@ -910,7 +985,7 @@ function buildPlans(
   if (fastest === null && context.request.discovery === undefined) return [];
   const speed = speedProxy(context);
   if (context.request.discovery !== undefined && id === "gravel-prize" && loopDirtTarget(context.request) > 0) {
-    const alternatives = atlasDirtLoopSequences(context.request, corridors.filter(c => corridorAllowed(c, context.request, id)), speed);
+    const alternatives = atlasDirtLoopSequences(context.request, corridors.filter(c => corridorAllowed(c, context.request, id) && !knownSpurRoad(c.id)), speed);
     return alternatives.length === 0 ? [] : [{ alternatives, attempts: Math.min(loopCalls, 4) }];
   }
   if (context.request.discovery !== undefined) {

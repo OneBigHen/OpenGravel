@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   createAtlasGenerators,
+  forgetSpurRoads,
   type AtlasGeneratorId,
   type FunGeneratorContext,
   type FunRouteMeasurement,
@@ -343,6 +344,83 @@ it("calibrates a short atlas loop toward a longer corridor sequence instead of d
   const result = await probe.execute(async (request) => candidate(request, { durationSeconds: ++calls === 1 ? 35 * 60 : 60 * 60 }));
   expect(calls).toBeGreaterThan(1);
   expect(result.candidate?.durationSeconds).toBe(60 * 60);
+});
+
+describe("dead-end atlas roads (live QA 2026-12-13: Mixed loops came back 1% unpaved)", () => {
+  beforeEach(() => forgetSpurRoads());
+  const loop: ProviderRouteRequest = { ...REQUEST, destination: ORIGIN, discovery: { targetMinutes: 60, toleranceMinutes: 9 } };
+  const roads = (): GravelAtlasCorridor[] => [
+    corridor("gated", { lengthMeters: 8000, geometry: line({ lon: -75.49, lat: 40.51 }, { lon: -75.46, lat: 40.55 }, { lon: -75.43, lat: 40.51 }) }),
+    corridor("two", { lengthMeters: 8000, geometry: line({ lon: -75.43, lat: 40.51 }, { lon: -75.40, lat: 40.55 }, { lon: -75.37, lat: 40.51 }) }),
+    corridor("three", { lengthMeters: 8000, geometry: line({ lon: -75.37, lat: 40.51 }, { lon: -75.34, lat: 40.55 }, { lon: -75.31, lat: 40.51 }) }),
+  ];
+  // The router rides the gated road to its top, turns round on it and comes
+  // back the same way before going on.
+  const spur = (request: ProviderRouteRequest): ProviderCandidate => {
+    const ridden = candidate(request, { durationSeconds: 3600 });
+    const top = ridden.geometry.findIndex(point => point.lon === -75.46 && point.lat === 40.55);
+    const turn = { lon: -75.4645, lat: 40.544 };
+    return { ...ridden, geometry: [...ridden.geometry.slice(0, top + 1), turn, ...ridden.geometry.slice(top)] };
+  };
+  const usesGated = (request: ProviderRouteRequest): boolean =>
+    request.roadSpans?.some(span => span.anchors.some(point => point.lon === -75.46 && point.lat === 40.55)) ?? false;
+
+  it("drops the road that ends in a turnaround and tries the next tour without it", async () => {
+    const probe = createAtlasGenerators(roads())[0]!.propose(context(loop))[0]!;
+    const sent: ProviderRouteRequest[] = [];
+    const result = await probe.execute(async (request) => {
+      sent.push(request);
+      return usesGated(request) ? spur(request) : candidate(request, { durationSeconds: 3600 });
+    });
+    expect(usesGated(sent[0]!)).toBe(true);
+    expect(sent.length).toBe(2);
+    expect(usesGated(sent[1]!)).toBe(false);
+    expect(result.note).toBe("ok");
+    expect(result.candidate).not.toBeNull();
+  });
+
+  it("remembers the road for the next plan, so it is not ridden into again", async () => {
+    const first = createAtlasGenerators(roads())[0]!.propose(context(loop))[0]!;
+    await first.execute(async (request) => usesGated(request) ? spur(request) : candidate(request, { durationSeconds: 3600 }));
+    const sent: ProviderRouteRequest[] = [];
+    const next = createAtlasGenerators(roads())[0]!.propose(context(loop))[0]!;
+    await next.execute(async (request) => { sent.push(request); return candidate(request, { durationSeconds: 3600 }); });
+    expect(sent.some(usesGated)).toBe(false);
+  });
+
+  it("keeps a banned road out of every later try, not just the next one", async () => {
+    const probe = createAtlasGenerators(roads(), 3)[0]!.propose(context(loop))[0]!;
+    const sent: ProviderRouteRequest[] = [];
+    await probe.execute(async (request) => {
+      sent.push(request);
+      if (sent.length === 1) return spur(request);
+      return null; // no path: the next try must still leave the gated road out
+    });
+    expect(sent.length).toBe(3);
+    expect(sent.slice(1).some(usesGated)).toBe(false);
+  });
+
+  it("does not blame a road when the turnaround was on a nearby side road", async () => {
+    const probe = createAtlasGenerators(roads())[0]!.propose(context(loop))[0]!;
+    await probe.execute(async (request) => {
+      const ridden = candidate(request, { durationSeconds: 3600 });
+      if (!usesGated(request)) return ridden;
+      // Out and back on a side road 1 km east of the gated road's top.
+      const top = ridden.geometry.findIndex(point => point.lon === -75.46 && point.lat === 40.55);
+      const side = [{ lon: -75.452, lat: 40.551 }, { lon: -75.448, lat: 40.552 }, { lon: -75.452, lat: 40.551 }, { lon: -75.46, lat: 40.55 }];
+      return { ...ridden, geometry: [...ridden.geometry.slice(0, top + 1), ...side, ...ridden.geometry.slice(top + 1)] };
+    });
+    const sent: ProviderRouteRequest[] = [];
+    await createAtlasGenerators(roads())[0]!.propose(context(loop))[0]!.execute(async (request) => { sent.push(request); return candidate(request, { durationSeconds: 3600 }); });
+    expect(usesGated(sent[0]!)).toBe(true);
+  });
+
+  it("reports the turnaround when no other tour is left", async () => {
+    const probe = createAtlasGenerators([roads()[0]!])[0]!.propose(context(loop))[0]!;
+    const result = await probe.execute(async (request) => spur(request));
+    expect(result.candidate).toBeNull();
+    expect(result.note).toBe("dead-end-spur");
+  });
 });
 
 it("reports unknown surface in the denominator instead of inflating observed dirt", async () => {

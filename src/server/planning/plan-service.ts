@@ -1,7 +1,7 @@
 import { planHike } from "./hike-plan";
 import { geometryFunRecommendation } from "@/application/planner/geometry-fun";
 import { loopDirtTarget } from "@/application/planner/atlas-dirt-loops";
-import { createAtlasGenerators } from "@/application/planner/atlas-generators";
+import { createAtlasGenerators, observedUnpavedShare } from "@/application/planner/atlas-generators";
 import { corridorsInReachableEllipse, type GravelAtlasPort } from "@/application/roads/gravel-atlas";
 import { gravelAtlasFromEnv } from "@/server/roads/gravel-atlas";
 import type { LoopHeadingPreference } from "@/application/planner/loop-heading";
@@ -107,6 +107,8 @@ const FIRST_ANSWER_LOOP_SEEDS = 1;
  */
 const RIDER_SEARCH_CALLS = 2;
 const RIDER_SEARCH_DEADLINE_MS = 12_000;
+/** A Mixed loop's gravel lead must be at least this unpaved to replace a paved pick. */
+const MIXED_LOOP_MIN_UNPAVED = 0.08;
 /** The dirt-loop atlas probes' own deadline. */
 const ATLAS_DEADLINE_MS = 12_000;
 
@@ -1030,6 +1032,15 @@ async function planRideAttempt(
   // The rider-mode route the current pipeline leads with, so a late closure
   // answer can rebuild the same choice (see "settle" below).
   let preferredRoute: { readonly candidate: ProviderCandidate; readonly others: readonly ProviderCandidate[] } | null = null;
+  // The Mixed gravel lead must stay first when the choice is rebuilt later
+  // (traffic refinement, a late closure answer); a Curvy rebuild would
+  // otherwise hand the pick back to the bend ranking.
+  let preferredLeads = false;
+  const rebuildPreferred = (
+    preferred: ProviderCandidate,
+    others: readonly ProviderCandidate[],
+    verdictFor?: (candidate: ProviderCandidate) => RoadAuthorityVerdict | null,
+  ): typeof pipeline | null => preferredLeads ? preferBestRide(preferred, others, verdictFor) : adoptRiderRoute(preferred, others, verdictFor);
   // A rider-mode route leads the plan as Best Ride, but the rider keeps the
   // other choices (Fastest, alternatives) to compare it against.
   const preferBestRide = (
@@ -1151,6 +1162,27 @@ async function planRideAttempt(
       }
     }
   }
+  // Mixed asks a loop for some dirt, half of Dirt OK's share (DESIGN.md), but
+  // Balanced picks on bends alone and led with a paved loop even when the atlas
+  // had found a gravel one (live QA 2026-12-13: 1% unpaved). The gravel loop
+  // closest to the share leads; the paved pick stays one of the choices.
+  // A loop with a chosen direction keeps the heading ranking's pick.
+  if (fullPlan && riderEnabled && atlasReport !== null && loopHeading === undefined && parsed.value.request.options.surfacePreference === "mixed" && loopDirtTarget(parsed.value.request) > 0) {
+    const want = loopDirtTarget(parsed.value.request);
+    const shareOf = (candidate: ProviderCandidate): number => observedUnpavedShare(candidate) ?? 0;
+    const gravel = atlasReport.pool.map(entry => entry.candidate)
+      .filter(candidate => shareOf(candidate) >= MIXED_LOOP_MIN_UNPAVED)
+      .sort((a, b) => Math.abs(shareOf(a) - want) - Math.abs(shareOf(b) - want))[0];
+    const shownLine = pipeline.candidates[pipeline.roles["best-ride"] ?? pipeline.selectedIndex ?? 0]?.geometry;
+    const shown = shownLine === undefined ? undefined : candidates.find(candidate => sameLine(candidate.geometry, shownLine));
+    if (gravel !== undefined && (shown === undefined || shareOf(shown) < MIXED_LOOP_MIN_UNPAVED)) {
+      const selected = preferBestRide(gravel, candidates, candidate => roads?.evaluate(candidate.geometry) ?? null);
+      if (selected !== null && selected.candidates.length > 1) {
+        preferredRoute = { candidate: gravel, others: candidates };
+        pipeline = selected; riderKneeSelected = true; preferredLeads = true;
+      }
+    }
+  }
   if (!riderKneeSelected && source.fastFirst === true && pipeline.candidates.length < 2) {
     // The profiles converged on one ride: ask the engine for alternatives to
     // the rider's own character, and rank everything together.
@@ -1178,7 +1210,7 @@ async function planRideAttempt(
     if (refined !== null) {
       const ownRoads = await assessRoads([refined]);
       const others = pipeline.candidates.filter((_, at) => at !== index).map((kept) => candidates.find((candidate) => sameLine(candidate.geometry, kept.geometry))).filter((candidate): candidate is ProviderCandidate => candidate !== undefined);
-      const refinedPipeline = adoptRiderRoute(refined, others, candidate => candidate === refined ? ownRoads?.evaluate(candidate.geometry) ?? null : roadVerdict(candidate));
+      const refinedPipeline = rebuildPreferred(refined, others, candidate => candidate === refined ? ownRoads?.evaluate(candidate.geometry) ?? null : roadVerdict(candidate));
       if (refinedPipeline !== null) { pipeline = refinedPipeline; preferredRoute = { candidate: refined, others }; }
     }
   }
@@ -1195,7 +1227,7 @@ async function planRideAttempt(
     if (signal.aborted) throw signal.reason;
     if (settled !== null) {
       roads = settled;
-      pipeline = (preferredRoute === null ? null : adoptRiderRoute(preferredRoute.candidate, preferredRoute.others)) ?? rankPool(candidates);
+      pipeline = (preferredRoute === null ? null : rebuildPreferred(preferredRoute.candidate, preferredRoute.others)) ?? rankPool(candidates);
     }
   }
 
