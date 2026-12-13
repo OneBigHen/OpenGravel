@@ -15,7 +15,7 @@ describe("static route map", () => {
   it("builds a bounded Outdoors image URL with the route over a casing", () => {
     const line = Array.from({ length: 500 }, (_, index) => ({ lon: -75 + index / 1000, lat: 40 + Math.sin(index / 50) / 100 }));
     const url = staticRouteMapUrl(line, { token: "pk.test-token-123", width: 192, height: 128 });
-    expect(url).toMatch(/^https:\/\/api\.mapbox\.com\/styles\/v1\/mapbox\/outdoors-v12\/static\/path-6\+ffffff/);
+    expect(url).toMatch(/^https:\/\/api\.mapbox\.com\/styles\/v1\/mapbox\/outdoors-v12\/static\/path-8\+ffffff/);
     expect(url).toContain("/auto/192x128@2x?");
     expect(url).toContain("access_token=pk.test-token-123");
     expect(url!.length).toBeLessThan(8000);
@@ -25,9 +25,9 @@ describe("static route map", () => {
   it("draws a Night list on the dark style, with a dark casing", () => {
     const line = [{ lon: -75.5, lat: 40.5 }, { lon: -75.2, lat: 40.7 }];
     const url = staticRouteMapUrl(line, { token: "pk.test-token-123", width: 256, height: 256, night: true });
-    expect(url).toContain("/styles/v1/mapbox/navigation-night-v1/static/path-6+1b2421");
+    expect(url).toContain("/styles/v1/mapbox/dark-v11/static/path-8+1b2421");
     const points = staticPointsMapUrl(line, { token: "pk.test-token-123", width: 400, height: 225, night: true });
-    expect(points).toContain("/styles/v1/mapbox/navigation-night-v1/static/");
+    expect(points).toContain("/styles/v1/mapbox/dark-v11/static/");
     // Day is unchanged.
     expect(staticPointsMapUrl(line, { token: "pk.test-token-123", width: 400, height: 225 }))
       .toContain("/styles/v1/mapbox/outdoors-v12/static/");
