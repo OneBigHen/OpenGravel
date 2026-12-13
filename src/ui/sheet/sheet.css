@@ -298,7 +298,7 @@
   }
   .og-planner .og-planner__sheet[data-detent="full"][data-place="true"] { height: var(--og-sheet-tool); }
   /* During a flyover the sheet slides away so the 3D view gets the whole phone; any tap ends the flight and it returns. */
-  .og-planner:has([data-testid="map-flyover"][aria-pressed="true"]) .og-planner__sheet { transform: translateY(calc(100% + var(--og-space-3))); opacity: 0; pointer-events: none; transition: transform var(--og-dur-base) var(--og-ease), opacity var(--og-dur-base) var(--og-ease); }
+  .og-planner:has([data-testid="map-flyover"][aria-pressed="true"]) .og-planner__sheet { transform: translateY(calc(100% + var(--og-space-3))); opacity: 0; visibility: hidden; transition: transform var(--og-dur-base) var(--og-ease), opacity var(--og-dur-base) var(--og-ease), visibility 0s linear var(--og-dur-base); }
 
   /* Edit ride / Options are short: as tall as their rows, never a half-empty slab. */
   .og-planner .og-planner__sheet[data-detent="full"]:is([data-sheet-view="edit"], [data-sheet-view="options"]) {

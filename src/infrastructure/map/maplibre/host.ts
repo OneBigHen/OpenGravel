@@ -2755,6 +2755,9 @@ export async function createMapLibreHost(
   function onMoveEnd(): void {
     const current = attempt;
     if (current === null) return;
+    // A flyover moves the camera every frame; the screen's places, layers and
+    // sun only hear about where it lands (published once when it ends).
+    if (stopFlyover !== null) return;
     current.viewportSettled = true;
     publishCamera(current.map);
     publishViewport(current.map);
@@ -2771,7 +2774,7 @@ export async function createMapLibreHost(
   /** Publishes the camera while it moves, for the rider's instruments (05 §9). */
   function onCameraMove(): void {
     const current = attempt;
-    if (current === null || disposed) return;
+    if (current === null || disposed || stopFlyover !== null) return;
     publishCameraState(current.map);
   }
 
@@ -3638,6 +3641,8 @@ export async function createMapLibreHost(
       }
       const map = current.map;
       const terrainBefore = terrainOn;
+      const pitchBefore = map.getPitch?.() ?? 0;
+      const bearingBefore = map.getBearing?.() ?? 0;
       if (!terrainOn) { terrainOn = true; applyTerrain(map); }
       const duration = flyoverDurationMs(path);
       // Count only time the map actually drew: a slow first frame (terrain
@@ -3652,12 +3657,17 @@ export async function createMapLibreHost(
         if (ended) return;
         ended = true;
         cancelAnimationFrame(frame);
-        container.removeEventListener("pointerdown", finish, true);
+        container.removeEventListener("pointerdown", tapStop, true);
         container.removeEventListener("wheel", finish, true);
         stopFlyover = null;
+        // Terrain belongs to the host, not the attempt: put it back even if the
+        // renderer was rebuilt mid-flight (the new attempt reads terrainOn).
+        if (!terrainBefore) terrainOn = false;
         if (attempt === current && !disposed) {
-          if (!terrainBefore) { terrainOn = false; applyTerrain(map); }
-          else map.easeTo?.({ pitch: 40, duration: 500 });
+          if (!terrainBefore) applyTerrain(map);
+          // Back to the rider's own tilt and heading before the overview fit.
+          // (duration 0 also fires one moveend, which publishes where it landed).
+          map.easeTo?.({ pitch: pitchBefore, bearing: bearingBefore, duration: 0 });
         }
         onEnd();
       };
@@ -3673,7 +3683,16 @@ export async function createMapLibreHost(
         if (progress >= 1) finish();
         else frame = requestAnimationFrame(step);
       };
-      container.addEventListener("pointerdown", finish, true);
+      // The tap that stops the flight is only that: its click must not also
+      // drop a pin or add a stop.
+      const swallow = (event: Event): void => { event.stopPropagation(); event.preventDefault(); };
+      const tapStop = (): void => {
+        if (ended) return;
+        container.addEventListener("click", swallow, { capture: true, once: true });
+        window.setTimeout(() => container.removeEventListener("click", swallow, true), 600);
+        finish();
+      };
+      container.addEventListener("pointerdown", tapStop, true);
       container.addEventListener("wheel", finish, true);
       stopFlyover = finish;
       frame = requestAnimationFrame(step);
