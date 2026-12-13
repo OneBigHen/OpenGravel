@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { headBackDirection } from "@/application/ride-session/head-back";
+import { headBackDirection, toRouteText } from "@/application/ride-session/head-back";
 
 /** A road running due north along lon -75.0; the rider sits 150 m east of it. */
 const LINE = [
@@ -35,5 +35,24 @@ describe("headBackDirection", () => {
 
   it("has nothing to say without a line", () => {
     expect(headBackDirection([], EAST_OF_ROAD, 0)).toBeNull();
+  });
+});
+
+describe("toRouteText: starting a little way off the line", () => {
+  const line = [{ lon: -75.0, lat: 40.0 }, { lon: -75.0, lat: 40.01 }];
+  // About 85 m east of the line.
+  const lot = { lon: -74.999, lat: 40.005 };
+  const base = { locating: true, matchedOnce: false, fixGood: true, line, position: lot, formatDistance: (m: number) => `${Math.round(m * 3.28084)} ft` };
+
+  it("says how far the route is before the first match", () => {
+    expect(toRouteText(base)).toMatch(/^Head to the route · \d+ ft$/);
+  });
+
+  it("stays quiet once the rider has been on the route, on a poor fix, near the line, or when not locating", () => {
+    expect(toRouteText({ ...base, matchedOnce: true })).toBeNull();
+    expect(toRouteText({ ...base, fixGood: false })).toBeNull();
+    expect(toRouteText({ ...base, position: { lon: -75.0001, lat: 40.005 } })).toBeNull();
+    expect(toRouteText({ ...base, locating: false })).toBeNull();
+    expect(toRouteText({ ...base, formatDistance: () => "now" })).toBeNull();
   });
 });

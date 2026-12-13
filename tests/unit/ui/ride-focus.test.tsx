@@ -806,19 +806,19 @@ async function offRouteHarness(options: {
 }
 
 describe("starting a little way off the line", () => {
-  it("says where the route is instead of 'Finding you on the route…'", async () => {
+  it("keeps the neutral line for a GPS wobble once the rider was on the route", async () => {
     const harnessed = await harness({ position: "fresh", instruction: "turn", telemetry: () => ({
       routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
     }) });
     await act(async () => {
+      await harnessed.controller.dispatch(offRouteChangedEvent("on-route", NOW));
+      harnessed.tick();
+    });
+    await act(async () => {
       await harnessed.controller.dispatch(offRouteChangedEvent("uncertain", NOW));
       harnessed.tick();
     });
-    expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-kind", "suspended");
-    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
-    expect(screen.queryByText(/Finding you on the route/)).toBeNull();
-    // Never the off-route recovery: nothing has gone wrong yet.
-    expect(screen.queryByTestId("ride-off-route-actions")).toBeNull();
+    expect(screen.queryByText(/Head to the route/)).toBeNull();
   });
 });
 

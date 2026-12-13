@@ -71,3 +71,28 @@ export function headBackDirection(
           : "right";
   return { glyph, meters: best.meters };
 }
+
+/** Closer than this, a rider not yet placed is only the matcher settling. */
+export const TO_ROUTE_MIN_METERS = 40;
+
+/**
+ * "Head to the route · 300 ft" for a rider who pressed Start a little way off
+ * the line (a parking lot, a driveway), or `null` to keep the neutral
+ * "Finding you on the route…". Only before the matcher has ever held the rider
+ * on the line and only on a good fix: a mid-ride GPS wobble is never told to
+ * head back (the off-route rule needs three deviating fixes for that).
+ */
+export function toRouteText(input: {
+  readonly locating: boolean;
+  readonly matchedOnce: boolean;
+  readonly fixGood: boolean;
+  readonly line: readonly Coordinate[];
+  readonly position: Coordinate | null;
+  readonly formatDistance: (meters: number) => string;
+}): string | null {
+  if (!input.locating || input.matchedOnce || !input.fixGood || input.position === null) return null;
+  const away = headBackDirection(input.line, input.position, null);
+  if (away === null || !(away.meters > TO_ROUTE_MIN_METERS)) return null;
+  const distance = input.formatDistance(away.meters);
+  return /\d/.test(distance) ? `Head to the route · ${distance}` : null;
+}
