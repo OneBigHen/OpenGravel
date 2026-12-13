@@ -492,6 +492,37 @@ export function PlannerMap({
   const renderErrorRef = useRef(onRenderError);
   const loadStatusRef = useRef(onLoadStatus);
   const viewportRef = useRef(onViewport);
+  // The route flyover: the selected ride's line while planning, never mid-ride.
+  const flyLine = useMemo(() => {
+    // Only while looking at a planned ride: never mid-ride, and never while a
+    // tool (breadcrumb, add stop, sketch) is taking taps on the map.
+    if (scene.mode === "ride" || activeTool !== "pan") return null;
+    const line = scene.routes.find((route) => route.id === scene.selectedRouteId)?.geometry ?? [];
+    return line.length >= 2 ? line : null;
+  }, [scene.mode, scene.routes, scene.selectedRouteId, activeTool]);
+  const [flying, setFlying] = useState(false);
+  const stopFlyRef = useRef<(() => void) | null>(null);
+  const toggleFlyover = useCallback(() => {
+    if (stopFlyRef.current !== null) { stopFlyRef.current(); return; }
+    const host = hostRef.current;
+    if (host?.flyAlong === undefined || flyLine === null) return;
+    setFlying(true);
+    // A flight that cannot start (reduced motion, map not ready) ends inside
+    // flyAlong, before it returns: never keep its stop as a live flight.
+    let ended = false;
+    const stop = host.flyAlong(flyLine, () => {
+      ended = true;
+      stopFlyRef.current = null;
+      setFlying(false);
+      hostRef.current?.fitBounds(fitExtentRef.current ?? sceneExtent(sceneRef.current), insetsRef.current);
+    });
+    if (!ended) stopFlyRef.current = stop;
+  }, [flyLine]);
+  // A new ride, or leaving the planner, ends the flight. The scene rebuilds
+  // its route list on every camera move, so key on the line itself.
+  const flyKey = flyLine === null ? null
+    : `${scene.selectedRouteId}|${flyLine.length}|${flyLine[0]?.lon},${flyLine[0]?.lat}|${flyLine.at(-1)?.lon},${flyLine.at(-1)?.lat}`;
+  useEffect(() => () => stopFlyRef.current?.(), [flyKey]);
   const terrainRef = useRef(terrain3d);
   const layerStatusRef = useRef(onLayerStatus);
   useEffect(() => { layerStatusRef.current = onLayerStatus; }, [onLayerStatus]);
@@ -992,9 +1023,17 @@ export function PlannerMap({
         Show whole ride). Pointer events sit on the buttons alone, so a drag
         that starts between two of them still pans the map.
       */}
-      <div className="og-map__cluster" data-testid="map-cluster">
+      <div className="og-map__cluster" data-testid="map-cluster"
+        // Zoom, compass or 3D during a flyover take the camera back: end the flight first.
+        onPointerDownCapture={(event) => { if (stopFlyRef.current !== null && !(event.target as Element).closest?.('[data-testid="map-flyover"]')) stopFlyRef.current(); }}>
         <MapCompass bearing={cameraView?.bearing ?? 0} onFaceNorth={faceNorth} />
         {onToggleTerrain3d === undefined ? null : <button type="button" className="og-map__dimension" data-testid="map-dimension" aria-label={terrain3d ? "Switch to 2D" : "Switch to 3D"} aria-pressed={terrain3d} onClick={onToggleTerrain3d}>{terrain3d ? "2D" : "3D"}</button>}
+        {flyLine === null ? null : (
+          <button type="button" className="og-map__flyover" data-testid="map-flyover" aria-label={flying ? "Stop the flyover" : "Fly over the ride in 3D"} aria-pressed={flying} onClick={toggleFlyover}>
+            {flying ? <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" /></svg>
+              : <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /></svg>}
+          </button>
+        )}
         <MapZoomControls
           zoom={cameraView?.zoom ?? 0}
           minZoom={cameraView?.minZoom ?? Number.NEGATIVE_INFINITY}

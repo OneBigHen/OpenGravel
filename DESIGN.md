@@ -308,6 +308,11 @@ the primary button.
   rated road gets a soft glow under its line, warmer and wider the twistier it is. The crisp lines keep PF-6's calm
   overview rule.
 
+- 2026-12-13 Ride flyover: a play button in the map controls (planning only, never mid-ride) flies a tilted 3D camera
+  along the selected ride over terrain in 12–30 s, then returns to the overview. The sheet slides away during the flight;
+  any touch or the stop button ends it. Time counts only drawn frames (≤100 ms each) so a slow phone never skips it.
+  Reduced motion: no flight. Owner asked to keep it (2026-12-13).
+
 - 2026-12-12 Place tabs stay accessible after planning through Stops beside Compare, then five labelled icons in the full sheet and desktop rail.
 - 2026-12-12 Nearby categories lead with the closest open result, its reason and the familiar Directions button.
 - 2026-12-12 Along the ride, Best stop leads with mile, ETA, detour, local hours and one-tap Add stop with Undo. Gas calls out range gaps and lodging favors dusk or the finish.
