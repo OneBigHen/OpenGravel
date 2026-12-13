@@ -22,8 +22,15 @@ export type { StreetPhoto, StreetPhotosAnswer };
 export const STREET_PHOTO_NEAR_DEG = 0.0005;
 export const STREET_PHOTO_RADIUS_DEG = 0.002;
 export const STREET_PHOTO_LIMIT = 4;
-const FETCH_LIMIT = 200;
-const TIMEOUT_MS = 6_000;
+/**
+ * Every photo in the tight box is close, so a few dozen are plenty, and a dense
+ * city block answers 200 only after 5-6 s. The wide box runs only where the
+ * tight one is empty, i.e. sparse roads, where a bigger page stays fast.
+ */
+const NEAR_FETCH_LIMIT = 40;
+const WIDE_FETCH_LIMIT = 200;
+/** Per request: the wide look gets its own time, not what the tight one left. */
+const TIMEOUT_MS = 8_000;
 /** Thumbnails are signed CDN links: keep answers well inside their life. */
 const CACHE_TTL_MS = 6 * 60 * 60 * 1_000;
 /** A refusal or outage is remembered briefly, so every card open does not retry it. */
@@ -135,23 +142,27 @@ export async function handleStreetPhotosRequest(
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
     cache.set(key, { at: now(), ttl, answer });
   };
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  const search = async (radius: number): Promise<readonly StreetPhoto[] | null> => {
+  const search = async (radius: number, limit: number): Promise<readonly StreetPhoto[] | null> => {
     const query = new URLSearchParams({
       fields: "id,thumb_1024_url,captured_at,computed_geometry,geometry",
       bbox: [at.lon - radius, at.lat - radius, at.lon + radius, at.lat + radius].map((value) => value.toFixed(5)).join(","),
-      limit: String(FETCH_LIMIT),
+      limit: String(limit),
     });
-    const response = await fetchImpl(`${GRAPH_URL}?${query.toString()}`, {
-      headers: { authorization: `OAuth ${token}`, accept: "application/json" },
-      signal: controller.signal,
-    });
-    return response.ok ? nearestStreetPhotos(await response.json(), at) : null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      const response = await fetchImpl(`${GRAPH_URL}?${query.toString()}`, {
+        headers: { authorization: `OAuth ${token}`, accept: "application/json" },
+        signal: controller.signal,
+      });
+      return response.ok ? nearestStreetPhotos(await response.json(), at) : null;
+    } finally {
+      clearTimeout(timer);
+    }
   };
   try {
-    let photos = await search(STREET_PHOTO_NEAR_DEG);
-    if (photos !== null && photos.length === 0) photos = await search(STREET_PHOTO_RADIUS_DEG);
+    let photos = await search(STREET_PHOTO_NEAR_DEG, NEAR_FETCH_LIMIT);
+    if (photos !== null && photos.length === 0) photos = await search(STREET_PHOTO_RADIUS_DEG, WIDE_FETCH_LIMIT);
     // A refused or broken answer is "no photos right now", never an error page.
     if (photos === null) {
       const off: StreetPhotosAnswer = { available: false, photos: [] };
@@ -165,7 +176,5 @@ export async function handleStreetPhotosRequest(
     const off: StreetPhotosAnswer = { available: false, photos: [] };
     remember(off, FAILURE_TTL_MS);
     return json(off, 200, 0);
-  } finally {
-    clearTimeout(timer);
   }
 }
