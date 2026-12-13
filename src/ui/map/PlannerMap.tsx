@@ -494,10 +494,12 @@ export function PlannerMap({
   const viewportRef = useRef(onViewport);
   // The route flyover: the selected ride's line while planning, never mid-ride.
   const flyLine = useMemo(() => {
-    if (scene.mode === "ride") return null;
+    // Only while looking at a planned ride: never mid-ride, and never while a
+    // tool (breadcrumb, add stop, sketch) is taking taps on the map.
+    if (scene.mode === "ride" || activeTool !== "pan") return null;
     const line = scene.routes.find((route) => route.id === scene.selectedRouteId)?.geometry ?? [];
     return line.length >= 2 ? line : null;
-  }, [scene.mode, scene.routes, scene.selectedRouteId]);
+  }, [scene.mode, scene.routes, scene.selectedRouteId, activeTool]);
   const [flying, setFlying] = useState(false);
   const stopFlyRef = useRef<(() => void) | null>(null);
   const toggleFlyover = useCallback(() => {
