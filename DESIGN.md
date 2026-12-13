@@ -297,6 +297,11 @@ the primary button.
   Start, Save and Share stay pinned at the bottom while the ride summary scrolls in the full sheet, as on a
   phone on its side. "Found a better ride" never swaps a Curvy/Backroads ride for one with clearly fewer
   curves, or a Dirt OK ride for one with clearly less dirt. Reopening the app within 6 hours shows the ride it was showing (later, road facts are planned again).
+- 2026-12-13 Mixed loops ride some gravel: a Mixed loop leads with the dirt-loop finder's gravel loop when it found
+  one inside the time box (closest to a quarter unpaved), and the paved Balanced pick stays a choice. The finder now
+  drops an atlas road the router could only ride as an out-and-back (remembered for a day), keeps it out of every
+  retry, and corrects its time estimate by the measured 0.8 (owner's Berks loop: 1% unpaved before, 16-19% after).
+  A loop with a chosen direction keeps the direction's pick.
 
 ## Open proposals
 
