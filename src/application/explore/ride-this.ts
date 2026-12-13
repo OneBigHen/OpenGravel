@@ -87,7 +87,7 @@ export interface PreparedRouteStorage {
 }
 
 /** Where a handed-over line came from. Absent means a catalog route. */
-export type PreparedRouteOrigin = "catalog" | "saved" | "import";
+export type PreparedRouteOrigin = "catalog" | "saved" | "import" | "planned";
 
 /** One route handed from Explore or My rides to the planner, ready to be the answer. */
 export interface PreparedRoute {
@@ -522,7 +522,7 @@ function parsePreparedRoute(value: unknown): PreparedRoute | null {
   if (typeof record["distanceMeters"] !== "number" || !Number.isFinite(record["distanceMeters"]) || record["distanceMeters"] <= 0) return null;
   if (typeof record["durationSeconds"] !== "number" || !Number.isFinite(record["durationSeconds"]) || record["durationSeconds"] <= 0) return null;
   const origin = record["origin"];
-  if (origin !== undefined && origin !== "catalog" && origin !== "saved" && origin !== "import") return null;
+  if (origin !== undefined && origin !== "catalog" && origin !== "saved" && origin !== "import" && origin !== "planned") return null;
   const sourceRideId = record["sourceRideId"];
   if (sourceRideId !== undefined && (typeof sourceRideId !== "string" || sourceRideId.length === 0)) return null;
   const evidence = record["evidence"];
@@ -664,7 +664,50 @@ const PREPARED_PROVIDER: Readonly<Record<PreparedRouteOrigin, string>> = {
   catalog: "explore-catalog",
   saved: "saved-line",
   import: "imported-track",
+  planned: "kept-plan",
 };
+
+/**
+ * Keep the route the planner settled on, so reopening the app shows this same
+ * ride instead of planning it again (live QA 2026-12-13: on a phone, coming
+ * back to the app replanned the loop and changed the ride). It is the same
+ * kept line an Explore ride uses: an edit replans as always and forgets it.
+ * Writes only when the kept route would change.
+ */
+export function keepPlannedRoute(
+  snapshot: PlanningSessionSnapshot,
+  options: { readonly storage?: PreparedRouteStorage | null } = {},
+): void {
+  if (snapshot.phase !== "ready") return;
+  const bundle = snapshot.committedBundle;
+  if (bundle === null || bundle.rideRevision !== snapshot.identity.rideRevision) return;
+  const chosen = bundle.candidates.find((candidate) => candidate.id === bundle.selectedRouteId);
+  // A line that is already a kept/handed-over answer is kept by its own record.
+  if (chosen === undefined || !chosen.eligibility.eligible) return;
+  if (Object.values(PREPARED_PROVIDER).includes(chosen.provider.providerId)) return;
+  const storage = options.storage === undefined ? keptStorage() : options.storage;
+  if (storage === null) return;
+  const record: PreparedRoute = {
+    version: 1,
+    rideId: bundle.rideId,
+    rideRevision: bundle.rideRevision,
+    geometryRef: chosen.geometryRef,
+    distanceMeters: chosen.distanceMeters,
+    durationSeconds: chosen.durationSeconds,
+    preparedAt: bundle.createdAt,
+    origin: "planned",
+    evidence: chosen.evidence,
+    ...(chosen.instructions === undefined ? {} : { instructions: chosen.instructions }),
+  };
+  try {
+    const current = parsePreparedRoute(JSON.parse(storage.getItem(KEPT_ROUTE_STORAGE_KEY) ?? "null"));
+    if (current !== null && current.rideId === record.rideId && current.rideRevision === record.rideRevision
+      && current.geometryRef === record.geometryRef && current.origin === "planned") return;
+    storage.setItem(KEPT_ROUTE_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // Not keeping it only costs a replan after a reload, as before.
+  }
+}
 
 /** True when the answer on screen is a saved ride's own line (shows "Plan it again"). */
 export function isSavedLineCandidate(candidate: Pick<RouteCandidate, "provider"> | undefined): boolean {

@@ -106,6 +106,11 @@ export interface DiversityOptions {
   readonly similarityThreshold: number;
   /** MMR trade-off in 0–1; the policy's `diversityLambda` by default. */
   readonly diversityLambda?: number;
+  /**
+   * A candidate (by arrival index) the planner already chose to lead: it takes
+   * the first slot, and the other slots are filled around it as usual.
+   */
+  readonly leadIndex?: number;
 }
 
 /** Two points are the minimum a line comparison can use (`unknown` otherwise). */
@@ -288,7 +293,9 @@ export function rankDiverseCandidates<T extends DiversityRoute<string | number>>
 
     let best = comparable[0];
     if (best === undefined) break;
-    for (const entry of comparable) {
+    const lead = kept.length === 0 ? comparable.find((entry) => entry.index === options.leadIndex) : undefined;
+    if (lead !== undefined) best = lead;
+    else for (const entry of comparable) {
       const score =
         (utilities[entry.index] ?? 0) - lambda * entry.similarity.maximum;
       const bestScore = (utilities[best.index] ?? 0) - lambda * best.similarity.maximum;

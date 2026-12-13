@@ -1659,6 +1659,48 @@ describe("stub pipeline", () => {
       expect(controller.snapshot().upgrade ?? null).toBeNull();
     });
 
+    const curvyCandidate = (providerId: string, fingerprint: string, curvy: number, bestRide = false): ProviderCandidate => rawCandidate(providerId, {
+      assessment: {
+        evidence: { curvature: { value: { curvyMeters: curvy, totalMeters: 48_000 }, status: "estimated", confidence: 0.7, coverage: 1, provenance: [] } },
+        score: unscoredScore(),
+        warnings: [],
+      },
+      providerMetadata: { fingerprint, ...(bestRide ? { bestRide: true } : {}) },
+    });
+
+    it("keeps a Curvy ride on screen when the later pick has far fewer curves", async () => {
+      const first = fakeProvider("first");
+      const full = fakeProvider("full");
+      const controller = buildController({ providers: [first.provider, full.provider], now: FIXED_CLOCK });
+      void begin(controller, 1, plannedIntent({ roadCharacter: "curvy" }));
+      await flush();
+      first.settle(0, [curvyCandidate("first", "fp-curvy", 12_000, true)]);
+      await flush();
+      const shownId = required(controller.snapshot().selectedRouteId ?? undefined);
+      full.settle(0, [curvyCandidate("full", "fp-curvy", 12_000), curvyCandidate("full", "fp-straight", 4_000, true)]);
+      await flush();
+      const snapshot = controller.snapshot();
+      expect(snapshot.selectedRouteId).toBe(shownId);
+      expect(snapshot.upgrade ?? null).toBeNull();
+      // The straighter route is still offered as a choice.
+      expect(snapshot.committedBundle?.candidates.some((candidate) => candidate.fingerprint === "fp-straight")).toBe(true);
+    });
+
+    it("still upgrades a Curvy ride to one with more curves", async () => {
+      const first = fakeProvider("first");
+      const full = fakeProvider("full");
+      const controller = buildController({ providers: [first.provider, full.provider], now: FIXED_CLOCK });
+      void begin(controller, 1, plannedIntent({ roadCharacter: "curvy" }));
+      await flush();
+      first.settle(0, [curvyCandidate("first", "fp-curvy", 8_000, true)]);
+      await flush();
+      full.settle(0, [curvyCandidate("full", "fp-curvy", 8_000), curvyCandidate("full", "fp-curvier", 14_000, true)]);
+      await flush();
+      const snapshot = controller.snapshot();
+      const curvier = snapshot.committedBundle?.candidates.find((candidate) => candidate.fingerprint === "fp-curvier");
+      expect(snapshot.selectedRouteId).toBe(curvier?.id);
+    });
+
     it("drops the upgrade when the ride is edited before it arrives", async () => {
       const first = fakeProvider("first");
       const full = fakeProvider("full");

@@ -236,6 +236,23 @@ describe("rankDiverseCandidates", () => {
     ).toThrow(TypeError);
   });
 
+  it("puts a lead candidate first and fills the other slots around it", () => {
+    const strong = route(ID_A, 90, straightLine(0.05));
+    const strongTwin = route(ID_B, 89, straightLine(0.0501));
+    const lead = route(ID_C, 10, straightLine());
+    const other = route(ID_D, 60, straightLine(0.1));
+    const ranking = rankDiverseCandidates([strong, strongTwin, lead, other], { ...OPTIONS, leadIndex: 2 });
+    expect(ranking.ranked[0]?.route.id).toBe(ID_C);
+    expect(ranking.ranked).toHaveLength(3);
+    expect(ranking.ranked.map((entry) => entry.route.id)).toContain(ID_A);
+  });
+
+  it("ignores a lead index that is not in the set", () => {
+    const first = route(ID_A, 90, straightLine());
+    const second = route(ID_B, 50, straightLine(0.1));
+    expect(rankDiverseCandidates([first, second], { ...OPTIONS, leadIndex: -1 }).ranked[0]?.route.id).toBe(ID_A);
+  });
+
   it("returns nothing for an empty candidate set", () => {
     expect(rankDiverseCandidates([], OPTIONS)).toEqual({ ranked: [], dropped: [] });
   });

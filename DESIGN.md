@@ -291,6 +291,11 @@ the primary button.
   for this area") instead of "Closure check did not answer". "Climb 2,104 ft" never breaks. The "Found a
   better ride" toast sits left of the map buttons instead of over them. Starting a ride off the line says
   "Head to the route · 300 ft", not "Finding you on the route…".
+- 2026-12-13 Owner's three (ride styles, reopen, phone sheet): the full ride sheet on a phone is the whole
+  screen under the From / To card (it was capped at 60%, which read as "half"); half and peek keep the map.
+  Start, Save and Share stay pinned while the ride scrolls in the full sheet, as they already did on a
+  phone on its side. "Found a better ride" never swaps a Curvy/Backroads ride for one with clearly fewer
+  curves, or a Dirt OK ride for one with clearly less dirt. Reopening the app shows the ride it was showing.
 
 ## Open proposals
 
