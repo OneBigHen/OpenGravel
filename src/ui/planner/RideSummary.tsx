@@ -117,7 +117,7 @@ export interface RideSummaryProps {
   readonly shareService: ShareServicePort | undefined;
   /** The chosen line, saved with the ride so it reopens exactly (R3-1). */
   readonly route: SelectedOfflineRoute | null;
-  readonly routeLine: { readonly routeId: string; readonly geometry: readonly Coordinate[] } | null;
+  readonly routeLine: { readonly routeId: string; readonly geometry: readonly Coordinate[]; readonly instructions?: readonly { readonly geometryIndex?: number }[] | undefined } | null;
   readonly elevationSource: ElevationSource | undefined;
   readonly comparing: boolean;
   readonly onCompare: () => void;
@@ -310,7 +310,7 @@ export function RideSummary({
       {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={onOpenDetails}>Stops</button>}
     </div> : null}
     {!comparing && !computing ? <>{conditions}{onOpenDetails ? null : stopTabs}</> : null}
-    {comparing || computing ? null : <RoadLooks routeId={routeLine?.routeId ?? null} line={geometry} surfaceRuns={card.surfaceRuns} distanceMeters={card.distanceMeters} />}
+    {comparing || computing ? null : <RoadLooks routeId={routeLine?.routeId ?? null} line={geometry} surfaceRuns={card.surfaceRuns} distanceMeters={card.distanceMeters} turnIndexes={routeLine?.instructions?.flatMap((turn) => turn.geometryIndex === undefined ? [] : [turn.geometryIndex])} />}
     {showQuickStyle && rideStyle !== undefined ? <PhoneQuickStyle model={rideStyle} /> : null}
     {weatherLine === null ? null : <p className="og-phone-summary__weather" data-testid="phone-weather">{weatherLine}</p>}
     {shareOpen && shareSource !== null && shareService !== undefined ? <ShareSheet

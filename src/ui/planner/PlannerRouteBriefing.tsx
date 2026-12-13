@@ -14,7 +14,8 @@ import type { RouteTrafficLabel } from "@/ui/planner/PlannerPreparation";
 import type { AlongRouteRide } from "@/application/route-library/along-route";
 
 export interface PlannerRouteBriefingProps {
-  readonly route: (PlannerPreparationRoute & { readonly routeId: string }) | null;
+  /** `instructions`: the engine's turns, so a turn at a crossroads is never shown as a bend. */
+  readonly route: (PlannerPreparationRoute & { readonly routeId: string; readonly instructions?: readonly { readonly geometryIndex?: number }[] | undefined }) | null;
   readonly ride: RideDocument;
   readonly bikes: readonly BikeProfile[];
   readonly providers?: PreparationProviderRegistry;

@@ -39,8 +39,12 @@ async function photoAt(spot: RoadLookSpot, signal: AbortSignal): Promise<StreetP
   return photo !== undefined && photo.distanceMeters <= ROAD_LOOK_ON_ROAD_METERS ? photo : null;
 }
 
-export function RoadLooks({ routeId, line, surfaceRuns, distanceMeters }: RoadLookInput & { readonly routeId: string | null }) {
-  const spots = useMemo(() => roadLookSpots({ line, surfaceRuns, distanceMeters }), [line, surfaceRuns, distanceMeters]);
+export function RoadLooks({ routeId, line, surfaceRuns, distanceMeters, turnIndexes }: RoadLookInput & { readonly routeId: string | null }) {
+  const turnKey = turnIndexes?.join(",") ?? "none";
+  const spots = useMemo(() => roadLookSpots({ line, surfaceRuns, distanceMeters, turnIndexes }),
+    // `turnKey` stands for the indexes, rebuilt as a new array every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [line, surfaceRuns, distanceMeters, turnKey]);
   const key = `${routeId ?? ""}:${spots.map((spot) => `${spot.coordinate.lat.toFixed(5)},${spot.coordinate.lon.toFixed(5)}`).join(";")}`;
   const [answer, setAnswer] = useState<{ readonly key: string; readonly looks: readonly Look[] } | null>(null);
   const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
