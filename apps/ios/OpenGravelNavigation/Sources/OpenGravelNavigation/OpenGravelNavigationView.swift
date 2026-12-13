@@ -6,13 +6,12 @@ import SwiftUI
 import UIKit
 
 /// The native ride screen (F1): Ferrostar's navigation map, banner and
-/// progress over the same basemap the web app draws.
+/// progress over OpenGravel's own day or night basemap (OpenGravelRideStyle).
 public struct OpenGravelNavigationView: View {
-    /// The web app's basemap (src/infrastructure/map/basemap.ts).
-    public static let styleURL = URL(string: "https://tiles.openfreemap.org/styles/liberty")!
-
     @ObservedObject private var coordinator: OpenGravelNavigationCoordinator
     @State private var camera: MapViewCamera = .automotiveNavigation()
+    /// Resolved once per screen; a saved copy makes this instant.
+    @State private var styleURL: URL?
     private let onExit: () -> Void
 
     public init(coordinator: OpenGravelNavigationCoordinator, onExit: @escaping () -> Void) {
@@ -21,8 +20,22 @@ public struct OpenGravelNavigationView: View {
     }
 
     public var body: some View {
+        ZStack {
+            if let styleURL {
+                navigation(styleURL)
+            } else {
+                Color(red: 0.043, green: 0.063, blue: 0.055).ignoresSafeArea()
+            }
+        }
+        .task {
+            let look = OpenGravelRideStyle.look(at: Date(), coordinate: coordinator.mapLocation.lastLocation.coordinate)
+            styleURL = await OpenGravelRideStyle.resolve(look)
+        }
+    }
+
+    private func navigation(_ styleURL: URL) -> some View {
         DynamicallyOrientingNavigationView(
-            styleURL: Self.styleURL,
+            styleURL: styleURL,
             camera: $camera,
             navigationState: coordinator.state,
             // The coordinator's camera location: never Ferrostar's 0,0 default.
