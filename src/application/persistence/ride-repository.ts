@@ -70,6 +70,7 @@ export interface RideBundleSummary {
 
 /** Library-owned recording data committed independently of RideDocument intent. */
 export interface RecordedTrackEnvelope {
+  readonly recap?: import("@/application/ride-metrics/ride-card").RideRecap;
   readonly recordingId: RecordingId;
   readonly geometryRef: GeometryRef;
   /** One observation instant for each coordinate in the referenced line. */

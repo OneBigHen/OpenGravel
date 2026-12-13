@@ -105,10 +105,11 @@ export interface PlannerResultPanelProps {
    * A new answer is being found and the ride on screen is the previous one
    * (OG-05): the summary's numbers become skeletons until the answer lands.
    */
+  readonly surprise?: import("./RideSummary").RideSummaryProps["surprise"];
   readonly computing?: boolean;
 }
 
-export function PlannerResultPanel({ onOpenDetails, stopTabs, showOptions = false, onEditOptions, onOpenOptions, startLabel = "My location", finishLabel = "Destination", inspector, choices, actions, briefing, sheetExpanded = false, destinationLine = null, rideStyle, onExpandSheet, quick, hike = null, placeLabel, computing = false }: PlannerResultPanelProps) {
+export function PlannerResultPanel({ onOpenDetails, stopTabs, showOptions = false, onEditOptions, onOpenOptions, startLabel = "My location", finishLabel = "Destination", inspector, choices, actions, briefing, sheetExpanded = false, destinationLine = null, rideStyle, onExpandSheet, quick, hike = null, placeLabel, surprise, computing = false }: PlannerResultPanelProps) {
   const activity = useActivityMode();
   const hikeView = activity === "hike" ? hike : null;
   const wide = useInspectorTier();
@@ -147,6 +148,7 @@ export function PlannerResultPanel({ onOpenDetails, stopTabs, showOptions = fals
   const summary = selectedCard === undefined ? null : <RideSummary
     // A different line is a different ride to save: Saved and its name start over.
     key={selectedCard.routeId}
+    surprise={surprise}
     card={selectedCard}
     cards={choices.cards}
     computing={computing}

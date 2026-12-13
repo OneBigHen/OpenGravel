@@ -612,7 +612,7 @@ export function placeFieldLines(label: string, coordinate: string | null): Place
  * loop called "Loop from Centre Area Transit Authority". A name with a town
  * and state after it drops the business; a plain "Town, ST" is kept.
  */
-function townOfFix(label: string): string {
+export function townOfFix(label: string): string {
   const parts = label.split(",").map((part) => part.trim()).filter((part) => part.length > 0);
   // Only `Place, Town, ST`: abroad the region is `State, Country`, so three parts may be the town itself.
   return parts.length >= 3 && /^[A-Z]{2}$/.test(parts[parts.length - 1] ?? "") ? parts.slice(-2).join(", ") : label;

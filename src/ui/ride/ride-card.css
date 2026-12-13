@@ -1,152 +1,99 @@
-/* The ride card (R3-2): solid, never glass — it sits on a sheet and on a page,
-   and a picture of the ride must not depend on what is behind it. Shared
-   `.og-ride__action*` rules live in ride.css. */
+/* The recap is printed on solid paper over both the map and My rides. */
 .og-ride-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--og-space-3);
-}
-
-.og-ride-card__plate {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: var(--og-space-2);
-  padding: var(--og-space-4);
+  width: min(100%, 416px);
+  margin-inline: auto;
+  color: var(--og-ink);
+}
+.og-ride-card__plate {
+  min-width: 0;
   background: var(--og-surface);
   border: 1px solid var(--og-line);
   border-radius: var(--og-radius-card);
+  overflow: hidden;
+  font-family: var(--og-face-display);
+  font-variant-numeric: tabular-nums;
 }
-
-.og-ride-card__headline {
+.og-ride-card__plate header { padding: var(--og-space-3) var(--og-space-4); }
+.og-ride-card__plate p, .og-ride-card__plate dt, .og-ride-card__headline {
   margin: 0;
   color: var(--og-ink-2);
-  font-family: var(--og-face-display);
   font-size: var(--og-text-caption);
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+.og-ride-card__plate header p, .og-ride-card__plate dt, .og-ride-card__headline {
   text-transform: uppercase;
+  letter-spacing: .045em;
 }
-
-.og-ride-card__picture {
-  display: block;
-  width: 100%;
-  height: auto;
-  max-height: 220px;
-  background: var(--og-surface-2);
-  border-radius: var(--og-radius-control);
+.og-ride-card__plate h3 {
+  margin: 0;
+  font-size: var(--og-text-title);
+  line-height: 1.12;
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
 }
-
+.og-ride-card__plate > svg { display: block; width: 100%; background: var(--og-surface-2); }
 .og-ride-card__line {
   fill: none;
   stroke: var(--og-route);
-  stroke-width: 4;
+  stroke-width: 5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-
-.og-ride-card__no-line {
-  margin: 0;
-  padding: var(--og-space-4);
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-  background: var(--og-surface-2);
-  border-radius: var(--og-radius-control);
+.og-ride-card__plate dl {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  row-gap: var(--og-space-3);
+  margin: var(--og-space-3) var(--og-space-4);
 }
-
-.og-ride-card__identity {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: var(--og-space-1);
-}
-
-.og-ride-card__title {
-  margin: 0;
+.og-ride-card__plate dl div { grid-column: span 2; }
+.og-ride-card__plate dt { text-transform: none; letter-spacing: normal; }
+.og-ride-card__plate dl div:nth-child(-n+2) { grid-column: span 3; }
+.og-ride-card__plate dd { margin: 0; font-size: var(--og-text-caption); font-weight: 600; }
+.og-ride-card__number {
   font-family: var(--og-face-display);
   font-size: var(--og-text-headline);
+  line-height: 1.1;
+  letter-spacing: -.025em;
   font-weight: 700;
-  line-height: 1.2;
 }
-
-.og-ride-card__date {
-  margin: 0;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-.og-ride-card__numbers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--og-space-3);
-  margin: var(--og-space-1) 0 0;
-}
-@media (min-width: 761px) {
-  .og-ride-card__numbers {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-.og-ride-card__stat {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.og-ride-card__stat dt {
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.og-ride-card__stat dd {
+.og-ride-card__plate dl div:nth-child(-n+2) .og-ride-card__number { font-size: var(--og-text-title); }
+.og-ride-card__plate > p { padding: 0 var(--og-space-4) var(--og-space-2); overflow-wrap: anywhere; }
+.og-ride-card__plate p.og-recap-road { display: flex; align-items: center; gap: var(--og-space-2); color: var(--og-ink); font-size: var(--og-text-meta); }
+.og-ride-card__plate footer {
   display: flex;
-  align-items: baseline;
-  gap: 4px;
-  margin: 0;
-}
-
-.og-ride-card__number {
-  color: var(--og-ink);
-  font-family: var(--og-face-display);
-  font-size: var(--og-ride-text-readout);
+  justify-content: space-between;
+  align-items: center;
+  margin-inline: var(--og-space-4);
+  padding-block: var(--og-space-2);
+  border-top: 1px solid var(--og-line);
+  font-size: var(--og-text-headline);
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.05;
-  white-space: nowrap;
+  letter-spacing: -.04em;
 }
-
-.og-ride-card__stat[data-unknown="true"] .og-ride-card__number {
-  color: var(--og-ink-2);
-}
-
-.og-ride-card__unit {
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  font-weight: 700;
-}
-
-.og-ride-card__surface {
-  margin: 0;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-.og-ride-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
+.og-ride-card__actions { display: flex; gap: var(--og-space-2); }
 .og-ride-card__actions .og-ride__action {
-  flex: 1 1 132px;
-}
-
-.og-ride-card__message {
-  margin: 0;
-  color: var(--og-danger);
+  flex: 1 1 auto;
+  padding: var(--og-space-2);
   font-size: var(--og-text-meta);
+  min-height: 48px;
 }
+.og-ride-card__actions .og-ride__action--primary { color: var(--og-on-primary); }
+.og-ride-card__message { margin: 0; color: var(--og-danger); font-size: var(--og-text-meta); }
+.og-ride__sheet:has(.og-ride-card) { max-height: calc(100dvh - var(--og-safe-top) - max(var(--og-ride-gap), var(--og-safe-bottom)) - var(--og-ride-strip-live-h) - 20px); }
+.og-ride__sheet .og-ride-card__plate > svg { max-height: clamp(88px, 100dvh - 480px, 210px); }
+.og-ride__sheet .og-ride-card__plate header, .og-ride__sheet .og-ride-card__plate footer { padding-block: clamp(4px, 5dvh - 24px, 10px); }
+.og-recap-open { display: flex; align-items: center; justify-content: center; width: 100%; gap: var(--og-space-2); margin-top: var(--og-space-2); min-height: 44px; }
+dialog.og-rides__card {
+  margin: auto;
+  width: min(440px, calc(100% - 16px));
+  max-width: none;
+  max-height: calc(100dvh - var(--og-safe-top) - var(--og-safe-bottom) - 16px);
+  padding: var(--og-space-2);
+  border: 1px solid var(--og-line);
+  border-radius: var(--og-radius-sheet);
+  background: var(--og-surface);
+  overscroll-behavior: contain;
+}
+.og-rides__card::backdrop { background: color-mix(in srgb, var(--og-ink) 30%, transparent); }

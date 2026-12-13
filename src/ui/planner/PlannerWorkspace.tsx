@@ -102,17 +102,14 @@ import {
   useBreadcrumbScene, usePlannerBreadcrumbView, usePlannerScene,
   useRestoreAnnouncement,
   usePlannerSketch,
-  usePlannerStops,
+  usePlannerStops, usePlannerSurprise,
   useOpenCuratedRide, usePlanSavedAgain, usePlannerStartRide,
   usePlannerViewModel, usePlannerVisibleSession,
   type PlannerPlaceServices,
 } from "@/ui/planner/controllers";
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
 import type { PlannerRouteBriefingProps } from "@/ui/planner/PlannerRouteBriefing";
-import {
-  rideDocumentStore as defaultRideDocumentStore,
-  type RideDocumentStore,
-} from "@/ui/stores/ride-document-store";
+import { rideDocumentStore as defaultRideDocumentStore, type RideDocumentStore } from "@/ui/stores/ride-document-store";
 import {
   planningSessionStore as defaultPlanningSessionStore,
   type PlanningSessionStore,
@@ -533,6 +530,9 @@ export function PlannerWorkspace({
   // not compared, so a reload never starts a plan on its own.
   const handlePlan = usePlanCommand({ document, markRevisionAttempted, planningSessionStore, sketchDerivedEndpoints, restoreSettled: restoreStatus.state !== "loading" });
 
+  const surprise = usePlannerSurprise({ document, rideDocumentStore, plannerUiStore, planningSessionStore, locateStart, markRevisionAttempted,
+    offered: places?.position !== undefined, answeredRevision: activeRoute?.rideRevision, source: preparationProviders?.mapLayers });
+
   const handleCancel = useCallback((): void => {
     planningSessionStore.getState().cancel();
   }, [planningSessionStore]);
@@ -818,7 +818,7 @@ export function PlannerWorkspace({
           onSnapSheet={(next) => plannerUiStore.getState().setSheetDetent(next === "full" ? "expanded" : next)}
           {...history}
           composer={{
-            viewModel,
+            ...surprise.composer, viewModel,
             armedTool,
             mapUnavailable: mapLoadStatus.state === "failed",
             onSetStart: (): void => plannerUiStore.getState().setPlacementTool("place-start"),
@@ -833,7 +833,7 @@ export function PlannerWorkspace({
           planning={planning}
           onCancelPlanning={handleCancel}
           results={{
-            inspector: inspectorNode, stopTabs: placeFlow.tabs,
+            ...surprise.results, inspector: inspectorNode, stopTabs: placeFlow.tabs,
             rideStyle,
             choices: {
               cards: viewModel.routeCards,

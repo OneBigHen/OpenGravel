@@ -31,6 +31,7 @@ import "@/ui/safety/emergency.css";
 import "@/ui/places/places.css";
 import "@/ui/weather/route-weather.css";
 import "@/ui/planner/gmaps-layout.css";
+import "@/ui/planner/surprise.css";
 import "@/ui/planner/peek-sheet.css";
 import "@/ui/place/stop-cards.css";
 import { version as appVersion } from "../../package.json";

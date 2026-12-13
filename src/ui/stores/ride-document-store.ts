@@ -835,6 +835,13 @@ export function directionsCommand(document: RideDocument, place: SearchedPlace, 
     finish: searchedEndpointCommand(document, "finish", place, place.label).point };
 }
 
+export function surpriseLoopCommand(document: RideDocument, fix: Parameters<typeof currentLocationStartCommand>[1],
+  pick: NonNullable<Extract<RideCommand, { type: "ride.loopFrom" }>["surprise"]>): RideCommand {
+  const { heading, targetMinutes, toleranceMinutes } = pick;
+  return { ...commandBase(document, "rider", "Surprise me"), type: "ride.loopFrom",
+    start: currentLocationStartCommand(document, fix).point, surprise: { heading, targetMinutes, toleranceMinutes } };
+}
+
 export function loopFromCommand(document: RideDocument, coordinate: Coordinate): RideCommand {
   return { ...commandBase(document, "rider", "Loop from here"), type: "ride.loopFrom",
     start: placeStartCommand(document, coordinate).point };

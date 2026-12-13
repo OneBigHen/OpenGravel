@@ -95,7 +95,10 @@ export type RideCommand =
       readonly shape: RideIntent["shape"];
     })
   | (RideCommandBase<"ride.directions"> & { readonly start: RidePoint | null; readonly finish: RidePoint; readonly keepWaypoints?: boolean })
-  | (RideCommandBase<"ride.loopFrom"> & { readonly start: RidePoint })
+  | (RideCommandBase<"ride.loopFrom"> & {
+      readonly start: RidePoint;
+      readonly surprise?: { readonly heading: Exclude<LoopHeading, "any">; readonly targetMinutes: number; readonly toleranceMinutes: number };
+    })
   | (RideCommandBase<"start.set"> & { readonly point: RidePoint })
   | (RideCommandBase<"start.clear"> & Record<never, never>)
   | (RideCommandBase<"finish.set"> & { readonly point: RidePoint })

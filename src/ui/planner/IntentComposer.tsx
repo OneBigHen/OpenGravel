@@ -244,7 +244,14 @@ export function PlanCommitment({
 /** Which placement tool the workspace currently owns the next map click with. */
 export type ArmedPlacementTool = "start" | "finish" | "stop" | null;
 
+export interface SurpriseAction {
+  readonly roll: () => void;
+  readonly locating: boolean;
+  readonly locationError: string | null;
+}
+
 export interface IntentComposerProps {
+  readonly surprise?: SurpriseAction | undefined;
   readonly hideIdleSearch?: boolean;
   readonly viewModel: PlannerViewModel;
   readonly onSetStart: () => void;
@@ -446,6 +453,7 @@ export function IntentComposer({
   mapUnavailableReason = null,
   placeSearch,
   rideStyle,
+  surprise,
   hideCommitment = false,
 }: IntentComposerProps) {
   const loop = rideStyle?.view.shape === "loop";
@@ -671,6 +679,18 @@ export function IntentComposer({
           Loop
         </button>
       )}
+
+      {!surprise || hiking ? null : <>
+        <button type="button" className="og-secondary og-composer__surprise" data-testid="surprise-me"
+          aria-label="Surprise me" disabled={surprise.locating} onClick={surprise.roll}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="4" transform="rotate(-14 12 12)"/>
+            <path d="M7.5 9.5h.3M12 12h.3M16.5 14.5h.3" strokeWidth="3" />
+          </svg>
+          {surprise.locating ? "Locating…" : "Surprise"}
+        </button>
+        {surprise.locationError && <p className="og-planner__error" role="alert">{surprise.locationError}</p>}
+      </>}
 
       {/* The desktop rail draws this in the sheet's fixed foot instead. */}
       {hideCommitment ? null : (
