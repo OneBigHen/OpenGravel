@@ -134,6 +134,15 @@ Cost: about 630 router requests (the planner alone makes up to 53 per plan today
 
 **Hold-out run (2026-11-11, run once, not tuned on).** v2 says 6/20 wins, the old v1 yardstick 2/20, and the yardstick passes 12 of 12 tracked rides, so the measure holds on rides it never saw. One route failed trust ("PGC Road is not open to motorcycles") and one plan hit a router blip (`provider-unavailable`) after the first answer, so its comparison is unavailable; both are reported as found. Router calls per plan: 75th percentile 40 (cap 6). First-route seconds: 75th percentile 11.6, slowest 35.6. Nothing from this set was used to set the measure or the threshold.
 
+**Prize loops (2026-12-13, router v2, two tuning runs and NJ per side, docker-stable).** The routing plan's step 1a (wider atlas gates, two atlas calls) scored 9/20 against 9/20 on both tuning runs and 5/10 against 5/10 on NJ, short of its own "more than 2 extra wins" bar, so it was dropped. Instead, Curvy and Dirt OK loops now aim where the good roads are. A prize index built offline from the router's own graph (`infra/graphhopper/moto/prize-index/`) has about 100,000 cells of 0.01° × 0.013°. Each cell holds its mapped-dirt, bend, busy and through-road metres. From it the planner picks the three best different directions for the asked time without any router call, and each of the three engine seeds goes one way. More than 2 km from the start, a prize loop keeps to the graph's big through-road network (`og_through`), and Dirt OK leans on mapped dirt; unknown surface is never counted as dirt. GraphHopper still chooses every road, and the scorer is unchanged. The scorecard's call counter now passes the graph's encoded values through to the planner, as production does; measured that way, main is 10/20. Both runs agree: tuning 15/20 (2 thin), 0 trust failures, +187 good miles for +180 minutes, against main's 10/20 (3 thin) and +114 for +184. Router calls per plan: 75th percentile 32 and at most 54, against main's 47 and 93. First-answer seconds are unchanged. On NJ both sides score 5/10, with +43 good miles against +30 and a calls 75th percentile of 33 against 47. Three tuning rides cannot win on this map: the two dirt A-to-B trips, where no route with mapped dirt fits the time budget, and Crystal Cave, where busy-road evidence is unavailable. Still open:
+- the planner's ranking sometimes keeps a loop the scorer rates lower;
+- a loop dropped for one closed road could avoid just that road;
+- the first quick answer and A-to-B detours do not use the index yet;
+- Backroads has no scorecard ride;
+- calls are still far above the cap of 6.
+
+The hold-out set runs on ship day.
+
 ## 6. Top risks, and what not to build
 
 1. **Breadth creep returns.** It is the proven failure here. The freeze list and the WIP limit are the fix. Owner confirmed on 2026-11-10: hiking is frozen for 90 days.
