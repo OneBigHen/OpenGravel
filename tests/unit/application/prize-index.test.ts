@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { prizeLoopHeadings, angleBetween } from "@/application/planner/prize-loop-headings";
+import { prizeLoopHeadings, angleBetween, spreadHeadings } from "@/application/planner/prize-loop-headings";
 import {
   PRIZE_INDEX_COLUMNS,
   parsePrizeIndex,
@@ -82,11 +82,20 @@ describe("prize loop headings", () => {
     }
   });
 
-  it("stays within a quarter turn of the rider's own way, and gives nothing when there is nothing to collect", () => {
-    const index = syntheticIndex((centre) => (centre.lon > START.lon + 0.05 ? 1_000 : 300));
-    const west = prizeLoopHeadings({ index, origin: START, targetMinutes: 180, kind: "dirt", count: 3, riderHeadingDegrees: 270 });
-    for (const heading of west) expect(angleBetween(heading, 270)).toBeLessThanOrEqual(90);
+  it("gives nothing when there is nothing to collect", () => {
     expect(prizeLoopHeadings({ index: syntheticIndex(() => 0), origin: START, targetMinutes: 180, kind: "dirt", count: 3 })).toEqual([]);
     expect(prizeLoopHeadings({ index: prizeIndexFromCells(new Map()), origin: START, targetMinutes: 180, kind: "curvy", count: 3 })).toEqual([]);
+  });
+
+  it("spreads extra seeds into the widest gaps left between the good directions", () => {
+    expect(spreadHeadings([10, 130, 250], 3)).toEqual([10, 130, 250]);
+    const one = spreadHeadings([90], 3);
+    expect(one).toHaveLength(3);
+    expect(one[0]).toBe(90);
+    expect(angleBetween(one[1]!, 90)).toBe(180);
+    for (const heading of one.slice(1)) expect(angleBetween(heading, 90)).toBeGreaterThanOrEqual(90);
+    const two = spreadHeadings([344, 48], 3);
+    expect(Math.min(angleBetween(two[2]!, 344), angleBetween(two[2]!, 48))).toBeGreaterThanOrEqual(140);
+    expect(spreadHeadings([], 3)).toEqual([]);
   });
 });

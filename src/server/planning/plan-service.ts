@@ -6,7 +6,7 @@ import { corridorsInReachableEllipse, type GravelAtlasPort } from "@/application
 import { gravelAtlasFromEnv } from "@/server/roads/gravel-atlas";
 import type { PrizeIndexPort, PrizeKind } from "@/application/roads/prize-index";
 import { prizeIndexFromEnv } from "@/server/roads/prize-index";
-import { prizeLoopHeadings } from "@/application/planner/prize-loop-headings";
+import { prizeLoopHeadings, spreadHeadings } from "@/application/planner/prize-loop-headings";
 import type { LoopHeadingPreference } from "@/application/planner/loop-heading";
 import { riderRoadEligibility } from "@/application/planner/rider-road-eligibility";
 import { deadEndSpurEligibility } from "@/application/planner/dead-end-spur-eligibility";
@@ -742,22 +742,18 @@ function prizeLoopFor(
   index: PrizeIndexPort,
 ): { readonly kind: PrizeKind; readonly prize: NonNullable<NonNullable<ProviderRouteRequest["discovery"]>["prize"]> } | null {
   const discovery = request.discovery;
-  if (discovery === undefined || (discovery.variation ?? 0) > 0) return null;
+  // A rider who chose "Which way?" gets exactly that way, as before.
+  if (discovery === undefined || (discovery.variation ?? 0) > 0 || discovery.headingDegrees !== undefined) return null;
   const kind: PrizeKind | null = seeksDirt(request.options) ? "dirt" : request.options.roadCharacter === "curvy" ? "curvy" : null;
   if (kind === null) return null;
-  const seedHeadings = prizeLoopHeadings({
-    index,
-    origin: request.origin,
-    targetMinutes: discovery.targetMinutes,
-    kind,
-    count: PRIZE_LOOP_SEEDS,
-    ...(discovery.headingDegrees === undefined ? {} : { riderHeadingDegrees: discovery.headingDegrees }),
-  });
-  if (seedHeadings.length === 0) return null;
+  const best = prizeLoopHeadings({ index, origin: request.origin, targetMinutes: discovery.targetMinutes, kind, count: PRIZE_LOOP_SEEDS });
+  if (best.length === 0) return null;
   return {
     kind,
     prize: {
-      seedHeadings,
+      // Every seed keeps a bearing: where the index found fewer good ways
+      // than seeds, the rest split the widest gap left between them.
+      seedHeadings: spreadHeadings(best, PRIZE_LOOP_SEEDS),
       connectedRoadsOnly: true,
       roundTripKmPerMinute: PRIZE_ROUND_TRIP_KM_PER_MINUTE,
       ...(kind === "dirt" ? { unmappedDirtFactor: PRIZE_UNMAPPED_DIRT_FACTOR } : {}),
@@ -911,9 +907,7 @@ async function planRideAttempt(
         ? { ...loopRequest, options: { ...loopRequest.options, includeAlternatives } }
         : {
             ...loopRequest,
-            // One engine seed per prize direction: a seed with no direction
-            // would only repeat the old random ask.
-            discovery: { ...loopRequest.discovery, seedCount: prizeLoop.prize.seedHeadings.length, prize: prizeLoop.prize },
+            discovery: { ...loopRequest.discovery, prize: prizeLoop.prize },
             // A Curvy prize loop asks for the bends the way the bench did.
             options: { ...loopRequest.options, includeAlternatives, ...(prizeLoop.kind === "curvy" ? { curvePressure: "strong" as const } : {}) },
           },

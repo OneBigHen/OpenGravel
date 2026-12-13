@@ -60,11 +60,6 @@ export interface PrizeLoopHeadingInput {
   readonly kind: PrizeKind;
   /** How many directions to return at most (one per engine seed). */
   readonly count: number;
-  /**
-   * The rider's own "Which way?" bearing. Only directions within a quarter
-   * turn of it are returned, so the index never overrides the rider.
-   */
-  readonly riderHeadingDegrees?: number;
 }
 
 interface Anchor {
@@ -199,7 +194,6 @@ export function prizeLoopHeadings(input: PrizeLoopHeadingInput): readonly number
       if (corridor.emptyShare > MAX_EMPTY_SHARE) continue;
       const busyShare = corridor.road > 0 ? corridor.busy / corridor.road : 0;
       const bearing = bearingBetween(input.origin, { lat: (p.lat + q.lat) / 2, lon: (p.lon + q.lon) / 2 });
-      if (input.riderHeadingDegrees !== undefined && angleBetween(bearing, input.riderHeadingDegrees) > 90) continue;
       loops.push({ bearing, score: (corridor.prize / straightTarget) * (1 - 0.5 * busyShare) * (1 - corridor.emptyShare) });
     }
   }
@@ -211,4 +205,23 @@ export function prizeLoopHeadings(input: PrizeLoopHeadingInput): readonly number
     if (headings.length >= input.count) break;
   }
   return headings;
+}
+
+/**
+ * `headings` grown to `count` bearings: each added one goes to the middle of
+ * the widest gap left between those already chosen (in 10° steps), so the
+ * extra engine seeds still look different ways.
+ */
+export function spreadHeadings(headings: readonly number[], count: number): readonly number[] {
+  const spread = [...headings];
+  while (spread.length > 0 && spread.length < count) {
+    let pick = spread[0]!;
+    let widest = -1;
+    for (let bearing = 0; bearing < 360; bearing += 10) {
+      const gap = Math.min(...spread.map((heading) => angleBetween(heading, bearing)));
+      if (gap > widest) { widest = gap; pick = bearing; }
+    }
+    spread.push(pick);
+  }
+  return spread;
 }

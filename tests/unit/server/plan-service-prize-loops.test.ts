@@ -92,7 +92,9 @@ describe("prize loops", () => {
     expect(prize.unmappedDirtFactor).toBeUndefined();
     expect(prize.seedHeadings.length).toBeGreaterThan(0);
     for (const heading of prize.seedHeadings) expect(Math.min(heading, 360 - heading)).toBeLessThan(90);
-    expect(prized[0]!.discovery!.seedCount).toBe(prize.seedHeadings.length);
+    // One bearing per engine seed: the full plan keeps all three seeds.
+    expect(prize.seedHeadings).toHaveLength(3);
+    expect(prized[0]!.discovery!.seedCount).toBeUndefined();
     expect(prized.every(asked => asked.options.curvePressure === "strong")).toBe(true);
     // The connected-road rule needs to know the graph carries it.
     expect(graphReads).toBeGreaterThan(0);
@@ -104,8 +106,10 @@ describe("prize loops", () => {
     expect(prize?.unmappedDirtFactor).toBe(0.4);
   });
 
-  it("leaves Fast and Backroads loops, and \"Try another loop\", to the engine as before", async () => {
-    for (const request of [loopRequest("efficient"), loopRequest("backroads"), loopRequest("curvy", {}, 1)]) {
+  it("leaves Fast and Backroads loops, \"Try another loop\" and a rider's own way to the engine as before", async () => {
+    const pointed = loopRequest("curvy");
+    const riderWay: ProviderRouteRequest = { ...pointed, discovery: { ...pointed.discovery!, headingDegrees: 180 } };
+    for (const request of [loopRequest("efficient"), loopRequest("backroads"), loopRequest("curvy", {}, 1), riderWay]) {
       const { seen } = await asks(request);
       expect(seen.length).toBeGreaterThan(0);
       expect(seen.every(asked => asked.discovery?.prize === undefined)).toBe(true);
