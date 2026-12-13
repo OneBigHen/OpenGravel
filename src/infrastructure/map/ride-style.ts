@@ -52,6 +52,9 @@ const UNPAVED: unknown = ["any",
 /** Colour unpaved features `tan`, everything else keeps the layer's own colour. */
 function tintUnpaved(layer: StyleLayer, tan: string): void {
   const own = layer.paint?.["line-color"] ?? "#ffffff";
+  // A zoom curve cannot sit inside a data `case`: leave such a layer stock
+  // rather than hand the app a style it refuses to load.
+  if (typeof own !== "string") return;
   layer.paint = { ...(layer.paint ?? {}), "line-color": ["case", UNPAVED, tan, own] };
 }
 

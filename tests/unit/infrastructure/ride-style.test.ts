@@ -49,6 +49,13 @@ describe("OpenGravel's native ride basemap", () => {
     expect(contrastRatio(NIGHT_CONTRAST.unpaved, "#0b100e")).toBeGreaterThanOrEqual(4.5);
   });
 
+  it("leaves a zoom-curved road colour stock instead of writing an invalid style", () => {
+    const style = liberty();
+    const curve = ["interpolate", ["linear"], ["zoom"], 10, "#eee", 16, "#fff"];
+    style.layers.find((layer) => layer.id === "road_minor")!.paint!["line-color"] = curve;
+    expect(paintOf(toRideDay(style), "road_minor")["line-color"]).toEqual(curve);
+  });
+
   it("knows only day and night", () => {
     expect(isRideStyleLook("day")).toBe(true);
     expect(isRideStyleLook("night")).toBe(true);
