@@ -33,12 +33,14 @@ export interface BreakAhead {
 export interface BreakAheadInput {
   /** Food and coffee places ahead, nearest first (`pointsAheadOfRider`'s order). */
   readonly ahead: readonly AheadRideInterestPoint[];
-  /** Minutes since the ride started, or `null` when unknown. */
+  /** Minutes moving since the ride started or the last break taken, or `null` when unknown. */
   readonly riddenMinutes: number | null;
   /** The local clock, minutes since midnight. */
   readonly minutesOfDay: number;
   /** Miles left on the ride, or `null` for a Free Ride or an unknown finish. */
   readonly remainingMiles: number | null;
+  /** Lunch was already taken on this ride: offer only breaks from here. */
+  readonly lunchTaken?: boolean;
 }
 
 const FOOD = new Set(["food", "restaurant", "cafe", "diner", "fast_food"]);
@@ -49,12 +51,14 @@ function miles(value: number): string {
 }
 
 function hoursText(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  // Round the total first: 119.6 min is "2 h", never "1 h 60 min".
+  const total = Math.round(minutes);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
-export function breakAhead({ ahead, riddenMinutes, minutesOfDay, remainingMiles }: BreakAheadInput): BreakAhead | null {
+export function breakAhead({ ahead, riddenMinutes, minutesOfDay, remainingMiles, lunchTaken = false }: BreakAheadInput): BreakAhead | null {
   if (riddenMinutes === null || !Number.isFinite(riddenMinutes)) return null;
   if (remainingMiles !== null && remainingMiles <= BREAK_NEAR_FINISH_MILES) return null;
   const reachable = ahead.filter((entry) =>
@@ -62,7 +66,7 @@ export function breakAhead({ ahead, riddenMinutes, minutesOfDay, remainingMiles 
     // A place past the finish is not on this ride.
     (remainingMiles === null || entry.aheadMiles < remainingMiles));
   const lunchTime = minutesOfDay >= LUNCH_FROM_MINUTES && minutesOfDay <= LUNCH_TO_MINUTES;
-  if (lunchTime && riddenMinutes >= LUNCH_AFTER_MINUTES) {
+  if (lunchTime && !lunchTaken && riddenMinutes >= LUNCH_AFTER_MINUTES) {
     const food = reachable.find((entry) => FOOD.has(String(entry.point.kind)));
     if (food !== undefined) {
       return { kind: "lunch", place: food, text: `Lunch · ${food.point.name} in ${miles(food.aheadMiles)} mi` };

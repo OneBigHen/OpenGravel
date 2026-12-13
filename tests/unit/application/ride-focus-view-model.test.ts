@@ -356,6 +356,7 @@ describe("maneuver copy (08 §2, §6)", () => {
     expect(recording).toEqual({
       distanceText: "1 mi",
       movingTimeText: "1:42",
+      movingSeconds: 102,
       elapsedTimeText: "2:05",
       // The map screen's recording dot is read aloud, so the timer has words.
       elapsedTimeSpoken: "2 minutes 5 seconds",

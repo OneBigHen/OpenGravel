@@ -34,4 +34,11 @@ describe("a proactive break on the ride", () => {
   it("works on a Free Ride with no finish", () => {
     expect(breakAhead({ ahead, riddenMinutes: 60, minutesOfDay: NOON, remainingMiles: null })?.kind).toBe("lunch");
   });
+
+  it("rounds the riding time as a whole and skips lunch once taken", () => {
+    const coffee = [place("coffee", "Bean There", 3)];
+    expect(breakAhead({ ahead: coffee, riddenMinutes: 119.6, minutesOfDay: 16 * 60, remainingMiles: 60 })?.text).toMatch(/^2 h riding/);
+    const lunch = breakAhead({ ahead, riddenMinutes: 60, minutesOfDay: NOON, remainingMiles: 60, lunchTaken: true });
+    expect(lunch).toBeNull();
+  });
 });
