@@ -308,6 +308,11 @@ the primary button.
   rated road gets a soft glow under its line, warmer and wider the twistier it is. The crisp lines keep PF-6's calm
   overview rule.
 
+- 2026-12-13 Curve callouts on the ride: the turn card's second column shows the next tight bend on the same road
+  ("Tight right · 350 ft", an inverse pill; a hairpin gets an amber ring), measured from the route line itself (radius
+  under 70 m, at least 50° of turn); bends on a turn instruction are left to the card. The voice says the tightest
+  ("Hairpin left in 300 feet", radius under 50 m or a hairpin) once, inside 250 m. Gentle sweepers are never called.
+
 ## Open proposals
 
 (none)

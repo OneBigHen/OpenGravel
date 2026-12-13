@@ -1,0 +1,19 @@
+/* A tight bend ahead: an inverse pill in the card's second column, so it reads
+   at a glance as a warning, not another instruction. A hairpin is outlined. */
+.og-ride__maneuver-curve {
+  display: inline-flex;
+  grid-column: 2;
+  justify-self: start;
+  align-items: center;
+  gap: var(--og-space-2);
+  min-height: 32px;
+  padding: 0 var(--og-space-3);
+  border-radius: var(--og-radius-pill);
+  background: var(--og-on-primary);
+  color: var(--og-primary);
+  font-size: var(--og-text-body);
+  font-weight: 800;
+  line-height: 1.2;
+}
+.og-ride__maneuver-curve[data-severity="hairpin"] { box-shadow: 0 0 0 2px var(--og-warn); }
+.og-ride__maneuver-curve-distance { font-weight: 600; }
