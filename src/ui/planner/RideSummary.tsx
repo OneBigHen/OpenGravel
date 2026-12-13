@@ -53,6 +53,7 @@ import { useElevationProfile } from "./useElevationProfile";
 import { SurpriseHighlights, type SurpriseResult } from "./SurpriseHighlights";
 import { surpriseHero } from "@/application/planner/surprise";
 import { useOneTapSave } from "./useOneTapSave";
+import { RoadLooks } from "@/ui/planner/RoadLooks";
 
 const ShareSheet = dynamic(() => import("@/ui/sharing/ShareSheet").then((mod) => mod.ShareSheet), { loading: () => <p className="og-composer__reason" role="status">Opening sharing…</p> });
 
@@ -309,6 +310,7 @@ export function RideSummary({
       {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={onOpenDetails}>Stops</button>}
     </div> : null}
     {!comparing && !computing ? <>{conditions}{onOpenDetails ? null : stopTabs}</> : null}
+    {comparing || computing ? null : <RoadLooks routeId={routeLine?.routeId ?? null} line={geometry} surfaceRuns={card.surfaceRuns} distanceMeters={card.distanceMeters} />}
     {showQuickStyle && rideStyle !== undefined ? <PhoneQuickStyle model={rideStyle} /> : null}
     {weatherLine === null ? null : <p className="og-phone-summary__weather" data-testid="phone-weather">{weatherLine}</p>}
     {shareOpen && shareSource !== null && shareService !== undefined ? <ShareSheet
