@@ -338,6 +338,9 @@ the primary button.
   the navigation style's bright teal highways, the ride is drawn bolder (8 px casing, 4 px line), and the "Near you
   today" cards ask for the image at the shape they show (about 2.15:1) so the route is never cropped off.
 
+- 2026-12-13 Surprise polish from a live ride test: an unnamed surprise loop is called "West loop" (not "Head west and
+  back", which read as an out-and-back), and the sunset margin reads in hours ("6 h 30 min before sunset").
+
 ## Open proposals
 
 (none)

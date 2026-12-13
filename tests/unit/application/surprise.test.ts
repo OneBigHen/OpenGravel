@@ -41,3 +41,13 @@ it("names the twistiest road and reports the actual return even if late", () => 
   expect(surpriseHero(plan, 6000, null, []).back).toContain("10 min after sunset");
   expect(surpriseHero(plan, 600, null, []).curve).toBeNull();
 });
+
+it("reads long sunset margins in hours and names an unnamed loop as a loop, not an out-and-back", () => {
+  const start = new Date(2026, 11, 13, 8, 0).getTime();
+  const plan = { start, sunset: start + 9 * 3600000, heading: "west" as const, ...surpriseBudget(120, false) };
+  expect(surpriseReturn(plan, 2 * 3600 + 30 * 60)).toBe("Back by 10:30 AM, 6 h 30 min before sunset");
+  const line = [{ lat: 40.87, lon: -75.73 }, { lat: 40.9, lon: -76.0 }, { lat: 40.8, lon: -76.0 }, { lat: 40.87, lon: -75.73 }];
+  const title = surpriseHero(plan, 3600, null, line).title;
+  expect(title).toMatch(/^(North|East|South|West) loop$/);
+  expect(title).not.toContain("and back");
+});
