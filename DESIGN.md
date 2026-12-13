@@ -327,6 +327,10 @@ the primary button.
 - 2026-12-13 Surprise gives the usual loop summary a road name, a live return estimate and one nearby photo stop. Another rolls a new direction, and the original save, share and comparison controls stay in reach.
 - 2026-12-13 A finished recording gets a solid poster with a plum trace on contours, town and date, measured stats and a small motorcycle beside the wordmark. Its 4:5 picture follows the active theme.
 - 2026-12-13 Each Ridden row offers Recap. A dialog gives the poster the width of the phone and Done returns to the same list.
+- 2026-12-13 Last gas before a dry stretch: when the next station is within 15 mi and nothing follows it for 40+ mi
+  (or to the finish), the ride's fuel line says so before it is passed ("Last gas for 52 mi · Sunoco in 6 mi"),
+  as a caution with Add gas stop when the range will not cover it or is unknown, informational when it will.
+  An unmeasured stretch (no station after, no known finish) stays the plain next-station line.
 
 ## Open proposals
 

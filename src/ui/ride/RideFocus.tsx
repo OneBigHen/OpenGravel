@@ -1970,6 +1970,7 @@ export function RideFocus({
             position={navigation?.position.coordinate ?? null}
             headingDegrees={navigation?.position.headingDegrees ?? null}
             usableMiles={usableRangeMiles}
+            remainingMiles={viewModel?.secondary.remainingDistanceMeters == null ? null : viewModel.secondary.remainingDistanceMeters / METERS_PER_MILE}
             source={mapLayersSource}
             onAddStop={(coordinate, name): void => {
               void store.getState().reroute({ coordinate, label: name });

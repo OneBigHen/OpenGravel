@@ -71,6 +71,8 @@ export interface RideFuelLineProps {
   readonly alongMiles: number | null;
   readonly position: Coordinate | null;
   readonly headingDegrees: number | null;
+  /** Miles left on the ride, so the last station before the finish can say so. `null` when unknown. */
+  readonly remainingMiles?: number | null;
   /** The bike's usable range before reserve, or `null` when the garage has none. */
   readonly usableMiles: number | null;
   /** The layers port, for the Free Ride's nearby search. Absent = nothing. */
@@ -108,6 +110,7 @@ export function RideFuelLine({
   position,
   headingDegrees,
   usableMiles,
+  remainingMiles = null,
   source,
   onAddStop,
 }: RideFuelLineProps) {
@@ -181,11 +184,22 @@ export function RideFuelLine({
   } else {
     // A distance the ride cannot measure leaves the range out entirely.
     const rangeLeft = rangeLeftMiles(usableMiles, alongMiles === null ? null : odometer.riddenMiles);
-    const verdict = fuelAhead(stations, rangeLeft);
+    const verdict = fuelAhead(stations, rangeLeft, remainingMiles);
     if (verdict.kind === "none") {
       line = { text: `No gas along the next ${FUEL_LOOK_AHEAD_MILES} mi`, tone: "warn", stop: null };
     } else if (verdict.kind === "next") {
       line = nextGasLine(verdict.station);
+    } else if (verdict.kind === "last") {
+      // Said while it can still be acted on: the station, then the dry stretch.
+      const gap = wholeMiles(verdict.gapMiles);
+      const stretch = verdict.toFinish ? `Last gas before the finish (${gap} mi on)` : `Last gas for ${gap} mi`;
+      line = {
+        text: `${stretch} · ${verdict.station.name} in ${wholeMiles(verdict.station.aheadMiles)} mi`,
+        // A range that covers the stretch keeps it informational; one that
+        // does not (or an unknown range) makes it a caution with the button.
+        tone: verdict.mustFill || verdict.rangeLeftMiles === null ? "warn" : "next",
+        stop: verdict.mustFill || verdict.rangeLeftMiles === null ? verdict.station : null,
+      };
     } else {
       line = {
         text: `Gas: ${wholeMiles(verdict.station.aheadMiles)} mi to next station — range left ~${wholeRangeMiles(verdict.rangeLeftMiles)} mi`,
