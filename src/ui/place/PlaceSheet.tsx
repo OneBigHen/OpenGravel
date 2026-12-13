@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
+import { StreetPhotos } from "@/ui/place/StreetPhotos";
 
 export function placeDistance(place: Coordinate, rider: Coordinate | null): string | null {
   if (rider === null) return null;
@@ -66,6 +67,8 @@ export function PlaceSheet({ place, rider, busy = false, saved = false, driveTim
       <button type="button" className="og-secondary" aria-pressed={saved} onClick={onSave}><Glyph d={BOOKMARK}/>{saved ? "Saved" : "Save"}</button>
       <button type="button" className="og-secondary" onClick={onShare}><Glyph d={SHARE}/>Share</button>
     </div>
+    {/* Under the actions, as in Google's sheet: photos never push Directions down. */}
+    <StreetPhotos coordinate={place.coordinate} name={place.name} />
     <button type="button" className="og-place-sheet__close" aria-label="Close place details" onClick={onClose}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
   </section>;

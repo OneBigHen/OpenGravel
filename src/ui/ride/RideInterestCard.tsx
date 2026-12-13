@@ -13,6 +13,7 @@ import { useRef } from "react";
 
 import type { RideInterestPoint } from "@/application/ride-interest";
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
+import { StreetPhotos } from "@/ui/place/StreetPhotos";
 
 export interface RideInterestCardProps {
   readonly point: RideInterestPoint;
@@ -49,6 +50,8 @@ export function RideInterestCard({ point, onClose, onAddStop }: RideInterestCard
           </button>
         </div>
         {point.summary === null ? null : <p className="og-ride-interest-card__summary">{point.summary}</p>}
+        {/* A source photo already shows the place; street photos fill in when there is none. */}
+        {point.photoUrl !== null ? null : <StreetPhotos coordinate={point.coordinate} name={point.name} />}
         <p className="og-ride-interest-card__attribution">{point.attribution}</p>
         <div className="og-ride-interest-card__actions">
           <button
