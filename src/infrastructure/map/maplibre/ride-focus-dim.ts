@@ -57,6 +57,8 @@ export const RIDE_FOCUS_DIM_LAYERS: readonly (readonly [string, string, number |
   ["ogv-info-line-minor", "line-opacity", RIDE_FOCUS_LINE_DIM],
   ["ogv-info-line-casing-minor", "line-opacity", RIDE_FOCUS_LINE_DIM],
   ["ogv-info-surface", "line-opacity", RIDE_FOCUS_DIM],
+  ["ogv-info-twisty-glow", "line-opacity", RIDE_FOCUS_DIM],
+  ["ogv-info-twisty-heat", "heatmap-opacity", RIDE_FOCUS_DIM],
   ["ogv-info-point", "circle-opacity", RIDE_FOCUS_POINT_DIM],
   ["ogv-info-point", "circle-stroke-opacity", RIDE_FOCUS_POINT_DIM],
 ];

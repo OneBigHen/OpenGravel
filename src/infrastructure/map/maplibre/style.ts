@@ -25,7 +25,7 @@
  * attribution, and the same pixels on every machine.
  */
 
-import { INFO_SOURCE_ID, infoLayerSpecs } from "./info-layers";
+import { INFO_SOURCE_ID, TWISTY_HEAT_SOURCE_ID, infoLayerSpecs } from "./info-layers";
 import { alternativeTintMatch } from "@/application/map/route-colors";
 import { ALTERNATIVE_COLORS, PLACE_IMAGE_IDS, ROUTE_LABEL_IMAGE_IDS } from "./place-images";
 
@@ -134,6 +134,7 @@ export const MAP_SOURCE_IDS = {
   riderPosition: "ogv-rider-position",
   places: "ogv-places",
   infoLayers: INFO_SOURCE_ID,
+  twistyHeat: TWISTY_HEAT_SOURCE_ID,
   scrubMarker: "ogv-scrub-marker",
 } as const;
 

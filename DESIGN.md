@@ -303,6 +303,11 @@ the primary button.
   retry, and corrects its time estimate by the measured 0.8 (owner's Berks loop: 1% unpaved before, 16-19% after).
   A loop with a chosen direction keeps the direction's pick.
 
+- 2026-12-13 Best-roads heat map (owner: "show the best riding roads before I plan"): with the twisty-roads layer on,
+  zoomed out the rated roads read as warm clouds where they cluster (heat map, fades out by zoom 13), and every
+  rated road gets a soft glow under its line, warmer and wider the twistier it is. The crisp lines keep PF-6's calm
+  overview rule.
+
 ## Open proposals
 
 (none)
