@@ -129,6 +129,7 @@ function turnInBend(bend: { readonly startMeters: number; readonly endMeters: nu
 }
 import { RideInterestCard } from "@/ui/ride/RideInterestCard";
 import { RideInterestPanel } from "@/ui/ride/RideInterestPanel";
+import { RideBreakLine, createBreakMemory, rideMovingMinutes } from "@/ui/ride/RideBreakLine";
 import { useRideInterest } from "@/ui/ride/useRideInterest";
 import { useNoSignalRide, type RidePackLookup } from "@/ui/ride/useNoSignalRide";
 import { RideNoSignalChip, RideNoSignalRows } from "@/ui/ride/RideNoSignal";
@@ -382,6 +383,7 @@ export function RideFocus({
     () => false,
   );
   const rootRef = useRef<HTMLElement | null>(null);
+  const [breakMemory] = useState(createBreakMemory);
   const mapSlotRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLElement | null>(null);
   const stripRef = useRef<HTMLElement | null>(null);
@@ -1975,6 +1977,18 @@ export function RideFocus({
             onAddStop={(coordinate, name): void => {
               void store.getState().reroute({ coordinate, label: name });
             }}
+          />
+        )}
+
+        {terminal !== null || noSignalRide.noSignal ? null : (
+          <RideBreakLine
+            places={rideInterest.breakPlaces}
+            memory={breakMemory}
+            movingMinutes={rideMovingMinutes(recordingHud?.movingSeconds ?? null, navigation?.startedAt ?? null, navigation?.position.observedAt ?? null)}
+            observedAt={navigation?.position.observedAt ?? null}
+            remainingMiles={viewModel?.secondary.remainingDistanceMeters == null ? null : viewModel.secondary.remainingDistanceMeters / METERS_PER_MILE}
+            busy={rerouteBusy}
+            onAddStop={!rerouteAvailable || navigation?.activity !== "guided" ? undefined : (coordinate, name): void => { void store.getState().reroute({ coordinate, label: name }); }}
           />
         )}
 

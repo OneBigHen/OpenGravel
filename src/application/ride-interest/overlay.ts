@@ -45,8 +45,11 @@ export interface RideInterestOverlay {
 }
 
 const IDLE: RideInterestState = { status: "idle", points: [], attribution: [] };
-/** The OSM layers worth one along-route call each: fuel (Food & fuel), viewpoints (Scenic). */
-const ALONG_LAYERS: readonly MapLayerId[] = ["fuel", "viewpoints"];
+/**
+ * The OSM layers worth one along-route call each: fuel, food and coffee (Food &
+ * fuel: the gas line and the lunch/break line read them), viewpoints (Scenic).
+ */
+const ALONG_LAYERS: readonly MapLayerId[] = ["fuel", "food", "coffee", "viewpoints"];
 const DEFAULT_BUFFER_METERS = 1.5 * METERS_PER_MILE;
 
 export function createRideInterestOverlay(deps: RideInterestOverlayDeps): RideInterestOverlay {
