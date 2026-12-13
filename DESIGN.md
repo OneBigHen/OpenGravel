@@ -349,6 +349,10 @@ the primary button.
   sideways strip under the search card's actions ("Here · Jun 2025", "200 ft away"), and on a ride place card that
   has no source photo. Tap opens Mapillary to look around. Credit line "© Mapillary contributors". Hidden entirely
   until MAPILLARY_ACCESS_TOKEN is set on the server, and when nothing is near: never an empty frame.
+- 2026-12-13 "What the road looks like" on a planned ride: under the ride's conditions, one street photo each at the
+  middle of the longest gravel or dirt stretch (400 m+), the tightest real bend (turning over 40 m+, never a
+  crossroads, not in the first or last 300 m) and halfway, at most three, 1 km apart, labelled "Gravel · 12 mi in".
+  Only photos within 40 m of the spot count. Same strip and credit as place cards; nothing drawn without photos.
 
 ## Open proposals
 
