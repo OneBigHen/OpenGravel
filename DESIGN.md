@@ -334,6 +334,9 @@ the primary button.
   (or to the finish), the ride's fuel line says so before it is passed ("Last gas for 52 mi · Sunoco in 6 mi"),
   as a caution with Add gas stop when the range will not cover it or is unknown, informational when it will.
   An unmeasured stretch (no station after, no known finish) stays the plain next-station line.
+- 2026-12-13 Route thumbnails: Night images use Mapbox's quiet dark style (greys, towns still labelled) instead of
+  the navigation style's bright teal highways, the ride is drawn bolder (8 px casing, 4 px line), and the "Near you
+  today" cards ask for the image at the shape they show (about 2.15:1) so the route is never cropped off.
 
 ## Open proposals
 

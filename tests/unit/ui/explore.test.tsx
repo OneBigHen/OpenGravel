@@ -363,7 +363,7 @@ describe("Explore UI", () => {
     document.documentElement.dataset["theme"] = "night";
     render(<ExplorePanel entries={[entry]} mapboxToken="pk.test-token-123" />);
     const image = document.querySelector<HTMLImageElement>(".og-explore-card__preview--map");
-    expect(image?.src).toContain("/styles/v1/mapbox/navigation-night-v1/static/");
+    expect(image?.src).toContain("/styles/v1/mapbox/dark-v11/static/");
   });
 
   it("draws a ride card as its map, the name and one line of plain facts", () => {
