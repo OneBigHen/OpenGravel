@@ -5,7 +5,7 @@ import { topCurvyRoad } from "@/application/roads/known-roads";
 import type { Coordinate, LoopHeading } from "@/domain/ride/types";
 import { SUNSET_LOOP_MARGIN_MINUTES } from "./loop-until-sunset";
 import { arrivalClock } from "./arrival";
-import { formatDistance } from "./measurements";
+import { formatDistance, formatDuration } from "./measurements";
 
 type Direction = Exclude<LoopHeading, "any">;
 
@@ -40,7 +40,7 @@ export function surpriseReturn(plan: ReturnType<typeof surprisePlan>, seconds: n
   const end = Math.max(plan.start, now) + seconds * 1000;
   const left = plan.sunset === null ? null : Math.floor((plan.sunset - end) / 60000);
   const margin = left === null ? "" : left === 0 ? " · Around sunset"
-    : `, ${Math.abs(left)} min ${left < 0 ? "after" : "before"} sunset`;
+    : `, ${formatDuration(Math.abs(left) * 60)} ${left < 0 ? "after" : "before"} sunset`;
   return `Back by ${arrivalClock(end)}${margin}`;
 }
 
@@ -51,7 +51,8 @@ export function surpriseHero(plan: ReturnType<typeof surprisePlan>, seconds: num
   const heading = centre && line[0] ? ["north", "east", "south", "west"][Math.round(bearingDegrees(line[0], centre) / 90) % 4] : null;
   const bend = road ? undefined : routeBends(line).sort((a, b) => b.turnDegrees - a.turnDegrees)[0];
   return {
-    title: road ? `${road.name} loop` : heading ? `Head ${heading} and back` : "Surprise loop",
+    // "Head west and back" read as an out-and-back; a loop is named as one.
+    title: road ? `${road.name} loop` : heading ? `${heading[0]!.toUpperCase()}${heading.slice(1)} loop` : "Surprise loop",
     back: surpriseReturn(plan, seconds),
     plan, seconds,
     note: plan.note,

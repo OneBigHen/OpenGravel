@@ -335,6 +335,9 @@ the primary button.
   as a caution with Add gas stop when the range will not cover it or is unknown, informational when it will.
   An unmeasured stretch (no station after, no known finish) stays the plain next-station line.
 
+- 2026-12-13 Surprise polish from a live ride test: an unnamed surprise loop is called "West loop" (not "Head west and
+  back", which read as an out-and-back), and the sunset margin reads in hours ("6 h 30 min before sunset").
+
 ## Open proposals
 
 (none)
