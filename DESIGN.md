@@ -345,6 +345,10 @@ the primary button.
   time — "Lunch · Jim's Diner in 6 mi" (11:15-13:45, after 45 min out) or "2 h riding · Wawa in 4 mi for a break"
   (after 110 min, coffee first) — from food and coffee already prefetched along the route, 0.5-15 mi ahead, never
   within 12 mi of the finish. Add stop, or Not now (retires that place). Same row style as gas.
+- 2026-12-13 Street photos on place cards (MAP-EXPERIENCE-NEXT §16): up to four nearest Mapillary photos as a
+  sideways strip under the search card's actions ("Here · Jun 2025", "200 ft away"), and on a ride place card that
+  has no source photo. Tap opens Mapillary to look around. Credit line "© Mapillary contributors". Hidden entirely
+  until MAPILLARY_ACCESS_TOKEN is set on the server, and when nothing is near: never an empty frame.
 
 ## Open proposals
 

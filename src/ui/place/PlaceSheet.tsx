@@ -59,7 +59,6 @@ export function PlaceSheet({ place, rider, busy = false, saved = false, driveTim
     <h2 id="place-sheet-title" ref={heading} tabIndex={-1}>{place.name}</h2>
     <p className="og-place-sheet__context">{place.context || `${place.coordinate.lat.toFixed(5)}, ${place.coordinate.lon.toFixed(5)}`}</p>
     {detail === "" ? null : <p className="og-place-sheet__distance">{detail}</p>}
-    <StreetPhotos coordinate={place.coordinate} name={place.name} />
     {/* Google's place sheet: one row of pills, Directions first and filled. */}
     <div className="og-place-sheet__actions">
       <button type="button" className="og-primary" data-testid="place-directions" onClick={onDirections} disabled={busy}><Glyph d={TURN}/>{busy ? "Finding your location…" : "Directions"}</button>
@@ -68,6 +67,8 @@ export function PlaceSheet({ place, rider, busy = false, saved = false, driveTim
       <button type="button" className="og-secondary" aria-pressed={saved} onClick={onSave}><Glyph d={BOOKMARK}/>{saved ? "Saved" : "Save"}</button>
       <button type="button" className="og-secondary" onClick={onShare}><Glyph d={SHARE}/>Share</button>
     </div>
+    {/* Under the actions, as in Google's sheet: photos never push Directions down. */}
+    <StreetPhotos coordinate={place.coordinate} name={place.name} />
     <button type="button" className="og-place-sheet__close" aria-label="Close place details" onClick={onClose}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
   </section>;
