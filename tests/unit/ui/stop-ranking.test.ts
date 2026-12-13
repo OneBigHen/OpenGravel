@@ -43,5 +43,11 @@ it("ranks nearby places by open state and distance", () => {
 
 it("counts both station access legs against the next tank", () => {
   const best = rankAlong([station(100, 1), station(239, 1)], "gas", { ...trip, meters: 260 * MI })[0];
-  expect(best?.reason).toContain("even after a fill");
+  expect(best).toMatchObject({ onwardOutOfRange: true, reason: expect.stringContaining("even after a fill") });
+});
+
+it("prefers a reachable fuel chain and skips intervening pumps that strand the rider", () => {
+  const rows = rankAlong([station(100), station(100.1, 1.2), station(239)], "gas", { ...trip, meters: 260 * MI });
+  expect(rows[0]).toMatchObject({ mile: 100, reason: expect.stringContaining("139 mi") });
+  expect(rows[1]?.reason).toContain("even after a fill");
 });

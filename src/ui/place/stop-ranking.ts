@@ -22,6 +22,7 @@ export interface StopRow {
   hours: string;
   reason: string;
   beyondRange?: boolean;
+  onwardOutOfRange?: boolean;
 }
 
 function availability(open: boolean | undefined) {
@@ -48,7 +49,7 @@ export function rankAlong(stops: readonly AlongStop[], category: string, trip: T
     if (feature.geometry.type !== "Point") return [];
     const [lon, lat] = feature.geometry.coordinates;
     const place = { id: feature.id, name: feature.name, label: feature.name, coordinate: { lon, lat },
-      context: feature.detail ?? "", provider: "places" };
+      context: feature.detail ?? "", provider: "places", ...(feature.hours ? { hours: feature.hours } : {}) };
     const extra = detourMinutes(offMeters, pace);
     const arrival = pace === null ? null : trip.departure + (alongMeters + offMeters) / pace * 1000;
     const schedule = arrival === null ? null : openingAt(feature.hours, arrival);
@@ -63,28 +64,38 @@ export function rankAlong(stops: readonly AlongStop[], category: string, trip: T
     const score = (extra ?? offMeters / MI) + (lodging
       ? (arrival === null ? (trip.meters - alongMeters) / MI : Math.abs(target - arrival) / 60_000)
       : 0);
-    return [{ place, mile, extra, arrival, hours, open, reason, score, beyondRange: false, reach: (alongMeters + offMeters) / MI, priority: 0 }];
+    return [{ place, mile, extra, arrival, hours, open, reason, score, beyondRange: false, onwardOutOfRange: false, access: offMeters / MI, reach: mile + offMeters / MI, priority: 0 }];
   }).sort((a, b) => a.mile - b.mile);
 
   const range = trip.range;
   if (category === "gas" && range !== null) {
     // Assume a full tank at departure. A listed pump is never a guarantee of supply.
     const candidates = rows.filter(row => row.open !== false);
-    for (const [index, row] of candidates.entries()) {
-      const next = candidates[index + 1];
-      const routeGap = Math.max(0, (next?.mile ?? trip.meters / MI) - row.mile);
-      const fuelLeg = (row.reach - row.mile) + Math.max(0, (next?.reach ?? trip.meters / MI) - row.mile);
+    const finish = trip.meters / MI;
+    // Work backwards so a pump counts only if it can reach the finish or a pump
+    // that can. A rider can skip a listed pump with a long access leg.
+    for (let index = candidates.length - 1; index >= 0; index--) {
+      const row = candidates[index]!;
+      const next = candidates.slice(index + 1).find(candidate =>
+        !candidate.onwardOutOfRange && row.access + candidate.reach - row.mile <= range);
+      row.onwardOutOfRange = !next && row.access + finish - row.mile > range;
+
+      const listed = next ?? (row.onwardOutOfRange ? candidates[index + 1] : undefined);
+      const routeGap = Math.max(0, (listed?.mile ?? finish) - row.mile);
       const gap = routeGap < 0.5 ? "under 1" : Math.round(routeGap);
-      const leg = next ? `Next listed gas in ${gap} mi` : `${gap} mi to finish`;
+      const leg = listed ? `${next ? "Reachable gas" : "Next listed gas"} in ${gap} mi` : `${gap} mi to finish`;
       if (row.reach > range) {
         row.beyondRange = true;
         row.priority = 2;
         row.reason = `Beyond your ${range} mi range from the start`;
-      } else if ((next?.reach ?? trip.meters / MI) > range) {
-        row.priority = -1;
-        row.reason = fuelLeg > range
+      } else if (row.onwardOutOfRange) {
+        row.priority = 1;
+        row.reason = row.access + (listed?.reach ?? finish) - row.mile > range
           ? `${leg}. With detours, that’s beyond your ${range} mi range even after a fill.`
-          : `${row.open ? "Fill here." : "Check hours before filling here."} ${leg}, past your ${range} mi range from the start`;
+          : `No listed fuel plan reaches the finish within your ${range} mi range.`;
+      } else if ((next?.reach ?? finish) > range) {
+        row.priority = -1;
+        row.reason = `${row.open ? "Fill here." : "Check hours before filling here."} ${leg}, past your ${range} mi range from the start`;
       } else {
         row.reason = `${leg} · ${range} mi range`;
       }

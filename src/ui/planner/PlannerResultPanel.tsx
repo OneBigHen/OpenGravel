@@ -221,6 +221,11 @@ export function PlannerResultPanel({ onOpenDetails, stopTabs, showOptions = fals
           expandedBySheet={sheetExpanded}
         />
       )}
+      {hikeView === null || briefing.route === null ? null : (
+        <PlannerRouteWeather
+          route={briefing.route} departure={briefing.ride.intent.departure} time={briefing.ride.intent.time} showVerdict={false}
+        />
+      )}
       <RideActions
         {...actions}
         start={hikeView !== null || summaryShown ? null : actions.start}

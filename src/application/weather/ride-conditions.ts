@@ -1,3 +1,4 @@
+import type { SunState } from "@/application/long-trip/daylight";
 import { ROUTE_RAIN_CHANCE_PCT, type RouteWeatherReading, type RouteWeatherSample } from "./route-weather";
 
 type Reading = Pick<RouteWeatherSample, "mile" | "later" | keyof RouteWeatherReading>;
@@ -20,7 +21,7 @@ function rainy(reading: RouteWeatherReading) {
 }
 
 /** Compare the same road at two departures. Never trade daylight for a dry forecast. */
-export function conditions(samples: readonly Reading[], lightMinutes: number | null, now: boolean, startsInDark = false) {
+export function conditions(samples: readonly Reading[], lightMinutes: number | null, now: boolean, departureLight: SunState | null) {
   const temps = samples.flatMap(s => s.tempF === null ? [] : [Math.round(s.tempF)]);
   const low = Math.min(...temps), high = Math.max(...temps);
   const temperature = !temps.length ? "Unknown" : low === high ? `${low}°F` : `${low}–${high}°F`;
@@ -35,7 +36,7 @@ export function conditions(samples: readonly Reading[], lightMinutes: number | n
   const warning = ["Storms possible", "Watch for ice", "Low visibility possible", "Strong winds"]
     .find(label => hazards.includes(label));
   const partial = !samples.length || !samples.every(complete);
-  const wait = now && !startsInDark && !partial && lightMinutes !== null && lightMinutes > 60
+  const wait = now && departureLight === "day" && !partial && lightMinutes !== null && lightMinutes > 60
     && later !== null && peak !== null && peak - later >= 20
     && samples.every(s => s.later && complete(s.later) && !rainy(s.later) && !caution(s.later));
   function verdict() {
@@ -46,7 +47,8 @@ export function conditions(samples: readonly Reading[], lightMinutes: number | n
       return `${(wet.rainChancePct ?? 0) >= 60 ? "Wet" : "Rain possible"} ${where}`;
     }
     if (partial) return peak === null ? "Forecast unavailable" : "Partial forecast";
-    if (startsInDark) return "Starts in the dark";
+    if (departureLight === "night") return "Starts in the dark";
+    if (departureLight === null) return "Departure daylight unknown";
     if (lightMinutes === null) return "Low chance of rain";
     if (lightMinutes === 0) return "Finish at sunset";
     if (lightMinutes < 0) return "Finish after dark";

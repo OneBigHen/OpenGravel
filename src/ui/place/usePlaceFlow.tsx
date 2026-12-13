@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "zustand";
 import { searchPinGlyph } from "@/application/geocoding/place-glyph";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { formatDuration } from "@/application/planner/measurements";
@@ -28,13 +29,13 @@ import { lineLengthMeters } from "@/application/map-layers";
 import { rankAlong, rankNearby, type StopRow } from "./stop-ranking";
 import { StopResults } from "./StopResults";
 
-type Selection = { readonly place: PlaceMatch; readonly dropped: boolean; readonly slot: "start" | "finish" };
+type Selection = { readonly place: PlaceMatch; readonly dropped: boolean; readonly slot: "start" | "finish"; readonly routeId?: string | undefined };
 /** A category chip, or the rider's own words run as a results list. */
 type SearchQuery = { readonly id: string; readonly label: string; readonly query: string; readonly empty: string };
 type Results = {
   readonly chip: SearchQuery;
   readonly rows?: readonly StopRow[];
-  readonly along?: boolean;
+  readonly routeId?: string;
   readonly places: readonly PlaceMatch[];
   readonly status: "searching" | "ready" | "unavailable";
   readonly message: string | null;
@@ -71,20 +72,38 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   readonly mapLayers?: MapLayersSource | undefined;
   readonly onMapPointAction: (action: MapPointAction, coordinate: Coordinate) => void;
 }) {
-  const [selection, setSelection] = useState<Selection | null>(null);
-  const [results, setResults] = useState<Results | null>(null);
+  const [storedSelection, setSelection] = useState<Selection | null>(null);
+  const [storedResults, setResults] = useState<Results | null>(null);
+  const routeId = route?.routeId;
+  const staleSelection = storedSelection?.routeId !== undefined && storedSelection.routeId !== routeId;
+  const staleResults = storedResults?.routeId !== undefined && storedResults.routeId !== routeId;
+  const selection = staleSelection ? null : storedSelection;
+  const results = staleResults ? null : storedResults;
   const [extent, setExtent] = useState<MapExtent>(DEFAULT_MAP_EXTENT);
   const [busy, setBusy] = useState(false);
   const [travel, setTravel] = useState<{ readonly key: string; readonly seconds: number | null } | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [notice, setNotice] = useState<ToastNotice | null>(null);
+  const [storedNotice, setNotice] = useState<(ToastNotice & { undoDocument: RideDocument | null }) | null>(null);
+  const undoDocument = storedNotice?.undoDocument;
+  const noticeCurrent = useStore(rideStore, state => undoDocument == null || state.document === undoDocument);
+  const notice = noticeCurrent ? storedNotice : null;
   const layers = useMapLayers(undefined);
   const request = useRef<AbortController | null>(null);
   const operation = useRef(0);
   const bias = useMemo(() => rider ?? { lat: (extent.minLat + extent.maxLat) / 2, lon: (extent.minLon + extent.maxLon) / 2 }, [rider, extent]);
   const dismissToast = useCallback(() => setNotice(null), []);
   const toast = useCallback((message: string, undo = false) => {
-    setNotice((current) => ({ id: (current?.id ?? 0) + 1, message, ...(undo ? { undo: () => { rideStore.getState().undo(); setOptionsOpen(false); uiStore.getState().setSheetDetent("peek"); } } : {}) }));
+    const undoDocument = undo ? rideStore.getState().document : null;
+    setNotice((current) => ({
+      id: (current?.id ?? 0) + 1, message, undoDocument,
+      ...(undoDocument === null ? {} : { undo: () => {
+        const state = rideStore.getState();
+        if (state.document !== undoDocument) return;
+        state.undo();
+        setOptionsOpen(false);
+        uiStore.getState().setSheetDetent("peek");
+      } }),
+    }));
   }, [rideStore, uiStore]);
   const close = useCallback(() => {
     operation.current++;
@@ -94,9 +113,32 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   }, [uiStore, hasRoute]);
   useEffect(() => () => { operation.current++; request.current?.abort(); }, []);
 
-  const open = useCallback((place: PlaceMatch, slot: "start" | "finish" = "finish", dropped = false) => {
+  // A different selected route makes the open results belong to the old one:
+  // drop them while rendering (React's adjust-on-change pattern), then stop the
+  // old request and settle the sheet outside render.
+  const [seenRoute, setSeenRoute] = useState(routeId);
+  const routeChanged = seenRoute !== routeId;
+  if (routeChanged) {
+    setSeenRoute(routeId);
+    if (staleResults) setResults(null);
+    if (staleSelection) { setSelection(null); setBusy(false); }
+  }
+  const lastRoute = useRef(routeId);
+  const routeBound = useRef(false);
+  useEffect(() => {
+    if (lastRoute.current === routeId) return;
+    lastRoute.current = routeId;
+    if (!routeBound.current) return;
     operation.current++;
-    setBusy(false); setSelection({ place, dropped, slot }); setOptionsOpen(false);
+    request.current?.abort();
+    uiStore.getState().setSheetDetent(hasRoute ? "ride" : "peek");
+  }, [routeId, uiStore, hasRoute]);
+  // After the check above, so it reads what the previous route had open.
+  useEffect(() => { routeBound.current = storedResults?.routeId !== undefined || storedSelection?.routeId !== undefined; });
+
+  const open = useCallback((place: PlaceMatch, slot: "start" | "finish" = "finish", dropped = false, fromRoute?: string) => {
+    operation.current++;
+    setBusy(false); setSelection({ place, dropped, slot, routeId: fromRoute }); setOptionsOpen(false);
     services?.memory?.record(place);
     uiStore.getState().cancelPlacement();
     uiStore.getState().setSheetDetent("half");
@@ -227,7 +269,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     if (!route) { setOptionsOpen(false); return searchChip(chip, bias); }
     const controller = new AbortController();
     request.current = controller;
-    const loading = { chip, places: [], along: true, message: null };
+    const loading = { chip, places: [], routeId: route.routeId, message: null };
     setResults({ ...loading, status: "searching" });
     uiStore.getState().setSheetDetent("half");
     const line = route.geometry.map(p => [p.lon, p.lat] as const);
@@ -293,8 +335,11 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   const intercept = useCallback((intent: MapIntent): boolean => {
     if (intent.type === "map-click") close();
     if (intent.type !== "place-click" || !intent.placeId.startsWith("search:")) return false;
-    const match = results?.places.find((place) => `search:${place.id}` === intent.placeId) ?? selection?.place;
-    if (match !== undefined && match !== null) open(match);
+    const match = results?.places.find((place) => `search:${place.id}` === intent.placeId);
+    if (match !== undefined) open(match, "finish", false, results?.routeId);
+    else if (selection && `search:${selection.place.id}` === intent.placeId) {
+      open(selection.place, "finish", false, selection.routeId);
+    }
     return true;
   }, [close, results, selection, open]);
   const overlayPlace = useCallback((place: NearbyPlace) => open({ id: place.id, name: place.name, label: place.name, context: [place.category, place.address || place.city].filter(Boolean).join(" · "), coordinate: place.coordinate, provider: "places" }), [open]);
@@ -316,13 +361,18 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     const rows = (results?.places ?? []).map((entry) => ({ place: entry, miles: haversine(entry.coordinate, rider ?? bias) / 1609.344 }));
     return rider === null ? rows : rows.sort((a, b) => a.miles - b.miles);
   }, [results, rider, bias]);
-  const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" aria-label={`${results.chip.label} ${results.along ? "along your ride" : "nearby"}`}>
-    <h2>{results.chip.label}{results.along ? " along your ride" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
-    {results.status === "searching" ? <p role="status">Searching…</p> : results.status === "unavailable" ? <p role="status">{results.message}</p> : results.places.length === 0 ? <>
-      <p>{results.along ? "No matching stops found along your ride." : results.chip.empty}</p>
-      <button type="button" className="og-secondary" data-testid="search-this-area" onClick={searchThisArea}>Search this area</button>
-    </> : results.rows ? <StopResults rows={results.rows} along={Boolean(results.along)} gas={results.chip.id === "gas"}
-      onOpen={open} onAdd={hasRoute ? addStop : null} onDirections={directions} /> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
+  const along = results?.routeId !== undefined;
+  const areaSearch = <button type="button" className="og-secondary" data-testid="search-this-area" onClick={searchThisArea}>Search this area</button>;
+  const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" aria-label={`${results.chip.label} ${along ? "along your ride" : "nearby"}`}>
+    <h2>{results.chip.label}{along ? " along your ride" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
+    {results.status === "searching" ? <p role="status">Searching…</p> : results.status === "unavailable" ? <>
+      <p role="status">{results.message}</p>
+      {along && services !== undefined ? areaSearch : null}
+    </> : results.places.length === 0 ? <>
+      <p>{along ? "No matching stops found along your ride." : results.chip.empty}</p>
+      {areaSearch}
+    </> : results.rows ? <StopResults rows={results.rows} along={along} gas={results.chip.id === "gas"}
+      onOpen={match => open(match, "finish", false, results.routeId)} onAdd={hasRoute ? addStop : null} onDirections={directions} /> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
       <button type="button" className="og-result-row__main" data-testid="category-result" aria-current={selection?.place.id === place.id ? "true" : undefined} onClick={() => open(place)}>
         <strong>{place.name}</strong>
         <span className="og-result-row__meta">

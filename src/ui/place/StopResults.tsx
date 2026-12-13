@@ -1,10 +1,18 @@
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import type { StopRow } from "./stop-ranking";
 
+function arrivalTime(instant: number, timeZone: string | undefined) {
+  const at = new Date(instant);
+  const options = { hour: "numeric", minute: "2-digit", hour12: true } as const;
+  try {
+    return at.toLocaleTimeString("en-US", { ...options, ...(timeZone ? { timeZone } : {}) }).toLowerCase();
+  } catch {
+    return at.toLocaleTimeString("en-US", options).toLowerCase();
+  }
+}
+
 function arrivalLabel(row: StopRow) {
-  const at = row.arrival === null ? null : new Date(row.arrival).toLocaleTimeString("en-US", {
-    hour: "numeric", minute: "2-digit", hour12: true,
-  }).toLowerCase();
+  const at = row.arrival === null ? null : arrivalTime(row.arrival, row.place.hours?.zone);
   return [row.mile < 0.5 ? "Near the start" : `Mile ${Math.round(row.mile)}`, at && `about ${at}`].filter(Boolean).join(" · ");
 }
 
@@ -24,7 +32,7 @@ export function StopResults({ rows, along, gas, onOpen, onAdd, onDirections }: {
 }) {
   return <ul className="og-stop-list">{rows.map((row, index) => {
     const { place, extra } = row;
-    const best = index === 0 && row.open !== false && !row.beyondRange;
+    const best = index === 0 && row.open !== false && !row.beyondRange && !row.onwardOutOfRange;
     return <li key={place.id} className="og-result-row" data-best={best || undefined}>
       <button type="button" className="og-result-row__main" data-testid="category-result" onClick={() => onOpen(place)}>
         {best && <span className="og-stop-best" data-testid="best-stop">Best stop</span>}
