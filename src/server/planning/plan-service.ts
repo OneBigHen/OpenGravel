@@ -4,6 +4,9 @@ import { loopDirtTarget } from "@/application/planner/atlas-dirt-loops";
 import { createAtlasGenerators, observedUnpavedShare } from "@/application/planner/atlas-generators";
 import { corridorsInReachableEllipse, type GravelAtlasPort } from "@/application/roads/gravel-atlas";
 import { gravelAtlasFromEnv } from "@/server/roads/gravel-atlas";
+import type { PrizeIndexPort, PrizeKind } from "@/application/roads/prize-index";
+import { prizeIndexFromEnv } from "@/server/roads/prize-index";
+import { prizeLoopHeadings } from "@/application/planner/prize-loop-headings";
 import type { LoopHeadingPreference } from "@/application/planner/loop-heading";
 import { riderRoadEligibility } from "@/application/planner/rider-road-eligibility";
 import { deadEndSpurEligibility } from "@/application/planner/dead-end-spur-eligibility";
@@ -212,6 +215,8 @@ export interface PlanServiceDeps {
    */
   readonly knownRoads?: KnownRoadsPort;
   readonly gravelAtlas?: GravelAtlasPort;
+  /** Where the good roads lie, for a Curvy or Dirt loop's directions (`prize-loop-headings`). */
+  readonly prizeIndex?: PrizeIndexPort;
   /**
    * Road authority (route intelligence RI-1): closures and legal access. The
    * deployment's coordinator by default, `null` when `OGV_ROAD_AUTHORITY` is off.
@@ -710,6 +715,56 @@ async function candidateSource(input: {
   }
 }
 
+/** One direction per engine seed: the provider's full seed set. */
+const PRIZE_LOOP_SEEDS = 3;
+/**
+ * Dirt loops: a road without a mapped dirt surface is worth 0.4 of one with
+ * it. The bench value of 2026-12-13 (the rider's own dirt rule stays on top).
+ */
+const PRIZE_UNMAPPED_DIRT_FACTOR = 0.4;
+/**
+ * A prize loop's engine round-trip distance per minute asked, in km: the median
+ * over six bench loops (2026-12-13, all four profiles), where the per-profile
+ * estimate's first answers ran 1.4 to 2.5 times the asked time.
+ */
+const PRIZE_ROUND_TRIP_KM_PER_MINUTE = 0.5;
+
+/**
+ * The prize search for a Curvy or Dirt loop's full plan (bench 2026-12-13):
+ * each engine seed heads one of the three ways the prize index rates best,
+ * instead of a random way, and the loop keeps to the connected road network
+ * beyond its start. It changes where the engine looks, never what the planner
+ * accepts: every returned loop is measured and ranked as before. "Try another
+ * loop" (a variation) and other ride styles let the engine choose, as before.
+ */
+function prizeLoopFor(
+  request: ProviderRouteRequest,
+  index: PrizeIndexPort,
+): { readonly kind: PrizeKind; readonly prize: NonNullable<NonNullable<ProviderRouteRequest["discovery"]>["prize"]> } | null {
+  const discovery = request.discovery;
+  if (discovery === undefined || (discovery.variation ?? 0) > 0) return null;
+  const kind: PrizeKind | null = seeksDirt(request.options) ? "dirt" : request.options.roadCharacter === "curvy" ? "curvy" : null;
+  if (kind === null) return null;
+  const seedHeadings = prizeLoopHeadings({
+    index,
+    origin: request.origin,
+    targetMinutes: discovery.targetMinutes,
+    kind,
+    count: PRIZE_LOOP_SEEDS,
+    ...(discovery.headingDegrees === undefined ? {} : { riderHeadingDegrees: discovery.headingDegrees }),
+  });
+  if (seedHeadings.length === 0) return null;
+  return {
+    kind,
+    prize: {
+      seedHeadings,
+      connectedRoadsOnly: true,
+      roundTripKmPerMinute: PRIZE_ROUND_TRIP_KM_PER_MINUTE,
+      ...(kind === "dirt" ? { unmappedDirtFactor: PRIZE_UNMAPPED_DIRT_FACTOR } : {}),
+    },
+  };
+}
+
 /**
  * Plans one request. Validates first (so a bad body never reaches the router),
  * then asks the provider, then maps what came back. Never throws: every failure
@@ -841,10 +896,27 @@ async function planRideAttempt(
     });
     source = { ok: true, candidates: all.map(entry => entry.candidate), lanes };
   } else {
+    const prizeLoop = fullPlan && riderEnabled ? prizeLoopFor(parsed.value.request, deps.prizeIndex ?? prizeIndexFromEnv(riderEnv)) : null;
+    if (prizeLoop !== null && provider.graph !== undefined) {
+      // The connected-road rule is only sent to a graph known to carry
+      // `og_through`: read what the graph carries first (once per provider).
+      await provider.graph(signal);
+      if (signal.aborted) throw signal.reason;
+    }
+    const loopRequest = parsed.value.request;
     source = await candidateSource({
       fixture,
       provider,
-      request: { ...parsed.value.request, options: { ...parsed.value.request.options, includeAlternatives } },
+      request: prizeLoop === null || loopRequest.discovery === undefined
+        ? { ...loopRequest, options: { ...loopRequest.options, includeAlternatives } }
+        : {
+            ...loopRequest,
+            // One engine seed per prize direction: a seed with no direction
+            // would only repeat the old random ask.
+            discovery: { ...loopRequest.discovery, seedCount: prizeLoop.prize.seedHeadings.length, prize: prizeLoop.prize },
+            // A Curvy prize loop asks for the bends the way the bench did.
+            options: { ...loopRequest.options, includeAlternatives, ...(prizeLoop.kind === "curvy" ? { curvePressure: "strong" as const } : {}) },
+          },
       intent,
       // An explicit request-level option wins; the provider-level flag is the
       // fallback because that is the one the browser sets today (`OGV-D-211`).

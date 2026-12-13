@@ -262,6 +262,55 @@ describe("GraphHopper provider", () => {
     expect(mixed.calls[2]?.body["headings"]).toBeUndefined();
   });
 
+  it("gives each loop seed its own prize heading, and turns a little either way first when one runs off the map", async () => {
+    const { calls, fetcher } = stubFetch([
+      () => jsonResponse(RESPONSE_FIXTURE),
+      () => jsonResponse(RESPONSE_FIXTURE),
+      () => jsonResponse(RESPONSE_FIXTURE),
+    ]);
+    await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher }).candidates({
+      ...REQUEST,
+      destination: HARRISBURG,
+      discovery: { targetMinutes: 75, toleranceMinutes: 15, prize: { seedHeadings: [10, 130, 250], connectedRoadsOnly: true } },
+    }, new AbortController().signal);
+    expect(calls.map(({ body }) => (body["headings"] as number[])[0]!).sort((a, b) => a - b)).toEqual([10, 130, 250]);
+    expect(new Set(calls.map(({ body }) => body["round_trip.seed"])).size).toBe(3);
+
+    // Two seeds with prize headings and one the engine still chooses.
+    const partial = stubFetch([
+      () => jsonResponse(RESPONSE_FIXTURE),
+      () => jsonResponse(RESPONSE_FIXTURE),
+      () => jsonResponse(RESPONSE_FIXTURE),
+    ]);
+    await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: partial.fetcher }).candidates({
+      ...REQUEST,
+      destination: HARRISBURG,
+      discovery: { targetMinutes: 75, toleranceMinutes: 15, prize: { seedHeadings: [10, 130], connectedRoadsOnly: true } },
+    }, new AbortController().signal);
+    expect(partial.calls.filter(({ body }) => body["headings"] === undefined)).toHaveLength(1);
+
+    const offMap = () => jsonResponse({ message: "Could not find a valid point after 3 tries, for the point:39.79,-79.14" }, 400);
+    const turned = stubFetch([offMap, offMap, () => jsonResponse(RESPONSE_FIXTURE)]);
+    const answer = await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: turned.fetcher }).candidates({
+      ...REQUEST,
+      destination: HARRISBURG,
+      discovery: { targetMinutes: 75, toleranceMinutes: 15, seedCount: 1, prize: { seedHeadings: [100], connectedRoadsOnly: true } },
+    }, new AbortController().signal);
+    expect(answer.candidates).toHaveLength(1);
+    expect(turned.calls.map(({ body }) => (body["headings"] as number[])[0])).toEqual([100, 135, 65]);
+
+    // A bearing that had to turn keeps its turn for the length corrections that follow.
+    const long = () => jsonResponse({ ...RESPONSE_FIXTURE, paths: [{ ...RESPONSE_FIXTURE.paths[0]!, time: 200 * 60_000 }] });
+    const kept = stubFetch([offMap, long, () => jsonResponse(RESPONSE_FIXTURE)]);
+    await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: kept.fetcher }).candidates({
+      ...REQUEST,
+      destination: HARRISBURG,
+      discovery: { targetMinutes: 75, toleranceMinutes: 15, seedCount: 1, prize: { seedHeadings: [100], connectedRoadsOnly: true } },
+    }, new AbortController().signal);
+    expect(kept.calls.map(({ body }) => (body["headings"] as number[])[0])).toEqual([100, 135, 135]);
+    expect(kept.calls[2]!.body["round_trip.distance"]).toBeLessThan(kept.calls[1]!.body["round_trip.distance"] as number);
+  });
+
   it("keeps successful loop seeds when one optional round-trip attempt has no path", async () => {
     const { fetcher } = stubFetch([
       () => jsonResponse(RESPONSE_FIXTURE),

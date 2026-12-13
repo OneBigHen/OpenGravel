@@ -1,0 +1,214 @@
+/**
+ * Which ways a Curvy or Dirt loop should head, chosen from the prize index
+ * before the engine is asked (no router calls).
+ *
+ * A round trip is an engine loop that starts off along one bearing. Without a
+ * bearing the engine picks one at random from its seed, so the planner used
+ * to ask three random directions per lane and hope one ran through good roads
+ * (scorecard 2026-12-13: a Loyalsock gravel loop came back with 15 % dirt from
+ * a start ringed by forest roads). Here the three engine seeds get the three
+ * best directions instead, at the same number of engine calls.
+ *
+ * The search is a small, bounded orienteering estimate: it tries triangle
+ * loops start → A → B → start through "anchor" roads the index marks (a long
+ * mapped-dirt road, or the bendiest quiet road of a cell, both on the
+ * connected road network), keeps those near the asked length, scores the
+ * prize near their straight legs, and returns the bearings toward the middle
+ * of the best few that point different ways. It is an estimate of where the
+ * prize lies, never a route: the engine still builds and the planner still
+ * measures every loop.
+ */
+
+import type { Coordinate } from "@/domain/ride/types";
+import {
+  PRIZE_CELL_LON_DEGREES,
+  prizeCellKey,
+  prizeCellOf,
+  type PrizeCell,
+  type PrizeIndexPort,
+  type PrizeKind,
+} from "@/application/roads/prize-index";
+
+/**
+ * Road kilometres a loop covers per minute of riding, as the planner's own
+ * bench measured them on the tuning loops (2026-12-13): dirt loops about 37
+ * km/h, curvy loops about 48 km/h.
+ */
+const KM_PER_MINUTE: Readonly<Record<PrizeKind, number>> = { dirt: 0.62, curvy: 0.8 };
+/** Road kilometres per straight kilometre between the anchors. */
+const CIRCUITY = 1.35;
+/** How far a triangle's straight length may be from the target, as a share. */
+const LENGTH_TOLERANCE = 0.12;
+/** The anchors kept for pairing: the strongest, no two closer than 3 km. */
+const MAX_ANCHORS = 90;
+const ANCHOR_SPACING_KM = 3;
+/** Anchors closer to the start than this are the start, not a direction. */
+const MIN_ANCHOR_KM = 2;
+/** Two anchors closer in bearing than this make a hairpin, not a loop. */
+const MIN_ANCHOR_SPREAD_DEGREES = 25;
+/** A leg sample with less road than this near it is crossing empty country. */
+const EMPTY_ROAD_METERS = 500;
+/** A triangle that crosses more empty country than this is not a ride. */
+const MAX_EMPTY_SHARE = 0.25;
+/** Different directions must differ by at least this much. */
+const MIN_HEADING_GAP_DEGREES = 60;
+
+export interface PrizeLoopHeadingInput {
+  readonly index: PrizeIndexPort;
+  readonly origin: Coordinate;
+  readonly targetMinutes: number;
+  readonly kind: PrizeKind;
+  /** How many directions to return at most (one per engine seed). */
+  readonly count: number;
+  /**
+   * The rider's own "Which way?" bearing. Only directions within a quarter
+   * turn of it are returned, so the index never overrides the rider.
+   */
+  readonly riderHeadingDegrees?: number;
+}
+
+interface Anchor {
+  readonly point: Coordinate;
+  readonly prize: number;
+}
+
+function kmBetween(a: Coordinate, b: Coordinate): number {
+  const radians = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * radians;
+  const dLon = (b.lon - a.lon) * radians;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * radians) * Math.cos(b.lat * radians) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371.0088 * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
+export function bearingBetween(a: Coordinate, b: Coordinate): number {
+  const radians = Math.PI / 180;
+  const y = Math.sin((b.lon - a.lon) * radians) * Math.cos(b.lat * radians);
+  const x = Math.cos(a.lat * radians) * Math.sin(b.lat * radians) -
+    Math.sin(a.lat * radians) * Math.cos(b.lat * radians) * Math.cos((b.lon - a.lon) * radians);
+  return ((Math.atan2(y, x) / radians) + 360) % 360;
+}
+
+export function angleBetween(a: number, b: number): number {
+  const difference = Math.abs(a - b) % 360;
+  return difference > 180 ? 360 - difference : difference;
+}
+
+function prizeOf(cell: PrizeCell | undefined, kind: PrizeKind): number {
+  if (cell === undefined) return 0;
+  return kind === "dirt" ? cell.dirtMeters : cell.bendMeters;
+}
+
+/** The prize at a point: its cell in full and the eight around it at half. */
+function prizeNear(index: PrizeIndexPort, point: Coordinate, kind: PrizeKind): number {
+  const [row, column] = prizeCellOf(point);
+  let prize = 0;
+  for (let di = -1; di <= 1; di += 1) {
+    for (let dj = -1; dj <= 1; dj += 1) {
+      prize += (di === 0 && dj === 0 ? 1 : 0.5) * prizeOf(index.cellAt(row + di, column + dj), kind);
+    }
+  }
+  return prize;
+}
+
+function anchorsAround(index: PrizeIndexPort, origin: Coordinate, maxKm: number, kind: PrizeKind): Anchor[] {
+  const [row, column] = prizeCellOf(origin);
+  const rows = Math.ceil(maxKm / 1.11);
+  const columns = Math.ceil(maxKm / (111.32 * PRIZE_CELL_LON_DEGREES * Math.max(0.2, Math.cos((origin.lat * Math.PI) / 180))));
+  const found: Anchor[] = [];
+  for (let i = row - rows; i <= row + rows; i += 1) {
+    for (let j = column - columns; j <= column + columns; j += 1) {
+      const cell = index.cellAt(i, j);
+      const point = kind === "dirt" ? cell?.dirtAnchor : cell?.curvyAnchor;
+      if (point === undefined) continue;
+      const km = kmBetween(origin, point);
+      if (km > maxKm || km < MIN_ANCHOR_KM) continue;
+      found.push({ point, prize: prizeNear(index, point, kind) });
+    }
+  }
+  found.sort((a, b) => b.prize - a.prize);
+  const kept: Anchor[] = [];
+  for (const anchor of found) {
+    if (kept.every((other) => kmBetween(other.point, anchor.point) > ANCHOR_SPACING_KM)) kept.push(anchor);
+    if (kept.length >= MAX_ANCHORS) break;
+  }
+  return kept;
+}
+
+/** Prize, road and busy metres within about a cell of a loop's straight legs. */
+function corridorOf(index: PrizeIndexPort, corners: readonly Coordinate[], kind: PrizeKind) {
+  let prize = 0;
+  let road = 0;
+  let busy = 0;
+  let empty = 0;
+  let samples = 0;
+  const seen = new Set<number>();
+  for (let leg = 1; leg < corners.length; leg += 1) {
+    const from = corners[leg - 1]!;
+    const to = corners[leg]!;
+    const steps = Math.max(1, Math.round(kmBetween(from, to)));
+    for (let step = 0; step < steps; step += 1) {
+      const t = (step + 0.5) / steps;
+      const [row, column] = prizeCellOf({ lat: from.lat + (to.lat - from.lat) * t, lon: from.lon + (to.lon - from.lon) * t });
+      samples += 1;
+      let nearbyRoad = 0;
+      for (let di = -1; di <= 1; di += 1) {
+        for (let dj = -1; dj <= 1; dj += 1) {
+          const cell = index.cellAt(row + di, column + dj);
+          if (cell === undefined) continue;
+          nearbyRoad += cell.roadMeters;
+          const key = prizeCellKey(row + di, column + dj);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          prize += prizeOf(cell, kind);
+          road += cell.roadMeters;
+          busy += cell.busyMeters;
+        }
+      }
+      if (nearbyRoad < EMPTY_ROAD_METERS) empty += 1;
+    }
+  }
+  return { prize, road, busy, emptyShare: samples > 0 ? empty / samples : 1 };
+}
+
+interface ScoredLoop {
+  readonly bearing: number;
+  readonly score: number;
+}
+
+/**
+ * Up to `count` start bearings for a loop of `targetMinutes`, best first and
+ * at least 60° apart. Empty when the index has nothing near the start (the
+ * caller then lets the engine choose, as before).
+ */
+export function prizeLoopHeadings(input: PrizeLoopHeadingInput): readonly number[] {
+  if (!input.index.availability().available || !(input.targetMinutes > 0) || input.count < 1) return [];
+  const targetKm = KM_PER_MINUTE[input.kind] * input.targetMinutes;
+  const straightTarget = targetKm / CIRCUITY;
+  const anchors = anchorsAround(input.index, input.origin, straightTarget / 2, input.kind);
+  const loops: ScoredLoop[] = [];
+  for (let first = 0; first < anchors.length; first += 1) {
+    for (let second = first + 1; second < anchors.length; second += 1) {
+      const a = anchors[first]!.point;
+      const b = anchors[second]!.point;
+      // One turning sense (clockwise by bearing from the start), so each pair is one loop.
+      const [p, q] = (bearingBetween(input.origin, b) - bearingBetween(input.origin, a) + 360) % 360 < 180 ? [a, b] : [b, a];
+      const straight = kmBetween(input.origin, p) + kmBetween(p, q) + kmBetween(q, input.origin);
+      if (Math.abs(straight - straightTarget) > LENGTH_TOLERANCE * straightTarget) continue;
+      if (angleBetween(bearingBetween(input.origin, p), bearingBetween(input.origin, q)) < MIN_ANCHOR_SPREAD_DEGREES) continue;
+      const corridor = corridorOf(input.index, [input.origin, p, q, input.origin], input.kind);
+      if (corridor.emptyShare > MAX_EMPTY_SHARE) continue;
+      const busyShare = corridor.road > 0 ? corridor.busy / corridor.road : 0;
+      const bearing = bearingBetween(input.origin, { lat: (p.lat + q.lat) / 2, lon: (p.lon + q.lon) / 2 });
+      if (input.riderHeadingDegrees !== undefined && angleBetween(bearing, input.riderHeadingDegrees) > 90) continue;
+      loops.push({ bearing, score: (corridor.prize / straightTarget) * (1 - 0.5 * busyShare) * (1 - corridor.emptyShare) });
+    }
+  }
+  loops.sort((a, b) => b.score - a.score);
+  const headings: number[] = [];
+  for (const loop of loops) {
+    if (loop.score <= 0) break;
+    if (headings.every((heading) => angleBetween(heading, loop.bearing) >= MIN_HEADING_GAP_DEGREES)) headings.push(Math.round(loop.bearing) % 360);
+    if (headings.length >= input.count) break;
+  }
+  return headings;
+}

@@ -108,6 +108,8 @@ interface SeedAnswer {
   readonly paths: readonly GraphHopperPath[];
   readonly engineVersion: string;
   readonly degraded: boolean;
+  /** The start bearing that answered, when a prize bearing had to turn off the map edge. */
+  readonly heading?: number;
 }
 
 /** Corrections a loop gets toward its ride time (OGV-D-262). */
@@ -476,13 +478,18 @@ export function createGraphHopperProvider(
 
       const details = [...REQUESTED_DETAILS];
       const seeds = request.discovery === undefined ? [undefined] : discoverySeeds(discoveryKey(request), request.discovery.seedCount);
+      // A prize loop gives each engine seed its own start bearing
+      // (`discovery.prize`); a seed without one lets the engine choose.
+      const seedHeadings = request.discovery?.prize?.seedHeadings ?? [];
       const answerFor = async (
         seed: number | undefined,
         distanceScale?: number,
         chunk?: SketchChunkOverride,
+        heading?: number,
       ): Promise<SeedAnswer> => {
-        let attempt = await postRoute(details, false, seed, distanceScale, chunk);
+        let attempt = await postRoute(details, false, seed, distanceScale, chunk, heading);
         let degraded = false;
+        let turnedHeading: number | undefined;
         let sentDetails: readonly string[] = details;
         let sentOmitSmoothness = false;
 
@@ -495,7 +502,7 @@ export function createGraphHopperProvider(
               ? details
               : details.filter((detail) => !unsupportedDetails.includes(detail));
             sentOmitSmoothness = unsupportedEncodedValue === "smoothness";
-            attempt = await postRoute(sentDetails, sentOmitSmoothness, seed, distanceScale, chunk);
+            attempt = await postRoute(sentDetails, sentOmitSmoothness, seed, distanceScale, chunk, heading);
           }
         }
 
@@ -507,10 +514,15 @@ export function createGraphHopperProvider(
           !attempt.response.ok && hosted === undefined && request.discovery !== undefined &&
           request.discovery.headingDegrees === undefined && LOOP_POINT_MISS.test(attempt.payload.message ?? "")
         ) {
-          const first = ((seed ?? 0) * 137) % 360;
+          const first = heading ?? ((seed ?? 0) * 137) % 360;
+          // A prize bearing turns a little either way before it gives up its
+          // direction; an engine-chosen one tries the other three ways.
+          const turns = heading === undefined ? [90, 180, 270] : [35, 325, 90];
           // Only an off-map miss turns again: any other refusal goes on to its own handling.
-          for (let turn = 1; turn < 4 && !attempt.response.ok && !signal.aborted && LOOP_POINT_MISS.test(attempt.payload.message ?? ""); turn += 1) {
-            attempt = await postRoute(sentDetails, sentOmitSmoothness, seed, distanceScale, chunk, (first + turn * 90) % 360);
+          for (const turn of turns) {
+            if (attempt.response.ok || signal.aborted || !LOOP_POINT_MISS.test(attempt.payload.message ?? "")) break;
+            attempt = await postRoute(sentDetails, sentOmitSmoothness, seed, distanceScale, chunk, (first + turn) % 360);
+            if (attempt.response.ok && heading !== undefined) turnedHeading = (first + turn) % 360;
           }
         }
 
@@ -529,6 +541,7 @@ export function createGraphHopperProvider(
           paths,
           engineVersion: attempt.payload.info?.version ?? FALLBACK_ENGINE_VERSION,
           degraded,
+          ...(turnedHeading === undefined ? {} : { heading: turnedHeading }),
         };
       };
 
@@ -541,12 +554,16 @@ export function createGraphHopperProvider(
         seed: number | undefined,
         startScale = 1,
         stopAt = Number.POSITIVE_INFINITY,
-      ): Promise<{ readonly answer: SeedAnswer; readonly scale: number }> => {
+        startHeading?: number,
+      ): Promise<{ readonly answer: SeedAnswer; readonly scale: number; readonly heading?: number }> => {
         const discovery = request.discovery;
         let firstScale = startScale;
         let best: SeedAnswer;
+        // A prize bearing that had to turn off the map edge keeps its turn for
+        // the corrections that follow, instead of missing the edge again.
+        let heading = startHeading;
         try {
-          best = await answerFor(seed, startScale === 1 ? undefined : startScale);
+          best = await answerFor(seed, startScale === 1 ? undefined : startScale, undefined, heading);
         } catch (caught) {
           // The search ran into the node cap: this seed's loop is far bigger
           // than asked. Ask again for a smaller one (cheap) instead of losing
@@ -556,10 +573,11 @@ export function createGraphHopperProvider(
             startScale * LOOP_NODE_CAP_RETRY_SCALE < LOOP_SCALE_MIN
           ) throw caught;
           firstScale = startScale * LOOP_NODE_CAP_RETRY_SCALE;
-          best = await answerFor(seed, firstScale);
+          best = await answerFor(seed, firstScale, undefined, heading);
         }
+        heading = best.heading ?? heading;
         let bestScale = firstScale;
-        if (discovery === undefined) return { answer: best, scale: bestScale };
+        if (discovery === undefined) return { answer: best, scale: bestScale, ...(heading === undefined ? {} : { heading }) };
         const targetMs = discovery.targetMinutes * 60_000;
         const toleranceMs = discovery.toleranceMinutes * 60_000;
         const miss = (answer: SeedAnswer): number =>
@@ -571,17 +589,18 @@ export function createGraphHopperProvider(
           scale = Math.min(LOOP_SCALE_MAX, Math.max(LOOP_SCALE_MIN, (scale * targetMs) / time));
           let next: SeedAnswer;
           try {
-            next = await answerFor(seed, scale);
+            next = await answerFor(seed, scale, undefined, heading);
           } catch (caught) {
             if (signal.aborted) throw caught;
             break;
           }
+          heading = next.heading ?? heading;
           if (miss(next) < miss(best)) {
             best = next;
             bestScale = scale;
           }
         }
-        return { answer: best, scale: bestScale };
+        return { answer: best, scale: bestScale, ...(heading === undefined ? {} : { heading }) };
       };
 
       const retraces = (answer: SeedAnswer): boolean => {
@@ -592,14 +611,14 @@ export function createGraphHopperProvider(
       // another seed, and the first answer without that is kept. When every
       // seed retraces, the first answer stands: the planner decides what to do
       // with it, the adapter does not hide it.
-      const quickOne = async (seed: number): Promise<SeedAnswer> => {
+      const quickOne = async (seed: number, heading?: number): Promise<SeedAnswer> => {
         const started = Date.now();
         // A seed the engine cannot place a loop on is replaced by the next one,
         // while there is still time, instead of costing the rider the first answer.
         let firstFailure: unknown;
         let first: Awaited<ReturnType<typeof calibrateSeed>> | undefined;
         try {
-          first = await calibrateSeed(seed, 1, started + FIRST_ANSWER_RESEED_BUDGET_MS);
+          first = await calibrateSeed(seed, 1, started + FIRST_ANSWER_RESEED_BUDGET_MS, heading);
         } catch (caught) {
           if (signal.aborted || hosted !== undefined) throw caught;
           firstFailure = caught;
@@ -609,7 +628,7 @@ export function createGraphHopperProvider(
           if (Date.now() - started > FIRST_ANSWER_RESEED_BUDGET_MS) break;
           let again: SeedAnswer;
           try {
-            again = (await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first?.scale ?? 1, started + 2 * FIRST_ANSWER_RESEED_BUDGET_MS)).answer;
+            again = (await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first?.scale ?? 1, started + 2 * FIRST_ANSWER_RESEED_BUDGET_MS, first?.heading ?? heading)).answer;
           } catch (caught) {
             if (signal.aborted) throw caught;
             firstFailure ??= caught;
@@ -620,8 +639,8 @@ export function createGraphHopperProvider(
         if (first === undefined) throw firstFailure;
         return first.answer;
       };
-      const quick = (seed: number): Promise<SeedAnswer> => {
-        const primary = quickOne(seed);
+      const quick = (seed: number, heading?: number): Promise<SeedAnswer> => {
+        const primary = quickOne(seed, heading);
         return new Promise<SeedAnswer>((resolve, reject) => {
           let open = 1;
           let failure: unknown;
@@ -636,15 +655,15 @@ export function createGraphHopperProvider(
           const timer = setTimeout(() => {
             if (signal.aborted) return;
             open += 1;
-            settle(quickOne((seed + FIRST_ANSWER_HEDGE_SEED_STEP) % 2_147_483_647));
+            settle(quickOne((seed + FIRST_ANSWER_HEDGE_SEED_STEP) % 2_147_483_647, heading));
           }, FIRST_ANSWER_HEDGE_MS);
           const clear = (): void => clearTimeout(timer);
           primary.then(clear, () => undefined);
         });
       };
-      const calibrated = async (seed: number | undefined): Promise<SeedAnswer> => {
-        if (seed !== undefined && request.discovery?.firstAnswer === true) return quick(seed);
-        const first = await calibrateSeed(seed);
+      const calibrated = async (seed: number | undefined, heading?: number): Promise<SeedAnswer> => {
+        if (seed !== undefined && request.discovery?.firstAnswer === true) return quick(seed, heading);
+        const first = await calibrateSeed(seed, 1, Number.POSITIVE_INFINITY, heading);
         // The hosted free plan bills every call, so it never gets the extra asks.
         if (seed === undefined || options.reseedDeadEndLoops === false || hosted !== undefined || !retraces(first.answer)) {
           return first.answer;
@@ -652,7 +671,7 @@ export function createGraphHopperProvider(
         for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS; attempt += 1) {
           let again: SeedAnswer;
           try {
-            again = (await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first.scale)).answer;
+            again = (await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first.scale, Number.POSITIVE_INFINITY, first.heading ?? heading)).answer;
           } catch (caught) {
             if (signal.aborted) throw caught;
             continue;
@@ -690,8 +709,8 @@ export function createGraphHopperProvider(
         return { paths: [routed.path], engineVersion: routed.engineVersion, degraded: routed.degraded };
       };
 
-      const settledAnswers = await Promise.allSettled(seeds.map(async (seed) => {
-        const answer = sketchRouted ? await sketchAnswer() : await calibrated(seed);
+      const settledAnswers = await Promise.allSettled(seeds.map(async (seed, at) => {
+        const answer = sketchRouted ? await sketchAnswer() : await calibrated(seed, seedHeadings[at]);
         return answer.paths.map((path, index) => parseGraphHopperPath(path, {
           providerId: GRAPHHOPPER_PROVIDER_ID,
           profile: request.profile,
