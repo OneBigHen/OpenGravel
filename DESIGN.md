@@ -278,6 +278,19 @@ the primary button.
   summary's time is 30–38px heavy numerals; the ride's name is headline size, two lines at most; Compare rides
   is a full-width quiet row with a chevron at every width. The planner's map buttons share one glass capsule
   split by hairlines. The selected place's map label is a pill in the interface face, night-coloured at Night.
+- 2026-12-12 Polish round (PR #378): the phone map keeps two floating controls, so the 3D button
+  leaves phones (tablets and desktop keep it). The search bar says "Search here" and drops the weather
+  note on a phone when it only repeats the sky. A GPS start is named by its town ("Loop from State
+  College"), never the nearest business. Route facts never break mid-fact; Explore's Recenter and Fit
+  routes are glass pills like the map's own buttons; the night toast is a dark card. A missing Explore
+  ride uses the not-found card, every Settings on/off is the same switch, and the share sheet's inputs
+  are the app's inputs. Tablets get one-column Explore with the map on top and a wider search bar.
+- 2026-12-12 Live QA on prod (PR #378): the one-line route pill says "You → Jim Thorpe" (a GPS start
+  took half a 320px phone and cut the destination to "J…"). The fastest line is called Fastest on the map
+  and in Compare, never "Option 2". With no closure feed for the area the ride says so ("No closure feed
+  for this area") instead of "Closure check did not answer". "Climb 2,104 ft" never breaks. The "Found a
+  better ride" toast sits left of the map buttons instead of over them. Starting a ride off the line says
+  "Head to the route · 300 ft", not "Finding you on the route…".
 
 ## Open proposals
 

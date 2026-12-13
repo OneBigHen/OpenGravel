@@ -17,12 +17,9 @@
     pointer-events: none;
   }
 
-  /* On a tablet the search keeps a phone's width, beside the map's controls. */
+  /* On a tablet the search keeps a phone's width, beside the map's controls (wider on a tall tablet, at the end). */
   @media (min-width: 761px) {
-    .og-top-search {
-      right: auto;
-      width: 400px;
-    }
+    .og-top-search { right: auto; width: 400px; }
   }
 
   .og-top-search__row {
@@ -294,11 +291,11 @@
   }
 }
 
-@media (max-width: 360px) { /* QA-01: the weather pill steps aside so it never pushes the menu over search */
-  .og-top-search__bar { gap: var(--og-space-2); }
-  .og-conditions__pill { padding: 0 var(--og-space-3); }
-  .og-conditions__note, .og-conditions__glyph { display: none; }
-}
+/* QA-01: the weather pill steps aside so it never pushes the menu over search */
+@media (max-width: 360px) { .og-top-search__bar { gap: var(--og-space-2); } .og-conditions__pill { padding: 0 var(--og-space-3); } .og-conditions__note, .og-conditions__glyph { display: none; } }
+
+/* Phones: "Dark 4:34 PM" squeezed "Search here" to "Se…"; it waits in the panel. Rain, wind, alerts stay, short. */
+@media (max-width: 760px) { .og-conditions__pill[data-tone="info"] .og-conditions__note { display: none; } .og-conditions__note { max-width: 76px; } }
 
 /* Typing a search: the weather steps aside on every phone, so the words typed have the whole bar (at 390 with an alert the field was 50px wide). */
 .og-top-search__bar:focus-within .og-conditions { display: none; }
@@ -522,3 +519,4 @@
   .og-top-search .og-place-search { min-width: 96px; }
   .og-top-search .og-conditions { flex: 0 1 auto; min-width: 0; }
 }
+@media (min-width: 761px) and (max-width: 1180px) and (min-height: 501px) { .og-top-search { width: 480px; } .og-top-search .og-conditions__note { max-width: 132px; } } /* a sideways phone keeps 400px: the 3D button sits beside it */

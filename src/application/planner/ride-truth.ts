@@ -265,6 +265,11 @@ function checkedLine(input: RideTruthInput): RideTruthLine {
   if (closures === undefined) return { tone: "unknown", text: "Closure check did not answer" };
   if (closures.status === "stale") return { tone: "unknown", text: "Closure check is out of date" };
   if (!isUsableEvidence(closures) || typeof closures.value !== "number" || !Number.isFinite(closures.value)) {
+    // No feed for the area is not a failure: saying "did not answer" on every
+    // ride read as something broken (live QA, 2026-12-12). Still never "open".
+    const reason = closures.reason ?? "";
+    if (/^No closure feed covers this route/.test(reason)) return { tone: "unknown", text: "No closure feed for this area" };
+    if (/^No closure feed covers all of this route/.test(reason)) return { tone: "unknown", text: "Closures checked on part of this route only" };
     return { tone: "unknown", text: "Closure check did not answer" };
   }
 

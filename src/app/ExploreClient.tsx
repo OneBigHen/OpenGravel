@@ -323,15 +323,21 @@ function RouteLoadFailure({ kind, onRetry }: {
     <main id="main" className="og-explore">
       <AppBar current="/explore" />
       <div className="og-explore-detail-status">
-        <p className="og-explore-status" role="alert">
-          {kind === "missing"
-            ? "That route is not on Explore. It may have been removed."
-            : "That route could not be loaded. Check your connection and try again."}
-        </p>
-        <div className="og-explore-detail-status__actions">
-          <Link className="og-secondary" href="/explore">Back to Explore</Link>
-          {kind === "unreachable" ? <button type="button" className="og-secondary" onClick={onRetry}>Try again</button> : null}
-        </div>
+        <section className="og-not-found__card" aria-labelledby="route-missing-title">
+          <div className="og-not-found__copy">
+            <p className="og-eyebrow">{kind === "missing" ? "Ride not found" : "Couldn’t load"}</p>
+            <h1 id="route-missing-title">{kind === "missing" ? "This ride has moved on." : "This ride didn’t load."}</h1>
+            <p role="alert">
+              {kind === "missing"
+                ? "That route is not on Explore. It may have been removed."
+                : "That route could not be loaded. Check your connection and try again."}
+            </p>
+            <div className="og-not-found__actions">
+              {kind === "unreachable" ? <button type="button" className="og-primary" onClick={onRetry}>Try again</button> : null}
+              <Link className={kind === "missing" ? "og-primary" : "og-secondary"} href="/explore">Back to Explore</Link>
+            </div>
+          </div>
+        </section>
       </div>
     </main>
   );

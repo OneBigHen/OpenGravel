@@ -857,8 +857,10 @@
   .og-library__list {
     gap: var(--og-space-5);
     overflow: visible;
+    border: 0;
     border-radius: 0;
     background: transparent;
+    box-shadow: none;
   }
 
   .og-library__row {
@@ -1050,7 +1052,6 @@
 .og-rides__empty-finish { fill: var(--og-surface); stroke: var(--og-ink); stroke-width: 3; }
 
 .og-import__more-toggle,
-.og-rides__empty-more,
 .og-rides__empty-link {
   padding: 0;
   border: 0;
@@ -1063,9 +1064,5 @@
   cursor: pointer;
 }
 
-.og-rides__empty-more { min-height: var(--og-touch); }
-
-.og-import__more-toggle {
-  justify-self: start;
-  min-height: var(--og-touch);
-}
+.og-import__more-toggle { justify-self: start; min-height: var(--og-touch); }
+.og-rides__empty-link { display: inline-flex; align-items: center; justify-self: start; min-height: var(--og-touch); }

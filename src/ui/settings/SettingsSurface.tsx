@@ -340,13 +340,14 @@ export function SettingsSurface({
             chevron={false}
             testId="settings-save-home"
           />
-          <SettingsRowButton
-            label="Clear"
+          {/* Only a saved home can be cleared: a greyed "Clear" under "Not set" read as broken. */}
+          {homeSaved ? <SettingsRowButton
+            label="Clear home"
             onClick={() => onClearHome?.()}
-            disabled={!homeSaved || homeBusy || onClearHome === undefined}
+            disabled={homeBusy || onClearHome === undefined}
             chevron={false}
             testId="settings-clear-home"
-          />
+          /> : null}
           {homeFeedback === null ? null : (
             <p className="og-settings__home-feedback" role="status" data-testid="settings-home-feedback">{homeFeedback}</p>
           )}
@@ -438,17 +439,20 @@ export function SettingsSurface({
                   <p className="og-settings__note">{TELEMETRY_ACKNOWLEDGEMENT.offUntilAcknowledgedNote}</p>
                 </div>
               </details>
-              <label className="og-settings__row og-settings__row--check">
+              <label className="og-settings__row og-settings__row--switch">
                 <span className="og-settings__row-text">
                   <span className="og-settings__row-label">Share anonymous usage data</span>
                   <span className="og-settings__row-meta">Off until you acknowledge. You can turn it off again any time.</span>
                 </span>
-                <input
-                  type="checkbox"
-                  aria-label="Share anonymous usage data"
-                  checked={telemetryGateOpen("hosted-beta", telemetryConsent)}
-                  onChange={(event) => onTelemetryConsentChange?.(event.target.checked ? acknowledgedConsentState(new Date().toISOString()) : { status: "unacknowledged" })}
-                />
+                <span className="og-style__switch">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Share anonymous usage data"
+                    checked={telemetryGateOpen("hosted-beta", telemetryConsent)}
+                    onChange={(event) => onTelemetryConsentChange?.(event.target.checked ? acknowledgedConsentState(new Date().toISOString()) : { status: "unacknowledged" })}
+                  />
+                </span>
               </label>
             </>
           ) : null}

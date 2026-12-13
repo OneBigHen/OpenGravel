@@ -282,6 +282,7 @@ export function usePlannerPlaces(input: {
     const blank = (document: RideDocument): boolean => document.intent.start === null && document.intent.finish === null && document.intent.breadcrumb == null && document.intent.sketch == null;
     if (!blank(rideDocumentStore.getState().document)) return;
     let cancelled = false;
+    let settled = false;
     // The rider's own action always wins over this background fill: if they
     // set a start or destination, or left the planner (Record, Just ride),
     // while the fix was on its way, the answer is dropped. Not a revision or
@@ -293,6 +294,9 @@ export function usePlannerPlaces(input: {
     };
     const askAllowed = autoLocateMode === "ask";
     void position.permission().then(async (permission) => {
+      if (cancelled) return;
+      // Answered (yes or no): a later re-run never asks again.
+      settled = true;
       if ((permission !== "granted" && !(askAllowed && permission === "prompt")) || !stillFresh()) return;
       const outcome = await locateOnce(position);
       // Startup seeds a new ride with the garage's active bike only while the
@@ -307,9 +311,13 @@ export function usePlannerPlaces(input: {
         settleEndpointPlacement(plannerUiStore, "start");
         plannerUiStore.getState().requestFit(searchFitExtent(result.document));
       }
-    }).catch(() => undefined);
+    }).catch(() => { settled = true; });
     return () => {
       cancelled = true;
+      // Torn down before the permission answer came back (React's dev double
+      // mount, or a dependency change): let the next run try again, so the map
+      // still opens on the rider.
+      if (!settled) autoLocated.current = false;
     };
   }, [position, start, finish, rideDocumentStore, plannerUiStore, autoLocateMode]);
 

@@ -80,7 +80,7 @@ test("active bike carries into a new ride and local data can be exported or dele
   await expect(page.getByTestId("settings-clear-home")).toBeEnabled();
   await page.getByTestId("settings-clear-home").click();
   await expect(page.getByRole("status")).toContainText("Saved Home was cleared");
-  await expect(page.getByTestId("settings-clear-home")).toBeDisabled();
+  await expect(page.getByTestId("settings-clear-home")).toHaveCount(0);
   await page.getByTestId("settings-save-home").click();
   await expect(page.getByRole("status")).toContainText("saved as Home on this device");
 

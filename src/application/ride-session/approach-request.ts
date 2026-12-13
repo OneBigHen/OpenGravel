@@ -55,7 +55,10 @@ export function needsApproach(meters: number): boolean {
 export function approachLabel(meters: number): string | null {
   if (!needsApproach(meters)) return null;
   const miles = meters / METERS_PER_MILE;
-  return `Ride to the start · ${miles < 10 ? miles.toFixed(1).replace(/\.0$/, "") : Math.round(miles)} mi`;
+  // Fives past 25 mi, as the route page's "Starts 70 mi from you" says it, so
+  // the two never read 70 and 69 for the same straight-line distance.
+  const spoken = miles < 25 ? miles.toFixed(0) : String(Math.round(miles / 5) * 5);
+  return `Ride to the start · ${spoken} mi`;
 }
 
 /** Remember that this ride is to be ridden from where the rider is now. */

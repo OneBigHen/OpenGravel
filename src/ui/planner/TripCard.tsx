@@ -38,10 +38,12 @@ export function TripCard({ startLabel, finishLabel, loop, onEdit, onClose, close
     <button type="button" className="og-trip__lines og-trip__one" data-testid="trip-edit" aria-label={editLabel} onClick={onEdit}>
       {loop ? <>
         <span className="og-trip__dot" data-end="loop" aria-hidden="true"/>
-        <span className="og-trip__label og-trip__label--finish">{`Loop from ${startLabel}`}</span>
+        <span className="og-trip__label og-trip__label--finish">{`Loop from ${startLabel === "Your location" ? "your location" : startLabel}`}</span>
       </> : <>
         <span className="og-trip__dot" data-end="start" aria-hidden="true"/>
-        <span className="og-trip__label og-trip__label--start">{startLabel}</span>
+        {/* "You" on the one-line pill: "Your location" took half of a 320px
+            phone and left the destination as "J…" (live QA 2026-12-12). */}
+        <span className="og-trip__label og-trip__label--start">{startLabel === "Your location" ? "You" : startLabel}</span>
         <svg className="og-trip__arrow" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
         <span className="og-trip__dot" data-end="finish" aria-hidden="true"/>
         <span className="og-trip__label og-trip__label--finish">{finishLabel}</span>

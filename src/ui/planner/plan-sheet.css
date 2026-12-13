@@ -162,7 +162,8 @@
   /* Full sheet width (N3): the bar is a button that shows the longest unpaved
      stretch, so it is as wide as the sheet and reads at a glance. */
   .og-phone-summary .og-phone-summary__strip { display: flex; width: 100%; max-width: none; height: 8px; gap: 3px; overflow: visible; flex: none; margin: 2px 0 4px; padding: 0; border: 0; background: none; }
-  .og-phone-summary button.og-phone-summary__strip { cursor: pointer; min-height: 10px; }
+  .og-planner .og-planner__sheet .og-phone-summary button.og-phone-summary__strip { position: relative; cursor: pointer; min-height: 10px; } /* not the sheet's 48px button floor: a 10px bar with a tappable halo (::after) */
+  .og-planner .og-planner__sheet .og-phone-summary button.og-phone-summary__strip::after { content: ""; position: absolute; inset: -14px 0; }
   .og-phone-summary .og-truth { margin-top: var(--og-space-2); }
 
   .og-phone-summary .og-primary {
@@ -411,7 +412,4 @@
 
 .og-planner__error-icon { flex: none; }
 
-.og-planner__error-row .og-planner__error-retry {
-  flex: none;
-  min-height: 44px;
-}
+.og-planner__error-row .og-planner__error-retry { flex: none; min-height: 44px; }

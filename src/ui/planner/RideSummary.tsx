@@ -167,7 +167,8 @@ export function RideSummary({
     ...(card.badges.includes(BASIC_ROUTING_BADGE) ? [BASIC_ROUTING_BADGE] : []),
     card.badges.find((badge) => /curv|twist/i.test(badge)) ?? card.curviness?.label,
   ];
-  if (elevation?.status === "ready") meta.push(`Climb ${formatFeet(elevation.profile.climbMeters)}`);
+  // Non-breaking spaces: "Climb" and its number never split across lines (live QA).
+  if (elevation?.status === "ready") meta.push(`Climb\u00a0${formatFeet(elevation.profile.climbMeters).replace(" ", "\u00a0")}`);
   const showStretch = quick.onShowExtent === undefined ? undefined : (stretch: { readonly fromMeters: number; readonly toMeters: number }) => {
     const extent = stretchExtent(geometry, stretch.fromMeters, stretch.toMeters);
     if (extent !== null) quick.onShowExtent?.(extent);
@@ -260,7 +261,7 @@ export function RideSummary({
         <h2 className="og-phone-summary__time">{card.durationLabel}</h2>
         <div className="og-phone-summary__facts">
           <p className="og-phone-summary__arrive">{arrival === null ? card.distanceLabel : `${arrival} · ${card.distanceLabel}`}</p>
-          <p className="og-phone-summary__meta"><span className="og-phone-summary__meta-text">{meta.filter(Boolean).join(" · ")}</span>{geometry.length > 1 && card.durationSeconds !== undefined ? <> <RouteContext route={{ geometry, durationSeconds: card.durationSeconds }} intent={document.intent} /></> : null}</p>
+          <p className="og-phone-summary__meta"><span className="og-phone-summary__meta-text">{meta.filter(Boolean).flatMap((fact, index, all) => [index > 0 ? " " : null, <span key={index} className="og-phone-summary__fact">{fact}{index < all.length - 1 ? "\u00a0·" : ""}</span>])}</span>{geometry.length > 1 && card.durationSeconds !== undefined ? <> <RouteContext route={{ geometry, durationSeconds: card.durationSeconds }} intent={document.intent} /></> : null}</p>
           {/* The peek's one line (PF-2): miles and the surface, in the surface line's own words. */}
           <p className="og-phone-summary__peek" data-testid="peek-facts">{`${card.distanceLabel} · ${surfaceFacts(strip, card.distanceMeters).line}`}</p>
         </div>

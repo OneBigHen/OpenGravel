@@ -89,7 +89,8 @@ import { RideOfferCard } from "@/ui/ride/RideOfferCard";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
 import { RideCard } from "@/ui/ride/RideCard";
 import { opportunityDirection, opportunityReasons } from "@/application/free-ride/opportunity";
-import { headBackDirection } from "@/application/ride-session/head-back";
+import { headBackDirection, toRouteText } from "@/application/ride-session/head-back";
+import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { RideFocusManeuver } from "@/application/ride-session/ride-focus-view-model";
 import type { PlacesSource } from "@/application/places";
@@ -600,6 +601,10 @@ export function RideFocus({
   // behind (08 §5). A null fraction (no telemetry, or a stale fix the view model
   // has already dropped) leaves the whole line ahead.
   const onRoute = navigation?.offRouteState === "on-route";
+  // Once the matcher has held the rider on the line, a later "locating" is a GPS
+  // wobble mid-ride, never a rider still walking to the start (Codex review).
+  const [matchedOnce, setMatchedOnce] = useState(false);
+  if (onRoute && !matchedOnce) setMatchedOnce(true);
   const progressFraction = onRoute ? viewModel?.progress.fraction ?? null : null;
 
   /*
@@ -964,6 +969,19 @@ export function RideFocus({
     offRouteHere && navigation?.position.coordinate != null
       ? headBackDirection(availableRouteLine, navigation.position.coordinate, navigation.position.headingDegrees)
       : null;
+  // Starting a ride a little way off the line (a parking lot, a driveway): the
+  // matcher has not placed the rider yet, so say where the route is instead of
+  // "Finding you on the route…" (live QA 2026-12-12). Only before the first
+  // match and on a good fix: a mid-ride wobble keeps the neutral line.
+  const toRoute = toRouteText({
+    locating: terminal === null && guidance.kind === "suspended" && guidance.reason === "locating",
+    matchedOnce,
+    fixGood: navigation?.position.quality === "fresh-good",
+    secondsSinceStart: navigation?.position.observedAt == null ? null : (Date.parse(navigation.position.observedAt) - Date.parse(navigation.startedAt)) / 1000,
+    line: availableRouteLine,
+    position: navigation?.position.coordinate ?? null,
+    formatDistance: formatManeuverDistance,
+  });
   // The reroute's own status lives inside the card as one small line (never a pill).
   const cardNote = rerouteError ?? rerouteMessage;
   const headBackRoad = navigation?.instruction?.roadName ?? null;
@@ -1160,7 +1178,7 @@ export function RideFocus({
             ) : (
               <>
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">
-                  <span data-testid={gpsUnavailable ? "ride-warning-gps-unavailable" : undefined}>{guidance.text}</span>
+                  <span data-testid={gpsUnavailable ? "ride-warning-gps-unavailable" : undefined}>{toRoute ?? guidance.text}</span>
                 </p>
                 {/* One small line, never a second pill: what the ride is doing right now. */}
                 {cardNote === null ? null : (
