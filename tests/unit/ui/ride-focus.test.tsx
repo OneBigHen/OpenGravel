@@ -3200,16 +3200,14 @@ describe("a tight bend coming up, on the maneuver card", () => {
   async function ridingTowardTheHairpin(fraction: number, turnInMeters = 900) {
     const loaded = await harness({ position: "fresh", instruction: "turn" });
     const viewModel = loaded.store.getState().viewModel;
-    if (viewModel === null || viewModel.guidance.kind !== "maneuver") throw new Error("no maneuver");
+    const guidance = viewModel?.guidance;
+    if (viewModel == null || guidance?.kind !== "maneuver") throw new Error("no maneuver");
+    const turn = { ...guidance, maneuver: { ...guidance.maneuver, distanceMeters: turnInMeters } };
     act(() => loaded.store.setState({
       routeLine: hairpinRoad(),
       routeLineAvailable: true,
       turnIndexes: [],
-      viewModel: {
-        ...viewModel,
-        progress: { ...viewModel.progress, fraction },
-        guidance: { ...viewModel.guidance, maneuver: { ...viewModel.guidance.maneuver, distanceMeters: turnInMeters } },
-      },
+      viewModel: { ...viewModel, progress: { ...viewModel.progress, fraction }, guidance: turn },
     }));
     return loaded;
   }
