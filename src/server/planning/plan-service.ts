@@ -396,6 +396,8 @@ function pipelineFailure(input: {
   readonly spanCount: number;
   /** The named roads that blocked every candidate ("Hawk Mountain Rd is closed: ..."), when a source named them. */
   readonly roadReasons?: readonly string[];
+  /** A loop has no destination to step back from: its copy says so. */
+  readonly loop?: boolean;
 }): PlanServiceError {
   const constraintDropped = input.diagnostics.some(
     (entry) =>
@@ -438,7 +440,9 @@ function pipelineFailure(input: {
       "no-route",
       reasons.length === 0
         ? "Every route found uses a road that is closed or off-limits to motorcycles right now."
-        : `Every route to this destination is blocked. ${reasons.join(" ")} Pick a point before it, or another destination.`,
+        : input.loop === true
+          ? `Every loop we found from here is blocked. ${reasons.join(" ")} Try another length or start.`
+          : `Every route to this destination is blocked. ${reasons.join(" ")} Pick a point before it, or another destination.`,
       true,
       { ...details, roadBlocked: true, ...(reasons.length === 0 ? {} : { roadReasons: reasons }) },
     );
@@ -1248,6 +1252,7 @@ async function planRideAttempt(
         providerId: fixture === null ? provider.id : FIXTURE_PROVIDER_ID,
         candidateCount: candidates.length,
         spanCount: parsed.value.request.roadSpans?.length ?? 0,
+        loop: parsed.value.request.discovery !== undefined,
         roadReasons: [
           ...new Set(
             candidates.flatMap((candidate) => roadVerdict(candidate)?.failures.map((failure) => failure.message) ?? []),
