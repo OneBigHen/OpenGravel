@@ -74,6 +74,8 @@ export function headBackDirection(
 
 /** Closer than this, a rider not yet placed is only the matcher settling. */
 export const TO_ROUTE_MIN_METERS = 40;
+/** Past this much ride time a "locating" is mid-ride (a restored ride included), not a start. */
+export const TO_ROUTE_START_WINDOW_SECONDS = 180;
 
 /**
  * "Head to the route · 300 ft" for a rider who pressed Start a little way off
@@ -86,11 +88,16 @@ export function toRouteText(input: {
   readonly locating: boolean;
   readonly matchedOnce: boolean;
   readonly fixGood: boolean;
+  /** Seconds from the ride's start to this fix; null when either time is unknown. */
+  readonly secondsSinceStart: number | null;
   readonly line: readonly Coordinate[];
   readonly position: Coordinate | null;
   readonly formatDistance: (meters: number) => string;
 }): string | null {
   if (!input.locating || input.matchedOnce || !input.fixGood || input.position === null) return null;
+  // The flag lives in the screen, so a reload forgets it; the ride's own clock
+  // does not (Codex review).
+  if (input.secondsSinceStart === null || !(input.secondsSinceStart <= TO_ROUTE_START_WINDOW_SECONDS)) return null;
   const away = headBackDirection(input.line, input.position, null);
   if (away === null || !(away.meters > TO_ROUTE_MIN_METERS)) return null;
   const distance = input.formatDistance(away.meters);

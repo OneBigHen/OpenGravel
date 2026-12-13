@@ -977,6 +977,7 @@ export function RideFocus({
     locating: terminal === null && guidance.kind === "suspended" && guidance.reason === "locating",
     matchedOnce,
     fixGood: navigation?.position.quality === "fresh-good",
+    secondsSinceStart: navigation?.position.observedAt == null ? null : (Date.parse(navigation.position.observedAt) - Date.parse(navigation.startedAt)) / 1000,
     line: availableRouteLine,
     position: navigation?.position.coordinate ?? null,
     formatDistance: formatManeuverDistance,
