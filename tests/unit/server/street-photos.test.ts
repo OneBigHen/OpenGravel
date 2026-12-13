@@ -76,6 +76,8 @@ describe("handleStreetPhotosRequest", () => {
     });
     const body = await (await handleStreetPhotosRequest(req(), { MAPILLARY_ACCESS_TOKEN: "MLY|x" }, fetchImpl as never)).json();
     expect(boxes).toEqual(["-75.73290,40.86710,-75.73190,40.86810", "-75.73440,40.86560,-75.73040,40.86960"]);
+    // A small page close by (dense blocks answer 200 slowly), a big one only when widening.
+    expect(fetchImpl.mock.calls.map(([url]) => new URL(url).searchParams.get("limit"))).toEqual(["40", "200"]);
     expect(body.photos.map((photo: { id: string }) => photo.id)).toEqual(["9"]);
   });
 
