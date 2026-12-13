@@ -441,6 +441,8 @@ interface InternalState {
 
 /** One attempt: everything whose lifetime is the generation (fenced). */
 interface Run {
+  /** The route the rider was shown that a later pick may not quietly replace (upgrade guard). */
+  heldFingerprint?: string;
   readonly loopVariation: number;
   readonly generation: number;
   readonly rideId: RideId;
@@ -849,7 +851,12 @@ class PlanningSessionController implements PlanningController {
       candidates: run.candidates.filter((candidate) => candidate.eligibility.eligible),
       ...(run.discoveryTimebox === undefined ? {} : { discoveryTimebox: run.discoveryTimebox }),
     });
-    return assigned ?? providerRolesFor(run);
+    const roles = assigned ?? providerRolesFor(run);
+    // The upgrade guard holds the shown route whichever authority picked (a
+    // local-history role assigner included).
+    const held = run.heldFingerprint === undefined ? undefined
+      : run.candidates.find((candidate) => candidate.fingerprint === run.heldFingerprint && candidate.eligibility.eligible);
+    return held === undefined ? roles : { ...roles, "best-ride": held.id };
   }
 
   /* ---------------------------------------------------------------------
@@ -1011,8 +1018,14 @@ class PlanningSessionController implements PlanningController {
     const nextBest = normalized.find((candidate) => set.candidates.some(
       (raw) => raw.providerMetadata?.["fingerprint"] === candidate.fingerprint && raw.providerMetadata?.["bestRide"] === true,
     ));
+    // A loop inside the asked-for ride time always beats one outside it.
+    const inBox = (candidate: RouteCandidate): boolean => run.discoveryTimebox === undefined ||
+      Math.abs(candidate.durationSeconds / 60 - run.discoveryTimebox.targetMinutes) <= run.discoveryTimebox.toleranceMinutes;
     const keepShown = shown !== undefined && nextBest !== undefined &&
-      shown.fingerprint !== nextBest.fingerprint && keepsShownRide(request.options, shown, nextBest);
+      shown.fingerprint !== nextBest.fingerprint && (inBox(shown) || !inBox(nextBest)) &&
+      keepsShownRide(request.options, shown, nextBest);
+    if (keepShown) run.heldFingerprint = shown.fingerprint;
+    else if (nextBest !== undefined) delete run.heldFingerprint;
     for (const key of ["bestRide", "lowerWorkload"] as const) {
       if (key === "bestRide" && keepShown) continue;
       if (!set.candidates.some((candidate) => candidate.providerMetadata?.[key] === true)) continue;

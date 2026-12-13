@@ -62,7 +62,10 @@ for (const size of SIZES) {
     await expect(page.getByRole("heading", { name: "Edit ride" })).toBeVisible();
     await expect(page.getByTestId("stops-list")).toBeVisible();
 
-    expect(await topShare(page, "planner-sheet"), "the map keeps at least 40% of the screen").toBeGreaterThanOrEqual(0.4 - 0.005);
+    // Full is the whole screen under the From / To card (owner 2026-12-13), with Start in view.
+    expect(await topShare(page, "planner-sheet"), "the full sheet starts under the From / To card").toBeLessThanOrEqual(0.2);
+    const start = await page.getByTestId("start-ride").boundingBox();
+    expect(start !== null && start.y + start.height <= (page.viewportSize()?.height ?? 0), "Start is in view without scrolling").toBe(true);
     await expectRouteInVisibleMap(page);
 
     // "N stops" in the summary equals the stops listed (the list also holds start and finish).

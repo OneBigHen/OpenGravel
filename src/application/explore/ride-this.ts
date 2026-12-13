@@ -47,6 +47,7 @@ import type {
   RoutePublishedFacts,
   RouteScore,
   RouteScoreComponents,
+  RouteWarning,
 } from "@/domain/route/types";
 import { asRouteCandidateId } from "@/domain/route/ids";
 
@@ -110,7 +111,12 @@ export interface PreparedRoute {
    */
   readonly publishedFacts?: RoutePublishedFacts;
   readonly instructions?: readonly RouteInstruction[];
+  /** A kept plan's own notices (basic routing, road work), shown again on reopen. */
+  readonly warnings?: readonly RouteWarning[];
 }
+
+/** A kept plan is reused for this long; after that its road facts are planned again. */
+export const PLANNED_ROUTE_REUSE_MS = 6 * 60 * 60 * 1000;
 
 function browserStorage(): PreparedRouteStorage | null {
   if (typeof window === "undefined") return null;
@@ -531,6 +537,8 @@ function parsePreparedRoute(value: unknown): PreparedRoute | null {
   if (publishedFacts === INVALID_FACTS) return null;
   const instructions = record["instructions"];
   if (instructions !== undefined && !Array.isArray(instructions)) return null;
+  const warnings = record["warnings"];
+  if (warnings !== undefined && !Array.isArray(warnings)) return null;
   return {
     version: 1,
     rideId: record["rideId"] as RideId,
@@ -544,6 +552,7 @@ function parsePreparedRoute(value: unknown): PreparedRoute | null {
     ...(evidence === undefined ? {} : { evidence: evidence as RouteEvidence }),
     ...(publishedFacts === undefined ? {} : { publishedFacts }),
     ...(instructions === undefined ? {} : { instructions: instructions as readonly RouteInstruction[] }),
+    ...(warnings === undefined ? {} : { warnings: warnings as readonly RouteWarning[] }),
   };
 }
 
@@ -614,7 +623,11 @@ export function readKeptRoute(
     return null;
   }
   const kept = parsePreparedRoute(parsed);
-  return kept !== null && kept.rideId === rideId ? kept : null;
+  if (kept === null || kept.rideId !== rideId) return null;
+  // A kept plan's closures and access were checked when it was planned: past a
+  // few hours the ride is planned again instead of reopening on old road facts.
+  if (kept.origin === "planned" && !(Date.now() - Date.parse(kept.preparedAt) <= PLANNED_ROUTE_REUSE_MS)) return null;
+  return kept;
 }
 
 /** The ride was edited (or replaced): its catalog line is no longer its answer. */
@@ -684,6 +697,8 @@ export function keepPlannedRoute(
   const chosen = bundle.candidates.find((candidate) => candidate.id === bundle.selectedRouteId);
   // A line that is already a kept/handed-over answer is kept by its own record.
   if (chosen === undefined || !chosen.eligibility.eligible) return;
+  // Hikes keep their own restore path (frozen until 2027-02-08).
+  if (chosen.hike !== undefined || chosen.provider.profile === "hike") return;
   if (Object.values(PREPARED_PROVIDER).includes(chosen.provider.providerId)) return;
   const storage = options.storage === undefined ? keptStorage() : options.storage;
   if (storage === null) return;
@@ -698,6 +713,7 @@ export function keepPlannedRoute(
     origin: "planned",
     evidence: chosen.evidence,
     ...(chosen.instructions === undefined ? {} : { instructions: chosen.instructions }),
+    ...(chosen.warnings.length === 0 ? {} : { warnings: chosen.warnings }),
   };
   try {
     const current = parsePreparedRoute(JSON.parse(storage.getItem(KEPT_ROUTE_STORAGE_KEY) ?? "null"));
@@ -736,7 +752,7 @@ export function preparedRouteAnswer(prepared: PreparedRoute): RouteBundle {
     ...(prepared.instructions === undefined ? {} : { instructions: prepared.instructions }),
     ...(prepared.publishedFacts === undefined ? {} : { publishedFacts: prepared.publishedFacts }),
     score: unscoredScore(),
-    warnings: [],
+    warnings: prepared.warnings ?? [],
     fingerprint: `${providerId}:${prepared.geometryRef}`,
   };
   return {

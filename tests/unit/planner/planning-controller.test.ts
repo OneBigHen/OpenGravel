@@ -47,6 +47,7 @@ import type {
 } from "@/application/planner/route-provider";
 import {
   emptyPlanningSession,
+  emptyRouteRoles,
   type PlanningPhase,
   type PlanningSessionSnapshot,
   type ProviderDiagnostic,
@@ -1699,6 +1700,35 @@ describe("stub pipeline", () => {
       const snapshot = controller.snapshot();
       const curvier = snapshot.committedBundle?.candidates.find((candidate) => candidate.fingerprint === "fp-curvier");
       expect(snapshot.selectedRouteId).toBe(curvier?.id);
+    });
+
+    it("holds the Curvy ride even when a local role authority picks the straighter one", async () => {
+      const first = fakeProvider("first");
+      const full = fakeProvider("full");
+      let n = 0;
+      const pipeline: CandidatePipeline = {
+        normalize({ providerId, candidates }) {
+          return candidates.map((candidate) => ({
+            ...routeCandidate(`${providerId}-${n++}`, providerId),
+            evidence: candidate.assessment?.evidence ?? {},
+            fingerprint: String(candidate.providerMetadata?.["fingerprint"]),
+          }));
+        },
+        assignRoles(input): RouteRoles {
+          const straight = input.candidates.find((candidate) => candidate.fingerprint === "fp-straight") ?? input.candidates[0];
+          return { ...emptyRouteRoles(), "best-ride": required(straight).id, fastest: required(straight).id };
+        },
+      };
+      const controller = buildController({ providers: [first.provider, full.provider], pipeline, now: FIXED_CLOCK });
+      void begin(controller, 1, plannedIntent({ roadCharacter: "curvy" }));
+      await flush();
+      first.settle(0, [curvyCandidate("first", "fp-curvy", 12_000, true)]);
+      await flush();
+      full.settle(0, [curvyCandidate("full", "fp-straight", 4_000, true)]);
+      await flush();
+      const snapshot = controller.snapshot();
+      const curvy = snapshot.committedBundle?.candidates.find((candidate) => candidate.fingerprint === "fp-curvy");
+      expect(snapshot.selectedRouteId).toBe(curvy?.id);
     });
 
     it("drops the upgrade when the ride is edited before it arrives", async () => {

@@ -450,7 +450,7 @@ describe("keepPlannedRoute (reopening the app keeps the ride)", () => {
       geometryRef: "geo-planned" as GeometryRef, distanceMeters: 86_000, durationSeconds: 7_860, preparedAt: NOW,
     });
     const candidate = { ...answer.candidates[0]!, provider: { providerId: "graphhopper", profile: "motorcycle_twisty" } };
-    const bundle = { ...answer, candidates: [candidate] };
+    const bundle = { ...answer, candidates: [candidate], createdAt: new Date().toISOString() };
     return {
       ...emptyPlanningSession(),
       identity: { rideId: bundle.rideId, rideRevision: 4, planningGeneration: 1 },
@@ -471,6 +471,27 @@ describe("keepPlannedRoute (reopening the app keeps the ride)", () => {
     expect(again?.origin).toBe("planned");
     const reopened = preparedRouteAnswer(again!);
     expect(reopened.candidates[0]?.distanceMeters).toBe(86_000);
+  });
+
+  it("plans again once a kept plan is older than six hours", () => {
+    const kept = memoryStorage();
+    const old = planned();
+    const bundle = { ...old.committedBundle!, createdAt: new Date(Date.now() - 7 * 3600_000).toISOString() };
+    keepPlannedRoute({ ...old, committedBundle: bundle, lastGoodBundle: bundle }, { storage: kept });
+    expect(readKeptRoute("ride-loop", { storage: kept })).toBeNull();
+  });
+
+  it("brings the route's warnings back and leaves hikes alone", () => {
+    const kept = memoryStorage();
+    const base = planned();
+    const warning = { id: "w1", code: "road-work", severity: "warning", message: "Road work on PA-61" } as const;
+    const withWarning = { ...base.committedBundle!, candidates: [{ ...base.committedBundle!.candidates[0]!, warnings: [warning] }] };
+    keepPlannedRoute({ ...base, committedBundle: withWarning, lastGoodBundle: withWarning }, { storage: kept });
+    expect(preparedRouteAnswer(readKeptRoute("ride-loop", { storage: kept })!).candidates[0]?.warnings).toEqual([warning]);
+    const hikes = memoryStorage();
+    const hike = { ...base.committedBundle!, candidates: [{ ...base.committedBundle!.candidates[0]!, provider: { providerId: "graphhopper", profile: "hike" } }] };
+    keepPlannedRoute({ ...base, committedBundle: hike, lastGoodBundle: hike }, { storage: hikes });
+    expect(hikes.keys()).toHaveLength(0);
   });
 
   it("keeps nothing while the plan is still being worked out", () => {
