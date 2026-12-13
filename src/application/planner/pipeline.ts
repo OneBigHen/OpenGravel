@@ -205,6 +205,12 @@ export interface CandidatePipelineInput {
    * speed model (motorcycle_fastest) does not squeeze the rider's own rides out.
    */
   readonly recommendationProfile?: string;
+  /**
+   * The input candidate (by index) the planner already picked as the ride: it
+   * leads the shown choices, and the others are chosen around it, so an
+   * improved route never arrives alone.
+   */
+  readonly leadCandidate?: number;
 }
 
 export interface PipelineFunShadowAssessment {
@@ -706,6 +712,7 @@ export function runCandidatePipeline(
       maxResults: PIPELINE_MAX_RESULTS,
       similarityThreshold: input.policy.duplicateSimilarityThreshold,
       diversityLambda: input.policy.diversityLambda,
+      ...(input.leadCandidate === undefined ? {} : { leadIndex: eligible.findIndex((entry) => entry.index === input.leadCandidate) }),
     },
   );
   for (const entry of ranking.dropped) {

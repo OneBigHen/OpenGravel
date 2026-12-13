@@ -911,17 +911,22 @@ async function planRideAttempt(
       ? undefined
       : { origin: parsed.value.request.origin, headingDegrees: loopDiscovery.headingDegrees };
 
+  const loopFloorSeconds = loopDiscovery === undefined ? null : (loopDiscovery.targetMinutes - loopDiscovery.toleranceMinutes) * 60;
   let spurMode: "reject" | "warn" = "reject";
   const rank = (
     from: readonly ProviderCandidate[],
     verdictFor: (candidate: ProviderCandidate) => RoadAuthorityVerdict | null = roadVerdict,
+    leadFirst = false,
   ) => runCandidatePipeline({
     candidates: from,
+    ...(leadFirst ? { leadCandidate: 0 } : {}),
     intent,
     policy: ROUTE_POLICY,
     ...(balancedFun ? { recommendationDetourCap: oneWave ? rideBudgetFactor(requestOptions.rideBudget) : BALANCED_DETOUR_CAP } : {}),
     ...(geometryFun ? {
-      candidateValueFor: (_candidate, source, fastestSeconds, reference) => geometryFunRecommendation(source, fastestSeconds, reference, requestOptions.traffic === "protect-ride"),
+      // A loop's time is the rider's budget, not a detour: minutes inside the
+      // asked-for window cost nothing, as in the Curvy loop search.
+      candidateValueFor: (_candidate, source, fastestSeconds, reference) => geometryFunRecommendation(source, loopFloorSeconds === null ? fastestSeconds : Math.max(fastestSeconds, loopFloorSeconds), reference, requestOptions.traffic === "protect-ride"),
       recommendationDetourCap: oneWave ? rideBudgetFactor(requestOptions.rideBudget) : 1.35,
       // Curvy uses the actual fastest eligible ETA, across lanes.
       recommendationProfile: undefined,
@@ -1032,10 +1037,13 @@ async function planRideAttempt(
     others: readonly ProviderCandidate[],
     verdictFor?: (candidate: ProviderCandidate) => RoadAuthorityVerdict | null,
   ): typeof pipeline | null => {
-    const merged = rank([preferred, ...others.filter((candidate) => candidate !== preferred)], verdictFor);
+    // The pick leads the choices, so diversity fills the other slots around it
+    // instead of dropping it and leaving the rider one route with nothing to
+    // compare (live QA 2026-12-13: Backroads and Dirt OK loops came back alone).
+    const merged = rank([preferred, ...others.filter((candidate) => candidate !== preferred)], verdictFor, true);
     const index = merged.candidates.findIndex((candidate) => sameLine(candidate.geometry, preferred.geometry));
     if (index < 0) {
-      // Diversity folded it into a near-duplicate: offer it alone, as before.
+      // Not eligible in the merged rank: offer it alone, as before.
       const alone = rank([preferred], verdictFor);
       return alone.candidates.length > 0 ? alone : null;
     }

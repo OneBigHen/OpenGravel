@@ -72,7 +72,7 @@ for (const size of SIZES) {
     expect(claimed === null ? 0 : Number(claimed[1]), "stops claimed").toBe(listed);
   });
 
-  test(`QA-12 ${label}: loop style controls leave the loop in view and every Roads choice whole`, async ({ page }) => {
+  test(`QA-12 ${label}: the full loop sheet keeps Start in view and every Roads choice whole`, async ({ page }) => {
     await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
     await page.context().grantPermissions(["geolocation"]);
     await openPlanner(page, size);
@@ -85,7 +85,10 @@ for (const size of SIZES) {
       await page.waitForTimeout(400);
     }
     await expect(dock).toHaveAttribute("data-detent", "full");
-    expect(await topShare(page, "planner-sheet"), "the map keeps at least 40% of the screen").toBeGreaterThanOrEqual(0.4 - 0.005);
+    // Full is the whole screen under the From / To card (owner 2026-12-13), with Start in view.
+    expect(await topShare(page, "planner-sheet"), "the full sheet starts under the From / To card").toBeLessThanOrEqual(0.2);
+    const start = await page.getByTestId("start-ride").boundingBox();
+    expect(start !== null && start.y + start.height <= (page.viewportSize()?.height ?? 0), "Start is in view without scrolling").toBe(true);
 
     const track = page.locator(".og-phone-style__track").first();
     await track.scrollIntoViewIfNeeded();
