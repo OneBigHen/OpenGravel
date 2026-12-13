@@ -34,6 +34,7 @@ import { personalRideHistory } from "@/application/roads/personal-road-history";
 import { createLibraryService } from "@/application/library/library-service";
 import { createBrowserPositionSource } from "@/infrastructure/ride/browser-position-source";
 import { createBrowserSpeech } from "@/infrastructure/ride/browser-speech";
+import { createCurveVoiceCache } from "@/application/ride-session/curves-ahead";
 import { createSurfaceVoiceCache, type SurfaceVoice } from "@/application/ride-session/surface-ahead";
 import { isVoiceMuted, mutableSpeech, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import { readNavScreen } from "@/ui/navigation/nav-screen";
@@ -265,6 +266,7 @@ export function RideClient({
     });
     const riderSettings = createLocalStorageRiderSettings();
     const surfaceVoiceFor = createSurfaceVoiceCache(() => riderSettings.read().units);
+    const curveVoiceFor = createCurveVoiceCache(() => riderSettings.read().units);
     const store = createRideFocusStore({
       controller: sessions,
       announceOpportunity: (text) => { void opportunityVoice?.speakText?.(text); },
@@ -324,6 +326,23 @@ export function RideClient({
             const { routeId, planningGeneration } = state.plan.route;
             announceSurface = surfaceVoiceFor(JSON.stringify([state.sessionId, routeId, planningGeneration]), runs);
           }
+          // "Tight right in 300 feet": bends measured from the route's own line,
+          // spoken through the same queue as the surface (turns still come first).
+          const { routeId, planningGeneration } = state.plan.route;
+          const curves = curveVoiceFor(
+            JSON.stringify([state.sessionId, routeId, planningGeneration]),
+            routeLine,
+            // The same turns the card leaves bends to: not "continue" or the finish.
+            (route.maneuvers ?? []).filter((maneuver) => maneuver.kind !== "continue" && maneuver.kind !== "arrive")
+              .map((maneuver) => maneuver.atDistanceMeters),
+          );
+          const surface = announceSurface;
+          // One sentence slot: a bend (nearer, and time-critical) goes first and
+          // the surface line waits for the next fix rather than evicting it.
+          announceSurface = async (progress, speech) => {
+            if (await curves(progress, speech)) return;
+            await surface?.(progress, speech);
+          };
         } else if (activity === "track" && routeLine.length >= 2) {
           route = { mode: "track", geometry: routeLine };
         }

@@ -91,6 +91,7 @@ import { RideCard } from "@/ui/ride/RideCard";
 import { opportunityDirection, opportunityReasons } from "@/application/free-ride/opportunity";
 import { headBackDirection, toRouteText } from "@/application/ride-session/head-back";
 import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
+import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { RideFocusManeuver } from "@/application/ride-session/ride-focus-view-model";
 import type { PlacesSource } from "@/application/places";
@@ -120,6 +121,12 @@ import { RideDetour } from "@/ui/ride/RideDetour";
 import { RoadBlockedMenuRow, RoadBlockedOverlay, RoadBlockedRailButton, roadBlockedRailShown, useRoadBlocked } from "@/ui/ride/RoadBlocked";
 import { RideStopSearch } from "@/ui/ride/RideStopSearch";
 import { RideFuelLine } from "@/ui/ride/RideFuelLine";
+import "./ride-curve.css";
+
+/** A turn instruction inside a bend's span is that bend: the card already says it. */
+function turnInBend(bend: { readonly startMeters: number; readonly endMeters: number }, turnAtMeters: number): boolean {
+  return turnAtMeters >= bend.startMeters - MANEUVER_OVERLAP_METERS && turnAtMeters <= bend.endMeters + MANEUVER_OVERLAP_METERS;
+}
 import { RideInterestCard } from "@/ui/ride/RideInterestCard";
 import { RideInterestPanel } from "@/ui/ride/RideInterestPanel";
 import { useRideInterest } from "@/ui/ride/useRideInterest";
@@ -333,6 +340,7 @@ export function RideFocus({
   const freeRideError = useStore(store, (state) => state.freeRideError);
   const routeLine = useStore(store, (state) => state.routeLine);
   const surfaceRuns = useStore(store, (state) => state.surfaceRuns);
+  const turnIndexes = useStore(store, (state) => state.turnIndexes);
   const routeLineAvailable = useStore(store, (state) => state.routeLineAvailable);
   const suggestionPreviewLine = useStore(store, (state) => state.suggestionPreviewLine);
   const mapReady = useStore(store, (state) => state.mapReady);
@@ -619,6 +627,31 @@ export function RideFocus({
     const meters = lineLengthMeters(availableRouteLine.map((point) => [point.lon, point.lat] as const));
     return (progressFraction * meters) / METERS_PER_MILE;
   }, [availableRouteLine, progressFraction]);
+
+  /*
+    The next tight bend on the same road ("Tight right · 350 ft"), measured from
+    the route's own line. Turn instructions are dropped where the card already
+    names them (see below), and only an on-route rider gets one.
+  */
+  const routeBendList = useMemo(() => {
+    if (availableRouteLine.length < 2) return [];
+    const along = [0];
+    for (let index = 1; index < availableRouteLine.length; index += 1) {
+      along.push(along[index - 1]! + haversine(availableRouteLine[index - 1]!, availableRouteLine[index]!));
+    }
+    const turns = turnIndexes.flatMap((index) => along[index] === undefined ? [] : [along[index]!]);
+    return bendsBetweenTurns(routeBends(availableRouteLine), turns);
+  }, [availableRouteLine, turnIndexes]);
+  const routeMeters = useMemo(
+    () => lineLengthMeters(availableRouteLine.map((point) => [point.lon, point.lat] as const)),
+    [availableRouteLine],
+  );
+  const bendNext = useMemo(() => {
+    if (progressFraction === null || routeBendList.length === 0) return null;
+    const along = progressFraction * routeMeters;
+    const ahead = bendAhead(routeBendList, along);
+    return ahead === null ? null : { ...ahead, along };
+  }, [progressFraction, routeBendList, routeMeters]);
 
   const scene = useMemo(
     () => {
@@ -1113,6 +1146,25 @@ export function RideFocus({
                   >
                     <span className="og-ride__surface-swatch" data-testid="ride-surface-swatch" data-surface={surfaceAhead.kind} />
                     {surfaceAhead.text}
+                  </p>
+                )}
+                {/*
+                  A tight bend before the turn: the card's own instruction comes
+                  first, so a bend on top of that turn is the turn itself.
+                  Display-only like the surface row; the voice speaks it.
+                */}
+                {bendNext === null || (guidance.maneuver.glyph !== "continue" && bendNext.inMeters >= guidance.maneuver.distanceMeters) || turnInBend(bendNext.bend, bendNext.along + guidance.maneuver.distanceMeters) ? null : (
+                  <p
+                    className="og-ride__maneuver-curve"
+                    data-testid="ride-curve-ahead"
+                    data-severity={bendNext.bend.severity}
+                    aria-hidden="true"
+                  >
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style={bendNext.bend.direction === "left" ? { transform: "scaleX(-1)" } : undefined}>
+                      <path d="M6 20v-7a6 6 0 0 1 6-6h4M13 3.5 16.5 7 13 10.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span>{bendWords(bendNext.bend)}</span>
+                    <span className="og-ride__maneuver-curve-distance">{formatManeuverDistance(bendNext.inMeters) === "now" ? "now" : formatManeuverDistance(bendNext.inMeters)}</span>
                   </p>
                 )}
                 {/*
