@@ -13,6 +13,7 @@
  *   towers; public mirrors are tried in turn because the main one is often busy.
  */
 
+import { tomTomHours } from "@/infrastructure/geocoding/tomtom-hours";
 import type {
   InfoFeature,
   InfoGeometry,
@@ -181,6 +182,7 @@ export function parseTomTomStops(payload: unknown, layerId: MapLayerId, bounds: 
       id: `tomtom:${text(result["id"]) ?? `${point[0]},${point[1]}`}`,
       layerId,
       name,
+      ...tomTomHours(poi),
       detail: stopDetail(poi, record(result["address"])),
       weight: null,
       geometry: { type: "Point", coordinates: point },

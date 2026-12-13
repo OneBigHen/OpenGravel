@@ -18,14 +18,23 @@ import { useMapLayers } from "@/ui/layers/useMapLayers";
 import { haversine } from "@/domain/geometry/analysis";
 import { PlaceSheet } from "./PlaceSheet";
 import { RiderToast, type ToastNotice } from "./RiderToast";
-import { TopSearch, type LayerChip, type SearchChip } from "./TopSearch";
-import type { FuelGapRoute } from "./useRouteFuelGap";
+import { CHIP_ICON, StopTabs, TopSearch, type LayerChip, type SearchChip } from "./TopSearch";
+import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
+import { plannerDepartureOf } from "@/ui/planner/hooks/usePlannerDaylight";
+import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
+import { usableRangeMiles } from "@/application/ride-session/fuel-ahead";
+import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertion";
+import { lineLengthMeters } from "@/application/map-layers";
+import { rankAlong, rankNearby, type StopRow } from "./stop-ranking";
+import { StopResults } from "./StopResults";
 
 type Selection = { readonly place: PlaceMatch; readonly dropped: boolean; readonly slot: "start" | "finish" };
 /** A category chip, or the rider's own words run as a results list. */
 type SearchQuery = { readonly id: string; readonly label: string; readonly query: string; readonly empty: string };
 type Results = {
   readonly chip: SearchQuery;
+  readonly rows?: readonly StopRow[];
+  readonly along?: boolean;
   readonly places: readonly PlaceMatch[];
   readonly status: "searching" | "ready" | "unavailable";
   readonly message: string | null;
@@ -57,7 +66,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   readonly uiStore: PlannerUiStore;
   readonly hasRoute: boolean;
   /** The open route, whose fuel gaps can earn the chip after Gas. */
-  readonly route?: FuelGapRoute | null;
+  readonly route?: Pick<PlannerActiveRoute, "geometry" | "durationSeconds"> & { readonly routeId: string } | null;
   /** The map-layer provider that answers the along-route fuel search. */
   readonly mapLayers?: MapLayersSource | undefined;
   readonly onMapPointAction: (action: MapPointAction, coordinate: Coordinate) => void;
@@ -204,6 +213,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
       setResults({
         chip,
         places: outcome.status === "ok" ? outcome.places : [],
+        ...(outcome.status === "ok" && chip.id !== "query" ? { rows: rankNearby(outcome.places, at, Date.now()) } : {}),
         status: outcome.status === "unavailable" ? "unavailable" : "ready",
         message: outcome.status === "unavailable" ? outcome.reason : null,
       });
@@ -212,12 +222,44 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     }
   }, [services, uiStore]);
 
-  const category = useCallback((chip: SearchChip) => {
-    close(); setOptionsOpen(false);
-    void searchChip(chip, bias);
-  }, [close, searchChip, bias]);
+  const category = useCallback(async (chip: SearchChip) => {
+    close();
+    if (!route) { setOptionsOpen(false); return searchChip(chip, bias); }
+    const controller = new AbortController();
+    request.current = controller;
+    const loading = { chip, places: [], along: true, message: null };
+    setResults({ ...loading, status: "searching" });
+    uiStore.getState().setSheetDetent("half");
+    const line = route.geometry.map(p => [p.lon, p.lat] as const);
+    const { bike, departure, time } = rideStore.getState().document.intent;
+    try {
+      const result = await mapLayers?.along?.(line, CHIP_ICON[chip.id], controller.signal);
+      if (controller.signal.aborted) return;
+      if (!result?.available) throw new Error("unavailable");
+      const leave = plannerDepartureOf({ departure, time, durationSeconds: route.durationSeconds });
+      const start = leave.kind === "future" ? Date.parse(leave.at) : Date.now();
+      const end = route.geometry.at(-1);
+      const dusk = end && sunsetOnDepartureDay(end, new Date(start).toISOString());
+      const rows = rankAlong(result.stops, chip.id, {
+        departure: start, seconds: route.durationSeconds, meters: lineLengthMeters(line),
+        range: usableRangeMiles(bike.fuelRangeMiles, bike.reserveMiles),
+        sunset: dusk ? Date.parse(dusk.sunset) : null,
+      });
+      setResults({ ...loading, status: "ready", rows, places: rows.map(row => row.place) });
+    } catch {
+      if (!controller.signal.aborted) setResults({ ...loading, status: "unavailable", message: "Can’t check stops along this ride right now." });
+    }
+  }, [close, searchChip, bias, route, uiStore, mapLayers, rideStore]);
 
-  /** Re-run the open category on the map view now on screen. */
+  function addStop(match: PlaceMatch) {
+    edit(() => {
+      const doc = rideStore.getState().document;
+      const before = routeOrderInsertionBeforeId(doc.intent.stops, route?.geometry ?? [], match.coordinate);
+      const command = insertStopCommand(doc, match.coordinate, before);
+      rideStore.getState().dispatch({ ...command, stop: { ...command.stop, label: match.label } });
+    }, "Stop added");
+  }
+
   /** Enter on words that name many places ("coffee", "wawa"): the same
       matches the rider just saw, as a list with pins, like Google. */
   const searchList = useCallback((query: string, places: readonly PlaceMatch[]) => {
@@ -270,15 +312,17 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   // Nearest first, like Google, when the rider's position is known; without
   // it the search's own order (its relevance and distances) stands.
   const sortedResults = useMemo(() => {
+    if (results?.rows) return [];
     const rows = (results?.places ?? []).map((entry) => ({ place: entry, miles: haversine(entry.coordinate, rider ?? bias) / 1609.344 }));
     return rider === null ? rows : rows.sort((a, b) => a.miles - b.miles);
   }, [results, rider, bias]);
-  const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" aria-label={`${results.chip.label} nearby`}>
-    <h2>{results.chip.label}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
+  const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" aria-label={`${results.chip.label} ${results.along ? "along your ride" : "nearby"}`}>
+    <h2>{results.chip.label}{results.along ? " along your ride" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
     {results.status === "searching" ? <p role="status">Searching…</p> : results.status === "unavailable" ? <p role="status">{results.message}</p> : results.places.length === 0 ? <>
-      <p>{results.chip.empty}</p>
+      <p>{results.along ? "No matching stops found along your ride." : results.chip.empty}</p>
       <button type="button" className="og-secondary" data-testid="search-this-area" onClick={searchThisArea}>Search this area</button>
-    </> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
+    </> : results.rows ? <StopResults rows={results.rows} along={Boolean(results.along)} gas={results.chip.id === "gas"}
+      onOpen={open} onAdd={hasRoute ? addStop : null} onDirections={directions} /> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
       <button type="button" className="og-result-row__main" data-testid="category-result" aria-current={selection?.place.id === place.id ? "true" : undefined} onClick={() => open(place)}>
         <strong>{place.name}</strong>
         <span className="og-result-row__meta">
@@ -294,7 +338,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   </section> : <PlaceSheet key={place.id} place={place} rider={rider} busy={busy} driveTime={travel?.key === travelKey && travel?.seconds != null ? `${formatDuration(travel.seconds)} drive` : null}
     saved={services?.memory === undefined ? false : isSaved(services.memory.read(), place.coordinate)}
     onDirections={() => void directions(place)}
-    onAddStop={hasRoute ? () => edit(() => { const doc = rideStore.getState().document; const command = insertStopCommand(doc, place.coordinate, undefined); rideStore.getState().dispatch({ ...command, stop: { ...command.stop, label: place.label } }); }, "Stop added") : undefined}
+    onAddStop={hasRoute ? () => addStop(place) : undefined}
     onStart={selection?.dropped || selection?.slot === "start" ? () => edit(() => { const doc = rideStore.getState().document; rideStore.getState().dispatch(selection?.dropped ? placeStartCommand(doc, place.coordinate) : searchedEndpointCommand(doc, "start", { ...place, placeId: place.id }, place.label)); }, "Start set") : undefined}
     onSave={() => { if (services?.memory === undefined) { toast("Saving places is unavailable here."); return; } services.memory.toggleSaved(place); toast("Saved places updated"); }}
     onShare={() => void sharePlace(place)}
@@ -302,6 +346,8 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   return { composerSearch, sheet, dismissSheet: close, pins, intercept, pointAction, overlayPlace, optionsOpen,
     /** Leaves the Directions options view (the route was closed). */
     closeOptions: () => setOptionsOpen(false), onViewport: setExtent,
+    tabs: services === undefined ? null : <StopTabs along={hasRoute} onChip={category} />,
     top: search === undefined ? null : <TopSearch search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers}/>,
+    stopAdded: notice?.message === "Stop added",
     toast: notice === null ? null : <RiderToast notice={notice} onDismiss={dismissToast}/> };
 }

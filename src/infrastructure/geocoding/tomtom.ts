@@ -28,6 +28,7 @@
  *   still answer on their own.
  */
 
+import { tomTomHours } from "@/infrastructure/geocoding/tomtom-hours";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { usStateCode } from "@/application/geocoding/us-states";
 import { haversine } from "@/domain/geometry/analysis";
@@ -201,6 +202,7 @@ export function placeFromTomTomResult(
     context,
     coordinate,
     provider: "tomtom",
+    ...tomTomHours(result.poi),
   };
 }
 
@@ -262,6 +264,8 @@ function searchUrl(baseUrl: string, request: TomTomPlaceRequest, radiusMeters: n
   url.searchParams.set("radius", String(Math.round(radiusMeters)));
   url.searchParams.set("limit", String(limit));
   url.searchParams.set("language", "en-US");
+  url.searchParams.set("openingHours", "nextSevenDays");
+  url.searchParams.set("timeZone", "iana");
   if (categoryId !== undefined) {
     url.searchParams.set("categorySet", categoryId);
   } else {

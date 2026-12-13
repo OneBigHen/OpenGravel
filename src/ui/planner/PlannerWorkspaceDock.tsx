@@ -278,6 +278,10 @@ export function PlannerWorkspaceDock({
     onStyle: () => reveal(".og-phone-style", () => undefined),
     onShowExtent,
   } : undefined, [phone, reveal, onShowExtent]);
+  const showingPlace = Boolean(placeSheet);
+  useEffect(() => {
+    if (showingPlace) bodyRef.current?.scrollTo?.({ top: 0 });
+  }, [showingPlace]);
   // A new answer leads the rail (results first), so the rail returns to the top
   // when it lands, wherever the rider had scrolled to edit the ride.
   const answerKey = viewModel.routeCards.map((card) => card.routeId).join("|");
@@ -487,6 +491,7 @@ export function PlannerWorkspaceDock({
           {hasChoices ? (
             <PlannerResultPanel
               {...results}
+              onOpenDetails={compact && detent !== "full" ? onFullSheet : undefined}
               showOptions={optionsMode}
               startLabel={results.actions.document.intent.start?.provenance.type === "gps" ? "My location" : results.actions.document.intent.start?.label ?? composer.viewModel.startLabel}
               finishLabel={results.actions.document.intent.finish?.provenance.type === "gps" ? "My location" : results.actions.document.intent.finish?.label ?? composer.viewModel.finishLabel}
@@ -508,6 +513,7 @@ export function PlannerWorkspaceDock({
             </div>
           ) : null}
           {(!optionsMode || activeSheetView === "edit") && <IntentComposer {...composer} hideIdleSearch={idle && !desktop && (detent === "peek" || Boolean(placeSheet))} hideCommitment={desktop} {...(planning ? { onCancelPlanning } : {})} />}
+          {desktop && !hasChoices && !hiking ? results.stopTabs : null}
           {hasChoices ? null : <PlannerResultPanel {...results} />}
           {optionsMode && activeSheetView === "options" && composer.rideStyle !== undefined ? (selectedOption === null ? <PlannerOptionRows
             values={{ bike: results.briefing.bikes.find((bike) => bike.id === results.briefing.ride.intent.bike.bikeId)?.name ?? "Saved bike", style: ROAD_CHARACTER_LABELS[composer.rideStyle.view.roadCharacter], surface: SURFACE_LABELS[composer.rideStyle.view.surface], time: composer.rideStyle.view.shape === "loop" ? formatRideTime(composer.rideStyle.view.loopMinutes) : "Destination", traffic: TRAFFIC_LABELS[composer.rideStyle.view.traffic], stops: String(refine.summaryCounts.stops), areas: String(refine.summaryCounts.avoidAreas), roads: String(refine.summaryCounts.roadSpans), sketch: refine.summaryCounts.sketch ? "Drawn" : "None" }}

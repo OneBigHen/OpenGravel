@@ -93,7 +93,7 @@ export async function handleStopsAlong(body: unknown, deps: AlongDeps = {}, sign
     try {
       const url =
         `https://api.tomtom.com/search/2/nearbySearch/.json?key=${encodeURIComponent(key.trim())}` +
-        `&lat=${sample[1].toFixed(5)}&lon=${sample[0].toFixed(5)}&radius=${SEARCH_RADIUS_METERS}&limit=25&categorySet=${category}&language=en-US`;
+        `&lat=${sample[1].toFixed(5)}&lon=${sample[0].toFixed(5)}&radius=${SEARCH_RADIUS_METERS}&limit=25&categorySet=${category}&language=en-US&openingHours=nextSevenDays&timeZone=iana`;
       const stops = parseTomTomStops(await tomtomSearch(doFetch, url, signal), layerId, WORLD);
       if (sampleCache.size > 4_000) sampleCache.clear();
       sampleCache.set(cacheKey, { stops, expiresAt: now() + SAMPLE_TTL_MS });

@@ -24,7 +24,7 @@
  */
 
 import dynamic from "next/dynamic";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import { BASIC_ROUTING_BADGE } from "@/application/planner/planner-view-model";
@@ -120,6 +120,9 @@ export interface RideSummaryProps {
   readonly onSelect: (id: RouteCandidateId) => void;
   /** The composer's ride style, so reshaping here is the same state as there. */
   readonly rideStyle?: RideStyleControlsModel;
+  readonly conditions?: ReactNode;
+  readonly onOpenDetails?: (() => void) | undefined;
+  readonly stopTabs?: ReactNode;
   readonly weatherLine: string | null;
   readonly quick?: RideSummaryQuickActions;
   /** False on a wide screen, where the ride style lives in the rail's own rows. */
@@ -151,6 +154,9 @@ export function RideSummary({
   onCompare,
   onSelect,
   rideStyle,
+  conditions,
+  onOpenDetails,
+  stopTabs,
   weatherLine,
   quick = {},
   showQuickStyle = true,
@@ -284,7 +290,11 @@ export function RideSummary({
     {start === null || start.error === null ? null : <p className="og-planner__error" role="alert">{start.error}</p>}
     {saving.error === null ? null : <p className="og-planner__error" role="alert" data-testid="ride-save-error">{saving.error}</p>}
     {/* The comparison switch only appears when there is a second choice. */}
-    {!comparing && cards.length > 1 ? <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" onClick={onCompare}>{`Compare rides (${cards.length})`}</button> : null}
+    {!comparing && (cards.length > 1 || (stopTabs && onOpenDetails)) ? <div className="og-ride-links">
+      {cards.length > 1 && <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" onClick={onCompare}>{`Compare rides (${cards.length})`}</button>}
+      {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={onOpenDetails}>Stops</button>}
+    </div> : null}
+    {!comparing && !computing ? <>{conditions}{onOpenDetails ? null : stopTabs}</> : null}
     {showQuickStyle && rideStyle !== undefined ? <PhoneQuickStyle model={rideStyle} /> : null}
     {weatherLine === null ? null : <p className="og-phone-summary__weather" data-testid="phone-weather">{weatherLine}</p>}
     {shareOpen && shareSource !== null && shareService !== undefined ? <ShareSheet

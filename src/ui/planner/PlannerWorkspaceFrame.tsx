@@ -217,7 +217,7 @@ export function PlannerWorkspaceFrame({
             layers={layers}
             clusterControls={clusterControls}
           />
-          {tripMode ? trip : topSearch}
+          {tripMode ? trip : desktop ? null : topSearch}
           {activity === undefined ? null : <HikeActivityControls {...activity} />}
           {glance}
           {editBar === undefined || desktop || (phone && compact && editBar.breadcrumb?.editing !== true && document.intent.breadcrumb == null && (document.intent.finish !== null || hasDrawnRoute)) ? null : <PlannerMapEditBar {...editBar} />}

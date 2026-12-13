@@ -287,3 +287,30 @@ describe("place flow", () => {
   });
 
 });
+
+it("opens gas along a planned route and adds the selected pump in one tap", async () => {
+  const rideStore = createRideDocumentStore(), uiStore = createPlannerUiStore();
+  rideStore.getState().dispatch(placeStartCommand(rideStore.getState().document, rider));
+  const route = {
+    routeId: "test", geometry: [rider, place.coordinate], durationSeconds: 360, distanceMeters: 700,
+  };
+  const along = vi.fn(async () => ({ available: true, stops: [{
+    alongMeters: 300, offMeters: 0, feature: { id: "pump", name: "Hilltop Gas", layerId: "fuel" as const,
+      geometry: { type: "Point" as const, coordinates: [-75.731, 40.872] as const }, weight: null, detail: null },
+  }] }));
+  const view = renderHook(() => usePlaceFlow({
+    services, search: { port, onPick: vi.fn() }, rider, locateStart: vi.fn(), rideStore, uiStore,
+    hasRoute: true, route, mapLayers: { along, load: vi.fn(), trafficTileUrl: null },
+    onMapPointAction: vi.fn(), onDirectionsReady: vi.fn(),
+  }));
+  render(<>{view.result.current.tabs}</>);
+  await act(async () => fireEvent.click(screen.getByTestId("search-chip-gas")));
+  expect(along).toHaveBeenCalledWith([[-75.7324, 40.8757], [-75.73, 40.87]], "fuel", expect.any(AbortSignal));
+  expect(port.search).not.toHaveBeenCalled();
+  expect(rideStore.getState().document.intent.stops).toHaveLength(0);
+  render(<>{view.result.current.sheet}</>);
+  expect(screen.getByTestId("category-result")).toHaveTextContent("Hilltop Gas");
+  fireEvent.click(screen.getByTestId("category-add-stop"));
+  expect(rideStore.getState().document.intent.stops[0]?.label).toBe("Hilltop Gas");
+  expect(view.result.current.sheet).toBeNull();
+});

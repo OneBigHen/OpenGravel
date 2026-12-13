@@ -366,7 +366,7 @@
 
   /* Directions view at half: as tall as the ride, Start and Compare. The ride
      style waits in the full sheet (the sliders button opens it). */
-  .og-planner[data-trip="true"] .og-planner__sheet[data-detent="half"][data-has-ride="true"]:not([data-directions="true"]) {
+  .og-planner[data-trip="true"] .og-planner__sheet[data-detent="half"][data-has-ride="true"]:not([data-directions="true"], [data-place="true"]) {
     height: auto;
     max-height: 62dvh;
   }
@@ -375,7 +375,7 @@
     display: none;
   }
 
-  .og-planner[data-trip="true"] .og-planner__sheet[data-detent="half"][data-has-ride="true"]:not([data-directions="true"]) .og-sheet__body > :not(.og-phone-summary) {
+  .og-planner[data-trip="true"] .og-planner__sheet[data-detent="half"][data-has-ride="true"]:not([data-directions="true"], [data-place="true"]) .og-sheet__body > :not(.og-phone-summary) {
     display: none;
   }
 
