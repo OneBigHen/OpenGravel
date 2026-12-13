@@ -338,9 +338,15 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
     case "ride.loopFrom": {
       const issues = rejectCoordinateIssues(validateCoordinate(command.start.coordinate));
       if (issues !== null) return issues;
+      const pick = command.surprise;
+      const time = { kind: "budget" as const, targetMinutes: pick?.targetMinutes ?? 60, toleranceMinutes: pick?.toleranceMinutes ?? 15 };
+      const invalid = validateTimeIntent(time);
+      if (invalid.length) return fail("invalid-time", invalid.join("; "));
+      if (pick && !LOOP_HEADINGS.includes(pick.heading)) return fail("invalid-loop-heading", "Unknown loop heading");
       return applyChange({ ...intent, shape: "loop", sketch: null, ...noBreadcrumb(intent),
+        ...(pick ? { loopHeading: pick.heading, departure: { kind: "now" as const } } : {}),
         start: { ...command.start, kind: "start" }, finish: null, stops: [], shaping: [],
-        time: { kind: "budget", targetMinutes: 60, toleranceMinutes: 15 } }, true);
+        time }, true);
     }
     case "start.set": {
       // System-location seeding is initialization only: it may fill an empty

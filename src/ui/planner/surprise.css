@@ -1,0 +1,11 @@
+.og-composer__surprise { display: inline-flex; align-items: center; justify-content: center; gap: var(--og-space-2); min-height: var(--og-touch); }
+.og-phone-summary__ride:has(.og-surprise) .og-phone-summary__where { white-space: normal; overflow-wrap: anywhere; }
+.og-surprise { display: grid; gap: var(--og-space-1); margin-block: var(--og-space-1); color: var(--og-ink); font-size: var(--og-text-meta); line-height: 1.4; }
+.og-surprise p { display: flex; align-items: center; gap: var(--og-space-2); margin: 0; overflow-wrap: anywhere; }
+.og-surprise strong { color: var(--og-warn); }
+.og-surprise svg { flex: none; color: var(--og-primary-text); }
+.og-surprise [data-testid="surprise-curve"] svg { color: var(--og-route); }
+.og-phone-summary__actions:has([data-testid="surprise-another"]) > button.og-phone-summary__pill { padding-inline: var(--og-space-2); min-width: 44px; gap: 4px; }
+.og-phone-summary__actions:has([data-testid="surprise-another"]) > button.og-phone-summary__pill:not([data-testid="surprise-another"]) span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+.og-phone-summary .og-phone-summary__actions:has([data-testid="surprise-another"]) > .og-primary { padding-inline: var(--og-space-2); gap: var(--og-space-1); }
+.og-phone-summary__actions:has([data-testid="surprise-another"]) { gap: clamp(4px, 10vw - 28px, 8px); }

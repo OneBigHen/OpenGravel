@@ -16,6 +16,7 @@ import type { Coordinate, RidePoint } from "@/domain/ride/types";
 import {
   createRideDocumentStore,
   bikeCommand,
+  surpriseLoopCommand, roadCharacterCommand, surfacePreferenceCommand,
   placeFinishCommand,
   placeStartCommand,
 } from "@/ui/stores/ride-document-store";
@@ -276,4 +277,18 @@ describe("createRideDocumentStore", () => {
     expect(newPointId()).not.toBe(first.point.id);
     expect(first.point.id).not.toBe(second.point.id);
   });
+});
+
+it("authors a GPS Surprise in one revision while keeping the rider's settings", () => {
+  const store = createRideDocumentStore({ now });
+  store.getState().dispatch(roadCharacterCommand(store.getState().document, "curvy"));
+  store.getState().dispatch(surfacePreferenceCommand(store.getState().document, "pavement"));
+  const previous = store.getState().document;
+  const command = surpriseLoopCommand(previous, { coordinate: ORIGIN, accuracyMeters: 10, observedAt: FIXED },
+    { heading: "east", targetMinutes: 40, toleranceMinutes: 5 });
+  expect(store.getState().dispatch(command).outcome).toBe("applied");
+  const { intent, revision } = store.getState().document;
+  expect(revision).toBe(previous.revision + 1);
+  expect(intent).toMatchObject({ shape: "loop", loopHeading: "east", start: { coordinate: ORIGIN, provenance: { type: "gps" } },
+    time: { kind: "budget", targetMinutes: 40, toleranceMinutes: 5 }, roadCharacter: "curvy", surface: previous.intent.surface });
 });

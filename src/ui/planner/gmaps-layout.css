@@ -1,7 +1,6 @@
 /* Google Maps layout for phones (owner 2026-10-27: "look at Google Maps and
    replicate its views"). Loaded after the sheet and plan-sheet rules, so at the
    same specificity these win.
-
    - The tab bar is docked to the bottom edge (nav.css).
    - The Plan sheet sits flush on the bar: full width, top corners rounded.
    - While a ride is on the map, or being planned, the top shows a From / To
@@ -629,11 +628,11 @@
   }
 
   .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] .og-sheet__body > *,
-  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-composer__loop-quick, .og-plan-actions__record, .og-plan-actions__free-ride, .og-shortcuts > *, .og-advisor) {
+  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride, .og-shortcuts > *, .og-advisor) {
     pointer-events: auto;
   }
 
-  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-composer__loop-quick, .og-plan-actions__record, .og-plan-actions__free-ride) {
+  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride) {
     min-height: 48px;
     border: 1px solid var(--og-glass-edge);
     border-radius: var(--og-radius-pill);
@@ -644,6 +643,7 @@
     font-weight: 700;
   }
 
+  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"]:has(.og-composer__surprise) :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride) { flex-direction: column; gap: 4px; min-height: 60px; font-size: var(--og-text-caption); border-radius: var(--og-radius-card); white-space: nowrap; }
   /* Loop is the home's main way in: the one green pill. */
   .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] .og-composer__loop-quick {
     border-color: var(--og-primary);
@@ -675,12 +675,12 @@
      keeps the route in view and Start, Save, Share and Compare all fit. */
   .og-planner .og-planner__sheet[data-detent="half"] .og-phone-summary .og-truth { display: none; }
 
-  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-composer__loop-quick, .og-plan-actions__record, .og-plan-actions__free-ride) {
+  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride) {
     gap: 4px;
     font-size: var(--og-text-caption);
   }
 
-  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-composer__loop-quick, .og-plan-actions__record, .og-plan-actions__free-ride) svg {
+  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride) svg {
     width: 16px;
     height: 16px;
   }
@@ -695,7 +695,7 @@
     gap: var(--og-space-2);
   }
 
-  .og-planner .og-planner__sheet[data-idle="true"]:not([data-detent="peek"]) :is(.og-composer__loop-quick, .og-plan-actions__record, .og-plan-actions__free-ride) {
+  .og-planner .og-planner__sheet[data-idle="true"]:not([data-detent="peek"]) :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride) {
     border-radius: var(--og-radius-pill);
     font-weight: 700;
   }

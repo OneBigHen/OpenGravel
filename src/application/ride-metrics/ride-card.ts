@@ -24,6 +24,7 @@
  * card.
  */
 
+import type { RiddenCurvyRoad } from "@/application/roads/known-roads";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
 import type { Coordinate } from "@/domain/ride/types";
 import {
@@ -79,7 +80,22 @@ export interface RideCardNumbers {
   readonly climb: RideStatText | null;
 }
 
+/** Unit-independent, local-only facts kept beside a recording. Geometry stays in its own store. */
+export interface RideRecap {
+  readonly town: string | null;
+  readonly road: RiddenCurvyRoad | null;
+  readonly startedAt: string | null;
+  readonly endedAt: string | null;
+  readonly distanceMeters: number;
+  readonly movingMs: number;
+  readonly averageSpeedMps: number | null;
+  readonly climbMeters: number | null;
+  readonly surface: RideCardSurface;
+}
+
 export interface RideCard {
+  readonly elapsedSeconds?: number;
+  readonly road?: RiddenCurvyRoad | null;
   /** The ride's name, or "Ride, Nov 11" when it never had one. */
   readonly title: string;
   /** "Nov 11": the day the ride started, or the day it was saved. */
@@ -393,6 +409,8 @@ export function buildRideCard(input: BuildRideCardInput): RideCard {
 }
 
 export interface BuildStoredRideCardInput {
+  readonly recap?: RideRecap | undefined;
+  readonly startedAt?: string | undefined;
   readonly title: string;
   /** The day the ride was saved, when the recording's own instants are not stored. */
   readonly savedAt: string;
@@ -403,36 +421,36 @@ export interface BuildStoredRideCardInput {
   readonly units?: UnitSystem;
 }
 
-/**
- * The card of a ride already in My rides.
- *
- * A saved ride keeps its distance and both clocks, but not its elevation or the
- * plan's surface runs, so those two numbers come out unknown — the same rule as
- * anywhere else: no source, no number.
- */
+/** Older recordings have just the two clocks and distance. Missing facts stay unknown. */
 export function buildStoredRideCard(input: BuildStoredRideCardInput): RideCard {
   const units = input.units ?? "imperial";
-  const meters = Math.max(0, input.summary.distanceMeters);
-  const movingMs = Math.max(0, input.summary.movingSeconds) * 1_000;
-  const average =
+  const { recap } = input;
+  const meters = recap?.distanceMeters ?? Math.max(0, input.summary.distanceMeters);
+  const movingMs = recap?.movingMs ?? Math.max(0, input.summary.movingSeconds) * 1_000;
+  const average = recap ? recap.averageSpeedMps :
     movingMs >= TELEMETRY_LIMITS.averageMinMovingMs ? meters / (movingMs / 1_000) : null;
-  const date = rideCardDate(input.savedAt);
+  const startedAt = recap?.startedAt ?? input.startedAt ?? null;
+  const date = rideCardDate(startedAt) ?? rideCardDate(input.savedAt);
+  const climb = recap?.climbMeters ?? null;
+  const surface = recap?.surface ?? { dirtMeters: 0, pavedMeters: 0, unknownMeters: meters, dirtShare: null };
   return {
-    title: titleOf(input.title, date),
+    title: titleOf(recap?.town ?? input.title, date),
     date: date ?? "Ride",
-    startedAt: null,
-    endedAt: null,
+    startedAt,
+    endedAt: recap?.endedAt ?? null,
+    elapsedSeconds: input.summary.elapsedSeconds,
+    road: recap?.road ?? null,
     distanceMeters: meters,
     movingMs,
     averageSpeedMps: average,
-    climbMeters: null,
+    climbMeters: climb,
     average: average === null ? null : speedStat(average, units),
-    surface: { dirtMeters: 0, pavedMeters: 0, unknownMeters: meters, dirtShare: null },
+    surface,
     numbers: {
       distance: distanceStat(meters, units),
       moving: movingStat(movingMs),
-      dirt: null,
-      climb: null,
+      dirt: surface.dirtShare === null ? null : distanceStat(surface.dirtMeters, units),
+      climb: climb === null ? null : climbStat(climb, units),
     },
     units,
     line: simplifyLine(input.line),

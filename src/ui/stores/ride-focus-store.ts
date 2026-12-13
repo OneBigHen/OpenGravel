@@ -92,7 +92,7 @@ import {
   type ShownOpportunity,
 } from "@/application/free-ride/opportunity";
 import { formatDistance } from "@/application/planner/measurements";
-import { rideCardFromTelemetry, type RideCard } from "@/application/ride-metrics/ride-card";
+import { buildStoredRideCard, rideCardFromTelemetry, type RideCard } from "@/application/ride-metrics/ride-card";
 import type {
   RideFocusEnvironmentPort,
   RideFocusEnvironmentSnapshot,
@@ -972,12 +972,15 @@ export function createRideFocusStore(
         navigation.endReason === "completed" &&
         recordingSnapshot !== null
       ) {
-        const line = current.recordedLine.length >= 2 ? current.recordedLine : current.routeLine;
-        const key = `${state.sessionId}:${line.length}:${recordingSnapshot.status}:${current.riderSettings.units}`;
+        const line = recordingSnapshot.recapLine ?? current.recordedLine;
+        const key = `${state.sessionId}:${line.length}:${recordingSnapshot.status}:${Boolean(recordingSnapshot.recap)}:${current.riderSettings.units}`;
         if (cardCache?.key !== key) {
           cardCache = {
             key,
-            card: rideCardFromTelemetry({
+            card: recordingSnapshot.recap ? buildStoredRideCard({
+              summary: recordingSnapshot.summary, line, units: current.riderSettings.units,
+              title: "", savedAt: navigation.startedAt, recap: recordingSnapshot.recap,
+            }) : rideCardFromTelemetry({
               telemetry: recordingSnapshot.telemetry,
               line,
               surfaceRuns:

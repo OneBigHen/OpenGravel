@@ -200,3 +200,11 @@ export function verifiedGravelSentence(evidence: EvidenceValue<unknown> | undefi
   const names = (value.corridors ?? []).slice(0, 2);
   return `${miles(value.meters)} of surveyed gravel${names.length > 0 ? ` (${names.join(", ")})` : ""}.`;
 }
+
+export function topCurvyRoad(value: unknown): RiddenCurvyRoad | null {
+  const roads = (value as Partial<NamedRoadsValue> | null)?.roads;
+  if (!Array.isArray(roads)) return null;
+  return roads.filter(road => typeof road?.name === "string" && road.name.trim() &&
+    Number.isFinite(road.rating) && Number.isFinite(road.riddenMeters) && road.riddenMeters > 0)
+    .sort((a, b) => b.rating - a.rating || b.riddenMeters - a.riddenMeters)[0] ?? null;
+}

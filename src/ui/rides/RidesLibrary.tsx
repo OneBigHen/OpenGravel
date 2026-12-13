@@ -825,13 +825,25 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                   </div>
                 ) : null}
 
+                {ride.recordedTrack && !isRenaming && cardRide !== ride.rideId && (
+                  <button className="og-secondary og-recap-open" type="button" data-testid="ride-recap"
+                    aria-label={`Recap for ${title}`} onClick={() => void openRide(ride)}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <rect x="4" y="2" width="16" height="20" rx="3"/><path d="m4 14 5-6 5 6 3-3 3 3M8 18h8"/>
+                    </svg> Recap
+                  </button>
+                )}
                 {cardRide !== ride.rideId || ride.recordedTrack === undefined ? null : (
-                  <div className="og-rides__card" data-testid="ride-card-panel">
+                  <dialog className="og-rides__card" data-testid="ride-card-panel" aria-label="Ride recap"
+                    ref={node => { if (node && !node.open) node.showModal?.(); }}
+                    onCancel={() => setCardRide(null)}>
                     <RideCard
                       card={buildStoredRideCard({
                         title,
                         savedAt: ride.savedAt,
                         summary: ride.recordedTrack.summary,
+                        recap: ride.recordedTrack.recap,
+                        startedAt: ride.recordedTrack.startedAt,
                         line: ride.recordedTrack.previewGeometry,
                         units,
                       })}
@@ -840,7 +852,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                         void exportRide(ride, "recorded-ride").catch(() => setError("Could not make the GPX file."));
                       }}
                     />
-                  </div>
+                  </dialog>
                 )}
 
                 {isSharing && loadExportSource !== undefined ? (

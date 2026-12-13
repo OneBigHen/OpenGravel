@@ -1,3 +1,4 @@
+import { RIDE_CARD_MAX_POINTS } from "@/application/ride-metrics/ride-card";
 import { deepFreeze } from "@/domain/util/freeze";
 import { newRideId, type GeometryRef, type RideId } from "@/domain/ride/ids";
 import type { RideDocument, RideIntent, RideProvenance } from "@/domain/ride/types";
@@ -73,6 +74,8 @@ export interface RideSummary {
   /** The import's caveats (waypoints kept as metadata, etc.), kept with the ride. */
   readonly importNotes?: readonly string[];
   readonly recordedTrack?: {
+    readonly recap?: RecordedTrackEnvelope["recap"];
+    readonly startedAt?: string | undefined;
     readonly summary: RecordingSummary;
     /** Bounded preview line for the library thumbnail, never the full trace. */
     readonly previewGeometry: readonly Coordinate[];
@@ -115,6 +118,7 @@ export interface SaveFreeRideSummaryInput {
 }
 
 export interface SaveRecordedRideInput {
+  readonly recap?: RecordedTrackEnvelope["recap"];
   readonly recordingId: RecordingId;
   readonly coordinates: readonly Coordinate[];
   readonly timestamps: readonly string[];
@@ -350,7 +354,7 @@ function summary(record: RideRecord): RideSummary {
   };
 }
 
-function previewLine(coordinates: readonly Coordinate[], maximumPoints = 64): readonly Coordinate[] {
+export function previewLine(coordinates: readonly Coordinate[], maximumPoints = 64): readonly Coordinate[] {
   if (coordinates.length <= maximumPoints) return coordinates;
   const last = coordinates.at(-1);
   if (last === undefined) return [];
@@ -539,6 +543,7 @@ export class LibraryService implements LibraryServicePort {
       recordingId: input.recordingId,
       geometryRef: geometry.geometryRef,
       timestamps: [...input.timestamps],
+      ...(input.recap ? { recap: input.recap } : {}),
       summary: input.summary,
     };
     await this.repository.saveLibraryRide(document, {
@@ -583,7 +588,9 @@ export class LibraryService implements LibraryServicePort {
             mapPreview: { line: previewLine(coordinates), pins: [] },
             recordedTrack: {
               summary: record.recordedTrack.summary,
-              previewGeometry: previewLine(coordinates),
+              previewGeometry: previewLine(coordinates, RIDE_CARD_MAX_POINTS),
+              recap: record.recordedTrack.recap,
+              startedAt: record.recordedTrack.timestamps[0],
             },
           };
         }),

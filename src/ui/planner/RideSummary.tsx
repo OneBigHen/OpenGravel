@@ -50,6 +50,8 @@ import { PhoneQuickStyle } from "./PhoneQuickStyle";
 import { RouteContext } from "./RouteContext";
 import { RideTruthLines } from "./RideTruthLines";
 import { useElevationProfile } from "./useElevationProfile";
+import { SurpriseHighlights, type SurpriseResult } from "./SurpriseHighlights";
+import { surpriseHero } from "@/application/planner/surprise";
 import { useOneTapSave } from "./useOneTapSave";
 
 const ShareSheet = dynamic(() => import("@/ui/sharing/ShareSheet").then((mod) => mod.ShareSheet), { loading: () => <p className="og-composer__reason" role="status">Opening sharing…</p> });
@@ -95,6 +97,7 @@ const BOOKMARK = "M7 3h10v18l-5-3.5L7 21z";
 const SAVED = "M4.5 10.5 8 14l7.5-8";
 
 export interface RideSummaryProps {
+  readonly surprise?: SurpriseResult | undefined;
   readonly card: RouteCardVm;
   /**
    * A new answer is on its way and `card` is the previous one (OG-05): every
@@ -138,6 +141,7 @@ export interface RideSummaryProps {
 }
 
 export function RideSummary({
+  surprise,
   card,
   computing = false,
   cards,
@@ -198,7 +202,12 @@ export function RideSummary({
   // the neutral answer to the same questions rather than no lines at all.
   const truth = truthOf(card);
 
-  const saving = useOneTapSave({ document, libraryService, route, automaticName });
+  const plan = surprise?.plan;
+  const roads = route?.evidence?.["namedRoads"]?.value;
+  const hero = useMemo(() => plan && card.durationSeconds !== undefined && !computing
+    ? surpriseHero(plan, card.durationSeconds, roads, geometry)
+    : null, [card.durationSeconds, computing, geometry, roads, plan]);
+  const saving = useOneTapSave({ document, libraryService, route, automaticName: hero?.title ?? automaticName });
   const saveState = saving.state;
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
@@ -213,7 +222,7 @@ export function RideSummary({
     [document, route],
   );
 
-  const shownTitle = saving.savedTitle ?? title;
+  const shownTitle = saving.savedTitle ?? hero?.title ?? title;
   const save = saving.save;
 
   const commitTitle = async (next: string): Promise<void> => {
@@ -266,12 +275,13 @@ export function RideSummary({
       </div> : <div className="og-phone-summary__eta">
         <h2 className="og-phone-summary__time">{card.durationLabel}</h2>
         <div className="og-phone-summary__facts">
-          <p className="og-phone-summary__arrive">{arrival === null ? card.distanceLabel : `${arrival} · ${card.distanceLabel}`}</p>
+          <p className="og-phone-summary__arrive">{hero || arrival === null ? card.distanceLabel : `${arrival} · ${card.distanceLabel}`}</p>
           <p className="og-phone-summary__meta"><span className="og-phone-summary__meta-text">{meta.filter(Boolean).flatMap((fact, index, all) => [index > 0 ? " " : null, <span key={index} className="og-phone-summary__fact">{fact}{index < all.length - 1 ? "\u00a0·" : ""}</span>])}</span>{geometry.length > 1 && card.durationSeconds !== undefined ? <> <RouteContext route={{ geometry, durationSeconds: card.durationSeconds }} intent={document.intent} /></> : null}</p>
           {/* The peek's one line (PF-2): miles and the surface, in the surface line's own words. */}
           <p className="og-phone-summary__peek" data-testid="peek-facts">{`${card.distanceLabel} · ${surfaceFacts(strip, card.distanceMeters).line}`}</p>
         </div>
       </div>}
+      {hero && surprise && <SurpriseHighlights hero={hero} geometry={geometry} source={surprise.source} />}
       {/* The three honest lines (N3): surface with its bar, bike, checked. */}
       {computing ? null : <RideTruthLines truth={truth} surfaceBar={bar === null ? null : <>{bar}{surfaceLegend}</>} {...(showStretch === undefined ? {} : { onShowStretch: showStretch })} />}
       {/* This view is the summary alone, so a basic route says so here. */}
@@ -281,11 +291,15 @@ export function RideSummary({
     {/* Start, Save, Share: the whole answer to the ride, in one row. */}
     <div className="og-phone-summary__actions">
       {start === null ? null : <button className="og-primary" type="button" data-testid="start-ride" aria-label={start.starting ? undefined : "Start ride"} disabled={start.starting || start.refusal !== null} onClick={start.onStart}><Glyph d={NAV}/>{start.starting ? "Starting…" : "Start"}</button>}
+      {hero && surprise && !comparing && <button type="button" className="og-phone-summary__pill" data-testid="surprise-another" disabled={surprise.locating} onClick={surprise.roll}>
+        <Glyph d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c1 0 2-1 3-2m6-8c1-1 2-2 3-2h3m-3-3 3 3-3 3"/>{surprise.locating ? "Locating…" : "Another"}
+      </button>}
       <button type="button" className="og-phone-summary__pill" data-testid="summary-save" data-state={saveState} disabled={!saving.canSave} onClick={() => void save()}>
         <Glyph d={BOOKMARK}/><span className="og-phone-summary__pill-label">{saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : "Save"}</span>
       </button>
       {shareService === undefined || shareSource === null ? null : <button type="button" className="og-phone-summary__pill" data-testid="open-share" onClick={() => setShareOpen(true)}><Glyph d={SHARE}/><span className="og-phone-summary__pill-label">Share</span></button>}
     </div>
+    {surprise?.locationError && <p className="og-planner__error" role="alert">{surprise.locationError}</p>}
     {start === null || start.refusal === null ? null : <p className="og-composer__reason" data-testid="start-ride-reason">{start.refusal}</p>}
     {start === null || start.error === null ? null : <p className="og-planner__error" role="alert">{start.error}</p>}
     {saving.error === null ? null : <p className="og-planner__error" role="alert" data-testid="ride-save-error">{saving.error}</p>}

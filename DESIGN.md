@@ -323,6 +323,11 @@ the primary button.
   under 70 m, at least 50° of turn); bends on a turn instruction are left to the card. The voice says the tightest
   ("Hairpin left in 300 feet", radius under 50 m or a hairpin) once, inside 250 m. Gentle sweepers are never called.
 
+- 2026-12-13 Home keeps Loop green and adds a dice icon and Surprise beside it. Four labeled controls fit one row at 320 px.
+- 2026-12-13 Surprise gives the usual loop summary a road name, a live return estimate and one nearby photo stop. Another rolls a new direction, and the original save, share and comparison controls stay in reach.
+- 2026-12-13 A finished recording gets a solid poster with a plum trace on contours, town and date, measured stats and a small motorcycle beside the wordmark. Its 4:5 picture follows the active theme.
+- 2026-12-13 Each Ridden row offers Recap. A dialog gives the poster the width of the phone and Done returns to the same list.
+
 ## Open proposals
 
 (none)

@@ -512,7 +512,7 @@ export function PlannerWorkspaceDock({
               {history}
             </div>
           ) : null}
-          {(!optionsMode || activeSheetView === "edit") && <IntentComposer {...composer} hideIdleSearch={idle && !desktop && (detent === "peek" || Boolean(placeSheet))} hideCommitment={desktop} {...(planning ? { onCancelPlanning } : {})} />}
+          {(!optionsMode || activeSheetView === "edit") && <IntentComposer {...composer} surprise={idle && !placeSheet ? composer.surprise : undefined} hideIdleSearch={idle && !desktop && (detent === "peek" || Boolean(placeSheet))} hideCommitment={desktop} {...(planning ? { onCancelPlanning } : {})} />}
           {desktop && !hasChoices && !hiking ? results.stopTabs : null}
           {hasChoices ? null : <PlannerResultPanel {...results} />}
           {optionsMode && activeSheetView === "options" && composer.rideStyle !== undefined ? (selectedOption === null ? <PlannerOptionRows

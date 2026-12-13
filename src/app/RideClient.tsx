@@ -18,6 +18,8 @@ import { nativeNavigationBridge } from "@/infrastructure/native/ferrostar-bridge
 import { createFerrostarPositionSource } from "@/infrastructure/native/ferrostar-position-source";
 import { buildGuidedNavigationRoute } from "@/application/ride-session/navigation-route";
 import { saveBacktrack } from "@/application/breadcrumb/backtrack";
+import { cachedTown, recapRoads } from "@/application/ride-metrics/recap-evidence";
+import { createLocalStoragePlaceNames } from "@/infrastructure/storage/place-name-storage";
 import { createRideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
 import { createFreeRideTelemetry, recordingPositionFromFix } from "@/application/ride-session/free-ride-telemetry";
 import { createGuidedReroutePlanner } from "@/application/ride-session/guided-reroute";
@@ -201,6 +203,7 @@ export function RideClient({
   }, [crashMotion]);
   const pointer = useMemo(() => createLocalStorageRideFocusPointer(), []);
   const homeLocation = useMemo(() => createHomeLocationStorage(), []);
+  const localRoads = useMemo(() => recapRoads(), []);
   const { store, rides, library, activitySync, safety } = useMemo(() => {
     // The ride on the Lock Screen and Dynamic Island, inside the iOS app only.
     const rideActivity = nativeShellLiveActivity();
@@ -214,6 +217,10 @@ export function RideClient({
     });
     const library = createLibraryService(rides, { geometryStore: geometry });
     const recording = createRideRecordingWorkflow({
+      localHighlights: trace => ({
+        road: localRoads.best(trace),
+        town: trace[0] ? cachedTown(trace[0], createLocalStoragePlaceNames().load()) : null,
+      }),
       session: sessions,
       pointer,
       recordings: createRecordingRepository(),
@@ -445,7 +452,7 @@ export function RideClient({
       },
     });
     return { rides, store, library, activitySync, safety };
-  }, [fixturePosition, homeLocation, pointer]);
+  }, [fixturePosition, homeLocation, pointer, localRoads]);
 
   useEffect(() => {
     safety.restore();
@@ -472,11 +479,11 @@ export function RideClient({
   }, [crashMotion, safety]);
 
   const mapLayersSource = useMemo(
-    () => createRoadHistoryMapLayersSource(
+    () => localRoads.observe(createRoadHistoryMapLayersSource(
       createHttpMapLayersSource(assetBasePath === undefined ? {} : { basePath: assetBasePath }),
       { historyReader: () => library.listExploreRides() },
-    ),
-    [assetBasePath, library],
+    )),
+    [assetBasePath, library, localRoads],
   );
 
   /*
