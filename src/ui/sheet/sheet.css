@@ -248,6 +248,7 @@
        filled only half); half and peek keep the map. The 8px the floating
        sheet sits above the tab bar comes out of the sheet. */
     --og-sheet-full: calc(100dvh - var(--og-tabbar-h) - var(--og-space-2) - var(--og-safe-top) - 72px);
+    --og-sheet-tool: min(calc(100dvh - var(--og-tabbar-h) - var(--og-space-2) - var(--og-safe-top) - 160px), calc(60dvh - var(--og-tabbar-h) - var(--og-space-2)));
     --og-sheet-half: calc(50dvh - var(--og-tabbar-h) - var(--og-space-2));
   }
 
@@ -290,16 +291,17 @@
     max-height: var(--og-sheet-half);
   }
 
-  /* Full is nearly the whole screen; Edit ride / Options stay as tall as their rows (below). */
+  /* A ride's full sheet is nearly the whole screen; a place, Edit ride and Options keep 40% of the map (--og-sheet-tool). */
   .og-planner .og-planner__sheet[data-detent="full"] {
     height: var(--og-sheet-full);
     max-height: none;
   }
+  .og-planner .og-planner__sheet[data-detent="full"][data-place="true"] { height: var(--og-sheet-tool); }
 
   /* Edit ride / Options are short: as tall as their rows, never a half-empty slab. */
   .og-planner .og-planner__sheet[data-detent="full"]:is([data-sheet-view="edit"], [data-sheet-view="options"]) {
     height: auto;
-    max-height: var(--og-sheet-full);
+    max-height: var(--og-sheet-tool);
   }
 
   .og-planner .og-planner__sheet[data-dragging="true"] {
@@ -642,6 +644,7 @@
 
   .og-planner {
     --og-sheet-full: calc(100dvh - var(--og-tabbar-h) - var(--og-space-1) - var(--og-safe-top) - 72px);
+    --og-sheet-tool: min(calc(100dvh - var(--og-tabbar-h) - var(--og-space-1) - var(--og-safe-top) - 160px), calc(60dvh - var(--og-tabbar-h) - var(--og-space-1)));
     --og-sheet-half: calc(50dvh - var(--og-tabbar-h) - var(--og-space-1));
   }
 }

@@ -292,7 +292,8 @@ the primary button.
   better ride" toast sits left of the map buttons instead of over them. Starting a ride off the line says
   "Head to the route · 300 ft", not "Finding you on the route…".
 - 2026-12-13 Owner's three (ride styles, reopen, phone sheet): the full ride sheet on a phone is the whole
-  screen under the From / To card (it was capped at 60%, which read as "half"); half and peek keep the map.
+  screen under the From / To card (it was capped at 60%, which read as "half"); half and peek keep the map, and a place card, Edit ride
+  and Options keep the old 60% cap so the pins stay in view.
   Start, Save and Share stay pinned at the bottom while the ride summary scrolls in the full sheet, as on a
   phone on its side. "Found a better ride" never swaps a Curvy/Backroads ride for one with clearly fewer
   curves, or a Dirt OK ride for one with clearly less dirt. Reopening the app within 6 hours shows the ride it was showing (later, road facts are planned again).
