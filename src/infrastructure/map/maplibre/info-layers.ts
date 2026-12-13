@@ -371,6 +371,8 @@ export function twistyHeatFeatureCollection(scene: MapScene): {
     const heat = Math.max(0.15, Math.min(1, ((feature.weight ?? 600) - 450) / 1050));
     const line = feature.geometry.coordinates as readonly (readonly [number, number])[];
     let carried = HEAT_STEP_METERS / 2;
+    let total = 0;
+    const before = features.length;
     for (let index = 1; index < line.length; index += 1) {
       const a = line[index - 1]!, b = line[index]!;
       const length = metersBetween(a, b);
@@ -380,6 +382,12 @@ export function twistyHeatFeatureCollection(scene: MapScene): {
         carried += HEAT_STEP_METERS;
       }
       carried -= length;
+      total += length;
+    }
+    // A road shorter than one step still counts, in proportion to its length.
+    if (features.length === before && line.length >= 2 && total > 0) {
+      const a = line[0]!, b = line.at(-1)!;
+      features.push({ type: "Feature", properties: { heat: heat * Math.min(1, total / HEAT_STEP_METERS) }, geometry: { type: "Point", coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] } });
     }
   }
   return { type: "FeatureCollection", features };

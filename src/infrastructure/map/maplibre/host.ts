@@ -1642,6 +1642,9 @@ export async function createMapLibreHost(
         if (layer.id === MAP_LAYER_IDS.riderPosition && !puckReady) delete added["filter"];
         if (ROUTE_LINE_LAYER_IDS.has(layer.id)) {
           map.addLayer(added as unknown as MapLibreLayerSpec, routeLineAnchor(map));
+        } else if (layer.id === INFO_LAYER_IDS.twistyHeat || layer.id === INFO_LAYER_IDS.twistyGlow) {
+          // The best-roads heat and glow are ground: under the ride's line and the labels.
+          map.addLayer(added as unknown as MapLibreLayerSpec, scrimBeforeId(map));
         } else {
           map.addLayer(added as unknown as MapLibreLayerSpec);
         }

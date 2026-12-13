@@ -5,6 +5,7 @@ import { clampLayerBounds } from "@/application/map-layers";
 import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TWISTY_HEAT_SOURCE_ID, infoFeatureCollection, infoLayerSpecs, twistyHeatFeatureCollection } from "@/infrastructure/map/maplibre/info-layers";
 import { DEFAULT_MAP_PALETTE, MAP_SOURCE_IDS, overlayLayers } from "@/infrastructure/map/maplibre/style";
 import { planSceneSync } from "@/infrastructure/map/maplibre/scene-diff";
+import { rideFocusChanges } from "@/infrastructure/map/maplibre/ride-focus-dim";
 import type { MapScene } from "@/application/map/types";
 import { filterTrafficCamerasToRoute, zoomOf } from "@/ui/layers/useMapLayers";
 
@@ -120,6 +121,21 @@ describe("best-roads heat map (owner 2026-12-13)", () => {
     expect(best.length).toBeLessThanOrEqual(11);
     expect(good.length).toBe(best.length);
     expect(good[0]!.properties.heat).toBeLessThan(0.2);
+  });
+
+  it("counts a road shorter than one step, in proportion to its length", () => {
+    const heat = twistyHeatFeatureCollection(scene([road("short", 1500, 0.001)])).features as { properties: { heat: number } }[];
+    expect(heat).toHaveLength(1);
+    expect(heat[0]!.properties.heat).toBeGreaterThan(0);
+    expect(heat[0]!.properties.heat).toBeLessThan(0.5);
+  });
+
+  it("dims the heat and glow while a ride is shown, and restores them after", () => {
+    const layers = infoLayerSpecs(DEFAULT_MAP_PALETTE).filter((spec) => spec.id === INFO_LAYER_IDS.twistyHeat || spec.id === INFO_LAYER_IDS.twistyGlow) as never;
+    const originals = new Map<string, unknown>();
+    const dimmed = rideFocusChanges(layers, true, originals);
+    expect(dimmed.map((change) => change.id).sort()).toEqual([INFO_LAYER_IDS.twistyGlow, INFO_LAYER_IDS.twistyHeat].sort());
+    expect(rideFocusChanges(layers, false, originals)).toHaveLength(2);
   });
 
   it("draws nothing for other layers, and only while the roads layer has roads", () => {
