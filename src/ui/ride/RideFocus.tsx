@@ -1153,7 +1153,7 @@ export function RideFocus({
                   first, so a bend on top of that turn is the turn itself.
                   Display-only like the surface row; the voice speaks it.
                 */}
-                {bendNext === null || turnInBend(bendNext.bend, bendNext.along + guidance.maneuver.distanceMeters) ? null : (
+                {bendNext === null || (guidance.maneuver.glyph !== "continue" && bendNext.inMeters >= guidance.maneuver.distanceMeters) || turnInBend(bendNext.bend, bendNext.along + guidance.maneuver.distanceMeters) ? null : (
                   <p
                     className="og-ride__maneuver-curve"
                     data-testid="ride-curve-ahead"

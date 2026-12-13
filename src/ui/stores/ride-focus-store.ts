@@ -511,7 +511,7 @@ let turnIndexCache: { readonly key: string; readonly indexes: readonly number[] 
 function turnIndexesOf(instructions: readonly { readonly geometryIndex?: number | undefined; readonly maneuver?: string | undefined; readonly type?: string | undefined }[] | undefined): readonly number[] {
   if (instructions === undefined || instructions.length === 0) return NO_TURN_INDEXES;
   const indexes = instructions
-    .filter((instruction) => instruction.maneuver !== "straight" && instruction.type !== "depart" && instruction.type !== "arrive")
+    .filter((instruction) => instruction.maneuver !== "straight" && instruction.type !== "finish" && instruction.type !== "continue")
     .flatMap((instruction) => typeof instruction.geometryIndex === "number" ? [instruction.geometryIndex] : []);
   const key = indexes.join(",");
   if (turnIndexCache?.key !== key) turnIndexCache = { key, indexes };

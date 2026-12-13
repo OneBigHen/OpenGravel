@@ -3197,18 +3197,27 @@ describe("a tight bend coming up, on the maneuver card", () => {
     return points;
   }
 
-  async function ridingTowardTheHairpin(fraction: number) {
+  async function ridingTowardTheHairpin(fraction: number, turnInMeters = 900) {
     const loaded = await harness({ position: "fresh", instruction: "turn" });
     const viewModel = loaded.store.getState().viewModel;
-    if (viewModel === null) throw new Error("no view model");
+    if (viewModel === null || viewModel.guidance.kind !== "maneuver") throw new Error("no maneuver");
     act(() => loaded.store.setState({
       routeLine: hairpinRoad(),
       routeLineAvailable: true,
       turnIndexes: [],
-      viewModel: { ...viewModel, progress: { ...viewModel.progress, fraction } },
+      viewModel: {
+        ...viewModel,
+        progress: { ...viewModel.progress, fraction },
+        guidance: { ...viewModel.guidance, maneuver: { ...viewModel.guidance.maneuver, distanceMeters: turnInMeters } },
+      },
     }));
     return loaded;
   }
+
+  it("waits until the turn is done when the bend comes after it", async () => {
+    await ridingTowardTheHairpin(0.3, 150);
+    expect(screen.queryByTestId("ride-curve-ahead")).toBeNull();
+  });
 
   it("names the bend and its distance inside the card when the rider is on the line", async () => {
     // The line is ~1063 m; the hairpin starts near 600 m. 0.3 → ~320 m to go.

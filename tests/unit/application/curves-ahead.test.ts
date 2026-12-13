@@ -106,4 +106,36 @@ describe("bendAhead and the voice", () => {
     expect(said).toHaveLength(1);
     expect(said[0]).toMatch(/^Hairpin right in \d+ feet\.$/);
   });
+
+  function lengthOf(line: Coordinate[]): number {
+    let length = 0;
+    for (let i = 1; i < line.length; i += 1) {
+      const a = line[i - 1]!, b = line[i]!;
+      length += Math.hypot((b.lon - a.lon) * M_PER_DEG_LON, (b.lat - a.lat) * M_PER_DEG_LAT);
+    }
+    return length;
+  }
+
+  it("lets a turn before the bend go first", async () => {
+    const line = road(600, 20, 180, 300);
+    const length = lengthOf(line);
+    const said: string[] = [];
+    const voice = createCurveVoice(line, [500], () => "imperial");
+    const offered = await voice(450 / length, { speakText: (text: string) => { said.push(text); return Promise.resolve(true); } });
+    expect(offered).toBe(false);
+    expect(said).toEqual([]);
+  });
+
+  it("drops a sentence whose distance went stale while it waited, and offers it again", async () => {
+    const line = road(600, 20, 180, 300);
+    const length = lengthOf(line);
+    let stillWanted: ((progress: number) => boolean) | undefined;
+    const voice = createCurveVoice(line, [], () => "imperial");
+    await voice(400 / length, { speakText: (_text: string, still?: (progress: number) => boolean) => { stillWanted = still; return Promise.resolve(false); } });
+    expect(stillWanted?.(410 / length)).toBe(true);
+    expect(stillWanted?.(500 / length)).toBe(false);
+    const said: string[] = [];
+    await voice(500 / length, { speakText: (text: string) => { said.push(text); return Promise.resolve(true); } });
+    expect(said).toHaveLength(1);
+  });
 });

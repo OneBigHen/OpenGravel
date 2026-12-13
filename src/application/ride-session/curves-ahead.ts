@@ -196,27 +196,44 @@ type CurveSpeech = {
 export function createCurveVoice(line: readonly Coordinate[], maneuverMeters: readonly number[], units: () => UnitSystem) {
   const bends = bendsBetweenTurns(routeBends(line), maneuverMeters)
     .filter((bend) => bend.severity === "hairpin" || bend.radiusMeters < SPOKEN_RADIUS_METERS);
+  const turns = [...maneuverMeters].sort((a, b) => a - b);
   let length = 0;
   for (let index = 1; index < line.length; index += 1) length += distance(line[index - 1]!, line[index]!);
   const announced = new Set<number>();
-  return async (progress: number, speech: CurveSpeech): Promise<void> => {
-    if (speech.speakText === undefined || bends.length === 0 || !Number.isFinite(progress)) return;
-    const ahead = bendAhead(bends, progress * length, CURVE_SPEAK_AHEAD_METERS);
-    if (ahead === null || announced.has(ahead.bend.startMeters)) return;
+  /** True when it offered a sentence (so a surface line waits for the next fix instead of evicting it). */
+  return async (progress: number, speech: CurveSpeech): Promise<boolean> => {
+    if (speech.speakText === undefined || bends.length === 0 || !Number.isFinite(progress)) return false;
+    const along = progress * length;
+    const ahead = bendAhead(bends, along, CURVE_SPEAK_AHEAD_METERS);
+    if (ahead === null || announced.has(ahead.bend.startMeters)) return false;
+    // A turn comes first: the bend after it is announced once the turn is done.
+    if (turns.some((at) => at > along && at < ahead.bend.startMeters - MANEUVER_OVERLAP_METERS)) return false;
     announced.add(ahead.bend.startMeters);
     try {
-      const spoken = await speech.speakText(spokenBend(ahead, units()), (current) => current * length <= ahead.bend.startMeters);
+      // Dropped (and re-offered with a fresh distance) when it waited so long
+      // behind a turn cue that the distance it names is no longer true.
+      const spoken = await speech.speakText(spokenBend(ahead, units()), (current) => {
+        const left = ahead.bend.startMeters - current * length;
+        return left >= 0 && ahead.inMeters - left <= STALE_SPOKEN_METERS;
+      });
       if (spoken === false) announced.delete(ahead.bend.startMeters);
     } catch {
       // Speech failure must not stop the next GPS fix.
     }
+    return true;
   };
 }
+
+/** How far the rider may travel while a bend sentence waits before its distance is stale. */
+const STALE_SPOKEN_METERS = 60;
 
 /** Keep what was spoken for this ride and route when its GPS engine restarts. */
 export function createCurveVoiceCache(units: () => UnitSystem) {
   let current: { readonly key: string; readonly announce: ReturnType<typeof createCurveVoice> } | undefined;
   return (key: string, line: readonly Coordinate[], maneuverMeters: readonly number[]) => {
+    // The line is part of the identity: a reroute that reuses a candidate id is a new road.
+    const first = line[0], last = line.at(-1);
+    key = `${key}|${line.length}|${first?.lon},${first?.lat}|${last?.lon},${last?.lat}`;
     if (current?.key !== key) current = { key, announce: createCurveVoice(line, maneuverMeters, units) };
     return current.announce;
   };

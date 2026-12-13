@@ -332,11 +332,16 @@ export function RideClient({
           const curves = curveVoiceFor(
             JSON.stringify([state.sessionId, routeId, planningGeneration]),
             routeLine,
-            (route.maneuvers ?? []).map((maneuver) => maneuver.atDistanceMeters),
+            // The same turns the card leaves bends to: not "continue" or the finish.
+            (route.maneuvers ?? []).filter((maneuver) => maneuver.kind !== "continue" && maneuver.kind !== "arrive")
+              .map((maneuver) => maneuver.atDistanceMeters),
           );
           const surface = announceSurface;
+          // One sentence slot: a bend (nearer, and time-critical) goes first and
+          // the surface line waits for the next fix rather than evicting it.
           announceSurface = async (progress, speech) => {
-            await Promise.all([surface?.(progress, speech), curves(progress, speech)]);
+            if (await curves(progress, speech)) return;
+            await surface?.(progress, speech);
           };
         } else if (activity === "track" && routeLine.length >= 2) {
           route = { mode: "track", geometry: routeLine };
