@@ -22,11 +22,20 @@ interface Look {
   readonly photo: StreetPhoto;
 }
 
-async function photoAt(spot: RoadLookSpot, signal: AbortSignal): Promise<StreetPhoto | null> {
-  const response = await fetch(`/api/street-photos?lat=${spot.coordinate.lat.toFixed(5)}&lon=${spot.coordinate.lon.toFixed(5)}`, { signal });
+/** The browser waits no longer than this for one spot: a slow one never holds the others. */
+const SPOT_TIMEOUT_MS = 7_000;
+
+/** `"off"` when street photos are switched off: the other spots need not ask. */
+async function photoAt(spot: RoadLookSpot, signal: AbortSignal): Promise<StreetPhoto | null | "off"> {
+  // Older iPhones (before iOS 17.4) lack AbortSignal.any: cancel-only there.
+  const both = typeof AbortSignal.any === "function" && typeof AbortSignal.timeout === "function"
+    ? AbortSignal.any([signal, AbortSignal.timeout(SPOT_TIMEOUT_MS)])
+    : signal;
+  const response = await fetch(`/api/street-photos?lat=${spot.coordinate.lat.toFixed(5)}&lon=${spot.coordinate.lon.toFixed(5)}`, { signal: both });
   if (!response.ok) return null;
   const body = (await response.json()) as StreetPhotosAnswer;
-  const photo = body.available && Array.isArray(body.photos) ? body.photos[0] : undefined;
+  if (!body.available) return "off";
+  const photo = Array.isArray(body.photos) ? body.photos[0] : undefined;
   return photo !== undefined && photo.distanceMeters <= ROAD_LOOK_ON_ROAD_METERS ? photo : null;
 }
 
@@ -38,18 +47,31 @@ export function RoadLooks({ routeId, line, surfaceRuns, distanceMeters }: RoadLo
   useEffect(() => {
     if (spots.length === 0 || typeof fetch !== "function") return;
     const controller = new AbortController();
-    void Promise.all(spots.map((spot) => photoAt(spot, controller.signal).catch(() => null)))
-      .then((photos) => {
-        if (controller.signal.aborted) return;
-        const seen = new Set<string>();
-        const looks: Look[] = [];
-        photos.forEach((photo, index) => {
-          if (photo === null || seen.has(photo.id)) return;
-          seen.add(photo.id);
-          looks.push({ spot: spots[index]!, photo });
-        });
-        setAnswer({ key, looks });
+    const found: (Look | null)[] = spots.map(() => null);
+    // Photos show as each spot answers, in ride order, one per photo.
+    const publish = (): void => {
+      if (controller.signal.aborted) return;
+      const seen = new Set<string>();
+      const looks = found.filter((look): look is Look => {
+        if (look === null || seen.has(look.photo.id)) return false;
+        seen.add(look.photo.id);
+        return true;
       });
+      setAnswer({ key, looks });
+    };
+    const ask = async (index: number): Promise<"off" | void> => {
+      const photo = await photoAt(spots[index]!, controller.signal).catch(() => null);
+      if (photo === "off") return "off";
+      if (photo !== null) {
+        found[index] = { spot: spots[index]!, photo };
+        publish();
+      }
+    };
+    // One question first: when street photos are off, the rest are never sent.
+    void ask(0).then((first) => {
+      if (first === "off" || controller.signal.aborted) return;
+      for (let index = 1; index < spots.length; index += 1) void ask(index);
+    });
     return () => controller.abort();
     // `key` names the spots; the array itself is rebuilt with the line.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,8 +79,8 @@ export function RoadLooks({ routeId, line, surfaceRuns, distanceMeters }: RoadLo
   const looks = answer?.key === key ? answer.looks.filter((look) => !broken.has(look.photo.id)) : [];
   if (looks.length === 0) return null;
   return (
-    <figure className="og-street-photos og-road-looks" data-testid="road-looks" aria-label="What the road looks like">
-      <figcaption className="og-road-looks__title">What the road looks like</figcaption>
+    <figure className="og-street-photos og-road-looks" data-testid="road-looks" aria-labelledby="road-looks-title">
+      <h3 id="road-looks-title" className="og-road-looks__title">What the road looks like</h3>
       <ul className="og-street-photos__strip">
         {looks.map(({ spot, photo }) => (
           <li key={photo.id}>

@@ -7,11 +7,11 @@ const M_PER_DEG_LAT = 111_195;
 function straight(meters: number, from: Coordinate = { lat: 40, lon: -75 }): Coordinate[] {
   return Array.from({ length: Math.round(meters / 10) + 1 }, (_, index) => ({ lat: from.lat + (index * 10) / M_PER_DEG_LAT, lon: from.lon }));
 }
-/** North 3 km, a smooth 180° hairpin of radius 25 m, then south 3 km. */
-function hairpinRoute(): Coordinate[] {
+/** North 3 km, a smooth 180° hairpin of `radius` m, then south 3 km. */
+function hairpinRoute(radius = 25): Coordinate[] {
   const up = straight(3_000);
   const top = up[up.length - 1]!;
-  const r = 25 / M_PER_DEG_LAT;
+  const r = radius / M_PER_DEG_LAT;
   const lonScale = 1 / Math.cos((40 * Math.PI) / 180);
   const arc = Array.from({ length: 9 }, (_, index) => {
     const a = Math.PI - (index / 8) * Math.PI;
@@ -54,6 +54,17 @@ describe("roadLookSpots", () => {
     expect(spots[1]!.label).toMatch(/^Hairpin · 1\.9 mi in$/);
     // Halfway is the hairpin itself here: never two photos of one spot.
     expect(spots.some((spot) => spot.kind === "halfway")).toBe(false);
+  });
+
+  it("keeps a tight 15 m switchback", () => {
+    const spots = roadLookSpots({ line: hairpinRoute(15), distanceMeters: 6_000 });
+    expect(spots.map((spot) => spot.label)).toEqual([expect.stringMatching(/^Hairpin · 1\.9 mi in$/)]);
+  });
+
+  it("measures along the drawn line, not the engine's distance", () => {
+    const line = straight(10_000);
+    const spots = roadLookSpots({ line, distanceMeters: 10_400 });
+    expect(spots[0]!.alongMeters).toBeCloseTo(5_000, -1);
   });
 
   it("never calls a crossroads turn a bend", () => {

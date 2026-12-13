@@ -15,19 +15,22 @@ describe("RoadLooks", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ available: true, photos: [answers[call++] ?? photo("3", 5)] }))));
     render(<RoadLooks routeId="r1" line={line} distanceMeters={10_000}
       surfaceRuns={[{ kind: "paved", from: 0, to: 0.2 }, { kind: "gravel", from: 0.2, to: 0.3 }, { kind: "paved", from: 0.3, to: 1 }]} />);
-    const looks = await screen.findAllByTestId("road-look");
+    await screen.findAllByTestId("road-look");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const looks = screen.getAllByTestId("road-look");
     // Gravel's photo is 12 m off: kept. Halfway's is 300 m off: some other road.
     expect(looks).toHaveLength(1);
     expect(looks[0]).toHaveAttribute("data-kind", "gravel");
     expect(screen.getByRole("img")).toHaveAccessibleName("Street photo: Gravel · 1.6 mi in");
   });
 
-  it("draws nothing when street photos are off", async () => {
+  it("asks once and stops when street photos are off", async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ available: false, photos: [] })));
     vi.stubGlobal("fetch", fetchMock);
     const { container } = render(<RoadLooks routeId="r1" line={line} distanceMeters={10_000} />);
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(container).toBeEmptyDOMElement();
   });
 });
