@@ -1,3 +1,4 @@
+import type { Coordinate } from "@/domain/ride/types";
 /**
  * The renderer port (02-ARCHITECTURE-CONTRACT §17, 05 §2–§6, §9).
  *
@@ -263,6 +264,13 @@ export interface MapHost {
    * flat again. A no-op before the style loads; applied when it does.
    */
   setTerrain3d?(on: boolean): void;
+  /**
+   * Flies the camera along `line` in 3D, tilted, turning into the bends ahead
+   * (owner 2026-12-13). Touching the map stops it. `onEnd` runs once, when it
+   * lands or stops. Returns the function that stops it. A host without a
+   * camera, or a rider who asked for reduced motion, ends at once.
+   */
+  flyAlong?(line: readonly Coordinate[], onEnd: () => void): () => void;
   /**
    * Subscribe to the camera's bearing and zoom (05 §9); returns the unsubscribe
    * function.

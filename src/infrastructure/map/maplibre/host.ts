@@ -55,6 +55,8 @@
 
 import { getActivityMode, subscribeActivityMode } from "@/application/map/activity-mode";
 import { solarPositionAt, type SolarPosition } from "@/application/map/solar-position";
+import type { Coordinate } from "@/domain/ride/types";
+import { FLYOVER_PITCH, FLYOVER_ZOOM, flyoverDurationMs, flyoverFrame, flyoverPath, turnToward } from "@/application/map/flyover";
 import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection, twistyHeatFeatureCollection } from "./info-layers";
 import {
   LONG_PRESS_MS,
@@ -1008,6 +1010,8 @@ export async function createMapLibreHost(
       : null;
   let satelliteVisible = false;
   let terrainOn = false;
+  /** Stops a flyover in progress (a new one, or the map going away). */
+  let stopFlyover: (() => void) | null = null;
   let terrainPitchBefore: number | null = null;
   const terrainApplied = new WeakMap<MapLibreMap, boolean>();
   const layerStatusListeners = new Set<(status: MapLayerDrawStatus) => void>();
@@ -3622,6 +3626,58 @@ export async function createMapLibreHost(
       } catch {
         recordError({ kind: "source", detail: SATELLITE_ID });
       }
+    },
+
+    flyAlong(line: readonly Coordinate[], onEnd: () => void): () => void {
+      stopFlyover?.();
+      const current = attempt;
+      const path = flyoverPath(line);
+      if (disposed || current === null || !current.styleReady || path === null || current.map.easeTo === undefined || options.reducedMotion === true) {
+        onEnd();
+        return () => undefined;
+      }
+      const map = current.map;
+      const terrainBefore = terrainOn;
+      if (!terrainOn) { terrainOn = true; applyTerrain(map); }
+      const duration = flyoverDurationMs(path);
+      // Count only time the map actually drew: a slow first frame (terrain
+      // loading, a busy phone) must not skip the flight. Each frame advances at
+      // most 100 ms.
+      let elapsed = 0;
+      let last: number | null = null;
+      let bearing = flyoverFrame(path, 0).bearing;
+      let frame = 0;
+      let ended = false;
+      const finish = (): void => {
+        if (ended) return;
+        ended = true;
+        cancelAnimationFrame(frame);
+        container.removeEventListener("pointerdown", finish, true);
+        container.removeEventListener("wheel", finish, true);
+        stopFlyover = null;
+        if (attempt === current && !disposed) {
+          if (!terrainBefore) { terrainOn = false; applyTerrain(map); }
+          else map.easeTo?.({ pitch: 40, duration: 500 });
+        }
+        onEnd();
+      };
+      const step = (now: number): void => {
+        if (ended) return;
+        if (disposed || attempt !== current) { finish(); return; }
+        elapsed += last === null ? 0 : Math.min(100, Math.max(0, now - last));
+        last = now;
+        const progress = Math.min(1, elapsed / duration);
+        const view = flyoverFrame(path, progress);
+        bearing = turnToward(bearing, view.bearing, 2.2);
+        map.easeTo?.({ center: [view.center.lon, view.center.lat], bearing, pitch: FLYOVER_PITCH, zoom: FLYOVER_ZOOM, duration: 0, essential: true });
+        if (progress >= 1) finish();
+        else frame = requestAnimationFrame(step);
+      };
+      container.addEventListener("pointerdown", finish, true);
+      container.addEventListener("wheel", finish, true);
+      stopFlyover = finish;
+      frame = requestAnimationFrame(step);
+      return finish;
     },
 
     setTerrain3d(on: boolean): void {
