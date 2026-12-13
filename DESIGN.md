@@ -307,6 +307,9 @@ the primary button.
   zoomed out the rated roads read as warm clouds where they cluster (heat map, fades out by zoom 13), and every
   rated road gets a soft glow under its line, warmer and wider the twistier it is. The crisp lines keep PF-6's calm
   overview rule.
+- 2026-12-13 Native ride basemap: `/api/map-style/day|night` repaints OpenFreeMap (Liberty / Dark) with gravel
+  tan (day #b07a35, night #d6a862 at 80%), untagged tracks count as gravel and draw from z12, Night palette after
+  civil dusk. The iOS ride screen loads it (saved copy first, stock Liberty if both fail).
 
 - 2026-12-13 Ride flyover: a play button in the map controls (planning only, never mid-ride) flies a tilted 3D camera
   along the selected ride over terrain in 12–30 s, then returns to the overview. The sheet slides away during the flight;
