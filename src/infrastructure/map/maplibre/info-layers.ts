@@ -16,6 +16,8 @@ import type { MapLayerSpec, MapPalette } from "./style";
 /** Dirt evidence draws dashed, like a dirt road on a paper map. */
 const DASHED_LINE_LAYERS = ["gravel", "rough-tracks"];
 export const INFO_SOURCE_ID = "ogv-info";
+/** Points sampled along the rated twisty roads, for the zoomed-out heat map. */
+export const TWISTY_HEAT_SOURCE_ID = "ogv-twisty-heat";
 export const TRAFFIC_FLOW_SOURCE_ID = "ogv-traffic-flow";
 export const USGS_TOPO_SOURCE_ID = "ogv-usgs-topo";
 
@@ -25,6 +27,10 @@ export const INFO_LAYER_IDS = {
   outline: "ogv-info-outline",
   line: "ogv-info-line",
   lineCasing: "ogv-info-line-casing",
+  /** A soft glow under every rated twisty road: the area reads as a heat map of good riding. */
+  twistyGlow: "ogv-info-twisty-glow",
+  /** Warm clouds where twisty roads cluster, zoomed out; fades out as the roads themselves draw. */
+  twistyHeat: "ogv-info-twisty-heat",
   point: "ogv-info-point",
   pointSelected: "ogv-info-point-selected",
   /** The wind layer's arrows (map-experience wave 3, item 13). */
@@ -66,8 +72,30 @@ const isTwisty = ["==", ["get", "layerId"], "great-roads"];
 const twistyWeight = ["coalesce", ["get", "weight"], 0];
 const twistyIsBest = [">=", twistyWeight, TWISTY_BEST_WEIGHT];
 
+function transparent(hex: string): string {
+  const value = Number.parseInt(String(hex ?? "").replace("#", "").slice(0, 6), 16);
+  return Number.isFinite(value) ? `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},0)` : "rgba(0,0,0,0)";
+}
+
+/** Zoomed out, the rated twisty roads read as warm areas: where the good riding is. */
+function twistyHeatSpec(palette: MapPalette): MapLayerSpec {
+  return {
+    id: INFO_LAYER_IDS.twistyHeat,
+    type: "heatmap",
+    source: TWISTY_HEAT_SOURCE_ID,
+    maxzoom: 13,
+    paint: {
+      "heatmap-weight": ["coalesce", ["get", "heat"], 0],
+      "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 8, 0.7, 12, 1.3],
+      "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 8, 12, 12, 34],
+      "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, transparent(palette.goldenHour), 0.15, palette.goldenHour, 0.55, palette.ember, 1, palette.emberStrong],
+      "heatmap-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.55, 11, 0.45, 13, 0],
+    },
+  };
+}
+
 export function infoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
-  const out: MapLayerSpec[] = [];
+  const out: MapLayerSpec[] = [twistyHeatSpec(palette)];
   for (const spec of baseInfoLayerSpecs(palette)) {
     if (spec.id !== INFO_LAYER_IDS.lineCasing && spec.id !== INFO_LAYER_IDS.line) {
       out.push(spec.id === INFO_LAYER_IDS.point ? calmPoints(spec) : spec);
@@ -156,6 +184,30 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
         "line-width": 1.5,
         "line-opacity": 0.7,
         "line-dasharray": [3, 2],
+      },
+    },
+    {
+      // Owner 2026-12-13: "show me the best riding roads before I plan". The
+      // crisp twisty lines stay calm below zoom 11 (PF-6); this glow shows
+      // every rated road at every zoom, warmer and wider as it gets twistier.
+      id: INFO_LAYER_IDS.twistyGlow,
+      type: "line",
+      source: INFO_SOURCE_ID,
+      filter: ["all", isLine, ["==", ["get", "layerId"], "great-roads"]],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: {
+        "line-color": ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, palette.goldenHour, 1000, palette.ember, 1500, palette.emberStrong],
+        "line-width": [
+          "interpolate", ["linear"], ["zoom"],
+          7, ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 3, 1500, 7],
+          14, ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 10, 1500, 18],
+        ],
+        "line-blur": [
+          "interpolate", ["linear"], ["zoom"],
+          7, ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 2, 1500, 4],
+          14, ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 6, 1500, 10],
+        ],
+        "line-opacity": ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 0.28, 1500, 0.5],
       },
     },
     {
@@ -293,6 +345,44 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       },
     },
   ];
+}
+
+const HEAT_STEP_METERS = 400;
+
+function metersBetween(a: readonly [number, number], b: readonly [number, number]): number {
+  const toRad = Math.PI / 180;
+  const x = (b[0] - a[0]) * toRad * Math.cos(((a[1] + b[1]) / 2) * toRad);
+  const y = (b[1] - a[1]) * toRad;
+  return Math.hypot(x, y) * 6_371_000;
+}
+
+/**
+ * Points every 400 m along each rated twisty road, weighted by its rating
+ * (600 counts a little, 1500 counts fully), so a longer, twistier road and a
+ * cluster of them glow warmer. Only while the twisty-roads layer is shown.
+ */
+export function twistyHeatFeatureCollection(scene: MapScene): {
+  readonly type: "FeatureCollection";
+  readonly features: readonly unknown[];
+} {
+  const features: unknown[] = [];
+  for (const feature of scene.infoLayers?.features ?? []) {
+    if (feature.layerId !== "great-roads" || feature.geometry.type !== "LineString") continue;
+    const heat = Math.max(0.15, Math.min(1, ((feature.weight ?? 600) - 450) / 1050));
+    const line = feature.geometry.coordinates as readonly (readonly [number, number])[];
+    let carried = HEAT_STEP_METERS / 2;
+    for (let index = 1; index < line.length; index += 1) {
+      const a = line[index - 1]!, b = line[index]!;
+      const length = metersBetween(a, b);
+      while (carried <= length && length > 0) {
+        const t = carried / length;
+        features.push({ type: "Feature", properties: { heat }, geometry: { type: "Point", coordinates: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] } });
+        carried += HEAT_STEP_METERS;
+      }
+      carried -= length;
+    }
+  }
+  return { type: "FeatureCollection", features };
 }
 
 /** GeoJSON for the info source: each feature carries its layer and selection. */

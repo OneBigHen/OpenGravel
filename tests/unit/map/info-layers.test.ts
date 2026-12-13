@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { MAP_LAYERS } from "@/application/map-layers";
 import { clampLayerBounds } from "@/application/map-layers";
-import { INFO_HIT_LAYERS, infoFeatureCollection, infoLayerSpecs } from "@/infrastructure/map/maplibre/info-layers";
+import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TWISTY_HEAT_SOURCE_ID, infoFeatureCollection, infoLayerSpecs, twistyHeatFeatureCollection } from "@/infrastructure/map/maplibre/info-layers";
 import { DEFAULT_MAP_PALETTE, MAP_SOURCE_IDS, overlayLayers } from "@/infrastructure/map/maplibre/style";
 import { planSceneSync } from "@/infrastructure/map/maplibre/scene-diff";
 import type { MapScene } from "@/application/map/types";
@@ -100,5 +100,39 @@ describe("a calmer home map (PF-6)", () => {
 
   it("the minor layers are tappable and dim with a ride", () => {
     expect(INFO_HIT_LAYERS).toContain("ogv-info-line-minor");
+  });
+});
+
+describe("best-roads heat map (owner 2026-12-13)", () => {
+  const road = (id: string, weight: number, east: number) => ({
+    id, layerId: "great-roads", name: id, weight,
+    geometry: { type: "LineString", coordinates: [[-75.99, 40.6], [-75.99 + east, 40.6]] },
+  });
+  const scene = (features: readonly unknown[]): MapScene =>
+    ({ ...EMPTY_SCENE, infoLayers: { features, trafficFlowTiles: null, selectedId: null, visible: ["great-roads"] } }) as unknown as MapScene;
+
+  it("samples every rated road about every 400 m, weighted by how twisty it is", () => {
+    // About 4.2 km east at this latitude: 10 or 11 samples.
+    const heat = twistyHeatFeatureCollection(scene([road("best", 1500, 0.05), road("good", 600, 0.05)])).features as { properties: { heat: number } }[];
+    const best = heat.filter((point) => point.properties.heat === 1);
+    const good = heat.filter((point) => point.properties.heat < 1);
+    expect(best.length).toBeGreaterThanOrEqual(10);
+    expect(best.length).toBeLessThanOrEqual(11);
+    expect(good.length).toBe(best.length);
+    expect(good[0]!.properties.heat).toBeLessThan(0.2);
+  });
+
+  it("draws nothing for other layers, and only while the roads layer has roads", () => {
+    expect(twistyHeatFeatureCollection(scene([{ ...road("x", 1500, 0.05), layerId: "gravel" }])).features).toHaveLength(0);
+    expect(twistyHeatFeatureCollection(EMPTY_SCENE).features).toHaveLength(0);
+  });
+
+  it("is a heat map on its own source, under the road lines, gone by zoom 13", () => {
+    const specs = infoLayerSpecs(DEFAULT_MAP_PALETTE);
+    const heat = specs.find((spec) => spec.id === INFO_LAYER_IDS.twistyHeat)!;
+    expect(heat).toMatchObject({ type: "heatmap", source: TWISTY_HEAT_SOURCE_ID, maxzoom: 13 });
+    expect(Object.values(MAP_SOURCE_IDS)).toContain(TWISTY_HEAT_SOURCE_ID);
+    expect(specs.indexOf(heat)).toBeLessThan(specs.findIndex((spec) => spec.id === INFO_LAYER_IDS.line));
+    expect(specs.findIndex((spec) => spec.id === INFO_LAYER_IDS.twistyGlow)).toBeLessThan(specs.findIndex((spec) => spec.id === INFO_LAYER_IDS.lineCasing));
   });
 });

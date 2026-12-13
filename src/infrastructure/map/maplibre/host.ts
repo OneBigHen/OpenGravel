@@ -55,7 +55,7 @@
 
 import { getActivityMode, subscribeActivityMode } from "@/application/map/activity-mode";
 import { solarPositionAt, type SolarPosition } from "@/application/map/solar-position";
-import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection } from "./info-layers";
+import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection, twistyHeatFeatureCollection } from "./info-layers";
 import {
   LONG_PRESS_MS,
   TAP_MAX_MS,
@@ -677,6 +677,8 @@ function sourceData(sourceId: string, scene: MapScene): unknown {
       return placesFeatureCollection(scene);
     case MAP_SOURCE_IDS.infoLayers:
       return infoFeatureCollection(scene);
+    case MAP_SOURCE_IDS.twistyHeat:
+      return twistyHeatFeatureCollection(scene);
     default:
       return { type: "FeatureCollection", features: [] };
   }
@@ -2179,6 +2181,7 @@ export async function createMapLibreHost(
       [MAP_SOURCE_IDS.riderPosition, plan.riderPosition],
       [MAP_SOURCE_IDS.places, plan.places],
       [MAP_SOURCE_IDS.infoLayers, plan.infoLayers],
+      [MAP_SOURCE_IDS.twistyHeat, plan.infoLayers],
       [MAP_SOURCE_IDS.scrubMarker, plan.scrubMarker],
     ];
     for (const [sourceId, changed] of parts) {
