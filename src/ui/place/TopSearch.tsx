@@ -2,7 +2,7 @@
 
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { sunState, type SunState } from "@/application/long-trip/daylight";
-import type { MapLayersSource } from "@/application/map-layers";
+import type { MapLayerId, MapLayersSource } from "@/application/map-layers";
 import { smartChip, type SmartChipSuggestion } from "@/application/places";
 import type { Coordinate } from "@/domain/ride/types";
 import type { ComposerPlaceSearch } from "@/ui/planner/usePlannerPlaces";
@@ -36,7 +36,7 @@ export const LAYER_CHIPS = [
 export type LayerChip = (typeof LAYER_CHIPS)[number];
 
 /** Each chip's icon from the layers set, so the two surfaces read as one. */
-const CHIP_ICON: Readonly<Record<SearchChip["id"], string>> = {
+export const CHIP_ICON: Readonly<Record<SearchChip["id"], MapLayerId>> = {
   gas: "fuel",
   food: "food",
   coffee: "coffee",
@@ -189,5 +189,14 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
         })}
       </span>
     </div>
+  </div>;
+}
+
+/** The trip bar replaces search on phones. Keep all five categories by the ride. */
+export function StopTabs({ onChip, along }: { onChip: (chip: SearchChip) => void; along: boolean }) {
+  return <div className="og-stop-tabs" role="group" aria-label={along ? "Stops along your ride" : "Nearby places"} data-testid="stop-tabs">
+    {SEARCH_CHIPS.map(chip => <button key={chip.id} type="button" aria-label={chip.label} data-testid={`search-chip-${chip.id}`} onClick={() => onChip(chip)}>
+      <LayerGlyph id={CHIP_ICON[chip.id]} className="og-stop-tabs__icon" />{chip.id === "moto" ? "Moto" : chip.label}
+    </button>)}
   </div>;
 }

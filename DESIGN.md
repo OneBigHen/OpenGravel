@@ -308,6 +308,11 @@ the primary button.
   rated road gets a soft glow under its line, warmer and wider the twistier it is. The crisp lines keep PF-6's calm
   overview rule.
 
+- 2026-12-12 Place tabs stay accessible after planning through Stops beside Compare, then five labelled icons in the full sheet and desktop rail.
+- 2026-12-12 Nearby categories lead with the closest open result, its reason and the familiar Directions button.
+- 2026-12-12 Along the ride, Best stop leads with mile, ETA, detour, local hours and one-tap Add stop with Undo. Gas calls out range gaps and lodging favors dusk or the finish.
+- 2026-12-12 Ride summaries put a one-line conditions verdict below Start and Compare. Expand for the next-hour comparison, temperature, wind, sunset margin and the existing hourly strip.
+
 - 2026-12-13 Curve callouts on the ride: the turn card's second column shows the next tight bend on the same road
   ("Tight right · 350 ft", an inverse pill; a hairpin gets an amber ring), measured from the route line itself (radius
   under 70 m, at least 50° of turn); bends on a turn instruction are left to the card. The voice says the tightest

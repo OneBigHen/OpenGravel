@@ -83,7 +83,7 @@ function hourLabel(sample: RouteWeatherSample, timeZone: string | null): string 
 }
 
 /** A small mark beside the headline, in the colour of what it says. */
-function WeatherGlyph({ kind }: { readonly kind: RouteWeatherGlyphKind }) {
+export function WeatherGlyph({ kind }: { readonly kind: RouteWeatherGlyphKind }) {
   return (
     <svg
       className="og-route-weather__glyph"

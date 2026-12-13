@@ -3,6 +3,7 @@
  * the floating card is slim, and the rider-only controls step aside.
  * Rider mode is untouched (asserted alongside).
  */
+import type { PlannerPreparationRoute } from "@/application/preparation/planner-context";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -33,20 +34,20 @@ function model(overrides: Partial<HikeSummaryModel> = {}): HikeSummaryModel {
   return { candidate, returnToStart: false, onReturnToStart: vi.fn(), canPlan: true, onPlan: vi.fn(), onDraw: vi.fn(), ...overrides };
 }
 
-function renderPanel(hike: HikeSummaryModel | null, start = { refusal: null, starting: false, error: null, onStart: vi.fn() }) {
+function renderPanel(hike: HikeSummaryModel | null, start = { refusal: null, starting: false, error: null, onStart: vi.fn() }, route: (PlannerPreparationRoute & { routeId: string }) | null = null) {
   const ride = createRideDocument({ now: NOW });
   render(<PlannerResultPanel
     inspector={null}
     hike={hike}
     choices={{ cards: [{ routeId: asRouteCandidateId("route_hike_1"), roleKey: "best-ride", roleLabel: "Best Ride", durationLabel: "2 h 47 min", distanceLabel: "8.4 mi", addedTimeLabel: null, badges: [], unknownSurfaceMi: null, whyKey: "why", isSelected: true }], explanation: null, onSelect: vi.fn() }}
     actions={{ document: ride, libraryService: undefined, shareService: undefined, route: null, start }}
-    briefing={{ route: null, ride, bikes: [], providers: undefined, offlineRoute: null, actions: { setBike: vi.fn(), setDeparture: vi.fn(), setArriveBy: vi.fn() }, onRouteTraffic: vi.fn() }}
+    briefing={{ route, ride, bikes: [], providers: undefined, offlineRoute: null, actions: { setBike: vi.fn(), setDeparture: vi.fn(), setArriveBy: vi.fn() }, onRouteTraffic: vi.fn() }}
   />);
   return start;
 }
 
 beforeEach(() => { localStorage.clear(); });
-afterEach(() => { cleanup(); act(() => setActivityMode("ride")); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); act(() => setActivityMode("ride")); });
 
 describe("the hike summary", () => {
   it("replaces the ride result with hike numbers and a Start hike button", () => {
@@ -65,6 +66,18 @@ describe("the hike summary", () => {
     expect(screen.queryByText("Free Ride")).toBeNull();
     fireEvent.click(screen.getByTestId("start-hike"));
     expect(start.onStart).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the weather strip for a hike with route geometry", async () => {
+    act(() => setActivityMode("hike"));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("busy", { status: 503 })));
+    renderPanel(model(), undefined, {
+      geometry: [{ lat: 40.1, lon: -75.4 }, { lat: 40.2, lon: -75.5 }],
+      distanceMeters: 13_500, durationSeconds: 10_020, routeId: "route_hike_1",
+    });
+
+    expect(await screen.findByTestId("route-weather-unavailable")).toBeVisible();
+    expect(screen.queryByTestId("ride-conditions")).toBeNull();
   });
 
   it("offers There and back as a switch and re-plan / draw", () => {

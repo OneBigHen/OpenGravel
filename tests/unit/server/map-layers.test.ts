@@ -208,9 +208,16 @@ describe("stops along a route", () => {
     const line = [[-75.6, 40], [-75.03, 40]];
     const fetcher = vi.fn(async (url: string) => {
       const lon = Number(new URL(url).searchParams.get("lon"));
+      expect(new URL(url).searchParams.get("openingHours")).toBe("nextSevenDays");
+      expect(new URL(url).searchParams.get("timeZone")).toBe("iana");
       return new Response(JSON.stringify({
         results: [
-          { id: `near-${lon.toFixed(1)}`, poi: { name: "Near" }, position: { lat: 40.001, lon: Number(lon.toFixed(1)) } },
+          { id: `near-${lon.toFixed(1)}`, poi: { name: "Near", timeZone: { ianaId: "America/New_York" }, openingHours: {
+            mode: "nextSevenDays", timeRanges: [{
+              startTime: { date: "2026-12-12", hour: 7, minute: 0 },
+              endTime: { date: "2026-12-12", hour: 21, minute: 30 },
+            }],
+          } }, position: { lat: 40.001, lon: Number(lon.toFixed(1)) } },
           { id: "far", poi: { name: "Far" }, position: { lat: 40.2, lon } },
         ],
       }));
@@ -220,6 +227,9 @@ describe("stops along a route", () => {
     if (!("stops" in result.body)) throw new Error("expected stops");
     expect(result.body.available).toBe(true);
     expect(result.body.stops.every((stop) => stop.feature.name === "Near")).toBe(true);
+    expect(result.body.stops[0]?.feature).toMatchObject({
+      hours: { zone: "America/New_York", ranges: [["2026-12-12T07:00", "2026-12-12T21:30"]] },
+    });
     const along = result.body.stops.map((stop) => stop.alongMeters);
     expect([...along].sort((a, b) => a - b)).toEqual(along);
     const summary = gapSummary(result.body.stops, 48_500, 20_000);

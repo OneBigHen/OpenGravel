@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { clearWeatherCache } from "@/server/weather/cache";
 import {
-  clearWeatherCache,
   handleWeatherRequest,
   type WeatherRouteDependencies,
-} from "@/app/api/weather/route";
+} from "@/server/weather/point-weather";
 import type { WeatherSnapshot } from "@/application/preparation/providers";
 
 const snapshot: WeatherSnapshot = {

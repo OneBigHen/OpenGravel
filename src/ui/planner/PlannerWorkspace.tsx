@@ -734,7 +734,7 @@ export function PlannerWorkspace({
   const hikeActivity = usePlannerHikeActivity(document, rideDocumentStore, planningSessionStore, session, selectedCandidate, activeTool === "sketch", sketchPanelProps), plannedHike = usePlannedHikeSummary(hikeActivity, plannerUiStore, breadcrumbBar);
   return (
     <PlannerWorkspaceFrame
-      toast={upgradeToast}
+      toast={placeFlow.stopAdded ? placeFlow.toast : upgradeToast}
       trip={tripCard}
       document={document} libraryService={libraryService}
       headerRef={headerRef}
@@ -833,7 +833,7 @@ export function PlannerWorkspace({
           planning={planning}
           onCancelPlanning={handleCancel}
           results={{
-            inspector: inspectorNode,
+            inspector: inspectorNode, stopTabs: placeFlow.tabs,
             rideStyle,
             choices: {
               cards: viewModel.routeCards,
