@@ -71,7 +71,8 @@
   .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] .og-sheet__body {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    &:has(.og-composer__surprise) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    /* Four quick starts share one row, and wrap to two only when big text needs it. */
+    &:has(.og-composer__surprise) { display: flex; flex-flow: row wrap; }
     gap: var(--og-space-2);
     overflow: visible;
   }

@@ -9,3 +9,4 @@
 .og-phone-summary__actions:has([data-testid="surprise-another"]) > button.og-phone-summary__pill:not([data-testid="surprise-another"]) span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
 .og-phone-summary .og-phone-summary__actions:has([data-testid="surprise-another"]) > .og-primary { padding-inline: var(--og-space-2); gap: var(--og-space-1); }
 .og-phone-summary__actions:has([data-testid="surprise-another"]) { gap: clamp(4px, 10vw - 28px, 8px); }
+.og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"]:has(.og-composer__surprise) :is(.og-planner__error, .og-advisor, .og-shortcuts) { flex-basis: 100%; }
