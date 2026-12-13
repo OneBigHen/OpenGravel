@@ -59,7 +59,15 @@ function tintUnpaved(layer: StyleLayer, tan: string): void {
 }
 
 /** Tracks from z12: a gravel ride is mostly tracks, and Liberty hides them until z15.5. */
-const TRACK_WIDTH: unknown = ["interpolate", ["exponential", 1.2], ["zoom"], 12, 0.6, 14, 1.6, 16, 3, 20, 8];
+const IS_TRACK: unknown = ["==", ["get", "class"], "track"];
+/** Liberty's own service/track width (0 until z15.5), with tracks widened from z12; driveways stay stock. */
+const TRACK_WIDTH: unknown = ["interpolate", ["exponential", 1.2], ["zoom"],
+  12, ["case", IS_TRACK, 0.6, 0],
+  14, ["case", IS_TRACK, 1.6, 0],
+  15.5, ["case", IS_TRACK, 2.4, 0],
+  16, ["case", IS_TRACK, 3, 2],
+  20, ["case", IS_TRACK, 8, 7.5],
+];
 
 const DAY_ROADS = /^(road|bridge|tunnel)_(minor|street|service_track)$/;
 const DAY_CASINGS = /^(road|bridge|tunnel)_(minor|street|service_track)_casing$/;

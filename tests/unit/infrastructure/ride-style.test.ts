@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { RIDE_DAY, toRideDay, toRideNight, isRideStyleLook } from "@/infrastructure/map/ride-style";
 import { NIGHT_CONTRAST } from "@/infrastructure/map/night-contrast-style";
+import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { contrastRatio } from "../../helpers/contrast";
 
 const require = createRequire(import.meta.url);
@@ -33,7 +34,7 @@ describe("OpenGravel's native ride basemap", () => {
     // Tracks are drawn from z12, not hidden until z15.5.
     const width = paintOf(style, "road_service_track")["line-width"] as unknown[];
     expect(width[3]).toBe(12);
-    expect(width[4]).toBeGreaterThan(0);
+    expect(width[4]).toEqual(["case", ["==", ["get", "class"], "track"], 0.6, 0]);
     // Major roads and POIs are untouched.
     expect(paintOf(style, "road_trunk_primary")).toEqual(paintOf(before, "road_trunk_primary"));
     expect(paintOf(style, "poi_r1")).toEqual(paintOf(before, "poi_r1"));
@@ -54,6 +55,12 @@ describe("OpenGravel's native ride basemap", () => {
     const curve = ["interpolate", ["linear"], ["zoom"], 10, "#eee", 16, "#fff"];
     style.layers.find((layer) => layer.id === "road_minor")!.paint!["line-color"] = curve;
     expect(paintOf(toRideDay(style), "road_minor")["line-color"]).toEqual(curve);
+  });
+
+  it("writes styles MapLibre accepts", () => {
+    const withSource = (style: Style) => ({ ...style, sources: { openmaptiles: { type: "vector", url: "https://tiles.openfreemap.org/planet" } } });
+    expect(validateStyleMin(withSource(toRideDay(liberty())) as never)).toEqual([]);
+    expect(validateStyleMin(withSource(toRideNight(dark())) as never)).toEqual([]);
   });
 
   it("knows only day and night", () => {

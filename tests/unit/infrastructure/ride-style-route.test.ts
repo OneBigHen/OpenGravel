@@ -18,6 +18,8 @@ describe("/api/map-style/day|night", () => {
   it("says 502 when OpenFreeMap is down, so the app keeps its saved copy", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 503 })));
     expect((await call("day")).status).toBe(502);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 200 })));
+    expect((await call("day")).status).toBe(502);
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
     expect((await call("day")).status).toBe(502);
   });

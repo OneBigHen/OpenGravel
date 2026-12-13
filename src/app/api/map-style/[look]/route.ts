@@ -18,7 +18,14 @@ export async function GET(_request: Request, context: { params: Promise<{ look: 
     return Response.json({ error: "base style unreachable" }, { status: 502 });
   }
   if (!base.ok) return Response.json({ error: "base style unavailable" }, { status: 502 });
-  const style = toRideStyle(look, (await base.json()) as Record<string, unknown>);
+  let style: unknown;
+  try {
+    const body: unknown = await base.json();
+    if (typeof body !== "object" || body === null || !Array.isArray((body as { layers?: unknown }).layers)) throw new Error("not a style");
+    style = toRideStyle(look, body as Record<string, unknown>);
+  } catch {
+    return Response.json({ error: "base style unreadable" }, { status: 502 });
+  }
   return Response.json(style, {
     headers: { "cache-control": `public, max-age=3600, stale-while-revalidate=${DAY_SECONDS}` },
   });
