@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
+import { StreetPhotos } from "@/ui/place/StreetPhotos";
 
 export function placeDistance(place: Coordinate, rider: Coordinate | null): string | null {
   if (rider === null) return null;
@@ -58,6 +59,7 @@ export function PlaceSheet({ place, rider, busy = false, saved = false, driveTim
     <h2 id="place-sheet-title" ref={heading} tabIndex={-1}>{place.name}</h2>
     <p className="og-place-sheet__context">{place.context || `${place.coordinate.lat.toFixed(5)}, ${place.coordinate.lon.toFixed(5)}`}</p>
     {detail === "" ? null : <p className="og-place-sheet__distance">{detail}</p>}
+    <StreetPhotos coordinate={place.coordinate} name={place.name} />
     {/* Google's place sheet: one row of pills, Directions first and filled. */}
     <div className="og-place-sheet__actions">
       <button type="button" className="og-primary" data-testid="place-directions" onClick={onDirections} disabled={busy}><Glyph d={TURN}/>{busy ? "Finding your location…" : "Directions"}</button>
