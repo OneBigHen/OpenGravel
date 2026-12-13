@@ -341,6 +341,11 @@ the primary button.
 - 2026-12-13 Surprise polish from a live ride test: an unnamed surprise loop is called "West loop" (not "Head west and
   back", which read as an out-and-back), and the sunset margin reads in hours ("6 h 30 min before sunset").
 
+- 2026-12-13 Proactive break on the ride (owner: "proactive stops"): under the gas line, one calm line when it is
+  time — "Lunch · Jim's Diner in 6 mi" (11:15-13:45, after 45 min out) or "2 h riding · Wawa in 4 mi for a break"
+  (after 110 min, coffee first) — from food and coffee already prefetched along the route, 0.5-15 mi ahead, never
+  within 12 mi of the finish. Add stop, or Not now (retires that place). Same row style as gas.
+
 ## Open proposals
 
 (none)

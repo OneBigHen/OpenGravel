@@ -129,6 +129,7 @@ function turnInBend(bend: { readonly startMeters: number; readonly endMeters: nu
 }
 import { RideInterestCard } from "@/ui/ride/RideInterestCard";
 import { RideInterestPanel } from "@/ui/ride/RideInterestPanel";
+import { RideBreakLine } from "@/ui/ride/RideBreakLine";
 import { useRideInterest } from "@/ui/ride/useRideInterest";
 import { useNoSignalRide, type RidePackLookup } from "@/ui/ride/useNoSignalRide";
 import { RideNoSignalChip, RideNoSignalRows } from "@/ui/ride/RideNoSignal";
@@ -1975,6 +1976,16 @@ export function RideFocus({
             onAddStop={(coordinate, name): void => {
               void store.getState().reroute({ coordinate, label: name });
             }}
+          />
+        )}
+
+        {terminal !== null || noSignalRide.noSignal ? null : (
+          <RideBreakLine
+            places={rideInterest.breakPlaces}
+            startedAt={navigation?.startedAt ?? null}
+            observedAt={navigation?.position.observedAt ?? null}
+            remainingMiles={viewModel?.secondary.remainingDistanceMeters == null ? null : viewModel.secondary.remainingDistanceMeters / METERS_PER_MILE}
+            onAddStop={(coordinate, name): void => { void store.getState().reroute({ coordinate, label: name }); }}
           />
         )}
 
