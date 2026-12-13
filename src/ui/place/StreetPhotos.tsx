@@ -52,7 +52,7 @@ export function StreetPhotos({ coordinate, name }: { readonly coordinate: Coordi
               <img src={photo.thumbUrl} alt={`Street photo near ${name}: ${streetPhotoLabel(photo)}`} loading="lazy" decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setBroken((current) => new Set([...current, photo.id]))} />
-              <span>{streetPhotoLabel(photo)}</span>
+              <span aria-hidden="true">{streetPhotoLabel(photo)}</span>
             </a>
           </li>
         ))}

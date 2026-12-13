@@ -13,16 +13,25 @@ import type { StreetPhoto, StreetPhotosAnswer } from "@/application/street-photo
 
 export type { StreetPhoto, StreetPhotosAnswer };
 
-/** Half the search box's side, in degrees: about 220 m north-south. */
+/**
+ * Half the search box's side, in degrees. Mapillary does not sort by distance,
+ * so a wide box on a well-photographed road can return 100 frames from one
+ * drive at its edge: look tight first (about 55 m), widen (about 220 m) only
+ * when nothing is that close.
+ */
+export const STREET_PHOTO_NEAR_DEG = 0.0005;
 export const STREET_PHOTO_RADIUS_DEG = 0.002;
 export const STREET_PHOTO_LIMIT = 4;
-const FETCH_LIMIT = 30;
+const FETCH_LIMIT = 200;
 const TIMEOUT_MS = 6_000;
-const CACHE_TTL_MS = 24 * 60 * 60 * 1_000;
+/** Thumbnails are signed CDN links: keep answers well inside their life. */
+const CACHE_TTL_MS = 6 * 60 * 60 * 1_000;
+/** A refusal or outage is remembered briefly, so every card open does not retry it. */
+const FAILURE_TTL_MS = 60 * 1_000;
 const CACHE_MAX = 500;
 const GRAPH_URL = "https://graph.mapillary.com/images";
 
-const cache = new Map<string, { readonly at: number; readonly answer: StreetPhotosAnswer }>();
+const cache = new Map<string, { readonly at: number; readonly ttl: number; readonly answer: StreetPhotosAnswer }>();
 
 /** Test hook: forget cached answers. */
 export function clearStreetPhotoCache(): void {
@@ -61,9 +70,9 @@ export function nearestStreetPhotos(raw: unknown, at: { lat: number; lon: number
     const id = typeof image.id === "string" || typeof image.id === "number" ? String(image.id) : null;
     const thumb = typeof image.thumb_1024_url === "string" && image.thumb_1024_url.startsWith("https://") ? image.thumb_1024_url : null;
     if (point === null || id === null || !/^\d+$/.test(id) || thumb === null) continue;
-    const captured = typeof image.captured_at === "number" && Number.isFinite(image.captured_at)
-      ? new Date(image.captured_at).toISOString()
-      : null;
+    const when = typeof image.captured_at === "number" || typeof image.captured_at === "string" ? new Date(image.captured_at) : null;
+    // An out-of-range date must not throw away the whole answer.
+    const captured = when !== null && Number.isFinite(when.getTime()) ? when.toISOString() : null;
     photos.push({
       id,
       thumbUrl: thumb,
@@ -96,7 +105,7 @@ function json(body: StreetPhotosAnswer | { readonly error: string }, status: num
     status,
     headers: {
       "content-type": "application/json",
-      "cache-control": maxAge > 0 ? `public, max-age=${maxAge}, stale-while-revalidate=86400` : "no-store",
+      "cache-control": maxAge > 0 ? `public, max-age=${maxAge}` : "no-store",
     },
   });
 }
@@ -112,35 +121,50 @@ export async function handleStreetPhotosRequest(
   const lon = parseCoordinate(url.searchParams.get("lon"), 180);
   if (lat === null || lon === null) return json({ error: "lat and lon are required" }, 400, 0);
   const token = env.MAPILLARY_ACCESS_TOKEN?.trim() ?? "";
-  if (token === "") return json({ available: false, photos: [] }, 200, 300);
+  // Short: once the token is set, street photos appear within a minute.
+  if (token === "") return json({ available: false, photos: [] }, 200, 60);
 
   // ~11 m buckets: two cards for the same place share one Mapillary call.
   const at = { lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4 };
   const key = `${at.lat},${at.lon}`;
   const hit = cache.get(key);
-  if (hit !== undefined && now() - hit.at < CACHE_TTL_MS) return json(hit.answer, 200, 3600);
+  if (hit !== undefined && now() - hit.at < hit.ttl) return json(hit.answer, 200, hit.answer.available ? 1800 : 0);
 
-  const r = STREET_PHOTO_RADIUS_DEG;
-  const query = new URLSearchParams({
-    fields: "id,thumb_1024_url,captured_at,computed_geometry,geometry",
-    bbox: [at.lon - r, at.lat - r, at.lon + r, at.lat + r].map((value) => value.toFixed(5)).join(","),
-    limit: String(FETCH_LIMIT),
-  });
+  const remember = (answer: StreetPhotosAnswer, ttl: number): void => {
+    cache.delete(key);
+    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
+    cache.set(key, { at: now(), ttl, answer });
+  };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
+  const search = async (radius: number): Promise<readonly StreetPhoto[] | null> => {
+    const query = new URLSearchParams({
+      fields: "id,thumb_1024_url,captured_at,computed_geometry,geometry",
+      bbox: [at.lon - radius, at.lat - radius, at.lon + radius, at.lat + radius].map((value) => value.toFixed(5)).join(","),
+      limit: String(FETCH_LIMIT),
+    });
     const response = await fetchImpl(`${GRAPH_URL}?${query.toString()}`, {
       headers: { authorization: `OAuth ${token}`, accept: "application/json" },
       signal: controller.signal,
     });
+    return response.ok ? nearestStreetPhotos(await response.json(), at) : null;
+  };
+  try {
+    let photos = await search(STREET_PHOTO_NEAR_DEG);
+    if (photos !== null && photos.length === 0) photos = await search(STREET_PHOTO_RADIUS_DEG);
     // A refused or broken answer is "no photos right now", never an error page.
-    if (!response.ok) return json({ available: false, photos: [] }, 200, 0);
-    const answer: StreetPhotosAnswer = { available: true, photos: nearestStreetPhotos(await response.json(), at) };
-    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
-    cache.set(key, { at: now(), answer });
-    return json(answer, 200, 3600);
+    if (photos === null) {
+      const off: StreetPhotosAnswer = { available: false, photos: [] };
+      remember(off, FAILURE_TTL_MS);
+      return json(off, 200, 0);
+    }
+    const answer: StreetPhotosAnswer = { available: true, photos };
+    remember(answer, CACHE_TTL_MS);
+    return json(answer, 200, 1800);
   } catch {
-    return json({ available: false, photos: [] }, 200, 0);
+    const off: StreetPhotosAnswer = { available: false, photos: [] };
+    remember(off, FAILURE_TTL_MS);
+    return json(off, 200, 0);
   } finally {
     clearTimeout(timer);
   }
