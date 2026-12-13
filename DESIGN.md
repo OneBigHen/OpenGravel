@@ -289,7 +289,8 @@ the primary button.
   took half a 320px phone and cut the destination to "J…"). The fastest line is called Fastest on the map
   and in Compare, never "Option 2". With no closure feed for the area the ride says so ("No closure feed
   for this area") instead of "Closure check did not answer". "Climb 2,104 ft" never breaks. The "Found a
-  better ride" toast sits left of the map buttons instead of over them.
+  better ride" toast sits left of the map buttons instead of over them. Starting a ride off the line says
+  "Head to the route · 300 ft", not "Finding you on the route…".
 
 ## Open proposals
 

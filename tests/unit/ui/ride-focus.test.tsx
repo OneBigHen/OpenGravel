@@ -805,6 +805,23 @@ async function offRouteHarness(options: {
   return harnessed;
 }
 
+describe("starting a little way off the line", () => {
+  it("says where the route is instead of 'Finding you on the route…'", async () => {
+    const harnessed = await harness({ position: "fresh", instruction: "turn", telemetry: () => ({
+      routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
+    }) });
+    await act(async () => {
+      await harnessed.controller.dispatch(offRouteChangedEvent("uncertain", NOW));
+      harnessed.tick();
+    });
+    expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-kind", "suspended");
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
+    expect(screen.queryByText(/Finding you on the route/)).toBeNull();
+    // Never the off-route recovery: nothing has gone wrong yet.
+    expect(screen.queryByTestId("ride-off-route-actions")).toBeNull();
+  });
+});
+
 describe("off the route: the recovery is on the card (DV-10)", () => {
   it("says the way back, shows how far off, offers one New route from here, and reroutes once", async () => {
     const plan = vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
