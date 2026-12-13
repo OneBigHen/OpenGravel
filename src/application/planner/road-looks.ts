@@ -9,7 +9,7 @@
  * kilometre of each other.
  */
 
-import { routeBends } from "@/application/ride-session/curves-ahead";
+import { bendsBetweenTurns, routeBends } from "@/application/ride-session/curves-ahead";
 import { formatDistance } from "@/application/planner/measurements";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
@@ -60,15 +60,23 @@ export interface RoadLookInput {
   /** Surface runs as shares of the distance (`from`/`to` in 0..1), as route cards carry them. */
   readonly surfaceRuns?: readonly { readonly kind: string; readonly from: number; readonly to: number }[] | undefined;
   readonly distanceMeters?: number | undefined;
+  /**
+   * Line vertex indexes where the engine gives a turn instruction. A bend is
+   * only offered away from every turn (as the ride's curve callouts are): from
+   * the line alone, two right turns a block apart look like a hairpin.
+   * `undefined` (no instructions) offers no bend at all.
+   */
+  readonly turnIndexes?: readonly number[] | undefined;
 }
 
-export function roadLookSpots({ line, surfaceRuns, distanceMeters }: RoadLookInput): readonly RoadLookSpot[] {
+export function roadLookSpots({ line, surfaceRuns, distanceMeters, turnIndexes }: RoadLookInput): readonly RoadLookSpot[] {
   if (line.length < 2 || distanceMeters === undefined || !(distanceMeters > 0)) return [];
   // Every position is measured along the drawn line: the engine's distance can
   // differ from it by a few percent, which on a long ride puts a spot on the
   // wrong road. `distanceMeters` only says the ride is measured.
-  let length = 0;
-  for (let index = 1; index < line.length; index += 1) length += haversine(line[index - 1]!, line[index]!);
+  const along = [0];
+  for (let index = 1; index < line.length; index += 1) along.push(along[index - 1]! + haversine(line[index - 1]!, line[index]!));
+  const length = along[along.length - 1]!;
   if (!(length > 0)) return [];
   const candidates: { kind: RoadLookKind; alongMeters: number; word: string }[] = [];
 
@@ -84,7 +92,8 @@ export function roadLookSpots({ line, surfaceRuns, distanceMeters }: RoadLookInp
     candidates.push({ kind: unpaved.kind, alongMeters: (unpaved.from + unpaved.to) / 2, word: unpaved.kind === "gravel" ? "Gravel" : "Dirt" });
   }
 
-  const bends = routeBends(line).filter((bend) =>
+  const turnMeters = (turnIndexes ?? []).flatMap((index) => along[index] === undefined ? [] : [along[index]!]);
+  const bends = turnIndexes === undefined ? [] : bendsBetweenTurns(routeBends(line), turnMeters).filter((bend) =>
     bend.endMeters - bend.startMeters >= ROAD_LOOK_MIN_BEND_SPAN_METERS &&
     bend.startMeters >= ROAD_LOOK_END_QUIET_METERS &&
     bend.endMeters <= length - ROAD_LOOK_END_QUIET_METERS);

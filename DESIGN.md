@@ -353,6 +353,8 @@ the primary button.
   middle of the longest gravel or dirt stretch (400 m+), the tightest real bend (turning over 40 m+, never a
   crossroads, not in the first or last 300 m) and halfway, at most three, 1 km apart, labelled "Gravel · 12 mi in".
   Only photos within 40 m of the spot count. Same strip and credit as place cards; nothing drawn without photos.
+  Live QA fix: a bend is offered only away from the engine's turn instructions (60 m, as the ride's curve callouts),
+  never without them: a city loop's two right turns a block apart had read "Hairpin" on a traffic-light photo.
 
 ## Open proposals
 

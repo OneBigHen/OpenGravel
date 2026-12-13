@@ -43,7 +43,7 @@ describe("roadLookSpots", () => {
   it("picks the longest gravel stretch's middle, the hairpin and halfway, in ride order", () => {
     const line = hairpinRoute();
     const distance = 6_040;
-    const spots = roadLookSpots({ line, distanceMeters: distance, surfaceRuns: [
+    const spots = roadLookSpots({ line, distanceMeters: distance, turnIndexes: [], surfaceRuns: [
       { kind: "paved", from: 0, to: 0.1 },
       { kind: "gravel", from: 0.1, to: 0.2 },
       { kind: "dirt", from: 0.2, to: 0.23 },
@@ -57,7 +57,7 @@ describe("roadLookSpots", () => {
   });
 
   it("keeps a tight 15 m switchback", () => {
-    const spots = roadLookSpots({ line: hairpinRoute(15), distanceMeters: 6_000 });
+    const spots = roadLookSpots({ line: hairpinRoute(15), distanceMeters: 6_000, turnIndexes: [] });
     expect(spots.map((spot) => spot.label)).toEqual([expect.stringMatching(/^Hairpin · 1\.9 mi in$/)]);
   });
 
@@ -68,8 +68,17 @@ describe("roadLookSpots", () => {
   });
 
   it("never calls a crossroads turn a bend", () => {
-    const spots = roadLookSpots({ line: crossroadsRoute(), distanceMeters: 6_000 });
+    const spots = roadLookSpots({ line: crossroadsRoute(), distanceMeters: 6_000, turnIndexes: [] });
     expect(spots.map((spot) => spot.kind)).toEqual(["halfway"]);
+  });
+
+  it("never shows a bend where the engine gives a turn, or when it gave no turns", () => {
+    // Live QA 12-13: a city loop turned round through two right turns a block
+    // apart, which the line alone reads as a hairpin.
+    const line = hairpinRoute(15);
+    const top = 300; // the vertex where the line reaches the turn
+    expect(roadLookSpots({ line, distanceMeters: 6_000, turnIndexes: [top, top + 4] }).map((spot) => spot.kind)).not.toContain("bend");
+    expect(roadLookSpots({ line, distanceMeters: 6_000 }).map((spot) => spot.kind)).not.toContain("bend");
   });
 
   it("ignores a gravel driveway and answers nothing for an unmeasured ride", () => {
