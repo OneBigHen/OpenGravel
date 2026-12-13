@@ -632,13 +632,13 @@
 .og-rider-toast {
   position: fixed;
   top: calc(var(--og-safe-top) + 140px);
-  left: 50%;
+  left: calc(50% - 30px); /* clear of the map's button column (live QA: it covered 3D at 320px) */
   z-index: var(--og-z-toast);
   display: flex;
   align-items: center;
   gap: var(--og-space-3);
   width: max-content;
-  max-width: calc(100vw - 2 * var(--og-space-4));
+  max-width: calc(100vw - 2 * var(--og-space-4) - 60px);
   padding: var(--og-space-1) var(--og-space-2) var(--og-space-1) var(--og-space-4);
   border-radius: var(--og-radius-pill);
   background: var(--og-ink);

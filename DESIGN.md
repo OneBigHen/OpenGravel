@@ -288,7 +288,8 @@ the primary button.
 - 2026-12-12 Live QA on prod (PR #378): the one-line route pill says "You → Jim Thorpe" (a GPS start
   took half a 320px phone and cut the destination to "J…"). The fastest line is called Fastest on the map
   and in Compare, never "Option 2". With no closure feed for the area the ride says so ("No closure feed
-  for this area") instead of "Closure check did not answer". "Climb 2,104 ft" never breaks.
+  for this area") instead of "Closure check did not answer". "Climb 2,104 ft" never breaks. The "Found a
+  better ride" toast sits left of the map buttons instead of over them.
 
 ## Open proposals
 
