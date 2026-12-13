@@ -152,6 +152,22 @@ export type FuelAheadVerdict =
       /** `null` when the ride cannot measure it; never a guessed full tank. */
       readonly rangeLeftMiles: number | null;
     }
+  /**
+   * The next station is close and nothing follows it for a long way: the
+   * rider's last chance before a dry stretch ("Last gas for 52 mi"). Said
+   * before it is passed, not after, which is the whole point.
+   */
+  | {
+      readonly kind: "last";
+      readonly station: GasAhead;
+      /** Miles from that station to the next listed one, or to the finish. */
+      readonly gapMiles: number;
+      /** Whether the gap ends at the finish rather than at another station. */
+      readonly toFinish: boolean;
+      readonly rangeLeftMiles: number | null;
+      /** True when the range left will not cover reaching it plus the gap. */
+      readonly mustFill: boolean;
+    }
   /** The next station is farther than the range left — fill up before it. */
   | {
       readonly kind: "short";
@@ -185,16 +201,46 @@ export function gasStopToAdd(
  * left reaches it. A `null` range means "the ride cannot say" — the verdict is
  * then `next` with no range, never a reassurance.
  */
+/** A stretch this long with no listed gas makes the station before it "the last". */
+export const LAST_GAS_GAP_MILES = 40;
+/** "Last gas" is said only when that station is this close: early enough to act, never a standing alarm. */
+export const LAST_GAS_SOON_MILES = 15;
+
+function lastGas(
+  ordered: readonly GasAhead[],
+  next: GasAhead,
+  known: number | null,
+  remainingMiles: number | null,
+): FuelAheadVerdict | null {
+  if (next.aheadMiles > LAST_GAS_SOON_MILES) return null;
+  const after = ordered.find((station) => station.aheadMiles > next.aheadMiles + 0.5);
+  let gapMiles: number;
+  let toFinish = false;
+  if (after !== undefined) gapMiles = after.aheadMiles - next.aheadMiles;
+  else if (remainingMiles !== null && Number.isFinite(remainingMiles)) {
+    gapMiles = remainingMiles - next.aheadMiles;
+    toFinish = true;
+  } else {
+    // No station after it and no known finish: the stretch is not measured,
+    // so the line stays the plain next station rather than a guessed alarm.
+    return null;
+  }
+  if (gapMiles < LAST_GAS_GAP_MILES) return null;
+  const mustFill = known !== null && known < next.aheadMiles + gapMiles;
+  return { kind: "last", station: next, gapMiles, toFinish, rangeLeftMiles: known, mustFill };
+}
+
 export function fuelAhead(
   stations: readonly GasAhead[],
   rangeLeft: number | null,
+  remainingMiles: number | null = null,
 ): FuelAheadVerdict {
   const ordered = byAhead(stations);
   const next = ordered[0];
   if (next === undefined) return { kind: "none" };
   const known = rangeLeft === null || !Number.isFinite(rangeLeft) ? null : Math.max(0, rangeLeft);
-  if (known === null) return { kind: "next", station: next, rangeLeftMiles: null };
-  if (next.aheadMiles <= known) return { kind: "next", station: next, rangeLeftMiles: known };
+  if (known === null) return lastGas(ordered, next, null, remainingMiles) ?? { kind: "next", station: next, rangeLeftMiles: null };
+  if (next.aheadMiles <= known) return lastGas(ordered, next, known, remainingMiles) ?? { kind: "next", station: next, rangeLeftMiles: known };
   const stop = gasStopToAdd(ordered, known);
   // A non-empty list always yields a stop; without one there is nothing to add,
   // so the honest verdict is the plain next-station line.
