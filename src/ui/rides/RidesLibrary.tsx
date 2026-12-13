@@ -231,6 +231,12 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   const segmentChosen = useRef(askedTab !== null);
   // The one ridden ride whose card is open under its row.
   const [cardRide, setCardRide] = useState<RideSummary["rideId"] | null>(null);
+  // Closing the recap hands focus back to the Recap button that opened it.
+  const recapOpener = useRef<HTMLButtonElement | null>(null);
+  const closeCard = (): void => {
+    setCardRide(null);
+    requestAnimationFrame(() => recapOpener.current?.focus());
+  };
   // A file picked from the page's one import control, handed to the import flow.
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const importFileInput = useRef<HTMLInputElement | null>(null);
@@ -825,9 +831,9 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                   </div>
                 ) : null}
 
-                {ride.recordedTrack && !isRenaming && cardRide !== ride.rideId && (
+                {ride.recordedTrack && !isRenaming && (
                   <button className="og-secondary og-recap-open" type="button" data-testid="ride-recap"
-                    aria-label={`Recap for ${title}`} onClick={() => void openRide(ride)}>
+                    aria-label={`Recap for ${title}`} onClick={(event) => { recapOpener.current = event.currentTarget; void openRide(ride); }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <rect x="4" y="2" width="16" height="20" rx="3"/><path d="m4 14 5-6 5 6 3-3 3 3M8 18h8"/>
                     </svg> Recap
@@ -836,7 +842,8 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                 {cardRide !== ride.rideId || ride.recordedTrack === undefined ? null : (
                   <dialog className="og-rides__card" data-testid="ride-card-panel" aria-label="Ride recap"
                     ref={node => { if (node && !node.open) node.showModal?.(); }}
-                    onCancel={() => setCardRide(null)}>
+                    onCancel={(event) => { event.preventDefault(); closeCard(); }}
+                    onClick={(event) => { if (event.target === event.currentTarget) closeCard(); }}>
                     <RideCard
                       card={buildStoredRideCard({
                         title,
@@ -847,7 +854,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                         line: ride.recordedTrack.previewGeometry,
                         units,
                       })}
-                      onDone={() => setCardRide(null)}
+                      onDone={closeCard}
                       onGpx={() => {
                         void exportRide(ride, "recorded-ride").catch(() => setError("Could not make the GPX file."));
                       }}

@@ -46,8 +46,6 @@
  * above the half sheet; the desktop retains its planning rail.
  */
 
-import { surprisePlan } from "@/application/planner/surprise";
-import { LOCATE_FAILURE_COPY } from "@/application/geocoding/locate-once";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
@@ -104,18 +102,14 @@ import {
   useBreadcrumbScene, usePlannerBreadcrumbView, usePlannerScene,
   useRestoreAnnouncement,
   usePlannerSketch,
-  usePlannerStops,
+  usePlannerStops, usePlannerSurprise,
   useOpenCuratedRide, usePlanSavedAgain, usePlannerStartRide,
   usePlannerViewModel, usePlannerVisibleSession,
   type PlannerPlaceServices,
 } from "@/ui/planner/controllers";
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
 import type { PlannerRouteBriefingProps } from "@/ui/planner/PlannerRouteBriefing";
-import {
-  rideDocumentStore as defaultRideDocumentStore,
-  surpriseLoopCommand,
-  type RideDocumentStore,
-} from "@/ui/stores/ride-document-store";
+import { rideDocumentStore as defaultRideDocumentStore, type RideDocumentStore } from "@/ui/stores/ride-document-store";
 import {
   planningSessionStore as defaultPlanningSessionStore,
   type PlanningSessionStore,
@@ -536,32 +530,8 @@ export function PlannerWorkspace({
   // not compared, so a reload never starts a plan on its own.
   const handlePlan = usePlanCommand({ document, markRevisionAttempted, planningSessionStore, sketchDerivedEndpoints, restoreSettled: restoreStatus.state !== "loading" });
 
-  const [pick, setPick] = useState<{ rideId: string; revision: number; plan: ReturnType<typeof surprisePlan> } | null>(null);
-  const [locating, setLocating] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const surprise = async () => {
-    if (locating) return;
-    setLocating(true);
-    setLocationError(null);
-    const fix = await locateStart();
-    setLocating(false);
-    const current = rideDocumentStore.getState();
-    // The GPS prompt may have outlived the screen that asked for it.
-    if (current.document !== document) return;
-    if (fix.status === "failed") {
-      setLocationError(LOCATE_FAILURE_COPY[fix.code]);
-      return;
-    }
-    const plan = surprisePlan(fix.coordinate, document.intent.loopHeading ?? "any", new Date());
-    const result = current.dispatch(surpriseLoopCommand(document, fix, plan));
-    if (result.outcome !== "applied") return;
-    const { revision, rideId, intent } = result.document;
-    setPick({ rideId, revision, plan });
-    markRevisionAttempted(revision);
-    plannerUiStore.getState().setSheetDetent("ride");
-    void planningSessionStore.getState().begin({ rideId, rideRevision: revision, intent });
-  };
-  const roll = { roll: surprise, locating, locationError };
+  const surprise = usePlannerSurprise({ document, rideDocumentStore, plannerUiStore, planningSessionStore, locateStart, markRevisionAttempted,
+    offered: places?.position !== undefined, answeredRevision: activeRoute?.rideRevision, source: preparationProviders?.mapLayers });
 
   const handleCancel = useCallback((): void => {
     planningSessionStore.getState().cancel();
@@ -848,8 +818,7 @@ export function PlannerWorkspace({
           onSnapSheet={(next) => plannerUiStore.getState().setSheetDetent(next === "full" ? "expanded" : next)}
           {...history}
           composer={{
-            ...(places?.position === undefined ? {} : { surprise: roll }),
-            viewModel,
+            ...surprise.composer, viewModel,
             armedTool,
             mapUnavailable: mapLoadStatus.state === "failed",
             onSetStart: (): void => plannerUiStore.getState().setPlacementTool("place-start"),
@@ -864,9 +833,7 @@ export function PlannerWorkspace({
           planning={planning}
           onCancelPlanning={handleCancel}
           results={{
-            ...(pick?.rideId === document.rideId && pick.revision === document.revision && activeRoute?.rideRevision === pick.revision
-              ? { surprise: { ...roll, plan: pick.plan, source: preparationProviders?.mapLayers } } : {}),
-            inspector: inspectorNode, stopTabs: placeFlow.tabs,
+            ...surprise.results, inspector: inspectorNode, stopTabs: placeFlow.tabs,
             rideStyle,
             choices: {
               cards: viewModel.routeCards,

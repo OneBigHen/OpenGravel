@@ -422,9 +422,35 @@ export interface BuildStoredRideCardInput {
 }
 
 /** Older recordings have just the two clocks and distance. Missing facts stay unknown. */
+const DEFAULT_RECORDED_TITLE = "Recorded ride";
+
+function isDefaultTitle(title: string | null | undefined): boolean {
+  const trimmed = title?.trim() ?? "";
+  return trimmed === "" || trimmed === DEFAULT_RECORDED_TITLE;
+}
+
+const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+
+/**
+ * A stored recap is read back from the rider's own storage, which another
+ * build may have written: anything malformed is treated as no recap rather
+ * than breaking the whole My rides list.
+ */
+function usableRecap(recap: BuildStoredRideCardInput["recap"]): BuildStoredRideCardInput["recap"] {
+  if (recap === undefined || recap === null || typeof recap !== "object") return undefined;
+  const surface = recap.surface as Partial<NonNullable<typeof recap>["surface"]> | null | undefined;
+  const ok = finite(recap.distanceMeters) && finite(recap.movingMs) &&
+    (recap.climbMeters === null || finite(recap.climbMeters)) &&
+    (recap.averageSpeedMps === null || finite(recap.averageSpeedMps)) &&
+    typeof surface === "object" && surface !== null &&
+    finite(surface.dirtMeters) && finite(surface.pavedMeters) && finite(surface.unknownMeters) &&
+    (surface.dirtShare === null || finite(surface.dirtShare));
+  return ok ? recap : undefined;
+}
+
 export function buildStoredRideCard(input: BuildStoredRideCardInput): RideCard {
   const units = input.units ?? "imperial";
-  const { recap } = input;
+  const recap = usableRecap(input.recap);
   const meters = recap?.distanceMeters ?? Math.max(0, input.summary.distanceMeters);
   const movingMs = recap?.movingMs ?? Math.max(0, input.summary.movingSeconds) * 1_000;
   const average = recap ? recap.averageSpeedMps :
@@ -434,7 +460,8 @@ export function buildStoredRideCard(input: BuildStoredRideCardInput): RideCard {
   const climb = recap?.climbMeters ?? null;
   const surface = recap?.surface ?? { dirtMeters: 0, pavedMeters: 0, unknownMeters: meters, dirtShare: null };
   return {
-    title: titleOf(recap?.town ?? input.title, date),
+    // The rider's own name wins; the town only replaces the default name.
+    title: titleOf(isDefaultTitle(input.title) ? (recap?.town ?? input.title) : input.title, date),
     date: date ?? "Ride",
     startedAt,
     endedAt: recap?.endedAt ?? null,

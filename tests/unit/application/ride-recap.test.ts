@@ -54,3 +54,22 @@ it("keeps elapsed time separate from moving time for older recordings", () => {
   expect(card.elapsedSeconds).toBe(4800);
   expect(card.movingMs).toBe(3300000);
 });
+
+const recap = {
+  town: "Jim Thorpe, PA", startedAt: "2026-12-13T12:00:00Z", endedAt: "2026-12-13T13:20:00Z",
+  distanceMeters: 16093.44, movingMs: 1800000, climbMeters: 304.8, averageSpeedMps: 8.9408,
+  surface: { dirtMeters: 4000, pavedMeters: 6000, dirtShare: 0.4, unknownMeters: 6093.44 }, road: null,
+};
+const stored = { savedAt: "2026-12-14T12:00:00Z", line: [], summary: { distanceMeters: 20000, movingSeconds: 3300, elapsedSeconds: 4800, pointCount: 3 } };
+
+it("keeps the name the rider gave the ride; the town only replaces the default", () => {
+  expect(buildStoredRideCard({ ...stored, title: "Sunday gravel", recap }).title).toBe("Sunday gravel");
+  expect(buildStoredRideCard({ ...stored, title: "", recap }).title).toBe("Jim Thorpe, PA");
+});
+
+it("treats a malformed stored recap as no recap instead of breaking My rides", () => {
+  const broken = { ...recap, surface: null, climbMeters: Number.NaN } as unknown as typeof recap;
+  const card = buildStoredRideCard({ ...stored, title: "Recorded ride", recap: broken });
+  expect(card.numbers.distance.unit).toBe("mi");
+  expect(card.surface.dirtShare).toBeNull();
+});
