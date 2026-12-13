@@ -744,6 +744,8 @@ function prizeLoopFor(
   const discovery = request.discovery;
   // A rider who chose "Which way?" gets exactly that way, as before.
   if (discovery === undefined || (discovery.variation ?? 0) > 0 || discovery.headingDegrees !== undefined) return null;
+  // Fast stays the plain fastest loop, whatever the bike or surface.
+  if (request.options.roadCharacter === "efficient") return null;
   const kind: PrizeKind | null = seeksDirt(request.options) ? "dirt" : request.options.roadCharacter === "curvy" ? "curvy" : null;
   if (kind === null) return null;
   const best = prizeLoopHeadings({ index, origin: request.origin, targetMinutes: discovery.targetMinutes, kind, count: PRIZE_LOOP_SEEDS });

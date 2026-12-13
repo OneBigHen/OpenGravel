@@ -1,8 +1,8 @@
 /**
- * Prize loops (2026-12-13): a Curvy or Dirt loop's full plan sends each engine
- * seed toward one of the directions the prize index rates best, keeps to the
- * connected road network beyond the start, and asks no more engine seeds than
- * it has directions. Every other ask goes out as before.
+ * Prize loops (2026-12-13): a Curvy or Dirt loop's full plan sends each of its
+ * three engine seeds toward one of the directions the prize index rates best
+ * and keeps to the connected road network beyond the start. Fast loops, other
+ * styles, variations and a rider's own way go out as before.
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -83,7 +83,7 @@ async function asks(request: ProviderRouteRequest) {
 }
 
 describe("prize loops", () => {
-  it("sends a Curvy loop's engine seeds north, where the bends are, at one seed per direction", async () => {
+  it("sends a Curvy loop's three engine seeds north, where the bends are", async () => {
     const { seen, graphReads } = await asks(loopRequest("curvy"));
     const prized = seen.filter(asked => asked.discovery?.prize !== undefined);
     expect(prized.length).toBeGreaterThan(0);
@@ -109,7 +109,9 @@ describe("prize loops", () => {
   it("leaves Fast and Backroads loops, \"Try another loop\" and a rider's own way to the engine as before", async () => {
     const pointed = loopRequest("curvy");
     const riderWay: ProviderRouteRequest = { ...pointed, discovery: { ...pointed.discovery!, headingDegrees: 180 } };
-    for (const request of [loopRequest("efficient"), loopRequest("backroads"), loopRequest("curvy", {}, 1), riderWay]) {
+    const fastOnDirt = loopRequest("efficient", { surfacePreference: "dirt-preferred", targetUnpavedShare: 0.5 });
+    const fastDualSport = loopRequest("efficient", { bike: { category: "dual-sport", maintainedGravel: "allow", roughTracks: "allow" } });
+    for (const request of [loopRequest("efficient"), fastOnDirt, fastDualSport, loopRequest("backroads"), loopRequest("curvy", {}, 1), riderWay]) {
       const { seen } = await asks(request);
       expect(seen.length).toBeGreaterThan(0);
       expect(seen.every(asked => asked.discovery?.prize === undefined)).toBe(true);

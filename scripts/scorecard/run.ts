@@ -118,6 +118,8 @@ async function main(): Promise<void> {
   // The prize index is built from the same graph the router serves (infra/graphhopper/moto/prize-index).
   const prizeIndexPath = process.env.OGV_PRIZE_INDEX_PATH ?? 'data/scorecard/prize-index-v1.tsv';
   const prizeIndex = createPrizeIndex(prizeIndexPath);
+  const prizeWarning = prizeIndex.availability().available ? [] : [`No prize index at ${prizeIndexPath} (${prizeIndex.availability().reason ?? 'unavailable'}): Curvy and Dirt OK loops were planned the old way, not as production plans them. Build it with infra/graphhopper/moto/prize-index/build-prize-index.sh.`];
+  for (const warning of prizeWarning) console.warn(`Warning: ${warning}`);
   if (!freeze && !atlas.availability().available) throw new Error(`Local atlas unavailable: ${JSON.stringify(atlas.availability())}`);
   await mkdir('scorecard-out', { recursive: true });
   const lock = await open(lockPath, 'wx').catch(() => { throw new Error('Another scorecard is running (scorecard-out/.run.lock). If interrupted, verify it stopped before removing a stale lock.'); });
@@ -260,7 +262,7 @@ async function main(): Promise<void> {
   if (lowCoverage.length) warnings.push(`Rider lines with unmatched stretches (measured, those stretches earn nothing; under ${MIN_SNAP_COVERAGE * 100}% is not measured): ${lowCoverage.join(', ')}`);
   if (!yardstick.passed) warnings.unshift(yardstick.message);
   const gitHead = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const sourceWarnings = (await readFile('src/server/planning/plan-service.ts', 'utf8')).includes('OGV_DIRT_LOOP_GENERATORS') ? [] : ['This checkout does not read OGV_DIRT_LOOP_GENERATORS; results describe this revision, not the newer production planner.'];
+  const sourceWarnings = [...((await readFile('src/server/planning/plan-service.ts', 'utf8')).includes('OGV_DIRT_LOOP_GENERATORS') ? [] : ['This checkout does not read OGV_DIRT_LOOP_GENERATORS; results describe this revision, not the newer production planner.']), ...prizeWarning];
   const result = { headline: headlineV3(rows), headlineV2: headlineV2(rows), headlineV1: headlineV1(rows), yardstick, routerLoad: load, curvyLoopThreshold: curvyThreshold, summary, set, generatedAt: new Date().toISOString(), rideDate: manifest.rideDate,
     gitHead, graphBuildDate: provenance.graphBuildDate, profileHash: provenance.profileHash, sourceWarnings,
     manifestSha256, atlasSha256: createHash('sha256').update(await readFile(atlasPath)).digest('hex'),
