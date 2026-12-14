@@ -277,8 +277,12 @@ test("planning shows a route the rider can see and select", async ({ page }) => 
   // An unroled choice is named by what it is, else "Option 2" (R3-4), never "Alternative".
   await expect(page.getByTestId("route-card-alternative")).toContainText(/Option \d|Twistiest|Most dirt|Fastest|Fewest busy roads/);
   await expect(page.getByTestId("route-card-alternative")).not.toContainText("Alternative");
+  // The added time is the difference of the minutes the cards print (4 − 3),
+  // so the two numbers a rider compares always agree.
+  await expect(selectedCard).toContainText("3 min·");
+  await expect(page.getByTestId("route-card-alternative")).toContainText("4 min·");
   await expect(page.getByTestId("route-card-alternative")).toContainText(
-    "+2 min vs Fastest",
+    "+1 min vs Fastest",
   );
   // An unverified surface is left unsaid: no badge claims it, and no footer note
   // turns the absence into a sentence.

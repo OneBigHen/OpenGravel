@@ -23,7 +23,8 @@ test("a narrow night map has a quiet home and usable nearby search", async ({ pa
   const nearby = page.getByTestId("nearby-places-toggle");
   await expect(nearby).toBeInViewport({ ratio: 1 });
   await nearby.click();
-  const coffee = page.getByTestId("search-chip-coffee");
+  // Mornings promote Coffee to the smart "before you ride" chip; either is Coffee.
+  const coffee = page.getByTestId("top-search").locator('[data-chip="coffee"]');
   await expect(coffee).toBeVisible();
   await coffee.click({ trial: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

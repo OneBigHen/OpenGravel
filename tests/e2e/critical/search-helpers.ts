@@ -22,6 +22,8 @@ export async function chooseStart(page: Page, query = "Jim Thorpe") {
 }
 
 export async function openMapSearch(page: Page): Promise<void> {
+  // A tap before hydration focuses a plain field that never opens the shortcuts.
+  await expect(page.locator("[data-testid='top-search'][data-map-first]")).toBeVisible();
   await page.getByTestId("top-place-search").click();
   await expect(page.getByRole("region", { name: "Search and ride shortcuts" })).toBeVisible();
 }
@@ -39,7 +41,11 @@ export async function openManualPlanner(page: Page): Promise<void> {
 }
 
 async function discloseMapSearch(page: Page, action: string): Promise<void> {
-  if (await page.locator("[data-testid='top-search'][data-map-first]").isVisible() &&
+  // The phone layout is only known after hydration: wait until either the action
+  // or the map-first search is on screen before deciding which one this page is.
+  const mapFirst = page.locator("[data-testid='top-search'][data-map-first]");
+  await expect(page.getByTestId(action).or(mapFirst).first()).toBeVisible();
+  if (await mapFirst.isVisible() &&
       !(await page.getByTestId(action).isVisible())) await openMapSearch(page);
 }
 

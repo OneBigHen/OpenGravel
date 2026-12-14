@@ -86,11 +86,14 @@ function seeded(seed: number): () => number {
 async function mapBox(page: Page): Promise<{ readonly x: number; readonly y: number; readonly width: number; readonly height: number }> {
   // Gestures stay above the sheet and away from the right-edge control column.
   const box = await plannerMap(page).boundingBox();
+  // The map-first phone home hides the planner sheet until a ride is planned;
+  // then the gestures may use the map down to its bottom edge.
   const sheet = await page.getByTestId("planner-sheet").boundingBox();
-  if (box === null || sheet === null) throw new Error("the map and the sheet must be measurable");
+  if (box === null) throw new Error("the map must be measurable");
+  const floor = sheet?.y ?? box.y + box.height;
   const search = await page.getByTestId("top-search").or(page.getByTestId("trip-card")).boundingBox();
   const top = Math.max(box.y + 140, (search?.y ?? 0) + (search?.height ?? 0) + 16);
-  return { x: box.x + 16, y: top, width: box.width - 96, height: Math.max(80, sheet.y - top - 40) };
+  return { x: box.x + 16, y: top, width: box.width - 96, height: Math.max(80, floor - top - 40) };
 }
 
 /** Waits until the planner sheet stops moving, so the gesture area is measured once. */

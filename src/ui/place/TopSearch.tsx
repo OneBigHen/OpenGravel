@@ -154,6 +154,9 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
   const [nearbyOpen, setNearbyOpen] = useState(false);
   useEffect(() => {
     if (!mapFirst || !nearbyOpen) return;
+    // On a short phone the chips open below the fold of the search panel: bring
+    // the whole group into view, then focus its first stop.
+    chipRow.current?.scrollIntoView?.({ block: "nearest" });
     chipRow.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
     const onOutside = (event: PointerEvent): void => {
       const target = event.target;
