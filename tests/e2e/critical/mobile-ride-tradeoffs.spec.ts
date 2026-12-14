@@ -47,6 +47,8 @@ test("a narrow phone can distinguish the extra road miles worth a detour", async
   const options = page.getByTestId("phone-alternatives");
   const detour = options.getByRole("button").filter({ hasText: "0.5 mi more unpaved" });
   await expect(detour).toContainText("0.6 mi more curves");
+  // The fixture reads 3 min and 4 min; a second rounding must not say +2.
+  await expect(detour.locator(".og-phone-choice__delta")).toContainText("+1 min");
   await expect(options.getByText("Time baseline", { exact: true })).toBeVisible();
   await detour.click();
   await expect(detour).toHaveAttribute("aria-pressed", "true");
