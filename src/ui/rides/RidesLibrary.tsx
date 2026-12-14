@@ -537,6 +537,10 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
     <main id="main" className="og-library og-rides">
       <AppBar current="/rides" />
       <header className="og-library__header og-rides__header">
+        <Link href="/" className="og-rides__back" data-testid="rides-back-to-map" aria-label="Back to map">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          Map
+        </Link>
         <div>
           <h1>My rides</h1>
           <p className="og-library__intro">Saved rides stay in this browser until you share them.</p>

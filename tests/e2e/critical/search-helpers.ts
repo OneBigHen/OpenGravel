@@ -21,8 +21,21 @@ export async function chooseStart(page: Page, query = "Jim Thorpe") {
   await page.getByTestId("place-sheet").getByRole("button", { name: "Start here" }).click();
 }
 
+/**
+ * The phone layout is only known after hydration (the server renders the wide
+ * one), so a helper that branches on it, or taps before it, waits for React to
+ * own the search bar first.
+ */
+export async function searchHydrated(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const bar = document.querySelector("[data-testid='top-search']");
+    return bar !== null && Object.keys(bar).some((key) => key.startsWith("__reactProps$"));
+  });
+}
+
 export async function openMapSearch(page: Page): Promise<void> {
   // A tap before hydration focuses a plain field that never opens the shortcuts.
+  await searchHydrated(page);
   await expect(page.locator("[data-testid='top-search'][data-map-first]")).toBeVisible();
   await page.getByTestId("top-place-search").click();
   await expect(page.getByRole("region", { name: "Search and ride shortcuts" })).toBeVisible();
@@ -41,10 +54,8 @@ export async function openManualPlanner(page: Page): Promise<void> {
 }
 
 async function discloseMapSearch(page: Page, action: string): Promise<void> {
-  // The phone layout is only known after hydration: wait until either the action
-  // or the map-first search is on screen before deciding which one this page is.
+  await searchHydrated(page);
   const mapFirst = page.locator("[data-testid='top-search'][data-map-first]");
-  await expect(page.getByTestId(action).or(mapFirst).first()).toBeVisible();
   if (await mapFirst.isVisible() &&
       !(await page.getByTestId(action).isVisible())) await openMapSearch(page);
 }

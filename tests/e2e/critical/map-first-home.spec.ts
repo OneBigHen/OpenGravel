@@ -41,3 +41,15 @@ test("manual route planning is reachable without an idle grab handle", async ({ 
   await expect(page.getByTestId("start-search")).toBeVisible();
   await expect(page.getByTestId("finish-search")).toBeVisible();
 });
+
+test("My rides on a phone is a page off the map: Back to map, no tab bar", async ({ page }) => {
+  await page.goto("/rides");
+  await expect(page.getByRole("heading", { name: "My rides", exact: true })).toBeVisible();
+  await expect(page.getByTestId("primary-nav")).toBeHidden();
+  const back = page.getByTestId("rides-back-to-map");
+  await expect(back).toBeInViewport({ ratio: 1 });
+  expect((await back.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("top-place-search")).toBeVisible();
+});

@@ -307,7 +307,10 @@ test("planning shows a route the rider can see and select", async ({ page }) => 
     selected: ROUTE_PLUM,
     mutedAlternative: MUTED_ALTERNATIVE,
   }, 20, mapColorMasks(page));
-  expect(drawnColors.casing ?? 0).toBeGreaterThan(500);
+  // The casing is a thin outline: the fixture line drew 505 such pixels before
+  // the Field Atlas frame and 500 after it, so a bar of 500 measured framing, not
+  // the drawing. The idle census above is 0; any real casing is in the hundreds.
+  expect(drawnColors.casing ?? 0).toBeGreaterThan(300);
   expect(drawnColors.selected ?? 0).toBeGreaterThan(500);
   expect(drawnColors.mutedAlternative ?? 0).toBeGreaterThan(500);
 

@@ -408,6 +408,11 @@ the primary button.
 
 - 2026-12-14 Rider journey continuity (owner requested the full PWA pass): on an empty phone search, Explore rides and My rides open directly; typing still shows only matches. Explore keeps the list address and offset on Back, and puts the map handoff before editorial notes. Its action explains that it does not start navigation. Saving in Explore keeps the full published line, not a new routing request. My rides opens it in the same planner and shows a retryable error beside the affected ride. Recorded rides stay recaps. On the ride, known surface and bend warnings can share a line, separate from the actual turn instruction, without removing either.
 
+- 2026-12-14 My rides on a phone is a compact list, not a gallery (owner): a 64px square
+  map for bearings beside the name and the ride facts, ⋯ at the end, hairline between rows.
+  It is a page off the map, not a tab: Back to map sits top-left, Menu top-right, the title
+  and Import GPX under them, and the bottom tab bar is hidden there. Tablets keep their tabs.
+
 ## Open proposals
 
 (none)

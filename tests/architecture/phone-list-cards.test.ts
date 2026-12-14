@@ -137,17 +137,18 @@ describe("saved rides on a phone", () => {
     }
   };
 
-  it("leads with the ride's own map, in the same 16:9 slot Explore uses", () => {
+  it("is a compact list: a small square map beside the name and facts (owner 2026-12-14)", () => {
     const thumb = phone(".og-rides__thumb");
-    expect(thumb["aspect-ratio"]).toBe("16 / 9");
-    expect(thumb["width"]).toBe("100%");
-    expect(thumb["border-radius"]).toBe("var(--og-radius-card)");
-    expect(phone(".og-rides__row-open")["flex-direction"]).toBe("column");
+    expect(thumb["width"]).toBe("64px");
+    expect(thumb["height"]).toBe("64px");
+    // The row stays a row on a phone: the words sit beside the map, not under it.
+    expect(phone(".og-rides__row-open")["flex-direction"]).toBeUndefined();
   });
 
   it("puts the words on the page instead of in a second box", () => {
     expect(phone(".og-library__list")["background"]).toBe("transparent");
-    expect(phone(".og-library__row")["padding"]).toBe("0");
+    expect(phone(".og-library__row")["background"]).toBe("transparent");
+    expect(phone(".og-library__row")["border"]).toBe("0");
   });
 
   it("keeps the name at body size and every action at 48px", () => {
