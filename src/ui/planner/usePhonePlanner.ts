@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 export const PHONE_QUERY = "(max-width: 760px)";
 /**
@@ -59,4 +59,17 @@ const isMapFirstPhone = (): boolean => matches(MAP_FIRST_PHONE_QUERY);
 
 export function useMapFirstPhone(): boolean {
   return useSyncExternalStore(subscribeMapFirst, isMapFirstPhone, () => false);
+}
+
+/**
+ * The server cannot know the width, so it renders the wide planner, and a phone
+ * briefly painted the old chrome (chips, tray, tab bar) before the map-first
+ * home replaced it. `map-first.css` keeps that chrome hidden until this marks
+ * the page ready, and it marks it only once the render knows it is on a phone.
+ */
+export function useMarkLayoutReady(): void {
+  const mapFirst = useMapFirstPhone();
+  useEffect(() => {
+    if (mapFirst || !isMapFirstPhone()) document.documentElement.dataset.ogLayoutReady = "";
+  }, [mapFirst]);
 }

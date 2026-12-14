@@ -3353,6 +3353,17 @@ export async function createMapLibreHost(
       paintFallback: null,
     };
     attempt = current;
+    // MapLibre opens a compact attribution the first time credits arrive, which
+    // can be well before "load": the full credit sentence then floated over the
+    // middle of a phone's first paint. Close it as soon as it opens, once.
+    const closeFirstCredit = (): void => {
+      if (map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact") === null) return;
+      collapseAttribution(map);
+      map.off("styledata", closeFirstCredit);
+      map.off("sourcedata", closeFirstCredit);
+    };
+    map.on("styledata", closeFirstCredit);
+    map.on("sourcedata", closeFirstCredit);
     // The boot backstop, replaced by the tighter data bound once the style lands.
     armWatchdog(current, "style", BOOT_WATCHDOG_MS);
 

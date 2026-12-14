@@ -227,6 +227,9 @@ export function RideSummary({
   );
 
   const shownTitle = saving.savedTitle ?? hero?.title ?? title;
+  // Shared without a name, a ride is titled like a saved one (its automatic name),
+  // never by its compare role ("Option 2", "Fastest").
+  const shareTitle = saving.savedTitle ?? hero?.title ?? automaticName;
   const save = saving.save;
 
   const commitTitle = async (next: string): Promise<void> => {
@@ -334,7 +337,7 @@ export function RideSummary({
     {weatherLine === null ? null : <p className="og-phone-summary__weather" data-testid="phone-weather">{weatherLine}</p>}
     {shareOpen && shareSource !== null && shareService !== undefined ? <ShareSheet
       service={shareService}
-      source={shareSource.title.trim() === "" ? { ...shareSource, title: shownTitle } : shareSource}
+      source={shareSource.title.trim() === "" ? { ...shareSource, title: shareTitle } : shareSource}
       waypoints={waypointsFromIntent(document.intent)}
       onClose={() => setShareOpen(false)}
     /> : null}

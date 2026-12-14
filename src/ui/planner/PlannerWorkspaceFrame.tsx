@@ -19,7 +19,7 @@ import { PlannerPlacesMap, type PlannerPlacesProps } from "@/ui/places/PlannerPl
 import { PrimaryNav } from "@/ui/nav/PrimaryNav";
 import { PlannerMapEditBar, type PlannerMapEditBarProps } from "@/ui/planner/MapEditBar";
 import type { PlannerLocateMe } from "@/ui/planner/usePlannerPlaces";
-import { useCompactPlanner, useDesktopPlanner, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
+import { useCompactPlanner, useDesktopPlanner, useMarkLayoutReady, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
 import { useRouteScrub } from "@/ui/stores/route-scrub-store";
 import { useRouteComparing } from "@/ui/stores/route-compare-store";
 import { useActivityMode } from "@/ui/stores/activity-mode";
@@ -92,6 +92,7 @@ export function PlannerWorkspaceFrame({
   trip = null,
   toast,
 }: PlannerWorkspaceFrameProps) {
+  useMarkLayoutReady();
   const hasDrawnRoute = map.scene.routes.some((route) => route.geometry.length >= 2);
   // The desktop rail owns the edit tools (beside undo/redo); every other tier
   // keeps them over the map, where the sheet can fold over them.

@@ -160,8 +160,10 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   }, [services, uiStore]);
 
   const openResult = useCallback((place: PlaceMatch) => {
-    open(place, "finish", false, results?.routeId, { extent, detent: uiStore.getState().sheetDetent });
-  }, [open, results?.routeId, extent, uiStore]);
+    // Hopping from one result to another keeps the first return: the extent is
+    // already zoomed around the previous place, which is not the results view.
+    open(place, "finish", false, results?.routeId, selection?.resultReturn ?? { extent, detent: uiStore.getState().sheetDetent });
+  }, [open, results?.routeId, extent, uiStore, selection?.resultReturn]);
 
   const backToResults = useCallback(() => {
     if (selection?.resultReturn === undefined || results === null) return;

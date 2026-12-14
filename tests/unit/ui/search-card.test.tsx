@@ -158,6 +158,23 @@ describe("place flow", () => {
     expect(view.rideStore.getState().document).toBe(before);
     expect(view.result.current.pins[0]?.selected).toBe(true);
   });
+  it("hopping to a second result keeps Back to results on the first results view (#397 review)", async () => {
+    const second: PlaceMatch = { ...place, id: "bakery", name: "Hill Bakery", label: "Hill Bakery, PA", coordinate: { lat: 40.88, lon: -75.74 } };
+    port.search.mockResolvedValueOnce({ status: "ok", places: [place, second] });
+    const view = flow();
+    const results = { minLat: 40.8, minLon: -75.8, maxLat: 40.95, maxLon: -75.65 };
+    render(<>{view.result.current.top}</>);
+    await act(async () => fireEvent.click(screen.getByTestId("search-chip-gas")));
+    act(() => view.result.current.onViewport(results));
+    render(<>{view.result.current.sheet}</>);
+    act(() => fireEvent.click(screen.getAllByTestId("category-result")[0]!));
+    // The map zooms in on the first place, then the rider taps the second pin.
+    act(() => view.result.current.onViewport({ minLat: 40.86, minLon: -75.74, maxLat: 40.88, maxLon: -75.72 }));
+    act(() => { view.result.current.intercept({ type: "place-click", placeId: "search:bakery" } as never); });
+    expect(view.result.current.pins.find((pin) => pin.selected)?.pill).toBe("Hill Bakery");
+    act(() => view.result.current.dismissSheet());
+    expect(view.uiStore.getState().fitRequest?.extent).toEqual(results);
+  });
   it("an empty category names what is missing and searches the map view on request", async () => {
     const view = flow();
     vi.mocked(port.search).mockResolvedValueOnce({ status: "ok", places: [] });
