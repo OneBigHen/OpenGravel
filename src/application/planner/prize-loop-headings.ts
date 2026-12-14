@@ -60,6 +60,11 @@ export interface PrizeLoopHeadingInput {
   readonly kind: PrizeKind;
   /** How many directions to return at most (one per engine seed). */
   readonly count: number;
+  /**
+   * Whether the engine can start a loop along a bearing (see
+   * `roundTripReaches`). A bearing it cannot is skipped for the next best.
+   */
+  readonly reaches?: (bearing: number) => boolean;
 }
 
 interface Anchor {
@@ -201,26 +206,81 @@ export function prizeLoopHeadings(input: PrizeLoopHeadingInput): readonly number
   const headings: number[] = [];
   for (const loop of loops) {
     if (loop.score <= 0) break;
-    if (headings.every((heading) => angleBetween(heading, loop.bearing) >= MIN_HEADING_GAP_DEGREES)) headings.push(Math.round(loop.bearing) % 360);
+    const bearing = Math.round(loop.bearing) % 360;
+    if (input.reaches !== undefined && !input.reaches(bearing)) continue;
+    if (headings.every((heading) => angleBetween(heading, bearing) >= MIN_HEADING_GAP_DEGREES)) headings.push(bearing);
     if (headings.length >= input.count) break;
   }
   return headings;
 }
 
+/** A road of the connected network in a point's cell or the eight around it. */
+function connectedRoadNear(index: PrizeIndexPort, point: Coordinate): boolean {
+  const [row, column] = prizeCellOf(point);
+  for (let di = -1; di <= 1; di += 1) {
+    for (let dj = -1; dj <= 1; dj += 1) {
+      if ((index.cellAt(row + di, column + dj)?.throughMeters ?? 0) > 0) return true;
+    }
+  }
+  return false;
+}
+
+/** The point `km` from `from` along `bearing`, on a sphere. */
+function destination(from: Coordinate, km: number, bearing: number): Coordinate {
+  const radians = Math.PI / 180;
+  const angular = km / 6371.0088;
+  const lat = from.lat * radians;
+  const theta = bearing * radians;
+  const toLat = Math.asin(Math.sin(lat) * Math.cos(angular) + Math.cos(lat) * Math.sin(angular) * Math.cos(theta));
+  const toLon = from.lon * radians + Math.atan2(
+    Math.sin(theta) * Math.sin(angular) * Math.cos(lat),
+    Math.cos(angular) - Math.sin(lat) * Math.sin(toLat),
+  );
+  return { lat: toLat / radians, lon: toLon / radians };
+}
+
+/**
+ * Whether the engine can place a round trip of `roundTripKm` that starts off
+ * along `bearing`. GraphHopper's round trip puts 1 + floor(km / 50) points,
+ * each a (points + 1)th of the distance on from the last and turning
+ * 360 / points degrees each time, and refuses the loop ("Could not find a
+ * valid point") when one lands with no usable road near. A prize loop may only
+ * land on the connected network (`og_through`), so that is what is looked for.
+ * Scorecard 2026-12-13: Green Buch's third best way pointed into Maryland, off
+ * the graph, and every lane spent three calls finding that out.
+ */
+export function roundTripReaches(index: PrizeIndexPort, origin: Coordinate, bearing: number, roundTripKm: number): boolean {
+  const points = Math.min(20, 2 + Math.floor(roundTripKm / 50));
+  const legKm = roundTripKm / (points + 1);
+  let at = origin;
+  for (let step = 0; step < points - 1; step += 1) {
+    at = destination(at, legKm, bearing + (360 * step) / points);
+    if (!connectedRoadNear(index, at)) return false;
+  }
+  return true;
+}
+
 /**
  * `headings` grown to `count` bearings: each added one goes to the middle of
  * the widest gap left between those already chosen (in 10° steps), so the
- * extra engine seeds still look different ways.
+ * extra engine seeds still look different ways. Only bearings the engine can
+ * start a loop along are added; when none is left, fewer come back.
  */
-export function spreadHeadings(headings: readonly number[], count: number): readonly number[] {
+export function spreadHeadings(
+  headings: readonly number[],
+  count: number,
+  reaches: (bearing: number) => boolean = () => true,
+): readonly number[] {
   const spread = [...headings];
   while (spread.length > 0 && spread.length < count) {
-    let pick = spread[0]!;
+    let pick: number | undefined;
     let widest = -1;
     for (let bearing = 0; bearing < 360; bearing += 10) {
       const gap = Math.min(...spread.map((heading) => angleBetween(heading, bearing)));
-      if (gap > widest) { widest = gap; pick = bearing; }
+      // A bearing the engine cannot start a loop along is no use as a seed.
+      if (gap > widest && gap > 0 && reaches(bearing)) { widest = gap; pick = bearing; }
     }
+    if (pick === undefined) break;
     spread.push(pick);
   }
   return spread;

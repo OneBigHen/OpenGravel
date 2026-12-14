@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { prizeLoopHeadings, angleBetween, spreadHeadings } from "@/application/planner/prize-loop-headings";
+import { prizeLoopHeadings, angleBetween, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
 import {
   PRIZE_INDEX_COLUMNS,
   parsePrizeIndex,
@@ -28,7 +28,7 @@ describe("prize index file", () => {
     const index = prizeIndexFromCells(parsed.cells, "test.tsv");
     expect(index.availability()).toEqual({ available: true, path: "test.tsv", cellCount: 2 });
     expect(index.cellAt(4026, -6193)).toEqual({
-      roadMeters: 2791, dirtMeters: 519, bendMeters: 145, busyMeters: 0,
+      roadMeters: 2791, dirtMeters: 519, bendMeters: 145, busyMeters: 0, throughMeters: 1662,
       curvyAnchor: { lat: 40.260467, lon: -80.5045 },
     });
     // Rough dirt (grade 3-4 tracks) is a column of its own, never part of dirt metres.
@@ -48,18 +48,23 @@ describe("prize index file", () => {
   });
 });
 
-/** A grid of plain road with a band of mapped dirt to one side of the start. */
-function syntheticIndex(prizeAt: (centre: Coordinate) => number): ReturnType<typeof prizeIndexFromCells> {
+/**
+ * A grid of plain road with a band of mapped dirt to one side of the start.
+ * `roadAt` false leaves a cell out (no roads: off the map).
+ */
+function syntheticIndex(prizeAt: (centre: Coordinate) => number, roadAt: (centre: Coordinate) => boolean = () => true): ReturnType<typeof prizeIndexFromCells> {
   const cells = new Map<number, PrizeCell>();
   for (let i = 3950; i <= 4150; i += 1) {
     for (let j = -6000; j <= -5800; j += 1) {
       const centre = { lat: (i + 0.5) * 0.01, lon: (j + 0.5) * 0.013 };
+      if (!roadAt(centre)) continue;
       const dirt = prizeAt(centre);
       cells.set(prizeCellKey(i, j), {
         roadMeters: 3_000,
         dirtMeters: dirt,
         bendMeters: dirt / 4,
         busyMeters: 0,
+        throughMeters: 3_000,
         ...(dirt > 0 ? { dirtAnchor: centre, curvyAnchor: centre } : {}),
       });
     }
@@ -85,6 +90,35 @@ describe("prize loop headings", () => {
   it("gives nothing when there is nothing to collect", () => {
     expect(prizeLoopHeadings({ index: syntheticIndex(() => 0), origin: START, targetMinutes: 180, kind: "dirt", count: 3 })).toEqual([]);
     expect(prizeLoopHeadings({ index: prizeIndexFromCells(new Map()), origin: START, targetMinutes: 180, kind: "curvy", count: 3 })).toEqual([]);
+  });
+
+  it("skips a way whose engine loop points would land off the map", () => {
+    // The map ends 0.06° (about 7 km) south of the start, like Green Buch at the
+    // Maryland line; the best dirt lies just inside it, south-east.
+    const edge = START.lat - 0.06;
+    const index = syntheticIndex(
+      (centre) => (centre.lat < START.lat - 0.02 && centre.lon > START.lon ? 1_500 : centre.lat > START.lat + 0.05 ? 300 : 0),
+      (centre) => centre.lat > edge,
+    );
+    // A 45 km round trip puts one point 15 km out: south runs off the map, north and east do not.
+    const short = (bearing: number): boolean => roundTripReaches(index, START, bearing, 45);
+    expect(short(180)).toBe(false);
+    expect(short(150)).toBe(false);
+    expect(short(0)).toBe(true);
+    expect(short(90)).toBe(true);
+    // Past 50 km the engine places more points, each turned on from the last:
+    // a loop starting east then turns south, into the edge.
+    expect(roundTripReaches(index, START, 90, 60)).toBe(false);
+    expect(roundTripReaches(index, START, 90, 120)).toBe(false);
+    expect(roundTripReaches(index, START, 0, 120)).toBe(true);
+    const reaches = (bearing: number): boolean => roundTripReaches(index, START, bearing, 60);
+    const unchecked = prizeLoopHeadings({ index, origin: START, targetMinutes: 120, kind: "dirt", count: 3 });
+    expect(unchecked.some((heading) => !reaches(heading))).toBe(true);
+    const headings = prizeLoopHeadings({ index, origin: START, targetMinutes: 120, kind: "dirt", count: 3, reaches });
+    expect(headings.length).toBeGreaterThan(0);
+    for (const heading of spreadHeadings(headings, 3, reaches)) expect(reaches(heading)).toBe(true);
+    // No way left: fewer seeds come back, never a way off the map.
+    expect(spreadHeadings([0], 3, (bearing) => bearing === 0)).toEqual([0]);
   });
 
   it("spreads extra seeds into the widest gaps left between the good directions", () => {

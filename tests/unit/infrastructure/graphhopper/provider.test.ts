@@ -446,6 +446,28 @@ describe("GraphHopper provider", () => {
       expect(countDeadEndSpurs(answer.candidates[0]!.geometry)).toBe(1);
     });
 
+    it("re-asks a prize loop's dead end only when the loop fits the ride time", async () => {
+      // An engine whose every loop rides a dead end and takes 200 minutes,
+      // whatever distance is asked: the corrections cannot fit a 75-minute loop.
+      const long = { ...RETRACING, paths: [{ ...RETRACING.paths[0]!, time: 200 * 60_000 }] };
+      const prize = { seedHeadings: [10, 130, 250], connectedRoadsOnly: true };
+      const plain = stubFetch([() => jsonResponse(long)]);
+      await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: plain.fetcher }).candidates(loop, new AbortController().signal);
+      // A plain loop: three seeds, each corrected twice, then two fresh seeds corrected twice.
+      expect(plain.calls).toHaveLength(27);
+      const prized = stubFetch([() => jsonResponse(long)]);
+      const answer = await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: prized.fetcher })
+        .candidates({ ...loop, discovery: { ...loop.discovery!, prize } }, new AbortController().signal);
+      // A prize loop keeps its corrections but asks no fresh seed for a loop that does not fit.
+      expect(prized.calls).toHaveLength(9);
+      expect(answer.candidates).toHaveLength(3);
+      // One that fits is still re-asked for its dead end.
+      const fitting = stubFetch([() => jsonResponse(RETRACING)]);
+      await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: fitting.fetcher })
+        .candidates({ ...loop, discovery: { ...loop.discovery!, prize } }, new AbortController().signal);
+      expect(fitting.calls).toHaveLength(9);
+    });
+
     it("leaves the engine's plain loop alone when asked to", async () => {
       const { calls, fetcher } = stubFetch([() => jsonResponse(RETRACING)]);
       const provider = createGraphHopperProvider({ baseUrl: "http://router.test", fetcher, reseedDeadEndLoops: false });

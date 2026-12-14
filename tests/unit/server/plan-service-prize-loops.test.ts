@@ -43,7 +43,7 @@ function northernIndex() {
       const centre = { lat: (i + 0.5) * 0.01, lon: (j + 0.5) * 0.013 };
       const bendy = centre.lat > fixture.start.lat + 0.03;
       cells.set(prizeCellKey(i, j), {
-        roadMeters: 4_000, dirtMeters: bendy ? 800 : 0, bendMeters: bendy ? 900 : 0, busyMeters: 0,
+        roadMeters: 4_000, dirtMeters: bendy ? 800 : 0, bendMeters: bendy ? 900 : 0, busyMeters: 0, throughMeters: 4_000,
         ...(bendy ? { curvyAnchor: centre, dirtAnchor: centre } : {}),
       });
     }
@@ -65,21 +65,36 @@ const loopRequest = (roadCharacter: RoadCharacterIntent, overrides: Partial<Prov
   },
 });
 
-async function asks(request: ProviderRouteRequest) {
+const ALL_PROFILES = ["motorcycle_scenic", "motorcycle_twisty", "motorcycle_fastest", "motorcycle_adventure"];
+
+async function asks(
+  request: ProviderRouteRequest,
+  setup: { readonly profiles?: readonly string[]; readonly gravelAtlas?: GravelAtlasPort; readonly env?: Record<string, string> } = {},
+) {
   const seen: ProviderRouteRequest[] = [];
   let graphReads = 0;
   const provider: RouteCandidateProvider = {
     id: "test",
-    capabilities: () => ({ profiles: ["motorcycle_scenic", "motorcycle_twisty", "motorcycle_fastest"], supportsAlternatives: true, supportsAvoidPolygons: true }),
+    capabilities: () => ({ profiles: [...(setup.profiles ?? ["motorcycle_scenic", "motorcycle_twisty", "motorcycle_fastest"])], supportsAlternatives: true, supportsAvoidPolygons: true }),
     graph: async () => { graphReads += 1; return { encodedValues: ["og_through", "og_curve"] }; },
     candidates: async (asked) => { seen.push(asked); return { candidates: [farms] }; },
   };
   const result = await planRide(
     { identity: { rideId: "ride_prize", rideRevision: 1, planningGeneration: 1 }, request },
-    { provider, gravelAtlas: noAtlas, prizeIndex: northernIndex(), env, roadAuthority: null },
+    { provider, gravelAtlas: setup.gravelAtlas ?? noAtlas, prizeIndex: northernIndex(), env: setup.env ?? env, roadAuthority: null },
   );
   expect(result.ok).toBe(true);
   return { seen, graphReads };
+}
+
+/** An atlas that counts how often the planner looks in it for tours. */
+function countingAtlas() {
+  let lookups = 0;
+  const atlas: GravelAtlasPort = {
+    availability: () => ({ available: true, path: "test", schemaVersion: 3, corridorCount: 0 }),
+    corridorsNear: () => { lookups += 1; return []; },
+  };
+  return { atlas, lookups: () => lookups };
 }
 
 describe("prize loops", () => {
@@ -104,6 +119,30 @@ describe("prize loops", () => {
     const { seen } = await asks(loopRequest("balanced", { surfacePreference: "dirt-preferred", targetUnpavedShare: 0.5 }));
     const prize = seen.find(asked => asked.discovery?.prize !== undefined)?.discovery?.prize;
     expect(prize?.unmappedDirtFactor).toBe(0.4);
+  });
+
+  it("asks only the surface and balanced lanes, and the curvy lane when the ride keeps off dirt", async () => {
+    // Bench 2026-12-13: on 18 loops these two lanes held every win any lane had.
+    const profiles = async (request: ProviderRouteRequest) =>
+      new Set((await asks(request, { profiles: ALL_PROFILES })).seen.filter(asked => asked.discovery?.prize !== undefined).map(asked => asked.profile));
+    const dirt = loopRequest("balanced", { surfacePreference: "dirt-preferred", targetUnpavedShare: 0.5 });
+    expect(await profiles({ ...dirt, profile: "motorcycle_adventure" })).toEqual(new Set(["motorcycle_adventure", "motorcycle_scenic"]));
+    expect(await profiles(loopRequest("curvy"))).toEqual(new Set(["motorcycle_adventure", "motorcycle_scenic"]));
+    expect(await profiles(loopRequest("curvy", { surfacePreference: "pavement" }))).toEqual(new Set(["motorcycle_scenic", "motorcycle_twisty"]));
+    // Other loops keep every lane.
+    const balanced = (await asks(loopRequest("balanced"), { profiles: ALL_PROFILES })).seen;
+    expect(new Set(balanced.map(asked => asked.profile)).size).toBeGreaterThan(2);
+  });
+
+  it("sends no atlas tours with a prize loop; other dirt loops keep them", async () => {
+    const atlasOn = { ...env, OGV_DIRT_LOOP_GENERATORS: "on" };
+    const prize = countingAtlas();
+    await asks(loopRequest("curvy"), { gravelAtlas: prize.atlas, env: atlasOn });
+    expect(prize.lookups()).toBe(0);
+    // Backroads with some dirt is no prize loop: its atlas tours stay.
+    const plain = countingAtlas();
+    await asks(loopRequest("balanced"), { gravelAtlas: plain.atlas, env: atlasOn });
+    expect(plain.lookups()).toBeGreaterThan(0);
   });
 
   it("leaves Fast and Backroads loops, \"Try another loop\" and a rider's own way to the engine as before", async () => {

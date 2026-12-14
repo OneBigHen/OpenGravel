@@ -141,6 +141,16 @@ Cost: about 630 router requests (the planner alone makes up to 53 per plan today
 - Backroads has no scorecard ride;
 - calls are still far above the cap of 6.
 
+**Lean prize loops (2026-12-13, same router, two tuning runs and NJ).** Every lane's loops on all 18 scorecard loops were measured on the scorecard's own rules. On each of the 15 loops where some lane won, the surface lane (adventure) or the balanced lane (scenic) had a winner. The fastest and twisty lanes added no win of their own. No atlas tour was ever picked or won (each one retraced a dead end or ran long). So a prize loop now:
+- asks just those two lanes (a ride that keeps off dirt has no surface lane, so the twisty lane takes its place);
+- sends no atlas tours;
+- does not try a way whose engine loop points would land off the connected roads (Green Buch's third way pointed into Maryland, off the graph, and cost every lane three refused calls);
+- re-asks a dead-end loop with a fresh seed only when its loop fits the ride time.
+
+Both tuning runs agree on every ride: 15/20 (2 thin), 0 trust failures, +187.6 good miles for +175.2 minutes. Router calls per plan: 75th percentile 14, 95th 18, most 19, against 32, 45 and 54 before. A full loop plan now takes a median of 2.6 s (slowest 10 s), against 7.1 s (31 s). NJ stays 5/10 with 0 trust failures and a calls 75th percentile of 11 against 33. NJ good miles are +37.5 against +43.4, all from rides whose verdict did not change; Branchville, a tie either way, lost its fastest-lane loop.
+
+Tried and dropped: one correction per seed and no dead-end re-asks saved three more calls (75th percentile 11) but lost three wins. Bald Eagle Dual Sport became a loss on a dead end, and Phoenixville and Frenchtown fell to ties. The calls left are mostly corrections toward the ride time, plus dead-end re-asks that do find the picked loop (Phoenixville's). Reaching 6 needs loops built from the index's own anchors on a rider-aware core, not fewer asks.
+
 The hold-out set runs on ship day.
 
 ## 6. Top risks, and what not to build

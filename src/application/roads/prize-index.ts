@@ -35,6 +35,11 @@ export interface PrizeCell {
   readonly bendMeters: number;
   /** Motorway, trunk and primary roads, links included. */
   readonly busyMeters: number;
+  /**
+   * Roads of the graph's connected network (`og_through`): the only roads a
+   * prize loop's engine points can land on beyond its start.
+   */
+  readonly throughMeters: number;
   /** The middle of the cell's longest mapped dirt road on the connected network. */
   readonly dirtAnchor?: Coordinate;
   /** The middle of the cell's bendiest quiet road on the connected network. */
@@ -106,6 +111,7 @@ export function parsePrizeIndex(text: string): { readonly ok: true; readonly cel
       dirtMeters: number(3),
       bendMeters: number(5),
       busyMeters: number(6),
+      throughMeters: number(7),
       ...(dirtAnchor === undefined ? {} : { dirtAnchor }),
       ...(curvyAnchor === undefined ? {} : { curvyAnchor }),
     });

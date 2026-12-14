@@ -668,6 +668,15 @@ export function createGraphHopperProvider(
         if (seed === undefined || options.reseedDeadEndLoops === false || hosted !== undefined || !retraces(first.answer)) {
           return first.answer;
         }
+        // A prize loop's way is re-asked for a dead end only when its loop fits
+        // the ride time: one its corrections could not fit is dropped anyway,
+        // and on that way the engine jumps between loop sizes (Green Buch,
+        // 2026-12-13: 53 and 155 minutes either side of 93, six more asks).
+        const discovery = request.discovery;
+        if (discovery?.prize !== undefined &&
+          !(Math.abs((first.answer.paths[0]?.time ?? Number.POSITIVE_INFINITY) - discovery.targetMinutes * 60_000) <= discovery.toleranceMinutes * 60_000)) {
+          return first.answer;
+        }
         for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS; attempt += 1) {
           let again: SeedAnswer;
           try {

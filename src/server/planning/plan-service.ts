@@ -6,7 +6,8 @@ import { corridorsInReachableEllipse, type GravelAtlasPort } from "@/application
 import { gravelAtlasFromEnv } from "@/server/roads/gravel-atlas";
 import type { PrizeIndexPort, PrizeKind } from "@/application/roads/prize-index";
 import { prizeIndexFromEnv } from "@/server/roads/prize-index";
-import { prizeLoopHeadings, spreadHeadings } from "@/application/planner/prize-loop-headings";
+import { prizeLoopHeadings, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
+import { prizeRoundTripDistanceMeters } from "@/infrastructure/routing/graphhopper/request-builder";
 import type { LoopHeadingPreference } from "@/application/planner/loop-heading";
 import { riderRoadEligibility } from "@/application/planner/rider-road-eligibility";
 import { deadEndSpurEligibility } from "@/application/planner/dead-end-spur-eligibility";
@@ -94,6 +95,7 @@ import type {
 } from "@/application/planner/ports/route-plan-contract";
 import {
   isLaneUnavailable,
+  prizeLoopLanes,
   resolveLanes,
   runLanes,
   type CandidateLane,
@@ -748,14 +750,18 @@ function prizeLoopFor(
   if (request.options.roadCharacter === "efficient") return null;
   const kind: PrizeKind | null = seeksDirt(request.options) ? "dirt" : request.options.roadCharacter === "curvy" ? "curvy" : null;
   if (kind === null) return null;
-  const best = prizeLoopHeadings({ index, origin: request.origin, targetMinutes: discovery.targetMinutes, kind, count: PRIZE_LOOP_SEEDS });
+  // The engine's first ask of each seed is this long; a way whose loop points
+  // would land off the connected roads (off the map's edge) is not tried.
+  const roundTripKm = prizeRoundTripDistanceMeters(PRIZE_ROUND_TRIP_KM_PER_MINUTE, discovery.targetMinutes) / 1_000;
+  const reaches = (bearing: number): boolean => roundTripReaches(index, request.origin, bearing, roundTripKm);
+  const best = prizeLoopHeadings({ index, origin: request.origin, targetMinutes: discovery.targetMinutes, kind, count: PRIZE_LOOP_SEEDS, reaches });
   if (best.length === 0) return null;
   return {
     kind,
     prize: {
       // Every seed keeps a bearing: where the index found fewer good ways
       // than seeds, the rest split the widest gap left between them.
-      seedHeadings: spreadHeadings(best, PRIZE_LOOP_SEEDS),
+      seedHeadings: spreadHeadings(best, PRIZE_LOOP_SEEDS, reaches),
       connectedRoadsOnly: true,
       roundTripKmPerMinute: PRIZE_ROUND_TRIP_KM_PER_MINUTE,
       ...(kind === "dirt" ? { unmappedDirtFactor: PRIZE_UNMAPPED_DIRT_FACTOR } : {}),
@@ -860,6 +866,8 @@ async function planRideAttempt(
   const pickMode = ridePickMode(parsed.value.request.options);
   let wave: { readonly all: readonly WaveCandidate[]; readonly calls: number } | null = null;
   let source: Awaited<ReturnType<typeof candidateSource>>;
+  // A Curvy or Dirt loop steered by the prize index (`prizeLoopFor`).
+  let prizeLoopPlanned = false;
   if (oneWave) {
     const request = parsed.value.request;
     const graph = provider.graph === undefined ? null : await provider.graph(signal);
@@ -902,9 +910,14 @@ async function planRideAttempt(
       if (signal.aborted) throw signal.reason;
     }
     const loopRequest = parsed.value.request;
+    prizeLoopPlanned = prizeLoop !== null && loopRequest.discovery !== undefined;
     source = await candidateSource({
       fixture,
       provider,
+      // A prize loop runs the two lanes that held every bench win (`prizeLoopLanes`).
+      ...(prizeLoopPlanned ? {
+        lanesOverride: prizeLoopLanes(resolveLanes({ capabilities: provider.capabilities(), intent, requestedProfile: loopRequest.profile, includeAlternatives })),
+      } : {}),
       request: prizeLoop === null || loopRequest.discovery === undefined
         ? { ...loopRequest, options: { ...loopRequest.options, includeAlternatives } }
         : {
@@ -927,7 +940,10 @@ async function planRideAttempt(
   let atlasReport: FunGeneratorReport | null = null;
   let atlasConsidered = 0;
   // Atlas tours run for dirt loops only, which is how production has run them.
-  const atlasEnabled = riderEnv["OGV_DIRT_LOOP_GENERATORS"] === "on" && loopDirtTarget(parsed.value.request) > 0;
+  // A prize loop goes without: on the 18 bench loops (2026-12-13) no atlas
+  // tour was ever picked or won (every one retraced a dead end or ran long),
+  // and each cost two router calls.
+  const atlasEnabled = riderEnv["OGV_DIRT_LOOP_GENERATORS"] === "on" && loopDirtTarget(parsed.value.request) > 0 && !prizeLoopPlanned;
   // Atlas probes have their own router-call budget (default 2, at most 4) so
   // they never starve the phase 1 knee search.
   const atlasCallBudget = Math.max(0, Math.min(4, Number.isSafeInteger(Number(riderEnv["OGV_ATLAS_CALLS"])) && (riderEnv["OGV_ATLAS_CALLS"] ?? "").trim() !== "" ? Number(riderEnv["OGV_ATLAS_CALLS"]) : 2));

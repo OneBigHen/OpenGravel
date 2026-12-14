@@ -74,6 +74,9 @@ const BASELINE_LANE_PROFILE = "motorcycle_fastest";
 /** The lane offered only to a rider who prefers non-paved (`06 §21`). */
 const SURFACE_LANE_ID = "surface-targeted";
 
+/** The lane that draws a materially twistier road character. */
+const CURVY_LANE_ID = "curvy";
+
 const RIDER_CHARACTER_LANE_ID = "rider-character";
 
 /** The surface preference that makes the surface-targeted lane meaningful. */
@@ -106,7 +109,7 @@ export const DEFAULT_LANES: readonly CandidateLane[] = [
     deadlineMs: 20_000,
   },
   {
-    id: "curvy",
+    id: CURVY_LANE_ID,
     profile: "motorcycle_twisty",
     purpose: "a materially twistier road character",
     maxCalls: 1,
@@ -271,6 +274,23 @@ export function resolveLanes(input: ResolveLanesInput): readonly CandidateLane[]
     resolved.push(riderCharacterLane(requested));
   }
   return resolved;
+}
+
+/**
+ * The lanes a prize loop's full plan runs (`prize-loop-headings`). Bench
+ * 2026-12-13, all 18 scorecard loops with every lane's loops measured: on each
+ * of the 15 loops some lane won, the surface lane or the balanced lane won it;
+ * the efficient and curvy lanes added no win of their own and cost half the
+ * router calls. A ride that keeps off unpaved roads has no surface lane, so the
+ * curvy lane takes its place.
+ */
+export function prizeLoopLanes(lanes: readonly CandidateLane[]): readonly CandidateLane[] {
+  const kept = lanes.filter((lane) => lane.id === SURFACE_LANE_ID || lane.id === BALANCED_LANE_ID);
+  if (kept.length < 2) {
+    const curvy = lanes.find((lane) => lane.id === CURVY_LANE_ID);
+    if (curvy !== undefined) kept.push(curvy);
+  }
+  return kept.length > 0 ? kept : lanes;
 }
 
 /** How one lane ended (`06 §29`). */
