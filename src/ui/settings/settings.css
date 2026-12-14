@@ -181,9 +181,8 @@
   max-width: 100%;
 }
 
-.og-settings__row--danger .og-settings__row-label {
-  color: var(--og-danger);
-}
+.og-settings__row--action .og-settings__row-label { color: var(--og-primary-text); font-weight: 600; } /* a row that does something now */
+.og-settings__row--danger .og-settings__row-label { color: var(--og-danger); }
 
 .og-settings__row--bike {
   gap: 0;
@@ -209,18 +208,6 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.og-settings__row--check {
-  cursor: pointer;
-}
-
-.og-settings__row--check input {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  margin-left: auto;
-  accent-color: var(--og-primary);
 }
 
 /* A row that is one switch: the planner's track-and-knob switch (ride-style.css)
@@ -309,7 +296,7 @@
   display: none;
 }
 
-.og-settings__disclosure[open] > summary .og-settings__chevron {
+.og-settings__disclosure[open] > summary .og-settings__chevron, .og-settings__row--button[aria-expanded="true"] > .og-settings__chevron {
   transform: rotate(90deg);
 }
 

@@ -41,8 +41,8 @@ export const THEME_CHANGE_EVENT = "og-theme-change";
 
 /** The browser chrome colour for each theme (status bar, PWA title bar). */
 export const THEME_COLOR: Readonly<Record<ResolvedTheme, string>> = {
-  day: "#F3F5F2",
-  night: "#0B100E",
+  day: "#F0ECE2",
+  night: "#10191F",
 };
 
 export function isAppearanceMode(value: unknown): value is AppearanceMode {
@@ -218,7 +218,7 @@ function mode(){try{var m=localStorage.getItem(K);return m==="day"||m==="night"?
 function sun(){try{var v=JSON.parse(localStorage.getItem(S)||"null");return v&&(v.theme==="day"||v.theme==="night")&&typeof v.until==="number"&&v.until>Date.now()?v.theme:null}catch(e){return null}}
 var q=window.matchMedia?window.matchMedia("(prefers-color-scheme: light)"):null;
 function apply(){var m=mode(),t=m==="auto"?(sun()||(q&&q.matches?"day":"night")):m;document.documentElement.dataset.theme=t;var ms=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<ms.length;i++)ms[i].setAttribute("content",C[t]);}
-apply();
+apply();window.__ogThemeBooted=1;
 if(q){if(q.addEventListener)q.addEventListener("change",apply);else if(q.addListener)q.addListener(apply);}
 document.addEventListener("DOMContentLoaded",apply);
 })();`;

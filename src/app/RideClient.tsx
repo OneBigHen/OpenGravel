@@ -18,6 +18,8 @@ import { nativeNavigationBridge } from "@/infrastructure/native/ferrostar-bridge
 import { createFerrostarPositionSource } from "@/infrastructure/native/ferrostar-position-source";
 import { buildGuidedNavigationRoute } from "@/application/ride-session/navigation-route";
 import { saveBacktrack } from "@/application/breadcrumb/backtrack";
+import { cachedTown, recapRoads } from "@/application/ride-metrics/recap-evidence";
+import { createLocalStoragePlaceNames } from "@/infrastructure/storage/place-name-storage";
 import { createRideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
 import { createFreeRideTelemetry, recordingPositionFromFix } from "@/application/ride-session/free-ride-telemetry";
 import { createGuidedReroutePlanner } from "@/application/ride-session/guided-reroute";
@@ -34,6 +36,7 @@ import { personalRideHistory } from "@/application/roads/personal-road-history";
 import { createLibraryService } from "@/application/library/library-service";
 import { createBrowserPositionSource } from "@/infrastructure/ride/browser-position-source";
 import { createBrowserSpeech } from "@/infrastructure/ride/browser-speech";
+import { createCurveVoiceCache } from "@/application/ride-session/curves-ahead";
 import { createSurfaceVoiceCache, type SurfaceVoice } from "@/application/ride-session/surface-ahead";
 import { isVoiceMuted, mutableSpeech, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import { readNavScreen } from "@/ui/navigation/nav-screen";
@@ -200,6 +203,7 @@ export function RideClient({
   }, [crashMotion]);
   const pointer = useMemo(() => createLocalStorageRideFocusPointer(), []);
   const homeLocation = useMemo(() => createHomeLocationStorage(), []);
+  const localRoads = useMemo(() => recapRoads(), []);
   const { store, rides, library, activitySync, safety } = useMemo(() => {
     // The ride on the Lock Screen and Dynamic Island, inside the iOS app only.
     const rideActivity = nativeShellLiveActivity();
@@ -219,6 +223,10 @@ export function RideClient({
     };
     const library = createLibraryService(rides, { geometryStore: geometry });
     const recording = createRideRecordingWorkflow({
+      localHighlights: trace => ({
+        road: localRoads.best(trace),
+        town: trace[0] ? cachedTown(trace[0], createLocalStoragePlaceNames().load()) : null,
+      }),
       session: sessions,
       pointer,
       recordings: createRecordingRepository(),
@@ -271,6 +279,7 @@ export function RideClient({
     });
     const riderSettings = createLocalStorageRiderSettings();
     const surfaceVoiceFor = createSurfaceVoiceCache(() => riderSettings.read().units);
+    const curveVoiceFor = createCurveVoiceCache(() => riderSettings.read().units);
     const store = createRideFocusStore({
       controller: sessions,
       announceOpportunity: (text) => { void opportunityVoice?.speakText?.(text); },
@@ -324,6 +333,23 @@ export function RideClient({
             const { routeId, planningGeneration } = state.plan.route;
             announceSurface = surfaceVoiceFor(JSON.stringify([state.sessionId, routeId, planningGeneration]), runs);
           }
+          // "Tight right in 300 feet": bends measured from the route's own line,
+          // spoken through the same queue as the surface (turns still come first).
+          const { routeId, planningGeneration } = state.plan.route;
+          const curves = curveVoiceFor(
+            JSON.stringify([state.sessionId, routeId, planningGeneration]),
+            routeLine,
+            // The same turns the card leaves bends to: not "continue" or the finish.
+            (route.maneuvers ?? []).filter((maneuver) => maneuver.kind !== "continue" && maneuver.kind !== "arrive")
+              .map((maneuver) => maneuver.atDistanceMeters),
+          );
+          const surface = announceSurface;
+          // One sentence slot: a bend (nearer, and time-critical) goes first and
+          // the surface line waits for the next fix rather than evicting it.
+          announceSurface = async (progress, speech) => {
+            if (await curves(progress, speech)) return;
+            await surface?.(progress, speech);
+          };
         } else if (activity === "track" && routeLine.length >= 2) {
           route = { mode: "track", geometry: routeLine };
         }
@@ -422,7 +448,7 @@ export function RideClient({
       },
     });
     return { rides, store, library, activitySync, safety };
-  }, [fixturePosition, homeLocation, pointer]);
+  }, [fixturePosition, homeLocation, pointer, localRoads]);
 
   useEffect(() => {
     safety.restore();
@@ -449,11 +475,11 @@ export function RideClient({
   }, [crashMotion, safety]);
 
   const mapLayersSource = useMemo(
-    () => createRoadHistoryMapLayersSource(
+    () => localRoads.observe(createRoadHistoryMapLayersSource(
       createHttpMapLayersSource(assetBasePath === undefined ? {} : { basePath: assetBasePath }),
       { historyReader: () => library.listExploreRides() },
-    ),
-    [assetBasePath, library],
+    )),
+    [assetBasePath, library, localRoads],
   );
 
   /*

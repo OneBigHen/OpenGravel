@@ -60,6 +60,12 @@ const requests = new Map<string, Promise<RouteWeatherState>>();
 
 function remember(key: string, report: RouteWeatherReport): void {
   cache.set(key, report);
+  latestByRoad.set(roadOf(key), { departure: departureOf(key), report });
+  while (latestByRoad.size > CACHE_MAX) {
+    const oldest = latestByRoad.keys().next().value;
+    if (oldest === undefined) break;
+    latestByRoad.delete(oldest);
+  }
   while (cache.size > CACHE_MAX) {
     const oldest = cache.keys().next().value;
     if (oldest === undefined) break;
@@ -183,5 +189,24 @@ export function useRouteWeather(route: RouteWeatherSubject | null): RouteWeather
   if (route === null || key === null) return IDLE;
   const cached = cache.get(key);
   if (cached !== undefined) return { status: "ready", report: cached };
-  return answer?.key === key ? answer.state : LOADING;
+  if (answer?.key === key) return answer.state;
+  // A "now" ride moves its departure every minute. While the next minute's
+  // answer loads, keep showing the same road's forecast from a minute or two
+  // ago instead of flashing back to loading. A real change of departure (9 am
+  // to 5 pm) is never papered over.
+  const recent = latestByRoad.get(roadOf(key));
+  if (recent !== undefined && Math.abs(Date.parse(recent.departure) - Date.parse(departureOf(key))) <= RETAIN_MS) {
+    return { status: "ready", report: recent.report };
+  }
+  return LOADING;
+}
+
+const RETAIN_MS = 2 * 60_000;
+/** The newest report per road, whichever surface loaded it. */
+const latestByRoad = new Map<string, { readonly departure: string; readonly report: RouteWeatherReport }>();
+function roadOf(key: string): string {
+  return key.slice(key.indexOf("|"));
+}
+function departureOf(key: string): string {
+  return key.slice(0, key.indexOf("|"));
 }

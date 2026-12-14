@@ -1,3 +1,4 @@
+import { chooseUnplannedRide } from "./search-helpers";
 import { expect, test } from "@playwright/test";
 
 test.use({ viewport: { width: 440, height: 956 } });
@@ -70,7 +71,7 @@ test("native Spotify: Settings connects and cancels, and the ride controls the p
   // The ride renders the same port: the track, pause and next — and nothing that
   // asks the rider to set Spotify up.
   await page.goto("/");
-  await page.getByTestId("just-ride").click();
+  await chooseUnplannedRide(page, "just-ride");
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
   const music = page.getByTestId("ride-music");
   await expect(music).toBeVisible();

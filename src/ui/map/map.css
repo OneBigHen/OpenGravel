@@ -136,6 +136,13 @@
   pointer-events: auto;
 }
 
+/* Planner: the column is one glass capsule split by hairlines (2026-12-12), not a stack of discs. */
+.og-planner__map-slot .og-map__cluster { gap: 0; border: 1px solid var(--og-glass-edge); border-radius: var(--og-radius-pill); background: var(--og-glass); box-shadow: var(--og-glass-highlight), var(--og-shadow-float); -webkit-backdrop-filter: var(--og-glass-blur); backdrop-filter: var(--og-glass-blur); }
+.og-planner__map-slot .og-map__compass[data-visible="false"] { display: none; }
+.og-planner__map-slot .og-map__cluster > :is(button, div):not(.og-map__locate-failure) { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.og-planner__map-slot .og-map__cluster > :is(button, div):not(.og-map__locate-failure, .og-map__compass, [data-visible="false"]) ~ :is(button, div):not(.og-map__locate-failure, .og-map__compass) { border-top: 1px solid var(--og-line); border-radius: 0; }
+.og-planner__map-slot .og-map__compass { border-bottom: 1px solid var(--og-line); } /* first on a laptop; a phone puts it last (below) */
+
 .og-map__compass,
 .og-map__zoom,
 .og-map__locate,
@@ -457,10 +464,7 @@
   display: none;
 }
 
-.og-ride .og-map__layer-toggle {
-  top: calc(var(--og-ride-top-h, 100px) + var(--og-space-2));
-  left: max(var(--og-space-3), var(--og-safe-left));
-}
+.og-ride .og-map__layer-toggle { top: calc(var(--og-ride-top-h, 100px) + var(--og-space-2)); left: max(var(--og-space-3), var(--og-safe-left)); }
 
 /* Desktop: a map inside a page is a card; the planner's map fills everything
    right of the rail, controls bottom right. */
@@ -549,9 +553,7 @@
     height: var(--og-touch);
   }
 
-  .og-planner__map-slot .og-map__compass {
-    order: 2;
-  }
+  .og-planner__map-slot .og-map__compass { order: 2; border-top: 1px solid var(--og-line); border-bottom: 0; }
 
   .og-planner__map-slot .og-map__compass[data-visible="false"] {
     display: none;
@@ -604,5 +606,7 @@
   }
 }
 
-.og-map__dimension { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--og-glass); color: var(--og-ink); font: inherit; font-size: var(--og-text-meta); font-weight: 700; box-shadow: var(--og-shadow-float); cursor: pointer; }
-.og-map__dimension:focus-visible { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
+:is(.og-map__dimension, .og-map__flyover) { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--og-glass); color: var(--og-ink); font: inherit; font-size: var(--og-text-meta); font-weight: 700; box-shadow: var(--og-shadow-float); cursor: pointer; }
+:is(.og-map__dimension, .og-map__flyover):focus-visible { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
+/* Phones: 3D is a switch in Layers (DESIGN §5: two floating controls); the (i) disc sits under Locate. */
+@media (max-width: 760px) and (min-height: 501px) { .og-planner .og-map__dimension { display: none; } .og-planner__map-slot .og-map .maplibregl-ctrl-bottom-right { top: calc(var(--og-safe-top) + 244px); } }

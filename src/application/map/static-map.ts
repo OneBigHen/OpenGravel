@@ -14,10 +14,12 @@ const STYLE = "mapbox/outdoors-v12";
 /**
  * The dark style a static image can name. The live map's own Night terrain
  * repaint is built in the browser and cannot be requested from the Static
- * Images API, so the image keeps the hosted night style the repaint starts
- * from: still dark, never a daylight picture under Night chrome.
+ * Images API, so the image uses Mapbox's quiet dark style: towns and roads in
+ * greys the ember route reads over, never the navigation style's bright teal
+ * highways competing with the ride (2026-12-13), and never a daylight picture
+ * under Night chrome.
  */
-const NIGHT_STYLE = "mapbox/navigation-night-v1";
+const NIGHT_STYLE = "mapbox/dark-v11";
 const MAX_POINTS = 80;
 const ROUTE_COLOR = "d65a36";
 
@@ -68,7 +70,8 @@ export function staticRouteMapUrl(line: readonly Coordinate[], options: StaticRo
   const encoded = encodeURIComponent(encodePolyline(thin(line)));
   // A white casing under the ember line, so the route reads over any terrain.
   const casing = options.night === true ? "1b2421" : "ffffff";
-  const overlay = `path-6+${casing}-0.9(${encoded}),path-3+${options.color ?? ROUTE_COLOR}-1(${encoded})`;
+  // A thumbnail is small: the ride is the subject, so it is drawn bold.
+  const overlay = `path-8+${casing}-0.95(${encoded}),path-4+${options.color ?? ROUTE_COLOR}-1(${encoded})`;
   const width = Math.max(64, Math.min(1280, Math.round(options.width)));
   const height = Math.max(64, Math.min(1280, Math.round(options.height)));
   const padding = Math.round(Math.min(width, height) * 0.12);

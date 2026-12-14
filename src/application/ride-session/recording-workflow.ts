@@ -1,5 +1,8 @@
 /** Recording lifecycle orchestration across RideSession, the trace store and My rides. */
 
+import { previewLine } from "@/application/library/library-service";
+import { RIDE_CARD_MAX_POINTS, rideCardSurface, type RideRecap } from "@/application/ride-metrics/ride-card";
+import { movingAverageSpeedMps } from "@/domain/recording/telemetry";
 import type { LibraryServicePort, SavedRecordedRide } from "@/application/library/library-service";
 import type { RecordingRepositoryPort } from "@/application/persistence/recording-repository";
 import type { RideFocusPointerPort } from "@/application/persistence/ride-focus-pointer";
@@ -49,6 +52,8 @@ export type RecordingWorkflowFinishOutcome =
   | { readonly outcome: "failed"; readonly message: string };
 
 export interface RideRecordingWorkflowSnapshot extends RecordingControllerSnapshot {
+  readonly recap?: RideRecap | undefined;
+  readonly recapLine?: readonly Coordinate[] | undefined;
   readonly libraryCommitted: boolean;
   readonly sourceDeleted: boolean;
 }
@@ -70,6 +75,7 @@ export interface RideRecordingWorkflow {
 }
 
 export interface RideRecordingWorkflowOptions {
+  readonly localHighlights?: (trace: readonly Coordinate[]) => Pick<RideRecap, "town" | "road">;
   readonly session: RideSessionController;
   readonly pointer: RideFocusPointerPort;
   readonly recordings: RecordingRepositoryPort;
@@ -86,6 +92,8 @@ export function createRideRecordingWorkflow(
   let libraryCommitted = false;
   let sourceDeleted = false;
   let savedRide: SavedRecordedRide | null = null;
+  let recap: RideRecap | undefined;
+  let recapLine: readonly Coordinate[] | undefined;
   let savedSummary: RecordingSummary | null = null;
 
   function controllerFor(id: RecordingId): RecordingController {
@@ -151,7 +159,7 @@ export function createRideRecordingWorkflow(
       const snapshot = recording?.snapshot();
       return snapshot === undefined
         ? null
-        : { ...snapshot, libraryCommitted, sourceDeleted };
+        : { ...snapshot, libraryCommitted, sourceDeleted, recap, recapLine };
     },
 
     async trace(): Promise<readonly Coordinate[] | null> {
@@ -217,6 +225,8 @@ export function createRideRecordingWorkflow(
       sourceDeleted = false;
       savedRide = null;
       savedSummary = null;
+      recap = undefined;
+      recapLine = undefined;
       if (!attaching) options.pointer.write({
         sessionId: started.state.sessionId,
         rideId,
@@ -250,6 +260,8 @@ export function createRideRecordingWorkflow(
     },
 
     async recover(id): Promise<RecordingRecoveryOutcome> {
+      recap = undefined;
+      recapLine = undefined;
       recordingId = id;
       recording = controllerFor(id);
       const report = await recording.recover();
@@ -327,6 +339,23 @@ export function createRideRecordingWorkflow(
       if (scanned.status !== "complete" || scanned.trace.status !== "sealed") {
         return { outcome: "failed", message: "The recorded trace has an unreadable section and remains available for recovery." };
       }
+      const { telemetry } = recording.snapshot();
+      const pointed = options.pointer.read();
+      const runs = pointed.status === "found" && pointed.pointer.sessionId === options.session.snapshot()?.sessionId
+        ? pointed.pointer.surfaceRuns : null;
+      let highlights: Pick<RideRecap, "town" | "road"> = { town: null, road: null };
+      try { highlights = options.localHighlights?.(coordinates) ?? highlights; }
+      catch { /* An optional cache must never block sealing a ride. */ }
+      // The live breadcrumb buffer contains only the last 10,000 fixes. Sample the complete
+      // sealed trace for the poster, exactly as My rides does when it reopens it.
+      recapLine = previewLine(coordinates, RIDE_CARD_MAX_POINTS);
+      recap = {
+        ...highlights, startedAt: timestamps[0] ?? null, endedAt: timestamps.at(-1) ?? null,
+        distanceMeters: telemetry.acceptedDistanceMeters, movingMs: telemetry.movingMs,
+        averageSpeedMps: movingAverageSpeedMps(telemetry),
+        climbMeters: telemetry.elevation.sampleCount > 0 ? telemetry.elevation.gainMeters : null,
+        surface: rideCardSurface(telemetry.acceptedDistanceMeters, runs),
+      };
       let ride: SavedRecordedRide;
       try {
         ride = await options.library.saveRecorded({
@@ -334,6 +363,7 @@ export function createRideRecordingWorkflow(
           coordinates,
           timestamps,
           summary: sealed.summary,
+          recap,
         });
       } catch {
         await pauseForRecovery(at);

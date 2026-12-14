@@ -363,7 +363,7 @@ describe("Explore UI", () => {
     document.documentElement.dataset["theme"] = "night";
     render(<ExplorePanel entries={[entry]} mapboxToken="pk.test-token-123" />);
     const image = document.querySelector<HTMLImageElement>(".og-explore-card__preview--map");
-    expect(image?.src).toContain("/styles/v1/mapbox/navigation-night-v1/static/");
+    expect(image?.src).toContain("/styles/v1/mapbox/dark-v11/static/");
   });
 
   it("draws a ride card as its map, the name and one line of plain facts", () => {
@@ -777,7 +777,8 @@ describe("Explore UI", () => {
     // The tile used to say "paved" while the truth line right under it said
     // "1.6 mi dirt": the surface match only knew gravel.
     const surface = facts.querySelector('[data-stat="surface"]');
-    expect(surface?.querySelector(".og-route-detail__stat-value")?.textContent).toBe("dirt");
+    expect(surface?.querySelector(".og-route-detail__stat-value")?.textContent).toBe("1.6 mi");
+    expect(surface?.textContent).toMatch(/^Dirt/);
     // A screen reader heard "77 mi 77 mi": the visible value and its spoken
     // copy were the same string twice.
     const distance = facts.querySelector('[data-stat="distance"]');

@@ -17,6 +17,7 @@ import {
   isSavedLineCandidate,
   markRideToRestore,
   openLibraryRide,
+  saveCatalogRide,
   preparedRouteAnswer,
   SAVED_LINE_MISSING_MESSAGE,
   takePreparedRoute,
@@ -24,6 +25,7 @@ import {
   withPreparedRoute,
   type PreparedRouteStorage,
 } from "@/application/explore/ride-this";
+import { parseCatalogEntry } from "@/application/explore/catalog";
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
 import { createLibraryService } from "@/application/library/library-service";
 import type { ClientPlanningService } from "@/application/planner/client-planning-service";
@@ -120,6 +122,24 @@ async function savedLoop(service: ReturnType<typeof library>["service"]) {
 }
 
 describe("opening a saved ride from My rides", () => {
+  it("keeps the published line when a rider saves it directly from Explore", async () => {
+    const { service, geometryStore } = library();
+    const entry = parseCatalogEntry({
+      id: "open-gravel-loop", name: "Rothrock loop", source: "catalog",
+      geometry: LINE, distanceKm: 85.295, estimatedTimeMinutes: 132,
+      summary: "A forest loop", region: "PA", provenance: "Published fixture",
+    })!;
+    const saved = await saveCatalogRide(entry, service, { now: NOW });
+    expect((await service.listRides()).map(({ title }) => title)).toEqual(["Rothrock loop"]);
+    const storage = memoryStorage();
+    expect((await openLibraryRide(saved.document.rideId, service, geometryStore, { now: () => NOW, storage })).prepared).toBe(true);
+    const prepared = takePreparedRoute({ now: () => NOW, storage, keep: memoryStorage() })!;
+    expect(prepared.distanceMeters).toBeCloseTo(85_295);
+    expect(prepared.durationSeconds).toBe(7_920);
+    expect((await geometryStore.get(prepared.geometryRef))?.payload).toEqual({ kind: "line", coordinates: LINE });
+    expect(prepared.evidence?.closures?.status).not.toBe("known");
+  });
+
   it("opens on the same coordinates and numbers, and makes zero router calls", async () => {
     const { service, geometryStore } = library();
     const saved = await savedLoop(service);

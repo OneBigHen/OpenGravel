@@ -265,13 +265,18 @@ function routeScenes(
   if (bundle === null) return [];
   const selectedSeconds = bundle.candidates.find((candidate) => candidate.id === bundle.selectedRouteId)?.durationSeconds ?? null;
   const stale = answerIsStale(bundle, document);
-  const labelled = !stale && bundle.candidates.length > 1;
-  const lines = bundle.candidates.map((candidate) => lineCoordinates(candidate, readGeometry));
+  // Compare caps the visible choices. Never draw an extra, unselectable
+  // "Option 4". While a new answer is pending, preserve the last good lines.
+  const visible = !stale && routeNames && bundle.candidates.some(({ id }) => Object.hasOwn(routeNames, id))
+    ? bundle.candidates.filter(({ id }) => id === bundle.selectedRouteId || Object.hasOwn(routeNames, id))
+    : bundle.candidates;
+  const labelled = !stale && visible.length > 1;
+  const lines = visible.map((candidate) => lineCoordinates(candidate, readGeometry));
   const marked = [document.intent.start, ...document.intent.stops, document.intent.finish]
     .filter((point) => point !== null)
     .map((point) => point.coordinate);
   const anchors = labelled ? routeLabelAnchors(lines, marked) : [];
-  return bundle.candidates.map((candidate, index) => {
+  return visible.map((candidate, index) => {
     const role = roleFor(bundle.roles, candidate.id);
     const at = anchors[index] ?? null;
     const state = stale
@@ -292,7 +297,7 @@ function routeScenes(
       role,
       geometry: lines[index]!,
       state,
-      tint: index,
+      tint: bundle.candidates.indexOf(candidate),
       ...(surface === undefined ? {} : { surface }),
       ...(daylightSplit === undefined ? {} : { daylight: daylightSplit }),
       ...(at === null

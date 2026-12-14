@@ -16,6 +16,7 @@ import {
   pointsAheadOfRider,
   rideMapInterestPoints,
   visibleRideInterestPoints,
+  type AheadRideInterestPoint,
   type RideInterestChip,
   type RideInterestDiscoverSource,
   type RideInterestFilter,
@@ -23,6 +24,7 @@ import {
   type RideInterestStatus,
 } from "@/application/ride-interest";
 import { FUEL_LOOK_AHEAD_MILES, type GasAhead } from "@/application/ride-session/fuel-ahead";
+import { BREAK_MAX_AHEAD_MILES } from "@/application/ride-session/break-ahead";
 import type { MapLayersSource } from "@/application/map-layers";
 import type { PlaceScene, PlacesSource } from "@/application/places";
 import type { Coordinate } from "@/domain/ride/types";
@@ -51,6 +53,8 @@ export interface RideInterestView {
    * next station?" is not a browse choice.
    */
   readonly fuelAhead: readonly GasAhead[];
+  /** Food and coffee ahead within a break's reach, nearest first, whatever the sheet's filter. */
+  readonly breakPlaces: readonly AheadRideInterestPoint[];
   /**
    * How many gas stations the prefetch found along the whole route, behind the
    * rider included. Zero is a provider that did not answer, and the sheet says
@@ -129,6 +133,16 @@ export function useRideInterest({
     );
   }, [fuelPoints, position, routeLine]);
   const fuelFound = fuelPoints.length;
+  // A break is offered from the prefetched food and coffee whatever the
+  // filter shows, like gas: "where do I eat" is not a browsing question.
+  const breakPoints = useMemo(
+    () => state.points.filter((point) => point.kind === "food" || point.kind === "coffee"),
+    [state.points],
+  );
+  const breakPlaces = useMemo(
+    () => (position === null ? [] : pointsAheadOfRider(breakPoints, routeLine, position, { maxAheadMiles: BREAK_MAX_AHEAD_MILES })),
+    [breakPoints, position, routeLine],
+  );
   const selectedPoint = useMemo(
     () => (selectedId === null ? null : state.points.find((point) => point.id === selectedId) ?? null),
     [selectedId, state.points],
@@ -140,6 +154,7 @@ export function useRideInterest({
     chip,
     fuelAhead,
     fuelFound,
+    breakPlaces,
     selectedPoint,
     select: setSelectedId,
     clear: useCallback(() => setSelectedId(null), []),

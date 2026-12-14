@@ -271,6 +271,32 @@ export interface ProviderRouteRequest {
      * plan that follows keeps every correction pass and decides the final pick.
      */
     readonly firstAnswer?: boolean;
+    /**
+     * A Curvy or Dirt loop's prize search (`prize-loop-headings`): which way
+     * each engine seed heads, and what the engine may use on the way. Absent
+     * means the engine picks each seed's direction itself, as before.
+     */
+    readonly prize?: {
+      /** One start bearing per engine seed, in seed order; later seeds go unset. */
+      readonly seedHeadings: readonly number[];
+      /**
+       * Beyond the start, ride only roads of the graph's connected network
+       * (`og_through`), so a loop cannot be sent down a dead-end road and back.
+       */
+      readonly connectedRoadsOnly: boolean;
+      /**
+       * Dirt loops: how much a road without a mapped dirt surface is worth
+       * against one with it (0..1). The scorecard counts mapped dirt only.
+       */
+      readonly unmappedDirtFactor?: number;
+      /**
+       * The engine's round-trip distance per minute asked, in km, in place of
+       * the per-profile estimate. A prize loop's rules make its loops longer
+       * for the same distance (bench 2026-12-13: first asks ran about twice
+       * the asked time on every lane), so it starts closer to the target.
+       */
+      readonly roundTripKmPerMinute?: number;
+    };
   };
 }
 

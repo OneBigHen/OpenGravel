@@ -31,6 +31,7 @@ export interface InfoMedia {
 }
 
 export interface InfoFeature {
+  readonly hours?: import("@/application/places/opening-hours").OpeningHours;
   /** Stable per source, e.g. `osm:node/123` or `tomtom:abc`. */
   readonly id: string;
   readonly layerId: MapLayerId;

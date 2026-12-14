@@ -55,7 +55,9 @@
 
 import { getActivityMode, subscribeActivityMode } from "@/application/map/activity-mode";
 import { solarPositionAt, type SolarPosition } from "@/application/map/solar-position";
-import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection } from "./info-layers";
+import type { Coordinate } from "@/domain/ride/types";
+import { FLYOVER_PITCH, FLYOVER_ZOOM, flyoverDurationMs, flyoverFrame, flyoverPath, turnToward } from "@/application/map/flyover";
+import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection, twistyHeatFeatureCollection } from "./info-layers";
 import {
   LONG_PRESS_MS,
   TAP_MAX_MS,
@@ -128,7 +130,7 @@ import { createPuckImage } from "@/infrastructure/map/maplibre/puck-image";
 import { scaleOpacity } from "@/infrastructure/map/maplibre/scale-opacity";
 import { type RoadOpacityEntry, basemapRoadChanges, basemapRoadOpacityFactor, rideFocusChanges } from "@/infrastructure/map/maplibre/ride-focus-dim";
 import { routeLineAnchorId, routeLineBelowRoads } from "@/infrastructure/map/maplibre/route-anchor";
-import { createSearchPinImages, createSelectedPlaceLabel, searchLabelImageId } from "@/infrastructure/map/maplibre/search-pin-images";
+import { createSearchPinImages, createSelectedPlaceLabel, searchLabelImageId, searchLabelName } from "@/infrastructure/map/maplibre/search-pin-images";
 import { createMarkerImages, createRouteArrowImage, type RouteArrowTone } from "@/infrastructure/map/maplibre/marker-images";
 import { createWindArrowImages } from "@/infrastructure/map/maplibre/wind-arrow-image";
 import { planSceneSync, type SceneFingerprints } from "@/infrastructure/map/maplibre/scene-diff";
@@ -677,6 +679,8 @@ function sourceData(sourceId: string, scene: MapScene): unknown {
       return placesFeatureCollection(scene);
     case MAP_SOURCE_IDS.infoLayers:
       return infoFeatureCollection(scene);
+    case MAP_SOURCE_IDS.twistyHeat:
+      return twistyHeatFeatureCollection(scene);
     default:
       return { type: "FeatureCollection", features: [] };
   }
@@ -1006,6 +1010,8 @@ export async function createMapLibreHost(
       : null;
   let satelliteVisible = false;
   let terrainOn = false;
+  /** Stops a flyover in progress (a new one, or the map going away). */
+  let stopFlyover: (() => void) | null = null;
   let terrainPitchBefore: number | null = null;
   const terrainApplied = new WeakMap<MapLibreMap, boolean>();
   const layerStatusListeners = new Set<(status: MapLayerDrawStatus) => void>();
@@ -1464,6 +1470,8 @@ export async function createMapLibreHost(
       ...placePillImages,
       puckImage,
       ...windArrowImages,
+      // The picked place's name tag is drawn in the theme's colours too.
+      ...[...(searchLabelImages.get(map) ?? [])].flatMap((id) => createSelectedPlaceLabel(searchLabelName(id), basemapLook === "night") ?? []),
     ];
     for (const image of themed) {
       if (!map.hasImage(image.id)) continue;
@@ -1569,7 +1577,7 @@ export async function createMapLibreHost(
       wantedLabels.add(id);
       if (map.hasImage(id)) continue;
       try {
-        const image = createSelectedPlaceLabel(place.pill);
+        const image = createSelectedPlaceLabel(place.pill, basemapLook === "night");
         if (image !== null) map.addImage(image.id, image.data, image.options as PlacePillImage["options"]);
       } catch {
         recordError({ kind: "renderer", detail: `image:${id}` });
@@ -1643,6 +1651,9 @@ export async function createMapLibreHost(
         if (layer.id === MAP_LAYER_IDS.riderPosition && !puckReady) delete added["filter"];
         if (ROUTE_LINE_LAYER_IDS.has(layer.id)) {
           map.addLayer(added as unknown as MapLibreLayerSpec, routeLineAnchor(map));
+        } else if (layer.id === INFO_LAYER_IDS.twistyHeat || layer.id === INFO_LAYER_IDS.twistyGlow) {
+          // The best-roads heat and glow are ground: under the ride's line and the labels.
+          map.addLayer(added as unknown as MapLibreLayerSpec, scrimBeforeId(map));
         } else {
           map.addLayer(added as unknown as MapLibreLayerSpec);
         }
@@ -2182,6 +2193,7 @@ export async function createMapLibreHost(
       [MAP_SOURCE_IDS.riderPosition, plan.riderPosition],
       [MAP_SOURCE_IDS.places, plan.places],
       [MAP_SOURCE_IDS.infoLayers, plan.infoLayers],
+      [MAP_SOURCE_IDS.twistyHeat, plan.infoLayers],
       [MAP_SOURCE_IDS.scrubMarker, plan.scrubMarker],
     ];
     for (const [sourceId, changed] of parts) {
@@ -2748,6 +2760,9 @@ export async function createMapLibreHost(
   function onMoveEnd(): void {
     const current = attempt;
     if (current === null) return;
+    // A flyover moves the camera every frame; the screen's places, layers and
+    // sun only hear about where it lands (published once when it ends).
+    if (stopFlyover !== null) return;
     current.viewportSettled = true;
     publishCamera(current.map);
     publishViewport(current.map);
@@ -2764,7 +2779,7 @@ export async function createMapLibreHost(
   /** Publishes the camera while it moves, for the rider's instruments (05 §9). */
   function onCameraMove(): void {
     const current = attempt;
-    if (current === null || disposed) return;
+    if (current === null || disposed || stopFlyover !== null) return;
     publishCameraState(current.map);
   }
 
@@ -3343,6 +3358,20 @@ export async function createMapLibreHost(
       paintFallback: null,
     };
     attempt = current;
+    // MapLibre opens a compact attribution the first time credits arrive, which
+    // can be well before "load": the full credit sentence then floated over the
+    // middle of a phone's first paint. Close it as soon as it opens, once.
+    const closeFirstCredit = (): void => {
+      // Credits have arrived once the control is no longer empty; MapLibre opens
+      // it (phones) in that same step. On a wide map there is nothing to close.
+      const credit = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+      if (credit === null || credit.classList.contains("maplibregl-attrib-empty")) return;
+      collapseAttribution(map);
+      map.off("styledata", closeFirstCredit);
+      map.off("sourcedata", closeFirstCredit);
+    };
+    map.on("styledata", closeFirstCredit);
+    map.on("sourcedata", closeFirstCredit);
     // The boot backstop, replaced by the tighter data bound once the style lands.
     armWatchdog(current, "style", BOOT_WATCHDOG_MS);
 
@@ -3619,6 +3648,74 @@ export async function createMapLibreHost(
       } catch {
         recordError({ kind: "source", detail: SATELLITE_ID });
       }
+    },
+
+    flyAlong(line: readonly Coordinate[], onEnd: () => void): () => void {
+      stopFlyover?.();
+      const current = attempt;
+      const path = flyoverPath(line);
+      if (disposed || current === null || !current.styleReady || path === null || current.map.easeTo === undefined || options.reducedMotion === true) {
+        onEnd();
+        return () => undefined;
+      }
+      const map = current.map;
+      const terrainBefore = terrainOn;
+      const pitchBefore = map.getPitch?.() ?? 0;
+      const bearingBefore = map.getBearing?.() ?? 0;
+      if (!terrainOn) { terrainOn = true; applyTerrain(map); }
+      const duration = flyoverDurationMs(path);
+      // Count only time the map actually drew: a slow first frame (terrain
+      // loading, a busy phone) must not skip the flight. Each frame advances at
+      // most 100 ms.
+      let elapsed = 0;
+      let last: number | null = null;
+      let bearing = flyoverFrame(path, 0).bearing;
+      let frame = 0;
+      let ended = false;
+      const finish = (): void => {
+        if (ended) return;
+        ended = true;
+        cancelAnimationFrame(frame);
+        container.removeEventListener("pointerdown", tapStop, true);
+        container.removeEventListener("wheel", finish, true);
+        stopFlyover = null;
+        // Terrain belongs to the host, not the attempt: put it back even if the
+        // renderer was rebuilt mid-flight (the new attempt reads terrainOn).
+        if (!terrainBefore) terrainOn = false;
+        if (attempt === current && !disposed) {
+          if (!terrainBefore) applyTerrain(map);
+          // Back to the rider's own tilt and heading before the overview fit.
+          // (duration 0 also fires one moveend, which publishes where it landed).
+          map.easeTo?.({ pitch: pitchBefore, bearing: bearingBefore, duration: 0 });
+        }
+        onEnd();
+      };
+      const step = (now: number): void => {
+        if (ended) return;
+        if (disposed || attempt !== current) { finish(); return; }
+        elapsed += last === null ? 0 : Math.min(100, Math.max(0, now - last));
+        last = now;
+        const progress = Math.min(1, elapsed / duration);
+        const view = flyoverFrame(path, progress);
+        bearing = turnToward(bearing, view.bearing, 2.2);
+        map.easeTo?.({ center: [view.center.lon, view.center.lat], bearing, pitch: FLYOVER_PITCH, zoom: FLYOVER_ZOOM, duration: 0, essential: true });
+        if (progress >= 1) finish();
+        else frame = requestAnimationFrame(step);
+      };
+      // The tap that stops the flight is only that: its click must not also
+      // drop a pin or add a stop.
+      const swallow = (event: Event): void => { event.stopPropagation(); event.preventDefault(); };
+      const tapStop = (): void => {
+        if (ended) return;
+        container.addEventListener("click", swallow, { capture: true, once: true });
+        window.setTimeout(() => container.removeEventListener("click", swallow, true), 600);
+        finish();
+      };
+      container.addEventListener("pointerdown", tapStop, true);
+      container.addEventListener("wheel", finish, true);
+      stopFlyover = finish;
+      frame = requestAnimationFrame(step);
+      return finish;
     },
 
     setTerrain3d(on: boolean): void {

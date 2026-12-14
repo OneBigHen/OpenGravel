@@ -30,3 +30,4 @@ export { useBreadcrumbScene, usePlannerBreadcrumbView } from "@/ui/planner/hooks
 export { usePlannerHikeActivity, usePlannedHikeSummary } from "./hooks/usePlannerHikeActivity";
 
 export { useRouteUpgradeToast } from "./hooks/useRouteUpgradeToast";
+export { usePlannerSurprise } from "./hooks/usePlannerSurprise";

@@ -298,3 +298,12 @@ export function toRect(measured: {
 }): Rect {
   return { top: measured.top, left: measured.left, width: measured.width, height: measured.height };
 }
+
+/** The ride controls form a column in portrait and a bottom row in landscape. */
+export function rideOverviewInsets(base: MapInsets, map: Rect, rail: Rect | null, landscape: boolean): MapInsets {
+  if (!rail || !overlaps(rail, map)) return base;
+  const edge = landscape ? "bottom" : "right";
+  const required = Math.ceil(landscape ? bottom(map) - rail.top : right(map) - rail.left) + DEFAULT_GUTTER;
+  if (required <= base[edge]) return base;
+  return clampInsetsToViewport({ ...base, [edge]: required }, map);
+}

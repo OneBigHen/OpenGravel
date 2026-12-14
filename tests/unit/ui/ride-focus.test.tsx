@@ -811,6 +811,32 @@ async function offRouteHarness(options: {
   return harnessed;
 }
 
+describe("starting a little way off the line", () => {
+  it("says where the route is when the ride starts off the line, with no recovery actions", async () => {
+    await harness({ position: "fresh", offRoute: "uncertain", instruction: "turn", telemetry: () => ({
+      routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
+    }) });
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
+    expect(screen.queryByText(/Finding you on the route/)).toBeNull();
+    expect(screen.queryByTestId("ride-off-route-actions")).toBeNull();
+  });
+
+  it("keeps the neutral line for a GPS wobble once the rider was on the route", async () => {
+    const harnessed = await harness({ position: "fresh", instruction: "turn", telemetry: () => ({
+      routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
+    }) });
+    await act(async () => {
+      await harnessed.controller.dispatch(offRouteChangedEvent("on-route", NOW));
+      harnessed.tick();
+    });
+    await act(async () => {
+      await harnessed.controller.dispatch(offRouteChangedEvent("uncertain", NOW));
+      harnessed.tick();
+    });
+    expect(screen.queryByText(/Head to the route/)).toBeNull();
+  });
+});
+
 describe("off the route: the recovery is on the card (DV-10)", () => {
   it("says the way back, shows how far off, offers one New route from here, and reroutes once", async () => {
     const plan = vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
@@ -3177,5 +3203,59 @@ describe("no signal (R3-7)", () => {
     } finally {
       restore();
     }
+  });
+});
+
+describe("a tight bend coming up, on the maneuver card", () => {
+  /** North 600 m, then a 20 m-radius hairpin to the right. */
+  function hairpinRoad(): { lon: number; lat: number }[] {
+    const lat0 = 40.6, lon0 = -75.9, mLat = 111_320, mLon = 111_320 * Math.cos((lat0 * Math.PI) / 180);
+    const at = (x: number, y: number) => ({ lon: lon0 + x / mLon, lat: lat0 + y / mLat });
+    const points = [] as { lon: number; lat: number }[];
+    for (let y = 0; y <= 600; y += 20) points.push(at(0, y));
+    for (let i = 1; i <= 36; i += 1) {
+      const a = ((180 * i) / 36) * (Math.PI / 180);
+      points.push(at(20 - 20 * Math.cos(a), 600 + 20 * Math.sin(a)));
+    }
+    for (let d = 20; d <= 400; d += 20) points.push(at(40, 600 - d));
+    return points;
+  }
+
+  async function ridingTowardTheHairpin(fraction: number, turnInMeters = 900) {
+    const loaded = await harness({ position: "fresh", instruction: "turn" });
+    const viewModel = loaded.store.getState().viewModel;
+    const guidance = viewModel?.guidance;
+    if (viewModel == null || guidance?.kind !== "maneuver") throw new Error("no maneuver");
+    const turn = { ...guidance, maneuver: { ...guidance.maneuver, distanceMeters: turnInMeters } };
+    act(() => loaded.store.setState({
+      routeLine: hairpinRoad(),
+      routeLineAvailable: true,
+      turnIndexes: [],
+      viewModel: { ...viewModel, progress: { ...viewModel.progress, fraction }, guidance: turn },
+    }));
+    return loaded;
+  }
+
+  it("waits until the turn is done when the bend comes after it", async () => {
+    await ridingTowardTheHairpin(0.3, 150);
+    expect(screen.queryByTestId("ride-curve-ahead")).toBeNull();
+  });
+
+  it("names the bend and its distance inside the card when the rider is on the line", async () => {
+    // The line is ~1063 m; the hairpin starts near 600 m. 0.3 → ~320 m to go.
+    await ridingTowardTheHairpin(0.3);
+    const pill = screen.getByTestId("ride-curve-ahead");
+    expect(pill).toHaveTextContent(/Hairpin right/);
+    expect(pill).toHaveTextContent(/ft/);
+    expect(pill).toHaveAttribute("data-severity", "hairpin");
+    expect(screen.getByTestId("ride-maneuver")).toContainElement(pill);
+  });
+
+  it("is absent far from any bend, and once the bend is behind", async () => {
+    const { store } = await ridingTowardTheHairpin(0.02);
+    expect(screen.queryByTestId("ride-curve-ahead")).toBeNull();
+    const viewModel = store.getState().viewModel!;
+    act(() => store.setState({ viewModel: { ...viewModel, progress: { ...viewModel.progress, fraction: 0.8 } } }));
+    expect(screen.queryByTestId("ride-curve-ahead")).toBeNull();
   });
 });

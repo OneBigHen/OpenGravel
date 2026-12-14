@@ -16,6 +16,7 @@ export function RouteLinePreview({
 }) {
   const points = linePreviewPoints(line);
   if (points === "") return null;
+  const [x, y] = points.split(" ", 1)[0]!.split(",");
   return (
     <div
       className={className === undefined ? "og-line-preview" : `og-line-preview ${className}`}
@@ -33,6 +34,7 @@ export function RouteLinePreview({
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
         />
+        <circle cx={x} cy={y} r="8" fill="var(--og-surface)" stroke="currentColor" strokeWidth="4" />
       </svg>
     </div>
   );

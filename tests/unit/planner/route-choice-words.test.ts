@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RouteCardMeasurements, RouteCardVm } from "@/application/planner/planner-view-model";
-import { routeChoiceWords } from "@/application/planner/route-choice-words";
+import { compareChoiceNames, routeChoiceWords } from "@/application/planner/route-choice-words";
 import { asRouteCandidateId } from "@/domain/route/ids";
 
 function measured(overrides: Partial<RouteCardMeasurements> = {}): RouteCardMeasurements {
@@ -130,5 +130,34 @@ describe("routeChoiceWords", () => {
     expect(
       routeChoiceWords([card("a", { addedMinutes: 0, measurements: measured({ curvyMi: 18 }) })]),
     ).toEqual({});
+  });
+});
+
+describe("compareChoiceNames", () => {
+  it("calls the Fastest route Fastest, not Option 2", () => {
+    // Live QA 2026-12-12: the map tag read "Option 2 · -4 min" on the fastest line.
+    const names = compareChoiceNames([
+      card("best", { roleKey: "best-ride", addedMinutes: 4, measurements: measured({ curvyMi: 2.9 }) }),
+      card("fast", { roleKey: "fastest", addedMinutes: 0, measurements: measured({ curvyMi: 1.7 }) }),
+    ]);
+    expect(names).toEqual({ best: "Twistiest", fast: "Fastest" });
+  });
+
+  it("gives a role's word back only when the measurement proves it", () => {
+    // The Most dirt role is awarded on surface fit; with another option's unpaved
+    // miles unknown the word is not earned, so the row stays an Option.
+    const names = compareChoiceNames([
+      card("a", { roleKey: "more-dirt", addedMinutes: 9, measurements: measured({ unpavedMi: 6 }) }),
+      card("b", { roleKey: "best-ride", addedMinutes: 2, measurements: measured({ unpavedMi: null }) }),
+    ]);
+    expect(names["a"]).toBe("Option 1");
+  });
+
+  it("never gives two rows the same name", () => {
+    const names = compareChoiceNames([
+      card("a", { roleKey: "fastest", addedMinutes: 0 }),
+      card("b", { roleKey: "fastest", addedMinutes: 0 }),
+    ]);
+    expect(new Set(Object.values(names)).size).toBe(2);
   });
 });

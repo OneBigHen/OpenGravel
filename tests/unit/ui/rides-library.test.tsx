@@ -83,6 +83,20 @@ function collapseDetails(title: string): void {
 afterEach(() => cleanup());
 
 describe("RidesLibrary", () => {
+  it("announces a failed open in the affected row and lets the rider retry", async () => {
+    const open = vi.fn().mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce(undefined);
+    render(<RidesLibrary service={service()} onOpen={open} />);
+    const button = await screen.findByRole("button", { name: "Open Pine Loop" });
+    fireEvent.click(button);
+    const row = button.closest("li")!;
+    expect(await within(row).findByRole("alert")).toHaveTextContent("Could not open this ride. Try again.");
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    await waitFor(() => expect(within(row).queryByRole("alert")).not.toBeInTheDocument());
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+
   it("shows the saved recorded line, duration summary, and GPX export", async () => {
     const recorded: RideSummary = {
       ...RIDE,
@@ -436,12 +450,11 @@ describe("RidesLibrary", () => {
     const heading = await screen.findByRole("heading", { name: "No saved rides yet" });
     const emptyState = heading.closest("section");
     expect(emptyState).not.toBeNull();
-    // One primary action (import a GPX), "Plan a ride" quieter, the rest behind a link.
+    // One primary action (import a GPX), "Plan a ride" quieter, Explore as a plain link.
     expect(within(emptyState!).getByRole("button", { name: "Import a GPX" })).toBeInTheDocument();
     expect(within(emptyState!).getByRole("link", { name: "Plan a ride" })).toHaveAttribute("href", "/");
-    expect(within(emptyState!).queryByRole("link", { name: /Find a ride/ })).not.toBeInTheDocument();
-    fireEvent.click(within(emptyState!).getByRole("button", { name: "More ways to add a ride" }));
-    expect(within(emptyState!).getByRole("link", { name: "Find a ride in Explore" })).toHaveAttribute("href", "/explore");
+    expect(within(emptyState!).getByRole("link", { name: "Or find a ride in Explore" })).toHaveAttribute("href", "/explore");
+    expect(within(emptyState!).queryByRole("button", { name: /More ways/ })).not.toBeInTheDocument();
     // The page header does not repeat the import button while the empty state has it.
     expect(screen.getAllByRole("button", { name: /Import (a )?GPX/ })).toHaveLength(1);
     expect(screen.queryByRole("searchbox", { name: "Search rides" })).not.toBeInTheDocument();

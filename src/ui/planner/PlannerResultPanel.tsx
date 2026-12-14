@@ -1,7 +1,7 @@
 "use client";
 
 import { setRouteComparing } from "@/ui/stores/route-compare-store";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import type { RouteExplanation } from "@/application/planner/route-explanation";
@@ -25,7 +25,7 @@ import { HikeSummary, type HikeSummaryModel } from "./HikeSummary";
 // trees out of the first map interaction.
 const PlannerElevationProfile = dynamic(() => import("./PlannerElevationProfile").then((mod) => mod.PlannerElevationProfile), { loading: () => <p className="og-composer__reason" role="status">Loading elevation profile…</p> });
 const PlannerRouteBriefing = dynamic(() => import("./PlannerRouteBriefing").then((mod) => mod.PlannerRouteBriefing), { loading: () => <p className="og-composer__reason" role="status">Loading ride briefing…</p> });
-// Weather along the route loads with the profile it sits under: its request
+// Weather along the route loads with the ride summary. Its request
 // starts after the first paint, and a slow provider never holds the ride back.
 const PlannerRouteWeather = dynamic(() => import("./PlannerRouteWeather").then((mod) => mod.PlannerRouteWeather), { loading: () => null });
 
@@ -61,6 +61,8 @@ function useInspectorTier(): boolean {
 }
 
 export interface PlannerResultPanelProps {
+  readonly onOpenDetails?: (() => void) | undefined;
+  readonly stopTabs?: ReactNode;
   /** The inspector column's element; `null` until it is mounted. */
   readonly showOptions?: boolean;
   readonly onEditOptions?: (() => void) | undefined;
@@ -103,10 +105,11 @@ export interface PlannerResultPanelProps {
    * A new answer is being found and the ride on screen is the previous one
    * (OG-05): the summary's numbers become skeletons until the answer lands.
    */
+  readonly surprise?: import("./RideSummary").RideSummaryProps["surprise"];
   readonly computing?: boolean;
 }
 
-export function PlannerResultPanel({ showOptions = false, onEditOptions, onOpenOptions, startLabel = "My location", finishLabel = "Destination", inspector, choices, actions, briefing, sheetExpanded = false, destinationLine = null, rideStyle, onExpandSheet, quick, hike = null, placeLabel, computing = false }: PlannerResultPanelProps) {
+export function PlannerResultPanel({ onOpenDetails, stopTabs, showOptions = false, onEditOptions, onOpenOptions, startLabel = "My location", finishLabel = "Destination", inspector, choices, actions, briefing, sheetExpanded = false, destinationLine = null, rideStyle, onExpandSheet, quick, hike = null, placeLabel, surprise, computing = false }: PlannerResultPanelProps) {
   const activity = useActivityMode();
   const hikeView = activity === "hike" ? hike : null;
   const wide = useInspectorTier();
@@ -145,11 +148,12 @@ export function PlannerResultPanel({ showOptions = false, onEditOptions, onOpenO
   const summary = selectedCard === undefined ? null : <RideSummary
     // A different line is a different ride to save: Saved and its name start over.
     key={selectedCard.routeId}
+    surprise={surprise}
     card={selectedCard}
     cards={choices.cards}
     computing={computing}
     start={actions.start}
-    title={destinationLine ?? "Your ride"}
+    title={destinationLine ?? names[selectedCard.routeId] ?? selectedCard.roleLabel}
     automaticName={automaticName}
     document={actions.document}
     libraryService={actions.libraryService}
@@ -162,6 +166,11 @@ export function PlannerResultPanel({ showOptions = false, onEditOptions, onOpenO
     onSelect={choices.onSelect}
     {...(rideStyle === undefined ? {} : { rideStyle })}
     showQuickStyle={phone}
+    conditions={briefing.route === null ? null : <PlannerRouteWeather
+      onExpand={onOpenDetails} route={briefing.route} departure={briefing.ride.intent.departure} time={briefing.ride.intent.time}
+    />}
+    onOpenDetails={onOpenDetails}
+    stopTabs={stopTabs}
     weatherLine={weatherLine}
     /* The directions view shows this summary with no choices list under it, so
        the plan's own sentences (a basic route) have to be in the summary. */
@@ -214,13 +223,9 @@ export function PlannerResultPanel({ showOptions = false, onEditOptions, onOpenO
           expandedBySheet={sheetExpanded}
         />
       )}
-      {/* The sampled weather sits under the profile it is read against, and
-          keeps answering when the profile provider does not. */}
-      {briefing.route === null ? null : (
+      {hikeView === null || briefing.route === null ? null : (
         <PlannerRouteWeather
-          route={briefing.route}
-          departure={briefing.ride.intent.departure}
-          time={briefing.ride.intent.time}
+          route={briefing.route} departure={briefing.ride.intent.departure} time={briefing.ride.intent.time} showVerdict={false}
         />
       )}
       <RideActions

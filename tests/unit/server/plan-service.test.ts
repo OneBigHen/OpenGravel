@@ -767,6 +767,21 @@ describe("planRide — road authority (route intelligence RI-1)", () => {
     expect(result.error.message).toContain("Ridge Road is closed: Bridge out.");
   });
 
+  it("a loop blocked by a closure says so without talking about a destination", async () => {
+    const roadAuthority = await coordinatorWith({
+      status: "fresh", fetchedAt: "2026-09-27T12:00:00.000Z", reason: null, records: [closedRoad], covered: feedInfo.coverage,
+    });
+    const request: ProviderRouteRequest = { ...REQUEST, destination: ORIGIN, discovery: { targetMinutes: 90, toleranceMinutes: 20 } };
+    const result = await planRide(input({ request }), {
+      provider: stubProvider({ candidates: [candidate({ geometry: [ORIGIN, MIDPOINT, DESTINATION, ORIGIN] })] }), env: {}, roadAuthority,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.message).toContain("Every loop we found from here is blocked.");
+    expect(result.error.message).toContain("Ridge Road is closed: Bridge out.");
+    expect(result.error.message).not.toContain("destination");
+  });
+
   it("preserves the closed-road diagnosis when an optional lane rejects", async () => {
     const roadAuthority = await coordinatorWith({
       status: "fresh", fetchedAt: "2026-09-27T12:00:00.000Z", reason: null, records: [closedRoad], covered: feedInfo.coverage,

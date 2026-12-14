@@ -26,6 +26,7 @@ import type { Coordinate } from "@/domain/ride/types";
 
 /** One named place a geocoder returned. */
 export interface PlaceMatch {
+  readonly hours?: import("@/application/places/opening-hours").OpeningHours;
   /** Provider-stable identity (e.g. `photon:N123`), for provenance only. */
   /** Present only when the provider explicitly knows the current opening state. */
   readonly openNow?: boolean;

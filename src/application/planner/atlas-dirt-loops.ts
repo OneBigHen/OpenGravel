@@ -12,6 +12,15 @@ export function loopDirtTarget(request: ProviderRouteRequest): number {
   return request.options.targetUnpavedShare ?? (surface === "mixed" ? 0.25 : 0.5);
 }
 
+/**
+ * Router minutes over estimated minutes, median of 16 measured atlas tours
+ * (Berks County, 2 h loops, 2026-12-13; spread 0.53 to 1.1). Connectors are
+ * rarely 1.5x the crow line, so the raw estimate runs long.
+ */
+const ESTIMATE_BIAS = 0.8;
+/** Tours a little past the cap stay in reach of the measured retry. */
+const ESTIMATE_SLACK = 1.2;
+
 export interface AtlasLoopSequence {
   readonly corridors: readonly GravelAtlasCorridor[];
   readonly estimatedSeconds: number;
@@ -55,8 +64,8 @@ export function atlasDirtLoopSequences(
       const dirt = state.dirt + corridor.lengthMeters;
       const from = corridor.geometry.at(-1)!;
       const totalConnectors = connectors + haversine(from, request.origin);
-      const seconds = totalConnectors * 1.5 / speed + dirt / dirtSpeed;
-      if (seconds > cap) continue;
+      const seconds = (totalConnectors * 1.5 / speed + dirt / dirtSpeed) * ESTIMATE_BIAS;
+      if (seconds > cap * ESTIMATE_SLACK) continue;
       const qualityMeters = state.qualityMeters + corridor.lengthMeters * (0.6 + 0.4 * corridor.quality);
       // Length matters more than bendiness for a rider asking for dirt. Favor
       // a real tour over a remote prize with a long paved commute.

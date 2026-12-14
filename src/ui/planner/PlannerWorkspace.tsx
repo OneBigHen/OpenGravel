@@ -1,12 +1,7 @@
 "use client";
 
 /**
- * The planner workspace: map + composer + object list + route decisions + status
- * (02-ARCHITECTURE-CONTRACT §8, §17; 04-PLANNER-AND-WORKSPACE-UX §2–§15, §20–§21,
- * §29, §31).
- *
- * This is the composition root of the slice, and the only place the three
- * authorities meet:
+ * The planner composes three stores (02 §8, §17 and 04 §2–§15).
  *
  * - the **ride document store** holds authored state and is mutated only through
  *   `dispatch(command)` — an explicit map edit authors a point, a drag
@@ -102,17 +97,14 @@ import {
   useBreadcrumbScene, usePlannerBreadcrumbView, usePlannerScene,
   useRestoreAnnouncement,
   usePlannerSketch,
-  usePlannerStops,
+  usePlannerStops, usePlannerSurprise,
   useOpenCuratedRide, usePlanSavedAgain, usePlannerStartRide,
   usePlannerViewModel, usePlannerVisibleSession,
   type PlannerPlaceServices,
 } from "@/ui/planner/controllers";
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
 import type { PlannerRouteBriefingProps } from "@/ui/planner/PlannerRouteBriefing";
-import {
-  rideDocumentStore as defaultRideDocumentStore,
-  type RideDocumentStore,
-} from "@/ui/stores/ride-document-store";
+import { rideDocumentStore as defaultRideDocumentStore, type RideDocumentStore } from "@/ui/stores/ride-document-store";
 import {
   planningSessionStore as defaultPlanningSessionStore,
   type PlanningSessionStore,
@@ -231,6 +223,7 @@ export function PlannerWorkspace({
   const reloadLatest = useStore(rideDocumentStore, (state) => state.reloadLatest);
   const keepMyCopy = useStore(rideDocumentStore, (state) => state.keepMyCopy);
   const retrySave = useStore(rideDocumentStore, (state) => state.retrySave);
+  const [rideOptionsHost, setRideOptionsHost] = useState<HTMLDivElement | null>(null);
   const [inspectorNode, setInspectorNode] = useState<HTMLElement | null>(null);
   const [refineEditing, setRefineEditing] = useState(false);
   const { breadcrumb, bar: breadcrumbBar, mapGlance, dockGlance, mapProps: breadcrumbMapProps } = usePlannerBreadcrumbView({ document, rideDocumentStore, planningSessionStore, plannerUiStore, libraryService, preparationProviders, rideActions });
@@ -457,7 +450,7 @@ export function PlannerWorkspace({
     placeFromMap,
     changeDestination,
   } = stopAuthoring;
-  const placeFlow = usePlaceFlow({ services: places, search: composerSearch,
+  const placeFlow = usePlaceFlow({ services: places, search: composerSearch, rideOptionsRef: setRideOptionsHost,
     rider: riderPosition?.coordinate ?? null, locateStart, rideStore: rideDocumentStore,
     uiStore: plannerUiStore, hasRoute: activeRoute !== null, route: activeRoute, mapLayers: preparationProviders?.mapLayers,
     onMapPointAction: (action, coordinate) => action === "avoid" ? avoidAreaAuthoring.avoidHere(coordinate) : stopAuthoring.onMapPointAction(action, coordinate),
@@ -532,6 +525,9 @@ export function PlannerWorkspace({
   // A pick that completes the ride plans itself (04 §8); a draft still loading is
   // not compared, so a reload never starts a plan on its own.
   const handlePlan = usePlanCommand({ document, markRevisionAttempted, planningSessionStore, sketchDerivedEndpoints, restoreSettled: restoreStatus.state !== "loading" });
+
+  const surprise = usePlannerSurprise({ document, rideDocumentStore, plannerUiStore, planningSessionStore, locateStart, markRevisionAttempted,
+    offered: places?.position !== undefined, answeredRevision: activeRoute?.rideRevision, source: preparationProviders?.mapLayers });
 
   const handleCancel = useCallback((): void => {
     planningSessionStore.getState().cancel();
@@ -734,7 +730,10 @@ export function PlannerWorkspace({
   const hikeActivity = usePlannerHikeActivity(document, rideDocumentStore, planningSessionStore, session, selectedCandidate, activeTool === "sketch", sketchPanelProps), plannedHike = usePlannedHikeSummary(hikeActivity, plannerUiStore, breadcrumbBar);
   return (
     <PlannerWorkspaceFrame
-      toast={upgradeToast}
+      needsPanel={Boolean(placeFlow.sheet || roadTap || overlapCandidates.length || planning ||
+        viewModel.errorMessage || renderError || conflict || updateRecovery || saveStatus.state === "failed" ||
+        saveStatus.state === "quota" || activeTool !== "pan")}
+      toast={placeFlow.stopAdded ? placeFlow.toast : upgradeToast}
       trip={tripCard}
       document={document} libraryService={libraryService}
       headerRef={headerRef}
@@ -775,7 +774,7 @@ export function PlannerWorkspace({
     >
         <GreatRoadsOnMap host={mapHost} library={routeLibrary} rides={greatRoads?.rides ?? []} />
         <PlannerWorkspaceDock
-          placeSheet={placeFlow.sheet} onDismissPlace={placeFlow.dismissSheet}
+          placeSheet={placeFlow.sheet} onDismissPlace={placeFlow.dismissSheet} rideOptionsHost={rideOptionsHost}
           showOptions={placeFlow.optionsOpen} onFullSheet={() => plannerUiStore.getState().setSheetDetent("expanded")}
           onShowExtent={(extent) => { plannerUiStore.getState().setSheetDetent("peek"); plannerUiStore.getState().requestFit(extent); }}
           dockRef={dockRef}
@@ -818,7 +817,7 @@ export function PlannerWorkspace({
           onSnapSheet={(next) => plannerUiStore.getState().setSheetDetent(next === "full" ? "expanded" : next)}
           {...history}
           composer={{
-            viewModel,
+            ...surprise.composer, viewModel,
             armedTool,
             mapUnavailable: mapLoadStatus.state === "failed",
             onSetStart: (): void => plannerUiStore.getState().setPlacementTool("place-start"),
@@ -833,7 +832,7 @@ export function PlannerWorkspace({
           planning={planning}
           onCancelPlanning={handleCancel}
           results={{
-            inspector: inspectorNode,
+            ...surprise.results, inspector: inspectorNode, stopTabs: placeFlow.tabs,
             rideStyle,
             choices: {
               cards: viewModel.routeCards,

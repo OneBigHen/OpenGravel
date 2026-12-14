@@ -231,6 +231,10 @@ describe("ride recording workflow", () => {
     const finished = await workflow.finish(finishAt);
 
     expect(finished.outcome).toBe("finished");
+    expect(workflow.snapshot()?.recapLine).toEqual(points.map(point => point.coordinate));
+    expect(library.saveRecorded).toHaveBeenCalledWith(expect.objectContaining({ recap: expect.objectContaining({
+      startedAt: "2026-09-21T14:00:00.200Z", endedAt: "2026-09-21T14:00:00.800Z", climbMeters: null,
+    }) }));
     const finalState = state as RideSessionState | null;
     expect(finalState?.activity).toBe("completed");
     expect(finalState?.endedAt).toBe(closeClock);

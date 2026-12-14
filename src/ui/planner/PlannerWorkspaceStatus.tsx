@@ -59,6 +59,22 @@ export interface PlannerWorkspaceStatusProps {
   readonly onRetryMap: () => void;
 }
 
+/**
+ * True while the status head carries something the rider must see or act on
+ * (a failure, a map that never loaded, a quota or tab conflict, an
+ * avoid-area conflict). The map-first
+ * phone home hides its idle sheet; it must not hide these with it.
+ */
+export function statusNeedsAttention(status: PlannerWorkspaceStatusProps): boolean {
+  // A single layer that could not be drawn is a quiet note, not a reason to cover the map.
+  return status.errorMessage !== null
+    || status.mapLoadStatus.state === "failed"
+    || status.saveStatus.state === "quota"
+    || status.conflict !== null
+    || status.conflicts.length > 0
+    || (status.updateRecovery !== null && status.recoveryActions !== null);
+}
+
 export function PlannerWorkspaceStatus({
   statusMessage,
   saveStatus,

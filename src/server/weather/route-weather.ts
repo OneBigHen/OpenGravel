@@ -203,11 +203,12 @@ async function safeForecast(
 function readingFor(
   point: { readonly eta: string | null },
   periods: readonly WeatherForecastPeriod[] | null,
+  offsetMs = 0,
 ): RouteWeatherReading {
   if (periods === null || point.eta === null) return routeWeatherReading(null);
   const instant = Date.parse(point.eta);
   if (!Number.isFinite(instant)) return routeWeatherReading(null);
-  return routeWeatherReading(forecastForInstant(periods, instant));
+  return routeWeatherReading(forecastForInstant(periods, instant + offsetMs));
 }
 
 export async function handleRouteWeatherRequest(
@@ -245,9 +246,11 @@ export async function handleRouteWeatherRequest(
 
   const samples: RouteWeatherSample[] = points.map((point) => {
     const cell = weatherCell("forecast", point.coordinate.lat, point.coordinate.lon);
+    const periods = forecasts.get(cell.key) ?? null;
     return {
       ...point,
-      ...readingFor(point, forecasts.get(cell.key) ?? null),
+      ...readingFor(point, periods),
+      later: readingFor(point, periods, 3_600_000),
     };
   });
 

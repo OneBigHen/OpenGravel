@@ -187,7 +187,7 @@ function RouteCard({
           // Remember where the rider was standing so the way back lands on this
           // card. A modified click opens its own tab and leaves the list alone.
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          rememberListPosition(window.scrollY);
+          rememberListPosition(window.scrollY, Date.now(), { routeId: entry.id, search: window.location.search });
         }}
       >
         <RoutePreview entry={entry} mapboxToken={mapboxToken} />
@@ -530,7 +530,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
   // the list. The card noted the offset on the way out; here it is put back,
   // once, and only until the rider scrolls or presses a key themselves.
   useEffect(() => {
-    const target = takeListPosition();
+    const target = takeListPosition(Date.now(), window.location.search);
     if (target === null) return;
     let frame = 0;
     let attempts = 0;
@@ -754,7 +754,12 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
 
   const pill = (label: string, patch: Partial<ExploreQuery>, testId: string, cls = ""): React.ReactNode => (
     <div className={`og-routes__pillbar ${cls}`.trim()}>
-      <button type="button" className="og-routes__pill" data-testid={testId} onClick={() => updateQuery(patch, true)}>{label}</button>
+      <button type="button" className="og-routes__pill" data-testid={testId} onClick={() => updateQuery(patch, true)}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {patch.view === "map" ? <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" /> : <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />}
+        </svg>
+        {label}
+      </button>
     </div>
   );
 

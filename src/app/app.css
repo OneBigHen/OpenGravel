@@ -6,9 +6,7 @@
 }
 
 html,
-body {
-  height: 100%;
-}
+body { height: 100%; }
 
 body {
   background: var(--og-bg);
@@ -17,10 +15,11 @@ body {
   font-size: var(--og-text-body);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  word-spacing: 0.08em;
+  text-rendering: optimizeLegibility;
+  word-spacing: 0.045em;
 }
 
-/* The backdrop every non-map page sits on (DESIGN.md §2, v4): a green and plum
+/* The backdrop every non-map page sits on (DESIGN.md §2, v4): a paper/slate
    wash plus a faint topographic sheet, fixed behind the content so the glass
    cards have terrain to frost. Two fixed layers rather than
    background-attachment: fixed, which iOS Safari ignores. Map screens cover it. */
@@ -52,7 +51,8 @@ h1,
 h2,
 h3 {
   font-family: var(--og-face-display);
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.025em;
 }
 p {
   text-wrap: pretty;
@@ -145,6 +145,10 @@ h3 {
   gap: 6px;
   font-size: var(--og-text-meta);
 }
+
+/* The name box was a browser-default field (system font, square, no padding). */
+.og-share-sheet__controls input[type="checkbox"] { width: 22px; height: 22px; margin: 0 var(--og-space-2) 0 0; accent-color: var(--og-primary); }
+.og-share-sheet :is(.og-share-sheet__field, .og-share-sheet__controls) :is(input[type="text"], input[type="number"]) { min-height: var(--og-touch); padding: 0 var(--og-space-3); border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-control); background: var(--og-surface); color: var(--og-ink); font: inherit; font-size: var(--og-text-body); }
 
 .og-share-sheet__privacy > summary {
   padding: 12px 0;
@@ -451,11 +455,11 @@ html[data-native="1"] :is(input, textarea, [contenteditable="true"]) {
 h1,
 h2,
 h3 {
-  letter-spacing: -0.012em;
+  letter-spacing: -0.018em;
 }
 
 h1 {
-  letter-spacing: -0.022em;
+  letter-spacing: -0.028em;
 }
 
 ::selection {
@@ -631,17 +635,6 @@ a.og-secondary {
     opacity: 0.6;
   }
 }
-body {
-  background: var(--og-bg);
-  color: var(--og-ink);
-  font-size: var(--og-text-body);
-  word-spacing: 0.1em;
-}
-h1,
-h2,
-h3 {
-  letter-spacing: -0.01em;
-}
 input,
 select,
 textarea {
@@ -688,11 +681,7 @@ textarea {
   font-weight: 500;
   resize: vertical;
 }
-.og-feedback__status {
-  margin: 0;
-  color: var(--og-primary-text);
-  font-weight: 600;
-}
+.og-feedback__status { margin: 0; color: var(--og-primary-text); font-weight: 600; }
 @media (min-width: 761px) and (max-width: 1180px) and (min-height: 501px) {
   :root {
     --og-tablet-card-w: min(400px, calc(100vw - 32px - var(--og-safe-left) - var(--og-safe-right)));

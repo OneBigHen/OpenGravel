@@ -32,7 +32,7 @@ import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { CatalogEntry } from "@/application/explore/catalog";
 import { createExploreDerivative, parseCatalogEntry, sourceKindForEntry } from "@/application/explore/catalog";
 import { estimatedRideSeconds } from "@/application/explore/ride-time-estimate";
-import type { LibraryServicePort, SavedRideLine } from "@/application/library/library-service";
+import type { LibraryServicePort, NamedRide, SavedRideLine } from "@/application/library/library-service";
 import type { ClientPlanningService } from "@/application/planner/client-planning-service";
 import { UNSCORED_POLICY_VERSION } from "@/application/planner/planning-controller";
 import { emptyRouteRoles, type PlanningSessionSnapshot } from "@/application/planner/planning-session";
@@ -47,6 +47,7 @@ import type {
   RoutePublishedFacts,
   RouteScore,
   RouteScoreComponents,
+  RouteWarning,
 } from "@/domain/route/types";
 import { asRouteCandidateId } from "@/domain/route/ids";
 
@@ -87,7 +88,7 @@ export interface PreparedRouteStorage {
 }
 
 /** Where a handed-over line came from. Absent means a catalog route. */
-export type PreparedRouteOrigin = "catalog" | "saved" | "import";
+export type PreparedRouteOrigin = "catalog" | "saved" | "import" | "planned";
 
 /** One route handed from Explore or My rides to the planner, ready to be the answer. */
 export interface PreparedRoute {
@@ -110,7 +111,12 @@ export interface PreparedRoute {
    */
   readonly publishedFacts?: RoutePublishedFacts;
   readonly instructions?: readonly RouteInstruction[];
+  /** A kept plan's own notices (basic routing, road work), shown again on reopen. */
+  readonly warnings?: readonly RouteWarning[];
 }
+
+/** A kept plan is reused for this long; after that its road facts are planned again. */
+export const PLANNED_ROUTE_REUSE_MS = 6 * 60 * 60 * 1000;
 
 function browserStorage(): PreparedRouteStorage | null {
   if (typeof window === "undefined") return null;
@@ -293,6 +299,24 @@ export async function openCatalogRide(
     }
   }
   return { rideId: opened.rideId, prepared };
+}
+
+/** Keep the full catalog line in the library, not merely a working draft. */
+export async function saveCatalogRide(
+  entry: CatalogEntry,
+  library: Pick<LibraryServicePort, "saveNamed">,
+  options: { readonly now?: string; readonly bike?: BikeConstraintSnapshot } = {},
+): Promise<NamedRide> {
+  if (!canOpenAsItsOwnRoute(entry) || entry.geometryComplete === false) {
+    throw new Error("The full catalog line is not available.");
+  }
+  const document = createExploreDerivative(entry, options.now, options.bike);
+  const numbers = routeNumbers(entry);
+  return library.saveNamed(document, {
+    title: entry.name,
+    ...(numbers === null ? {} : { bundleSummary: numbers }),
+    plannedRoute: { geometry: entry.geometry, ...numbers },
+  });
 }
 
 /** The catalog route a map card names, read from our own catalog route. */
@@ -522,7 +546,7 @@ function parsePreparedRoute(value: unknown): PreparedRoute | null {
   if (typeof record["distanceMeters"] !== "number" || !Number.isFinite(record["distanceMeters"]) || record["distanceMeters"] <= 0) return null;
   if (typeof record["durationSeconds"] !== "number" || !Number.isFinite(record["durationSeconds"]) || record["durationSeconds"] <= 0) return null;
   const origin = record["origin"];
-  if (origin !== undefined && origin !== "catalog" && origin !== "saved" && origin !== "import") return null;
+  if (origin !== undefined && origin !== "catalog" && origin !== "saved" && origin !== "import" && origin !== "planned") return null;
   const sourceRideId = record["sourceRideId"];
   if (sourceRideId !== undefined && (typeof sourceRideId !== "string" || sourceRideId.length === 0)) return null;
   const evidence = record["evidence"];
@@ -531,6 +555,8 @@ function parsePreparedRoute(value: unknown): PreparedRoute | null {
   if (publishedFacts === INVALID_FACTS) return null;
   const instructions = record["instructions"];
   if (instructions !== undefined && !Array.isArray(instructions)) return null;
+  const warnings = record["warnings"];
+  if (warnings !== undefined && !Array.isArray(warnings)) return null;
   return {
     version: 1,
     rideId: record["rideId"] as RideId,
@@ -544,6 +570,7 @@ function parsePreparedRoute(value: unknown): PreparedRoute | null {
     ...(evidence === undefined ? {} : { evidence: evidence as RouteEvidence }),
     ...(publishedFacts === undefined ? {} : { publishedFacts }),
     ...(instructions === undefined ? {} : { instructions: instructions as readonly RouteInstruction[] }),
+    ...(warnings === undefined ? {} : { warnings: warnings as readonly RouteWarning[] }),
   };
 }
 
@@ -614,7 +641,11 @@ export function readKeptRoute(
     return null;
   }
   const kept = parsePreparedRoute(parsed);
-  return kept !== null && kept.rideId === rideId ? kept : null;
+  if (kept === null || kept.rideId !== rideId) return null;
+  // A kept plan's closures and access were checked when it was planned: past a
+  // few hours the ride is planned again instead of reopening on old road facts.
+  if (kept.origin === "planned" && !(Date.now() - Date.parse(kept.preparedAt) <= PLANNED_ROUTE_REUSE_MS)) return null;
+  return kept;
 }
 
 /** The ride was edited (or replaced): its catalog line is no longer its answer. */
@@ -664,7 +695,53 @@ const PREPARED_PROVIDER: Readonly<Record<PreparedRouteOrigin, string>> = {
   catalog: "explore-catalog",
   saved: "saved-line",
   import: "imported-track",
+  planned: "kept-plan",
 };
+
+/**
+ * Keep the route the planner settled on, so reopening the app shows this same
+ * ride instead of planning it again (live QA 2026-12-13: on a phone, coming
+ * back to the app replanned the loop and changed the ride). It is the same
+ * kept line an Explore ride uses: an edit replans as always and forgets it.
+ * Writes only when the kept route would change.
+ */
+export function keepPlannedRoute(
+  snapshot: PlanningSessionSnapshot,
+  options: { readonly storage?: PreparedRouteStorage | null } = {},
+): void {
+  if (snapshot.phase !== "ready") return;
+  const bundle = snapshot.committedBundle;
+  if (bundle === null || bundle.rideRevision !== snapshot.identity.rideRevision) return;
+  const chosen = bundle.candidates.find((candidate) => candidate.id === bundle.selectedRouteId);
+  // A line that is already a kept/handed-over answer is kept by its own record.
+  if (chosen === undefined || !chosen.eligibility.eligible) return;
+  // Hikes keep their own restore path (frozen until 2027-02-08).
+  if (chosen.hike !== undefined || chosen.provider.profile === "hike") return;
+  if (Object.values(PREPARED_PROVIDER).includes(chosen.provider.providerId)) return;
+  const storage = options.storage === undefined ? keptStorage() : options.storage;
+  if (storage === null) return;
+  const record: PreparedRoute = {
+    version: 1,
+    rideId: bundle.rideId,
+    rideRevision: bundle.rideRevision,
+    geometryRef: chosen.geometryRef,
+    distanceMeters: chosen.distanceMeters,
+    durationSeconds: chosen.durationSeconds,
+    preparedAt: bundle.createdAt,
+    origin: "planned",
+    evidence: chosen.evidence,
+    ...(chosen.instructions === undefined ? {} : { instructions: chosen.instructions }),
+    ...(chosen.warnings.length === 0 ? {} : { warnings: chosen.warnings }),
+  };
+  try {
+    const current = parsePreparedRoute(JSON.parse(storage.getItem(KEPT_ROUTE_STORAGE_KEY) ?? "null"));
+    if (current !== null && current.rideId === record.rideId && current.rideRevision === record.rideRevision
+      && current.geometryRef === record.geometryRef && current.origin === "planned") return;
+    storage.setItem(KEPT_ROUTE_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    // Not keeping it only costs a replan after a reload, as before.
+  }
+}
 
 /** True when the answer on screen is a saved ride's own line (shows "Plan it again"). */
 export function isSavedLineCandidate(candidate: Pick<RouteCandidate, "provider"> | undefined): boolean {
@@ -693,7 +770,7 @@ export function preparedRouteAnswer(prepared: PreparedRoute): RouteBundle {
     ...(prepared.instructions === undefined ? {} : { instructions: prepared.instructions }),
     ...(prepared.publishedFacts === undefined ? {} : { publishedFacts: prepared.publishedFacts }),
     score: unscoredScore(),
-    warnings: [],
+    warnings: prepared.warnings ?? [],
     fingerprint: `${providerId}:${prepared.geometryRef}`,
   };
   return {

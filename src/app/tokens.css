@@ -8,59 +8,58 @@
 :root[data-theme="day"] {
   color-scheme: light;
 
-  --og-bg: #f4f3ee;
-  --og-surface: #fdfcf9;
-  --og-surface-2: #ebede8;
-  --og-ink: #0f1a15;
-  --og-ink-2: #46524c;
+  --og-bg: #f0ece2;
+  --og-surface: #fbf8f1;
+  --og-surface-2: #e8e2d6;
+  --og-ink: #17252e;
+  --og-ink-2: #3c4a50;
   --og-line: rgb(15 26 21 / 12%);
   --og-line-strong: rgb(15 26 21 / 24%);
-  --og-primary: #13703f;
+  --og-primary: #803313;
   --og-on-primary: #ffffff;
-  --og-primary-text: #0a5c31;
+  --og-primary-text: #71300e;
   --og-route: #7b4fa0;
   --og-route-alt: #7d8a84;
   --og-record: #d65a36;
   --og-danger: #b3261e;
-  --og-warn: #8a6200;
+  --og-warn: #785300;
 
   /* Derived, never new hues: a wash of a token for a tint or a press. */
   --og-primary-soft: color-mix(in srgb, var(--og-primary) 12%, var(--og-surface));
   /* Surface strip ends (QA-10): paved green, unknown grey, drawn as a hatch. */
   --og-surface-paved: #2f6b50;
   --og-surface-unknown: #6f7a75;
-  --og-selected: #fdfcf9;
-  --og-selected-ring: #0f1a15;
+  --og-selected: #fbf8f1;
+  --og-selected-ring: #17252e;
   --og-route-soft: color-mix(in srgb, var(--og-route) 10%, var(--og-surface));
   --og-press: color-mix(in srgb, var(--og-ink) 6%, transparent);
   --og-scrim: rgb(15 26 21 / 36%);
 
-  --og-shadow-float: 0 1px 2px rgb(15 26 21 / 14%), 0 6px 18px rgb(15 26 21 / 12%);
+  --og-shadow-float: 0 1px 2px rgb(15 26 21 / 10%), 0 8px 24px -4px rgb(15 26 21 / 16%);
+  --og-shadow-action: 0 1px 2px rgb(23 37 46 / 18%), 0 6px 12px -8px rgb(23 37 46 / 36%);
 
   /* Glass (DESIGN.md §2, v4): every surface that sits on the map or on the
      topo backdrop is frosted. --og-glass for chrome (tab bar, search, map
      buttons), --og-glass-dense for sheets and cards that hold sentences and
      ride numbers. Text on either stays at full ink. */
-  --og-glass: hsl(48 33% 98% / 90%);
-  --og-glass-dense: hsl(48 33% 98% / 95%);
-  --og-glass-blur: blur(24px) saturate(170%);
-  --og-glass-edge: hsl(155 25% 15% / 12%);
+  --og-glass: hsl(42 47% 96% / 96%);
+  --og-glass-dense: hsl(42 47% 96% / 98%);
+  --og-glass-blur: blur(10px) saturate(105%);
+  --og-glass-edge: rgb(23 37 46 / 16%);
   --og-glass-highlight: inset 0 1px 0 hsl(0 0% 100% / 70%);
   --og-glass-shadow: 0 1px 2px hsl(155 35% 7% / 8%), 0 10px 30px -6px hsl(155 35% 7% / 16%);
-  --og-glass-well: hsl(150 12% 30% / 7%);
+  --og-glass-well: rgb(23 37 46 / 6%);
 
   /* The page backdrop behind non-map screens: a quiet topographic sheet so
      the glass has terrain to frost (public/textures/topo.svg). */
-  --og-topo-ink: hsl(150 30% 22% / 9%);
-  --og-backdrop-wash:
-    radial-gradient(120% 70% at 0% 0%, hsl(146 45% 40% / 10%), transparent 60%),
-    radial-gradient(90% 60% at 100% 100%, hsl(275 30% 50% / 7%), transparent 60%);
+  --og-topo-ink: rgb(23 37 46 / 12%);
+  --og-backdrop-wash: radial-gradient(100% 85% at 0% 0%, hsl(30 45% 72% / 34%), transparent 65%);
   --og-shadow-sheet: 0 -1px 0 rgb(15 26 21 / 8%), 0 -8px 28px rgb(15 26 21 / 10%);
 
   /* The map's palette (read by the MapLibre host). */
-  --og-map-ink: #161d1c;
-  --og-map-paper: #fbf9f4;
-  --og-map-canvas: #f4f0e7;
+  --og-map-ink: #17252e;
+  --og-map-paper: #fbf8f1;
+  --og-map-canvas: #eee9de;
   --og-map-record: #d65a36;
   --og-map-record-strong: #bf4829;
   --og-map-slate: #68716f;
@@ -80,16 +79,16 @@
 :root[data-theme="night"] {
   color-scheme: dark;
 
-  --og-bg: #0b100e;
-  --og-surface: #131a17;
-  --og-surface-2: #1d2724;
-  --og-ink: #ecf1ee;
-  --og-ink-2: #a2aea8;
+  --og-bg: #10191f;
+  --og-surface: #17232b;
+  --og-surface-2: #23313a;
+  --og-ink: #f6efe0;
+  --og-ink-2: #bdc7c8;
   --og-line: rgb(255 255 255 / 9%);
   --og-line-strong: rgb(255 255 255 / 16%);
-  --og-primary: #1c7f49;
-  --og-on-primary: #ffffff;
-  --og-primary-text: #6fe3a3;
+  --og-primary: #f5ad77;
+  --og-on-primary: #26170e;
+  --og-primary-text: #ffbd90;
   --og-route: #b48ae0;
   --og-route-alt: #7d8a84;
   --og-record: #f0805c;
@@ -99,32 +98,31 @@
   --og-primary-soft: color-mix(in srgb, var(--og-primary) 22%, var(--og-surface));
   --og-surface-paved: #74c79b;
   --og-surface-unknown: #8a958f;
-  --og-selected: #2b3833;
-  --og-selected-ring: #9aa19d;
+  --og-selected: #2d3d46;
+  --og-selected-ring: #b9c6c8;
   --og-route-soft: color-mix(in srgb, var(--og-route) 16%, var(--og-surface));
   --og-press: color-mix(in srgb, var(--og-ink) 8%, transparent);
   --og-scrim: rgb(0 0 0 / 55%);
 
-  --og-shadow-float: 0 1px 2px rgb(0 0 0 / 40%), 0 6px 18px rgb(0 0 0 / 36%);
+  --og-shadow-float: 0 1px 2px rgb(0 0 0 / 40%), 0 10px 28px -4px rgb(0 0 0 / 50%);
+  --og-shadow-action: 0 2px 5px rgb(0 0 0 / 28%), 0 8px 18px -8px rgb(0 0 0 / 45%);
 
-  --og-glass: hsl(155 18% 10% / 88%);
-  --og-glass-dense: hsl(155 18% 10% / 94%);
-  --og-glass-blur: blur(24px) saturate(150%);
-  --og-glass-edge: hsl(145 25% 92% / 11%);
+  --og-glass: hsl(203 27% 13% / 95%);
+  --og-glass-dense: hsl(203 27% 13% / 98%);
+  --og-glass-blur: blur(10px) saturate(105%);
+  --og-glass-edge: rgb(240 238 229 / 14%);
   --og-glass-highlight: inset 0 1px 0 hsl(145 25% 92% / 7%);
   --og-glass-shadow: 0 1px 2px hsl(0 0% 0% / 30%), 0 12px 32px -6px hsl(0 0% 0% / 45%);
-  --og-glass-well: hsl(145 25% 92% / 6%);
+  --og-glass-well: rgb(240 238 229 / 7%);
 
-  --og-topo-ink: hsl(145 40% 70% / 8%);
-  --og-backdrop-wash:
-    radial-gradient(120% 70% at 0% 0%, hsl(146 60% 35% / 16%), transparent 60%),
-    radial-gradient(90% 60% at 100% 100%, hsl(275 40% 45% / 12%), transparent 60%);
+  --og-topo-ink: rgb(176 195 203 / 12%);
+  --og-backdrop-wash: radial-gradient(105% 80% at 0% 0%, hsl(209 32% 27% / 46%), transparent 68%);
   --og-shadow-sheet: 0 -1px 0 rgb(255 255 255 / 6%), 0 -8px 28px rgb(0 0 0 / 40%);
 
   /* Night cartography: the route and pins sit on a dark basemap. */
-  --og-map-ink: #ecf1ee;
-  --og-map-paper: #131a17;
-  --og-map-canvas: #0b100e;
+  --og-map-ink: #f6efe0;
+  --og-map-paper: #17232b;
+  --og-map-canvas: #10191f;
   --og-map-record: #f0805c;
   --og-map-record-strong: #f39c7a;
   --og-map-slate: #a2aea8;
@@ -172,9 +170,9 @@
   --og-space-6: 32px;
 
   /* Radius. */
-  --og-radius-control: 12px;
-  --og-radius-card: 16px;
-  --og-radius-sheet: 20px;
+  --og-radius-control: 8px;
+  --og-radius-card: 12px;
+  --og-radius-sheet: 18px;
   --og-radius-pill: 999px;
 
   /* Touch. */
@@ -186,6 +184,7 @@
   --og-focus-width: 2px;
   --og-focus-offset: 2px;
   --og-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --og-press-scale: 0.97;
   --og-dur-fast: 140ms;
   --og-dur-base: 220ms;
 
@@ -214,7 +213,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   :root {
     --og-dur-fast: 0ms;
-    --og-dur-base: 0ms;
+    --og-dur-base: 0ms; --og-press-scale: 1;
   }
 }
 

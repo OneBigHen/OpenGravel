@@ -40,6 +40,7 @@ import { useRiderOrigin } from "@/ui/hooks/use-rider-origin";
 import { useOpenSavedRide } from "@/ui/planner/hooks/useOpenCuratedRide";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import { RideCard } from "@/ui/ride/RideCard";
+import { RideFactLine, type RideLineFact } from "@/ui/ride/RideFactLine";
 import { buildStoredRideCard } from "@/application/ride-metrics/ride-card";
 
 const NO_EXPORT_CAPABILITIES = {
@@ -149,20 +150,21 @@ function RideThumbnail({ ride, token, night }: { readonly ride: RideSummary; rea
   );
 }
 
-/** One line of facts: the day, then the distance and time the ride knows. */
-function rideMeta(ride: RideSummary): string {
-  const facts = [formatRideDate(ride.updatedAt)];
+/** Distance and time are the lead facts, as in Explore; the date follows. */
+function rideMeta(ride: RideSummary): readonly RideLineFact[] {
+  const facts: string[] = [];
   if (ride.recordedTrack !== undefined) {
     facts.push(
       formatDistance(ride.recordedTrack.summary.distanceMeters),
       `${formatRideTime(ride.recordedTrack.summary.movingSeconds)} moving`,
       `${formatRideTime(ride.recordedTrack.summary.elapsedSeconds)} total`,
     );
-    return facts.join(" · ");
+  } else {
+    if (ride.distanceMeters !== null) facts.push(formatDistance(ride.distanceMeters));
+    if (ride.durationSeconds !== null) facts.push(formatDuration(ride.durationSeconds));
   }
-  if (ride.distanceMeters !== null) facts.push(formatDistance(ride.distanceMeters));
-  if (ride.durationSeconds !== null) facts.push(formatDuration(ride.durationSeconds));
-  return facts.join(" · ");
+  facts.push(formatRideDate(ride.updatedAt));
+  return facts.map((text) => ({ text }));
 }
 
 /** "Ride to the start · 40 mi" for a saved or imported ride that starts away from the rider. */
@@ -205,7 +207,6 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   const [rides, setRides] = useState<readonly RideSummary[]>([]);
   const [segment, setSegment] = useState<RideSegment>(askedTab ?? "planned");
   const [search, setSearch] = useState("");
-  const [emptyMoreOpen, setEmptyMoreOpen] = useState(false);
   const { origin: riderOrigin } = useRiderOrigin();
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
@@ -219,6 +220,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   }));
   const roadProgress = roadProgressCache.reader === roadProgressReader ? roadProgressCache.entries : {};
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [openFailed, setOpenFailed] = useState<string | null>(null);
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // A deleted ride stays recoverable for a few seconds (RS-09): it leaves the
@@ -232,6 +234,12 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   const segmentChosen = useRef(askedTab !== null);
   // The one ridden ride whose card is open under its row.
   const [cardRide, setCardRide] = useState<RideSummary["rideId"] | null>(null);
+  // Closing the recap hands focus back to the Recap button that opened it.
+  const recapOpener = useRef<HTMLButtonElement | null>(null);
+  const closeCard = (): void => {
+    setCardRide(null);
+    requestAnimationFrame(() => recapOpener.current?.focus());
+  };
   // A file picked from the page's one import control, handed to the import flow.
   const [droppedFile, setDroppedFile] = useState<File | null>(null);
   const importFileInput = useRef<HTMLInputElement | null>(null);
@@ -482,11 +490,13 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
 
   /** Open the ride and let the ride screen plan the way from here to its start. */
   async function rideToStart(ride: RideSummary): Promise<void> {
+    setOpenFailed(null);
     setBusy(ride.rideId);
     try {
       await openSavedRide(ride.rideId, { approach: true });
     } catch {
-      setError("Could not open this ride.");
+      setOpenFailed(ride.rideId);
+    } finally {
       setBusy(null);
     }
   }
@@ -502,6 +512,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
       setPendingOpen(ride.rideId);
       return;
     }
+    setOpenFailed(null);
     setBusy(ride.rideId);
     try {
       if (onOpen !== undefined) {
@@ -511,7 +522,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
       }
       setPendingOpen(null);
     } catch {
-      setError("Could not open this ride.");
+      setOpenFailed(ride.rideId);
     } finally {
       setBusy(null);
     }
@@ -526,6 +537,10 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
     <main id="main" className="og-library og-rides">
       <AppBar current="/rides" />
       <header className="og-library__header og-rides__header">
+        <Link href="/" className="og-rides__back" data-testid="rides-back-to-map" aria-label="Back to map">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          Map
+        </Link>
         <div>
           <h1>My rides</h1>
           <p className="og-library__intro">Saved rides stay in this browser until you share them.</p>
@@ -566,27 +581,31 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
             if (dropped !== undefined) setDroppedFile(dropped);
           }}
         >
+          {/* A drawn ride on contour lines: the page's one picture, tokens only. */}
+          <svg className="og-rides__empty-art" viewBox="0 0 240 120" aria-hidden="true" focusable="false">
+            <g className="og-rides__empty-contours" fill="none" strokeWidth="1.2">
+              <path d="M8 96c30-22 62-30 98-18s70 14 126-20" />
+              <path d="M8 76c34-24 70-34 106-22s64 10 118-24" />
+              <path d="M30 50c26-18 54-24 82-14s48 8 84-14" />
+              <path d="M60 28c18-10 36-12 54-6s34 4 54-8" />
+            </g>
+            <path className="og-rides__empty-line" d="M36 92c14-2 22-14 34-26s22-8 30 2 20 14 34 2 18-30 34-34 24 6 36-2" fill="none" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+            <circle className="og-rides__empty-start" cx="36" cy="92" r="7" />
+            <circle className="og-rides__empty-finish" cx="204" cy="32" r="7" />
+          </svg>
           <h2>No saved rides yet</h2>
           <p className="og-library__empty-hint og-rides__empty-lede">
-            Got a GPX from a friend or another app? Import it and ride it from wherever you are.
+            Plan a route and save it here for later, or import a GPX from another app.
           </p>
           <div className="og-library__empty-actions">
-            <button type="button" className="og-primary" onClick={() => importFileInput.current?.click()}>
+            <Link className="og-primary" href="/">Plan a ride</Link>
+            <button type="button" className="og-secondary" onClick={() => importFileInput.current?.click()}>
               Import a GPX
             </button>
-            <Link className="og-secondary" href="/">Plan a ride</Link>
           </div>
-          <button
-            type="button"
-            className="og-rides__empty-more"
-            aria-expanded={emptyMoreOpen}
-            onClick={() => setEmptyMoreOpen((open) => !open)}
-          >
-            More ways to add a ride
-          </button>
-          {emptyMoreOpen ? (
-            <Link className="og-rides__empty-link" href="/explore">Find a ride in Explore</Link>
-          ) : null}
+          {/* The third way in is a plain link: a toggle that opened one link
+              sat right above the import panel's own "More import options". */}
+          <Link className="og-rides__empty-link" href="/explore">Or find a ride in Explore</Link>
         </section>
       ) : null}
 
@@ -722,13 +741,12 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                       </span>
                       <span className="og-rides__row-text">
                         <span className="og-rides__row-title">{title.trim().length === 0 ? "Untitled ride" : title}</span>
-                        <span
+                        <RideFactLine
                           id={`ride-meta-${ride.rideId}`}
                           className="og-rides__meta"
-                          data-testid={ride.recordedTrack === undefined ? `ride-facts-${ride.rideId}` : "recorded-ride-summary"}
-                        >
-                          {rideMeta(ride)}
-                        </span>
+                          testId={ride.recordedTrack === undefined ? `ride-facts-${ride.rideId}` : "recorded-ride-summary"}
+                          facts={rideMeta(ride)}
+                        />
                       </span>
                     </button>
                     <RideRowMenu
@@ -767,6 +785,10 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                     </button>
                   );
                 })()}
+
+                {openFailed === ride.rideId ? (
+                  <p className="og-library__reason" role="alert">Could not open this ride. Try again.</p>
+                ) : null}
 
                 {isPendingOpen ? (
                   <div className="og-rides__confirm" role="status">
@@ -822,22 +844,35 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                   </div>
                 ) : null}
 
+                {ride.recordedTrack && !isRenaming && (
+                  <button className="og-secondary og-recap-open" type="button" data-testid="ride-recap"
+                    aria-label={`Recap for ${title}`} onClick={(event) => { recapOpener.current = event.currentTarget; void openRide(ride); }}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                      <rect x="4" y="2" width="16" height="20" rx="3"/><path d="m4 14 5-6 5 6 3-3 3 3M8 18h8"/>
+                    </svg> Recap
+                  </button>
+                )}
                 {cardRide !== ride.rideId || ride.recordedTrack === undefined ? null : (
-                  <div className="og-rides__card" data-testid="ride-card-panel">
+                  <dialog className="og-rides__card" data-testid="ride-card-panel" aria-label="Ride recap"
+                    ref={node => { if (node && !node.open) node.showModal?.(); }}
+                    onCancel={(event) => { event.preventDefault(); closeCard(); }}
+                    onClick={(event) => { if (event.target === event.currentTarget) closeCard(); }}>
                     <RideCard
                       card={buildStoredRideCard({
                         title,
                         savedAt: ride.savedAt,
                         summary: ride.recordedTrack.summary,
+                        recap: ride.recordedTrack.recap,
+                        startedAt: ride.recordedTrack.startedAt,
                         line: ride.recordedTrack.previewGeometry,
                         units,
                       })}
-                      onDone={() => setCardRide(null)}
+                      onDone={closeCard}
                       onGpx={() => {
                         void exportRide(ride, "recorded-ride").catch(() => setError("Could not make the GPX file."));
                       }}
                     />
-                  </div>
+                  </dialog>
                 )}
 
                 {isSharing && loadExportSource !== undefined ? (

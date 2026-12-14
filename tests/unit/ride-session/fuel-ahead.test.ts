@@ -265,3 +265,36 @@ describe("look-ahead distances", () => {
     expect(FREE_RIDE_FUEL_MILES).toBe(25);
   });
 });
+
+describe("fuelAhead: the last gas before a dry stretch", () => {
+  it("names the close station as the last one when the next listed gas is 40+ mi on", () => {
+    const verdict = fuelAhead([station("a", "Sunoco", 6), station("b", "Wawa", 58)], 150);
+    expect(verdict).toMatchObject({ kind: "last", gapMiles: 52, toFinish: false, mustFill: false });
+  });
+
+  it("says the rider must fill when the range will not cover the stretch", () => {
+    const verdict = fuelAhead([station("a", "Sunoco", 6), station("b", "Wawa", 58)], 40);
+    expect(verdict).toMatchObject({ kind: "last", mustFill: true });
+  });
+
+  it("measures to the finish when no station follows, and says nothing when neither is known", () => {
+    expect(fuelAhead([station("a", "Sunoco", 4)], 150).kind).toBe("next");
+    const verdict = fuelAhead([station("a", "Sunoco", 4)], 150, 60);
+    expect(verdict).toMatchObject({ kind: "last", gapMiles: 56, toFinish: true });
+  });
+
+  it("never calls a finish past the look-ahead window gas-free: it names only the dry stretch it can see", () => {
+    const verdict = fuelAhead([station("a", "Sunoco", 4)], 150, 300);
+    expect(verdict).toMatchObject({ kind: "last", gapMiles: 116, toFinish: false });
+  });
+
+  it("stays the plain next-station line when gas keeps coming, or the station is far off", () => {
+    expect(fuelAhead([station("a", "Sunoco", 6), station("b", "Wawa", 20)], 150).kind).toBe("next");
+    expect(fuelAhead([station("a", "Sunoco", 25), station("b", "Wawa", 90)], 150).kind).toBe("next");
+    expect(fuelAhead([station("a", "Sunoco", 4)], 150, 30).kind).toBe("next");
+  });
+
+  it("still warns with an unknown range: never reassures", () => {
+    expect(fuelAhead([station("a", "Sunoco", 6), station("b", "Wawa", 58)], null)).toMatchObject({ kind: "last", rangeLeftMiles: null });
+  });
+});

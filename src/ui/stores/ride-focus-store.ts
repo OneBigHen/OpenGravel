@@ -92,7 +92,7 @@ import {
   type ShownOpportunity,
 } from "@/application/free-ride/opportunity";
 import { formatDistance } from "@/application/planner/measurements";
-import { rideCardFromTelemetry, type RideCard } from "@/application/ride-metrics/ride-card";
+import { buildStoredRideCard, rideCardFromTelemetry, type RideCard } from "@/application/ride-metrics/ride-card";
 import type {
   RideFocusEnvironmentPort,
   RideFocusEnvironmentSnapshot,
@@ -228,6 +228,11 @@ export interface RideFocusStoreState {
    * paints no band instead of inventing one.
    */
   readonly surfaceRuns: readonly SurfaceRunSpan[];
+  /**
+   * Where the followed route's turn instructions sit, as indexes into its line.
+   * A tight bend on top of one is that turn: the curve callout leaves it to the card.
+   */
+  readonly turnIndexes: readonly number[];
   /** The offered Free Ride route preview; it does not bind the RideSession. */
   readonly suggestionPreviewLine: readonly Coordinate[];
   /** Whether the route line is available (the surface states when it is not). */
@@ -496,6 +501,18 @@ const EMPTY_ENVIRONMENT: RideFocusEnvironmentSnapshot = {
 
 const NO_COORDINATES: readonly Coordinate[] = [];
 const NO_SURFACE_RUNS: readonly SurfaceRunSpan[] = [];
+const NO_TURN_INDEXES: readonly number[] = [];
+let turnIndexCache: { readonly key: string; readonly indexes: readonly number[] } | null = null;
+/** Turn instructions' line indexes; the same array while they do not change, so views do not recompute bends every fix. */
+function turnIndexesOf(instructions: readonly { readonly geometryIndex?: number | undefined; readonly maneuver?: string | undefined; readonly type?: string | undefined }[] | undefined): readonly number[] {
+  if (instructions === undefined || instructions.length === 0) return NO_TURN_INDEXES;
+  const indexes = instructions
+    .filter((instruction) => instruction.maneuver !== "straight" && instruction.type !== "finish" && instruction.type !== "continue")
+    .flatMap((instruction) => typeof instruction.geometryIndex === "number" ? [instruction.geometryIndex] : []);
+  const key = indexes.join(",");
+  if (turnIndexCache?.key !== key) turnIndexCache = { key, indexes };
+  return turnIndexCache.indexes;
+}
 
 function movingActivity(state: SessionNavigationState): boolean {
   return state.activity === "guided" || state.activity === "free" || state.activity === "track";
@@ -940,6 +957,8 @@ export function createRideFocusStore(
       const routePointer = currentRoutePointer(state);
       const surfaceRuns = routePointer?.surfaceRuns ?? NO_SURFACE_RUNS;
       if (state !== null && surfaceRuns.length > 0) cardSurfaceRuns = { sessionId: state.sessionId, runs: surfaceRuns };
+      const turnIndexes =
+        routePointer !== null ? turnIndexesOf(routePointer.instructions) : NO_TURN_INDEXES;
       const routeTelemetry =
         navigation === null
           ? null
@@ -982,12 +1001,15 @@ export function createRideFocusStore(
         navigation.endReason === "completed" &&
         recordingSnapshot !== null
       ) {
-        const line = current.recordedLine.length >= 2 ? current.recordedLine : current.routeLine;
-        const key = `${state.sessionId}:${line.length}:${recordingSnapshot.status}:${current.riderSettings.units}`;
+        const line = recordingSnapshot.recapLine ?? current.recordedLine;
+        const key = `${state.sessionId}:${line.length}:${recordingSnapshot.status}:${Boolean(recordingSnapshot.recap)}:${current.riderSettings.units}`;
         if (cardCache?.key !== key) {
           cardCache = {
             key,
-            card: rideCardFromTelemetry({
+            card: recordingSnapshot.recap ? buildStoredRideCard({
+              summary: recordingSnapshot.summary, line, units: current.riderSettings.units,
+              title: "", savedAt: navigation.startedAt, recap: recordingSnapshot.recap,
+            }) : rideCardFromTelemetry({
               telemetry: recordingSnapshot.telemetry,
               line,
               surfaceRuns:
@@ -1041,6 +1063,7 @@ export function createRideFocusStore(
         viewModel,
         rideCard,
         surfaceRuns,
+        turnIndexes,
       });
       followRider(viewModel);
       if (navigation !== null) {
@@ -2033,6 +2056,7 @@ export function createRideFocusStore(
       viewModel: null,
       routeLine: NO_COORDINATES,
       surfaceRuns: NO_SURFACE_RUNS,
+      turnIndexes: NO_TURN_INDEXES,
       routeLineAvailable: false,
       mapReady: false,
       follow: false,

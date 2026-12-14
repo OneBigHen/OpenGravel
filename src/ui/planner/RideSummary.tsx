@@ -23,8 +23,10 @@
  * reshaped without leaving the options.
  */
 
+import { rideTradeoffFacts, visibleTimeReference } from "@/application/planner/ride-tradeoffs";
+import { FullMapButton } from "./PhoneMapFocus";
 import dynamic from "next/dynamic";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import { BASIC_ROUTING_BADGE } from "@/application/planner/planner-view-model";
@@ -50,7 +52,10 @@ import { PhoneQuickStyle } from "./PhoneQuickStyle";
 import { RouteContext } from "./RouteContext";
 import { RideTruthLines } from "./RideTruthLines";
 import { useElevationProfile } from "./useElevationProfile";
+import { SurpriseHighlights, type SurpriseResult } from "./SurpriseHighlights";
+import { surpriseHero } from "@/application/planner/surprise";
 import { useOneTapSave } from "./useOneTapSave";
+import { RoadLooks } from "@/ui/planner/RoadLooks";
 
 const ShareSheet = dynamic(() => import("@/ui/sharing/ShareSheet").then((mod) => mod.ShareSheet), { loading: () => <p className="og-composer__reason" role="status">Opening sharing…</p> });
 
@@ -95,6 +100,7 @@ const BOOKMARK = "M7 3h10v18l-5-3.5L7 21z";
 const SAVED = "M4.5 10.5 8 14l7.5-8";
 
 export interface RideSummaryProps {
+  readonly surprise?: SurpriseResult | undefined;
   readonly card: RouteCardVm;
   /**
    * A new answer is on its way and `card` is the previous one (OG-05): every
@@ -113,13 +119,16 @@ export interface RideSummaryProps {
   readonly shareService: ShareServicePort | undefined;
   /** The chosen line, saved with the ride so it reopens exactly (R3-1). */
   readonly route: SelectedOfflineRoute | null;
-  readonly routeLine: { readonly routeId: string; readonly geometry: readonly Coordinate[] } | null;
+  readonly routeLine: { readonly routeId: string; readonly geometry: readonly Coordinate[]; readonly instructions?: readonly { readonly geometryIndex?: number }[] | undefined } | null;
   readonly elevationSource: ElevationSource | undefined;
   readonly comparing: boolean;
   readonly onCompare: () => void;
   readonly onSelect: (id: RouteCandidateId) => void;
   /** The composer's ride style, so reshaping here is the same state as there. */
   readonly rideStyle?: RideStyleControlsModel;
+  readonly conditions?: ReactNode;
+  readonly onOpenDetails?: (() => void) | undefined;
+  readonly stopTabs?: ReactNode;
   readonly weatherLine: string | null;
   readonly quick?: RideSummaryQuickActions;
   /** False on a wide screen, where the ride style lives in the rail's own rows. */
@@ -135,6 +144,7 @@ export interface RideSummaryProps {
 }
 
 export function RideSummary({
+  surprise,
   card,
   computing = false,
   cards,
@@ -151,6 +161,9 @@ export function RideSummary({
   onCompare,
   onSelect,
   rideStyle,
+  conditions,
+  onOpenDetails,
+  stopTabs,
   weatherLine,
   quick = {},
   showQuickStyle = true,
@@ -160,6 +173,7 @@ export function RideSummary({
   const geometry = routeLine?.geometry ?? NO_LINE;
   const elevation = useElevationProfile(elevationSource, routeLine?.routeId ?? null, geometry);
   const names = useMemo(() => compareChoiceNames(cards), [cards]);
+  const timeReference = comparing ? visibleTimeReference(cards) : null;
   const strip = card.surfaceStrip;
   // The routing badge leads: it says how the line was made, which the road
   // character beside it cannot.
@@ -167,7 +181,8 @@ export function RideSummary({
     ...(card.badges.includes(BASIC_ROUTING_BADGE) ? [BASIC_ROUTING_BADGE] : []),
     card.badges.find((badge) => /curv|twist/i.test(badge)) ?? card.curviness?.label,
   ];
-  if (elevation?.status === "ready") meta.push(`Climb ${formatFeet(elevation.profile.climbMeters)}`);
+  // Non-breaking spaces: "Climb" and its number never split across lines (live QA).
+  if (elevation?.status === "ready") meta.push(`Climb\u00a0${formatFeet(elevation.profile.climbMeters).replace(" ", "\u00a0")}`);
   const showStretch = quick.onShowExtent === undefined ? undefined : (stretch: { readonly fromMeters: number; readonly toMeters: number }) => {
     const extent = stretchExtent(geometry, stretch.fromMeters, stretch.toMeters);
     if (extent !== null) quick.onShowExtent?.(extent);
@@ -191,7 +206,12 @@ export function RideSummary({
   // the neutral answer to the same questions rather than no lines at all.
   const truth = truthOf(card);
 
-  const saving = useOneTapSave({ document, libraryService, route, automaticName });
+  const plan = surprise?.plan;
+  const roads = route?.evidence?.["namedRoads"]?.value;
+  const hero = useMemo(() => plan && card.durationSeconds !== undefined && !computing
+    ? surpriseHero(plan, card.durationSeconds, roads, geometry)
+    : null, [card.durationSeconds, computing, geometry, roads, plan]);
+  const saving = useOneTapSave({ document, libraryService, route, automaticName: hero?.title ?? automaticName });
   const saveState = saving.state;
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
@@ -206,7 +226,10 @@ export function RideSummary({
     [document, route],
   );
 
-  const shownTitle = saving.savedTitle ?? title;
+  const shownTitle = saving.savedTitle ?? hero?.title ?? title;
+  // Shared without a name, a ride is titled like a saved one (its automatic name),
+  // never by its compare role ("Option 2", "Fastest").
+  const shareTitle = saving.savedTitle ?? hero?.title ?? automaticName;
   const save = saving.save;
 
   const commitTitle = async (next: string): Promise<void> => {
@@ -225,10 +248,25 @@ export function RideSummary({
   return <section className="og-phone-summary" data-testid="route-summary" data-comparing={comparing ? "true" : "false"} aria-label="Your ride">
     {/* The way back leads the comparison, so the sticky ride style under the
         list can never cover it (the old link sat under it and was clipped). */}
-    {comparing ? <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" onClick={onCompare}><span aria-hidden="true">‹ </span>Back to ride</button> : null}
+    {comparing ? <div className="og-compare-heading">
+      <div className="og-phone-summary__head">
+        <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={true} onClick={onCompare}>
+          <span><span aria-hidden="true">‹ </span>Back to ride</span><span aria-hidden="true" className="og-compare-count">{cards.length} routes</span>
+        </button>
+        <FullMapButton />
+      </div>
+      {/* The tick and the "Time baseline" row show this on screen; the sentence
+          stays for screen readers, so the rows get the room (owner 2026-12-14). */}
+      <p className="og-visually-hidden">
+        <strong role="status" data-testid="ride-comparison-selected">
+          Selected: {names[card.routeId] ?? card.roleLabel} · {card.durationLabel}
+        </strong>
+        {timeReference === null ? null : <span data-testid="ride-comparison-reference"> · Compared with Fastest</span>}
+      </p>
+    </div> : null}
     {comparing ? <ul className="og-phone-alternatives" data-testid="phone-alternatives" aria-label="Compare rides">
       {cards.map((choice) => <RouteDecisionCard compact key={choice.routeId} card={choice} onSelect={onSelect}
-        compactLabel={names[choice.routeId] ?? choice.roleLabel} compactReason={null}/>) }
+        compactLabel={names[choice.routeId] ?? choice.roleLabel} tradeoffFacts={rideTradeoffFacts(choice, timeReference)}/>) }
     </ul> : <div className="og-phone-summary__ride">
       <div className="og-phone-summary__head">
         {editing ? <form className="og-phone-summary__rename" onSubmit={onRenameSubmit}>
@@ -247,6 +285,7 @@ export function RideSummary({
           {saveState === "saved" ? <button type="button" className="og-phone-summary__rename-open" data-testid="ride-title-edit" aria-label="Rename this ride" title="Rename this ride" onClick={() => { setDraftTitle(shownTitle); editingRef.current = true; setEditing(true); }}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>
           </button> : null}</>}
+        <FullMapButton />
         {quick.onStyle === undefined ? null : <button type="button" className="og-phone-summary__icon" data-testid="summary-style" aria-label="Ride options" title="Ride options" onClick={quick.onStyle}><Glyph d={SLIDERS}/></button>}
       </div>
       {computing ? <div className="og-phone-summary__eta" data-testid="summary-computing" aria-busy="true">
@@ -259,12 +298,13 @@ export function RideSummary({
       </div> : <div className="og-phone-summary__eta">
         <h2 className="og-phone-summary__time">{card.durationLabel}</h2>
         <div className="og-phone-summary__facts">
-          <p className="og-phone-summary__arrive">{arrival === null ? card.distanceLabel : `${arrival} · ${card.distanceLabel}`}</p>
-          <p className="og-phone-summary__meta"><span className="og-phone-summary__meta-text">{meta.filter(Boolean).join(" · ")}</span>{geometry.length > 1 && card.durationSeconds !== undefined ? <> <RouteContext route={{ geometry, durationSeconds: card.durationSeconds }} intent={document.intent} /></> : null}</p>
+          <p className="og-phone-summary__arrive"><strong>{card.distanceLabel}</strong>{!hero && arrival !== null && <> <span>{arrival}</span></>}</p>
+          <p className="og-phone-summary__meta"><span className="og-phone-summary__meta-text">{meta.filter(Boolean).flatMap((fact, index, all) => [index > 0 ? " " : null, <span key={index} className="og-phone-summary__fact">{fact}{index < all.length - 1 ? "\u00a0·" : ""}</span>])}</span>{geometry.length > 1 && card.durationSeconds !== undefined ? <> <RouteContext route={{ geometry, durationSeconds: card.durationSeconds }} intent={document.intent} /></> : null}</p>
           {/* The peek's one line (PF-2): miles and the surface, in the surface line's own words. */}
           <p className="og-phone-summary__peek" data-testid="peek-facts">{`${card.distanceLabel} · ${surfaceFacts(strip, card.distanceMeters).line}`}</p>
         </div>
       </div>}
+      {hero && surprise && <SurpriseHighlights hero={hero} geometry={geometry} source={surprise.source} />}
       {/* The three honest lines (N3): surface with its bar, bike, checked. */}
       {computing ? null : <RideTruthLines truth={truth} surfaceBar={bar === null ? null : <>{bar}{surfaceLegend}</>} {...(showStretch === undefined ? {} : { onShowStretch: showStretch })} />}
       {/* This view is the summary alone, so a basic route says so here. */}
@@ -274,21 +314,30 @@ export function RideSummary({
     {/* Start, Save, Share: the whole answer to the ride, in one row. */}
     <div className="og-phone-summary__actions">
       {start === null ? null : <button className="og-primary" type="button" data-testid="start-ride" aria-label={start.starting ? undefined : "Start ride"} disabled={start.starting || start.refusal !== null} onClick={start.onStart}><Glyph d={NAV}/>{start.starting ? "Starting…" : "Start"}</button>}
+      {hero && surprise && !comparing && <button type="button" className="og-phone-summary__pill" data-testid="surprise-another" disabled={surprise.locating} onClick={surprise.roll}>
+        <Glyph d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c1 0 2-1 3-2m6-8c1-1 2-2 3-2h3m-3-3 3 3-3 3"/>{surprise.locating ? "Locating…" : "Another"}
+      </button>}
       <button type="button" className="og-phone-summary__pill" data-testid="summary-save" data-state={saveState} disabled={!saving.canSave} onClick={() => void save()}>
         <Glyph d={BOOKMARK}/><span className="og-phone-summary__pill-label">{saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : "Save"}</span>
       </button>
       {shareService === undefined || shareSource === null ? null : <button type="button" className="og-phone-summary__pill" data-testid="open-share" onClick={() => setShareOpen(true)}><Glyph d={SHARE}/><span className="og-phone-summary__pill-label">Share</span></button>}
     </div>
+    {surprise?.locationError && <p className="og-planner__error" role="alert">{surprise.locationError}</p>}
     {start === null || start.refusal === null ? null : <p className="og-composer__reason" data-testid="start-ride-reason">{start.refusal}</p>}
     {start === null || start.error === null ? null : <p className="og-planner__error" role="alert">{start.error}</p>}
     {saving.error === null ? null : <p className="og-planner__error" role="alert" data-testid="ride-save-error">{saving.error}</p>}
     {/* The comparison switch only appears when there is a second choice. */}
-    {!comparing && cards.length > 1 ? <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" onClick={onCompare}>{`Compare rides (${cards.length})`}</button> : null}
+    {!comparing && (cards.length > 1 || (stopTabs && onOpenDetails)) ? <div className="og-ride-links">
+      {cards.length > 1 && <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={false} onClick={onCompare}>{`Compare rides (${cards.length})`}</button>}
+      {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={onOpenDetails}>Stops</button>}
+    </div> : null}
+    {!comparing && !computing ? <>{conditions}{onOpenDetails ? null : stopTabs}</> : null}
+    {comparing || computing ? null : <RoadLooks routeId={routeLine?.routeId ?? null} line={geometry} surfaceRuns={card.surfaceRuns} distanceMeters={card.distanceMeters} turnIndexes={routeLine?.instructions?.flatMap((turn) => turn.geometryIndex === undefined ? [] : [turn.geometryIndex])} />}
     {showQuickStyle && rideStyle !== undefined ? <PhoneQuickStyle model={rideStyle} /> : null}
     {weatherLine === null ? null : <p className="og-phone-summary__weather" data-testid="phone-weather">{weatherLine}</p>}
     {shareOpen && shareSource !== null && shareService !== undefined ? <ShareSheet
       service={shareService}
-      source={shareSource.title.trim() === "" ? { ...shareSource, title: shownTitle } : shareSource}
+      source={shareSource.title.trim() === "" ? { ...shareSource, title: shareTitle } : shareSource}
       waypoints={waypointsFromIntent(document.intent)}
       onClose={() => setShareOpen(false)}
     /> : null}

@@ -9,7 +9,7 @@ import {
   readDrawnScene,
   settledExtent,
 } from "./map-helpers";
-import { directionsTo } from "./search-helpers";
+import { chooseLoop, directionsTo } from "./search-helpers";
 
 /**
  * The core planning flow on a phone (Hermes capture OG-01 … OG-05, 2026-11-12).
@@ -66,7 +66,7 @@ function countPlanPosts(page: Page): { readonly count: () => number; readonly bo
 async function startLoopHere(page: Page, at: { readonly lat: number; readonly lon: number } = HATBORO): Promise<void> {
   await page.context().setGeolocation({ latitude: at.lat, longitude: at.lon });
   await page.context().grantPermissions(["geolocation"]);
-  await page.getByTestId("loop-near-me").click();
+  await chooseLoop(page);
   await pressPlan(page);
 }
 
@@ -162,7 +162,9 @@ test("OG-03: panning and zooming a planned ride asks for no new plan and keeps t
   const box = await map.boundingBox();
   if (box === null) throw new Error("the planner map has no measured box");
   for (let step = 0; step < 6; step += 1) {
-    await dragMap(page, { x: 0.5, y: 0.3 }, { dx: step % 2 === 0 ? 70 : -60, dy: step % 2 === 0 ? 30 : -25 });
+    // Grab empty map well clear of the ride: a drag that begins on a pin moves
+    // the pin (an edit), and a framed phone ride can sit under the old grab point.
+    await dragMap(page, { x: 0.15, y: 0.55 }, { dx: step % 2 === 0 ? 70 : -60, dy: step % 2 === 0 ? 30 : -25 });
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3);
     await page.mouse.wheel(0, step % 2 === 0 ? -240 : 200);
     await page.waitForTimeout(400);

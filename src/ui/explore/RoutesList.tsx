@@ -62,7 +62,7 @@ function LibraryRow({ row, sources, origin }: { readonly row: IndexRow; readonly
         href={`/explore/${encodeURIComponent(row.id)}`}
         onClick={(event) => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          rememberListPosition(window.scrollY);
+          rememberListPosition(window.scrollY, Date.now(), { routeId: row.id, search: window.location.search });
         }}
       >
         <ShapeThumb card={row.c} name={row.n} className="og-explore-card__preview" />

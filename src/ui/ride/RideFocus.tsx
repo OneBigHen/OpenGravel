@@ -76,7 +76,7 @@ import { useStore } from "zustand";
 import { buildRideScene } from "@/application/map/build-ride-scene";
 import type { PlaceSearchPort } from "@/application/geocoding/place-search";
 import { asRouteCandidateId } from "@/domain/route/ids";
-import { computeInsets, toRect, type MapInsets } from "@/application/map/insets";
+import { computeInsets, rideOverviewInsets, toRect, type MapInsets } from "@/application/map/insets";
 import { formatDistance } from "@/application/planner/measurements";
 import {
   buildPlannedTrackGpx,
@@ -89,7 +89,9 @@ import { RideOfferCard } from "@/ui/ride/RideOfferCard";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
 import { RideCard } from "@/ui/ride/RideCard";
 import { opportunityDirection, opportunityReasons } from "@/application/free-ride/opportunity";
-import { headBackDirection } from "@/application/ride-session/head-back";
+import { headBackDirection, toRouteText } from "@/application/ride-session/head-back";
+import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
+import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { RideFocusManeuver } from "@/application/ride-session/ride-focus-view-model";
 import type { PlacesSource } from "@/application/places";
@@ -116,11 +118,18 @@ import { LayeredMap } from "@/ui/layers/LayeredMap";
 import type { CameraView } from "@/ui/map/PlannerMap";
 import { RidePlacesMap } from "@/ui/places/RidePlacesMap";
 import { RideDetour } from "@/ui/ride/RideDetour";
-import { RoadBlockedMenuRow, RoadBlockedOverlay, RoadBlockedRailButton, roadBlockedRailShown, useRoadBlocked } from "@/ui/ride/RoadBlocked";
+import { RoadBlockedMenuRow, RoadBlockedOverlay, RoadBlockedRailButton, RoadBlockedToast, roadBlockedRailShown, useRoadBlocked } from "@/ui/ride/RoadBlocked";
 import { RideStopSearch } from "@/ui/ride/RideStopSearch";
 import { RideFuelLine } from "@/ui/ride/RideFuelLine";
+import "./ride-curve.css";
+
+/** A turn instruction inside a bend's span is that bend: the card already says it. */
+function turnInBend(bend: { readonly startMeters: number; readonly endMeters: number }, turnAtMeters: number): boolean {
+  return turnAtMeters >= bend.startMeters - MANEUVER_OVERLAP_METERS && turnAtMeters <= bend.endMeters + MANEUVER_OVERLAP_METERS;
+}
 import { RideInterestCard } from "@/ui/ride/RideInterestCard";
 import { RideInterestPanel } from "@/ui/ride/RideInterestPanel";
+import { RideBreakLine, createBreakMemory, rideMovingMinutes } from "@/ui/ride/RideBreakLine";
 import { useRideInterest } from "@/ui/ride/useRideInterest";
 import { useNoSignalRide, type RidePackLookup } from "@/ui/ride/useNoSignalRide";
 import { RideNoSignalChip, RideNoSignalRows } from "@/ui/ride/RideNoSignal";
@@ -337,6 +346,7 @@ export function RideFocus({
   const freeRideError = useStore(store, (state) => state.freeRideError);
   const routeLine = useStore(store, (state) => state.routeLine);
   const surfaceRuns = useStore(store, (state) => state.surfaceRuns);
+  const turnIndexes = useStore(store, (state) => state.turnIndexes);
   const routeLineAvailable = useStore(store, (state) => state.routeLineAvailable);
   const suggestionPreviewLine = useStore(store, (state) => state.suggestionPreviewLine);
   const mapReady = useStore(store, (state) => state.mapReady);
@@ -378,8 +388,10 @@ export function RideFocus({
     () => false,
   );
   const rootRef = useRef<HTMLElement | null>(null);
+  const [breakMemory] = useState(createBreakMemory);
   const mapSlotRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLElement | null>(null);
   const [mapInsets, setMapInsets] = useState<MapInsets>(NO_INSETS);
   /** Free Ride's "Loop from here" is choosing how long (UX rework 2). */
@@ -455,13 +467,16 @@ export function RideFocus({
           safeArea,
         });
       }
+      const rail = railRef.current;
+      measured = rideOverviewInsets(measured, toRect(mapSlot.getBoundingClientRect()),
+        rail ? toRect(rail.getBoundingClientRect()) : null, isLandscapePhone());
       setMapInsets((current) => sameInsets(current, measured) ? current : measured);
       setInsetsReady(true);
     };
     measure();
     window.addEventListener("resize", measure);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    for (const element of [mapSlotRef.current, topRef.current, stripRef.current]) {
+    for (const element of [mapSlotRef.current, topRef.current, stripRef.current, railRef.current]) {
       if (element !== null) observer?.observe(element);
     }
     return () => {
@@ -605,6 +620,10 @@ export function RideFocus({
   // behind (08 §5). A null fraction (no telemetry, or a stale fix the view model
   // has already dropped) leaves the whole line ahead.
   const onRoute = navigation?.offRouteState === "on-route";
+  // Once the matcher has held the rider on the line, a later "locating" is a GPS
+  // wobble mid-ride, never a rider still walking to the start (Codex review).
+  const [matchedOnce, setMatchedOnce] = useState(false);
+  if (onRoute && !matchedOnce) setMatchedOnce(true);
   const progressFraction = onRoute ? viewModel?.progress.fraction ?? null : null;
 
   /*
@@ -619,6 +638,31 @@ export function RideFocus({
     const meters = lineLengthMeters(availableRouteLine.map((point) => [point.lon, point.lat] as const));
     return (progressFraction * meters) / METERS_PER_MILE;
   }, [availableRouteLine, progressFraction]);
+
+  /*
+    The next tight bend on the same road ("Tight right · 350 ft"), measured from
+    the route's own line. Turn instructions are dropped where the card already
+    names them (see below), and only an on-route rider gets one.
+  */
+  const routeBendList = useMemo(() => {
+    if (availableRouteLine.length < 2) return [];
+    const along = [0];
+    for (let index = 1; index < availableRouteLine.length; index += 1) {
+      along.push(along[index - 1]! + haversine(availableRouteLine[index - 1]!, availableRouteLine[index]!));
+    }
+    const turns = turnIndexes.flatMap((index) => along[index] === undefined ? [] : [along[index]!]);
+    return bendsBetweenTurns(routeBends(availableRouteLine), turns);
+  }, [availableRouteLine, turnIndexes]);
+  const routeMeters = useMemo(
+    () => lineLengthMeters(availableRouteLine.map((point) => [point.lon, point.lat] as const)),
+    [availableRouteLine],
+  );
+  const bendNext = useMemo(() => {
+    if (progressFraction === null || routeBendList.length === 0) return null;
+    const along = progressFraction * routeMeters;
+    const ahead = bendAhead(routeBendList, along);
+    return ahead === null ? null : { ...ahead, along };
+  }, [progressFraction, routeBendList, routeMeters]);
 
   const scene = useMemo(
     () => {
@@ -971,6 +1015,19 @@ export function RideFocus({
     offRouteHere && navigation?.position.coordinate != null
       ? headBackDirection(availableRouteLine, navigation.position.coordinate, navigation.position.headingDegrees)
       : null;
+  // Starting a ride a little way off the line (a parking lot, a driveway): the
+  // matcher has not placed the rider yet, so say where the route is instead of
+  // "Finding you on the route…" (live QA 2026-12-12). Only before the first
+  // match and on a good fix: a mid-ride wobble keeps the neutral line.
+  const toRoute = toRouteText({
+    locating: terminal === null && guidance.kind === "suspended" && guidance.reason === "locating",
+    matchedOnce,
+    fixGood: navigation?.position.quality === "fresh-good",
+    secondsSinceStart: navigation?.position.observedAt == null ? null : (Date.parse(navigation.position.observedAt) - Date.parse(navigation.startedAt)) / 1000,
+    line: availableRouteLine,
+    position: navigation?.position.coordinate ?? null,
+    formatDistance: formatManeuverDistance,
+  });
   // The reroute's own status lives inside the card as one small line (never a pill).
   const cardNote = rerouteError ?? rerouteMessage;
   const headBackRoad = navigation?.instruction?.roadName ?? null;
@@ -1094,17 +1151,38 @@ export function RideFocus({
                   has none and this row is absent, never a guess). Display-only
                   like the "then" line, so the 1 Hz card does not read it out.
                 */}
-                {surfaceAhead === null ? null : (
-                  <p
-                    className="og-ride__maneuver-surface"
-                    data-testid="ride-surface-ahead"
-                    data-surface={surfaceAhead.kind}
-                    aria-hidden="true"
-                  >
-                    <span className="og-ride__surface-swatch" data-testid="ride-surface-swatch" data-surface={surfaceAhead.kind} />
-                    {surfaceAhead.text}
-                  </p>
-                )}
+                <div className="og-ride__maneuver-road-ahead" aria-hidden="true">
+                  {surfaceAhead === null ? null : (
+                    <p
+                      className="og-ride__maneuver-surface"
+                      data-testid="ride-surface-ahead"
+                      data-surface={surfaceAhead.kind}
+                      aria-hidden="true"
+                    >
+                      <span className="og-ride__surface-swatch" data-testid="ride-surface-swatch" data-surface={surfaceAhead.kind} />
+                      {surfaceAhead.text}
+                    </p>
+                  )}
+                  {/*
+                    A tight bend before the turn: the card's own instruction comes
+                    first, so a bend on top of that turn is the turn itself.
+                    Display-only like the surface row; the voice speaks it.
+                  */}
+                  {bendNext === null || (guidance.maneuver.glyph !== "continue" && bendNext.inMeters >= guidance.maneuver.distanceMeters) || turnInBend(bendNext.bend, bendNext.along + guidance.maneuver.distanceMeters) ? null : (
+                    <p
+                      className="og-ride__maneuver-curve"
+                      data-testid="ride-curve-ahead"
+                      data-severity={bendNext.bend.severity}
+                      aria-hidden="true"
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style={bendNext.bend.direction === "left" ? { transform: "scaleX(-1)" } : undefined}>
+                        <path d="M6 20v-7a6 6 0 0 1 6-6h4M13 3.5 16.5 7 13 10.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      <span>{bendWords(bendNext.bend)}</span>
+                      <span className="og-ride__maneuver-curve-distance">{formatManeuverDistance(bendNext.inMeters) === "now" ? "now" : formatManeuverDistance(bendNext.inMeters)}</span>
+                    </p>
+                  )}
+                </div>
                 {/*
                   The "then" line: the next maneuver, only when it is known and
                   within a mile. It is display-only — `aria-hidden` keeps the
@@ -1185,7 +1263,7 @@ export function RideFocus({
             ) : (
               <>
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">
-                  <span data-testid={gpsUnavailable ? "ride-warning-gps-unavailable" : undefined}>{guidance.text}</span>
+                  <span data-testid={gpsUnavailable ? "ride-warning-gps-unavailable" : undefined}>{toRoute ?? guidance.text}</span>
                 </p>
                 {/* One small line, never a second pill: what the ride is doing right now. */}
                 {cardNote === null ? null : (
@@ -1262,6 +1340,14 @@ export function RideFocus({
             </div>
           </div>
         )}
+
+        {terminal === null ? (
+          <RoadBlockedToast
+            state={roadBlocked}
+            onReroute={rerouteAvailable && navigation?.activity === "guided" ? (): void => { void store.getState().reroute(); } : undefined}
+            rerouteBusy={rerouteBusy || !rerouteFixGood}
+          />
+        ) : null}
 
         {toast === null || terminal !== null || guidance.kind === "suspended" ? null : (
           <p
@@ -1374,7 +1460,7 @@ export function RideFocus({
             )}
           </div>
         )}
-        <div className="og-ride__float-end">
+        <div ref={railRef} className="og-ride__float-end">
           {/*
             One right-hand column of 56 px buttons. On a phone it is exactly
             three, from the top: Recenter (pressed again it shows the whole
@@ -1928,10 +2014,23 @@ export function RideFocus({
             position={navigation?.position.coordinate ?? null}
             headingDegrees={navigation?.position.headingDegrees ?? null}
             usableMiles={usableRangeMiles}
+            remainingMiles={viewModel?.secondary.remainingDistanceMeters == null ? null : viewModel.secondary.remainingDistanceMeters / METERS_PER_MILE}
             source={mapLayersSource}
             onAddStop={(coordinate, name): void => {
               void store.getState().reroute({ coordinate, label: name });
             }}
+          />
+        )}
+
+        {terminal !== null || noSignalRide.noSignal ? null : (
+          <RideBreakLine
+            places={rideInterest.breakPlaces}
+            memory={breakMemory}
+            movingMinutes={rideMovingMinutes(recordingHud?.movingSeconds ?? null, navigation?.startedAt ?? null, navigation?.position.observedAt ?? null)}
+            observedAt={navigation?.position.observedAt ?? null}
+            remainingMiles={viewModel?.secondary.remainingDistanceMeters == null ? null : viewModel.secondary.remainingDistanceMeters / METERS_PER_MILE}
+            busy={rerouteBusy}
+            onAddStop={!rerouteAvailable || navigation?.activity !== "guided" ? undefined : (coordinate, name): void => { void store.getState().reroute({ coordinate, label: name }); }}
           />
         )}
 
@@ -2426,11 +2525,7 @@ export function RideFocus({
       </footer>
       {safety === undefined ? null : <RideSafetyOverlay safety={safety} />}
       {terminal !== null ? null : (
-        <RoadBlockedOverlay
-          state={roadBlocked}
-          onReroute={rerouteAvailable && navigation?.activity === "guided" ? (): void => { void store.getState().reroute(); } : undefined}
-          rerouteBusy={rerouteBusy || !rerouteFixGood}
-        />
+        <RoadBlockedOverlay state={roadBlocked} />
       )}
       {emergencyOpen ? (
         <EmergencyCard

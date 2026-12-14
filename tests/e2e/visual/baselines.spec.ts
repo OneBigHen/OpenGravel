@@ -4,7 +4,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { expectDrawnScene, plannerMap, pressPlan, settledExtent } from "../critical/map-helpers";
 import { rideMapReady, startRide } from "../critical/ride-focus-helpers";
-import { directionsTo } from "../critical/search-helpers";
+import { chooseLoop, directionsTo } from "../critical/search-helpers";
 
 /**
  * Screenshot baselines (world-class round, package 1): "the app cannot
@@ -38,9 +38,9 @@ async function coldLoad(page: Page): Promise<void> {
 }
 
 /** Toasts and focus rings are transient: they must be gone before a picture. */
-async function quiet(page: Page): Promise<void> {
+async function quiet(page: Page, keepFocus = false): Promise<void> {
   await expect(page.getByTestId("rider-toast")).toHaveCount(0, { timeout: 15_000 }).catch(() => {});
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  if (!keepFocus) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   if (await plannerMap(page).count()) await settledExtent(page);
   await page.waitForTimeout(400);
 }
@@ -57,6 +57,7 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
   "search-focused": async (page, device) => {
     await coldLoad(page);
     await page.getByTestId(device.compact ? "top-place-search" : "finish-search").click();
+    if (device.compact) await expect(page.getByRole("region", { name: "Search and ride shortcuts" })).toBeVisible();
   },
   "layers-open": async (page) => {
     await coldLoad(page);
@@ -77,7 +78,7 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
     // The start is the rider's own position (geolocation is granted).
     await coldLoad(page);
     if (device.compact && !(await page.getByTestId("ride-shape-loop").isVisible())) {
-      await page.getByTestId("loop-near-me").click();
+      await chooseLoop(page);
     } else {
       await page.getByTestId("ride-shape-loop").check();
     }
@@ -159,7 +160,7 @@ for (const device of DEVICES) {
           if (state === "active-ride") await page.clock.install({ time: FIXED_TIME });
           else await page.clock.setFixedTime(FIXED_TIME);
           await reach(page, device);
-          await quiet(page);
+          await quiet(page, state === "search-focused");
           await expect(page).toHaveScreenshot(`${state}-${device.name}-${theme}.png`, {
             animations: "disabled",
             caret: "hide",

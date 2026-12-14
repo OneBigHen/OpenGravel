@@ -34,8 +34,9 @@ describe("ride to the start", () => {
 
   it("says the distance in miles a rider would say", () => {
     expect(approachLabel(40 * 1609.344)).toBe("Ride to the start · 40 mi");
-    expect(approachLabel(3.5 * 1609.344)).toBe("Ride to the start · 3.5 mi");
+    expect(approachLabel(3.6 * 1609.344)).toBe("Ride to the start · 4 mi");
     expect(approachLabel(12.4 * 1609.344)).toBe("Ride to the start · 12 mi");
+    expect(approachLabel(69 * 1609.344)).toBe("Ride to the start · 70 mi");
   });
 
   it("measures a fixture ride that starts about 40 miles away", () => {

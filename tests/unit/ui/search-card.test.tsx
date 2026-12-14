@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AlongStopsResult, MapLayersSource } from "@/application/map-layers";
 import type { LocateOutcome } from "@/application/geocoding/locate-once";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { PlaceSheet } from "@/ui/place/PlaceSheet";
@@ -7,7 +8,7 @@ import { RiderToast } from "@/ui/place/RiderToast";
 import { TopSearch } from "@/ui/place/TopSearch";
 import { usePlaceFlow } from "@/ui/place/usePlaceFlow";
 import { cssRuleRaw } from "../../helpers/app-css";
-import { createRideDocumentStore, placeStartCommand } from "@/ui/stores/ride-document-store";
+import { createRideDocumentStore, placeFinishCommand, placeStartCommand, reverseRideCommand } from "@/ui/stores/ride-document-store";
 import { createPlannerUiStore } from "@/ui/stores/planner-ui-store";
 import { setFrontDoorOption } from "@/ui/stores/front-door-options";
 import type { PlannerPlaceServices } from "@/ui/planner/usePlannerPlaces";
@@ -16,7 +17,7 @@ const place: PlaceMatch = { id: "coffee", name: "Mountain Coffee", label: "Mount
 const rider = { lat: 40.8757, lon: -75.7324 };
 const port = { search: vi.fn(async () => ({ status: "ok" as const, places: [place] })), reverse: vi.fn(async () => null) };
 const services: PlannerPlaceServices = { search: port, names: { nameFor: () => undefined, request: () => undefined, subscribe: () => () => undefined, version: () => 0 } };
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); setFrontDoorOption("ask", false); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.clearAllMocks(); setFrontDoorOption("ask", false); });
 
 function card(extra: Partial<Parameters<typeof PlaceSheet>[0]> = {}) {
   const handlers = { onDirections: vi.fn(), onSave: vi.fn(), onShare: vi.fn(), onClose: vi.fn() };
@@ -157,6 +158,23 @@ describe("place flow", () => {
     expect(view.rideStore.getState().document).toBe(before);
     expect(view.result.current.pins[0]?.selected).toBe(true);
   });
+  it("hopping to a second result keeps Back to results on the first results view (#397 review)", async () => {
+    const second: PlaceMatch = { ...place, id: "bakery", name: "Hill Bakery", label: "Hill Bakery, PA", coordinate: { lat: 40.88, lon: -75.74 } };
+    port.search.mockResolvedValueOnce({ status: "ok", places: [place, second] });
+    const view = flow();
+    const results = { minLat: 40.8, minLon: -75.8, maxLat: 40.95, maxLon: -75.65 };
+    render(<>{view.result.current.top}</>);
+    await act(async () => fireEvent.click(screen.getByTestId("search-chip-gas")));
+    act(() => view.result.current.onViewport(results));
+    render(<>{view.result.current.sheet}</>);
+    act(() => fireEvent.click(screen.getAllByTestId("category-result")[0]!));
+    // The map zooms in on the first place, then the rider taps the second pin.
+    act(() => view.result.current.onViewport({ minLat: 40.86, minLon: -75.74, maxLat: 40.88, maxLon: -75.72 }));
+    act(() => { view.result.current.intercept({ type: "place-click", placeId: "search:bakery" } as never); });
+    expect(view.result.current.pins.find((pin) => pin.selected)?.pill).toBe("Hill Bakery");
+    act(() => view.result.current.dismissSheet());
+    expect(view.uiStore.getState().fitRequest?.extent).toEqual(results);
+  });
   it("an empty category names what is missing and searches the map view on request", async () => {
     const view = flow();
     vi.mocked(port.search).mockResolvedValueOnce({ status: "ok", places: [] });
@@ -286,4 +304,117 @@ describe("place flow", () => {
     expect(view.onDirectionsReady).not.toHaveBeenCalled();
   });
 
+});
+
+const plannedRoute = {
+  routeId: "test", geometry: [rider, place.coordinate], durationSeconds: 360, distanceMeters: 700,
+};
+const pumpResults: AlongStopsResult = { available: true, stops: [{
+  alongMeters: 300, offMeters: 0, feature: { id: "pump", name: "Hilltop Gas", layerId: "fuel",
+    geometry: { type: "Point", coordinates: [-75.731, 40.872] }, weight: null, detail: null },
+}] };
+
+function routeStopFlow(along?: MapLayersSource["along"], route = plannedRoute) {
+  const rideStore = createRideDocumentStore(), uiStore = createPlannerUiStore();
+  rideStore.getState().dispatch(placeStartCommand(rideStore.getState().document, rider));
+  rideStore.getState().dispatch(placeFinishCommand(rideStore.getState().document, place.coordinate));
+  const mapLayers: MapLayersSource = { ...(along ? { along } : {}), load: vi.fn(), trafficTileUrl: null };
+  function Surface({ selected }: { selected: typeof plannedRoute }) {
+    const flow = usePlaceFlow({
+      services, search: { port, onPick: vi.fn() }, rider, locateStart: vi.fn(), rideStore, uiStore,
+      hasRoute: true, route: selected, mapLayers, onMapPointAction: vi.fn(), onDirectionsReady: vi.fn(),
+    });
+    return <>{flow.tabs}{flow.sheet}{flow.toast}</>;
+  }
+  const view = render(<Surface selected={route} />);
+  return { rideStore, selectRoute: (selected: typeof plannedRoute) => view.rerender(<Surface selected={selected} />) };
+}
+
+it("opens gas along a planned route and adds the selected pump in one tap", async () => {
+  const along = vi.fn(async () => pumpResults);
+  const { rideStore } = routeStopFlow(along);
+
+  await act(async () => fireEvent.click(screen.getByTestId("search-chip-gas")));
+  expect(along).toHaveBeenCalledWith([[-75.7324, 40.8757], [-75.73, 40.87]], "fuel", expect.any(AbortSignal));
+  expect(port.search).not.toHaveBeenCalled();
+  expect(rideStore.getState().document.intent.stops).toHaveLength(0);
+  expect(screen.getByTestId("category-result")).toHaveTextContent("Hilltop Gas");
+  fireEvent.click(screen.getByTestId("category-add-stop"));
+  expect(rideStore.getState().document.intent.stops[0]?.label).toBe("Hilltop Gas");
+  expect(screen.queryByTestId("category-results")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  expect(rideStore.getState().document.intent.stops).toHaveLength(0);
+});
+
+it("dismisses the stop Undo after an endpoint swap", async () => {
+  const { rideStore } = routeStopFlow(async () => pumpResults);
+  await act(async () => fireEvent.click(screen.getByTestId("search-chip-gas")));
+  fireEvent.click(screen.getByTestId("category-add-stop"));
+  expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
+
+  act(() => rideStore.getState().dispatch(reverseRideCommand(rideStore.getState().document)));
+  const intent = rideStore.getState().document.intent;
+  expect(intent.start?.coordinate).toEqual(place.coordinate);
+  expect(intent.stops).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+});
+
+it("discards results and their place card on a different route selection", async () => {
+  const { selectRoute } = routeStopFlow(async () => pumpResults);
+  await act(async () => fireEvent.click(screen.getByTestId("search-chip-gas")));
+  fireEvent.click(screen.getByTestId("category-result"));
+  expect(screen.getByRole("button", { name: "Add stop" })).toBeVisible();
+
+  selectRoute({ ...plannedRoute, routeId: "alternative" });
+  expect(screen.queryByRole("button", { name: "Add stop" })).toBeNull();
+  expect(screen.queryByTestId("category-results")).toBeNull();
+  selectRoute(plannedRoute);
+  expect(screen.queryByTestId("category-result")).toBeNull();
+});
+
+it("ignores an old along-route response even after switching back", async () => {
+  let finishSearch!: (result: AlongStopsResult) => void;
+  const along = vi.fn((_line, _layer, _signal) => new Promise<AlongStopsResult>(resolve => { finishSearch = resolve; }));
+  const { selectRoute } = routeStopFlow(along);
+  fireEvent.click(screen.getByTestId("search-chip-gas"));
+  selectRoute({ ...plannedRoute, routeId: "alternative" });
+  await act(async () => finishSearch(pumpResults));
+  expect(screen.queryByTestId("category-results")).toBeNull();
+  expect(along.mock.calls[0]?.[2]).toHaveProperty("aborted", true);
+  selectRoute(plannedRoute);
+  expect(screen.queryByTestId("category-result")).toBeNull();
+});
+
+it.each([
+  ["missing", undefined],
+  ["unavailable", async () => ({ available: false, stops: [] })],
+  ["down", async () => { throw new Error("offline"); }],
+] satisfies [string, MapLayersSource["along"]][])("offers nearby search when the along-route source is %s", async (_label, along) => {
+  routeStopFlow(along);
+  await act(async () => fireEvent.click(screen.getByTestId("search-chip-gas")));
+  expect(screen.getByTestId("category-results")).toHaveTextContent("Can’t check stops along this ride");
+
+  await act(async () => fireEvent.click(screen.getByTestId("search-this-area")));
+  expect(port.search).toHaveBeenCalledOnce();
+  expect(screen.getByTestId("category-results")).toHaveAccessibleName("Gas nearby");
+  expect(screen.getByTestId("category-result")).toHaveTextContent(place.name);
+  expect(screen.getByTestId("category-add-stop")).toBeVisible();
+});
+
+it("displays arrival and closing time in the stop's time zone", async () => {
+  vi.setSystemTime(new Date("2026-12-12T18:30:00Z"));
+  const format = Date.prototype.toLocaleTimeString;
+  vi.spyOn(Date.prototype, "toLocaleTimeString").mockImplementation(function (this: Date, locale, options) {
+    return format.call(this, locale, { timeZone: "America/Chicago", ...options });
+  });
+  const route = { ...plannedRoute, durationSeconds: 60 };
+  routeStopFlow(async () => ({ available: true, stops: pumpResults.stops.map(stop => ({
+    ...stop, alongMeters: 0, feature: { ...stop.feature, hours: {
+      zone: "America/New_York", ranges: [["2026-12-12T08:00", "2026-12-12T14:00"]],
+    } },
+  })) }), route);
+
+  await act(async () => fireEvent.click(screen.getByTestId("search-chip-gas")));
+  expect(screen.getByTestId("category-result")).toHaveTextContent("about 1:30 pm");
+  expect(screen.getByTestId("category-result")).toHaveTextContent("Open till 2 pm");
 });

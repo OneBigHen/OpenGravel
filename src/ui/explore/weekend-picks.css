@@ -20,6 +20,7 @@
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--og-space-4); /* snap to the page margin, not the screen edge */
   scrollbar-width: none;
   list-style: none;
 }
@@ -33,6 +34,7 @@
 .og-weekend-card {
   display: grid;
   grid-template-rows: auto 1fr;
+  position: relative;
   height: 100%;
   overflow: hidden;
   border: 1px solid var(--og-line);
@@ -46,7 +48,7 @@
 
 .og-weekend-card:focus-visible { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
 
-.og-weekend-card__map { display: block; width: 100%; height: 104px; object-fit: cover; background: var(--og-surface-2); }
+.og-weekend-card__map { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: var(--og-surface-2); }
 
 .og-weekend-card__map--line { height: auto; aspect-ratio: 16 / 9; border-radius: 0; color: var(--og-route); }
 
@@ -63,8 +65,9 @@
 .og-weekend-card__title {
   display: -webkit-box;
   overflow: hidden;
-  font-size: var(--og-text-body);
-  font-weight: 600;
+  font-family: var(--og-face-display);
+  font-size: var(--og-text-headline);
+  font-weight: 700;
   line-height: 1.35;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
@@ -72,17 +75,10 @@
   line-clamp: 2;
 }
 
-.og-weekend-card__facts {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--og-space-2);
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
+/* Each fact leads with its dot; the box is pulled a dot-width left and clipped, so no line starts or ends on "·". */
+.og-weekend-card__facts { display: block; color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 500; font-variant-numeric: tabular-nums; }
 
-.og-weekend-card__facts > :not(:last-child)::after { content: " · "; }
+.og-weekend-card__facts > * { white-space: nowrap; }
 
 .og-weekend-card__weather {
   display: grid;
@@ -93,7 +89,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-.og-weekend-card__away { color: var(--og-ink-2); font-size: var(--og-text-caption); font-weight: 600; }
+.og-weekend-card__away { justify-self: start; color: var(--og-primary-text); font-size: var(--og-text-caption); font-weight: 700; }
+.og-weekend-card__facts > span { white-space: normal; overflow-wrap: anywhere; }
+.og-weekend-card__facts > :first-child { font-weight: 700; color: var(--og-ink); }
 
 @media (min-width: 761px) {
   .og-weekend__row { grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 0; overflow: visible; }

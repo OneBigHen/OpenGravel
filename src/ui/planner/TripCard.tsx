@@ -9,6 +9,8 @@
  * the route (the sheet then offers Undo clear); ⇅ turns an A → B ride around.
  */
 
+import { useContext } from "react";
+import { PhoneMapFocus } from "./PhoneMapFocus";
 import type { PlannerViewModel } from "@/application/planner/planner-view-model";
 import type { RideDocument } from "@/domain/ride/types";
 import type { RideStyleControlsModel } from "@/ui/planner/RideStyleControls";
@@ -38,10 +40,12 @@ export function TripCard({ startLabel, finishLabel, loop, onEdit, onClose, close
     <button type="button" className="og-trip__lines og-trip__one" data-testid="trip-edit" aria-label={editLabel} onClick={onEdit}>
       {loop ? <>
         <span className="og-trip__dot" data-end="loop" aria-hidden="true"/>
-        <span className="og-trip__label og-trip__label--finish">{`Loop from ${startLabel}`}</span>
+        <span className="og-trip__label og-trip__label--finish">{`Loop from ${startLabel === "Your location" ? "your location" : startLabel}`}</span>
       </> : <>
         <span className="og-trip__dot" data-end="start" aria-hidden="true"/>
-        <span className="og-trip__label og-trip__label--start">{startLabel}</span>
+        {/* "You" on the one-line pill: "Your location" took half of a 320px
+            phone and left the destination as "J…" (live QA 2026-12-12). */}
+        <span className="og-trip__label og-trip__label--start">{startLabel === "Your location" ? "You" : startLabel}</span>
         <svg className="og-trip__arrow" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
         <span className="og-trip__dot" data-end="finish" aria-hidden="true"/>
         <span className="og-trip__label og-trip__label--finish">{finishLabel}</span>
@@ -80,6 +84,7 @@ export function PlannerTripCard({ document, viewModel, rideStyle, onCancelPlanni
   readonly onClearRide: () => void;
   readonly onEditRide: () => void;
 }) {
+  const focus = useContext(PhoneMapFocus);
   const endLabel = (end: RideDocument["intent"]["start"], fallback: string): string =>
     end?.provenance.type === "gps" ? "Your location" : end?.label ?? fallback;
   const hasRide = viewModel.routeCards.length > 0;
@@ -92,6 +97,7 @@ export function PlannerTripCard({ document, viewModel, rideStyle, onCancelPlanni
     compact={hasRide}
     onClose={hasRide ? onClearRide : onCancelPlanning}
     onEdit={(): void => {
+      focus?.setActive(false);
       // Directions from a place card edit in their own view of the sheet.
       const optionsEdit = window.document.querySelector<HTMLButtonElement>('[data-testid="route-options-edit"]');
       if (optionsEdit !== null) { optionsEdit.click(); return; }

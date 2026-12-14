@@ -21,7 +21,7 @@ const MODES: readonly { readonly mode: AppearanceMode; readonly label: string }[
  * The Ride / Hike switch is not here: the front door is search, Loop and Ride,
  * so the activity choice lives in Settings (milestone 3).
  */
-export function AppMenu({ className }: { readonly className?: string }) {
+export function AppMenu({ className, mapLinks = false }: { readonly className?: string; readonly mapLinks?: boolean }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -75,6 +75,16 @@ export function AppMenu({ className }: { readonly className?: string }) {
       {open ? (
         <div className="og-appmenu__panel" id={panelId} role="group" aria-label="Menu">
           <p className="og-appmenu__title">OpenGravel</p>
+          {mapLinks && <nav className="og-appmenu__map-links" aria-label="Ride pages">
+            <Link className="og-appmenu__link" href="/explore" prefetch={false} onClick={() => setOpen(false)}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5z"/></svg>
+              Explore rides
+            </Link>
+            <Link className="og-appmenu__link" href="/rides" prefetch={false} onClick={() => setOpen(false)}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
+              My rides
+            </Link>
+          </nav>}
           <div className="og-appmenu__modes" role="radiogroup" aria-label="Appearance">
             {MODES.map((entry) => (
               <button

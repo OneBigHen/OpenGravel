@@ -23,6 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { createGraphHopperProvider } from '../../src/infrastructure/routing/graphhopper/provider';
 import { planRide } from '../../src/server/planning/plan-service';
 import { createGravelAtlas } from '../../src/server/roads/gravel-atlas';
+import { createPrizeIndex } from '../../src/server/roads/prize-index';
 import type { ProviderCandidate, ProviderRouteRequest } from '../../src/application/planner/route-provider';
 import type { BoundingBox } from '../../src/application/route-intelligence/types';
 import { frozenAuthority } from './authority';
@@ -114,6 +115,11 @@ async function main(): Promise<void> {
   const provenance = await readRouterProvenance(baseUrl);
   const atlasPath = process.env.OGV_GRAVEL_ATLAS_PATH ?? 'data/scorecard/gravel-atlas-v3.sqlite';
   const atlas = createGravelAtlas(atlasPath);
+  // The prize index is built from the same graph the router serves (infra/graphhopper/moto/prize-index).
+  const prizeIndexPath = process.env.OGV_PRIZE_INDEX_PATH ?? 'data/scorecard/prize-index-v1.tsv';
+  const prizeIndex = createPrizeIndex(prizeIndexPath);
+  const prizeWarning = prizeIndex.availability().available ? [] : [`No prize index at ${prizeIndexPath} (${prizeIndex.availability().reason ?? 'unavailable'}): Curvy and Dirt OK loops were planned the old way, not as production plans them. Build it with infra/graphhopper/moto/prize-index/build-prize-index.sh.`];
+  for (const warning of prizeWarning) console.warn(`Warning: ${warning}`);
   if (!freeze && !atlas.availability().available) throw new Error(`Local atlas unavailable: ${JSON.stringify(atlas.availability())}`);
   await mkdir('scorecard-out', { recursive: true });
   const lock = await open(lockPath, 'wx').catch(() => { throw new Error('Another scorecard is running (scorecard-out/.run.lock). If interrupted, verify it stopped before removing a stale lock.'); });
@@ -171,7 +177,7 @@ async function main(): Promise<void> {
       first.start();
       const firstStarted = performance.now();
       const firstResult = await planRide({ identity: { rideId: `scorecard_first_${ride.id}`, rideRevision: 1, planningGeneration: 1 }, request: { ...request, options: { ...request.options, includeAlternatives: false } } }, {
-        provider: first.provider, env: SWITCHES, gravelAtlas: atlas, roadAuthority: authority,
+        provider: first.provider, env: SWITCHES, gravelAtlas: atlas, prizeIndex, roadAuthority: authority,
         now: () => manifest.rideDate,
       });
       if (firstResult.ok) firstAnswerSeconds = (performance.now() - firstStarted) / 1000;
@@ -183,7 +189,7 @@ async function main(): Promise<void> {
       watched.start();
       const started = performance.now();
       const result = await planRide({ identity: { rideId: `scorecard_${ride.id}`, rideRevision: 1, planningGeneration: 1 }, request }, {
-        provider: watched.provider, env: SWITCHES, gravelAtlas: atlas, roadAuthority: authority,
+        provider: watched.provider, env: SWITCHES, gravelAtlas: atlas, prizeIndex, roadAuthority: authority,
         now: () => manifest.rideDate,
       });
       const seconds = (performance.now() - started) / 1000;
@@ -256,10 +262,11 @@ async function main(): Promise<void> {
   if (lowCoverage.length) warnings.push(`Rider lines with unmatched stretches (measured, those stretches earn nothing; under ${MIN_SNAP_COVERAGE * 100}% is not measured): ${lowCoverage.join(', ')}`);
   if (!yardstick.passed) warnings.unshift(yardstick.message);
   const gitHead = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const sourceWarnings = (await readFile('src/server/planning/plan-service.ts', 'utf8')).includes('OGV_DIRT_LOOP_GENERATORS') ? [] : ['This checkout does not read OGV_DIRT_LOOP_GENERATORS; results describe this revision, not the newer production planner.'];
+  const sourceWarnings = [...((await readFile('src/server/planning/plan-service.ts', 'utf8')).includes('OGV_DIRT_LOOP_GENERATORS') ? [] : ['This checkout does not read OGV_DIRT_LOOP_GENERATORS; results describe this revision, not the newer production planner.']), ...prizeWarning];
   const result = { headline: headlineV3(rows), headlineV2: headlineV2(rows), headlineV1: headlineV1(rows), yardstick, routerLoad: load, curvyLoopThreshold: curvyThreshold, summary, set, generatedAt: new Date().toISOString(), rideDate: manifest.rideDate,
     gitHead, graphBuildDate: provenance.graphBuildDate, profileHash: provenance.profileHash, sourceWarnings,
     manifestSha256, atlasSha256: createHash('sha256').update(await readFile(atlasPath)).digest('hex'),
+    prizeIndexSha256: prizeIndex.availability().available ? createHash('sha256').update(await readFile(prizeIndexPath)).digest('hex') : null,
     authoritySha256: createHash('sha256').update(await readFile('scorecard-out/authority-snapshots.json')).digest('hex'),
     switches: SWITCHES, router: baseUrl, routerCalls: meter.count(), assumptions: manifest.notes, rows };
   await writeFile('scorecard-out/latest.json', JSON.stringify(result, null, 2));

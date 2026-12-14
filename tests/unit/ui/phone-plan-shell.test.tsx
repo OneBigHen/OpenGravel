@@ -95,14 +95,18 @@ describe("RideSummary", () => {
 
   it("shows the name, the time and miles, Start, Save and a Compare rides count", () => {
     const onCompare = vi.fn();
-    render(<RideSummary {...base} onCompare={onCompare} />);
+    const { rerender } = render(<RideSummary {...base} onCompare={onCompare} />);
     expect(screen.getByTestId("phone-destination").textContent).toBe("To Hawk Mountain");
     expect(screen.getByTestId("route-summary")).toHaveTextContent("53 min");
     expect(screen.getByTestId("route-summary")).toHaveTextContent("33 mi");
     fireEvent.click(screen.getByTestId("start-ride"));
     expect(start.onStart).toHaveBeenCalled();
     expect(screen.getByTestId("summary-save").textContent).toContain("Save");
-    fireEvent.click(screen.getByRole("button", { name: "Compare rides (3)" }));
+    const compare = screen.getByRole("button", { name: "Compare rides (3)" });
+    expect(compare).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(compare);
+    rerender(<RideSummary {...base} onCompare={onCompare} comparing />);
+    expect(screen.getByRole("button", { name: /Back to ride/ })).toHaveAttribute("aria-expanded", "true");
     expect(onCompare).toHaveBeenCalled();
     expect(screen.queryByTestId("phone-weather")).toBeNull();
   });
@@ -306,6 +310,7 @@ describe("phone ride options", () => {
       roleLabel: "Best Ride",
       tint: 0,
       curviness: { level: 5, label: "Twisty" },
+      unknownSurfaceMi: 0,
       surfaceStrip: { paved: 0.8, gravel: 0, dirt: 0.2, unknown: 0 },
       measurements: { curvyMi: 18.4, unpavedMi: 6.6, busyShare: 0.31 },
       addedTimeLabel: "+3 min vs Fastest",
@@ -316,15 +321,18 @@ describe("phone ride options", () => {
       roleLabel: "Fastest",
       tint: 1,
       curviness: { level: 2, label: "Mostly straight" },
+      unknownSurfaceMi: 0,
       surfaceStrip: { paved: 0.9, gravel: 0, dirt: 0.1, unknown: 0 },
       measurements: { curvyMi: 4.2, unpavedMi: 3.3, busyShare: 0.55 },
       addedMinutes: 0,
+      comparisonReference: true,
     }),
     card("c", false, {
       roleKey: "alternative",
       roleLabel: "Alternative",
       tint: 2,
       curviness: { level: 3, label: "Curvy" },
+      unknownSurfaceMi: 0,
       surfaceStrip: { paved: 0.1, gravel: 0, dirt: 0.9, unknown: 0 },
       measurements: { curvyMi: 9.1, unpavedMi: 29.7, busyShare: 0.12 },
       addedTimeLabel: "+9 min vs Fastest",
@@ -349,6 +357,48 @@ describe("phone ride options", () => {
     onCompare: vi.fn(),
   };
 
+  it("compares measured road miles without converting missing evidence to zero", () => {
+    const partial = card("partial", false, { measurements: { curvyMi: 0, unpavedMi: null, busyShare: null } });
+    render(<RideSummary {...base} cards={[...options, partial]} />);
+    const rows = screen.getByTestId("phone-alternatives").querySelectorAll("button");
+    expect(rows[0]).toHaveTextContent("18.4 mi curves");
+    expect(rows[2]).toHaveTextContent("29.7 mi unpaved");
+    expect(rows[3]).toHaveTextContent("0 mi curves");
+    expect(rows[3]).not.toHaveTextContent("0 mi unpaved");
+  });
+
+  it("makes the time and road-surface tradeoff explicit against the actual reference", () => {
+    const { rerender } = render(<RideSummary {...base} />);
+    expect(screen.getByTestId("ride-comparison-reference")).toHaveTextContent("Compared with Fastest");
+    const rows = screen.getByTestId("phone-alternatives").querySelectorAll("button");
+    expect(rows[0]).toHaveTextContent("+14.2 mi curves");
+    expect(rows[0]).toHaveTextContent("+3.3 mi unpaved");
+    expect(rows[1]).toHaveTextContent("Time baseline");
+    expect(rows[2]).toHaveTextContent("+26.4 mi unpaved");
+    expect(screen.getByTestId("ride-comparison-selected")).toHaveTextContent("Selected: Twistiest");
+    const changed = options.map((choice) => ({ ...choice, isSelected: choice === options[2] }));
+    rerender(<RideSummary {...base} cards={changed} card={changed[2]!} />);
+    expect(screen.getByTestId("ride-comparison-selected")).toHaveTextContent("Selected: Most dirt");
+    expect(screen.getByTestId("ride-comparison-reference")).toHaveTextContent("Compared with Fastest");
+    expect(rows[2]).toHaveTextContent("+26.4 mi unpaved");
+  });
+
+  it("doesn't call incomplete surface mileage an improvement or guess a missing baseline", () => {
+    const partial: RouteCardVm = {
+      ...options[0]!, unknownSurfaceMi: 5,
+      surfaceStrip: { paved: 0.7, gravel: 0.2, dirt: 0, unknown: 0.1 },
+      measurements: { curvyMi: 2, unpavedMi: 12, busyShare: null },
+    };
+    const { rerender } = render(<RideSummary {...base} card={partial} cards={[partial, options[1]!]} />);
+    const row = screen.getByTestId("route-option-best-ride");
+    expect(row).toHaveTextContent("\u22122.2 mi curves");
+    expect(row).toHaveTextContent("Surface partly unknown");
+    expect(within(row).getByTestId("ride-tradeoff-facts")).not.toHaveTextContent("unpaved");
+    rerender(<RideSummary {...base} card={partial} cards={[partial, options[2]!]} />);
+    expect(screen.queryByTestId("ride-comparison-reference")).not.toBeInTheDocument();
+    expect(within(row).getByTestId("ride-tradeoff-facts")).not.toHaveTextContent("curves");
+  });
+
   it("names each option by what it is, never a repeated 'Alternative'", () => {
     render(<RideSummary {...base} />);
     const rows = Array.from(screen.getByTestId("phone-alternatives").querySelectorAll("button"));
@@ -356,10 +406,12 @@ describe("phone ride options", () => {
     // The row's colour is the colour of its own line on the map.
     expect(rows.map((row) => row.getAttribute("data-tint"))).toEqual(["0", "1", "2"]);
     expect(rows[0]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Twistiest");
-    expect(rows[1]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Option 2");
+    expect(rows[1]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Fastest");
     expect(rows[2]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Most dirt");
     // The numbers and the cost over the fastest stay.
-    expect(rows[0]!.querySelector(".og-phone-choice__meta")?.textContent).toBe("53 min · 33 mi");
+    // The time sits beside the name; distance leads the quiet totals line.
+    expect(rows[0]!.querySelector(".og-phone-choice__time")).toHaveTextContent(/^53 min$/);
+    expect(rows[0]!.querySelector(".og-phone-choice__meta")).toHaveTextContent(/^33 mi · 18.4 mi curves · 6.6 mi unpaved$/);
     expect(rows[0]!.textContent).toContain("+3 min");
     expect(rows[1]!.textContent).not.toContain("+0 min");
     expect(rows[2]!.textContent).toContain("+9 min");

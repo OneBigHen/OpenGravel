@@ -105,6 +105,8 @@ describe("handleRouteWeatherRequest", () => {
     ]);
     // The first two samples are still in the dry 1 PM hour; the rest are in rain.
     expect(samples[0]).toMatchObject({ tempF: 61, rainChancePct: 10, windMph: 8, shortForecast: "Mostly Sunny" });
+    expect(samples[0]?.["later"]).toMatchObject({ rainChancePct: 80, windMph: 12 });
+    expect(samples[5]?.["later"]).toMatchObject({ rainChancePct: 70, windMph: 14 });
     expect(samples[5]).toMatchObject({ tempF: 64, rainChancePct: 80, windMph: 12, shortForecast: "Rain" });
     expect(typeof samples[0]?.["mile"]).toBe("number");
     expect(report.headline).toBe("Rain from mile 6 around 2 PM");

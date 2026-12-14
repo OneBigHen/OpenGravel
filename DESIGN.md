@@ -276,6 +276,155 @@ the primary button.
   area), and the same quoted access, permit and season in a **Ride here** block. Both are solid cards
   on the page, tokens only, and neither turns a silence into a fact.
 
+- 2026-12-12 Owner ("improve its UX design look from crappy to awesome"; look calls delegated to Opus,
+  see 2026-11-10): v5 polish, tokens and the glass recipe unchanged in spirit. Body text has normal word
+  spacing (the 0.1em extra made every line look loose) and headings track tighter. The one primary action
+  carries `--og-shadow-action` (a lit top edge and a short green shadow; still no glow, no gradient) and every
+  button gives slightly under the thumb (`--og-press-scale`). Radii: control 14, card 18, sheet 24. The ride
+  summary's time is 30–38px heavy numerals; the ride's name is headline size, two lines at most; Compare rides
+  is a full-width quiet row with a chevron at every width. The planner's map buttons share one glass capsule
+  split by hairlines. The selected place's map label is a pill in the interface face, night-coloured at Night.
+- 2026-12-12 Polish round (PR #378): the phone map keeps two floating controls, so the 3D button
+  leaves phones (tablets and desktop keep it). The search bar says "Search here" and drops the weather
+  note on a phone when it only repeats the sky. A GPS start is named by its town ("Loop from State
+  College"), never the nearest business. Route facts never break mid-fact; Explore's Recenter and Fit
+  routes are glass pills like the map's own buttons; the night toast is a dark card. A missing Explore
+  ride uses the not-found card, every Settings on/off is the same switch, and the share sheet's inputs
+  are the app's inputs. Tablets get one-column Explore with the map on top and a wider search bar.
+- 2026-12-12 Live QA on prod (PR #378): the one-line route pill says "You → Jim Thorpe" (a GPS start
+  took half a 320px phone and cut the destination to "J…"). The fastest line is called Fastest on the map
+  and in Compare, never "Option 2". With no closure feed for the area the ride says so ("No closure feed
+  for this area") instead of "Closure check did not answer". "Climb 2,104 ft" never breaks. The "Found a
+  better ride" toast sits left of the map buttons instead of over them. Starting a ride off the line says
+  "Head to the route · 300 ft", not "Finding you on the route…".
+- 2026-12-13 Owner's three (ride styles, reopen, phone sheet): the full ride sheet on a phone is the whole
+  screen under the From / To card (it was capped at 60%, which read as "half"); half and peek keep the map, and a place card, Edit ride
+  and Options keep the old 60% cap so the pins stay in view.
+  Start, Save and Share stay pinned at the bottom while the ride summary scrolls in the full sheet, as on a
+  phone on its side. "Found a better ride" never swaps a Curvy/Backroads ride for one with clearly fewer
+  curves, or a Dirt OK ride for one with clearly less dirt. Reopening the app within 6 hours shows the ride it was showing (later, road facts are planned again).
+- 2026-12-13 Mixed loops ride some gravel: a Mixed loop leads with the dirt-loop finder's gravel loop when it found
+  one inside the time box (closest to a quarter unpaved), and the paved Balanced pick stays a choice. The finder now
+  drops an atlas road the router could only ride as an out-and-back (remembered for a day), keeps it out of every
+  retry, and corrects its time estimate by the measured 0.8 (owner's Berks loop: 1% unpaved before, 16-19% after).
+  A loop with a chosen direction keeps the direction's pick.
+
+- 2026-12-13 Best-roads heat map (owner: "show the best riding roads before I plan"): with the twisty-roads layer on,
+  zoomed out the rated roads read as warm clouds where they cluster (heat map, fades out by zoom 13), and every
+  rated road gets a soft glow under its line, warmer and wider the twistier it is. The crisp lines keep PF-6's calm
+  overview rule.
+- 2026-12-13 Native ride basemap: `/api/map-style/day|night` repaints OpenFreeMap (Liberty / Dark) with gravel
+  tan (day #b07a35, night #d6a862 at 80%), untagged tracks count as gravel and draw from z12, Night palette after
+  civil dusk. The iOS ride screen loads it (saved copy first, stock Liberty if both fail).
+
+- 2026-12-13 Ride flyover: a play button in the map controls (planning only, never mid-ride) flies a tilted 3D camera
+  along the selected ride over terrain in 12–30 s, then returns to the overview. The sheet slides away during the flight;
+  any touch or the stop button ends it. Time counts only drawn frames (≤100 ms each) so a slow phone never skips it.
+  Reduced motion: no flight. Owner asked to keep it (2026-12-13).
+
+- 2026-12-12 Place tabs stay accessible after planning through Stops beside Compare, then five labelled icons in the full sheet and desktop rail.
+- 2026-12-12 Nearby categories lead with the closest open result, its reason and the familiar Directions button.
+- 2026-12-12 Along the ride, Best stop leads with mile, ETA, detour, local hours and one-tap Add stop with Undo. Gas calls out range gaps and lodging favors dusk or the finish.
+- 2026-12-12 Ride summaries put a one-line conditions verdict below Start and Compare. Expand for the next-hour comparison, temperature, wind, sunset margin and the existing hourly strip.
+
+- 2026-12-13 Curve callouts on the ride: the turn card's second column shows the next tight bend on the same road
+  ("Tight right · 350 ft", an inverse pill; a hairpin gets an amber ring), measured from the route line itself (radius
+  under 70 m, at least 50° of turn); bends on a turn instruction are left to the card. The voice says the tightest
+  ("Hairpin left in 300 feet", radius under 50 m or a hairpin) once, inside 250 m. Gentle sweepers are never called.
+
+- 2026-12-13 Home keeps Loop green and adds a dice icon and Surprise beside it. Four labeled controls fit one row at 320 px.
+- 2026-12-13 Surprise gives the usual loop summary a road name, a live return estimate and one nearby photo stop. Another rolls a new direction, and the original save, share and comparison controls stay in reach.
+- 2026-12-13 A finished recording gets a solid poster with a plum trace on contours, town and date, measured stats and a small motorcycle beside the wordmark. Its 4:5 picture follows the active theme.
+- 2026-12-13 Each Ridden row offers Recap. A dialog gives the poster the width of the phone and Done returns to the same list.
+- 2026-12-13 Last gas before a dry stretch: when the next station is within 15 mi and nothing follows it for 40+ mi
+  (or to the finish), the ride's fuel line says so before it is passed ("Last gas for 52 mi · Sunoco in 6 mi"),
+  as a caution with Add gas stop when the range will not cover it or is unknown, informational when it will.
+  An unmeasured stretch (no station after, no known finish) stays the plain next-station line.
+- 2026-12-13 Route thumbnails: Night images use Mapbox's quiet dark style (greys, towns still labelled) instead of
+  the navigation style's bright teal highways, the ride is drawn bolder (8 px casing, 4 px line), and the "Near you
+  today" cards ask for the image at the shape they show (about 2.15:1) so the route is never cropped off.
+
+- 2026-12-13 Surprise polish from a live ride test: an unnamed surprise loop is called "West loop" (not "Head west and
+  back", which read as an out-and-back), and the sunset margin reads in hours ("6 h 30 min before sunset").
+
+- 2026-12-13 Proactive break on the ride (owner: "proactive stops"): under the gas line, one calm line when it is
+  time — "Lunch · Jim's Diner in 6 mi" (11:15-13:45, after 45 min out) or "2 h riding · Wawa in 4 mi for a break"
+  (after 110 min, coffee first) — from food and coffee already prefetched along the route, 0.5-15 mi ahead, never
+  within 12 mi of the finish. Add stop, or Not now (retires that place). Same row style as gas.
+- 2026-12-13 Street photos on place cards (MAP-EXPERIENCE-NEXT §16): up to four nearest Mapillary photos as a
+  sideways strip under the search card's actions ("Here · Jun 2025", "200 ft away"), and on a ride place card that
+  has no source photo. Tap opens Mapillary to look around. Credit line "© Mapillary contributors". Hidden entirely
+  until MAPILLARY_ACCESS_TOKEN is set on the server, and when nothing is near: never an empty frame.
+- 2026-12-13 "What the road looks like" on a planned ride: under the ride's conditions, one street photo each at the
+  middle of the longest gravel or dirt stretch (400 m+), the tightest real bend (turning over 40 m+, never a
+  crossroads, not in the first or last 300 m) and halfway, at most three, 1 km apart, labelled "Gravel · 12 mi in".
+  Only photos within 40 m of the spot count. Same strip and credit as place cards; nothing drawn without photos.
+  Live QA fix: a bend is offered only away from the engine's turn instructions (60 m, as the ride's curve callouts),
+  never without them: a city loop's two right turns a block apart had read "Hairpin" on a traffic-light photo.
+
+- 2026-12-13 Rider layout redesign. The home map has one search bar and a floating launch bar.
+  Full map folds the phone sheet to Show ride and clears both desktop panels. The preview pairs duration and distance, then
+  gives road facts the full width. Compare shows measured curve and unpaved mileage when available.
+  Explore and My rides use separate route cards. Shape previews mark the first point and carry
+  the same decorative contour texture as the page. Ride overview leaves room for the controls.
+
+- 2026-12-13 Full map returns focus to its opener without scrolling the sheet.
+  The road-spot confirmation sits below the turn card so Undo stays tappable without covering the maneuver.
+
+- 2026-12-13 Field Atlas identity (owner approved changing the look): warm chart paper,
+  dark slate, copper for action, tighter instrument-style controls, and at least 7:1
+  between the maneuver/action fill and its label. This supersedes the previous green
+  action palette, chrome tint and corner radii where they conflict with the live tokens.
+  The chosen route stays plum, separate from the action and alternative lines.
+  Day/Night, route evidence, safe areas and touch-size rules remain.
+  Ride lists and comparisons use a shared distance-then-time line. Saved rides lead
+  with ride facts, not the date; the empty library leads back to planning, not importing.
+
+- 2026-12-13 Mobile Compare puts the tradeoff next to the choice: added time, measured
+  road miles, and the change from the same fastest route used for the ETA. Name the
+  baseline; never infer it from a rounded zero-minute tie. No unpaved-mile delta with
+  incomplete surface coverage. Keep total miles and unmeasured coverage visible.
+  Compare also opens Full map without dropping the selected option or comparison state.
+
+- 2026-12-13 Map-first phone home (owner's marked iPhone screenshot): no permanent
+  nearby chip strip, four-mode dock, or bottom nav on the map. Nearby opens a stop
+  chooser; Layers stays on the map. Plan a loop is the direct thumb action.
+  Ride options opens a temporary chooser for Free Ride, Record, and Surprise.
+  Explore and My rides live in the map menu; stay visible on their own screens.
+  Existing tablet, landscape and desktop layouts, and the route/ride engine, stay put.
+
+- 2026-12-13 Nearby on the phone is for stops, not map layers. A place
+  opened from results has an explicit Back to results, which restores the
+  list, the previous map area, and focus on the place just inspected.
+  Closing still clears the search. Opening a single destination still goes
+  straight to its place card without inventing a results screen. Ride options
+  leads with Free Ride and labels what each mode does.
+
+- 2026-12-13 Search is the phone front door. The idle map has one small Ride options
+  button just under search; no permanent Loop or launch tray at the bottom.
+  Loop, Free Ride, Record, Surprise, and manual planning appear on demand.
+  The existing planning grip, route sheets, and map controls remain.
+
+- 2026-12-14 Phone rider journeys (owner approved): one settled search bar over the map;
+  no idle planner sheet, even when a permitted GPS fix fills the start. Tapping Search reveals remembered places and the two distinct ways
+  to ride without an address: choose a loop duration before planning, or start Free Ride. Nearby lives in this surface;
+  typing replaces shortcuts with matches. Additional ride actions remain in a disclosure.
+  Back from a direct search pick restores the query and the previous map area. Directions
+  still previews the route and requires a separate Start; no changes to routing or navigation.
+
+- 2026-12-14 Rider journey continuity (owner requested the full PWA pass): on an empty phone search, Explore rides and My rides open directly; typing still shows only matches. Explore keeps the list address and offset on Back, and puts the map handoff before editorial notes. Its action explains that it does not start navigation. Saving in Explore keeps the full published line, not a new routing request. My rides opens it in the same planner and shows a retryable error beside the affected ride. Recorded rides stay recaps. On the ride, known surface and bend warnings can share a line, separate from the actual turn instruction, without removing either.
+
+- 2026-12-14 My rides on a phone is a compact list, not a gallery (owner): a 64px square
+  map for bearings beside the name and the ride facts, ⋯ at the end, hairline between rows.
+  It is a page off the map, not a tab: Back to map sits top-left, Menu top-right, the title
+  and Import GPX under them, and the bottom tab bar is hidden there. Tablets keep their tabs.
+
+- 2026-12-14 Compare reads as a trade (owner: the reason to pick OpenGravel is seeing what
+  the extra minutes buy). Each option: name and total time on the first line; then the trade,
+  signed like the time, "+1 min → +0.6 mi curves · +0.5 mi unpaved"; then quiet totals. The
+  baseline row says "Time baseline". The "Selected … Compared with Fastest" sentence is for
+  screen readers only; the tick and the baseline row carry it on screen.
+
 ## Open proposals
 
 (none)

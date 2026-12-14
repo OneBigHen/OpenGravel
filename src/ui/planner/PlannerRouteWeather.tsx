@@ -10,26 +10,26 @@
  * future ride leaves at its authored instant, and a "now" ride leaves now — so
  * two surfaces cannot describe different hours of the same ride.
  *
- * A "now" departure is read from a one-minute clock, but the forecast is
- * hourly: asking the provider again every minute would be noise, so the instant
- * is rounded to the nearest quarter hour before it becomes part of the request.
- * The headline and every cell speak in whole hours ("around 3 PM"), so that
- * rounding cannot change what the rider reads.
+ * Each sample uses its actual ETA to select the provider’s hourly reading.
  */
 
 import type { PlannerPreparationRoute } from "@/application/preparation/planner-context";
 import type { DepartureIntent, TimeIntent } from "@/domain/ride/types";
 import { plannerDepartureOf, usePlannerDaylight } from "@/ui/planner/hooks/usePlannerDaylight";
-import { RouteWeatherStrip } from "@/ui/weather/RouteWeatherStrip";
+import { conditions } from "@/application/weather/ride-conditions";
+import { formatDuration } from "@/application/planner/measurements";
+import { sunriseOnDepartureDay, sunsetOnDepartureDay, type SunState } from "@/application/long-trip/daylight";
+import { WeatherGlyph, routeWeatherGlyph, RouteWeatherStrip } from "@/ui/weather/RouteWeatherStrip";
 import { useRouteWeather, type RouteWeatherSubject } from "@/ui/weather/useRouteWeather";
 
-const QUARTER_HOUR_MS = 15 * 60 * 1000;
-
-/** The nearest quarter hour, so a "now" ride asks about the hour it is in. */
-export function nearestQuarterHour(instant: string): string {
-  const epoch = Date.parse(instant);
-  if (!Number.isFinite(epoch)) return instant;
-  return new Date(Math.round(epoch / QUARTER_HOUR_MS) * QUARTER_HOUR_MS).toISOString();
+function departureDaylight(start: RouteWeatherSubject["line"][number] | undefined, departure: string): SunState | null {
+  if (start === undefined) return null;
+  const sunrise = sunriseOnDepartureDay(start, departure);
+  const sunset = sunsetOnDepartureDay(start, departure);
+  if (sunrise === null || sunset === null) return null;
+  const dawn = Date.parse(sunrise), dusk = Date.parse(sunset.sunset), instant = Date.parse(departure);
+  if (dawn >= dusk) return null;
+  return instant < dawn || instant >= dusk ? "night" : "day";
 }
 
 export interface PlannerRouteWeatherProps {
@@ -37,26 +37,71 @@ export interface PlannerRouteWeatherProps {
   readonly route: Pick<PlannerPreparationRoute, "geometry" | "durationSeconds"> | null;
   readonly departure: DepartureIntent;
   readonly time: TimeIntent;
+  readonly showVerdict?: boolean;
+  readonly onExpand?: (() => void) | undefined;
 }
 
-export function PlannerRouteWeather({ route, departure, time }: PlannerRouteWeatherProps) {
+export function PlannerRouteWeather({ route, departure, time, showVerdict = true, onExpand }: PlannerRouteWeatherProps) {
   const durationSeconds =
     route === null || !Number.isFinite(route.durationSeconds) || route.durationSeconds <= 0
       ? null
       : route.durationSeconds;
   const { departureAt, riderTimeZone } = usePlannerDaylight({ departure, time, durationSeconds });
-  const leavesNow = plannerDepartureOf({ departure, time, durationSeconds }).kind === "now";
-  const departureTime =
-    departureAt === null ? null : leavesNow ? nearestQuarterHour(departureAt) : departureAt;
   const subject: RouteWeatherSubject | null =
-    route === null || departureTime === null || durationSeconds === null
+    route === null || departureAt === null || durationSeconds === null
       ? null
-      : { line: route.geometry, departureTime, durationSeconds };
+      // Whole minutes: the clock ticks once a minute, so a remount in the same
+      // minute reuses the same answer instead of asking again.
+      : { line: route.geometry, departureTime: new Date(Math.floor(Date.parse(departureAt) / 60_000) * 60_000).toISOString(), durationSeconds };
   const state = useRouteWeather(subject);
-  if (subject === null) return null;
-  return (
-    <div className="og-route-weather-well" data-testid="planner-route-weather">
-      <RouteWeatherStrip state={state} timeZone={riderTimeZone ?? null} />
-    </div>
+  if (subject === null || departureAt === null || durationSeconds === null) return null;
+  const strip = <RouteWeatherStrip state={state} timeZone={riderTimeZone ?? null} />;
+  if (!showVerdict) return <div className="og-route-weather-well" data-testid="planner-route-weather">{strip}</div>;
+
+  const leavesNow = plannerDepartureOf({ departure, time, durationSeconds }).kind === "now";
+  const finish = Date.parse(departureAt) + durationSeconds * 1000;
+  const end = subject.line.at(-1);
+  const startLight = departureDaylight(subject.line[0], departureAt);
+  const arrival = new Date(finish).toISOString();
+  const sunset = end && sunsetOnDepartureDay(end, arrival);
+  const sunrise = end && sunriseOnDepartureDay(end, arrival);
+  const beforeDawn = sunrise && finish < Date.parse(sunrise);
+  const margin = sunset && sunrise ? Math.round((Date.parse(sunset.sunset) - finish) / 60_000) : null;
+  const light = beforeDawn ? "Finish before sunrise" : margin === null ? "Sunset unknown"
+    : margin === 0 ? "Finish at sunset" : `Finish ${formatDuration(Math.abs(margin) * 60)} ${margin > 0 ? "before" : "after"} sunset`;
+  if (state.status !== "ready") return <div className="og-route-weather-well" data-testid="planner-route-weather">
+    <details>
+      <summary data-testid="ride-conditions" onClick={onExpand}>
+        <WeatherGlyph kind="unknown" />
+        {state.status === "loading"
+          ? <strong data-testid="route-weather-loading" role="status">Checking the forecast…</strong>
+          : <strong data-testid="route-weather-unavailable">Forecast unavailable</strong>}
+      </summary>
+      <div className="og-condition-facts" data-testid="ride-daylight">{light}</div>
+    </details>
+  </div>;
+
+  const { verdict, peak, later, temperature, strongest, partial } = conditions(
+    state.report.samples, beforeDawn ? -1 : margin, leavesNow, startLight,
   );
+  const rain = peak === null ? "Unknown" : `${Math.round(peak)}%`;
+  const wind = strongest ? `${Math.round(strongest.windMph!)} mph` : "Unknown";
+  return <div className="og-route-weather-well" data-testid="planner-route-weather"><details>
+    <summary data-testid="ride-conditions" onClick={onExpand} aria-label={`Ride conditions. ${verdict}. Peak rain chance ${rain}. ${light}.`}>
+      <WeatherGlyph kind={routeWeatherGlyph(state.report)} />
+      <strong data-testid="ride-verdict">{verdict}</strong>
+      {peak === null ? null : <span>{rain}</span>}
+    </summary>
+    <div className="og-condition-facts" data-testid="ride-forecast">
+      <dl>
+        <div><dt>Rain up to</dt><dd>{rain}</dd></div>
+        <div><dt>Temp</dt><dd>{temperature}</dd></div>
+        <div><dt>Wind up to</dt><dd>{wind}</dd></div>
+      </dl>
+      <strong data-testid="ride-daylight">{light}</strong>
+      {partial && <span>Some miles have missing readings.</span>}
+      {leavesNow && later !== null && <span>Leave in an hour · rain up to {Math.round(later)}%{margin !== null && !beforeDawn && margin > 0 && margin < 60 ? ", finish after sunset" : ""}</span>}
+      {strip}
+    </div>
+  </details></div>;
 }

@@ -279,6 +279,8 @@ export interface RideFocusSecondary {
 export interface RideFocusRecordingHud {
   readonly distanceText: string;
   readonly movingTimeText: string;
+  /** The same moving time as a number, for a surface that judges it (the break line). */
+  readonly movingSeconds: number;
   readonly elapsedTimeText: string;
   /** The elapsed time as a sentence ("12 minutes 34 seconds"), for the map screen's accessible name. */
   readonly elapsedTimeSpoken: string;
@@ -790,6 +792,7 @@ function recordingOf(
     return {
       distanceText: UNKNOWN_VALUE,
       movingTimeText: "0:00",
+      movingSeconds: 0,
       elapsedTimeText: "0:00",
       elapsedTimeSpoken: "0 seconds",
       currentSpeedText: position.speedText ?? "—",
@@ -815,6 +818,7 @@ function recordingOf(
   return {
     distanceText: formatDistance(distanceMeters),
     movingTimeText: timerText(movingSeconds),
+    movingSeconds,
     elapsedTimeText: timerText(summary.elapsedSeconds),
     elapsedTimeSpoken: durationWords(summary.elapsedSeconds),
     currentSpeedText: position.speedText ?? "—",

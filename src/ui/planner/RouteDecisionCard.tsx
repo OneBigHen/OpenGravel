@@ -27,6 +27,7 @@
  * duplicate DOM ids are invalid.
  */
 
+import { RideFactLine } from "@/ui/ride/RideFactLine";
 import { RideTruthLines } from "./RideTruthLines";
 import { useState, type ReactNode } from "react";
 
@@ -52,7 +53,7 @@ const EVIDENCE_STATUS_LABELS: Readonly<Record<EvidenceStatus, string>> = {
 export interface RouteDecisionCardProps {
   readonly compact?: boolean;
   readonly compactLabel?: string;
-  readonly compactReason?: string | null;
+  readonly tradeoffFacts?: readonly string[];
   readonly card: RouteCardVm;
   readonly onSelect: (routeId: RouteCandidateId) => void;
   /**
@@ -202,14 +203,25 @@ function RouteTraits({ card }: { readonly card: RouteCardVm }) {
 export function RouteDecisionCard({
   compact = false,
   compactLabel,
-  compactReason,
+  tradeoffFacts,
   card,
   onSelect,
   explanation = null,
   name,
   quiet = false,
 }: RouteDecisionCardProps) {
-  if (compact) return <li>
+  const measured = card.measurements;
+  if (compact) {
+    // The trade leads (owner 2026-12-14): what the extra minutes buy in curves and
+    // unpaved miles, read before the totals. The totals stay, quieter, under it.
+    const delta = card.addedMinutes == null || card.addedMinutes <= 0 ? null : card.addedMinutes;
+    const trade = tradeoffFacts ?? [];
+    const totals = [
+      { text: card.distanceLabel, className: "og-phone-choice__dist" },
+      ...(measured?.curvyMi == null ? [] : [{ text: `${measured.curvyMi} mi curves` }]),
+      ...(measured?.unpavedMi == null ? [] : [{ text: `${measured.unpavedMi} mi unpaved` }]),
+    ];
+    return <li>
     <button type="button" className="og-phone-choice" data-testid={`route-option-${card.roleKey}`}
       data-role={card.roleKey} data-tint={card.tint ?? 0} data-selected={card.isSelected ? "true" : "false"}
       data-line-color={card.isSelected ? "selected" : alternativeColorIndex(card.tint)}
@@ -217,17 +229,19 @@ export function RouteDecisionCard({
       <span className="og-phone-choice__swatch" aria-hidden="true" />
       <span className="og-phone-choice__body">
         <span className="og-phone-choice__role">{compactLabel ?? card.roleLabel}</span>
-        <span className="og-phone-choice__meta">
-          <span className="og-phone-choice__time">{card.durationLabel}</span>
-          <span className="og-phone-choice__dot" aria-hidden="true"> · </span>
-          <span className="og-phone-choice__dist">{card.distanceLabel}</span>
-          {compactReason ? <><span className="og-phone-choice__dot og-phone-choice__dot--reason" aria-hidden="true"> · </span><span className="og-phone-choice__reason">{compactReason}</span></> : null}
-        </span>
+        <span className="og-phone-choice__time">{card.durationLabel}</span>
+        {delta === null && trade.length === 0 ? null : <span className="og-phone-choice__trade">
+          {delta === null ? null : <span className="og-phone-choice__delta">+{delta} min<span className="og-visually-hidden"> vs fastest</span></span>}
+          {delta === null || trade.length === 0 ? null : <span className="og-phone-choice__buys" aria-hidden="true"> → </span>}
+          {trade.length === 0 ? null : <RideFactLine className="og-phone-choice__tradeoffs"
+            testId="ride-tradeoff-facts" facts={trade.map((text) => ({ text }))} />}
+        </span>}
+        <RideFactLine className="og-phone-choice__meta" facts={totals} />
       </span>
-      {card.addedMinutes == null || card.addedMinutes <= 0 ? null : <span className="og-phone-choice__delta">+{card.addedMinutes} min<span className="og-visually-hidden"> vs fastest</span></span>}
       <span className="og-phone-choice__check" aria-hidden="true">{card.isSelected ? <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4.5 10.5 8 14l7.5-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}</span>
     </button>
   </li>;
+  }
 
   return (
     <li className="og-route-card" data-selected={card.isSelected} data-tint={card.tint ?? 0}>

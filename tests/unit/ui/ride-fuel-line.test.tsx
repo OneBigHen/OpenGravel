@@ -213,3 +213,27 @@ describe("RideFuelLine — Free Ride", () => {
     expect(screen.queryByTestId("ride-fuel")).toBeNull();
   });
 });
+
+describe("RideFuelLine — the last gas before a dry stretch", () => {
+  const far = { ...STATION, id: "osm:node/2", name: "Wawa", aheadMiles: 70 };
+  const near = { ...STATION, aheadMiles: 6 };
+
+  it("says it before the station, with the button when the range will not cover the stretch", () => {
+    render(guided({ stations: [near, far], usableMiles: 40 }));
+    expect(screen.getByTestId("ride-fuel-line")).toHaveTextContent("Last gas for 64 mi · Sheetz in 6 mi");
+    expect(screen.getByTestId("ride-fuel")).toHaveAttribute("data-tone", "warn");
+    expect(screen.getByTestId("ride-fuel-add-stop")).toBeInTheDocument();
+  });
+
+  it("stays informational when the tank covers it", () => {
+    render(guided({ stations: [near, far], usableMiles: 150 }));
+    expect(screen.getByTestId("ride-fuel-line")).toHaveTextContent("Last gas for 64 mi");
+    expect(screen.getByTestId("ride-fuel")).toHaveAttribute("data-tone", "next");
+    expect(screen.queryByTestId("ride-fuel-add-stop")).toBeNull();
+  });
+
+  it("names the finish when no station follows", () => {
+    render(guided({ stations: [near], usableMiles: 40, remainingMiles: 60 }));
+    expect(screen.getByTestId("ride-fuel-line")).toHaveTextContent("Last gas before the finish (54 mi on) · Sheetz in 6 mi");
+  });
+});

@@ -197,6 +197,8 @@ export interface RouteCardVm {
    * between options never orders an unknown as if it were a number.
    */
   readonly addedMinutes?: number | null;
+  /** True only on the candidate used as the baseline for added time. */
+  readonly comparisonReference?: boolean;
   readonly badges: readonly string[];
   /** Optional for compatibility with injected view models; absent is unknown. */
   readonly trafficLabel?: string;
@@ -607,6 +609,18 @@ export function placeFieldLines(label: string, coordinate: string | null): Place
 }
 
 /**
+ * Where the rider is standing reads as their town, not the nearest business:
+ * a GPS fix beside "Centre Area Transit Authority, State College, PA" made a
+ * loop called "Loop from Centre Area Transit Authority". A name with a town
+ * and state after it drops the business; a plain "Town, ST" is kept.
+ */
+export function townOfFix(label: string): string {
+  const parts = label.split(",").map((part) => part.trim()).filter((part) => part.length > 0);
+  // Only `Place, Town, ST`: abroad the region is `State, Country`, so three parts may be the town itself.
+  return parts.length >= 3 && /^[A-Z]{2}$/.test(parts[parts.length - 1] ?? "") ? parts.slice(-2).join(", ") : label;
+}
+
+/**
  * A placed point's label: its authored name, else the place a geocoder found at
  * its coordinate, else "Your location" for an unnamed GPS start, else
  * {@link DROPPED_PIN_LABEL}. Never an invented name: the geocoded one is a
@@ -623,7 +637,7 @@ function formatEndpointLabel(
   if (point === null) return "";
   if (point.label !== undefined && point.label.length > 0) return point.label;
   const resolved = placeNameFor?.(point.coordinate);
-  if (resolved !== undefined && resolved.length > 0) return resolved;
+  if (resolved !== undefined && resolved.length > 0) return point.provenance?.type === "gps" ? townOfFix(resolved) : resolved;
   if (point.provenance?.type === "gps") return YOUR_LOCATION_LABEL;
   return DROPPED_PIN_LABEL;
 }
@@ -838,7 +852,7 @@ function routeCards(
           : formatAddedTime(candidate.durationSeconds, reference.durationSeconds),
       ...(reference === null
         ? {}
-        : { addedMinutes: addedMinutesBetween(candidate.durationSeconds, reference.durationSeconds) }),
+        : { addedMinutes: addedMinutesBetween(candidate.durationSeconds, reference.durationSeconds), comparisonReference: candidate.id === reference.id }),
       badges: [
         ...(publishedSurface === undefined
           ? surfaceBadge === null ? [] : [surfaceBadge]

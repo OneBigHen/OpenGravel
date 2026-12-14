@@ -244,7 +244,31 @@ export function PlanCommitment({
 /** Which placement tool the workspace currently owns the next map click with. */
 export type ArmedPlacementTool = "start" | "finish" | "stop" | null;
 
+export interface SurpriseAction {
+  readonly roll: () => void;
+  readonly locating: boolean;
+  readonly locationError: string | null;
+}
+
+export function SurpriseStart({ surprise, described = false }: { readonly surprise: SurpriseAction; readonly described?: boolean }) {
+  return (
+    <>
+      <button type="button" className="og-secondary og-composer__surprise" data-testid="surprise-me"
+        aria-label="Surprise me" disabled={surprise.locating} onClick={surprise.roll}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="4" transform="rotate(-14 12 12)"/>
+          <path d="M7.5 9.5h.3M12 12h.3M16.5 14.5h.3" strokeWidth="3" />
+        </svg>
+        {surprise.locating ? "Locating…" : <span>{described ? "Surprise me" : "Surprise"}{described && <small>Plan a loop for me</small>}</span>}
+      </button>
+      {surprise.locationError && <p className="og-planner__error" role="alert">{surprise.locationError}</p>}
+    </>
+  );
+}
+
 export interface IntentComposerProps {
+  readonly hideQuickLoop?: boolean;
+  readonly surprise?: SurpriseAction | undefined;
   readonly hideIdleSearch?: boolean;
   readonly viewModel: PlannerViewModel;
   readonly onSetStart: () => void;
@@ -433,6 +457,7 @@ function SaveStar({
 
 export function IntentComposer({
   hideIdleSearch = false,
+  hideQuickLoop = false,
   viewModel,
   onSetStart,
   onSetFinish,
@@ -446,6 +471,7 @@ export function IntentComposer({
   mapUnavailableReason = null,
   placeSearch,
   rideStyle,
+  surprise,
   hideCommitment = false,
 }: IntentComposerProps) {
   const loop = rideStyle?.view.shape === "loop";
@@ -655,7 +681,7 @@ export function IntentComposer({
 
       {/* Trail Glass idle sheet: on a phone with nothing planned, the shape
           switch is hidden and this one tap starts a loop from here. */}
-      {shapeModel === undefined || loop || hiking ? null : (
+      {shapeModel === undefined || loop || hiking || hideQuickLoop ? null : (
         <button
           type="button"
           className="og-chip og-composer__loop-quick"
@@ -667,10 +693,11 @@ export function IntentComposer({
             <path d="M20 12a8 8 0 1 1-2.34-5.66" />
             <path d="M20 4v4h-4" />
           </svg>
-          {/* Three buttons share a 320 px row: the label says where it starts. */}
           Loop
         </button>
       )}
+
+      {!surprise || hiking ? null : <SurpriseStart surprise={surprise} />}
 
       {/* The desktop rail draws this in the sheet's fixed foot instead. */}
       {hideCommitment ? null : (

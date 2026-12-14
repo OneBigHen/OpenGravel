@@ -180,10 +180,13 @@
     display: none;
   }
 
+  /* The status keeps room to be read; the tools wrap under it rather than squeeze it. */
+  .og-planner__sheet .og-sheet__head > .og-planner__status { flex: 1 1 5.5rem; min-width: 5.5rem; color: var(--og-ink-2); font-weight: 600; }
+
   /* The route's edit tools sit in the head beside Undo / Redo. */
   .og-planner__sheet .og-sheet__head > .og-sheet__tools {
     display: flex;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
@@ -209,11 +212,10 @@
     justify-content: flex-end;
   }
 
-  .og-planner__sheet .og-sheet__head .og-editbar__btn {
-    min-height: 44px;
-    padding: 0 var(--og-space-3);
-    font-size: var(--og-text-meta);
-  }
+  .og-planner__sheet .og-sheet__head .og-editbar__btn:not(.og-editbar__btn--go) { border: 0; background: var(--og-surface-2); }
+  .og-planner__sheet .og-sheet__head :is(.og-editbar__row, .og-editbar__btn) { padding: 0 var(--og-space-3); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .og-planner__sheet .og-sheet__head .og-editbar__row { padding: 0; border: 0; background: transparent; }
+  .og-planner__sheet .og-sheet__head .og-editbar__btn { min-height: 44px; font-size: var(--og-text-meta); }
 }
 
 /* Landscape phones: the rail beside the map, edge to edge. */
@@ -242,9 +244,11 @@
    -------------------------------------------------------------------------- */
 @media (max-width: 1180px) and (min-height: 501px) {
   .og-planner {
-    /* Full keeps a 160px strip of map, so the place or ride stays in view; the
-       8px the floating sheet sits above the tab bar comes out of the sheet. */
-    --og-sheet-full: min(calc(100dvh - var(--og-tabbar-h) - var(--og-space-2) - var(--og-safe-top) - 160px), calc(60dvh - var(--og-tabbar-h) - var(--og-space-2)));
+    /* Full is the whole screen under the From / To card (owner 2026-12-13: it
+       filled only half); half and peek keep the map. The 8px the floating
+       sheet sits above the tab bar comes out of the sheet. */
+    --og-sheet-full: calc(100dvh - var(--og-tabbar-h) - var(--og-space-2) - var(--og-safe-top) - 72px);
+    --og-sheet-tool: min(calc(100dvh - var(--og-tabbar-h) - var(--og-space-2) - var(--og-safe-top) - 160px), calc(60dvh - var(--og-tabbar-h) - var(--og-space-2)));
     --og-sheet-half: calc(50dvh - var(--og-tabbar-h) - var(--og-space-2));
   }
 
@@ -287,16 +291,19 @@
     max-height: var(--og-sheet-half);
   }
 
-  /* Full keeps at least 40% of the screen as map, so what is being edited stays in view. */
+  /* A ride's full sheet is nearly the whole screen; a place, Edit ride and Options keep 40% of the map (--og-sheet-tool). */
   .og-planner .og-planner__sheet[data-detent="full"] {
     height: var(--og-sheet-full);
     max-height: none;
   }
+  .og-planner .og-planner__sheet[data-detent="full"][data-place="true"] { height: var(--og-sheet-tool); }
+  /* During a flyover the sheet slides away so the 3D view gets the whole phone; any tap ends the flight and it returns. */
+  .og-planner:has([data-testid="map-flyover"][aria-pressed="true"]) .og-planner__sheet { transform: translateY(calc(100% + var(--og-space-3))); opacity: 0; visibility: hidden; transition: transform var(--og-dur-base) var(--og-ease), opacity var(--og-dur-base) var(--og-ease), visibility 0s linear var(--og-dur-base); }
 
   /* Edit ride / Options are short: as tall as their rows, never a half-empty slab. */
   .og-planner .og-planner__sheet[data-detent="full"]:is([data-sheet-view="edit"], [data-sheet-view="options"]) {
     height: auto;
-    max-height: var(--og-sheet-full);
+    max-height: var(--og-sheet-tool);
   }
 
   .og-planner .og-planner__sheet[data-dragging="true"] {
@@ -638,7 +645,8 @@
   }
 
   .og-planner {
-    --og-sheet-full: min(calc(100dvh - var(--og-tabbar-h) - var(--og-space-1) - var(--og-safe-top) - 160px), calc(60dvh - var(--og-tabbar-h) - var(--og-space-1)));
+    --og-sheet-full: calc(100dvh - var(--og-tabbar-h) - var(--og-space-1) - var(--og-safe-top) - 72px);
+    --og-sheet-tool: min(calc(100dvh - var(--og-tabbar-h) - var(--og-space-1) - var(--og-safe-top) - 160px), calc(60dvh - var(--og-tabbar-h) - var(--og-space-1)));
     --og-sheet-half: calc(50dvh - var(--og-tabbar-h) - var(--og-space-1));
   }
 }
@@ -697,14 +705,15 @@
   list-style: none;
 }
 
-/* One 64px row per ride: its line's colour, its role, time · distance. */
+/* The measured road miles have the full row, even with a time delta and a tick. */
 .og-phone-choice {
-  display: flex;
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--og-space-3);
+  column-gap: var(--og-space-2);
   width: 100%;
   min-height: 64px;
-  padding: var(--og-space-2) var(--og-space-3);
+  padding: var(--og-space-1) var(--og-space-2);
   border: 0;
   border-radius: var(--og-radius-control);
   background: transparent;
@@ -745,13 +754,17 @@
   background: var(--og-route);
 }
 
-.og-phone-choice__body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
+.og-phone-choice__body { display: contents; }
+/* Row 1: name, time, tick. Row 2: the trade (+N min → what it buys). Row 3: totals. */
+.og-phone-choice__swatch { grid-area: 1 / 1 / 4 / 2; }
+.og-phone-choice__role { grid-area: 1 / 2 / 2 / 3; }
+.og-phone-choice__time { grid-area: 1 / 3; font-weight: 700; font-variant-numeric: tabular-nums; }
+.og-phone-choice__check { grid-area: 1 / 4; }
+.og-phone-choice__trade { grid-area: 2 / 2 / 3 / -1; color: var(--og-ink); font-size: var(--og-text-meta); font-weight: 600; line-height: 1.35; }
+.og-phone-choice__buys { color: var(--og-ink-2); }
+.og-phone-choice__trade .og-ride-fact-line { display: inline; }
+.og-phone-choice__trade .og-ride-fact-line > span { white-space: nowrap; }
+.og-phone-choice__meta { grid-area: 3 / 2 / 4 / -1; font-size: var(--og-text-caption); }
 
 .og-phone-choice__role {
   font-size: var(--og-text-body);
@@ -767,12 +780,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.og-phone-choice__delta {
-  flex: none;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-  font-variant-numeric: tabular-nums;
-}
+.og-phone-choice__delta { margin-inline-start: calc(-1 * var(--og-space-1)); padding: 0 var(--og-space-1); border-radius: var(--og-radius-pill); background: var(--og-route-soft); color: var(--og-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .og-phone-choice__check {
   display: inline-flex;

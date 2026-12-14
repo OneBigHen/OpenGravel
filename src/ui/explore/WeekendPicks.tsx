@@ -60,7 +60,9 @@ function PickPreview({ entry, mapboxToken, night }: {
 }) {
   const mapUrl = mapboxToken === undefined
     ? null
-    : staticRouteMapUrl(entry.previewGeometry ?? entry.geometry, { token: mapboxToken, width: 320, height: 200, night });
+    : // The card shows the image at about 2.15:1 (full width × 104 px): ask for that shape so the
+    // route's fit is not cropped off the top and bottom.
+    staticRouteMapUrl(entry.previewGeometry ?? entry.geometry, { token: mapboxToken, width: 336, height: 156, night });
   if (mapUrl !== null) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a remote static map, sized by CSS; next/image would proxy it.
@@ -70,8 +72,8 @@ function PickPreview({ entry, mapboxToken, night }: {
         alt={`${entry.name} on a map`}
         loading="lazy"
         decoding="async"
-        width={320}
-        height={200}
+        width={336}
+        height={156}
       />
     );
   }
@@ -99,7 +101,7 @@ function PickCard({ pick, mapboxToken, night }: {
         href={`/explore/${encodeURIComponent(pick.entry.id)}`}
         onClick={(event) => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          rememberListPosition(window.scrollY);
+          rememberListPosition(window.scrollY, Date.now(), { routeId: pick.entry.id, search: window.location.search });
         }}
       >
         <PickPreview entry={pick.entry} mapboxToken={mapboxToken} night={night} />

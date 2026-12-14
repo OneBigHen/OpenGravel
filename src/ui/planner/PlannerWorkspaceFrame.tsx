@@ -7,8 +7,9 @@
  * renderer and receives the existing MapIntent callback from the workspace.
  */
 
+import { PhoneMapFocus } from "./PhoneMapFocus";
 import { HikeActivityControls } from "@/ui/planner/HikeActivityControls";
-import { useEffect, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 
 import type { RideDocument } from "@/domain/ride/types";
 import type { LibraryServicePort } from "@/application/library/library-service";
@@ -18,7 +19,7 @@ import { PlannerPlacesMap, type PlannerPlacesProps } from "@/ui/places/PlannerPl
 import { PrimaryNav } from "@/ui/nav/PrimaryNav";
 import { PlannerMapEditBar, type PlannerMapEditBarProps } from "@/ui/planner/MapEditBar";
 import type { PlannerLocateMe } from "@/ui/planner/usePlannerPlaces";
-import { useCompactPlanner, useDesktopPlanner, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
+import { useCompactPlanner, useDesktopPlanner, useMarkLayoutReady, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
 import { useRouteScrub } from "@/ui/stores/route-scrub-store";
 import { useRouteComparing } from "@/ui/stores/route-compare-store";
 import { useActivityMode } from "@/ui/stores/activity-mode";
@@ -29,6 +30,7 @@ export type HikeActivityProps = ComponentProps<typeof HikeActivityControls>;
 
 export interface PlannerWorkspaceFrameProps {
   readonly document: RideDocument;
+  readonly needsPanel?: boolean;
   readonly libraryService?: LibraryServicePort;
   readonly headerRef: RefObject<HTMLElement | null>;
   readonly mapSlotRef: RefObject<HTMLDivElement | null>;
@@ -72,6 +74,7 @@ const PROVENANCE_TEXT: Readonly<Record<RideDocument["provenance"]["type"], strin
 
 export function PlannerWorkspaceFrame({
   document,
+  needsPanel,
   headerRef,
   mapSlotRef,
   map,
@@ -89,15 +92,21 @@ export function PlannerWorkspaceFrame({
   trip = null,
   toast,
 }: PlannerWorkspaceFrameProps) {
+  useMarkLayoutReady();
   const hasDrawnRoute = map.scene.routes.some((route) => route.geometry.length >= 2);
   // The desktop rail owns the edit tools (beside undo/redo); every other tier
   // keeps them over the map, where the sheet can fold over them.
   const desktop = useDesktopPlanner();
   const hiking = useActivityMode() === "hike";
+  const [mapFocus, setMapFocus] = useState(false);
   const phone = usePhonePlanner();
   const compact = useCompactPlanner();
-  useSnapBackAfterKeyboard();
   const tripMode = trip !== null && compact;
+  const canFocus = (desktop || (phone && tripMode && hasDrawnRoute)) && !hiking && !needsPanel && armedTool === null;
+  // Reopen the workspace for new decisions. Leave both panels mounted so
+  // that clearing the map for a closer look never loses an edit.
+  if (mapFocus && !canFocus) setMapFocus(false);
+  useSnapBackAfterKeyboard();
   // The elevation profile's scrub point, drawn on the route (UX rework phase 3).
   const scrub = useRouteScrub();
   const comparing = useRouteComparing();
@@ -180,7 +189,7 @@ export function PlannerWorkspaceFrame({
     </>
   );
   return (
-    <main id="main" className="og-planner" data-trip={tripMode ? "true" : undefined} data-activity={hiking ? "hike" : undefined}>
+    <main id="main" className="og-planner" data-map-focus={mapFocus || undefined} data-trip={tripMode ? "true" : undefined} data-activity={hiking ? "hike" : undefined}>
       <header className="og-planner__header" ref={headerRef}>
         <div className="og-planner__identity">
           <h1>OpenGravel</h1>
@@ -195,9 +204,20 @@ export function PlannerWorkspaceFrame({
             </p>
           ) : null}
         </div>
+        {desktop && canFocus && (
+          <button type="button" className="og-chip og-map-focus" aria-label={mapFocus ? "Show panels" : "Full map"}
+            aria-pressed={mapFocus} onClick={() => setMapFocus(!mapFocus)}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d={mapFocus ? "M9 5v14M15 5v14" : "M8 12h8m-3-3 3 3-3 3"} />
+            </svg>
+            {mapFocus ? "Show panels" : "Full map"}
+          </button>
+        )}
         <PrimaryNav current="/" />
       </header>
 
+      <PhoneMapFocus.Provider value={phone && canFocus ? { active: mapFocus, setActive: setMapFocus } : null}>
       <div className="og-planner__body">
         <div
           className="og-planner__map-slot"
@@ -209,6 +229,7 @@ export function PlannerWorkspaceFrame({
         >
           <PlannerPlacesMap
             {...map}
+            onEscape={mapFocus ? () => setMapFocus(false) : map.onEscape}
             scene={scene}
             hint={hint}
             // Editing a breadcrumb, or after "set your start / destination", a tap
@@ -217,7 +238,7 @@ export function PlannerWorkspaceFrame({
             layers={layers}
             clusterControls={clusterControls}
           />
-          {tripMode ? trip : topSearch}
+          {tripMode ? trip : desktop ? null : topSearch}
           {activity === undefined ? null : <HikeActivityControls {...activity} />}
           {glance}
           {editBar === undefined || desktop || (phone && compact && editBar.breadcrumb?.editing !== true && document.intent.breadcrumb == null && (document.intent.finish !== null || hasDrawnRoute)) ? null : <PlannerMapEditBar {...editBar} />}
@@ -230,6 +251,7 @@ export function PlannerWorkspaceFrame({
         {children}
         {toast}
       </div>
+      </PhoneMapFocus.Provider>
     </main>
   );
 }

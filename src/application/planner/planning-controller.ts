@@ -47,6 +47,7 @@
  * (`policyVersion: "unscored-stub"`, `emptyRouteRoles()`).
  */
 
+import { keepsShownRide } from "./upgrade-guard";
 import { OFFLINE_ROUTING_WARNING } from "@/application/offline/offline-route-fallback";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { GeometryRef, RideId } from "@/domain/ride/ids";
@@ -440,6 +441,8 @@ interface InternalState {
 
 /** One attempt: everything whose lifetime is the generation (fenced). */
 interface Run {
+  /** The route the rider was shown that a later pick may not quietly replace (upgrade guard). */
+  heldFingerprint?: string;
   readonly loopVariation: number;
   readonly generation: number;
   readonly rideId: RideId;
@@ -848,7 +851,12 @@ class PlanningSessionController implements PlanningController {
       candidates: run.candidates.filter((candidate) => candidate.eligibility.eligible),
       ...(run.discoveryTimebox === undefined ? {} : { discoveryTimebox: run.discoveryTimebox }),
     });
-    return assigned ?? providerRolesFor(run);
+    const roles = assigned ?? providerRolesFor(run);
+    // The upgrade guard holds the shown route whichever authority picked (a
+    // local-history role assigner included).
+    const held = run.heldFingerprint === undefined ? undefined
+      : run.candidates.find((candidate) => candidate.fingerprint === run.heldFingerprint && candidate.eligibility.eligible);
+    return held === undefined ? roles : { ...roles, "best-ride": held.id };
   }
 
   /* ---------------------------------------------------------------------
@@ -1002,17 +1010,39 @@ class PlanningSessionController implements PlanningController {
     // fast first route) speaks for the whole attempt: the first answer's pick
     // was made without the alternatives, so it must not keep the role. Without
     // this the 3% dirt first route stayed "Best ride" over a 43% dirt loop.
+    // ...unless that pick would take away the bends or dirt the rider asked
+    // for on the route already on screen: then the shown route stays Best ride.
+    const shown = this.state.selectionSource === "rider"
+      ? undefined
+      : run.candidates.find((candidate) => candidate.id === this.state.selectedRouteId);
+    const nextBest = normalized.find((candidate) => set.candidates.some(
+      (raw) => raw.providerMetadata?.["fingerprint"] === candidate.fingerprint && raw.providerMetadata?.["bestRide"] === true,
+    ));
+    // A loop inside the asked-for ride time always beats one outside it.
+    const inBox = (candidate: RouteCandidate): boolean => run.discoveryTimebox === undefined ||
+      Math.abs(candidate.durationSeconds / 60 - run.discoveryTimebox.targetMinutes) <= run.discoveryTimebox.toleranceMinutes;
+    const keepShown = shown !== undefined && nextBest !== undefined &&
+      shown.fingerprint !== nextBest.fingerprint && (inBox(shown) || !inBox(nextBest)) &&
+      keepsShownRide(request.options, shown, nextBest);
+    if (keepShown) run.heldFingerprint = shown.fingerprint;
+    else if (nextBest !== undefined) delete run.heldFingerprint;
     for (const key of ["bestRide", "lowerWorkload"] as const) {
+      if (key === "bestRide" && keepShown) continue;
       if (!set.candidates.some((candidate) => candidate.providerMetadata?.[key] === true)) continue;
       for (const [fingerprint, hint] of run.roleHints) run.roleHints.set(fingerprint, { ...hint, [key]: false });
     }
     for (const candidate of set.candidates) {
       const fingerprint: unknown = candidate.providerMetadata?.["fingerprint"];
       if (typeof fingerprint !== "string") continue;
+      const known = run.roleHints.get(fingerprint);
       run.roleHints.set(fingerprint, {
-        bestRide: candidate.providerMetadata?.["bestRide"] === true,
+        bestRide: keepShown ? known?.bestRide === true : candidate.providerMetadata?.["bestRide"] === true,
         lowerWorkload: candidate.providerMetadata?.["lowerWorkload"] === true,
       });
+    }
+    if (keepShown) {
+      const hint = run.roleHints.get(shown.fingerprint);
+      run.roleHints.set(shown.fingerprint, { bestRide: true, lowerWorkload: hint?.lowerWorkload ?? false });
     }
     // The fast first-route answer and the full answer both carry the main
     // route; keep the first copy so the rider sees one card, not two.

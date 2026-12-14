@@ -283,6 +283,21 @@ describe("buildMapScene — projection from document, session and UI selection",
     expect(scene.points.map((point) => point.kind)).toEqual(["start"]);
   });
 
+  it("draws the same choices as Compare while preserving original route colors", () => {
+    const a = candidate(ROUTE_A_ID, ROUTE_REF_A);
+    const b = candidate(ROUTE_B_ID, ROUTE_REF_B);
+    const extra = candidate(asRouteCandidateId("route_extra"), ROUTE_REF_B);
+    const scene = buildMapScene(sceneInput({
+      session: sessionWith({
+        phase: "ready",
+        committedBundle: bundle([a, extra, b], ROUTE_A_ID),
+        selectedRouteId: ROUTE_A_ID,
+      }),
+      routeNames: { [a.id]: "Fastest", [b.id]: "Twistiest" },
+    }));
+    expect(scene.routes.map(({ id, tint }) => [id, tint])).toEqual([[a.id, 0], [b.id, 2]]);
+  });
+
   it("marks the bundle's selected route and leaves the rest as alternatives", () => {
     const a = candidate(ROUTE_A_ID, ROUTE_REF_A);
     const b = candidate(ROUTE_B_ID, ROUTE_REF_B);

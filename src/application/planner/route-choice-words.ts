@@ -138,13 +138,22 @@ export function compareChoiceNames(
 ): Readonly<Record<string, string>> {
   const words = routeChoiceWords(cards);
   const names: Record<string, string> = {};
+  const said = (word: RouteChoiceWord): string => word === "Quickest" ? "Fastest" : word;
+  const taken = new Set(Object.values(words).map(said));
   cards.forEach((card, index) => {
     const word = words[card.routeId];
-    names[card.routeId] = word === undefined
-      ? `Option ${index + 1}`
-      : word === "Quickest"
-        ? "Fastest"
-        : word;
+    // A card whose role already says the word (the Fastest route) is skipped by
+    // routeChoiceWords so the word is not repeated beside its role label; here
+    // the row name is the only label, so it says it (was "Option 2", 2026-12-12).
+    // Only a measured winner gets its role's word back: the role alone is no proof
+    // (Most dirt is awarded on surface fit, not unpaved miles).
+    const role = ROLE_SAYS[card.roleKey];
+    const trait = role === undefined ? undefined : TRAITS.find((entry) => entry.word === role);
+    const roleName = word === undefined && trait !== undefined && strictWinner(cards, trait) === card && !taken.has(said(trait.word))
+      ? said(trait.word)
+      : undefined;
+    if (roleName !== undefined) taken.add(roleName);
+    names[card.routeId] = word !== undefined ? said(word) : roleName ?? `Option ${index + 1}`;
   });
   return names;
 }

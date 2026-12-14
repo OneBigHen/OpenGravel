@@ -180,7 +180,10 @@ export interface RouteWeatherReading {
 }
 
 /** One point of the answer: where, when, and what the sky is doing there. */
-export interface RouteWeatherSample extends RouteWeatherPoint, RouteWeatherReading {}
+export interface RouteWeatherSample extends RouteWeatherPoint, RouteWeatherReading {
+  /** Same sample, departing one hour later, using the same hourly forecast. */
+  readonly later?: RouteWeatherReading;
+}
 
 /** What `/api/weather/route` answers. */
 export interface RouteWeatherReport {
@@ -365,7 +368,14 @@ function isSample(value: unknown): value is RouteWeatherSample {
     && isFiniteNumber(sample["mile"])
     && (sample["eta"] === null || (typeof sample["eta"] === "string" && Number.isFinite(Date.parse(sample["eta"]))))
     && (sample["elapsedSeconds"] === null || isFiniteNumber(sample["elapsedSeconds"]))
-    && (sample["tempF"] === null || isFiniteNumber(sample["tempF"]))
+    && validReading(sample)
+    && (sample["later"] === undefined || validReading(sample["later"]));
+}
+
+function validReading(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const sample = value as Record<string, unknown>;
+  return (sample["tempF"] === null || isFiniteNumber(sample["tempF"]))
     && (sample["rainChancePct"] === null || isFiniteNumber(sample["rainChancePct"]))
     && (sample["windMph"] === null || isFiniteNumber(sample["windMph"]))
     && (sample["shortForecast"] === null || typeof sample["shortForecast"] === "string");

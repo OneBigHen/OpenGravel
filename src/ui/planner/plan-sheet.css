@@ -71,6 +71,8 @@
   .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] .og-sheet__body {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    /* Four quick starts share one row, and wrap to two only when big text needs it. */
+    &:has(.og-composer__surprise) { display: flex; flex-flow: row wrap; }
     gap: var(--og-space-2);
     overflow: visible;
   }
@@ -79,7 +81,7 @@
     display: contents;
   }
 
-  .og-planner__sheet[data-idle="true"] .og-composer > :not(.og-composer__row, .og-composer__loop-quick, .og-advisor, .og-shortcuts),
+  .og-planner__sheet[data-idle="true"] .og-composer > :not(.og-composer__row, .og-composer__loop-quick, .og-composer__surprise, .og-planner__error, .og-advisor, .og-shortcuts),
   .og-planner__sheet[data-idle="true"] .og-plan-actions > :not(.og-plan-actions__record-row, .og-planner__error),
   .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-refine, .og-phone-tools, .og-composer__row) {
     display: none;
@@ -94,7 +96,7 @@
     order: 2;
   }
 
-  .og-planner__sheet[data-idle="true"] :is(.og-composer__loop-quick, .og-plan-actions__record, .og-plan-actions__free-ride) {
+  .og-planner__sheet[data-idle="true"] :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride) {
     display: inline-flex;
     flex-direction: row;
     align-items: center;
@@ -116,13 +118,13 @@
     overflow-wrap: anywhere;
   }
 
-  .og-planner__sheet[data-idle="true"] :is(.og-composer__loop-quick, .og-plan-actions__record, .og-plan-actions__free-ride) svg {
+  .og-planner__sheet[data-idle="true"] :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride) svg {
     width: 18px;
     height: 18px;
     color: var(--og-primary-text);
   }
 
-  .og-planner__sheet[data-idle="true"] :is(.og-composer__loop-quick, .og-plan-actions__record, .og-plan-actions__free-ride):active {
+  .og-planner__sheet[data-idle="true"] :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride):active {
     background: var(--og-press);
   }
 
@@ -155,33 +157,20 @@
 
   .og-phone-summary__where {
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   /* Full sheet width (N3): the bar is a button that shows the longest unpaved
      stretch, so it is as wide as the sheet and reads at a glance. */
-  .og-phone-summary .og-phone-summary__strip { display: flex; width: 100%; max-width: none; height: 10px; flex: none; margin: 2px 0 4px; padding: 0; border: 0; background: none; }
-  .og-phone-summary button.og-phone-summary__strip { cursor: pointer; min-height: 10px; }
+  .og-phone-summary .og-phone-summary__strip { display: flex; width: 100%; max-width: none; height: 8px; gap: 3px; overflow: visible; flex: none; margin: 2px 0 4px; padding: 0; border: 0; background: none; }
+  .og-planner .og-planner__sheet .og-phone-summary button.og-phone-summary__strip { position: relative; cursor: pointer; min-height: 10px; } /* not the sheet's 48px button floor: a 10px bar with a tappable halo (::after) */
+  .og-planner .og-planner__sheet .og-phone-summary button.og-phone-summary__strip::after { content: ""; position: absolute; inset: -14px 0; }
   .og-phone-summary .og-truth { margin-top: var(--og-space-2); }
 
   .og-phone-summary .og-primary {
     width: 100%;
     min-height: 52px;
     font-size: var(--og-text-body);
-  }
-
-  .og-phone-summary__compare {
-    align-self: flex-start;
-    min-height: var(--og-touch);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--og-primary-text);
-    font: inherit;
-    font-size: var(--og-text-meta);
-    font-weight: 600;
-    cursor: pointer;
   }
 
   /* One-tap ride style: Roads and Surface as segmented tracks. */
@@ -424,7 +413,4 @@
 
 .og-planner__error-icon { flex: none; }
 
-.og-planner__error-row .og-planner__error-retry {
-  flex: none;
-  min-height: 44px;
-}
+.og-planner__error-row .og-planner__error-retry { flex: none; min-height: 44px; }

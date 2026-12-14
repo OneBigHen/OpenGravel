@@ -309,6 +309,14 @@ describe("three lines for six routes on three bikes", () => {
     expect(checked).toEqual({ tone: "unknown", text: "Closure check did not answer" });
   });
 
+  it("says plainly when no closure feed covers the area, never that it failed or that the route is open", () => {
+    const unknown = (reason: string) => ({ closures: { value: null, status: "unknown" as const, confidence: null, provenance: [], reason } });
+    const line = (reason: string) => rideTruth({ evidence: { ...ROUTES[4]!.evidence, ...unknown(reason) }, distanceMeters: TWENTY_MI, bike: TOURING })[2];
+    expect(line("No closure feed covers this route.")).toEqual({ tone: "unknown", text: "No closure feed for this area" });
+    expect(line("No closure feed covers all of this route.")).toEqual({ tone: "unknown", text: "Closures checked on part of this route only" });
+    expect(line("Closure check incomplete: PennDOT timed out")).toEqual({ tone: "unknown", text: "Closure check did not answer" });
+  });
+
   it("is bad when a closure was reported", () => {
     const [, , checked] = rideTruth({
       evidence: ROUTES[5]!.evidence,

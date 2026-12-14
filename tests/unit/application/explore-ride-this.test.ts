@@ -24,6 +24,7 @@ import {
   PREPARED_ROUTE_TTL_MS,
   KEPT_ROUTE_STORAGE_KEY,
   forgetKeptRoute,
+  keepPlannedRoute,
   readKeptRoute,
   preparedRouteGeometryRefs,
   takePreparedRoute,
@@ -439,5 +440,84 @@ describe("the map card's Ride this", () => {
       fetch: (async () => new Response("{}", { status: 404 })) as typeof fetch,
     });
     expect(missing).toBeNull();
+  });
+});
+
+describe("keepPlannedRoute (reopening the app keeps the ride)", () => {
+  const planned = (overrides: Partial<PlanningSessionSnapshot> = {}): PlanningSessionSnapshot => {
+    const answer = preparedRouteAnswer({
+      version: 1, rideId: "ride-loop" as PreparedRoute["rideId"], rideRevision: 4,
+      geometryRef: "geo-planned" as GeometryRef, distanceMeters: 86_000, durationSeconds: 7_860, preparedAt: NOW,
+    });
+    const candidate = { ...answer.candidates[0]!, provider: { providerId: "graphhopper", profile: "motorcycle_twisty" } };
+    const bundle = { ...answer, candidates: [candidate], createdAt: new Date().toISOString() };
+    return {
+      ...emptyPlanningSession(),
+      identity: { rideId: bundle.rideId, rideRevision: 4, planningGeneration: 1 },
+      phase: "ready",
+      committedBundle: bundle,
+      lastGoodBundle: bundle,
+      selectedRouteId: bundle.selectedRouteId,
+      ...overrides,
+    } as PlanningSessionSnapshot;
+  };
+
+  it("keeps the settled route so a reload opens the same ride", () => {
+    const kept = memoryStorage();
+    keepPlannedRoute(planned(), { storage: kept });
+    const again = readKeptRoute("ride-loop", { storage: kept });
+    expect(again?.geometryRef).toBe("geo-planned");
+    expect(again?.rideRevision).toBe(4);
+    expect(again?.origin).toBe("planned");
+    const reopened = preparedRouteAnswer(again!);
+    expect(reopened.candidates[0]?.distanceMeters).toBe(86_000);
+  });
+
+  it("plans again once a kept plan is older than six hours", () => {
+    const kept = memoryStorage();
+    const old = planned();
+    const bundle = { ...old.committedBundle!, createdAt: new Date(Date.now() - 7 * 3600_000).toISOString() };
+    keepPlannedRoute({ ...old, committedBundle: bundle, lastGoodBundle: bundle }, { storage: kept });
+    expect(readKeptRoute("ride-loop", { storage: kept })).toBeNull();
+  });
+
+  it("brings the route's warnings back and leaves hikes alone", () => {
+    const kept = memoryStorage();
+    const base = planned();
+    const warning = { id: "w1", code: "road-work", severity: "warning", message: "Road work on PA-61" } as const;
+    const withWarning = { ...base.committedBundle!, candidates: [{ ...base.committedBundle!.candidates[0]!, warnings: [warning] }] };
+    keepPlannedRoute({ ...base, committedBundle: withWarning, lastGoodBundle: withWarning }, { storage: kept });
+    expect(preparedRouteAnswer(readKeptRoute("ride-loop", { storage: kept })!).candidates[0]?.warnings).toEqual([warning]);
+    const hikes = memoryStorage();
+    const hike = { ...base.committedBundle!, candidates: [{ ...base.committedBundle!.candidates[0]!, provider: { providerId: "graphhopper", profile: "hike" } }] };
+    keepPlannedRoute({ ...base, committedBundle: hike, lastGoodBundle: hike }, { storage: hikes });
+    expect(hikes.keys()).toHaveLength(0);
+  });
+
+  it("keeps nothing while the plan is still being worked out", () => {
+    const kept = memoryStorage();
+    keepPlannedRoute(planned({ phase: "alternatives-loading" }), { storage: kept });
+    expect(kept.keys()).toHaveLength(0);
+  });
+
+  it("does not overwrite an Explore line with itself", () => {
+    const kept = memoryStorage();
+    const session = preparedRouteSession({
+      version: 1, rideId: "ride-loop" as PreparedRoute["rideId"], rideRevision: 1,
+      geometryRef: "geo-explore" as GeometryRef, distanceMeters: 50_000, durationSeconds: 4_000, preparedAt: NOW,
+    });
+    keepPlannedRoute(session, { storage: kept });
+    expect(kept.keys()).toHaveLength(0);
+  });
+
+  it("a reload at the kept revision shows the kept ride and does not plan again", async () => {
+    const kept = memoryStorage();
+    keepPlannedRoute(planned(), { storage: kept });
+    const { service } = idleService();
+    const begin = vi.spyOn(service, "begin");
+    const wrapped = withPreparedRoute(service, readKeptRoute("ride-loop", { storage: kept }));
+    await wrapped.begin({ rideId: "ride-loop" as PreparedRoute["rideId"], rideRevision: 4, intent: {} as never });
+    expect(begin).not.toHaveBeenCalled();
+    expect(wrapped.snapshot().committedBundle?.candidates[0]?.geometryRef).toBe("geo-planned");
   });
 });

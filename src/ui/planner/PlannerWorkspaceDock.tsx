@@ -7,6 +7,7 @@
  * lays out status, history, composition, route decisions and refinement.
  */
 
+import { ShowRideButton } from "./PhoneMapFocus";
 import {
   useCallback,
   useEffect,
@@ -33,7 +34,7 @@ import type { PlannerViewModel } from "@/application/planner/planner-view-model"
 import { useActivityMode } from "@/ui/stores/activity-mode";
 import type { SheetDetent } from "@/ui/stores/planner-ui-store";
 import type { RoadTapOffer } from "@/ui/planner/hooks/usePlannerRoadSpans";
-import { useCompactPlanner, useDesktopPlanner, usePhonePlanner } from "./usePhonePlanner";
+import { useCompactPlanner, useDesktopPlanner, useMapFirstPhone, usePhonePlanner } from "./usePhonePlanner";
 import { NO_FINISH_LABEL, NO_START_LABEL } from "@/application/planner/planner-view-model";
 import { CLEAR_RIDE_LABEL } from "@/ui/stores/ride-document-store";
 import { destinationLineFor } from "@/ui/planner/destination-line";
@@ -42,10 +43,11 @@ import { IntentComposer, PlanCommitment } from "@/ui/planner/IntentComposer";
 import { PlannerMapEditBar, type PlannerMapEditBarProps } from "@/ui/planner/MapEditBar";
 import { PlannerRefineWorkspace } from "@/ui/planner/PlannerRefineWorkspace";
 import { PlannerResultPanel } from "@/ui/planner/PlannerResultPanel";
-import { PlannerWorkspaceStatus } from "@/ui/planner/PlannerWorkspaceStatus";
+import { PlannerWorkspaceStatus, statusNeedsAttention } from "@/ui/planner/PlannerWorkspaceStatus";
 
 export interface PlannerWorkspaceDockProps {
   readonly placeSheet?: ReactNode;
+  readonly rideOptionsHost?: HTMLElement | null;
   readonly onDismissPlace?: (() => void) | undefined;
   readonly showOptions?: boolean;
   readonly onFullSheet?: () => void;
@@ -132,6 +134,7 @@ function HistoryGlyph({ direction }: { readonly direction: "undo" | "redo" }) {
 
 export function PlannerWorkspaceDock({
   placeSheet,
+  rideOptionsHost = null,
   onDismissPlace,
   showOptions = false,
   onFullSheet,
@@ -225,6 +228,8 @@ export function PlannerWorkspaceDock({
             </div>
   );
   const phone = usePhonePlanner();
+  const mapFirst = useMapFirstPhone() && !hiking;
+  const mapFirstHome = mapFirst && idle && !placeSheet;
   // The desktop rail is the only tier that puts the edit tools in the panel; the
   // frame renders them over the map everywhere else (the two checks are the same
   // query, so they can never both render the bar).
@@ -237,6 +242,23 @@ export function PlannerWorkspaceDock({
   // destination typed above still plans itself.
   const currentLocation = composer.placeSearch?.currentLocation;
   const shapeActions = composer.rideStyle?.actions;
+  const topRide = mapFirstHome && rideOptionsHost !== null && sheetDetent === "peek" && composer.armedTool == null ? {
+    host: rideOptionsHost,
+    surprise: composer.surprise,
+    onEdit: onFullSheet,
+    onLoop: shapeActions === undefined ? undefined : (minutes: number): void => {
+      shapeActions.setShape("loop");
+      shapeActions.setLoopMinutes(minutes);
+      if (composer.viewModel.startLabel === NO_START_LABEL) currentLocation?.onUse();
+    },
+  } : undefined;
+  // A GPS starter belongs to the quiet map until the rider adds a destination
+  // or edits the route; the device's location is not an authored trip.
+  const intent = results.actions.document.intent;
+  const gpsOnly = intent.start?.provenance.type === "gps" && intent.stops.length === 0 && intent.shaping.length === 0;
+  // A failure, quota or tab conflict keeps the sheet: its head is where they and their Retry live.
+  const searchOwnsIdle = topRide !== undefined && history === null && (!canClear || gpsOnly) && viewModel.undoLabel !== CLEAR_RIDE_LABEL
+    && !statusNeedsAttention(status);
   // Only while Loop is the chosen shape: with "To a destination" selected the big
   // button must not say "Make my loop" (QA-21).
   const loopFirst = desktop && idle && loopRide && !hiking && currentLocation !== undefined && shapeActions !== undefined &&
@@ -278,6 +300,10 @@ export function PlannerWorkspaceDock({
     onStyle: () => reveal(".og-phone-style", () => undefined),
     onShowExtent,
   } : undefined, [phone, reveal, onShowExtent]);
+  const showingPlace = Boolean(placeSheet);
+  useEffect(() => {
+    if (showingPlace) bodyRef.current?.scrollTo?.({ top: 0 });
+  }, [showingPlace]);
   // A new answer leads the rail (results first), so the rail returns to the top
   // when it lands, wherever the rider had scrolled to edit the ride.
   const answerKey = viewModel.routeCards.map((card) => card.routeId).join("|");
@@ -293,6 +319,7 @@ export function PlannerWorkspaceDock({
       data-detent={detent}
       ref={dockRef}
     >
+      <ShowRideButton />
       {glance}
       <Sheet
         className="og-planner__panel og-planner__sheet"
@@ -302,6 +329,7 @@ export function PlannerWorkspaceDock({
         data-sheet-view={activeSheetView}
         data-place={placeSheet ? "true" : undefined}
         data-idle={idle && !placeSheet ? "true" : undefined}
+        data-ride-tools-top={searchOwnsIdle || undefined}
         data-has-ride={hasChoices ? "true" : "false"}
         data-planning={planning ? "true" : undefined}
         label="Ride planning"
@@ -317,6 +345,8 @@ export function PlannerWorkspaceDock({
         foot={commitment}
         handleLabel={compact ? undefined : sheetDetent === "mini" ? "Show planner" : `${sheetDetent === "expanded" ? "Hide" : "Show"} ${hasChoices ? "ride choices" : "ride style"}${hasChoices ? ` (${viewModel.routeCards.length})` : ""}`}
         head={<>
+          {desktop && !hiking && !placeSheet && !hasChoices && !planning &&
+            <h2 className="og-plan-heading">{loopRide ? "Build a loop" : "Plan a ride"}</h2>}
           <PlannerWorkspaceStatus {...status} />
 
           {/*
@@ -487,6 +517,7 @@ export function PlannerWorkspaceDock({
           {hasChoices ? (
             <PlannerResultPanel
               {...results}
+              onOpenDetails={compact && detent !== "full" ? onFullSheet : undefined}
               showOptions={optionsMode}
               startLabel={results.actions.document.intent.start?.provenance.type === "gps" ? "My location" : results.actions.document.intent.start?.label ?? composer.viewModel.startLabel}
               finishLabel={results.actions.document.intent.finish?.provenance.type === "gps" ? "My location" : results.actions.document.intent.finish?.label ?? composer.viewModel.finishLabel}
@@ -507,8 +538,9 @@ export function PlannerWorkspaceDock({
               {history}
             </div>
           ) : null}
-          {(!optionsMode || activeSheetView === "edit") && <IntentComposer {...composer} hideIdleSearch={idle && !desktop && (detent === "peek" || Boolean(placeSheet))} hideCommitment={desktop} {...(planning ? { onCancelPlanning } : {})} />}
-          {hasChoices ? null : <PlannerResultPanel {...results} />}
+          {(!optionsMode || activeSheetView === "edit") && <IntentComposer {...composer} hideQuickLoop={topRide !== undefined} surprise={idle && !placeSheet && topRide === undefined ? composer.surprise : undefined} hideIdleSearch={idle && !desktop && (detent === "peek" || Boolean(placeSheet))} hideCommitment={desktop} {...(planning ? { onCancelPlanning } : {})} />}
+          {desktop && !hasChoices && !hiking ? results.stopTabs : null}
+          {hasChoices ? null : <PlannerResultPanel {...results} actions={topRide === undefined ? results.actions : { ...results.actions, quickStart: topRide }} />}
           {optionsMode && activeSheetView === "options" && composer.rideStyle !== undefined ? (selectedOption === null ? <PlannerOptionRows
             values={{ bike: results.briefing.bikes.find((bike) => bike.id === results.briefing.ride.intent.bike.bikeId)?.name ?? "Saved bike", style: ROAD_CHARACTER_LABELS[composer.rideStyle.view.roadCharacter], surface: SURFACE_LABELS[composer.rideStyle.view.surface], time: composer.rideStyle.view.shape === "loop" ? formatRideTime(composer.rideStyle.view.loopMinutes) : "Destination", traffic: TRAFFIC_LABELS[composer.rideStyle.view.traffic], stops: String(refine.summaryCounts.stops), areas: String(refine.summaryCounts.avoidAreas), roads: String(refine.summaryCounts.roadSpans), sketch: refine.summaryCounts.sketch ? "Drawn" : "None" }}
             hasRoute={refine.roadSpans !== null} onSelect={setSelectedOption}

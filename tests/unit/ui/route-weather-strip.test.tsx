@@ -8,18 +8,19 @@
  * about has to be the ride's own.
  */
 
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RouteWeatherReport, RouteWeatherSample } from "@/application/weather/route-weather";
 import type { Coordinate } from "@/domain/ride/types";
-import { PlannerRouteWeather, nearestQuarterHour } from "@/ui/planner/PlannerRouteWeather";
+import { PlannerRouteWeather } from "@/ui/planner/PlannerRouteWeather";
 import { RouteWeatherStrip, routeWeatherGlyph } from "@/ui/weather/RouteWeatherStrip";
 import type { RouteWeatherState } from "@/ui/weather/useRouteWeather";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const ZONE = "America/New_York";
@@ -162,18 +163,6 @@ describe("RouteWeatherStrip", () => {
   });
 });
 
-describe("nearestQuarterHour", () => {
-  it("rounds a clock reading to the quarter hour the forecast can answer", () => {
-    expect(nearestQuarterHour("2026-10-27T15:07:00.000Z")).toBe("2026-10-27T15:00:00.000Z");
-    expect(nearestQuarterHour("2026-10-27T15:08:00.000Z")).toBe("2026-10-27T15:15:00.000Z");
-    expect(nearestQuarterHour("2026-10-27T15:53:00.000Z")).toBe("2026-10-27T16:00:00.000Z");
-  });
-
-  it("leaves an instant it cannot read alone", () => {
-    expect(nearestQuarterHour("later")).toBe("later");
-  });
-});
-
 describe("PlannerRouteWeather", () => {
   const LINE: readonly Coordinate[] = [
     { lon: -75.91, lat: 40.61 },
@@ -208,18 +197,35 @@ describe("PlannerRouteWeather", () => {
     expect(body["line"]).toEqual(LINE.map((point) => ({ lon: point.lon, lat: point.lat })));
   });
 
-  it("asks about a quarter hour, not the exact second, for a ride leaving now", async () => {
-    const fetchMock = stubFetch(report({ headline: "Dry the whole way", samples: [sample({ rainChancePct: 5 })] }));
-    render(<PlannerRouteWeather route={ROUTE} departure={{ kind: "now" }} time={{ kind: "none" }} />);
+  it("requests the actual departure so a 50-minute ride finishes in the 4 PM forecast", async () => {
+    vi.setSystemTime(new Date("2026-07-01T19:14:00.000Z"));
+    const fetchMock = stubFetch(report());
+    render(<PlannerRouteWeather route={{ ...ROUTE, durationSeconds: 3000 }} departure={{ kind: "now" }} time={{ kind: "none" }} />);
 
     expect(await screen.findByTestId("route-weather")).toBeInTheDocument();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    const departureTime = String((JSON.parse(String(init.body)) as Record<string, unknown>)["departureTime"]);
-    const instant = Date.parse(departureTime);
-    expect(Number.isFinite(instant)).toBe(true);
-    expect(instant % (15 * 60 * 1000)).toBe(0);
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      departureTime: "2026-07-01T19:14:00.000Z", durationSeconds: 3000,
+    });
+  });
+
+  it("warns about a pre-sunrise start even when the finish is in daylight", async () => {
+    vi.setSystemTime(new Date("2026-07-01T09:00:00.000Z"));
+    stubFetch(report({ samples: [sample()] }));
+    render(<PlannerRouteWeather route={ROUTE} departure={{ kind: "now" }} time={{ kind: "none" }} />);
+
+    expect(await screen.findByTestId("ride-verdict")).toHaveTextContent("Starts in the dark");
+  });
+
+  it("reports unknown departure daylight when solar crossings cannot be calculated", async () => {
+    stubFetch(report({ samples: [sample()] }));
+    render(<PlannerRouteWeather
+      route={{ ...ROUTE, geometry: [{ lat: 89, lon: -75 }, LINE[2]!] }}
+      departure={{ kind: "future", at: "2026-07-02T15:00:00.000Z" }}
+      time={{ kind: "none" }}
+    />);
+
+    expect(await screen.findByTestId("ride-verdict")).toHaveTextContent("Departure daylight unknown");
   });
 
   it("keeps the elevation and the ride when the weather is unavailable", async () => {
