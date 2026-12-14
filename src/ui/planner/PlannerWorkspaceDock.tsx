@@ -43,7 +43,7 @@ import { IntentComposer, PlanCommitment } from "@/ui/planner/IntentComposer";
 import { PlannerMapEditBar, type PlannerMapEditBarProps } from "@/ui/planner/MapEditBar";
 import { PlannerRefineWorkspace } from "@/ui/planner/PlannerRefineWorkspace";
 import { PlannerResultPanel } from "@/ui/planner/PlannerResultPanel";
-import { PlannerWorkspaceStatus } from "@/ui/planner/PlannerWorkspaceStatus";
+import { PlannerWorkspaceStatus, statusNeedsAttention } from "@/ui/planner/PlannerWorkspaceStatus";
 
 export interface PlannerWorkspaceDockProps {
   readonly placeSheet?: ReactNode;
@@ -256,7 +256,9 @@ export function PlannerWorkspaceDock({
   // or edits the route; the device's location is not an authored trip.
   const intent = results.actions.document.intent;
   const gpsOnly = intent.start?.provenance.type === "gps" && intent.stops.length === 0 && intent.shaping.length === 0;
-  const searchOwnsIdle = topRide !== undefined && history === null && (!canClear || gpsOnly) && viewModel.undoLabel !== CLEAR_RIDE_LABEL;
+  // A failure, quota or tab conflict keeps the sheet: its head is where they and their Retry live.
+  const searchOwnsIdle = topRide !== undefined && history === null && (!canClear || gpsOnly) && viewModel.undoLabel !== CLEAR_RIDE_LABEL
+    && !statusNeedsAttention(status);
   // Only while Loop is the chosen shape: with "To a destination" selected the big
   // button must not say "Make my loop" (QA-21).
   const loopFirst = desktop && idle && loopRide && !hiking && currentLocation !== undefined && shapeActions !== undefined &&

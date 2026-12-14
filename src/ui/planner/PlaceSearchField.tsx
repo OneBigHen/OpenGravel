@@ -403,7 +403,13 @@ export function PlaceSearchField({
         <strong>{trimmed === "" ? "Where to?" : "Places"}</strong>
         <button type="button" className="og-place-search__dismiss" onClick={dismissJourney}>Close search</button>
       </div>}
-      {journeySearch && <div hidden={trimmed !== ""}>{emptyActions}</div>}
+      {journeySearch && <div hidden={trimmed !== ""}
+        // Safari blurs to a null relatedTarget on a tapped button or link, which
+        // closed the panel before the click landed. Keep focus where it is,
+        // except on fields that need it.
+        onMouseDown={(event) => {
+          if (!(event.target instanceof Element) || event.target.closest("input, select, textarea") === null) event.preventDefault();
+        }}>{emptyActions}</div>}
       <ul
         id={listId}
         role="listbox"
