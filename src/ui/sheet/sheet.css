@@ -755,10 +755,11 @@
 }
 
 .og-phone-choice__body { display: contents; }
-.og-phone-choice__swatch { grid-area: 1 / 1 / 4 / 2; }
+.og-phone-choice__swatch { grid-area: 1 / 1 / 5 / 2; }
 .og-phone-choice__role { grid-area: 1 / 2 / 2 / 3; }
 .og-phone-choice__meta { grid-area: 2 / 2 / 3 / -1; }
 .og-phone-choice__roads { grid-area: 3 / 2 / 4 / -1; }
+.og-phone-choice__tradeoffs { grid-area: 4 / 2 / 5 / -1; color: var(--og-ink); font-size: var(--og-text-caption); font-weight: 700; }
 .og-phone-choice__delta { grid-area: 1 / 3; }
 .og-phone-choice__check { grid-area: 1 / 4; }
 

@@ -374,6 +374,12 @@ the primary button.
   Ride lists and comparisons use a shared distance-then-time line. Saved rides lead
   with ride facts, not the date; the empty library leads back to planning, not importing.
 
+- 2026-12-13 Mobile Compare puts the tradeoff next to the choice: added time, measured
+  road miles, and the change from the same fastest route used for the ETA. Name the
+  baseline; never infer it from a rounded zero-minute tie. No unpaved-mile delta with
+  incomplete surface coverage. Keep total miles and unmeasured coverage visible.
+  Compare also opens Full map without dropping the selected option or comparison state.
+
 ## Open proposals
 
 (none)

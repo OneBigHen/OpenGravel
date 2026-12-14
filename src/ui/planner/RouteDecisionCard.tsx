@@ -53,7 +53,7 @@ const EVIDENCE_STATUS_LABELS: Readonly<Record<EvidenceStatus, string>> = {
 export interface RouteDecisionCardProps {
   readonly compact?: boolean;
   readonly compactLabel?: string;
-  readonly compactReason?: string | null;
+  readonly tradeoffFacts?: readonly string[];
   readonly card: RouteCardVm;
   readonly onSelect: (routeId: RouteCandidateId) => void;
   /**
@@ -203,7 +203,7 @@ function RouteTraits({ card }: { readonly card: RouteCardVm }) {
 export function RouteDecisionCard({
   compact = false,
   compactLabel,
-  compactReason,
+  tradeoffFacts,
   card,
   onSelect,
   explanation = null,
@@ -226,9 +226,10 @@ export function RouteDecisionCard({
         <RideFactLine className="og-phone-choice__meta" facts={[
           { text: card.distanceLabel, className: "og-phone-choice__dist" },
           { text: card.durationLabel, className: "og-phone-choice__time" },
-          ...(compactReason ? [{ text: compactReason, className: "og-phone-choice__reason" }] : []),
         ]} />
         {roadMiles && <span className="og-phone-choice__roads">{roadMiles}</span>}
+        {tradeoffFacts === undefined || tradeoffFacts.length === 0 ? null : <RideFactLine className="og-phone-choice__tradeoffs"
+          testId="ride-tradeoff-facts" facts={tradeoffFacts.map((text) => ({ text }))} />}
       </span>
       {card.addedMinutes == null || card.addedMinutes <= 0 ? null : <span className="og-phone-choice__delta">+{card.addedMinutes} min<span className="og-visually-hidden"> vs fastest</span></span>}
       <span className="og-phone-choice__check" aria-hidden="true">{card.isSelected ? <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4.5 10.5 8 14l7.5-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}</span>

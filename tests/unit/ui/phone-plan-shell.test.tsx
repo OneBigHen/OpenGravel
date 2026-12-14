@@ -310,6 +310,7 @@ describe("phone ride options", () => {
       roleLabel: "Best Ride",
       tint: 0,
       curviness: { level: 5, label: "Twisty" },
+      unknownSurfaceMi: 0,
       surfaceStrip: { paved: 0.8, gravel: 0, dirt: 0.2, unknown: 0 },
       measurements: { curvyMi: 18.4, unpavedMi: 6.6, busyShare: 0.31 },
       addedTimeLabel: "+3 min vs Fastest",
@@ -320,15 +321,18 @@ describe("phone ride options", () => {
       roleLabel: "Fastest",
       tint: 1,
       curviness: { level: 2, label: "Mostly straight" },
+      unknownSurfaceMi: 0,
       surfaceStrip: { paved: 0.9, gravel: 0, dirt: 0.1, unknown: 0 },
       measurements: { curvyMi: 4.2, unpavedMi: 3.3, busyShare: 0.55 },
       addedMinutes: 0,
+      comparisonReference: true,
     }),
     card("c", false, {
       roleKey: "alternative",
       roleLabel: "Alternative",
       tint: 2,
       curviness: { level: 3, label: "Curvy" },
+      unknownSurfaceMi: 0,
       surfaceStrip: { paved: 0.1, gravel: 0, dirt: 0.9, unknown: 0 },
       measurements: { curvyMi: 9.1, unpavedMi: 29.7, busyShare: 0.12 },
       addedTimeLabel: "+9 min vs Fastest",
@@ -361,6 +365,38 @@ describe("phone ride options", () => {
     expect(rows[2]).toHaveTextContent("29.7 mi unpaved");
     expect(rows[3]).toHaveTextContent("0 mi curves");
     expect(rows[3]).not.toHaveTextContent("0 mi unpaved");
+  });
+
+  it("makes the time and road-surface tradeoff explicit against the actual reference", () => {
+    const { rerender } = render(<RideSummary {...base} />);
+    expect(screen.getByTestId("ride-comparison-reference")).toHaveTextContent("Compared with Fastest");
+    const rows = screen.getByTestId("phone-alternatives").querySelectorAll("button");
+    expect(rows[0]).toHaveTextContent("14.2 mi more curves");
+    expect(rows[0]).toHaveTextContent("3.3 mi more unpaved");
+    expect(rows[1]).toHaveTextContent("Time baseline");
+    expect(rows[2]).toHaveTextContent("26.4 mi more unpaved");
+    expect(screen.getByTestId("ride-comparison-selected")).toHaveTextContent("Selected: Twistiest");
+    const changed = options.map((choice) => ({ ...choice, isSelected: choice === options[2] }));
+    rerender(<RideSummary {...base} cards={changed} card={changed[2]!} />);
+    expect(screen.getByTestId("ride-comparison-selected")).toHaveTextContent("Selected: Most dirt");
+    expect(screen.getByTestId("ride-comparison-reference")).toHaveTextContent("Compared with Fastest");
+    expect(rows[2]).toHaveTextContent("26.4 mi more unpaved");
+  });
+
+  it("doesn't call incomplete surface mileage an improvement or guess a missing baseline", () => {
+    const partial: RouteCardVm = {
+      ...options[0]!, unknownSurfaceMi: 5,
+      surfaceStrip: { paved: 0.7, gravel: 0.2, dirt: 0, unknown: 0.1 },
+      measurements: { curvyMi: 2, unpavedMi: 12, busyShare: null },
+    };
+    const { rerender } = render(<RideSummary {...base} card={partial} cards={[partial, options[1]!]} />);
+    const row = screen.getByTestId("route-option-best-ride");
+    expect(row).toHaveTextContent("2.2 mi fewer curves");
+    expect(row).toHaveTextContent("Surface partly unknown");
+    expect(row).not.toHaveTextContent("more unpaved");
+    rerender(<RideSummary {...base} card={partial} cards={[partial, options[2]!]} />);
+    expect(screen.queryByTestId("ride-comparison-reference")).not.toBeInTheDocument();
+    expect(row).not.toHaveTextContent("fewer curves");
   });
 
   it("names each option by what it is, never a repeated 'Alternative'", () => {
