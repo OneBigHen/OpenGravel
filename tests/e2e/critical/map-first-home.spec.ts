@@ -54,3 +54,15 @@ test("narrow night map leaves room to search and find a stop", async ({ page }, 
   expect(width).toBeLessThanOrEqual(320);
   await info.attach("nearby places at 320px, night", { body: await page.screenshot(), contentType: "image/png" });
 });
+
+test("ride options leads with the no-destination ride and explains each choice", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("ride-options-trigger").click();
+  const dialog = page.getByRole("dialog", { name: "Ride options" });
+  const choices = dialog.locator("button[data-testid]");
+  await expect(choices).toHaveText([
+    /Free Ride\s*Get road ideas as you go/,
+    /Record\s*Save your GPS track/,
+    /Surprise me\s*Plan a loop for me/,
+  ]);
+});

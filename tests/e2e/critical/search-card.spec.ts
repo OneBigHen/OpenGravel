@@ -185,3 +185,39 @@ for (const clock of CLOCKS) for (const width of [320, 1024]) {
     await expect(page.getByTestId("status-line")).toHaveText("Ride ready.");
   });
 }
+
+test("back from a nearby place restores the same results without searching again", async ({ page }) => {
+  // No route geometry is asserted here. A quick dismissal legitimately aborts
+  // the optional drive-time request; let it reach the server fixture directly.
+  await page.unroute("**/api/route-plan");
+  await page.setViewportSize({ width: 320, height: 568 });
+  let searches = 0;
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/geocode" && url.searchParams.get("q") === "gas") searches++;
+  });
+  const nearby = page.getByTestId("nearby-places-toggle");
+  await nearby.click();
+  await expect(page.getByRole("group", { name: "Nearby places", exact: true }).getByRole("group", { name: "Map layers" })).toHaveCount(0);
+  await expect(page.getByTestId("map-layers-toggle")).toBeVisible();
+  await page.getByTestId("search-chip-gas").click();
+  const row = page.getByTestId("category-result").filter({ hasText: "Wawa Gas" });
+  await expect(row).toBeVisible();
+  expect(searches).toBe(1);
+  const count = await page.getByTestId("category-result").count();
+  await row.click();
+  await expect(page.getByTestId("place-sheet")).toContainText("Wawa Gas");
+  await expect(page.getByTestId("place-directions")).toBeInViewport({ ratio: 1 });
+  const back = page.getByRole("button", { name: "Back to results" });
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await back.click();
+  await expect(page.getByTestId("category-result")).toHaveCount(count);
+  await expect(row).toBeFocused();
+  await row.click();
+  await page.keyboard.press("Escape");
+  await expect(row).toBeFocused();
+  expect(searches).toBe(1);
+  await page.getByRole("button", { name: "Close results" }).click();
+  await expect(page.getByTestId("category-results")).toHaveCount(0);
+  await expect(nearby).toBeInViewport({ ratio: 1 });
+});

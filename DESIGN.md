@@ -387,6 +387,13 @@ the primary button.
   Explore and My rides live in the map menu; stay visible on their own screens.
   Existing tablet, landscape and desktop layouts, and the route/ride engine, stay put.
 
+- 2026-12-13 Nearby on the phone is for stops, not map layers. A place
+  opened from results has an explicit Back to results, which restores the
+  list, the previous map area, and focus on the place just inspected.
+  Closing still clears the search. Opening a single destination still goes
+  straight to its place card without inventing a results screen. Ride options
+  leads with Free Ride and labels what each mode does.
+
 ## Open proposals
 
 (none)

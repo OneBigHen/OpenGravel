@@ -214,16 +214,18 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
       {chips.map(({ chip, label, smart }) => <button key={smart ? `smart:${chip.id}` : chip.id} type="button" data-chip={chip.id} data-smart={smart ? "true" : undefined} data-testid={smart ? `smart-chip-${chip.id}` : `search-chip-${chip.id}`} aria-pressed={activeChip === chip.id} onClick={() => { if (mapFirst) { setNearbyOpen(false); nearbyTrigger.current?.focus({ preventScroll: true }); } onChip(chip); }}>
         <LayerGlyph id={CHIP_ICON[chip.id]} className="og-search-chips__glyph"/>{label}
       </button>)}
-      <span className="og-search-chips__divider" aria-hidden="true"/>
-      <span className="og-search-chips__layers" role="group" aria-label="Map layers">
-        {LAYER_CHIPS.map((chip) => {
-          const on = layerOn(chip.layer);
-          return <button key={chip.id} type="button" data-layer="true" data-testid={`layer-chip-${chip.id}`} aria-pressed={on} title={`${chip.label} on the map`} onClick={() => onLayer(chip)}>
-            <span className="og-layer-chips__switch" aria-hidden="true" data-on={on ? "true" : "false"}/>
-            {chip.label}
-          </button>;
-        })}
-      </span>
+      {!mapFirst && <>
+        <span className="og-search-chips__divider" aria-hidden="true"/>
+        <span className="og-search-chips__layers" role="group" aria-label="Map layers">
+          {LAYER_CHIPS.map((chip) => {
+            const on = layerOn(chip.layer);
+            return <button key={chip.id} type="button" data-layer="true" data-testid={`layer-chip-${chip.id}`} aria-pressed={on} title={`${chip.label} on the map`} onClick={() => onLayer(chip)}>
+              <span className="og-layer-chips__switch" aria-hidden="true" data-on={on ? "true" : "false"}/>
+              {chip.label}
+            </button>;
+          })}
+        </span>
+      </>}
     </div>
     {mapFirst && <div className="og-map-first-advisor"><MapAdvisorAsk /></div>}
   </div>;

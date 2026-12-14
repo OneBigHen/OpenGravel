@@ -259,7 +259,7 @@ export function SurpriseStart({ surprise, described = false }: { readonly surpri
           <rect x="4" y="4" width="16" height="16" rx="4" transform="rotate(-14 12 12)"/>
           <path d="M7.5 9.5h.3M12 12h.3M16.5 14.5h.3" strokeWidth="3" />
         </svg>
-        {surprise.locating ? "Locating…" : <span>{described ? "Surprise me" : "Surprise"}{described && <small>Find a loop for me</small>}</span>}
+        {surprise.locating ? "Locating…" : <span>{described ? "Surprise me" : "Surprise"}{described && <small>Plan a loop for me</small>}</span>}
       </button>
       {surprise.locationError && <p className="og-planner__error" role="alert">{surprise.locationError}</p>}
     </>

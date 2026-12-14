@@ -45,12 +45,6 @@
     min-width: 0; min-height: 48px; padding: var(--og-space-2); border-radius: var(--og-radius-control);
     background: var(--og-surface-2); box-shadow: none; backdrop-filter: none; overflow-wrap: anywhere;
   }
-  .og-top-search[data-map-first] .og-search-chips__divider { display: none; }
-  .og-top-search[data-map-first] .og-search-chips__layers {
-    display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-top: var(--og-space-1); padding-top: var(--og-space-2); border-top: 1px solid var(--og-line);
-  }
-
   .og-planner .og-planner__sheet[data-map-first-home][data-detent="peek"] .og-sheet__body { display: grid; grid-template-columns: 1.15fr 1fr; }
   .og-planner .og-planner__sheet[data-map-first-home][data-detent="peek"] .og-shortcuts { display: none; }
   .og-planner .og-planner__sheet[data-map-first-home] .og-plan-actions > .og-ride-launch[open] { display: block; }
@@ -81,6 +75,7 @@
     border: 1px solid var(--og-line); border-radius: var(--og-radius-control); background: var(--og-surface-2);
     font-size: var(--og-text-meta); font-weight: 700;
   }
+  .og-planner .og-planner__sheet[data-map-first-home][data-idle="true"] .og-ride-launch .og-plan-actions__free-ride { background: var(--og-primary-soft); }
   .og-planner .og-planner__sheet[data-map-first-home][data-idle="true"] .og-ride-launch button:active { background: var(--og-press); }
   .og-ride-launch small { display: block; margin-top: 2px; color: var(--og-ink-2); font-weight: 500; }
   .og-ride-launch .og-planner__error { margin-block: var(--og-space-2); }
@@ -88,4 +83,11 @@
 
 @media (max-width: 360px) and (min-height: 501px) {
   .og-top-search[data-map-first] .og-top-search__bar > svg { display: none; }
+}
+
+.og-place-sheet__back {
+  display: inline-flex; align-items: center; gap: var(--og-space-1); min-height: 44px;
+  margin: 0 0 var(--og-space-1); padding: 0 var(--og-space-2) 0 0; border: 0;
+  border-radius: var(--og-radius-control); background: transparent; color: var(--og-primary-text);
+  font: 700 var(--og-text-meta)/1.2 var(--og-face-body); cursor: pointer;
 }

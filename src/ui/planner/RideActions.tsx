@@ -150,38 +150,30 @@ export function RideActions({
     }
   };
 
+  const starting = recordingState === "starting" || freeRideState === "starting";
+  const recordButton = rideActions?.record === undefined ? null : (
+    <button type="button" className="og-secondary og-plan-actions__record" data-testid="record-a-ride"
+      disabled={starting} onClick={() => void recordRideNow()}>
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="og-plan-actions__glyph">
+        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2" />
+        <circle className="og-plan-actions__record-dot" cx="12" cy="12" r="3.5" />
+      </svg>
+      {recordingState === "starting" ? "Preparing…" : <span>Record{quickStart && <small>Save your GPS track</small>}</span>}
+    </button>
+  );
+  const freeRideButton = rideActions?.freeRide === undefined || hiking ? null : (
+    <button type="button" className="og-secondary og-plan-actions__free-ride" data-testid="just-ride"
+      disabled={starting} onClick={() => void justRideNow()}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="og-plan-actions__glyph">
+        <path d="M3 11l18-8-8 18-2-8z" />
+      </svg>
+      {freeRideState === "starting" ? "Starting…" : <span>Free Ride{quickStart && <small>Get road ideas as you go</small>}</span>}
+    </button>
+  );
   const startModes = <>
       {rideActions === undefined ? null : (
         <div className="og-plan-actions__record-row" aria-label="Start without a planned route">
-          {rideActions.record === undefined ? null : (
-        <button
-          type="button"
-          className="og-secondary og-plan-actions__record"
-          data-testid="record-a-ride"
-          disabled={recordingState === "starting" || freeRideState === "starting"}
-          onClick={() => void recordRideNow()}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="og-plan-actions__glyph">
-            <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2" />
-            <circle className="og-plan-actions__record-dot" cx="12" cy="12" r="3.5" />
-          </svg>
-          {recordingState === "starting" ? "Preparing…" : <span>Record{quickStart && <small>Save a GPS track</small>}</span>}
-        </button>
-          )}
-          {rideActions.freeRide === undefined || hiking ? null : (
-            <button
-              type="button"
-              className="og-secondary og-plan-actions__free-ride"
-              data-testid="just-ride"
-              disabled={recordingState === "starting" || freeRideState === "starting"}
-              onClick={() => void justRideNow()}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="og-plan-actions__glyph">
-                <path d="M3 11l18-8-8 18-2-8z" />
-              </svg>
-              {freeRideState === "starting" ? "Starting…" : <span>Free Ride{quickStart && <small>Get road suggestions as you ride</small>}</span>}
-            </button>
-          )}
+          {quickStart ? <>{freeRideButton}{recordButton}</> : <>{recordButton}{freeRideButton}</>}
         </div>
       )}
       {recordingError === null ? null : (
