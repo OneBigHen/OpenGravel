@@ -151,7 +151,7 @@ Both tuning runs agree on every ride: 15/20 (2 thin), 0 trust failures, +187.6 g
 
 Tried and dropped: one correction per seed and no dead-end re-asks saved three more calls (75th percentile 11) but lost three wins. Bald Eagle Dual Sport became a loss on a dead end, and Phoenixville and Frenchtown fell to ties. The calls left are mostly corrections toward the ride time, plus dead-end re-asks that do find the picked loop (Phoenixville's). Reaching 6 needs loops built from the index's own anchors on a rider-aware core, not fewer asks.
 
-The hold-out set runs on ship day.
+**Hold-out run (2026-12-14, ship day, lean prize loops, run once, not tuned on).** v3 13/20 (1 thin); the v2 rule says 10/20 against 6/20 on 2026-11-11, and the old v1 yardstick 6/20 against 2/20. The yardstick passes 12 of 12. The one trust failure is the same as in November (Wayne County Rock Crusher, "PGC Road is not open to motorcycles"), and Groundhog Ride hit a `provider-unavailable` blip, as one ride did then. Router calls per plan: 75th percentile 14 and at most 23, against 40. First-answer seconds: 75th percentile 11.3 against 11.6. Review fixes shipped with it: a dual-sport rider who chose pavement gets no dirt pull, and a start the connected-road rule cannot leave falls back to the plain search.
 
 ## 6. Top risks, and what not to build
 
