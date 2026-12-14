@@ -1,12 +1,7 @@
 "use client";
 
 /**
- * The planner workspace: map + composer + object list + route decisions + status
- * (02-ARCHITECTURE-CONTRACT §8, §17; 04-PLANNER-AND-WORKSPACE-UX §2–§15, §20–§21,
- * §29, §31).
- *
- * This is the composition root of the slice, and the only place the three
- * authorities meet:
+ * The planner composes three stores (02 §8, §17 and 04 §2–§15).
  *
  * - the **ride document store** holds authored state and is mutated only through
  *   `dispatch(command)` — an explicit map edit authors a point, a drag
@@ -734,6 +729,9 @@ export function PlannerWorkspace({
   const hikeActivity = usePlannerHikeActivity(document, rideDocumentStore, planningSessionStore, session, selectedCandidate, activeTool === "sketch", sketchPanelProps), plannedHike = usePlannedHikeSummary(hikeActivity, plannerUiStore, breadcrumbBar);
   return (
     <PlannerWorkspaceFrame
+      needsPanel={Boolean(placeFlow.sheet || roadTap || overlapCandidates.length || planning ||
+        viewModel.errorMessage || renderError || conflict || updateRecovery || saveStatus.state === "failed" ||
+        saveStatus.state === "quota" || activeTool !== "pan")}
       toast={placeFlow.stopAdded ? placeFlow.toast : upgradeToast}
       trip={tripCard}
       document={document} libraryService={libraryService}

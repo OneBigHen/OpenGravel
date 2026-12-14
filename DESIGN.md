@@ -356,6 +356,12 @@ the primary button.
   Live QA fix: a bend is offered only away from the engine's turn instructions (60 m, as the ride's curve callouts),
   never without them: a city loop's two right turns a block apart had read "Hairpin" on a traffic-light photo.
 
+- 2026-12-13 Rider layout redesign. The home map has one search bar and a floating launch bar.
+  Full map folds the phone sheet to Show ride and clears both desktop panels. The preview pairs duration and distance, then
+  gives road facts the full width. Compare shows measured curve and unpaved mileage when available.
+  Explore and My rides use separate route cards. Shape previews mark the first point and carry
+  the same decorative contour texture as the page. Ride overview leaves room for the controls.
+
 ## Open proposals
 
 (none)

@@ -209,6 +209,11 @@ export function RouteDecisionCard({
   name,
   quiet = false,
 }: RouteDecisionCardProps) {
+  const measured = card.measurements;
+  const roadMiles = compact ? [
+    measured?.curvyMi == null ? null : `${measured.curvyMi} mi curves`,
+    measured?.unpavedMi == null ? null : `${measured.unpavedMi} mi unpaved`,
+  ].filter(Boolean).join(" · ") : "";
   if (compact) return <li>
     <button type="button" className="og-phone-choice" data-testid={`route-option-${card.roleKey}`}
       data-role={card.roleKey} data-tint={card.tint ?? 0} data-selected={card.isSelected ? "true" : "false"}
@@ -223,6 +228,7 @@ export function RouteDecisionCard({
           <span className="og-phone-choice__dist">{card.distanceLabel}</span>
           {compactReason ? <><span className="og-phone-choice__dot og-phone-choice__dot--reason" aria-hidden="true"> · </span><span className="og-phone-choice__reason">{compactReason}</span></> : null}
         </span>
+        {roadMiles && <span className="og-phone-choice__roads">{roadMiles}</span>}
       </span>
       {card.addedMinutes == null || card.addedMinutes <= 0 ? null : <span className="og-phone-choice__delta">+{card.addedMinutes} min<span className="og-visually-hidden"> vs fastest</span></span>}
       <span className="og-phone-choice__check" aria-hidden="true">{card.isSelected ? <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4.5 10.5 8 14l7.5-8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}</span>

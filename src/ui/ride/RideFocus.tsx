@@ -76,7 +76,7 @@ import { useStore } from "zustand";
 import { buildRideScene } from "@/application/map/build-ride-scene";
 import type { PlaceSearchPort } from "@/application/geocoding/place-search";
 import { asRouteCandidateId } from "@/domain/route/ids";
-import { computeInsets, toRect, type MapInsets } from "@/application/map/insets";
+import { computeInsets, rideOverviewInsets, toRect, type MapInsets } from "@/application/map/insets";
 import { formatDistance } from "@/application/planner/measurements";
 import {
   buildPlannedTrackGpx,
@@ -386,6 +386,7 @@ export function RideFocus({
   const [breakMemory] = useState(createBreakMemory);
   const mapSlotRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
   const stripRef = useRef<HTMLElement | null>(null);
   const [mapInsets, setMapInsets] = useState<MapInsets>(NO_INSETS);
   /** Free Ride's "Loop from here" is choosing how long (UX rework 2). */
@@ -461,13 +462,16 @@ export function RideFocus({
           safeArea,
         });
       }
+      const rail = railRef.current;
+      measured = rideOverviewInsets(measured, toRect(mapSlot.getBoundingClientRect()),
+        rail ? toRect(rail.getBoundingClientRect()) : null, isLandscapePhone());
       setMapInsets((current) => sameInsets(current, measured) ? current : measured);
       setInsetsReady(true);
     };
     measure();
     window.addEventListener("resize", measure);
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    for (const element of [mapSlotRef.current, topRef.current, stripRef.current]) {
+    for (const element of [mapSlotRef.current, topRef.current, stripRef.current, railRef.current]) {
       if (element !== null) observer?.observe(element);
     }
     return () => {
@@ -1418,7 +1422,7 @@ export function RideFocus({
             )}
           </div>
         )}
-        <div className="og-ride__float-end">
+        <div ref={railRef} className="og-ride__float-end">
           {/*
             One right-hand column of 56 px buttons. On a phone it is exactly
             three, from the top: Recenter (pressed again it shows the whole

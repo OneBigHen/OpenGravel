@@ -11,9 +11,7 @@
 
 /* Phones: the Plan sheet is a bottom sheet, not a floating card. */
 @media (max-width: 760px) and (min-height: 501px) {
-  .og-planner .og-planner__dock {
-    inset: auto 0 var(--og-tabbar-h);
-  }
+  .og-planner .og-planner__dock { inset: auto 0 var(--og-tabbar-h); }
 
   .og-planner .og-planner__sheet {
     padding: 0 calc(var(--og-space-4) + var(--og-safe-right)) var(--og-space-3) calc(var(--og-space-4) + var(--og-safe-left));
@@ -27,9 +25,7 @@
   /* Full sheet: Start, Save and Share stay pinned while the ride scrolls, as on a phone on its side (owner 2026-12-13). */
   .og-planner__dock .og-planner__sheet[data-detent="full"] .og-phone-summary__actions { position: sticky; inset-block: 0; z-index: 1; padding-block: var(--og-space-2); background: var(--og-surface); }
 
-  .og-planner[data-trip="true"] .og-planner__nav-shell {
-    display: none;
-  }
+  .og-planner[data-trip="true"] .og-planner__nav-shell { display: none; }
 
   .og-planner[data-trip="true"] .og-planner__sheet {
     padding-bottom: calc(var(--og-space-3) + var(--og-safe-bottom));
@@ -61,9 +57,7 @@
 }
 
 /* The From / To card. */
-.og-trip {
-  display: none;
-}
+.og-trip { display: none; }
 
 @media (max-width: 1180px) {
   .og-trip {
@@ -86,10 +80,7 @@
   }
 
   @media (min-width: 761px) {
-    .og-trip {
-      right: auto;
-      width: 400px;
-    }
+    .og-trip { right: auto; width: 400px; }
   }
 
   .og-trip__lines {
@@ -121,9 +112,7 @@
     font-size: var(--og-text-body);
   }
 
-  .og-trip__line:first-child .og-trip__label {
-    color: var(--og-primary-text);
-  }
+  .og-trip__line:first-child .og-trip__label { color: var(--og-primary-text); }
 
   .og-trip__label {
     min-width: 0;
@@ -203,13 +192,13 @@
 
 .og-phone-summary .og-phone-summary__where {
   display: -webkit-box; flex: 1 1 auto; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-  color: var(--og-ink); font-family: var(--og-face-display); font-size: var(--og-text-headline); font-weight: 700; letter-spacing: -0.015em; line-height: 1.2;
+  color: var(--og-route); font-family: var(--og-face-display); font-size: var(--og-text-headline); font-weight: 700; letter-spacing: -0.015em; line-height: 1.2;
 }
 
 /* Compare: a quiet full-width row with its count and a chevron, at every width. */
-.og-phone-summary .og-phone-summary__compare { display: flex; align-items: center; justify-content: space-between; gap: var(--og-space-2); width: 100%; min-height: var(--og-touch); padding: 0 var(--og-space-4); border: 1px solid var(--og-line); border-radius: var(--og-radius-control); background: var(--og-glass-well); color: var(--og-ink); font: inherit; font-size: var(--og-text-meta); font-weight: 700; cursor: pointer; transition: transform var(--og-dur-fast) var(--og-ease); }
+.og-phone-summary .og-phone-summary__compare { display: flex; align-items: center; justify-content: space-between; gap: var(--og-space-2); width: 100%; min-height: var(--og-touch); padding: 0 var(--og-space-4); border: 0; border-radius: var(--og-radius-control); background: var(--og-surface-2); color: var(--og-ink); font: inherit; font-size: var(--og-text-meta); font-weight: 700; cursor: pointer; transition: transform var(--og-dur-fast) var(--og-ease); }
 .og-phone-summary[data-comparing="false"] .og-phone-summary__compare::after { content: "›"; color: var(--og-ink-2); font-size: var(--og-text-headline); line-height: 1; }
-.og-phone-summary[data-comparing="true"] .og-phone-summary__compare { justify-content: flex-start; border: 0; background: none; padding-inline: 0; color: var(--og-primary-text); }
+.og-phone-summary[data-comparing="true"] .og-phone-summary__compare { justify-content: space-between; border: 0; background: none; padding-inline: 0; color: var(--og-primary-text); }
 .og-phone-summary .og-phone-summary__compare:active { transform: scale(var(--og-press-scale)); }
 
 .og-phone-summary__icon {
@@ -228,8 +217,8 @@
 .og-phone-summary__eta {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--og-space-4);
+  align-items: center;
+  gap: var(--og-space-2) var(--og-space-3);
   min-width: 0;
   margin-top: var(--og-space-1);
 }
@@ -240,16 +229,21 @@
   white-space: nowrap;
   font-size: clamp(28px, 8.5vw, 38px);
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.015em;
   line-height: 1;
 }
 
 .og-phone-summary__facts {
-  flex: 1 1 9rem;
+  flex: 1 1 8rem;
   min-width: 0;
 }
 
 .og-phone-summary__arrive {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--og-space-2);
+  font-variant-numeric: tabular-nums;
   margin: 0;
   color: var(--og-ink);
   font-size: var(--og-text-body);
@@ -298,8 +292,8 @@
 
 .og-phone-summary__pill {
   border: 0;
-  background: var(--og-primary-soft);
-  color: var(--og-primary-text);
+  background: var(--og-surface-2);
+  color: var(--og-ink);
   cursor: pointer;
 }
 
@@ -634,12 +628,10 @@
 
   .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride) {
     min-height: 48px;
-    border: 1px solid var(--og-glass-edge);
+    border: 0;
     border-radius: var(--og-radius-pill);
-    background: var(--og-glass-dense);
-    box-shadow: var(--og-glass-highlight), var(--og-shadow-float);
-    -webkit-backdrop-filter: var(--og-glass-blur);
-    backdrop-filter: var(--og-glass-blur);
+    background: transparent;
+    box-shadow: none;
     font-weight: 700;
   }
 
@@ -711,26 +703,23 @@
   }
 }
 
-/* The home sheet and navigation form one continuous, nearly opaque dock. */
+/* One floating launch bar above the navigation, with Loop as its primary target. */
 @media (max-width: 1180px) and (min-height: 501px) {
-  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] {
-    border-width: 1px 0 0;
-    border-color: var(--og-line);
-    border-radius: 24px 24px 0 0;
-    background: color-mix(in srgb, var(--og-surface) 97%, transparent);
-    box-shadow: 0 -6px 24px rgb(0 0 0 / 0.12);
-    pointer-events: auto;
+  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] .og-sheet__body {
+    background: var(--og-glass-dense);
+    border: 1px solid var(--og-glass-edge);
+    border-radius: var(--og-radius-sheet);
+    box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
+    padding: var(--og-space-1);
+    gap: var(--og-space-1);
   }
-  .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] .og-sheet__handle {
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-  .og-planner:has(.og-planner__sheet[data-idle="true"][data-detent="peek"]) .og-planner__nav-shell {
-    border-top: 0;
-    background: color-mix(in srgb, var(--og-surface) 97%, transparent);
-  }
+}
+
+/* One baseline for time and distance. The road facts span both columns. */
+.og-planner__inspector-body, .og-planner__sheet:not([data-detent="peek"]) {
+  & .og-phone-summary__eta:not([aria-busy]) { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  & .og-phone-summary__eta:not([aria-busy]) .og-phone-summary__facts { display: contents; }
+  & .og-phone-summary__facts .og-phone-summary__meta { grid-column: 1 / -1; margin: 0; }
 }
 
 /* PF-3: once a ride is drawn the card is one 52px glass pill (Your location >
@@ -778,3 +767,10 @@
     top: calc(var(--og-safe-top) + 132px); left: calc(var(--og-safe-left) + var(--og-space-4)); justify-items: start; transform: none;
   }
 }
+
+.og-phone-summary__arrive strong { font: 700 var(--og-text-headline)/1.1 var(--og-face-display); }
+.og-phone-summary__arrive span, .og-compare-count { font-size: var(--og-text-caption); color: var(--og-ink-2); }
+.og-phone-summary__meta { column-gap: var(--og-space-2); }
+.og-phone-choice__roads { font-size: var(--og-text-caption); color: var(--og-ink-2); font-variant-numeric: tabular-nums; }
+.og-phone-choice[data-selected="false"] .og-phone-choice__check { display: none; }
+.og-phone-choice__delta { font-weight: 700; color: var(--og-ink); }

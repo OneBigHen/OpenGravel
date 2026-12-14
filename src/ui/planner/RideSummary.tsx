@@ -23,6 +23,7 @@
  * reshaped without leaving the options.
  */
 
+import { FullMapButton } from "./PhoneMapFocus";
 import dynamic from "next/dynamic";
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
@@ -242,7 +243,7 @@ export function RideSummary({
   return <section className="og-phone-summary" data-testid="route-summary" data-comparing={comparing ? "true" : "false"} aria-label="Your ride">
     {/* The way back leads the comparison, so the sticky ride style under the
         list can never cover it (the old link sat under it and was clipped). */}
-    {comparing ? <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" onClick={onCompare}><span aria-hidden="true">‹ </span>Back to ride</button> : null}
+    {comparing ? <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" onClick={onCompare}><span><span aria-hidden="true">‹ </span>Back to ride</span><span aria-hidden="true" className="og-compare-count">{cards.length} routes</span></button> : null}
     {comparing ? <ul className="og-phone-alternatives" data-testid="phone-alternatives" aria-label="Compare rides">
       {cards.map((choice) => <RouteDecisionCard compact key={choice.routeId} card={choice} onSelect={onSelect}
         compactLabel={names[choice.routeId] ?? choice.roleLabel} compactReason={null}/>) }
@@ -264,6 +265,7 @@ export function RideSummary({
           {saveState === "saved" ? <button type="button" className="og-phone-summary__rename-open" data-testid="ride-title-edit" aria-label="Rename this ride" title="Rename this ride" onClick={() => { setDraftTitle(shownTitle); editingRef.current = true; setEditing(true); }}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>
           </button> : null}</>}
+        <FullMapButton />
         {quick.onStyle === undefined ? null : <button type="button" className="og-phone-summary__icon" data-testid="summary-style" aria-label="Ride options" title="Ride options" onClick={quick.onStyle}><Glyph d={SLIDERS}/></button>}
       </div>
       {computing ? <div className="og-phone-summary__eta" data-testid="summary-computing" aria-busy="true">
@@ -276,7 +278,7 @@ export function RideSummary({
       </div> : <div className="og-phone-summary__eta">
         <h2 className="og-phone-summary__time">{card.durationLabel}</h2>
         <div className="og-phone-summary__facts">
-          <p className="og-phone-summary__arrive">{hero || arrival === null ? card.distanceLabel : `${arrival} · ${card.distanceLabel}`}</p>
+          <p className="og-phone-summary__arrive"><strong>{card.distanceLabel}</strong>{!hero && arrival !== null && <> <span>{arrival}</span></>}</p>
           <p className="og-phone-summary__meta"><span className="og-phone-summary__meta-text">{meta.filter(Boolean).flatMap((fact, index, all) => [index > 0 ? " " : null, <span key={index} className="og-phone-summary__fact">{fact}{index < all.length - 1 ? "\u00a0·" : ""}</span>])}</span>{geometry.length > 1 && card.durationSeconds !== undefined ? <> <RouteContext route={{ geometry, durationSeconds: card.durationSeconds }} intent={document.intent} /></> : null}</p>
           {/* The peek's one line (PF-2): miles and the surface, in the surface line's own words. */}
           <p className="og-phone-summary__peek" data-testid="peek-facts">{`${card.distanceLabel} · ${surfaceFacts(strip, card.distanceMeters).line}`}</p>

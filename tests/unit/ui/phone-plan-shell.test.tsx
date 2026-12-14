@@ -349,6 +349,16 @@ describe("phone ride options", () => {
     onCompare: vi.fn(),
   };
 
+  it("compares measured road miles without converting missing evidence to zero", () => {
+    const partial = card("partial", false, { measurements: { curvyMi: 0, unpavedMi: null, busyShare: null } });
+    render(<RideSummary {...base} cards={[...options, partial]} />);
+    const rows = screen.getByTestId("phone-alternatives").querySelectorAll("button");
+    expect(rows[0]).toHaveTextContent("18.4 mi curves");
+    expect(rows[2]).toHaveTextContent("29.7 mi unpaved");
+    expect(rows[3]).toHaveTextContent("0 mi curves");
+    expect(rows[3]).not.toHaveTextContent("0 mi unpaved");
+  });
+
   it("names each option by what it is, never a repeated 'Alternative'", () => {
     render(<RideSummary {...base} />);
     const rows = Array.from(screen.getByTestId("phone-alternatives").querySelectorAll("button"));

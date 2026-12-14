@@ -7,6 +7,7 @@
  * lays out status, history, composition, route decisions and refinement.
  */
 
+import { ShowRideButton } from "./PhoneMapFocus";
 import {
   useCallback,
   useEffect,
@@ -297,6 +298,7 @@ export function PlannerWorkspaceDock({
       data-detent={detent}
       ref={dockRef}
     >
+      <ShowRideButton />
       {glance}
       <Sheet
         className="og-planner__panel og-planner__sheet"
@@ -321,6 +323,8 @@ export function PlannerWorkspaceDock({
         foot={commitment}
         handleLabel={compact ? undefined : sheetDetent === "mini" ? "Show planner" : `${sheetDetent === "expanded" ? "Hide" : "Show"} ${hasChoices ? "ride choices" : "ride style"}${hasChoices ? ` (${viewModel.routeCards.length})` : ""}`}
         head={<>
+          {desktop && !hiking && !placeSheet && !hasChoices && !planning &&
+            <h2 className="og-plan-heading">{loopRide ? "Build a loop" : "Plan a ride"}</h2>}
           <PlannerWorkspaceStatus {...status} />
 
           {/*

@@ -1884,6 +1884,19 @@ describe("PlannerWorkspace — the desktop plan", () => {
     }));
   }
 
+  it("puts the map in focus and restores the same editor with one click", async () => {
+    stubTier(true);
+    await renderWorkspace(unfetched());
+    const editor = screen.getByTestId("planner-dock");
+    const toggle = screen.getByRole("button", { name: "Full map" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(editor.closest("[data-map-focus]")).toHaveAttribute("data-map-focus", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("planner-dock")).toBe(editor);
+  });
+
   it("puts the edit tools in the planning panel instead of over the map", async () => {
     stubTier(true);
     await renderWorkspace(unfetched());
@@ -1943,6 +1956,20 @@ describe("PlannerWorkspace — the phone sheet head", () => {
       dispatchEvent: () => false,
     }));
   }
+
+  it("lets a phone rider inspect the whole map and return to the same ride", async () => {
+    stubPhone();
+    await renderWorkspace(async (_url, init) => jsonResponse(successBody(JSON.parse(String(init?.body)).identity)));
+    await placeBothPoints();
+    const toggle = await screen.findByRole("button", { name: "Full map" });
+    const sheet = screen.getByTestId("planner-sheet");
+    fireEvent.click(toggle);
+    const restore = screen.getByRole("button", { name: "Show ride" });
+    expect(sheet.closest("main")).toHaveAttribute("data-map-focus", "true");
+    fireEvent.click(restore);
+    expect(screen.getByTestId("planner-sheet")).toBe(sheet);
+    expect(sheet.closest("main")).not.toHaveAttribute("data-map-focus");
+  });
 
   it("puts one edit row and a visible status line in the sheet head", async () => {
     stubPhone();

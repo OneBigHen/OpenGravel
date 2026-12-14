@@ -64,7 +64,7 @@ const SIDE_CHROME = ["map-satellite-toggle", "show-whole-ride", "map-layers"] as
  * button column. Bands, not the raw buttons: a raw floating rect would also
  * inset the nearest side edge by its whole distance from it.
  */
-function chromeBands(map: Rect): Rect[] {
+function chromeBands(map: Rect, routeLabels: boolean): Rect[] {
   const visible = (id: string): DOMRect | null => {
     const element = document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     if (element === null) return null;
@@ -72,6 +72,11 @@ function chromeBands(map: Rect): Rect[] {
     return box.width > 0 && box.height > 0 ? box : null;
   };
   const bands: Rect[] = [];
+  // A centered route label can be wider than twice the phone gutter.
+  // The opposite edge already has room under the map controls.
+  if (routeLabels && isCompactViewport() && map.height > map.width) {
+    bands.push({ left: map.left, top: map.top, width: 44, height: map.height });
+  }
   const mapBottom = map.top + map.height;
   const mapRight = map.left + map.width;
   let topEdge = map.top;
@@ -178,6 +183,7 @@ export function usePlannerCamera(input: {
   const dockRef = useRef<HTMLDivElement | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
   const sheetHeadRef = useRef<HTMLDivElement | null>(null);
+  const routeLabels = scene.routes.some((route) => route.label !== undefined);
   const [sheetHeadHeight, setSheetHeadHeight] = useState(0);
   useEffect(() => {
     const measure = (): void => {
@@ -211,7 +217,7 @@ export function usePlannerCamera(input: {
           header: header === null ? null : toRect(header.getBoundingClientRect()),
           overlays: [
             ...(inspector === null ? [] : [toRect(inspector.getBoundingClientRect())]),
-            ...chromeBands(toRect(mapSlot.getBoundingClientRect())),
+            ...chromeBands(toRect(mapSlot.getBoundingClientRect()), routeLabels),
           ],
           safeArea: readSafeArea(),
           ...(isCompactViewport() ? { gutter: PHONE_FIT_GUTTER_PX, extraBottom: PHONE_PIN_ROOM_PX } : {}),
@@ -251,7 +257,7 @@ export function usePlannerCamera(input: {
       if (settle !== null) clearTimeout(settle);
       observer?.disconnect();
     };
-  }, [plannerUiStore]);
+  }, [plannerUiStore, routeLabels]);
 
   return {
     fitKey,

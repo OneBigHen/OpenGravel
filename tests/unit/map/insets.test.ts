@@ -23,6 +23,7 @@ import {
   MIN_VISIBLE_MAP_PX,
   clampInsetsToViewport,
   computeInsets,
+  rideOverviewInsets,
   insetVisibleRect,
   toRect,
   type InsetsInput,
@@ -279,4 +280,16 @@ describe("clampInsetsToViewport", () => {
       ),
     ).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
   });
+});
+
+it("keeps the overview clear of the measured ride buttons in both orientations", () => {
+  const base = { top: 106, bottom: 120, left: 16, right: 16 };
+  const map = { left: 0, top: 0, width: 320, height: 568 };
+  const rail = { left: 252, top: 240, width: 56, height: 192 };
+  expect(rideOverviewInsets(base, map, rail, false)).toEqual({ ...base, right: 84 });
+  expect(rideOverviewInsets(base, map, null, false)).toEqual(base);
+  expect(rideOverviewInsets(base, { ...map, width: 568, height: 320 },
+    { left: 356, top: 252, width: 200, height: 56 }, true)).toEqual(base);
+  expect(rideOverviewInsets({ ...base, bottom: 0 }, { ...map, width: 568, height: 320 },
+    { left: 356, top: 252, width: 200, height: 56 }, true).bottom).toBe(84);
 });

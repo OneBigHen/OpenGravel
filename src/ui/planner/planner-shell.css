@@ -21,10 +21,7 @@
   gap: var(--og-space-4);
 }
 
-.og-planner__identity {
-  flex: 1 1 12rem;
-  min-width: 0;
-}
+.og-planner__identity { flex: 1 1 12rem; min-width: 0; }
 
 .og-planner__header h1 {
   font-family: var(--og-face-display);
@@ -43,10 +40,7 @@
   white-space: nowrap;
 }
 
-.og-planner__ride-title {
-  color: var(--og-ink);
-  font-weight: 600;
-}
+.og-planner__ride-title { color: var(--og-ink); font-weight: 600; }
 
 .og-planner__body {
   position: relative;
@@ -54,20 +48,11 @@
   min-height: 0;
 }
 
-.og-planner__map-slot {
-  position: relative;
-  min-height: 320px;
-}
+.og-planner__map-slot { position: relative; min-height: 320px; }
 
-.og-planner__status {
-  color: var(--og-ink);
-  font-size: var(--og-text-meta);
-}
+.og-planner__status { color: var(--og-ink); font-size: var(--og-text-meta); }
 
-.og-planner__save-indicator {
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-}
+.og-planner__save-indicator { color: var(--og-ink-2); font-size: var(--og-text-meta); }
 
 .og-planner__save-indicator:is([data-state="failed"], [data-state="quota"], [data-state="conflict"]) {
   color: var(--og-danger);
@@ -179,10 +164,7 @@
   .og-planner__header h1 { display: none; }
 }
 
-/* Desktop result panel: Start ride is the panel's fixed foot (next round N4).
-   The actions block dissolves into the panel's own column so the start row's
-   sticky box is bounded by the whole scrolling panel, not by its small parent;
-   it then rests at the bottom edge while the cards and profile scroll under it. */
+/* Keep the desktop Start action in reach. */
 @media (min-width: 1181px) {
   .og-planner__inspector-body > .og-plan-actions {
     display: contents;
@@ -197,4 +179,19 @@
     border-top: 1px solid var(--og-line);
     background: var(--og-surface);
   }
+
+  .og-planner[data-map-focus="true"] { --og-float-left: var(--og-space-3); }
+  .og-planner[data-map-focus="true"]:has(.og-planner__inspector:not(:empty)) { --og-float-right: var(--og-space-3); }
+  .og-planner[data-map-focus="true"] :is(.og-planner__dock, .og-planner__inspector:not(:empty)) { display: none; }
+  .og-map-focus { display: inline-flex; align-items: center; gap: var(--og-space-2); }
+  .og-sheet__head > .og-plan-heading { flex: 1 1 auto; font: 700 var(--og-text-title)/1.15 var(--og-face-display); margin-right: auto; }
+  .og-planner__dock:has(.og-plan-heading) .og-style__heading { display: none; }
+  .og-planner__dock .og-composer__shape-row .og-style__chips { border-radius: var(--og-radius-pill); }
+  .og-planner__dock .og-composer__shape-row .og-style__chip span { border-radius: var(--og-radius-pill); }
+  .og-planner__dock .og-plan-actions__record-row > button { flex: 1; }
+  .og-planner__inspector-body .og-phone-summary__where { font-size: var(--og-text-title); }
+  .og-planner__inspector-body .og-phone-summary__eta { padding-block: var(--og-space-3); border-bottom: 1px solid var(--og-line); }
+  .og-planner__inspector-body .og-phone-summary__actions { position: sticky; top: 0; z-index: 1; background: var(--og-surface); padding-block: var(--og-space-2); }
 }
+.og-planner[data-map-focus="true"] .og-planner__dock:has(.og-show-ride) > :not(.og-show-ride) { display: none; }
+.og-planner .og-show-ride { align-self: center; display: flex; align-items: center; gap: var(--og-space-2); margin-bottom: calc(var(--og-safe-bottom) + var(--og-space-4)); background: var(--og-primary); color: var(--og-on-primary); pointer-events: auto; }

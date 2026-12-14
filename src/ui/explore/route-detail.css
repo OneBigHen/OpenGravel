@@ -71,7 +71,7 @@
   max-width: 36ch;
   margin: 0;
   font-family: var(--og-face-display);
-  font-size: var(--og-text-headline);
+  font-size: var(--og-text-title);
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.02em;
@@ -82,11 +82,10 @@
   display: grid;
   flex: 1 0 100%;
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 0;
+  background: var(--og-surface-2);
+  border-radius: var(--og-radius-card);
   margin: 0;
   padding-block: var(--og-space-3);
-  border-top: 1px solid var(--og-line);
-  border-bottom: 1px solid var(--og-line);
 }
 
 .og-route-detail__stat {
@@ -228,9 +227,7 @@
 
 /* A drawn line when there is no map image: the ride's own plum. */
 .og-line-preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
   width: 100%;
   aspect-ratio: 16 / 9;
   overflow: hidden;
@@ -239,11 +236,9 @@
   color: var(--og-route);
 }
 
-.og-line-preview > svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
+.og-line-preview > svg, .og-line-preview::before { grid-area: 1 / 1; width: 100%; height: 100%; }
+.og-line-preview::before { content: ""; background: var(--og-topo-ink); mask: url("/textures/topo.svg") center / 360px repeat; }
+.og-line-preview > svg { min-width: 0; min-height: 0; position: relative; }
 
 /* The truth under the four numbers: a hairline separates facts from judgement. */
 .og-route-detail__header .og-truth {

@@ -705,14 +705,15 @@
   list-style: none;
 }
 
-/* One 64px row per ride: its line's colour, its role, time · distance. */
+/* The measured road miles have the full row, even with a time delta and a tick. */
 .og-phone-choice {
-  display: flex;
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--og-space-3);
+  column-gap: var(--og-space-2);
   width: 100%;
   min-height: 64px;
-  padding: var(--og-space-2) var(--og-space-3);
+  padding: var(--og-space-1) var(--og-space-2);
   border: 0;
   border-radius: var(--og-radius-control);
   background: transparent;
@@ -753,13 +754,13 @@
   background: var(--og-route);
 }
 
-.og-phone-choice__body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
+.og-phone-choice__body { display: contents; }
+.og-phone-choice__swatch { grid-area: 1 / 1 / 4 / 2; }
+.og-phone-choice__role { grid-area: 1 / 2 / 2 / 3; }
+.og-phone-choice__meta { grid-area: 2 / 2 / 3 / -1; }
+.og-phone-choice__roads { grid-area: 3 / 2 / 4 / -1; }
+.og-phone-choice__delta { grid-area: 1 / 3; }
+.og-phone-choice__check { grid-area: 1 / 4; }
 
 .og-phone-choice__role {
   font-size: var(--og-text-body);
