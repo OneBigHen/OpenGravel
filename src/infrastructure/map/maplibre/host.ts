@@ -3357,7 +3357,10 @@ export async function createMapLibreHost(
     // can be well before "load": the full credit sentence then floated over the
     // middle of a phone's first paint. Close it as soon as it opens, once.
     const closeFirstCredit = (): void => {
-      if (map.getContainer().querySelector(".maplibregl-ctrl-attrib.maplibregl-compact") === null) return;
+      // Credits have arrived once the control is no longer empty; MapLibre opens
+      // it (phones) in that same step. On a wide map there is nothing to close.
+      const credit = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+      if (credit === null || credit.classList.contains("maplibregl-attrib-empty")) return;
       collapseAttribution(map);
       map.off("styledata", closeFirstCredit);
       map.off("sourcedata", closeFirstCredit);
