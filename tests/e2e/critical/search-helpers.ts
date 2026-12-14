@@ -20,3 +20,17 @@ export async function chooseStart(page: Page, query = "Jim Thorpe") {
   await searchPlace(page, query, "start");
   await page.getByTestId("place-sheet").getByRole("button", { name: "Start here" }).click();
 }
+
+/** Map-first phones disclose categories; tablet/landscape keep their own layout. */
+export async function findNearby(page: Page, id: string): Promise<void> {
+  const trigger = page.getByTestId("nearby-places-toggle");
+  if (await trigger.isVisible() && await trigger.getAttribute("aria-expanded") === "false") await trigger.click();
+  await page.getByTestId(`search-chip-${id}`).click();
+}
+
+/** Starting without a route is an intentional two-step action on the phone map. */
+export async function chooseUnplannedRide(page: Page, testId: "record-a-ride" | "just-ride"): Promise<void> {
+  const trigger = page.getByTestId("ride-options-trigger");
+  if (await trigger.isVisible() && !(await page.getByTestId(testId).isVisible())) await trigger.click();
+  await page.getByTestId(testId).click();
+}

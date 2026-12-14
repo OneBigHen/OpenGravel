@@ -14,7 +14,8 @@ import Link from "next/link";
  * one Share button in `RideSummary`, opening the ShareSheet.
  */
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import { SurpriseStart, type SurpriseAction } from "./IntentComposer";
 
 import {
   waypointsFromIntent,
@@ -59,6 +60,7 @@ export interface RideActionsProps {
    * Shown only while the answer is a saved ride's own line (R3-1): plan the
    * saved request again instead of riding the line that was saved.
    */
+  readonly quickStart?: { readonly surprise?: SurpriseAction | undefined };
   readonly onPlanAgain?: (() => void) | null;
 }
 
@@ -69,6 +71,7 @@ export function RideActions({
   rideActions,
   start,
   onPlanAgain = null,
+  quickStart,
 }: RideActionsProps) {
   // Free Ride is a riding mode; a hiker records instead.
   const hiking = useActivityMode() === "hike";
@@ -77,6 +80,9 @@ export function RideActions({
   const [freeRideState, setFreeRideState] = useState<"idle" | "starting">("idle");
   const [freeRideError, setFreeRideError] = useState<string | null>(null);
   // A ride that was never ended blocks a new one; the way out is to open it.
+  const dialog = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const dialogTitle = useId();
   const [unfinishedRide, setUnfinishedRide] = useState(false);
   // Start, stops and finish are the route's waypoints; unnamed points stay unnamed.
   const waypoints = useMemo(() => waypointsFromIntent(document.intent), [document.intent]);
@@ -144,6 +150,60 @@ export function RideActions({
     }
   };
 
+  const startModes = <>
+      {rideActions === undefined ? null : (
+        <div className="og-plan-actions__record-row" aria-label="Start without a planned route">
+          {rideActions.record === undefined ? null : (
+        <button
+          type="button"
+          className="og-secondary og-plan-actions__record"
+          data-testid="record-a-ride"
+          disabled={recordingState === "starting" || freeRideState === "starting"}
+          onClick={() => void recordRideNow()}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="og-plan-actions__glyph">
+            <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2" />
+            <circle className="og-plan-actions__record-dot" cx="12" cy="12" r="3.5" />
+          </svg>
+          {recordingState === "starting" ? "Preparing…" : <span>Record{quickStart && <small>Save a GPS track</small>}</span>}
+        </button>
+          )}
+          {rideActions.freeRide === undefined || hiking ? null : (
+            <button
+              type="button"
+              className="og-secondary og-plan-actions__free-ride"
+              data-testid="just-ride"
+              disabled={recordingState === "starting" || freeRideState === "starting"}
+              onClick={() => void justRideNow()}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="og-plan-actions__glyph">
+                <path d="M3 11l18-8-8 18-2-8z" />
+              </svg>
+              {freeRideState === "starting" ? "Starting…" : <span>Free Ride{quickStart && <small>Get road suggestions as you ride</small>}</span>}
+            </button>
+          )}
+        </div>
+      )}
+      {recordingError === null ? null : (
+        <p className="og-planner__error" data-testid="record-a-ride-error" role="alert">
+          {recordingError}
+        </p>
+      )}
+      {!unfinishedRide ? null : (
+        <div className="og-plan-actions__unfinished" data-testid="just-ride-unfinished" role="alert">
+          <p>You have a ride that was never ended. Finish or discard it, then start Free Ride.</p>
+          <Link className="og-primary" href={RIDE_FOCUS_PATH} data-testid="just-ride-open-unfinished">
+            Open that ride
+          </Link>
+        </div>
+      )}
+      {freeRideError === null ? null : (
+        <p className="og-planner__error" data-testid="just-ride-error" role="alert">
+          {freeRideError}
+        </p>
+      )}
+  </>;
+
   return (
     <section className="og-plan-actions" aria-label="Ride actions">
       {start === null ? null : (
@@ -185,57 +245,27 @@ export function RideActions({
         </div>
       )}
 
-      {rideActions === undefined ? null : (
-        <div className="og-plan-actions__record-row" aria-label="Start without a planned route">
-          {rideActions.record === undefined ? null : (
-        <button
-          type="button"
-          className="og-secondary og-plan-actions__record"
-          data-testid="record-a-ride"
-          disabled={recordingState === "starting" || freeRideState === "starting"}
-          onClick={() => void recordRideNow()}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="og-plan-actions__glyph">
-            <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2" />
-            <circle className="og-plan-actions__record-dot" cx="12" cy="12" r="3.5" />
-          </svg>
-          {recordingState === "starting" ? "Preparing…" : "Record"}
+      {quickStart === undefined ? startModes : <>
+        <button ref={trigger} type="button" className="og-secondary og-ride-options-trigger"
+          data-testid="ride-options-trigger" aria-haspopup="dialog"
+          onClick={() => dialog.current?.showModal()}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="m3 11 18-8-8 18-2-8z"/></svg>
+          Ride options
         </button>
-          )}
-          {rideActions.freeRide === undefined || hiking ? null : (
-            <button
-              type="button"
-              className="og-secondary og-plan-actions__free-ride"
-              data-testid="just-ride"
-              disabled={recordingState === "starting" || freeRideState === "starting"}
-              onClick={() => void justRideNow()}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="og-plan-actions__glyph">
-                <path d="M3 11l18-8-8 18-2-8z" />
-              </svg>
-              {freeRideState === "starting" ? "Starting…" : "Free Ride"}
-            </button>
-          )}
-        </div>
-      )}
-      {recordingError === null ? null : (
-        <p className="og-planner__error" data-testid="record-a-ride-error" role="alert">
-          {recordingError}
-        </p>
-      )}
-      {!unfinishedRide ? null : (
-        <div className="og-plan-actions__unfinished" data-testid="just-ride-unfinished" role="alert">
-          <p>You have a ride that was never ended. Finish or discard it, then start Free Ride.</p>
-          <Link className="og-primary" href={RIDE_FOCUS_PATH} data-testid="just-ride-open-unfinished">
-            Open that ride
-          </Link>
-        </div>
-      )}
-      {freeRideError === null ? null : (
-        <p className="og-planner__error" data-testid="just-ride-error" role="alert">
-          {freeRideError}
-        </p>
-      )}
+        <dialog ref={dialog} className="og-ride-launch" aria-labelledby={dialogTitle}
+          onClose={() => trigger.current?.focus({ preventScroll: true })}
+          onKeyDown={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onPointerMove={(event) => event.stopPropagation()}
+          onPointerUp={(event) => event.stopPropagation()}>
+          <header className="og-ride-launch__head">
+            <h2 id={dialogTitle}>How do you want to ride?</h2>
+            <button type="button" className="og-chip" onClick={() => dialog.current?.close()}>Close</button>
+          </header>
+          {startModes}
+          {quickStart.surprise && <SurpriseStart surprise={quickStart.surprise} described />}
+        </dialog>
+      </>}
 
       {/* A hike has no ride summary; it keeps its one-tap Save here. */}
       {hiking && hasRide ? (

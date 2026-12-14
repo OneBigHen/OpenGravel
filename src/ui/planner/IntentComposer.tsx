@@ -250,7 +250,24 @@ export interface SurpriseAction {
   readonly locationError: string | null;
 }
 
+export function SurpriseStart({ surprise, described = false }: { readonly surprise: SurpriseAction; readonly described?: boolean }) {
+  return (
+    <>
+      <button type="button" className="og-secondary og-composer__surprise" data-testid="surprise-me"
+        aria-label="Surprise me" disabled={surprise.locating} onClick={surprise.roll}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="4" transform="rotate(-14 12 12)"/>
+          <path d="M7.5 9.5h.3M12 12h.3M16.5 14.5h.3" strokeWidth="3" />
+        </svg>
+        {surprise.locating ? "Locating…" : <span>{described ? "Surprise me" : "Surprise"}{described && <small>Find a loop for me</small>}</span>}
+      </button>
+      {surprise.locationError && <p className="og-planner__error" role="alert">{surprise.locationError}</p>}
+    </>
+  );
+}
+
 export interface IntentComposerProps {
+  readonly mapFirstHome?: boolean;
   readonly surprise?: SurpriseAction | undefined;
   readonly hideIdleSearch?: boolean;
   readonly viewModel: PlannerViewModel;
@@ -440,6 +457,7 @@ function SaveStar({
 
 export function IntentComposer({
   hideIdleSearch = false,
+  mapFirstHome = false,
   viewModel,
   onSetStart,
   onSetFinish,
@@ -675,22 +693,11 @@ export function IntentComposer({
             <path d="M20 12a8 8 0 1 1-2.34-5.66" />
             <path d="M20 4v4h-4" />
           </svg>
-          {/* Three buttons share a 320 px row: the label says where it starts. */}
-          Loop
+          {mapFirstHome ? "Plan a loop" : "Loop"}
         </button>
       )}
 
-      {!surprise || hiking ? null : <>
-        <button type="button" className="og-secondary og-composer__surprise" data-testid="surprise-me"
-          aria-label="Surprise me" disabled={surprise.locating} onClick={surprise.roll}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="4" y="4" width="16" height="16" rx="4" transform="rotate(-14 12 12)"/>
-            <path d="M7.5 9.5h.3M12 12h.3M16.5 14.5h.3" strokeWidth="3" />
-          </svg>
-          {surprise.locating ? "Locating…" : "Surprise"}
-        </button>
-        {surprise.locationError && <p className="og-planner__error" role="alert">{surprise.locationError}</p>}
-      </>}
+      {!surprise || hiking ? null : <SurpriseStart surprise={surprise} />}
 
       {/* The desktop rail draws this in the sheet's fixed foot instead. */}
       {hideCommitment ? null : (

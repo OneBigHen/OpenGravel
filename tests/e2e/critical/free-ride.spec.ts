@@ -1,3 +1,4 @@
+import { chooseUnplannedRide } from "./search-helpers";
 import { expect, test } from "@playwright/test";
 import { expectDrawnScene, plannerMap, readDrawnScene, settledExtent } from "./map-helpers";
 import { clickInRideSheet, openRideSheet } from "./ride-focus-helpers";
@@ -16,8 +17,7 @@ test("Just ride enables suggestions and Head Home binds a fresh return to the se
   await page.goto("/");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
-  await expect(page.getByTestId("record-a-ride")).toBeVisible();
-  await page.getByTestId("just-ride").click();
+  await chooseUnplannedRide(page, "just-ride");
 
   await expect(page).toHaveURL(/\/ride$/);
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");

@@ -10,7 +10,9 @@ import { PlaceSearchField } from "@/ui/planner/PlaceSearchField";
 import { MapAdvisorAsk } from "@/ui/planner/RideAdvisor";
 import { AppMenu } from "@/ui/nav/AppMenu";
 import { LayerGlyph } from "@/ui/layers/LayerIcon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useMapFirstPhone } from "@/ui/planner/usePhonePlanner";
+import { useActivityMode } from "@/ui/stores/activity-mode";
 
 import { ConditionsPill } from "./ConditionsPill";
 import { useRouteFuelGap, type FuelGapRoute } from "./useRouteFuelGap";
@@ -140,14 +142,39 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
   /** The map-layer provider that answers the along-route fuel search. */
   readonly mapLayers?: MapLayersSource | undefined;
 }) {
-  const chips = useChipRow(bias, route ?? null, mapLayers);
+  const phone = useMapFirstPhone();
+  const mapFirst = useActivityMode() !== "hike" && phone;
+  const panelId = useId();
+  const nearbyTrigger = useRef<HTMLButtonElement>(null);
   const chipRow = useRef<HTMLDivElement>(null);
+  const [nearbyOpen, setNearbyOpen] = useState(false);
+  useEffect(() => {
+    if (!mapFirst || !nearbyOpen) return;
+    chipRow.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    const onOutside = (event: PointerEvent): void => {
+      const target = event.target;
+      if (!(target instanceof Element) || nearbyTrigger.current?.contains(target) || chipRow.current?.contains(target)) return;
+      setNearbyOpen(false);
+    };
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      setNearbyOpen(false);
+      nearbyTrigger.current?.focus();
+    };
+    document.addEventListener("pointerdown", onOutside);
+    document.addEventListener("keydown", onEscape);
+    return () => {
+      document.removeEventListener("pointerdown", onOutside);
+      document.removeEventListener("keydown", onEscape);
+    };
+  }, [mapFirst, nearbyOpen]);
+  const chips = useChipRow(bias, route ?? null, mapLayers);
   const [moreChips, setMoreChips] = useState(false);
   // OG-23: a row clipped at the screen edge looks broken, not scrollable. Track
   // whether there is still a chip to the right and fade that edge only then.
   useEffect(() => {
     const row = chipRow.current;
-    if (row === null) return;
+    if (row === null || mapFirst) return;
     const read = (): void => setMoreChips(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
     read();
     row.addEventListener("scroll", read, { passive: true });
@@ -160,8 +187,8 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
       observer?.disconnect();
       row.removeEventListener("scroll", read);
     };
-  }, [chips.length]);
-  return <div className="og-top-search" data-testid="top-search">
+  }, [chips.length, mapFirst]);
+  return <div className="og-top-search" data-testid="top-search" data-map-first={mapFirst || undefined}>
     <div className="og-top-search__row">
     <div className="og-top-search__bar">
       <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
@@ -171,11 +198,20 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
         {...(search.remembered === undefined ? {} : { remembered: search.remembered })}/>
       {selected ? <button type="button" aria-label="Clear place" onClick={onClear}>×</button> : <ConditionsPill at={bias}/>}
     </div>
-    <AppMenu className="og-top-search__menu"/>
+    {mapFirst && <button ref={nearbyTrigger} className="og-nearby-trigger" type="button"
+      aria-label="Nearby places" aria-expanded={nearbyOpen} aria-controls={panelId} data-testid="nearby-places-toggle"
+      onClick={() => setNearbyOpen((open) => !open)}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M18.5 10.5C18.5 15 12 21 12 21S5.5 15 5.5 10.5a6.5 6.5 0 0 1 13 0Z"/><circle cx="12" cy="10.5" r="2"/></svg>
+      <span>Nearby</span>
+    </button>}
+    <AppMenu className="og-top-search__menu" mapLinks={mapFirst}/>
     </div>
-    <div className="og-search-chips" ref={chipRow} data-overflow={moreChips ? "true" : undefined} aria-label="Nearby places">
-      <MapAdvisorAsk />
-      {chips.map(({ chip, label, smart }) => <button key={smart ? `smart:${chip.id}` : chip.id} type="button" data-chip={chip.id} data-smart={smart ? "true" : undefined} data-testid={smart ? `smart-chip-${chip.id}` : `search-chip-${chip.id}`} aria-pressed={activeChip === chip.id} onClick={() => onChip(chip)}>
+    <div className="og-search-chips" id={panelId} ref={chipRow}
+      data-disclosed={mapFirst ? String(nearbyOpen) : undefined} data-overflow={!mapFirst && moreChips ? "true" : undefined}
+      role="group" aria-label="Nearby places">
+      {mapFirst && <p className="og-nearby-heading">Find a stop</p>}
+      {!mapFirst && <MapAdvisorAsk />}
+      {chips.map(({ chip, label, smart }) => <button key={smart ? `smart:${chip.id}` : chip.id} type="button" data-chip={chip.id} data-smart={smart ? "true" : undefined} data-testid={smart ? `smart-chip-${chip.id}` : `search-chip-${chip.id}`} aria-pressed={activeChip === chip.id} onClick={() => { if (mapFirst) { setNearbyOpen(false); nearbyTrigger.current?.focus({ preventScroll: true }); } onChip(chip); }}>
         <LayerGlyph id={CHIP_ICON[chip.id]} className="og-search-chips__glyph"/>{label}
       </button>)}
       <span className="og-search-chips__divider" aria-hidden="true"/>
@@ -189,6 +225,7 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
         })}
       </span>
     </div>
+    {mapFirst && <div className="og-map-first-advisor"><MapAdvisorAsk /></div>}
   </div>;
 }
 

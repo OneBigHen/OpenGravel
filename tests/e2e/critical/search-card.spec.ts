@@ -1,3 +1,4 @@
+import { findNearby } from "./search-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { connectedCoordinates, RIDER_FIX, WAWA, useConnectedRouteFixture } from "./connected-route-fixture";
 import { clickMapAtCoordinate, expectDrawnScene, expectHealthyMap, fractionOf, plannerMap, settledExtent } from "./map-helpers";
@@ -9,7 +10,7 @@ test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: "wait" })
 test("chip → result → card → Directions → visible route → swap → Start ride", async ({ page }) => {
   await expect(page.getByTestId("top-search")).toBeVisible();
   await expect(page.getByTestId("finish-search")).toHaveCount(0);
-  await page.getByTestId("search-chip-gas").click();
+  await findNearby(page, "gas");
   await expect(page.getByTestId("category-results")).toBeVisible();
   await expect(page.getByTestId("clear-ride")).toBeHidden();
   await expect(page.getByTestId("planner-sheet")).toHaveAttribute("data-detent", "half");
@@ -53,7 +54,7 @@ test("chip → result → card → Directions → visible route → swap → Sta
 });
 
 test("a category pin opens the same place card", async ({ page }) => {
-  await page.getByTestId("search-chip-gas").click();
+  await findNearby(page, "gas");
   await expect(page.getByTestId("category-result")).toBeVisible();
   await settledExtent(page);
   await page.waitForTimeout(750);
@@ -150,7 +151,7 @@ for (const clock of CLOCKS) for (const width of [320, 1024]) {
       await handle.press("ArrowDown");
       await expect(sheet).toHaveAttribute("data-detent", "peek");
     }
-    await page.getByTestId("search-chip-gas").click();
+    await findNearby(page, "gas");
     await page.getByTestId("category-result").first().click();
     await expectAboveSheet(page, [{ lat: 40.864, lon: -75.728 }]);
     await page.getByTestId("sheet-handle").press("ArrowUp");

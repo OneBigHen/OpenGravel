@@ -380,6 +380,13 @@ the primary button.
   incomplete surface coverage. Keep total miles and unmeasured coverage visible.
   Compare also opens Full map without dropping the selected option or comparison state.
 
+- 2026-12-13 Map-first phone home (owner's marked iPhone screenshot): no permanent
+  nearby chip strip, four-mode dock, or bottom nav on the map. Nearby opens a stop
+  chooser; Layers stays on the map. Plan a loop is the direct thumb action.
+  Ride options opens a temporary chooser for Free Ride, Record, and Surprise.
+  Explore and My rides live in the map menu; stay visible on their own screens.
+  Existing tablet, landscape and desktop layouts, and the route/ride engine, stay put.
+
 ## Open proposals
 
 (none)

@@ -34,7 +34,7 @@ import type { PlannerViewModel } from "@/application/planner/planner-view-model"
 import { useActivityMode } from "@/ui/stores/activity-mode";
 import type { SheetDetent } from "@/ui/stores/planner-ui-store";
 import type { RoadTapOffer } from "@/ui/planner/hooks/usePlannerRoadSpans";
-import { useCompactPlanner, useDesktopPlanner, usePhonePlanner } from "./usePhonePlanner";
+import { useCompactPlanner, useDesktopPlanner, useMapFirstPhone, usePhonePlanner } from "./usePhonePlanner";
 import { NO_FINISH_LABEL, NO_START_LABEL } from "@/application/planner/planner-view-model";
 import { CLEAR_RIDE_LABEL } from "@/ui/stores/ride-document-store";
 import { destinationLineFor } from "@/ui/planner/destination-line";
@@ -226,6 +226,8 @@ export function PlannerWorkspaceDock({
             </div>
   );
   const phone = usePhonePlanner();
+  const mapFirst = useMapFirstPhone() && !hiking;
+  const mapFirstHome = mapFirst && idle && !placeSheet;
   // The desktop rail is the only tier that puts the edit tools in the panel; the
   // frame renders them over the map everywhere else (the two checks are the same
   // query, so they can never both render the bar).
@@ -308,6 +310,7 @@ export function PlannerWorkspaceDock({
         data-sheet-view={activeSheetView}
         data-place={placeSheet ? "true" : undefined}
         data-idle={idle && !placeSheet ? "true" : undefined}
+        data-map-first-home={mapFirstHome || undefined}
         data-has-ride={hasChoices ? "true" : "false"}
         data-planning={planning ? "true" : undefined}
         label="Ride planning"
@@ -516,9 +519,9 @@ export function PlannerWorkspaceDock({
               {history}
             </div>
           ) : null}
-          {(!optionsMode || activeSheetView === "edit") && <IntentComposer {...composer} surprise={idle && !placeSheet ? composer.surprise : undefined} hideIdleSearch={idle && !desktop && (detent === "peek" || Boolean(placeSheet))} hideCommitment={desktop} {...(planning ? { onCancelPlanning } : {})} />}
+          {(!optionsMode || activeSheetView === "edit") && <IntentComposer {...composer} mapFirstHome={mapFirstHome} surprise={idle && !placeSheet && !mapFirstHome ? composer.surprise : undefined} hideIdleSearch={idle && !desktop && (detent === "peek" || Boolean(placeSheet))} hideCommitment={desktop} {...(planning ? { onCancelPlanning } : {})} />}
           {desktop && !hasChoices && !hiking ? results.stopTabs : null}
-          {hasChoices ? null : <PlannerResultPanel {...results} />}
+          {hasChoices ? null : <PlannerResultPanel {...results} actions={mapFirstHome ? { ...results.actions, quickStart: { surprise: composer.surprise } } : results.actions} />}
           {optionsMode && activeSheetView === "options" && composer.rideStyle !== undefined ? (selectedOption === null ? <PlannerOptionRows
             values={{ bike: results.briefing.bikes.find((bike) => bike.id === results.briefing.ride.intent.bike.bikeId)?.name ?? "Saved bike", style: ROAD_CHARACTER_LABELS[composer.rideStyle.view.roadCharacter], surface: SURFACE_LABELS[composer.rideStyle.view.surface], time: composer.rideStyle.view.shape === "loop" ? formatRideTime(composer.rideStyle.view.loopMinutes) : "Destination", traffic: TRAFFIC_LABELS[composer.rideStyle.view.traffic], stops: String(refine.summaryCounts.stops), areas: String(refine.summaryCounts.avoidAreas), roads: String(refine.summaryCounts.roadSpans), sketch: refine.summaryCounts.sketch ? "Drawn" : "None" }}
             hasRoute={refine.roadSpans !== null} onSelect={setSelectedOption}

@@ -43,16 +43,20 @@ function searchBox(page: Page, device: Device) {
   return page.getByTestId(device.compact ? "top-place-search" : "finish-search");
 }
 
-/** What the first screen keeps: search, Loop and Ride (plus Record, which sits beside them). */
+/** Phone home keeps search and Loop direct; starting without a route is disclosed. */
 async function expectSearchLoopAndRide(page: Page, device: Device): Promise<void> {
   await expect(searchBox(page, device)).toBeVisible();
   if (device.compact) {
     await expect(page.getByTestId("loop-near-me")).toBeVisible();
+    const trigger = page.getByTestId("ride-options-trigger");
+    await expect(trigger).toBeVisible();
+    await trigger.click();
   } else {
     await expect(page.getByTestId("ride-shape").getByText("Loop from start", { exact: true })).toBeVisible();
   }
   await expect(page.getByTestId("just-ride")).toBeVisible();
   await expect(page.getByTestId("record-a-ride")).toBeVisible();
+  if (device.compact) await page.getByRole("dialog", { name: "How do you want to ride?" }).getByRole("button", { name: "Close", exact: true }).click();
 }
 
 /** What the first screen must not show, in rider words and in test ids. */
