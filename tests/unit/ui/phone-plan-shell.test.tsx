@@ -409,7 +409,7 @@ describe("phone ride options", () => {
     expect(rows[1]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Fastest");
     expect(rows[2]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Most dirt");
     // The numbers and the cost over the fastest stay.
-    expect(rows[0]!.querySelector(".og-phone-choice__meta")?.textContent).toBe("33 mi · 53 min");
+    expect(rows[0]!.querySelector(".og-phone-choice__meta")).toHaveTextContent(/^33 mi · 53 min$/);
     expect(rows[0]!.textContent).toContain("+3 min");
     expect(rows[1]!.textContent).not.toContain("+0 min");
     expect(rows[2]!.textContent).toContain("+9 min");
