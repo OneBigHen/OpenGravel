@@ -99,6 +99,9 @@ export function instrumentProvider(inner: RouteCandidateProvider, now: () => num
   const provider: RouteCandidateProvider = {
     id: inner.id,
     capabilities: () => inner.capabilities(),
+    // What the graph carries (its /info read) decides which engine rules a plan may send;
+    // dropping it here measured a planner that never sends them, unlike production.
+    ...(inner.graph === undefined ? {} : { graph: (signal: AbortSignal) => inner.graph!(signal) }),
     async candidates(request, signal) {
       pending++;
       try {

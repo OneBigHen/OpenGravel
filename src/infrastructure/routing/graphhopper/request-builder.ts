@@ -444,6 +444,40 @@ function surfaceCondition(surface: string): string {
     : `surface == ${surface.toUpperCase()}`;
 }
 
+/**
+ * Surfaces the scorecard and the route summary count as dirt. Grass and sand
+ * are left out on purpose: they are unpaved, but nobody rides a loop for them.
+ */
+export const MAPPED_DIRT_SURFACE_CONDITION = ["UNPAVED", "GRAVEL", "FINE_GRAVEL", "COMPACTED", "DIRT", "GROUND"]
+  .map((surface) => `surface == ${surface}`)
+  .join(" || ");
+
+/** A prize loop's round-trip distance: `kmPerMinute` for every minute asked, in the same 20–480 minute window. */
+export function prizeRoundTripDistanceMeters(kmPerMinute: number, targetMinutes: number): number {
+  return kmPerMinute * 1_000 * Math.max(ROUND_TRIP_MIN_MINUTES, Math.min(ROUND_TRIP_MAX_MINUTES, targetMinutes));
+}
+
+/** The area around a loop's start where every road stays usable. */
+export const LOOP_START_AREA_ID = "opengravel_loop_start";
+/**
+ * How far from the start a prize loop may still use roads off the connected
+ * network: the rider's own street and the lanes around it. Engine waypoints
+ * sit much further out (a quarter of the loop or more), so a waypoint can
+ * never land on a dead-end road.
+ */
+export const LOOP_START_RADIUS_METERS = 2_000;
+
+/** A 16-sided ring of `radiusMeters` around a point. */
+function circleRing(centre: Coordinate, radiusMeters: number): Coordinate[] {
+  const latDegrees = radiusMeters / 110_540;
+  const lonDegrees = radiusMeters / Math.max(1, 111_320 * Math.cos((centre.lat * Math.PI) / 180));
+  const ring = Array.from({ length: 16 }, (_, step) => {
+    const angle = (step / 16) * 2 * Math.PI;
+    return { lat: centre.lat + latDegrees * Math.sin(angle), lon: centre.lon + lonDegrees * Math.cos(angle) };
+  });
+  return closeRing(ring);
+}
+
 /** GraphHopper surface values that mean "not paved" (the M2 probe verified each). */
 export const UNPAVED_SURFACE_CONDITION = [
   "UNPAVED",
@@ -723,6 +757,18 @@ export function createGraphHopperRequest(
         },
       }];
 
+  // A prize loop (`prize-loop-headings`) keeps to the connected road network
+  // beyond its start, and a dirt one leans on mapped dirt (bench 2026-12-13:
+  // 11 of 14 tuning loops won, from 7, at fewer engine calls).
+  const prize = roundTrip === undefined ? undefined : request.discovery?.prize;
+  const connectedOnly = prize?.connectedRoadsOnly === true && options.encodedValues?.has("og_through") === true;
+  const loopStartFeatures = connectedOnly ? [areaFeature(LOOP_START_AREA_ID, circleRing(request.origin, LOOP_START_RADIUS_METERS))] : [];
+  const prizeRules: GraphHopperCustomModelRule[] = [
+    ...(connectedOnly ? [{ if: `!og_through && !in_${LOOP_START_AREA_ID}`, multiply_by: "0" }] : []),
+    ...(prize?.unmappedDirtFactor === undefined || !(prize.unmappedDirtFactor >= 0 && prize.unmappedDirtFactor < 1)
+      ? []
+      : [{ if: `!(${MAPPED_DIRT_SURFACE_CONDITION})`, multiply_by: String(prize.unmappedDirtFactor) }]),
+  ];
   const trafficFeatures = options.riderModesEnabled === false ? [] :
     (request.options.trafficPenaltyPolygons ?? []).map((ring, index) => areaFeature(`opengravel_traffic_${index}`, closeRing(ring)));
   const priorityRules: GraphHopperCustomModelRule[] = [
@@ -758,8 +804,10 @@ export function createGraphHopperRequest(
     })),
     ...surfacePreferenceRules(request.options.surfacePreference),
     ...surfaceRules(options.surfacePolicy, options.omitSmoothness === true),
+    ...prizeRules,
   ];
   const areaFeatures = [
+    ...loopStartFeatures,
     ...avoidFeatures,
     ...avoidSpanFeatures,
     ...mustFeatures,
@@ -811,7 +859,9 @@ export function createGraphHopperRequest(
       ...body,
       algorithm: "round_trip",
       "round_trip.distance": Math.round(
-        estimateRoundTripDistanceMeters(body.profile, roundTrip.targetMinutes) *
+        (prize?.roundTripKmPerMinute !== undefined && prize.roundTripKmPerMinute > 0
+          ? prizeRoundTripDistanceMeters(prize.roundTripKmPerMinute, roundTrip.targetMinutes)
+          : estimateRoundTripDistanceMeters(body.profile, roundTrip.targetMinutes)) *
           (roundTrip.distanceScale ?? 1),
       ),
       "round_trip.seed": roundTrip.seed ?? 0,

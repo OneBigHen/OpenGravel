@@ -21,6 +21,8 @@ import {
   GraphHopperProviderError,
 } from "@/infrastructure/routing/graphhopper/response-parser";
 import {
+  LOOP_START_AREA_ID,
+  MAPPED_DIRT_SURFACE_CONDITION,
   REQUESTED_DETAILS,
   SKETCH_BAND_AREA_ID,
   SKETCH_HEADING_PENALTY_SECONDS,
@@ -308,6 +310,55 @@ describe("GraphHopper request builder", () => {
     );
     expect(withoutHeading).not.toHaveProperty("headings");
     expect(withoutHeading["round_trip.seed"]).toBe(17);
+  });
+
+  it("keeps a prize loop on the connected road network beyond its start and leans on mapped dirt", () => {
+    const loop = request({
+      destination: HARRISBURG,
+      discovery: {
+        targetMinutes: 120,
+        toleranceMinutes: 18,
+        prize: { seedHeadings: [80], connectedRoadsOnly: true, unmappedDirtFactor: 0.4 },
+      },
+    });
+    const body = createGraphHopperRequest(loop, {
+      details: REQUESTED_DETAILS,
+      roundTrip: { targetMinutes: 120, seed: 17, heading: 80 },
+      encodedValues: new Set(["og_through", "og_curve"]),
+    });
+    expect(body.custom_model?.priority).toEqual(expect.arrayContaining([
+      { if: `!og_through && !in_${LOOP_START_AREA_ID}`, multiply_by: "0" },
+      { if: `!(${MAPPED_DIRT_SURFACE_CONDITION})`, multiply_by: "0.4" },
+    ]));
+    const start = body.custom_model?.areas?.features.find((feature) => feature.id === LOOP_START_AREA_ID);
+    expect(start?.geometry.type).toBe("Polygon");
+    // A closed 16-sided ring about 2 km around the start.
+    const ring = (start?.geometry.coordinates as readonly (readonly (readonly [number, number])[])[])[0]!;
+    expect(ring).toHaveLength(17);
+    expect(ring[0]).toEqual(ring[16]);
+    expect(Math.abs(ring[4]![1] - HARRISBURG.lat)).toBeCloseTo(2_000 / 110_540, 5);
+    // Without its own distance rule a prize loop keeps the profile estimate; with one, it uses it.
+    expect(body["round_trip.distance"]).toBe(122_310);
+    const paced = createGraphHopperRequest(
+      request({ destination: HARRISBURG, discovery: { targetMinutes: 120, toleranceMinutes: 18, prize: { seedHeadings: [80], connectedRoadsOnly: true, roundTripKmPerMinute: 0.5 } } }),
+      { details: REQUESTED_DETAILS, roundTrip: { targetMinutes: 120, seed: 17, heading: 80, distanceScale: 0.9 } },
+    );
+    expect(paced["round_trip.distance"]).toBe(54_000);
+    expect(MAPPED_DIRT_SURFACE_CONDITION).not.toContain("GRASS");
+    expect(MAPPED_DIRT_SURFACE_CONDITION).not.toContain("SAND");
+
+    // A graph without the connected-network field gets no connected-road rule.
+    const older = createGraphHopperRequest(loop, {
+      details: REQUESTED_DETAILS,
+      roundTrip: { targetMinutes: 120, seed: 17, heading: 80 },
+      encodedValues: new Set(["og_curve"]),
+    });
+    expect(JSON.stringify(older.custom_model)).not.toContain("og_through");
+    expect(JSON.stringify(older.custom_model)).not.toContain(LOOP_START_AREA_ID);
+
+    // A point-to-point request never carries the loop rules.
+    const aToB = createGraphHopperRequest(loop, { details: REQUESTED_DETAILS, encodedValues: new Set(["og_through"]) });
+    expect(JSON.stringify(aToB.custom_model ?? {})).not.toContain("og_through");
   });
 
   it("bounds and rejects round-trip inputs the engine cannot express", () => {
