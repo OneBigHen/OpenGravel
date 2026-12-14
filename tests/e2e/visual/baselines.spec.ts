@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import sharp from "sharp";
 
 import { expectDrawnScene, plannerMap, pressPlan, settledExtent } from "../critical/map-helpers";
 import { rideMapReady, startRide } from "../critical/ride-focus-helpers";
@@ -227,6 +228,27 @@ async function drawAt(browser: Browser, device: Device, theme: (typeof THEMES)[n
   }
 }
 
+/**
+ * Two shots "look the same" when no pixel moved by more than a faint anti-aliasing step. Chromium can
+ * shade a rounded card corner 1 or 2 colour steps apart between two browsers (20 pixels seen in CI on
+ * Explore), which is not the hour changing anything. A real hour change (other chips, a moon, a different
+ * label) moves hundreds of pixels by far more, so it still fails.
+ */
+async function looksTheSame(a: Buffer, b: Buffer): Promise<boolean> {
+  if (a.equals(b)) return true;
+  const [left, right] = await Promise.all([a, b].map((png) => sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })));
+  if (left!.info.width !== right!.info.width || left!.info.height !== right!.info.height) return false;
+  let faint = 0;
+  for (let i = 0; i < left!.data.length; i += 4) {
+    let step = 0;
+    for (let c = 0; c < 4; c += 1) step = Math.max(step, Math.abs(left!.data[i + c]! - right!.data[i + c]!));
+    if (step === 0) continue;
+    if (step > 6) return false;
+    faint += 1;
+  }
+  return faint <= 200;
+}
+
 for (const theme of THEMES) {
   test.describe(`any hour ${theme}`, () => {
     for (const state of Object.keys(STATES).filter((name) => !["active-ride", "route-sheet-expanded", "loop-planned", "planner-error"].includes(name))) {
@@ -236,14 +258,15 @@ for (const theme of THEMES) {
         const device = DEVICES[0];
         const afternoon = await drawAt(browser, device, theme, state, HOURS[0]);
         const predawn = await drawAt(browser, device, theme, state, HOURS[1]);
-        if (!afternoon.equals(predawn)) {
+        const same = await looksTheSame(afternoon, predawn);
+        if (!same) {
           writeFileSync(testInfo.outputPath("2pm.png"), afternoon);
           writeFileSync(testInfo.outputPath("4am.png"), predawn);
           // Is it the hour, or is the screen simply not repeatable? Draw 2 pm a second time to tell.
           const again = await drawAt(browser, device, theme, state, HOURS[0]);
-          expect(afternoon.equals(again), `${state} (${theme}) does not even repeat at the same hour`).toBe(true);
+          expect(await looksTheSame(afternoon, again), `${state} (${theme}) does not even repeat at the same hour`).toBe(true);
         }
-        expect(predawn.equals(afternoon), `${state} (${theme}) changes with the hour of the day`).toBe(true);
+        expect(same, `${state} (${theme}) changes with the hour of the day`).toBe(true);
       });
     }
   });
