@@ -47,6 +47,7 @@ import { PlannerWorkspaceStatus } from "@/ui/planner/PlannerWorkspaceStatus";
 
 export interface PlannerWorkspaceDockProps {
   readonly placeSheet?: ReactNode;
+  readonly rideOptionsHost?: HTMLElement | null;
   readonly onDismissPlace?: (() => void) | undefined;
   readonly showOptions?: boolean;
   readonly onFullSheet?: () => void;
@@ -133,6 +134,7 @@ function HistoryGlyph({ direction }: { readonly direction: "undo" | "redo" }) {
 
 export function PlannerWorkspaceDock({
   placeSheet,
+  rideOptionsHost = null,
   onDismissPlace,
   showOptions = false,
   onFullSheet,
@@ -240,6 +242,15 @@ export function PlannerWorkspaceDock({
   // destination typed above still plans itself.
   const currentLocation = composer.placeSearch?.currentLocation;
   const shapeActions = composer.rideStyle?.actions;
+  const topRide = mapFirstHome && rideOptionsHost !== null && sheetDetent === "peek" && composer.armedTool == null ? {
+    host: rideOptionsHost,
+    surprise: composer.surprise,
+    onEdit: onFullSheet,
+    onLoop: shapeActions === undefined ? undefined : (): void => {
+      shapeActions.setShape("loop");
+      if (composer.viewModel.startLabel === NO_START_LABEL) currentLocation?.onUse();
+    },
+  } : undefined;
   // Only while Loop is the chosen shape: with "To a destination" selected the big
   // button must not say "Make my loop" (QA-21).
   const loopFirst = desktop && idle && loopRide && !hiking && currentLocation !== undefined && shapeActions !== undefined &&
@@ -310,7 +321,7 @@ export function PlannerWorkspaceDock({
         data-sheet-view={activeSheetView}
         data-place={placeSheet ? "true" : undefined}
         data-idle={idle && !placeSheet ? "true" : undefined}
-        data-map-first-home={mapFirstHome || undefined}
+        data-ride-tools-top={topRide !== undefined || undefined}
         data-has-ride={hasChoices ? "true" : "false"}
         data-planning={planning ? "true" : undefined}
         label="Ride planning"
@@ -519,9 +530,9 @@ export function PlannerWorkspaceDock({
               {history}
             </div>
           ) : null}
-          {(!optionsMode || activeSheetView === "edit") && <IntentComposer {...composer} mapFirstHome={mapFirstHome} surprise={idle && !placeSheet && !mapFirstHome ? composer.surprise : undefined} hideIdleSearch={idle && !desktop && (detent === "peek" || Boolean(placeSheet))} hideCommitment={desktop} {...(planning ? { onCancelPlanning } : {})} />}
+          {(!optionsMode || activeSheetView === "edit") && <IntentComposer {...composer} hideQuickLoop={topRide !== undefined} surprise={idle && !placeSheet && topRide === undefined ? composer.surprise : undefined} hideIdleSearch={idle && !desktop && (detent === "peek" || Boolean(placeSheet))} hideCommitment={desktop} {...(planning ? { onCancelPlanning } : {})} />}
           {desktop && !hasChoices && !hiking ? results.stopTabs : null}
-          {hasChoices ? null : <PlannerResultPanel {...results} actions={mapFirstHome ? { ...results.actions, quickStart: { surprise: composer.surprise } } : results.actions} />}
+          {hasChoices ? null : <PlannerResultPanel {...results} actions={topRide === undefined ? results.actions : { ...results.actions, quickStart: topRide }} />}
           {optionsMode && activeSheetView === "options" && composer.rideStyle !== undefined ? (selectedOption === null ? <PlannerOptionRows
             values={{ bike: results.briefing.bikes.find((bike) => bike.id === results.briefing.ride.intent.bike.bikeId)?.name ?? "Saved bike", style: ROAD_CHARACTER_LABELS[composer.rideStyle.view.roadCharacter], surface: SURFACE_LABELS[composer.rideStyle.view.surface], time: composer.rideStyle.view.shape === "loop" ? formatRideTime(composer.rideStyle.view.loopMinutes) : "Destination", traffic: TRAFFIC_LABELS[composer.rideStyle.view.traffic], stops: String(refine.summaryCounts.stops), areas: String(refine.summaryCounts.avoidAreas), roads: String(refine.summaryCounts.roadSpans), sketch: refine.summaryCounts.sketch ? "Drawn" : "None" }}
             hasRoute={refine.roadSpans !== null} onSelect={setSelectedOption}

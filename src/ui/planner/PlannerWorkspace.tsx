@@ -223,6 +223,7 @@ export function PlannerWorkspace({
   const reloadLatest = useStore(rideDocumentStore, (state) => state.reloadLatest);
   const keepMyCopy = useStore(rideDocumentStore, (state) => state.keepMyCopy);
   const retrySave = useStore(rideDocumentStore, (state) => state.retrySave);
+  const [rideOptionsHost, setRideOptionsHost] = useState<HTMLDivElement | null>(null);
   const [inspectorNode, setInspectorNode] = useState<HTMLElement | null>(null);
   const [refineEditing, setRefineEditing] = useState(false);
   const { breadcrumb, bar: breadcrumbBar, mapGlance, dockGlance, mapProps: breadcrumbMapProps } = usePlannerBreadcrumbView({ document, rideDocumentStore, planningSessionStore, plannerUiStore, libraryService, preparationProviders, rideActions });
@@ -449,7 +450,7 @@ export function PlannerWorkspace({
     placeFromMap,
     changeDestination,
   } = stopAuthoring;
-  const placeFlow = usePlaceFlow({ services: places, search: composerSearch,
+  const placeFlow = usePlaceFlow({ services: places, search: composerSearch, rideOptionsRef: setRideOptionsHost,
     rider: riderPosition?.coordinate ?? null, locateStart, rideStore: rideDocumentStore,
     uiStore: plannerUiStore, hasRoute: activeRoute !== null, route: activeRoute, mapLayers: preparationProviders?.mapLayers,
     onMapPointAction: (action, coordinate) => action === "avoid" ? avoidAreaAuthoring.avoidHere(coordinate) : stopAuthoring.onMapPointAction(action, coordinate),
@@ -773,7 +774,7 @@ export function PlannerWorkspace({
     >
         <GreatRoadsOnMap host={mapHost} library={routeLibrary} rides={greatRoads?.rides ?? []} />
         <PlannerWorkspaceDock
-          placeSheet={placeFlow.sheet} onDismissPlace={placeFlow.dismissSheet}
+          placeSheet={placeFlow.sheet} onDismissPlace={placeFlow.dismissSheet} rideOptionsHost={rideOptionsHost}
           showOptions={placeFlow.optionsOpen} onFullSheet={() => plannerUiStore.getState().setSheetDetent("expanded")}
           onShowExtent={(extent) => { plannerUiStore.getState().setSheetDetent("peek"); plannerUiStore.getState().requestFit(extent); }}
           dockRef={dockRef}

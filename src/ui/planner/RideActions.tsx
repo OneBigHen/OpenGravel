@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 
 /**
  * What a rider does with a planned ride beyond riding, keeping and sharing it:
@@ -60,7 +61,12 @@ export interface RideActionsProps {
    * Shown only while the answer is a saved ride's own line (R3-1): plan the
    * saved request again instead of riding the line that was saved.
    */
-  readonly quickStart?: { readonly surprise?: SurpriseAction | undefined };
+  readonly quickStart?: {
+    readonly host: HTMLElement;
+    readonly surprise?: SurpriseAction | undefined;
+    readonly onLoop?: (() => void) | undefined;
+    readonly onEdit?: (() => void) | undefined;
+  };
   readonly onPlanAgain?: (() => void) | null;
 }
 
@@ -237,7 +243,7 @@ export function RideActions({
         </div>
       )}
 
-      {quickStart === undefined ? startModes : <>
+      {quickStart === undefined ? startModes : createPortal(<>
         <button ref={trigger} type="button" className="og-secondary og-ride-options-trigger"
           data-testid="ride-options-trigger" aria-haspopup="dialog"
           onClick={() => dialog.current?.showModal()}>
@@ -256,10 +262,19 @@ export function RideActions({
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
             </button>
           </header>
-          {startModes}
-          {quickStart.surprise && <SurpriseStart surprise={quickStart.surprise} described />}
+          <div className="og-ride-launch__choices">
+            {startModes}
+            {quickStart.onLoop && <button type="button" className="og-secondary og-ride-launch__loop" data-testid="loop-near-me"
+              onClick={() => { dialog.current?.close(); quickStart.onLoop?.(); }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/></svg>
+              <span>Plan a loop<small>Choose your time and roads</small></span>
+            </button>}
+            {quickStart.surprise && <SurpriseStart surprise={quickStart.surprise} described />}
+            {quickStart.onEdit && <button type="button" className="og-ride-launch__edit" data-testid="open-manual-planner"
+              onClick={() => { dialog.current?.close(); quickStart.onEdit?.(); }}>Set start and destination</button>}
+          </div>
         </dialog>
-      </>}
+      </>, quickStart.host)}
 
       {/* A hike has no ride summary; it keeps its one-tap Save here. */}
       {hiking && hasRide ? (

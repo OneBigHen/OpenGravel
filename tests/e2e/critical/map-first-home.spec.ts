@@ -13,7 +13,7 @@ test("phone map shows only the actions needed before a ride", async ({ page }, i
   await expect(page.getByTestId("just-ride")).toBeHidden();
   await expect(page.getByTestId("surprise-me")).toBeHidden();
   const loop = page.getByTestId("loop-near-me");
-  await expect(loop).toBeInViewport({ ratio: 1 });
+  await expect(loop).toBeHidden();
   await expect(ride).toBeInViewport({ ratio: 1 });
   await info.attach("map home, day", { body: await page.screenshot(), contentType: "image/png" });
 
@@ -59,10 +59,42 @@ test("ride options leads with the no-destination ride and explains each choice",
   await page.goto("/");
   await page.getByTestId("ride-options-trigger").click();
   const dialog = page.getByRole("dialog", { name: "Ride options" });
-  const choices = dialog.locator("button[data-testid]");
+  const choices = dialog.locator("button[data-testid]:not([data-testid='open-manual-planner'])");
   await expect(choices).toHaveText([
     /Free Ride\s*Get road ideas as you go/,
     /Record\s*Save your GPS track/,
+    /Plan a loop\s*Choose your time and roads/,
     /Surprise me\s*Plan a loop for me/,
   ]);
+});
+
+test("search leads, with the loop tucked into a compact ride control near the top", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  const search = page.getByTestId("top-place-search");
+  const ride = page.getByTestId("ride-options-trigger");
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect(ride).toBeInViewport({ ratio: 1 });
+  const box = (await ride.boundingBox())!;
+  expect(box.y + box.height).toBeLessThan(156);
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect((await page.getByTestId("planner-sheet").boundingBox())!.height).toBeLessThanOrEqual(56);
+  await expect(page.getByTestId("loop-near-me")).toBeHidden();
+
+  await ride.click();
+  const loop = page.getByRole("dialog", { name: "Ride options" }).getByRole("button", { name: /Plan a loop/ });
+  await expect(loop).toBeInViewport({ ratio: 1 });
+  await loop.click();
+  await expect(page.getByRole("dialog", { name: "Ride options" })).toBeHidden();
+  await expect(page.getByTestId("loop-time")).toBeVisible();
+});
+
+test("manual planning is still available from the top without using the grip", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("ride-options-trigger").click();
+  await page.getByRole("button", { name: "Set start and destination", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Ride options" })).toBeHidden();
+  await expect(page.getByTestId("planner-sheet")).toHaveAttribute("data-detent", "full");
+  await expect(page.getByTestId("start-search")).toBeVisible();
+  await expect(page.getByTestId("finish-search")).toBeVisible();
 });

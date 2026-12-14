@@ -267,7 +267,7 @@ export function SurpriseStart({ surprise, described = false }: { readonly surpri
 }
 
 export interface IntentComposerProps {
-  readonly mapFirstHome?: boolean;
+  readonly hideQuickLoop?: boolean;
   readonly surprise?: SurpriseAction | undefined;
   readonly hideIdleSearch?: boolean;
   readonly viewModel: PlannerViewModel;
@@ -457,7 +457,7 @@ function SaveStar({
 
 export function IntentComposer({
   hideIdleSearch = false,
-  mapFirstHome = false,
+  hideQuickLoop = false,
   viewModel,
   onSetStart,
   onSetFinish,
@@ -681,7 +681,7 @@ export function IntentComposer({
 
       {/* Trail Glass idle sheet: on a phone with nothing planned, the shape
           switch is hidden and this one tap starts a loop from here. */}
-      {shapeModel === undefined || loop || hiking ? null : (
+      {shapeModel === undefined || loop || hiking || hideQuickLoop ? null : (
         <button
           type="button"
           className="og-chip og-composer__loop-quick"
@@ -693,7 +693,7 @@ export function IntentComposer({
             <path d="M20 12a8 8 0 1 1-2.34-5.66" />
             <path d="M20 4v4h-4" />
           </svg>
-          {mapFirstHome ? "Plan a loop" : "Loop"}
+          Loop
         </button>
       )}
 

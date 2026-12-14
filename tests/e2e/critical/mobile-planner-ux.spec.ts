@@ -134,12 +134,22 @@ test("200 percent text keeps the map actions and the ride pages reachable", asyn
   await doubleTextSize(page);
   const open = page.getByTestId("ride-options-trigger");
   await expect(open).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId("loop-near-me")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("loop-near-me")).toBeHidden();
   await open.click();
+  await expect(page.getByTestId("loop-near-me")).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("just-ride")).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("record-a-ride")).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId("surprise-me")).toBeInViewport({ ratio: 1 });
-  await page.getByRole("dialog", { name: "Ride options" }).getByRole("button", { name: "Close", exact: true }).click();
+  for (const id of ["surprise-me", "open-manual-planner"]) {
+    const action = page.getByTestId(id);
+    await action.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    // The scrollport rounds to device pixels; require an effectively whole
+    // target and prove its actual hit area without starting a ride.
+    await expect(action).toBeInViewport({ ratio: 0.99 });
+    await action.click({ trial: true });
+  }
+  const close = page.getByRole("dialog", { name: "Ride options" }).getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await close.click();
   await page.getByTestId("app-menu").click();
   await expect(page.getByRole("link", { name: "Explore rides" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("link", { name: "My rides", exact: true })).toBeInViewport({ ratio: 1 });

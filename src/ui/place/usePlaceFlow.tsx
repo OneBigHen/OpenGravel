@@ -64,7 +64,8 @@ function pinAt(coordinate: Coordinate): PlaceMatch {
   return { id: `dropped:${coordinate.lat}:${coordinate.lon}`, provider: "map", name: "Dropped pin", label: "Dropped pin", context: "", coordinate };
 }
 
-export function usePlaceFlow({ services, search, rider, locateStart, rideStore, uiStore, hasRoute, route, mapLayers, onMapPointAction, onDirectionsReady }: {
+export function usePlaceFlow({ services, search, rider, locateStart, rideStore, uiStore, hasRoute, route, mapLayers, rideOptionsRef, onMapPointAction, onDirectionsReady }: {
+  readonly rideOptionsRef?: ((node: HTMLDivElement | null) => void) | undefined;
   readonly onDirectionsReady: (document: RideDocument) => void;
   readonly services: PlannerPlaceServices | undefined;
   readonly search: ComposerPlaceSearch | undefined;
@@ -428,7 +429,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     /** Leaves the Directions options view (the route was closed). */
     closeOptions: () => setOptionsOpen(false), onViewport: setExtent,
     tabs: services === undefined ? null : <StopTabs along={hasRoute} onChip={category} />,
-    top: search === undefined ? null : <TopSearch search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers}/>,
+    top: search === undefined ? null : <TopSearch rideOptionsRef={rideOptionsRef} search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers}/>,
     stopAdded: notice?.message === "Stop added",
     toast: notice === null ? null : <RiderToast notice={notice} onDismiss={dismissToast}/> };
 }

@@ -70,9 +70,10 @@ test("the map fills the viewport and the composer is a bottom sheet", async ({
     throw new Error("the sheet and its status line must both be measurable");
   }
 
-  // Map-first phone home: the launch tray reaches the safe bottom without a second app bar.
+  // Idle phone map leaves only the manual planner grip at the safe bottom.
   await expect(page.getByTestId("primary-nav")).toBeHidden();
   expect(Math.abs(PHONE.height - (sheetBox.y + sheetBox.height))).toBeLessThanOrEqual(1);
+  expect(sheetBox.height).toBeLessThanOrEqual(56);
   await expect(sheet).toHaveAttribute("data-idle", "true");
   expect(statusBox.y).toBeGreaterThanOrEqual(sheetBox.y - 1);
   expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(sheetBox.y + sheetBox.height);
@@ -92,8 +93,9 @@ test("the map fills the viewport and the composer is a bottom sheet", async ({
   expect(Number.parseFloat(sheetStyle.radius)).toBeGreaterThanOrEqual(12);
   expect(Number.parseFloat(sheetStyle.paddingBottom)).toBeGreaterThan(0);
   expect(sheetStyle.background).toMatch(/^(rgb|color\()/);
-  const launchSurface = await page.getByTestId("sheet-scroll").evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(surfaceAlpha(launchSurface)).toBeGreaterThanOrEqual(0.94);
+  await expect(page.getByTestId("sheet-scroll")).toBeHidden();
+  const ride = await page.getByTestId("ride-options-trigger").boundingBox();
+  expect(ride?.y).toBeLessThan(120);
 
   // The determinism claim of the compact gate: no tiles are requested.
   await expect(plannerMap(page)).toHaveAttribute("data-basemap", "empty");
@@ -102,7 +104,7 @@ test("the map fills the viewport and the composer is a bottom sheet", async ({
 test("the shared sheet has peek, half and full detents", async ({ page }) => {
   const sheet = page.getByTestId("planner-sheet"), handle = page.getByTestId("sheet-handle");
   await expect(sheet).toHaveAttribute("data-detent", "peek");
-  await expect(page.getByTestId("loop-near-me")).toBeVisible();
+  await expect(page.getByTestId("loop-near-me")).toBeHidden();
   await expect(page.getByTestId("ride-options-trigger")).toBeVisible();
   await handle.click();
   await expect(sheet).toHaveAttribute("data-detent", "half");
@@ -210,7 +212,7 @@ test("safe-area, control sizes and typefaces are the intended ones", async ({
   // take its place.
   // The idle grab bar draws 24px (a ride sheet draws 32px) and reaches 12px over the sheet's edge (::after).
   expect((await page.getByTestId("sheet-handle").boundingBox())!.height).toBeGreaterThanOrEqual(24);
-  for (const testId of ["loop-near-me", "ride-options-trigger"]) {
+  for (const testId of ["nearby-places-toggle", "ride-options-trigger"]) {
     const box = await page.getByTestId(testId).boundingBox();
     expect(box, `${testId} must be measurable`).not.toBeNull();
     if (box === null) throw new Error(`${testId} has no measured box`);
@@ -343,8 +345,3 @@ test("swiping the shared handle visits all three detents", async ({ page }) => {
 });
 
 /** Alpha of a computed colour: `rgb(…)` is opaque, `rgba(…)`/`color(… / a)` carry it last. */
-function surfaceAlpha(color: string): number {
-  if (color.startsWith("rgb(")) return 1;
-  const match = /\/\s*([\d.]+)\)$/.exec(color) ?? /,\s*([\d.]+)\)$/.exec(color);
-  return match === null ? 0 : Number.parseFloat(match[1] ?? "0");
-}

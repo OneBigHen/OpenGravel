@@ -9,7 +9,7 @@ import {
   readDrawnScene,
   settledExtent,
 } from "./map-helpers";
-import { directionsTo } from "./search-helpers";
+import { chooseLoop, directionsTo } from "./search-helpers";
 
 /**
  * The core planning flow on a phone (Hermes capture OG-01 … OG-05, 2026-11-12).
@@ -66,7 +66,7 @@ function countPlanPosts(page: Page): { readonly count: () => number; readonly bo
 async function startLoopHere(page: Page, at: { readonly lat: number; readonly lon: number } = HATBORO): Promise<void> {
   await page.context().setGeolocation({ latitude: at.lat, longitude: at.lon });
   await page.context().grantPermissions(["geolocation"]);
-  await page.getByTestId("loop-near-me").click();
+  await chooseLoop(page);
   await pressPlan(page);
 }
 

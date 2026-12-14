@@ -43,14 +43,15 @@ function searchBox(page: Page, device: Device) {
   return page.getByTestId(device.compact ? "top-place-search" : "finish-search");
 }
 
-/** Phone home keeps search and Loop direct; starting without a route is disclosed. */
+/** Phone home leads with search and discloses the ride choices together. */
 async function expectSearchLoopAndRide(page: Page, device: Device): Promise<void> {
   await expect(searchBox(page, device)).toBeVisible();
   if (device.compact) {
-    await expect(page.getByTestId("loop-near-me")).toBeVisible();
+    await expect(page.getByTestId("loop-near-me")).toBeHidden();
     const trigger = page.getByTestId("ride-options-trigger");
     await expect(trigger).toBeVisible();
     await trigger.click();
+    await expect(page.getByTestId("loop-near-me")).toBeVisible();
   } else {
     await expect(page.getByTestId("ride-shape").getByText("Loop from start", { exact: true })).toBeVisible();
   }

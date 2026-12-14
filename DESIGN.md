@@ -394,6 +394,11 @@ the primary button.
   straight to its place card without inventing a results screen. Ride options
   leads with Free Ride and labels what each mode does.
 
+- 2026-12-13 Search is the phone front door. The idle map has one small Ride options
+  button just under search; no permanent Loop or launch tray at the bottom.
+  Loop, Free Ride, Record, Surprise, and manual planning appear on demand.
+  The existing planning grip, route sheets, and map controls remain.
+
 ## Open proposals
 
 (none)

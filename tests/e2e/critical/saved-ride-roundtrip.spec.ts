@@ -1,3 +1,4 @@
+import { chooseLoop } from "./search-helpers";
 import { expect, test, type Page } from "@playwright/test";
 
 import { plannerMap, pressPlan, settledExtent } from "./map-helpers";
@@ -52,7 +53,7 @@ test("a saved loop reopens from My rides as the same ride, with no new plan", as
   if (await page.getByTestId("ride-shape-loop").isVisible()) {
     await page.getByTestId("ride-shape-loop").check();
   } else {
-    await page.getByTestId("loop-near-me").click();
+    await chooseLoop(page);
   }
   await pressPlan(page);
   await expect(page.getByTestId("status-line")).toHaveText("Ride ready.", { timeout: 30_000 });

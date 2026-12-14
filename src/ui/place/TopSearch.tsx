@@ -126,10 +126,11 @@ function useChipRow(
   );
 }
 
-export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear, onChip, onLayer, onSearchList, route, mapLayers }: {
+export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear, onChip, onLayer, onSearchList, route, mapLayers, rideOptionsRef }: {
   readonly search: ComposerPlaceSearch;
   readonly bias: Coordinate;
   readonly selected: boolean;
+  readonly rideOptionsRef?: ((node: HTMLDivElement | null) => void) | undefined;
   readonly activeChip: string | null;
   readonly layerOn: (layer: LayerChip["layer"]) => boolean;
   readonly onClear: () => void;
@@ -192,7 +193,7 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
     <div className="og-top-search__row">
     <div className="og-top-search__bar">
       <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
-      <PlaceSearchField slot="finish" testIdPrefix="top-place" placeholder="Search here" search={search.port} bias={bias}
+      <PlaceSearchField slot="finish" testIdPrefix="top-place" placeholder={mapFirst ? "Search map" : "Search here"} search={search.port} bias={bias}
         onPick={(place, query) => search.onPick("finish", place, query)}
         {...(onSearchList === undefined ? {} : { onSubmitList: onSearchList })}
         {...(search.remembered === undefined ? {} : { remembered: search.remembered })}/>
@@ -227,7 +228,10 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
         </span>
       </>}
     </div>
-    {mapFirst && <div className="og-map-first-advisor"><MapAdvisorAsk /></div>}
+    {mapFirst && <div className="og-map-first-tools">
+      <div className="og-map-first-ride" ref={rideOptionsRef}/>
+      <MapAdvisorAsk />
+    </div>}
   </div>;
 }
 

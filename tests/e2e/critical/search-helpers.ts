@@ -34,3 +34,11 @@ export async function chooseUnplannedRide(page: Page, testId: "record-a-ride" | 
   if (await trigger.isVisible() && !(await page.getByTestId(testId).isVisible())) await trigger.click();
   await page.getByTestId(testId).click();
 }
+
+/** Phones disclose Loop with the other ride actions; wider layouts keep it in the planner. */
+export async function chooseLoop(page: Page): Promise<void> {
+  const loop = page.getByTestId("loop-near-me");
+  const ride = page.getByTestId("ride-options-trigger");
+  if (await ride.isVisible() && !(await loop.isVisible())) await ride.click();
+  await loop.click();
+}
