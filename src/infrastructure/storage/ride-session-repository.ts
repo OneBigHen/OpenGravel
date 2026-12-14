@@ -270,22 +270,21 @@ class RideSessionRepository implements RideSessionRepositoryPort {
         async () => {
           const stored = await this.database.rideSessions.get(sessionId);
           const previous = isCheckpointRow(stored) ? stored : null;
+          const rows = await this.database.rideSessionJournal.where("sessionId").equals(sessionId).toArray();
+          const head = rows.reduce((seq, row) => Math.max(seq, row.seq), previous?.checkpointSeq ?? 0);
           if (previous !== null && previous.checkpointSeq >= checkpointSeq) {
             refusal = {
               ok: false,
               reason: "stale-checkpoint",
               storedCheckpointSeq: previous.checkpointSeq,
+              durableHeadSeq: head,
               message: `a checkpoint at ${previous.checkpointSeq} is already durable`,
             };
             return;
           }
-          const rows = await this.database.rideSessionJournal.where("sessionId").equals(sessionId).toArray();
-          if (expectedHeadSeq !== undefined) {
-            const head = rows.reduce((seq, row) => Math.max(seq, row.seq), previous?.checkpointSeq ?? 0);
-            if (head !== expectedHeadSeq || checkpointSeq !== head + 1) {
-              refusal = { ok: false, reason: "stale-checkpoint", message: "the durable session head changed" };
-              return;
-            }
+          if (expectedHeadSeq !== undefined && (head !== expectedHeadSeq || checkpointSeq !== head + 1)) {
+            refusal = { ok: false, reason: "stale-checkpoint", durableHeadSeq: head, message: "the durable session head changed" };
+            return;
           }
           const previousPlan = normalizeStoredState(previous?.state)?.plan;
           const sameBinding = previousPlan?.rideId === state.plan.rideId &&

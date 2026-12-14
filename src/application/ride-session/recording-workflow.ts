@@ -400,6 +400,16 @@ export function createRideRecordingWorkflow(
         return { outcome: "failed", reason: "session-mismatch" };
       }
       if (libraryCommitted) return { outcome: "failed", reason: "session-mismatch" };
+      // A discard whose end-of-ride write failed is retried here the same way Finish is: the ride
+      // already ended in memory, so only its durable copy is owed. Without this, reopening the app
+      // brought back a ride the rider threw away.
+      const ended = options.session.snapshot();
+      if (ended !== null && ended.activity === "completed" && ended.endReason === "abandoned") {
+        await options.session.flush();
+        if (options.session.journalWriteFailed()) return { outcome: "failed", reason: "session-write-failed" };
+        options.pointer.clear();
+        return { outcome: "discarded" };
+      }
       const discarded = await recording.discard(at);
       if (discarded.outcome !== "discarded") return discarded;
       const state = options.session.snapshot();

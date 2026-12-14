@@ -58,6 +58,7 @@ import type {
   DroppedSessionEvent,
   RideSessionJournalEntry,
   RideSessionRepositoryPort,
+  SessionCheckpointWriteResult,
 } from "@/application/persistence/ride-session-repository";
 import type { RideFocusPointer } from "@/application/persistence/ride-focus-pointer";
 import type { RideSessionNavigationPort } from "./ports/ride-session-navigation";
@@ -212,23 +213,33 @@ export function createRideSessionController(
     applied: RideSessionState,
     routePointer?: RideFocusPointer,
   ): Promise<boolean> {
-    const seq = lastSeq + 1;
-    try {
-      const saved = await repository?.checkpoint({
-        state: applied,
-        checkpointSeq: seq,
-        writerToken,
-        expectedHeadSeq: lastSeq,
-        ...(routePointer === undefined ? {} : { routePointer }),
-      });
-      if (saved?.ok !== true) return false;
-    } catch {
-      return false;
+    // A head that moved under us (a write that committed but reported an error, another tab, a
+    // journal gap at resume) would refuse every later save, Finish included. The snapshot is the
+    // whole live ride, so line up with the real head once and write it again.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const seq = lastSeq + 1;
+      let saved: SessionCheckpointWriteResult | undefined;
+      try {
+        saved = await repository?.checkpoint({
+          state: applied,
+          checkpointSeq: seq,
+          writerToken,
+          expectedHeadSeq: lastSeq,
+          ...(routePointer === undefined ? {} : { routePointer }),
+        });
+      } catch {
+        return false;
+      }
+      if (saved?.ok === true) {
+        lastSeq = seq;
+        uncheckpointed = 0;
+        failedJournal = null;
+        return true;
+      }
+      if (saved?.reason !== "stale-checkpoint" || saved.durableHeadSeq === undefined || saved.durableHeadSeq === lastSeq) return false;
+      lastSeq = saved.durableHeadSeq;
     }
-    lastSeq = seq;
-    uncheckpointed = 0;
-    failedJournal = null;
-    return true;
+    return false;
   }
 
   async function persist(

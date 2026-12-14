@@ -114,6 +114,8 @@ export type SessionCheckpointWriteResult =
       readonly message?: string;
       /** The durable checkpoint this write would have rewound. */
       readonly storedCheckpointSeq?: number;
+      /** On "stale-checkpoint": the highest sequence actually durable, so a writer can line up and retry. */
+      readonly durableHeadSeq?: number;
       readonly error?: unknown;
     };
 

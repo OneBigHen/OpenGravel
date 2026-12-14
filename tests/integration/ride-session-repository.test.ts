@@ -474,6 +474,26 @@ describe("RideSessionController", () => {
     expect(await geometry.get(geometryRef)).toBeNull();
   });
 
+  it("lines up with the real head when a write committed but reported failure, so Finish still saves", async () => {
+    const { controller, repository } = harness();
+    await controller.start({ activity: "free", rideId: RIDE_ID, rideRevision: 1, sessionId: SESSION_ID });
+    // The row lands in storage, but the caller hears "failed" (a timeout or an abort after commit).
+    const write = repository.appendEvents.bind(repository);
+    const lying = vi.spyOn(repository, "appendEvents").mockImplementation(async (sessionId, entries) => {
+      await write(sessionId, entries);
+      return { ok: false, reason: "write-failed" };
+    });
+    expect((await controller.dispatch(positionEvent(1, 40.21))).persistence).toBe("failed");
+    lying.mockRestore();
+
+    expect((await controller.dispatch(positionEvent(2, 40.22))).persistence).toBe("durable");
+    expect((await controller.dispatch({ type: "session.completed", at: at(3) })).persistence).toBe("durable");
+    expect(controller.journalWriteFailed()).toBe(false);
+    const replay = reconstructRideSession(await repository.loadSession(SESSION_ID), SESSION_ID);
+    expect(replay.state).toEqual(controller.snapshot());
+    expect(replay.state?.activity).toBe("completed");
+  });
+
   it("starts a fresh durable journal after ending a leftover ride", async () => {
     const { controller, repository, advance } = harness();
     await controller.start({ activity: "free", rideId: RIDE_ID, rideRevision: 1, sessionId: SESSION_ID });
