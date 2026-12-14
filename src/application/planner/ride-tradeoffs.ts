@@ -6,17 +6,17 @@ export function visibleTimeReference(cards: readonly RouteCardVm[]): RouteCardVm
   return cards.find((card) => card.comparisonReference === true) ?? null;
 }
 
+/** `+0.6 mi curves` / `−0.3 mi curves`: signed like the `+1 min` it sits beside. */
 function difference(
   value: number | null | undefined,
   reference: number | null | undefined,
-  more: string,
-  less: string,
+  noun: string,
 ): string | null {
   if (value == null || reference == null || !Number.isFinite(value) || !Number.isFinite(reference)) return null;
   // Compare at the displayed resolution. Never render a fractional tie as an advantage.
   const tenths = Math.round(value * 10) - Math.round(reference * 10);
   if (tenths === 0) return null;
-  return `${Math.abs(tenths) / 10} mi ${tenths > 0 ? more : less}`;
+  return `${tenths > 0 ? "+" : "\u2212"}${Math.abs(tenths) / 10} mi ${noun}`;
 }
 
 /** No positive or negative surface claim when either route has unclassified miles. */
@@ -34,8 +34,8 @@ export function rideTradeoffFacts(choice: RouteCardVm, reference: RouteCardVm | 
     return unknownSurface === null ? ["Time baseline"] : ["Time baseline", unknownSurface];
   }
   const curves = reference === null ? null
-    : difference(choice.measurements?.curvyMi, reference.measurements?.curvyMi, "more curves", "fewer curves");
+    : difference(choice.measurements?.curvyMi, reference.measurements?.curvyMi, "curves");
   const unpaved = reference === null || !fullSurface(choice) || !fullSurface(reference) ? null
-    : difference(choice.measurements?.unpavedMi, reference.measurements?.unpavedMi, "more unpaved", "less unpaved");
+    : difference(choice.measurements?.unpavedMi, reference.measurements?.unpavedMi, "unpaved");
   return [curves, unpaved, unknownSurface].filter((fact): fact is string => fact !== null);
 }

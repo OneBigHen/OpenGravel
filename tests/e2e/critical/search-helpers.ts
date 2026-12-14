@@ -3,6 +3,7 @@ import { expect, type Page } from "@playwright/test";
 export async function searchPlace(page: Page, query: string, slot: "start" | "finish" = "finish") {
   const compact = (page.viewportSize()?.width ?? 1440) <= 1180;
   const field = page.getByTestId(compact ? "top-place-search" : `${slot}-search`);
+  if (compact) await searchHydrated(page);
   await field.fill(query);
   await field.press("Enter");
   await expect(page.getByTestId("place-sheet")).toBeVisible();
@@ -24,12 +25,13 @@ export async function chooseStart(page: Page, query = "Jim Thorpe") {
 /**
  * The phone layout is only known after hydration (the server renders the wide
  * one), so a helper that branches on it, or taps before it, waits for React to
- * own the search bar first.
+ * own the page first.
  */
 export async function searchHydrated(page: Page): Promise<void> {
   await page.waitForFunction(() => {
-    const bar = document.querySelector("[data-testid='top-search']");
-    return bar !== null && Object.keys(bar).some((key) => key.startsWith("__reactProps$"));
+    // `main#main` exists at every width (the desktop rail has no top search bar).
+    const main = document.querySelector("main#main");
+    return main !== null && Object.keys(main).some((key) => key.startsWith("__reactProps$"));
   });
 }
 

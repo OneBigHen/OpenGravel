@@ -772,6 +772,5 @@
 .og-phone-summary__arrive strong { font: 700 var(--og-text-headline)/1.1 var(--og-face-display); }
 .og-phone-summary__arrive span, .og-compare-count { font-size: var(--og-text-caption); color: var(--og-ink-2); }
 .og-phone-summary__meta { column-gap: var(--og-space-2); }
-.og-phone-choice__roads { font-size: var(--og-text-caption); color: var(--og-ink-2); font-variant-numeric: tabular-nums; }
 .og-phone-choice[data-selected="false"] .og-phone-choice__check { display: none; }
 .og-phone-choice__delta { font-weight: 700; color: var(--og-ink); }

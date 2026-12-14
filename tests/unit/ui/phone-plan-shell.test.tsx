@@ -371,16 +371,16 @@ describe("phone ride options", () => {
     const { rerender } = render(<RideSummary {...base} />);
     expect(screen.getByTestId("ride-comparison-reference")).toHaveTextContent("Compared with Fastest");
     const rows = screen.getByTestId("phone-alternatives").querySelectorAll("button");
-    expect(rows[0]).toHaveTextContent("14.2 mi more curves");
-    expect(rows[0]).toHaveTextContent("3.3 mi more unpaved");
+    expect(rows[0]).toHaveTextContent("+14.2 mi curves");
+    expect(rows[0]).toHaveTextContent("+3.3 mi unpaved");
     expect(rows[1]).toHaveTextContent("Time baseline");
-    expect(rows[2]).toHaveTextContent("26.4 mi more unpaved");
+    expect(rows[2]).toHaveTextContent("+26.4 mi unpaved");
     expect(screen.getByTestId("ride-comparison-selected")).toHaveTextContent("Selected: Twistiest");
     const changed = options.map((choice) => ({ ...choice, isSelected: choice === options[2] }));
     rerender(<RideSummary {...base} cards={changed} card={changed[2]!} />);
     expect(screen.getByTestId("ride-comparison-selected")).toHaveTextContent("Selected: Most dirt");
     expect(screen.getByTestId("ride-comparison-reference")).toHaveTextContent("Compared with Fastest");
-    expect(rows[2]).toHaveTextContent("26.4 mi more unpaved");
+    expect(rows[2]).toHaveTextContent("+26.4 mi unpaved");
   });
 
   it("doesn't call incomplete surface mileage an improvement or guess a missing baseline", () => {
@@ -391,12 +391,12 @@ describe("phone ride options", () => {
     };
     const { rerender } = render(<RideSummary {...base} card={partial} cards={[partial, options[1]!]} />);
     const row = screen.getByTestId("route-option-best-ride");
-    expect(row).toHaveTextContent("2.2 mi fewer curves");
+    expect(row).toHaveTextContent("\u22122.2 mi curves");
     expect(row).toHaveTextContent("Surface partly unknown");
-    expect(row).not.toHaveTextContent("more unpaved");
+    expect(within(row).getByTestId("ride-tradeoff-facts")).not.toHaveTextContent("unpaved");
     rerender(<RideSummary {...base} card={partial} cards={[partial, options[2]!]} />);
     expect(screen.queryByTestId("ride-comparison-reference")).not.toBeInTheDocument();
-    expect(row).not.toHaveTextContent("fewer curves");
+    expect(within(row).getByTestId("ride-tradeoff-facts")).not.toHaveTextContent("curves");
   });
 
   it("names each option by what it is, never a repeated 'Alternative'", () => {
@@ -409,7 +409,9 @@ describe("phone ride options", () => {
     expect(rows[1]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Fastest");
     expect(rows[2]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Most dirt");
     // The numbers and the cost over the fastest stay.
-    expect(rows[0]!.querySelector(".og-phone-choice__meta")).toHaveTextContent(/^33 mi · 53 min$/);
+    // The time sits beside the name; distance leads the quiet totals line.
+    expect(rows[0]!.querySelector(".og-phone-choice__time")).toHaveTextContent(/^53 min$/);
+    expect(rows[0]!.querySelector(".og-phone-choice__meta")).toHaveTextContent(/^33 mi · 18.4 mi curves · 6.6 mi unpaved$/);
     expect(rows[0]!.textContent).toContain("+3 min");
     expect(rows[1]!.textContent).not.toContain("+0 min");
     expect(rows[2]!.textContent).toContain("+9 min");

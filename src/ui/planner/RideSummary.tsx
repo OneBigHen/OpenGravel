@@ -252,7 +252,9 @@ export function RideSummary({
         </button>
         <FullMapButton />
       </div>
-      <p className="og-phone-choice__meta">
+      {/* The tick and the "Time baseline" row show this on screen; the sentence
+          stays for screen readers, so the rows get the room (owner 2026-12-14). */}
+      <p className="og-visually-hidden">
         <strong role="status" data-testid="ride-comparison-selected">
           Selected: {names[card.routeId] ?? card.roleLabel} · {card.durationLabel}
         </strong>

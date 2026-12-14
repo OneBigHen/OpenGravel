@@ -413,6 +413,12 @@ the primary button.
   It is a page off the map, not a tab: Back to map sits top-left, Menu top-right, the title
   and Import GPX under them, and the bottom tab bar is hidden there. Tablets keep their tabs.
 
+- 2026-12-14 Compare reads as a trade (owner: the reason to pick OpenGravel is seeing what
+  the extra minutes buy). Each option: name and total time on the first line; then the trade,
+  signed like the time, "+1 min → +0.6 mi curves · +0.5 mi unpaved"; then quiet totals. The
+  baseline row says "Time baseline". The "Selected … Compared with Fastest" sentence is for
+  screen readers only; the tick and the baseline row carry it on screen.
+
 ## Open proposals
 
 (none)
