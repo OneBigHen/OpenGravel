@@ -1,6 +1,8 @@
 .og-place-search__panel { display: contents; }
 /* Portrait phone only. Tablet and landscape still use the larger planner. */
 @media (max-width: 760px) and (min-height: 501px) {
+  /* Before the app knows it is on a phone, the server's wide chrome stays hidden: map and search only. */
+  :root:not([data-og-layout-ready]) .og-planner :is(.og-search-chips, .og-planner__nav-shell, .og-planner__sheet, .og-layers, .og-map__cluster) { visibility: hidden; }
   .og-planner:has(.og-top-search[data-map-first]) { --og-tabbar-h: 0px; }
   .og-planner:has(.og-top-search[data-map-first]) .og-planner__nav-shell { display: none; }
   .og-planner:has(.og-top-search[data-map-first]) .og-planner__sheet { padding-bottom: calc(var(--og-space-3) + var(--og-safe-bottom)); }
