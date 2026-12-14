@@ -32,7 +32,7 @@ import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { CatalogEntry } from "@/application/explore/catalog";
 import { createExploreDerivative, parseCatalogEntry, sourceKindForEntry } from "@/application/explore/catalog";
 import { estimatedRideSeconds } from "@/application/explore/ride-time-estimate";
-import type { LibraryServicePort, SavedRideLine } from "@/application/library/library-service";
+import type { LibraryServicePort, NamedRide, SavedRideLine } from "@/application/library/library-service";
 import type { ClientPlanningService } from "@/application/planner/client-planning-service";
 import { UNSCORED_POLICY_VERSION } from "@/application/planner/planning-controller";
 import { emptyRouteRoles, type PlanningSessionSnapshot } from "@/application/planner/planning-session";
@@ -299,6 +299,24 @@ export async function openCatalogRide(
     }
   }
   return { rideId: opened.rideId, prepared };
+}
+
+/** Keep the full catalog line in the library, not merely a working draft. */
+export async function saveCatalogRide(
+  entry: CatalogEntry,
+  library: Pick<LibraryServicePort, "saveNamed">,
+  options: { readonly now?: string; readonly bike?: BikeConstraintSnapshot } = {},
+): Promise<NamedRide> {
+  if (!canOpenAsItsOwnRoute(entry) || entry.geometryComplete === false) {
+    throw new Error("The full catalog line is not available.");
+  }
+  const document = createExploreDerivative(entry, options.now, options.bike);
+  const numbers = routeNumbers(entry);
+  return library.saveNamed(document, {
+    title: entry.name,
+    ...(numbers === null ? {} : { bundleSummary: numbers }),
+    plannedRoute: { geometry: entry.geometry, ...numbers },
+  });
 }
 
 /** The catalog route a map card names, read from our own catalog route. */

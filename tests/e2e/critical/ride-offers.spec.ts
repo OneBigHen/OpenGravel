@@ -1,3 +1,4 @@
+import { chooseUnplannedRide } from "./search-helpers";
 import { expect, test } from "@playwright/test";
 import { clickInRideSheet } from "./ride-focus-helpers";
 import { expectDrawnScene } from "./map-helpers";
@@ -25,7 +26,7 @@ test("a Free Ride offer draws its route, skips left, and starts guidance on a ri
   });
   await page.route("**/api/catalog**", route => route.fulfill({ json: { routes: [] } }));
   await page.goto("/");
-  await page.getByTestId("just-ride").click();
+  await chooseUnplannedRide(page, "just-ride");
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
   const offer = page.getByTestId("ride-offer");
   await expect(offer).toBeVisible({ timeout: 15000 });

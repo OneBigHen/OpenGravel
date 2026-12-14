@@ -7,11 +7,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {
-  createExploreDerivative,
   loadCatalog,
   parseCatalogEntries,
   parseCatalogEntry,
-  sourceKindForEntry,
   type CatalogEntry,
   type CatalogVariantSummary,
   type LibraryExploreRide,
@@ -28,10 +26,10 @@ import { createLocalStorageRideFocusPointer } from "@/infrastructure/storage/rid
 import { rideFocusGeometryRefs } from "@/application/persistence/ride-focus-pointer";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { requestApproach } from "@/application/ride-session/approach-request";
-import { openCatalogRide } from "@/application/explore/ride-this";
+import { openCatalogRide, saveCatalogRide } from "@/application/explore/ride-this";
 import { ExplorePanel } from "@/ui/explore/ExplorePanel";
 import { RouteDetailSkeleton } from "@/ui/explore/RouteDetailSkeleton";
-import { rememberListPosition } from "@/ui/explore/list-position";
+import { exploreReturnHref, rememberListPosition } from "@/ui/explore/list-position";
 import { AppBar } from "@/ui/nav/AppBar";
 import type { BasemapMode, MapHostFactory } from "@/application/map/map-host";
 import { createMapLibreHost } from "@/infrastructure/map/maplibre/host";
@@ -246,8 +244,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   /** Keep a catalog ride in My rides without leaving the page it was read on. */
   async function saveRide(entry: CatalogEntry): Promise<void> {
     const garage = garageStorage.read();
-    const sourceDocument = createExploreDerivative(entry, new Date().toISOString(), snapshotOf(activeGarageBike(garage)));
-    await library.createDerivative(sourceKindForEntry(entry), entry.id, sourceDocument, { title: entry.name });
+    await saveCatalogRide(entry, library, { bike: snapshotOf(activeGarageBike(garage)) });
   }
 
   // A route page renders from its own fetch; only the list waits on the catalog.
@@ -281,10 +278,10 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
       );
     }
     if (visibleDetailState.status === "error") {
-      return <RouteLoadFailure kind={visibleDetailState.kind} onRetry={() => setDetailAttempt((value) => value + 1)} />;
+      return <RouteLoadFailure kind={visibleDetailState.kind} backHref={exploreReturnHref(detailId)} onRetry={() => setDetailAttempt((value) => value + 1)} />;
     }
     if (visibleDetailState.status === "ready") {
-      return <RouteLoadFailure kind="missing" onRetry={() => setDetailAttempt((value) => value + 1)} />;
+      return <RouteLoadFailure kind="missing" backHref={exploreReturnHref(detailId)} onRetry={() => setDetailAttempt((value) => value + 1)} />;
     }
     return <RouteDetailSkeleton />;
   }
@@ -305,7 +302,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
               ...(assetBasePath === undefined ? {} : { assetBasePath }),
               onOpen: (entryId: string) => {
                 // The way back lands on this card, not the top of the list.
-                rememberListPosition(window.scrollY);
+                rememberListPosition(window.scrollY, Date.now(), { routeId: entryId, search: window.location.search });
                 router.push(`/explore/${encodeURIComponent(entryId)}`);
               },
             },
@@ -315,8 +312,9 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
 }
 
 /** The route page could not get the full line; the list's preview is not a substitute. */
-function RouteLoadFailure({ kind, onRetry }: {
+function RouteLoadFailure({ kind, backHref, onRetry }: {
   readonly kind: "missing" | "unreachable";
+  readonly backHref: string;
   readonly onRetry: () => void;
 }) {
   return (
@@ -334,7 +332,7 @@ function RouteLoadFailure({ kind, onRetry }: {
             </p>
             <div className="og-not-found__actions">
               {kind === "unreachable" ? <button type="button" className="og-primary" onClick={onRetry}>Try again</button> : null}
-              <Link className={kind === "missing" ? "og-primary" : "og-secondary"} href="/explore">Back to Explore</Link>
+              <Link className={kind === "missing" ? "og-primary" : "og-secondary"} href={backHref} scroll={false}>Back to Explore</Link>
             </div>
           </div>
         </section>

@@ -101,7 +101,7 @@ function PickCard({ pick, mapboxToken, night }: {
         href={`/explore/${encodeURIComponent(pick.entry.id)}`}
         onClick={(event) => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          rememberListPosition(window.scrollY);
+          rememberListPosition(window.scrollY, Date.now(), { routeId: pick.entry.id, search: window.location.search });
         }}
       >
         <PickPreview entry={pick.entry} mapboxToken={mapboxToken} night={night} />

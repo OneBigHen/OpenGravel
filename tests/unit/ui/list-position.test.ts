@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   LIST_POSITION_MAX_AGE_MS,
   peekListPosition,
+  exploreReturnHref,
   rememberListPosition,
   takeListPosition,
 } from "@/ui/explore/list-position";
@@ -21,6 +22,18 @@ describe("where the rider was in the list", () => {
     expect(takeListPosition()).toBe(612);
     // Forward, a reload or a second visit must not yank the list again.
     expect(takeListPosition()).toBeNull();
+  });
+
+  it("returns only to the filtered list that opened this particular route", () => {
+    rememberListPosition(240, 1000, { routeId: "mountain-loop", search: "?search=mountain&surface=gravel" });
+    expect(exploreReturnHref("mountain-loop", 1001)).toBe("/explore?search=mountain&surface=gravel");
+    expect(exploreReturnHref("another-loop", 1001)).toBe("/explore");
+    expect(exploreReturnHref("mountain-loop", 1001 + LIST_POSITION_MAX_AGE_MS)).toBe("/explore");
+  });
+
+  it("does not use a stale position when opening a different filtered list", () => {
+    rememberListPosition(240, 1000, { routeId: "mountain-loop", search: "?search=mountain" });
+    expect(takeListPosition(1001, "?search=river")).toBeNull();
   });
 
   it("forgets an offset that is too old to mean anything", () => {

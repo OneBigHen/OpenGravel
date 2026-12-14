@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { fractionOf, plannerMap, readCoordinate, readExtent, settledExtent } from "./map-helpers";
-import { directionsTo } from "./search-helpers";
+import { chooseLoop, directionsTo } from "./search-helpers";
 
 /**
  * Sheets must leave the thing being edited visible (QA-06, QA-12, QA-14, 2026-11-14).
@@ -76,7 +76,7 @@ for (const size of SIZES) {
     await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
     await page.context().grantPermissions(["geolocation"]);
     await openPlanner(page, size);
-    await page.getByTestId("loop-near-me").click();
+    await chooseLoop(page);
     await expect(page.getByTestId("status-line")).toHaveText("Ride ready.", { timeout: 45_000 });
     // Open the sheet to its tallest height, where the Roads / Surface controls live.
     const dock = page.getByTestId("planner-dock");

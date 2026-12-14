@@ -1,3 +1,4 @@
+import { openMoreRideActions } from "./search-helpers";
 import { directionsTo } from "./search-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { placeEndpoint, plannerMap, pressPlan, settledExtent } from "./map-helpers";
@@ -28,9 +29,12 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }
     await page.setViewportSize(viewport);
     await page.getByTestId("top-place-search").fill("Jim Thorpe");
     await expect(page.getByTestId("top-place-search-results").getByTestId("place-option")).toBeVisible();
-    await expect(page.getByTestId("search-chip-gas")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("search-chip-gas")).toBeHidden();
     await expect(page.getByTestId("top-place-search")).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId("finish-search")).toHaveCount(0);
+    await page.getByTestId("top-place-search").fill("");
+    await page.getByTestId("nearby-places-toggle").click();
+    await expect(page.getByTestId("search-chip-gas")).toBeInViewport({ ratio: 1 });
   });
 
   test(`endpoint controls have separate targets at ${viewport.width}px`, async ({ page }) => {
@@ -125,32 +129,31 @@ test("320px result fits its sheet and keeps the header controls on one row", asy
   expect(sizes.content).toBeLessThanOrEqual(sizes.viewport + 1);
 });
 
-test("200 percent text keeps navigation labels and the planner sheet separate", async ({ page }) => {
+test("200 percent text keeps the map actions and the ride pages reachable", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  // The tab bar belongs to the home screen; an open route hides it (Google's
-  // directions view), so the labels are measured with no route on the map.
+  await expect(page.getByTestId("primary-nav")).toBeHidden();
   await doubleTextSize(page);
-  const nav = page.getByTestId("primary-nav");
-  const labelsFit = () => nav.locator("a").evaluateAll((links) => links.every((link) => {
-    const label = link.querySelector(".og-nav__label");
-    if (label === null) return false;
-    const target = link.getBoundingClientRect();
-    const text = label.getBoundingClientRect();
-    return text.left >= target.left - 1 && text.right <= target.right + 1 && text.bottom <= target.bottom + 1;
-  }));
-  await expect.soft.poll(labelsFit).toBe(true);
-  await expect.poll(async () => {
-    const bar = await nav.boundingBox();
-    const sheet = await page.getByTestId("planner-sheet").boundingBox();
-    if (bar === null || sheet === null) throw new Error("navigation and sheet must be measurable");
-    return bar.y - sheet.y - sheet.height;
-  }).toBeGreaterThanOrEqual(0);
-  const size = await page.getByTestId("sheet-scroll").evaluate(element => ({ width: element.clientWidth, content: element.scrollWidth }));
+  const open = page.getByTestId("top-place-search");
+  await expect(open).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("loop-near-me")).toBeHidden();
+  await open.click();
+  for (const id of ["loop-near-me", "just-ride"]) {
+    const action = page.getByTestId(id);
+    await action.click({ trial: true });
+  }
+  await openMoreRideActions(page);
+  for (const id of ["record-a-ride", "surprise-me", "open-manual-planner"]) {
+    const action = page.getByTestId(id);
+    await action.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(action).toBeInViewport({ ratio: 0.99 });
+    await action.click({ trial: true });
+  }
+  await page.getByRole("button", { name: "Close search" }).click();
+  await page.getByTestId("app-menu").click();
+  await expect(page.getByRole("link", { name: "Explore rides" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: "My rides", exact: true })).toBeInViewport({ ratio: 1 });
+  const size = await page.evaluate(() => ({ width: innerWidth, content: document.documentElement.scrollWidth }));
   expect(size.content).toBeLessThanOrEqual(size.width + 1);
-  // Settings lives in the named Menu on phones (mobile UX handoff); the bar's
-  // visible links are the three places.
-  await expect(nav.locator("a:visible")).toHaveCount(3);
-  for (const link of await nav.locator("a:visible").all()) await expect(link).toBeInViewport({ ratio: 1 });
 });
 
 test("320px library segments remain usable with 200 percent text", async ({ page }) => {

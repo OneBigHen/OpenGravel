@@ -1,3 +1,4 @@
+import { chooseUnplannedRide } from "./search-helpers";
 import { expect, test } from "@playwright/test";
 
 test.use({ viewport: { width: 440, height: 956 } });
@@ -35,7 +36,7 @@ test("browser Spotify: the ride shows what is playing and its controls reach Spo
     await route.fulfill({ json: connected() });
   });
   await page.goto("/");
-  await page.getByTestId("just-ride").click();
+  await chooseUnplannedRide(page, "just-ride");
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
 
   // One row on the map, already connected: the track, pause and next.
@@ -109,7 +110,7 @@ test("a full-page Spotify sign-in from Settings restores the same recording paus
     authorized = true;
     await route.fulfill({ contentType: "text/html", body: `<script>location.assign(${JSON.stringify(`${origin}/settings?spotify=connected`)})</script>` });
   });
-  await page.getByTestId("record-a-ride").click();
+  await chooseUnplannedRide(page, "record-a-ride");
   await expect(page.getByTestId("ride-activity")).toHaveText("Recording");
   // Not connected: the ride shows no music row at all, so nothing on the road
   // asks the rider to set Spotify up.

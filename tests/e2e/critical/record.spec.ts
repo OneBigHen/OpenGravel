@@ -1,3 +1,4 @@
+import { chooseUnplannedRide } from "./search-helpers";
 import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
@@ -23,7 +24,7 @@ test.describe("recorded rides", () => {
     });
 
     await page.goto("/");
-    await page.getByTestId("record-a-ride").click();
+    await chooseUnplannedRide(page, "record-a-ride");
     await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
     await expect(page.getByTestId("ride-activity")).toHaveText("Recording");
     await expect(page).toHaveURL(/\/ride$/);
@@ -129,7 +130,7 @@ test.describe("recorded rides", () => {
 
   test("discards a recording only after explicit confirmation", async ({ page }) => {
     await page.goto("/");
-    await page.getByTestId("record-a-ride").click();
+    await chooseUnplannedRide(page, "record-a-ride");
     await expect(page.getByTestId("ride-activity")).toHaveText("Recording");
     await clickInRideSheet(page, "ride-stop", "ride-stop-confirm");
     await page.getByTestId("ride-discard").click();

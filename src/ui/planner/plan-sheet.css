@@ -157,8 +157,7 @@
 
   .og-phone-summary__where {
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   /* Full sheet width (N3): the bar is a button that shows the longest unpaved

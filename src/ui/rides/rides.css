@@ -91,26 +91,19 @@
   font-size: var(--og-text-body);
 }
 
-/* The list: one card, rows divided by hairlines. */
 .og-library__list {
   display: grid;
+  gap: var(--og-space-3);
   margin-top: var(--og-space-4);
-  padding: 0;
-  overflow: hidden;
   list-style: none;
-  border-radius: var(--og-radius-card);
-  border: 1px solid var(--og-glass-edge);
-  background: var(--og-glass-dense);
-  box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
 }
 
 .og-library__row {
   min-width: 0;
-  padding: var(--og-space-2) var(--og-space-2) var(--og-space-2) var(--og-space-3);
-}
-
-.og-library__row + .og-library__row {
-  border-top: 1px solid var(--og-line);
+  padding: var(--og-space-2);
+  border: 1px solid var(--og-line);
+  border-radius: var(--og-radius-card);
+  background: var(--og-surface);
 }
 
 .og-rides__row-body {
@@ -146,7 +139,7 @@
   flex: none;
   place-items: center;
   width: 80px;
-  height: 60px;
+  height: 80px;
   overflow: hidden;
   border-radius: var(--og-radius-control);
   background: var(--og-surface-2);
@@ -183,6 +176,7 @@
 }
 
 .og-rides__row-title {
+  font-family: var(--og-face-display);
   display: -webkit-box;
   overflow: hidden;
   color: var(--og-ink);
@@ -852,53 +846,34 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* A phone lists rides as Explore does (small-screen-v2 §4): the ride's own
-     16:9 map, the title, one meta line; the ⋯ menu sits beside the title. */
-  .og-library__list {
-    gap: var(--og-space-5);
-    overflow: visible;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-  }
+  /* A phone lists rides as a compact list (owner 2026-12-14): a small square
+     map for bearings, the name and facts beside it, ⋯ at the end. */
+  .og-library__list { gap: 0; overflow: visible; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+  .og-library__row { padding: var(--og-space-2) 0; border: 0; border-radius: 0; background: transparent; }
+  .og-library__row + .og-library__row { border-top: 1px solid var(--og-line); }
+  .og-rides__row-open { min-height: var(--og-touch); }
+  .og-rides__thumb { width: 64px; height: 64px; }
+}
 
-  .og-library__row {
-    padding: 0;
-  }
+/* My rides is a page off the map, not a tab: phones get Back to map and no
+   bottom tab bar (owner 2026-12-14). */
+.og-rides__back { display: none; }
 
-  .og-library__row + .og-library__row {
-    border-top: 0;
+@media (max-width: 760px) and (min-height: 501px) {
+  .og-rides .og-planner__nav-shell { display: none; }
+  .og-library.og-rides { padding-bottom: calc(var(--og-safe-bottom) + var(--og-space-5)); }
+  .og-rides__header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "back . menu" "title title import"; align-items: center; row-gap: 0; }
+  .og-rides__header > div { grid-area: title; }
+  .og-rides__header .og-rides__import { grid-area: import; }
+  .og-rides__header .og-page-menu { grid-area: menu; justify-self: end; }
+  .og-rides__back {
+    grid-area: back; display: inline-flex; flex: none; align-items: center; gap: 2px;
+    min-width: var(--og-touch); min-height: var(--og-touch); margin-left: calc(-1 * var(--og-space-2));
+    padding-inline: var(--og-space-1) var(--og-space-2); border-radius: var(--og-radius-control);
+    color: var(--og-ink); font-weight: 600; text-decoration: none;
   }
-
-  .og-rides__row-body {
-    position: relative;
-    align-items: flex-start;
-  }
-
-  .og-rides__row-open {
-    flex-direction: column;
-    align-items: stretch;
-    gap: var(--og-space-2);
-    min-height: 0;
-  }
-
-  .og-rides__thumb {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 16 / 9;
-    border-radius: var(--og-radius-card);
-  }
-
-  .og-rides__row-text {
-    padding-right: var(--og-touch);
-  }
-
-  .og-rides__row-body > .og-rides__menu {
-    position: absolute;
-    right: calc(-1 * var(--og-space-2));
-    bottom: calc(-1 * var(--og-space-1));
-  }
+  .og-rides__back svg { flex: none; }
+  .og-rides__back:focus-visible { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
 }
 
 @media (max-width: 1180px) and (min-height: 501px) {

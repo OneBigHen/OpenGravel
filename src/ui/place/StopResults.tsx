@@ -34,7 +34,7 @@ export function StopResults({ rows, along, gas, onOpen, onAdd, onDirections }: {
     const { place, extra } = row;
     const best = index === 0 && row.open !== false && !row.beyondRange && !row.onwardOutOfRange;
     return <li key={place.id} className="og-result-row" data-best={best || undefined}>
-      <button type="button" className="og-result-row__main" data-testid="category-result" onClick={() => onOpen(place)}>
+      <button type="button" className="og-result-row__main" data-testid="category-result" data-place-result={place.id} onClick={() => onOpen(place)}>
         {best && <span className="og-stop-best" data-testid="best-stop">Best stop</span>}
         <strong>{place.name}</strong>
         <span>{along ? arrivalLabel(row) : nearbyLabel(row)}</span>

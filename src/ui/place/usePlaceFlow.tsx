@@ -13,7 +13,7 @@ import type { MapLayersSource } from "@/application/map-layers";
 import { asPlaceId, type NearbyPlace } from "@/application/places";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import { directionsCommand, searchedEndpointCommand, insertStopCommand, placeStartCommand, type RideDocumentStore } from "@/ui/stores/ride-document-store";
-import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
+import type { PlannerUiStore, SheetDetent } from "@/ui/stores/planner-ui-store";
 import type { ComposerPlaceSearch, PlannerPlaceServices } from "@/ui/planner/usePlannerPlaces";
 import { useMapLayers } from "@/ui/layers/useMapLayers";
 import { haversine } from "@/domain/geometry/analysis";
@@ -29,7 +29,15 @@ import { lineLengthMeters } from "@/application/map-layers";
 import { rankAlong, rankNearby, type StopRow } from "./stop-ranking";
 import { StopResults } from "./StopResults";
 
-type Selection = { readonly place: PlaceMatch; readonly dropped: boolean; readonly slot: "start" | "finish"; readonly routeId?: string | undefined };
+type ResultReturn = { readonly extent: MapExtent; readonly detent: SheetDetent };
+type Selection = {
+  readonly place: PlaceMatch;
+  readonly dropped: boolean;
+  readonly slot: "start" | "finish";
+  readonly routeId?: string | undefined;
+  readonly resultReturn?: ResultReturn | undefined;
+  readonly searchReturn?: (ResultReturn & { readonly text: string }) | undefined;
+};
 /** A category chip, or the rider's own words run as a results list. */
 type SearchQuery = { readonly id: string; readonly label: string; readonly query: string; readonly empty: string };
 type Results = {
@@ -57,7 +65,8 @@ function pinAt(coordinate: Coordinate): PlaceMatch {
   return { id: `dropped:${coordinate.lat}:${coordinate.lon}`, provider: "map", name: "Dropped pin", label: "Dropped pin", context: "", coordinate };
 }
 
-export function usePlaceFlow({ services, search, rider, locateStart, rideStore, uiStore, hasRoute, route, mapLayers, onMapPointAction, onDirectionsReady }: {
+export function usePlaceFlow({ services, search, rider, locateStart, rideStore, uiStore, hasRoute, route, mapLayers, rideOptionsRef, onMapPointAction, onDirectionsReady }: {
+  readonly rideOptionsRef?: ((node: HTMLDivElement | null) => void) | undefined;
   readonly onDirectionsReady: (document: RideDocument) => void;
   readonly services: PlannerPlaceServices | undefined;
   readonly search: ComposerPlaceSearch | undefined;
@@ -72,6 +81,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   readonly mapLayers?: MapLayersSource | undefined;
   readonly onMapPointAction: (action: MapPointAction, coordinate: Coordinate) => void;
 }) {
+  const [restoreSearch, setRestoreSearch] = useState<{ readonly text: string }>();
   const [storedSelection, setSelection] = useState<Selection | null>(null);
   const [storedResults, setResults] = useState<Results | null>(null);
   const routeId = route?.routeId;
@@ -90,6 +100,8 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   const layers = useMapLayers(undefined);
   const request = useRef<AbortController | null>(null);
   const operation = useRef(0);
+  const listRef = useRef<HTMLElement>(null);
+  const restoreResult = useRef<string | null>(null);
   const bias = useMemo(() => rider ?? { lat: (extent.minLat + extent.maxLat) / 2, lon: (extent.minLon + extent.maxLon) / 2 }, [rider, extent]);
   const dismissToast = useCallback(() => setNotice(null), []);
   const toast = useCallback((message: string, undo = false) => {
@@ -108,6 +120,8 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   const close = useCallback(() => {
     operation.current++;
     request.current?.abort();
+    restoreResult.current = null;
+    setRestoreSearch(undefined);
     setSelection(null); setResults(null); setBusy(false);
     uiStore.getState().setSheetDetent(hasRoute ? "ride" : "peek");
   }, [uiStore, hasRoute]);
@@ -136,14 +150,50 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   // After the check above, so it reads what the previous route had open.
   useEffect(() => { routeBound.current = storedResults?.routeId !== undefined || storedSelection?.routeId !== undefined; });
 
-  const open = useCallback((place: PlaceMatch, slot: "start" | "finish" = "finish", dropped = false, fromRoute?: string) => {
+  const open = useCallback((place: PlaceMatch, slot: "start" | "finish" = "finish", dropped = false, fromRoute?: string, resultReturn?: ResultReturn, searchReturn?: Selection["searchReturn"]) => {
     operation.current++;
-    setBusy(false); setSelection({ place, dropped, slot, routeId: fromRoute }); setOptionsOpen(false);
+    setBusy(false); setSelection({ place, dropped, slot, routeId: fromRoute, resultReturn, searchReturn }); setOptionsOpen(false);
     services?.memory?.record(place);
     uiStore.getState().cancelPlacement();
     uiStore.getState().setSheetDetent("half");
     uiStore.getState().requestFit({ minLat: place.coordinate.lat - .018, maxLat: place.coordinate.lat + .018, minLon: place.coordinate.lon - .018, maxLon: place.coordinate.lon + .018 });
   }, [services, uiStore]);
+
+  const openResult = useCallback((place: PlaceMatch) => {
+    open(place, "finish", false, results?.routeId, { extent, detent: uiStore.getState().sheetDetent });
+  }, [open, results?.routeId, extent, uiStore]);
+
+  const backToResults = useCallback(() => {
+    if (selection?.resultReturn === undefined || results === null) return;
+    operation.current++;
+    restoreResult.current = selection.place.id;
+    setBusy(false);
+    setSelection(null);
+    uiStore.getState().setSheetDetent(selection.resultReturn.detent);
+    uiStore.getState().requestFit(selection.resultReturn.extent);
+  }, [selection, results, uiStore]);
+
+  const pickFromSearch = useCallback((place: PlaceMatch, text: string) => {
+    open(place, "finish", false, undefined, undefined, { text, extent, detent: uiStore.getState().sheetDetent });
+  }, [extent, open, uiStore]);
+
+  const backToSearch = useCallback(() => {
+    const previous = selection?.searchReturn;
+    if (previous === undefined) return;
+    close();
+    uiStore.getState().setSheetDetent(previous.detent);
+    uiStore.getState().requestFit(previous.extent);
+    setRestoreSearch({ text: previous.text });
+  }, [selection, close, uiStore]);
+
+  useEffect(() => {
+    if (selection !== null || results === null || restoreResult.current === null || listRef.current === null) return;
+    const list = listRef.current;
+    const match = Array.from(list.querySelectorAll<HTMLButtonElement>("[data-place-result]"))
+      .find((button) => button.dataset.placeResult === restoreResult.current);
+    restoreResult.current = null;
+    (match ?? list.querySelector("h2"))?.focus();
+  }, [results, selection]);
 
   // A held pin remains a pin; reverse naming changes only the displayed card.
   useEffect(() => {
@@ -336,12 +386,9 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     if (intent.type === "map-click") close();
     if (intent.type !== "place-click" || !intent.placeId.startsWith("search:")) return false;
     const match = results?.places.find((place) => `search:${place.id}` === intent.placeId);
-    if (match !== undefined) open(match, "finish", false, results?.routeId);
-    else if (selection && `search:${selection.place.id}` === intent.placeId) {
-      open(selection.place, "finish", false, selection.routeId);
-    }
+    if (match !== undefined && selection?.place.id !== match.id) openResult(match);
     return true;
-  }, [close, results, selection, open]);
+  }, [close, results, selection, openResult]);
   const overlayPlace = useCallback((place: NearbyPlace) => open({ id: place.id, name: place.name, label: place.name, context: [place.category, place.address || place.city].filter(Boolean).join(" · "), coordinate: place.coordinate, provider: "places" }), [open]);
   const place = selection?.place;
   const travelKey = place === undefined || rider === null ? null : `${place.id}:${rider.lat}:${rider.lon}`;
@@ -363,8 +410,10 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   }, [results, rider, bias]);
   const along = results?.routeId !== undefined;
   const areaSearch = <button type="button" className="og-secondary" data-testid="search-this-area" onClick={searchThisArea}>Search this area</button>;
-  const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" aria-label={`${results.chip.label} ${along ? "along your ride" : "nearby"}`}>
-    <h2>{results.chip.label}{along ? " along your ride" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
+  const back = selection?.searchReturn !== undefined ? backToSearch
+    : selection?.resultReturn !== undefined && results !== null ? backToResults : undefined;
+  const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" ref={listRef} aria-label={`${results.chip.label} ${along ? "along your ride" : "nearby"}`}>
+    <h2 tabIndex={-1}>{results.chip.label}{along ? " along your ride" : results.chip.id !== "query" ? " nearby" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
     {results.status === "searching" ? <p role="status">Searching…</p> : results.status === "unavailable" ? <>
       <p role="status">{results.message}</p>
       {along && services !== undefined ? areaSearch : null}
@@ -372,8 +421,8 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
       <p>{along ? "No matching stops found along your ride." : results.chip.empty}</p>
       {areaSearch}
     </> : results.rows ? <StopResults rows={results.rows} along={along} gas={results.chip.id === "gas"}
-      onOpen={match => open(match, "finish", false, results.routeId)} onAdd={hasRoute ? addStop : null} onDirections={directions} /> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
-      <button type="button" className="og-result-row__main" data-testid="category-result" aria-current={selection?.place.id === place.id ? "true" : undefined} onClick={() => open(place)}>
+      onOpen={openResult} onAdd={hasRoute ? addStop : null} onDirections={directions} /> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
+      <button type="button" className="og-result-row__main" data-testid="category-result" data-place-result={place.id} onClick={() => openResult(place)}>
         <strong>{place.name}</strong>
         <span className="og-result-row__meta">
           {resultMeta(place.context, rider === null ? null : miles)}
@@ -392,12 +441,14 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     onStart={selection?.dropped || selection?.slot === "start" ? () => edit(() => { const doc = rideStore.getState().document; rideStore.getState().dispatch(selection?.dropped ? placeStartCommand(doc, place.coordinate) : searchedEndpointCommand(doc, "start", { ...place, placeId: place.id }, place.label)); }, "Start set") : undefined}
     onSave={() => { if (services?.memory === undefined) { toast("Saving places is unavailable here."); return; } services.memory.toggleSaved(place); toast("Saved places updated"); }}
     onShare={() => void sharePlace(place)}
+    onBack={back}
+    {...(selection?.searchReturn === undefined ? {} : { backLabel: "Back to search" })}
     onClose={close}/>;
-  return { composerSearch, sheet, dismissSheet: close, pins, intercept, pointAction, overlayPlace, optionsOpen,
+  return { composerSearch, sheet, dismissSheet: selection?.searchReturn !== undefined ? backToSearch : selection?.resultReturn !== undefined && results !== null ? backToResults : close, pins, intercept, pointAction, overlayPlace, optionsOpen,
     /** Leaves the Directions options view (the route was closed). */
     closeOptions: () => setOptionsOpen(false), onViewport: setExtent,
     tabs: services === undefined ? null : <StopTabs along={hasRoute} onChip={category} />,
-    top: search === undefined ? null : <TopSearch search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers}/>,
+    top: search === undefined ? null : <TopSearch rideOptionsRef={rideOptionsRef} restoreSearch={restoreSearch} onSearchPick={pickFromSearch} search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers}/>,
     stopAdded: notice?.message === "Stop added",
     toast: notice === null ? null : <RiderToast notice={notice} onDismiss={dismissToast}/> };
 }

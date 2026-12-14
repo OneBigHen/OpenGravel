@@ -356,6 +356,69 @@ the primary button.
   Live QA fix: a bend is offered only away from the engine's turn instructions (60 m, as the ride's curve callouts),
   never without them: a city loop's two right turns a block apart had read "Hairpin" on a traffic-light photo.
 
+- 2026-12-13 Rider layout redesign. The home map has one search bar and a floating launch bar.
+  Full map folds the phone sheet to Show ride and clears both desktop panels. The preview pairs duration and distance, then
+  gives road facts the full width. Compare shows measured curve and unpaved mileage when available.
+  Explore and My rides use separate route cards. Shape previews mark the first point and carry
+  the same decorative contour texture as the page. Ride overview leaves room for the controls.
+
+- 2026-12-13 Full map returns focus to its opener without scrolling the sheet.
+  The road-spot confirmation sits below the turn card so Undo stays tappable without covering the maneuver.
+
+- 2026-12-13 Field Atlas identity (owner approved changing the look): warm chart paper,
+  dark slate, copper for action, tighter instrument-style controls, and at least 7:1
+  between the maneuver/action fill and its label. This supersedes the previous green
+  action palette, chrome tint and corner radii where they conflict with the live tokens.
+  The chosen route stays plum, separate from the action and alternative lines.
+  Day/Night, route evidence, safe areas and touch-size rules remain.
+  Ride lists and comparisons use a shared distance-then-time line. Saved rides lead
+  with ride facts, not the date; the empty library leads back to planning, not importing.
+
+- 2026-12-13 Mobile Compare puts the tradeoff next to the choice: added time, measured
+  road miles, and the change from the same fastest route used for the ETA. Name the
+  baseline; never infer it from a rounded zero-minute tie. No unpaved-mile delta with
+  incomplete surface coverage. Keep total miles and unmeasured coverage visible.
+  Compare also opens Full map without dropping the selected option or comparison state.
+
+- 2026-12-13 Map-first phone home (owner's marked iPhone screenshot): no permanent
+  nearby chip strip, four-mode dock, or bottom nav on the map. Nearby opens a stop
+  chooser; Layers stays on the map. Plan a loop is the direct thumb action.
+  Ride options opens a temporary chooser for Free Ride, Record, and Surprise.
+  Explore and My rides live in the map menu; stay visible on their own screens.
+  Existing tablet, landscape and desktop layouts, and the route/ride engine, stay put.
+
+- 2026-12-13 Nearby on the phone is for stops, not map layers. A place
+  opened from results has an explicit Back to results, which restores the
+  list, the previous map area, and focus on the place just inspected.
+  Closing still clears the search. Opening a single destination still goes
+  straight to its place card without inventing a results screen. Ride options
+  leads with Free Ride and labels what each mode does.
+
+- 2026-12-13 Search is the phone front door. The idle map has one small Ride options
+  button just under search; no permanent Loop or launch tray at the bottom.
+  Loop, Free Ride, Record, Surprise, and manual planning appear on demand.
+  The existing planning grip, route sheets, and map controls remain.
+
+- 2026-12-14 Phone rider journeys (owner approved): one settled search bar over the map;
+  no idle planner sheet, even when a permitted GPS fix fills the start. Tapping Search reveals remembered places and the two distinct ways
+  to ride without an address: choose a loop duration before planning, or start Free Ride. Nearby lives in this surface;
+  typing replaces shortcuts with matches. Additional ride actions remain in a disclosure.
+  Back from a direct search pick restores the query and the previous map area. Directions
+  still previews the route and requires a separate Start; no changes to routing or navigation.
+
+- 2026-12-14 Rider journey continuity (owner requested the full PWA pass): on an empty phone search, Explore rides and My rides open directly; typing still shows only matches. Explore keeps the list address and offset on Back, and puts the map handoff before editorial notes. Its action explains that it does not start navigation. Saving in Explore keeps the full published line, not a new routing request. My rides opens it in the same planner and shows a retryable error beside the affected ride. Recorded rides stay recaps. On the ride, known surface and bend warnings can share a line, separate from the actual turn instruction, without removing either.
+
+- 2026-12-14 My rides on a phone is a compact list, not a gallery (owner): a 64px square
+  map for bearings beside the name and the ride facts, ⋯ at the end, hairline between rows.
+  It is a page off the map, not a tab: Back to map sits top-left, Menu top-right, the title
+  and Import GPX under them, and the bottom tab bar is hidden there. Tablets keep their tabs.
+
+- 2026-12-14 Compare reads as a trade (owner: the reason to pick OpenGravel is seeing what
+  the extra minutes buy). Each option: name and total time on the first line; then the trade,
+  signed like the time, "+1 min → +0.6 mi curves · +0.5 mi unpaved"; then quiet totals. The
+  baseline row says "Time baseline". The "Selected … Compared with Fastest" sentence is for
+  screen readers only; the tick and the baseline row carry it on screen.
+
 ## Open proposals
 
 (none)

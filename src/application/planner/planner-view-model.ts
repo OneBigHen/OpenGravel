@@ -197,6 +197,8 @@ export interface RouteCardVm {
    * between options never orders an unknown as if it were a number.
    */
   readonly addedMinutes?: number | null;
+  /** True only on the candidate used as the baseline for added time. */
+  readonly comparisonReference?: boolean;
   readonly badges: readonly string[];
   /** Optional for compatibility with injected view models; absent is unknown. */
   readonly trafficLabel?: string;
@@ -850,7 +852,7 @@ function routeCards(
           : formatAddedTime(candidate.durationSeconds, reference.durationSeconds),
       ...(reference === null
         ? {}
-        : { addedMinutes: addedMinutesBetween(candidate.durationSeconds, reference.durationSeconds) }),
+        : { addedMinutes: addedMinutesBetween(candidate.durationSeconds, reference.durationSeconds), comparisonReference: candidate.id === reference.id }),
       badges: [
         ...(publishedSurface === undefined
           ? surfaceBadge === null ? [] : [surfaceBadge]

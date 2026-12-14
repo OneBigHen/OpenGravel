@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createPortal } from "react-dom";
 
 /**
  * What a rider does with a planned ride beyond riding, keeping and sharing it:
@@ -15,6 +16,8 @@ import Link from "next/link";
  */
 
 import { useMemo, useState } from "react";
+import { formatRideTime, LOOP_MINUTE_CHOICES } from "./RideStyleControls";
+import { SurpriseStart, type SurpriseAction } from "./IntentComposer";
 
 import {
   waypointsFromIntent,
@@ -59,6 +62,12 @@ export interface RideActionsProps {
    * Shown only while the answer is a saved ride's own line (R3-1): plan the
    * saved request again instead of riding the line that was saved.
    */
+  readonly quickStart?: {
+    readonly host: HTMLElement;
+    readonly surprise?: SurpriseAction | undefined;
+    readonly onLoop?: ((minutes: number) => void) | undefined;
+    readonly onEdit?: (() => void) | undefined;
+  };
   readonly onPlanAgain?: (() => void) | null;
 }
 
@@ -69,9 +78,11 @@ export function RideActions({
   rideActions,
   start,
   onPlanAgain = null,
+  quickStart,
 }: RideActionsProps) {
   // Free Ride is a riding mode; a hiker records instead.
   const hiking = useActivityMode() === "hike";
+  const [choosingLoopTime, setChoosingLoopTime] = useState(false);
   const [recordingState, setRecordingState] = useState<"idle" | "starting">("idle");
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const [freeRideState, setFreeRideState] = useState<"idle" | "starting">("idle");
@@ -144,6 +155,47 @@ export function RideActions({
     }
   };
 
+  const starting = recordingState === "starting" || freeRideState === "starting";
+  const recordButton = rideActions?.record === undefined ? null : (
+    <button type="button" className="og-secondary og-plan-actions__record" data-testid="record-a-ride"
+      disabled={starting} onClick={() => void recordRideNow()}>
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="og-plan-actions__glyph">
+        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2" />
+        <circle className="og-plan-actions__record-dot" cx="12" cy="12" r="3.5" />
+      </svg>
+      {recordingState === "starting" ? "Preparing…" : <span>Record{quickStart && <small>Save your GPS track</small>}</span>}
+    </button>
+  );
+  const freeRideButton = rideActions?.freeRide === undefined || hiking ? null : (
+    <button type="button" className="og-secondary og-plan-actions__free-ride" data-testid="just-ride"
+      disabled={starting} onClick={() => void justRideNow()}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="og-plan-actions__glyph">
+        <path d="M3 11l18-8-8 18-2-8z" />
+      </svg>
+      {freeRideState === "starting" ? "Starting…" : <span>Free Ride{quickStart && <small>Get road ideas as you go</small>}</span>}
+    </button>
+  );
+  const rideAlerts = <>
+      {recordingError === null ? null : (
+        <p className="og-planner__error" data-testid="record-a-ride-error" role="alert">
+          {recordingError}
+        </p>
+      )}
+      {!unfinishedRide ? null : (
+        <div className="og-plan-actions__unfinished" data-testid="just-ride-unfinished" role="alert">
+          <p>You have a ride that was never ended. Finish or discard it, then start Free Ride.</p>
+          <Link className="og-primary" href={RIDE_FOCUS_PATH} data-testid="just-ride-open-unfinished">
+            Open that ride
+          </Link>
+        </div>
+      )}
+      {freeRideError === null ? null : (
+        <p className="og-planner__error" data-testid="just-ride-error" role="alert">
+          {freeRideError}
+        </p>
+      )}
+  </>;
+
   return (
     <section className="og-plan-actions" aria-label="Ride actions">
       {start === null ? null : (
@@ -185,57 +237,34 @@ export function RideActions({
         </div>
       )}
 
-      {rideActions === undefined ? null : (
-        <div className="og-plan-actions__record-row" aria-label="Start without a planned route">
-          {rideActions.record === undefined ? null : (
-        <button
-          type="button"
-          className="og-secondary og-plan-actions__record"
-          data-testid="record-a-ride"
-          disabled={recordingState === "starting" || freeRideState === "starting"}
-          onClick={() => void recordRideNow()}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="og-plan-actions__glyph">
-            <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="2" />
-            <circle className="og-plan-actions__record-dot" cx="12" cy="12" r="3.5" />
-          </svg>
-          {recordingState === "starting" ? "Preparing…" : "Record"}
-        </button>
-          )}
-          {rideActions.freeRide === undefined || hiking ? null : (
-            <button
-              type="button"
-              className="og-secondary og-plan-actions__free-ride"
-              data-testid="just-ride"
-              disabled={recordingState === "starting" || freeRideState === "starting"}
-              onClick={() => void justRideNow()}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="og-plan-actions__glyph">
-                <path d="M3 11l18-8-8 18-2-8z" />
-              </svg>
-              {freeRideState === "starting" ? "Starting…" : "Free Ride"}
-            </button>
-          )}
+      {quickStart === undefined ? <>
+        {rideActions === undefined ? null : <div className="og-plan-actions__record-row" aria-label="Start without a planned route">{recordButton}{freeRideButton}</div>}
+        {rideAlerts}
+      </> : createPortal(<>
+        <div className="og-search-shortcuts__main" aria-label="Without a destination">
+          {quickStart.onLoop && choosingLoopTime ? <div className="og-search-shortcuts__loop-time" role="group" aria-label="How long do you want to ride?">
+            <strong>How long do you want to ride?</strong>
+            <div>{LOOP_MINUTE_CHOICES.slice(0, 4).map((minutes) => <button type="button" className="og-secondary" key={minutes}
+              data-testid={`quick-loop-${minutes}`} onClick={() => { setChoosingLoopTime(false); quickStart.onLoop?.(minutes); }}>
+              {formatRideTime(minutes)}
+            </button>)}</div>
+            <button type="button" className="og-ride-launch__edit" onClick={() => setChoosingLoopTime(false)}>Back to ride choices</button>
+          </div> : quickStart.onLoop && <button type="button" className="og-secondary og-ride-launch__loop" data-testid="loop-near-me"
+            onClick={() => setChoosingLoopTime(true)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/></svg>
+            <span>Plan a loop<small>Pick how long you want to ride</small></span>
+          </button>}
+          {!choosingLoopTime && freeRideButton}
         </div>
-      )}
-      {recordingError === null ? null : (
-        <p className="og-planner__error" data-testid="record-a-ride-error" role="alert">
-          {recordingError}
-        </p>
-      )}
-      {!unfinishedRide ? null : (
-        <div className="og-plan-actions__unfinished" data-testid="just-ride-unfinished" role="alert">
-          <p>You have a ride that was never ended. Finish or discard it, then start Free Ride.</p>
-          <Link className="og-primary" href={RIDE_FOCUS_PATH} data-testid="just-ride-open-unfinished">
-            Open that ride
-          </Link>
-        </div>
-      )}
-      {freeRideError === null ? null : (
-        <p className="og-planner__error" data-testid="just-ride-error" role="alert">
-          {freeRideError}
-        </p>
-      )}
+        <details className="og-search-shortcuts__more">
+          <summary>More ways to ride</summary>
+          {recordButton}
+          {quickStart.surprise && <SurpriseStart surprise={quickStart.surprise} described />}
+          {quickStart.onEdit && <button type="button" className="og-ride-launch__edit" data-testid="open-manual-planner"
+            onClick={quickStart.onEdit}>Set start and destination</button>}
+        </details>
+        {rideAlerts}
+      </>, quickStart.host)}
 
       {/* A hike has no ride summary; it keeps its one-tap Save here. */}
       {hiking && hasRide ? (

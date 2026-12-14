@@ -44,9 +44,7 @@
   gap: var(--og-space-4);
 }
 
-.og-explore__heading {
-  min-width: 0;
-}
+.og-explore__heading { min-width: 0; }
 
 .og-explore h1 {
   font-family: var(--og-face-display);
@@ -90,9 +88,7 @@
   gap: var(--og-space-3);
 }
 
-.og-explore__search {
-  position: relative;
-}
+.og-explore__search { position: relative; }
 
 .og-explore .og-explore__search input[type="search"] {
   width: 100%;
@@ -135,9 +131,7 @@
   scrollbar-width: none;
 }
 
-.og-explore__quick::-webkit-scrollbar {
-  display: none;
-}
+.og-explore__quick::-webkit-scrollbar { display: none; }
 
 .og-explore__quick-chip {
   position: relative;
@@ -173,9 +167,7 @@
   cursor: default;
 }
 
-.og-explore__filters-toggle > svg {
-  flex: none;
-}
+.og-explore__filters-toggle > svg { flex: none; }
 
 .og-explore__filters-count {
   display: grid;
@@ -190,16 +182,11 @@
   font-weight: 700;
 }
 
-.og-explore__quick-chip[data-filter="on"] .og-explore__filters-count {
-  background: var(--og-on-primary);
-  color: var(--og-primary-text);
-}
+.og-explore__quick-chip[data-filter="on"] .og-explore__filters-count { background: var(--og-on-primary); color: var(--og-primary-text); }
 
 .og-explore__sheet-head,
 .og-explore__sheet-done,
-.og-explore__backdrop {
-  display: none;
-}
+.og-explore__backdrop { display: none; }
 
 /* The filter sheet (a bottom sheet on a phone, a popover elsewhere). */
 .og-explore__controls[data-open="false"] {
@@ -476,19 +463,17 @@
 
 .og-explore__list:has(.og-explore-card--ride) {
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  border: 1px solid var(--og-glass-edge);
-  border-radius: var(--og-radius-card);
-  background: var(--og-glass-dense);
-  box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
+  gap: var(--og-space-3);
 }
 
 .og-explore-card {
   min-width: 0;
 }
 
-.og-explore-card--ride + .og-explore-card--ride {
-  border-top: 1px solid var(--og-line);
+.og-explore-card--ride {
+  border: 1px solid var(--og-line);
+  border-radius: var(--og-radius-card);
+  background: var(--og-surface);
 }
 
 .og-explore-card__link {
@@ -530,6 +515,7 @@
 }
 
 .og-explore-card__title {
+  font-family: var(--og-face-display);
   display: -webkit-box;
   min-width: 0;
   overflow: hidden;
@@ -543,10 +529,6 @@
 }
 
 .og-explore-card__facts {
-  display: block;
-  align-items: baseline;
-  column-gap: var(--og-space-1);
-  row-gap: var(--og-space-1);
   display: -webkit-box;
   min-width: 0;
   overflow: hidden;
@@ -560,13 +542,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/*
- * The separator belongs to the fact before it, so a line that wraps starts
- * with a fact ("2.1 mi of curves") rather than a stranded "· 2.1 mi of curves".
- */
-.og-explore-card__facts > :not(:last-child)::after {
-  content: " · ";
-}
+/* Shared by Explore, My rides, and the planner comparison. */
+.og-ride-fact-line { font-variant-numeric: tabular-nums; }
+.og-ride-fact-line__separator { color: var(--og-ink-2); }
 
 .og-explore-card__source,
 .og-explore-card__byline,
@@ -777,8 +755,18 @@
 /* Desktop: search and chips on one line; list left, sticky map right. */
 @media (min-width: 1181px) {
   .og-explore__list:has(.og-explore-card--ride) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   }
+  .og-explore__listing:not(.og-explore__split *) .og-explore-card--ride .og-explore-card__link {
+    grid-template-columns: 1fr;
+    gap: var(--og-space-3);
+    padding: var(--og-space-3);
+  }
+  .og-explore__listing:not(.og-explore__split *) .og-explore-card--ride .og-explore-card__preview {
+    width: 100%;
+    height: 176px;
+  }
+  .og-explore-card__title { font-size: var(--og-text-headline); }
 
   .og-explore__split .og-explore__list:has(.og-explore-card--ride) {
     grid-template-columns: minmax(0, 1fr);

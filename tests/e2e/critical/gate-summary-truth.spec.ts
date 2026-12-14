@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { plannerMap, settledExtent } from "./map-helpers";
 import { PHONE_SIZES } from "./rider-gate-helpers";
-import { directionsTo } from "./search-helpers";
+import { chooseLoop, directionsTo } from "./search-helpers";
 
 /**
  * GATE-SUMMARY-TRUTH (#322; behind QA-09, QA-10, QA-16).
@@ -139,7 +139,7 @@ for (const size of PHONE_SIZES) {
     await page.goto("/");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
-    await page.getByTestId("loop-near-me").click();
+    await chooseLoop(page);
     await expect(page.getByTestId("status-line")).toHaveText("Ride ready.", { timeout: 45_000 });
     await expectHeadlineTruth(page, `loop ${tag}`);
   });

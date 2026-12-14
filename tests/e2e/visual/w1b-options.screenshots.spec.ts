@@ -1,3 +1,4 @@
+import { findNearby } from "../critical/search-helpers";
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,7 +23,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 812 }
         await page.screenshot({ path: join(output, `${viewport.width}x${viewport.height}-${theme}-${state}.png`) });
       };
       await shot("home-idle");
-      await page.getByTestId("search-chip-gas").click();
+      await findNearby(page, "gas");
       await expect(page.getByTestId("category-result")).toBeVisible();
       await shot("chip-results");
       await page.getByTestId("category-result").first().click();

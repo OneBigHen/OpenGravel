@@ -9,6 +9,8 @@
  * the route (the sheet then offers Undo clear); ⇅ turns an A → B ride around.
  */
 
+import { useContext } from "react";
+import { PhoneMapFocus } from "./PhoneMapFocus";
 import type { PlannerViewModel } from "@/application/planner/planner-view-model";
 import type { RideDocument } from "@/domain/ride/types";
 import type { RideStyleControlsModel } from "@/ui/planner/RideStyleControls";
@@ -82,6 +84,7 @@ export function PlannerTripCard({ document, viewModel, rideStyle, onCancelPlanni
   readonly onClearRide: () => void;
   readonly onEditRide: () => void;
 }) {
+  const focus = useContext(PhoneMapFocus);
   const endLabel = (end: RideDocument["intent"]["start"], fallback: string): string =>
     end?.provenance.type === "gps" ? "Your location" : end?.label ?? fallback;
   const hasRide = viewModel.routeCards.length > 0;
@@ -94,6 +97,7 @@ export function PlannerTripCard({ document, viewModel, rideStyle, onCancelPlanni
     compact={hasRide}
     onClose={hasRide ? onClearRide : onCancelPlanning}
     onEdit={(): void => {
+      focus?.setActive(false);
       // Directions from a place card edit in their own view of the sheet.
       const optionsEdit = window.document.querySelector<HTMLButtonElement>('[data-testid="route-options-edit"]');
       if (optionsEdit !== null) { optionsEdit.click(); return; }

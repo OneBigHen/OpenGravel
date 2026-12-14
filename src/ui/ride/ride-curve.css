@@ -17,3 +17,9 @@
 }
 .og-ride__maneuver-curve[data-severity="hairpin"] { box-shadow: 0 0 0 2px var(--og-warn); }
 .og-ride__maneuver-curve-distance { font-weight: 600; }
+
+.og-ride__maneuver-road-ahead {
+  display: flex; grid-column: 2; flex-wrap: wrap; align-items: center;
+  gap: var(--og-space-1) var(--og-space-3); min-width: 0;
+}
+.og-ride__maneuver-road-ahead:empty { display: none; }

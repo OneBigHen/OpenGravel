@@ -53,8 +53,8 @@ export function formatDistance(meters: number): string {
 }
 
 /**
- * The added time over the fastest route, in whole minutes: `0` for the fastest
- * itself, `null` when either duration is unmeasured.
+ * The difference between the displayed whole-minute estimates: `0` when they
+ * match, `null` when either duration is unmeasured.
  *
  * It exists beside the label so a surface that *compares* two routes (which of
  * these is quickest) reads the same number the label prints, instead of
@@ -67,7 +67,7 @@ export function addedMinutes(
   if (!isKnownMeasurement(seconds) || !isKnownMeasurement(fastestSeconds)) {
     return null;
   }
-  return Math.max(0, Math.round((seconds - fastestSeconds) / 60));
+  return Math.max(0, Math.round(seconds / 60) - Math.round(fastestSeconds / 60));
 }
 
 /** `+12 min vs Fastest`, or `null` when there is no honest delta to show. */

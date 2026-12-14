@@ -1,3 +1,4 @@
+import { findNearby } from "./search-helpers";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { useConnectedRouteFixture } from "./connected-route-fixture";
 import { plannerMap, settledExtent } from "./map-helpers";
@@ -71,7 +72,7 @@ for (const clock of CLOCKS) for (const size of SIZES) {
     await page.goto("/");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
-    await page.getByTestId("search-chip-gas").click();
+    await findNearby(page, "gas");
     await page.getByTestId("category-result").first().click();
     await page.getByTestId("place-directions").click();
     const sheet = page.getByTestId("planner-sheet");

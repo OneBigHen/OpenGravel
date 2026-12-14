@@ -41,8 +41,8 @@ describe.each(["day", "night"] as const)("contrast — %s", (name) => {
     expect(contrastRatio(get("--og-ink"), get("--og-surface"))).toBeGreaterThanOrEqual(7);
   });
 
-  it("the label on a primary fill clears 4.5:1", () => {
-    expect(contrastRatio(get("--og-on-primary"), get("--og-primary"))).toBeGreaterThanOrEqual(4.5);
+  it("maneuver and primary-action labels clear 7:1", () => {
+    expect(contrastRatio(get("--og-on-primary"), get("--og-primary"))).toBeGreaterThanOrEqual(7);
   });
 
   it("the chosen route and the recording colour read as graphics (3:1)", () => {

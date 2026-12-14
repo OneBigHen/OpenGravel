@@ -52,3 +52,11 @@ export function isCompactViewport(): boolean { return matches(COMPACT_QUERY); }
 export function useCompactPlanner(): boolean {
   return useSyncExternalStore(subscribeCompact, isCompactViewport, () => false);
 }
+
+const MAP_FIRST_PHONE_QUERY = "(max-width: 760px) and (min-height: 501px)";
+const subscribeMapFirst = subscribeTo(MAP_FIRST_PHONE_QUERY);
+const isMapFirstPhone = (): boolean => matches(MAP_FIRST_PHONE_QUERY);
+
+export function useMapFirstPhone(): boolean {
+  return useSyncExternalStore(subscribeMapFirst, isMapFirstPhone, () => false);
+}

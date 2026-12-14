@@ -1,3 +1,4 @@
+import { RideFactLine } from "@/ui/ride/RideFactLine";
 import type { CatalogEntry } from "@/application/explore/catalog";
 import { formatDistance } from "@/application/planner/measurements";
 import { routeFacts } from "@/ui/explore/route-facts";
@@ -45,19 +46,9 @@ export function RideCardFacts({ entry, className, factClassName, durationClassNa
   readonly factClassName?: string;
   readonly durationClassName?: string;
 }) {
-  const facts = cardFacts(entry);
-  if (facts.length === 0) return null;
-  return (
-    <span className={className} data-testid="ride-card-facts">
-      {facts.map((fact, index) => (
-        <span
-          key={`${index}-${fact.text}`}
-          {...(fact.isTime ? (durationClassName === undefined ? {} : { className: durationClassName }) : factClassName === undefined ? {} : { className: factClassName })}
-          {...(fact.note === undefined ? {} : { title: fact.note })}
-        >
-          {fact.text}
-        </span>
-      ))}
-    </span>
-  );
+  const facts = cardFacts(entry).map((fact) => {
+    const itemClass = fact.isTime ? durationClassName : factClassName;
+    return { text: fact.text, ...(fact.note === undefined ? {} : { note: fact.note }), ...(itemClass === undefined ? {} : { className: itemClass }) };
+  });
+  return <RideFactLine className={className} testId="ride-card-facts" facts={facts} />;
 }
