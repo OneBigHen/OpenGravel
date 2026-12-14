@@ -1969,6 +1969,7 @@ describe("PlannerWorkspace — the phone sheet head", () => {
     fireEvent.click(restore);
     expect(screen.getByTestId("planner-sheet")).toBe(sheet);
     expect(sheet.closest("main")).not.toHaveAttribute("data-map-focus");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Full map" })).toHaveFocus());
   });
 
   it("puts one edit row and a visible status line in the sheet head", async () => {
