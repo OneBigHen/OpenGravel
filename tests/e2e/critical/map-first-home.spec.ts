@@ -34,7 +34,7 @@ test("phone map shows only the actions needed before a ride", async ({ page }, i
   await expect(page.getByTestId("surprise-me")).toBeInViewport({ ratio: 1 });
   await info.attach("ride options, day", { body: await page.screenshot(), contentType: "image/png" });
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "How do you want to ride?" })).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "Ride options" })).toBeHidden();
   await expect(ride).toBeFocused();
 });
 

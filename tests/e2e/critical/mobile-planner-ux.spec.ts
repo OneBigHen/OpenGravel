@@ -138,7 +138,8 @@ test("200 percent text keeps the map actions and the ride pages reachable", asyn
   await open.click();
   await expect(page.getByTestId("just-ride")).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("record-a-ride")).toBeInViewport({ ratio: 1 });
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByTestId("surprise-me")).toBeInViewport({ ratio: 1 });
+  await page.getByRole("dialog", { name: "Ride options" }).getByRole("button", { name: "Close", exact: true }).click();
   await page.getByTestId("app-menu").click();
   await expect(page.getByRole("link", { name: "Explore rides" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("link", { name: "My rides", exact: true })).toBeInViewport({ ratio: 1 });

@@ -259,8 +259,10 @@ export function RideActions({
           onPointerMove={(event) => event.stopPropagation()}
           onPointerUp={(event) => event.stopPropagation()}>
           <header className="og-ride-launch__head">
-            <h2 id={dialogTitle}>How do you want to ride?</h2>
-            <button type="button" className="og-chip" onClick={() => dialog.current?.close()}>Close</button>
+            <h2 id={dialogTitle}>Ride options</h2>
+            <button type="button" className="og-chip" aria-label="Close" onClick={() => dialog.current?.close()}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
           </header>
           {startModes}
           {quickStart.surprise && <SurpriseStart surprise={quickStart.surprise} described />}

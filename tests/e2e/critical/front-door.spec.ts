@@ -56,7 +56,7 @@ async function expectSearchLoopAndRide(page: Page, device: Device): Promise<void
   }
   await expect(page.getByTestId("just-ride")).toBeVisible();
   await expect(page.getByTestId("record-a-ride")).toBeVisible();
-  if (device.compact) await page.getByRole("dialog", { name: "How do you want to ride?" }).getByRole("button", { name: "Close", exact: true }).click();
+  if (device.compact) await page.getByRole("dialog", { name: "Ride options" }).getByRole("button", { name: "Close", exact: true }).click();
 }
 
 /** What the first screen must not show, in rider words and in test ids. */
