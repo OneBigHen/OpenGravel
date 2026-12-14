@@ -3,7 +3,7 @@
 import { ExploreMap, type ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
 import { approachLabel } from "@/application/ride-session/approach-request";
-import { peekListPosition } from "@/ui/explore/list-position";
+import { exploreReturnHref, peekListPosition } from "@/ui/explore/list-position";
 import { staticRouteMapUrl } from "@/application/map/static-map";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
@@ -624,7 +624,7 @@ export function RouteDetail({
       <div className="og-route-detail__body">
         <div className="og-route-detail__visual">
         {/* Back floats above the map on phones, with a full-size touch target. */}
-        <Link className="og-route-detail__back" href="/explore" scroll={!listKnowsPosition} aria-label="Back to Explore">
+        <Link className="og-route-detail__back" href={exploreReturnHref(entry.id)} scroll={!listKnowsPosition} aria-label="Back to Explore">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" />
           </svg>
@@ -659,11 +659,12 @@ export function RouteDetail({
       </section>
         </div>
         <div className="og-route-detail__content">
-      {worth === null ? null : <RideWorth worth={libraryRide?.kind === "area" ? { ...worth, truth: worth.truth.filter((line) => line.key !== "track" && line.key !== "legal") } : worth} />}
-
       {/* ONE action a rider takes on this page: it opens the ride ready to
           start. Saving and sharing sit beside it as the quiet choices, together
           on their own row so the commitment is the only thing that stands out. */}
+      {fullGeometry && libraryRide?.kind !== "area" ? (
+        <p className="og-route-detail__action-hint" id="route-open-hint">Opens on the map. You choose when to start.</p>
+      ) : null}
       <section className="og-route-detail__actions" aria-label="Route actions">
         {libraryRide?.kind === "area" && libraryDirections !== null && libraryPlace !== null ? (
           // A trail area is a place to ride to: the device's maps app takes the
@@ -691,6 +692,7 @@ export function RouteDetail({
             type="button"
             className="og-primary"
             data-testid="ride-this"
+            aria-describedby={fullGeometry ? "route-open-hint" : undefined}
             aria-busy={busy === "use"}
             disabled={busy !== null || !fullGeometry}
             onClick={() => void runAction("use", () => onUse(entry))}
@@ -731,6 +733,8 @@ export function RouteDetail({
       ) : null}
 
       {status !== null ? <p className="og-route-detail__status" role="status">{status}</p> : null}
+
+      {worth === null ? null : <RideWorth worth={libraryRide?.kind === "area" ? { ...worth, truth: worth.truth.filter((line) => line.key !== "track" && line.key !== "legal") } : worth} />}
 
       {/* The group post usually opens with the same words; say them once. */}
       {/* "104 mi route" is the catalog's filler for a ride with no blurb: the distance tile already says it. */}

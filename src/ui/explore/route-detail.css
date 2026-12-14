@@ -120,18 +120,10 @@
 .og-route-detail__stat[data-stat="time"] { order: 2; }
 .og-route-detail__stat[data-stat="distance"] { order: 1; }
 
-.og-route-detail__fact {
-  white-space: nowrap;
-}
-
-.og-route-detail__fact:not(:last-child)::after {
-  content: "·";
-  margin-left: var(--og-space-1);
-}
-
 .og-route-detail__meta,
 .og-route-detail__provenance,
 .og-route-detail__summary,
+.og-route-detail__action-hint,
 .og-route-detail__status {
   margin: 0;
   color: var(--og-ink-2);

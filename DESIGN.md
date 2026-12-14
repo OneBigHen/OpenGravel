@@ -399,12 +399,15 @@ the primary button.
   Loop, Free Ride, Record, Surprise, and manual planning appear on demand.
   The existing planning grip, route sheets, and map controls remain.
 
-## Open proposals
-
-(none)
 - 2026-12-14 Phone rider journeys (owner approved): one settled search bar over the map;
-  no idle planner sheet. Tapping Search reveals remembered places and the two distinct ways
+  no idle planner sheet, even when a permitted GPS fix fills the start. Tapping Search reveals remembered places and the two distinct ways
   to ride without an address: choose a loop duration before planning, or start Free Ride. Nearby lives in this surface;
   typing replaces shortcuts with matches. Additional ride actions remain in a disclosure.
   Back from a direct search pick restores the query and the previous map area. Directions
   still previews the route and requires a separate Start; no changes to routing or navigation.
+
+- 2026-12-14 Rider journey continuity (owner requested the full PWA pass): on an empty phone search, Explore rides and My rides open directly; typing still shows only matches. Explore keeps the list address and offset on Back, and puts the map handoff before editorial notes. Its action explains that it does not start navigation. Saving in Explore keeps the full published line, not a new routing request. My rides opens it in the same planner and shows a retryable error beside the affected ride. Recorded rides stay recaps. On the ride, known surface and bend warnings can share a line, separate from the actual turn instruction, without removing either.
+
+## Open proposals
+
+(none)

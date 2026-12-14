@@ -5,8 +5,8 @@
  * 15 min" / "at 28 mph", then the stylesheet's trailing middot alone on a line
  * of its own, where it read as a fact. These tests hold the shape that fixes
  * it: one fact is one whole string, the pace behind an estimate is a note (a
- * title, never words on the line), and the separator is drawn by the
- * stylesheet only between facts, so it cannot be orphaned.
+ * title, never words on the line). The detail page lays facts out as a
+ * definition list; list cards use a separator tied to the previous fact.
  */
 
 import { cssRule } from "../../helpers/app-css";
@@ -105,11 +105,9 @@ describe("the route page's facts", () => {
     expect(timeOnly[0]?.note).toBeUndefined();
   });
 
-  it("is drawn with the separator inside the fact before it", () => {
-    // A fact never splits, so the trailing middot can never begin a line.
-    expect(cssRule(".og-route-detail__fact")).toMatch(/white-space: nowrap/);
-    // The separator is the stylesheet's, and only between facts.
-    expect(cssRule(".og-route-detail__fact:not(:last-child)::after")).toMatch(/content: "·"/);
+  it("keeps each metric readable in its own labeled slot", () => {
+    expect(cssRule(".og-route-detail__stat dd")).toMatch(/white-space: nowrap/);
+    expect(cssRule(".og-route-detail__stat dd")).toMatch(/tabular-nums/);
   });
 });
 
@@ -119,13 +117,8 @@ describe("the list card's facts and the credit under them", () => {
     // ascenders short in some renderings; both lines lead their text.
     expect(cssRule(".og-explore-card__facts")).toMatch(/line-height: 1\.5/);
     expect(cssRule(".og-explore-card__credit")).toMatch(/line-height: 1\.5/);
-    // Wrapped fact rows do not sit on each other.
-    expect(cssRule(".og-explore-card__facts")).toMatch(/row-gap: var\(--og-space-1\)/);
     // The card is frameless (v3), so nothing clips it.
     expect(cssRule(".og-explore-card")).not.toMatch(/overflow:\s*(hidden|clip)/);
-    // The card's separator belongs to the fact before it too (QA-22: a wrapped
-    // row began "· 2.1 mi of curves"). The dot must not lead a line.
-    expect(cssRule(".og-explore-card__facts > :not(:last-child)::after")).toMatch(/content: " · "/);
-    expect(cssRule(".og-explore-card__facts > :not(:first-child)::before")).not.toMatch(/content:/);
+
   });
 });

@@ -68,11 +68,13 @@ describe("ride cards on a phone", () => {
     expect(preview["aspect-ratio"]).toBe("1");
   });
 
-  it("keeps the name to two lines at body size", () => {
-    const title = declarationsFor(".og-explore-card__title");
-    expect(title["-webkit-line-clamp"]).toBe("2");
-    expect(title["font-size"]).toBe("var(--og-text-body)");
-    expect(title["font-weight"]).toBe("600");
+  it("keeps the mobile name at body size with a two-line clamp", () => {
+    // The base card is the phone card. A later desktop rule may enlarge it.
+    const base = allRules().find((rule) => rule.selector === ".og-explore-card__title");
+    expect(base).toBeDefined();
+    expect(declaration(base!.body, "-webkit-line-clamp")).toBe("2");
+    expect(declaration(base!.body, "font-size")).toBe("var(--og-text-body)");
+    expect(declaration(base!.body, "font-weight")).toBe("600");
   });
 
   it("lets the facts run to a second line instead of cutting them on the first", () => {

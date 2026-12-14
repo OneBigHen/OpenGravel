@@ -529,10 +529,6 @@
 }
 
 .og-explore-card__facts {
-  display: block;
-  align-items: baseline;
-  column-gap: var(--og-space-1);
-  row-gap: var(--og-space-1);
   display: -webkit-box;
   min-width: 0;
   overflow: hidden;
@@ -548,7 +544,7 @@
 
 /* Shared by Explore, My rides, and the planner comparison. */
 .og-ride-fact-line { font-variant-numeric: tabular-nums; }
-.og-ride-fact-line__separator { color: var(--og-ink-2); white-space: pre; }
+.og-ride-fact-line__separator { color: var(--og-ink-2); }
 
 .og-explore-card__source,
 .og-explore-card__byline,

@@ -1143,36 +1143,38 @@ export function RideFocus({
                   has none and this row is absent, never a guess). Display-only
                   like the "then" line, so the 1 Hz card does not read it out.
                 */}
-                {surfaceAhead === null ? null : (
-                  <p
-                    className="og-ride__maneuver-surface"
-                    data-testid="ride-surface-ahead"
-                    data-surface={surfaceAhead.kind}
-                    aria-hidden="true"
-                  >
-                    <span className="og-ride__surface-swatch" data-testid="ride-surface-swatch" data-surface={surfaceAhead.kind} />
-                    {surfaceAhead.text}
-                  </p>
-                )}
-                {/*
-                  A tight bend before the turn: the card's own instruction comes
-                  first, so a bend on top of that turn is the turn itself.
-                  Display-only like the surface row; the voice speaks it.
-                */}
-                {bendNext === null || (guidance.maneuver.glyph !== "continue" && bendNext.inMeters >= guidance.maneuver.distanceMeters) || turnInBend(bendNext.bend, bendNext.along + guidance.maneuver.distanceMeters) ? null : (
-                  <p
-                    className="og-ride__maneuver-curve"
-                    data-testid="ride-curve-ahead"
-                    data-severity={bendNext.bend.severity}
-                    aria-hidden="true"
-                  >
-                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style={bendNext.bend.direction === "left" ? { transform: "scaleX(-1)" } : undefined}>
-                      <path d="M6 20v-7a6 6 0 0 1 6-6h4M13 3.5 16.5 7 13 10.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    <span>{bendWords(bendNext.bend)}</span>
-                    <span className="og-ride__maneuver-curve-distance">{formatManeuverDistance(bendNext.inMeters) === "now" ? "now" : formatManeuverDistance(bendNext.inMeters)}</span>
-                  </p>
-                )}
+                <div className="og-ride__maneuver-road-ahead" aria-hidden="true">
+                  {surfaceAhead === null ? null : (
+                    <p
+                      className="og-ride__maneuver-surface"
+                      data-testid="ride-surface-ahead"
+                      data-surface={surfaceAhead.kind}
+                      aria-hidden="true"
+                    >
+                      <span className="og-ride__surface-swatch" data-testid="ride-surface-swatch" data-surface={surfaceAhead.kind} />
+                      {surfaceAhead.text}
+                    </p>
+                  )}
+                  {/*
+                    A tight bend before the turn: the card's own instruction comes
+                    first, so a bend on top of that turn is the turn itself.
+                    Display-only like the surface row; the voice speaks it.
+                  */}
+                  {bendNext === null || (guidance.maneuver.glyph !== "continue" && bendNext.inMeters >= guidance.maneuver.distanceMeters) || turnInBend(bendNext.bend, bendNext.along + guidance.maneuver.distanceMeters) ? null : (
+                    <p
+                      className="og-ride__maneuver-curve"
+                      data-testid="ride-curve-ahead"
+                      data-severity={bendNext.bend.severity}
+                      aria-hidden="true"
+                    >
+                      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style={bendNext.bend.direction === "left" ? { transform: "scaleX(-1)" } : undefined}>
+                        <path d="M6 20v-7a6 6 0 0 1 6-6h4M13 3.5 16.5 7 13 10.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      <span>{bendWords(bendNext.bend)}</span>
+                      <span className="og-ride__maneuver-curve-distance">{formatManeuverDistance(bendNext.inMeters) === "now" ? "now" : formatManeuverDistance(bendNext.inMeters)}</span>
+                    </p>
+                  )}
+                </div>
                 {/*
                   The "then" line: the next maneuver, only when it is known and
                   within a mile. It is display-only — `aria-hidden` keeps the

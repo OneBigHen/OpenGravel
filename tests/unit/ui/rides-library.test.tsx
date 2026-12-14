@@ -83,6 +83,20 @@ function collapseDetails(title: string): void {
 afterEach(() => cleanup());
 
 describe("RidesLibrary", () => {
+  it("announces a failed open in the affected row and lets the rider retry", async () => {
+    const open = vi.fn().mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce(undefined);
+    render(<RidesLibrary service={service()} onOpen={open} />);
+    const button = await screen.findByRole("button", { name: "Open Pine Loop" });
+    fireEvent.click(button);
+    const row = button.closest("li")!;
+    expect(await within(row).findByRole("alert")).toHaveTextContent("Could not open this ride. Try again.");
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    await waitFor(() => expect(within(row).queryByRole("alert")).not.toBeInTheDocument());
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+
   it("shows the saved recorded line, duration summary, and GPX export", async () => {
     const recorded: RideSummary = {
       ...RIDE,

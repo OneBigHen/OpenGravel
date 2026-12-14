@@ -220,6 +220,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   }));
   const roadProgress = roadProgressCache.reader === roadProgressReader ? roadProgressCache.entries : {};
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const [openFailed, setOpenFailed] = useState<string | null>(null);
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // A deleted ride stays recoverable for a few seconds (RS-09): it leaves the
@@ -489,11 +490,13 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
 
   /** Open the ride and let the ride screen plan the way from here to its start. */
   async function rideToStart(ride: RideSummary): Promise<void> {
+    setOpenFailed(null);
     setBusy(ride.rideId);
     try {
       await openSavedRide(ride.rideId, { approach: true });
     } catch {
-      setError("Could not open this ride.");
+      setOpenFailed(ride.rideId);
+    } finally {
       setBusy(null);
     }
   }
@@ -509,6 +512,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
       setPendingOpen(ride.rideId);
       return;
     }
+    setOpenFailed(null);
     setBusy(ride.rideId);
     try {
       if (onOpen !== undefined) {
@@ -518,7 +522,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
       }
       setPendingOpen(null);
     } catch {
-      setError("Could not open this ride.");
+      setOpenFailed(ride.rideId);
     } finally {
       setBusy(null);
     }
@@ -777,6 +781,10 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                     </button>
                   );
                 })()}
+
+                {openFailed === ride.rideId ? (
+                  <p className="og-library__reason" role="alert">Could not open this ride. Try again.</p>
+                ) : null}
 
                 {isPendingOpen ? (
                   <div className="og-rides__confirm" role="status">

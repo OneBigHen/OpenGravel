@@ -21,7 +21,7 @@ export function RideFactLine({ facts, className, testId, id }: {
     <span className={`${className} og-ride-fact-line`} data-testid={testId} id={id}>
       {facts.map((fact, index) => (
         <Fragment key={`${index}-${fact.text}`}>
-          {index === 0 ? null : <span className="og-ride-fact-line__separator" aria-hidden="true"> · </span>}
+          {index === 0 ? null : <span className="og-ride-fact-line__separator" aria-hidden="true">{"\u00a0· "}</span>}
           <span className={fact.className} data-testid={fact.testId} title={fact.note}>{fact.text}</span>
         </Fragment>
       ))}

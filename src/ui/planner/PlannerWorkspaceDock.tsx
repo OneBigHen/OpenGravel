@@ -252,6 +252,11 @@ export function PlannerWorkspaceDock({
       if (composer.viewModel.startLabel === NO_START_LABEL) currentLocation?.onUse();
     },
   } : undefined;
+  // A GPS starter belongs to the quiet map until the rider adds a destination
+  // or edits the route; the device's location is not an authored trip.
+  const intent = results.actions.document.intent;
+  const gpsOnly = intent.start?.provenance.type === "gps" && intent.stops.length === 0 && intent.shaping.length === 0;
+  const searchOwnsIdle = topRide !== undefined && history === null && (!canClear || gpsOnly) && viewModel.undoLabel !== CLEAR_RIDE_LABEL;
   // Only while Loop is the chosen shape: with "To a destination" selected the big
   // button must not say "Make my loop" (QA-21).
   const loopFirst = desktop && idle && loopRide && !hiking && currentLocation !== undefined && shapeActions !== undefined &&
@@ -322,7 +327,7 @@ export function PlannerWorkspaceDock({
         data-sheet-view={activeSheetView}
         data-place={placeSheet ? "true" : undefined}
         data-idle={idle && !placeSheet ? "true" : undefined}
-        data-ride-tools-top={topRide !== undefined && history === null && !canClear || undefined}
+        data-ride-tools-top={searchOwnsIdle || undefined}
         data-has-ride={hasChoices ? "true" : "false"}
         data-planning={planning ? "true" : undefined}
         label="Ride planning"

@@ -187,7 +187,7 @@ function RouteCard({
           // Remember where the rider was standing so the way back lands on this
           // card. A modified click opens its own tab and leaves the list alone.
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          rememberListPosition(window.scrollY);
+          rememberListPosition(window.scrollY, Date.now(), { routeId: entry.id, search: window.location.search });
         }}
       >
         <RoutePreview entry={entry} mapboxToken={mapboxToken} />
@@ -530,7 +530,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
   // the list. The card noted the offset on the way out; here it is put back,
   // once, and only until the rider scrolls or presses a key themselves.
   useEffect(() => {
-    const target = takeListPosition();
+    const target = takeListPosition(Date.now(), window.location.search);
     if (target === null) return;
     let frame = 0;
     let attempts = 0;

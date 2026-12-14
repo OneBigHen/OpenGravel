@@ -10,6 +10,7 @@ import { PlaceSearchField } from "@/ui/planner/PlaceSearchField";
 import { MapAdvisorAsk } from "@/ui/planner/RideAdvisor";
 import { AppMenu } from "@/ui/nav/AppMenu";
 import { LayerGlyph } from "@/ui/layers/LayerIcon";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useMapFirstPhone } from "@/ui/planner/usePhonePlanner";
 import { useActivityMode } from "@/ui/stores/activity-mode";
@@ -234,6 +235,10 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
             <div className="og-search-shortcuts__ride" ref={rideOptionsRef}/>
             {nearby}
             {categories}
+            <div className="og-search-shortcuts__browse" role="group" aria-label="Ride library">
+              <Link href="/explore">Explore rides</Link>
+              <Link href="/rides">My rides</Link>
+            </div>
             <MapAdvisorAsk />
           </section> : undefined}/>
         {selected ? <button type="button" aria-label="Clear place" onClick={onClear}>×</button> : <ConditionsPill at={bias}/>}

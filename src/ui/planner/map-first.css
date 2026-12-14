@@ -65,7 +65,7 @@
   }
   .og-nearby-trigger svg { flex: none; }
   .og-nearby-trigger[aria-expanded="true"] { background: var(--og-surface-2); }
-  .og-search-shortcuts :is(button, summary):focus-visible {
+  .og-search-shortcuts :is(a, button, summary):focus-visible {
     outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: -2px;
   }
   .og-planner .og-search-shortcuts :is(.og-plan-actions__record, .og-plan-actions__free-ride, .og-composer__surprise, .og-ride-launch__loop) {
@@ -78,6 +78,13 @@
   .og-search-shortcuts__loop-time > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--og-space-1); margin-top: var(--og-space-1); }
   .og-search-shortcuts__loop-time button { min-height: var(--og-touch); }
   .og-search-shortcuts small { display: block; color: var(--og-ink-2); font-weight: 500; }
+  .og-search-shortcuts__browse { display: flex; flex-wrap: wrap; gap: var(--og-space-1); border-top: 1px solid var(--og-line); }
+  .og-search-shortcuts__browse a {
+    display: flex; flex: 1 1 7em; align-items: center; min-height: var(--og-touch);
+    padding-inline: var(--og-space-2); border-radius: var(--og-radius-control); text-decoration: none;
+    color: var(--og-primary-text); font: 650 var(--og-text-meta)/1.25 var(--og-face-body);
+  }
+  .og-search-shortcuts__browse a:hover { background: var(--og-surface-2); }
   .og-search-shortcuts .og-map-ask { justify-self: start; }
   .og-top-search[data-map-first] .og-search-chips[data-disclosed="false"] { display: none; }
   .og-top-search[data-map-first] .og-search-chips[data-disclosed="true"] {
