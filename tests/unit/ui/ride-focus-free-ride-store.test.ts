@@ -1292,6 +1292,25 @@ describe("Ride Focus journal write failures", () => {
     ride.database.close();
   });
 
+  it("leaving the ride mid-outage makes one last save, so a return restores the latest ride", async () => {
+    const journal = { failed: false };
+    const ride = await makeRide({ suggestions: "off", failingJournal: journal });
+    const sessionId = ride.controller.snapshot()!.sessionId;
+
+    journal.failed = true;
+    await ride.store.getState().pause();
+    expect(ride.store.getState().journalWriteFailed).toBe(true);
+    journal.failed = false;
+
+    ride.store.getState().stop();
+    const repository = createRideSessionRepository({ database: ride.database });
+    await vi.waitFor(async () => {
+      expect((await repository.loadSession(sessionId))?.checkpoint?.state.activity).toBe("paused");
+    });
+    expect(ride.controller.journalWriteFailed()).toBe(false);
+    ride.database.close();
+  });
+
   it("surfaces a failed pause instead of reporting nothing", async () => {
     const journal = { failed: false };
     const ride = await makeRide({ suggestions: "off", failingJournal: journal });

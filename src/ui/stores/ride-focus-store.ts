@@ -2647,6 +2647,9 @@ export function createRideFocusStore(
         if (!running) return;
         running = false;
         flushLiveTelemetry();
+        // Leaving the ride mid-outage: one last try to save the ride the journal still owes, or a
+        // fresh controller on return would restore the older saved state and lose the tail.
+        if (controller.journalWriteFailed()) void controller.flush().catch(() => undefined);
         detachPageListeners?.();
         detachPageListeners = null;
         unwatchRiderReports?.();
