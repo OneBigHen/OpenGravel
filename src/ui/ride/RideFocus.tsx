@@ -118,7 +118,7 @@ import { LayeredMap } from "@/ui/layers/LayeredMap";
 import type { CameraView } from "@/ui/map/PlannerMap";
 import { RidePlacesMap } from "@/ui/places/RidePlacesMap";
 import { RideDetour } from "@/ui/ride/RideDetour";
-import { RoadBlockedMenuRow, RoadBlockedOverlay, RoadBlockedRailButton, roadBlockedRailShown, useRoadBlocked } from "@/ui/ride/RoadBlocked";
+import { RoadBlockedMenuRow, RoadBlockedOverlay, RoadBlockedRailButton, RoadBlockedToast, roadBlockedRailShown, useRoadBlocked } from "@/ui/ride/RoadBlocked";
 import { RideStopSearch } from "@/ui/ride/RideStopSearch";
 import { RideFuelLine } from "@/ui/ride/RideFuelLine";
 import "./ride-curve.css";
@@ -1311,6 +1311,14 @@ export function RideFocus({
           </div>
         )}
 
+        {terminal === null ? (
+          <RoadBlockedToast
+            state={roadBlocked}
+            onReroute={rerouteAvailable && navigation?.activity === "guided" ? (): void => { void store.getState().reroute(); } : undefined}
+            rerouteBusy={rerouteBusy || !rerouteFixGood}
+          />
+        ) : null}
+
         {toast === null || terminal !== null || guidance.kind === "suspended" ? null : (
           <p
             className="og-ride__toast"
@@ -2487,11 +2495,7 @@ export function RideFocus({
       </footer>
       {safety === undefined ? null : <RideSafetyOverlay safety={safety} />}
       {terminal !== null ? null : (
-        <RoadBlockedOverlay
-          state={roadBlocked}
-          onReroute={rerouteAvailable && navigation?.activity === "guided" ? (): void => { void store.getState().reroute(); } : undefined}
-          rerouteBusy={rerouteBusy || !rerouteFixGood}
-        />
+        <RoadBlockedOverlay state={roadBlocked} />
       )}
       {emergencyOpen ? (
         <EmergencyCard

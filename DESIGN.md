@@ -362,6 +362,9 @@ the primary button.
   Explore and My rides use separate route cards. Shape previews mark the first point and carry
   the same decorative contour texture as the page. Ride overview leaves room for the controls.
 
+- 2026-12-13 Full map returns focus to its opener without scrolling the sheet.
+  The road-spot confirmation sits below the turn card so Undo stays tappable without covering the maneuver.
+
 ## Open proposals
 
 (none)

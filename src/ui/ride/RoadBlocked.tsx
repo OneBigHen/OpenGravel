@@ -103,52 +103,52 @@ export function RoadBlockedMenuRow({ state, onOpened }: { readonly state: RoadBl
   );
 }
 
-/** The two-choice sheet and, after a choice, the toast. Render once inside the ride screen. */
-export function RoadBlockedOverlay({ state, onReroute, rerouteBusy = false }: {
-  readonly state: RoadBlockedState;
-  /** Offered only on a guided ride; absent otherwise. */
-  readonly onReroute?: (() => void) | undefined;
-  readonly rerouteBusy?: boolean;
-}) {
+/** The two-choice modal lives outside the maneuver header. */
+export function RoadBlockedOverlay({ state }: { readonly state: RoadBlockedState }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const headingId = useId();
   useDialogFocus(panelRef, state.cancel);
+  if (!state.sheetOpen) return null;
   return (
-    <>
-      {!state.sheetOpen ? null : (
-        <div className="og-emergency" data-testid="road-blocked-layer">
-          <div className="og-emergency__scrim" aria-hidden="true" />
-          <div ref={panelRef} className="og-emergency__panel" role="dialog" aria-modal="true" aria-labelledby={headingId} data-testid="road-blocked-sheet" tabIndex={-1}>
-            <h2 className="og-emergency__title" id={headingId}>What stopped you?</h2>
-            <button type="button" className="og-ride__sheet-row" data-testid="road-blocked-gate" onClick={(): void => state.choose("gate-closed")}>
-              <span className="og-ride__sheet-row-label">Gate closed</span>
-            </button>
-            <button type="button" className="og-ride__sheet-row" data-testid="road-blocked-rough" onClick={(): void => state.choose("road-bad")}>
-              <span className="og-ride__sheet-row-label">Road too rough</span>
-            </button>
-            <button type="button" className="og-ride__sheet-row" data-testid="road-blocked-cancel" onClick={state.cancel}>
-              <span className="og-ride__sheet-row-label">Cancel</span>
-            </button>
-          </div>
-        </div>
+    <div className="og-emergency" data-testid="road-blocked-layer">
+      <div className="og-emergency__scrim" aria-hidden="true" />
+      <div ref={panelRef} className="og-emergency__panel" role="dialog" aria-modal="true" aria-labelledby={headingId} data-testid="road-blocked-sheet" tabIndex={-1}>
+        <h2 className="og-emergency__title" id={headingId}>What stopped you?</h2>
+        <button type="button" className="og-ride__sheet-row" data-testid="road-blocked-gate" onClick={(): void => state.choose("gate-closed")}>
+          <span className="og-ride__sheet-row-label">Gate closed</span>
+        </button>
+        <button type="button" className="og-ride__sheet-row" data-testid="road-blocked-rough" onClick={(): void => state.choose("road-bad")}>
+          <span className="og-ride__sheet-row-label">Road too rough</span>
+        </button>
+        <button type="button" className="og-ride__sheet-row" data-testid="road-blocked-cancel" onClick={state.cancel}>
+          <span className="og-ride__sheet-row-label">Cancel</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function RoadBlockedToast({ state, onReroute, rerouteBusy = false }: {
+  readonly state: RoadBlockedState;
+  readonly onReroute?: (() => void) | undefined;
+  readonly rerouteBusy?: boolean;
+}) {
+  if (state.marked === null) return null;
+  return (
+    <div className="og-ride__toast og-ride__toast--report" data-testid="road-blocked-toast" role="status">
+      <span>{
+        !state.marked.saved
+          ? "Could not save this spot on this device."
+          : onReroute === undefined
+            ? "Marked. Your next routes avoid this spot."
+            : "Marked and saved. Finding a way around it."
+      }</span>
+      {!state.marked.saved ? null : (
+        <button type="button" className="og-ride__toast-action" data-testid="road-blocked-undo" onClick={state.undo}>Undo</button>
       )}
-      {state.marked === null ? null : (
-        <div className="og-ride__toast og-ride__toast--report" data-testid="road-blocked-toast" role="status">
-          <span>{
-            !state.marked.saved
-              ? "Could not save this spot on this device."
-              : onReroute === undefined
-                ? "Marked. Your next routes avoid this spot."
-                : "Marked and saved. Finding a way around it."
-          }</span>
-          {!state.marked.saved ? null : (
-            <button type="button" className="og-ride__toast-action" data-testid="road-blocked-undo" onClick={state.undo}>Undo</button>
-          )}
-          {onReroute === undefined || !state.marked.saved ? null : (
-            <button type="button" className="og-ride__toast-action" data-testid="road-blocked-reroute" disabled={rerouteBusy} onClick={onReroute}>Try again</button>
-          )}
-        </div>
+      {onReroute === undefined || !state.marked.saved ? null : (
+        <button type="button" className="og-ride__toast-action" data-testid="road-blocked-reroute" disabled={rerouteBusy} onClick={onReroute}>Try again</button>
       )}
-    </>
+    </div>
   );
 }
