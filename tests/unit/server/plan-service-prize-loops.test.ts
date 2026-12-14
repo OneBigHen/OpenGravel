@@ -156,4 +156,30 @@ describe("prize loops", () => {
       expect(seen.every(asked => asked.discovery?.prize === undefined)).toBe(true);
     }
   });
+  it("never pulls a dual-sport rider who chose pavement onto dirt", async () => {
+    const dualSport = { category: "dual-sport" as const, maintainedGravel: "allow" as const, roughTracks: "allow" as const };
+    const curvyPaved = (await asks(loopRequest("curvy", { surfacePreference: "pavement", bike: dualSport }))).seen;
+    const prize = curvyPaved.find(asked => asked.discovery?.prize !== undefined)?.discovery?.prize;
+    expect(prize).toBeDefined();
+    expect(prize?.unmappedDirtFactor).toBeUndefined();
+    const balancedPaved = (await asks(loopRequest("balanced", { surfacePreference: "mostly-pavement", bike: dualSport }))).seen;
+    expect(balancedPaved.every(asked => asked.discovery?.prize === undefined)).toBe(true);
+  });
+
+  it("falls back to the plain search when the connected-road rule finds no loop", async () => {
+    const seen: ProviderRouteRequest[] = [];
+    const provider: RouteCandidateProvider = {
+      id: "test",
+      capabilities: () => ({ profiles: ["motorcycle_scenic", "motorcycle_twisty", "motorcycle_fastest"], supportsAlternatives: true, supportsAvoidPolygons: true }),
+      graph: async () => ({ encodedValues: ["og_through", "og_curve"] }),
+      candidates: async (asked) => { seen.push(asked); return { candidates: asked.discovery?.prize === undefined ? [farms] : [] }; },
+    };
+    const result = await planRide(
+      { identity: { rideId: "ride_prize", rideRevision: 1, planningGeneration: 1 }, request: loopRequest("curvy") },
+      { provider, gravelAtlas: noAtlas, prizeIndex: northernIndex(), env, roadAuthority: null },
+    );
+    expect(result.ok).toBe(true);
+    expect(seen.some(asked => asked.discovery?.prize !== undefined)).toBe(true);
+    expect(seen.some(asked => asked.discovery !== undefined && asked.discovery.prize === undefined)).toBe(true);
+  });
 });

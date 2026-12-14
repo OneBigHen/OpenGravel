@@ -748,7 +748,10 @@ function prizeLoopFor(
   if (discovery === undefined || (discovery.variation ?? 0) > 0 || discovery.headingDegrees !== undefined) return null;
   // Fast stays the plain fastest loop, whatever the bike or surface.
   if (request.options.roadCharacter === "efficient") return null;
-  const kind: PrizeKind | null = seeksDirt(request.options) ? "dirt" : request.options.roadCharacter === "curvy" ? "curvy" : null;
+  // A rider who chose pavement is never pulled onto dirt, even on a dual-sport bike.
+  const surface = request.options.surfacePreference;
+  const keepsPaved = surface === "pavement" || surface === "mostly-pavement";
+  const kind: PrizeKind | null = seeksDirt(request.options) && !keepsPaved ? "dirt" : request.options.roadCharacter === "curvy" ? "curvy" : null;
   if (kind === null) return null;
   // The engine's first ask of each seed is this long; a way whose loop points
   // would land off the connected roads (off the map's edge) is not tried.
@@ -911,6 +914,11 @@ async function planRideAttempt(
     }
     const loopRequest = parsed.value.request;
     prizeLoopPlanned = prizeLoop !== null && loopRequest.discovery !== undefined;
+    const plainSource = () => candidateSource({
+      fixture, provider,
+      request: { ...loopRequest, options: { ...loopRequest.options, includeAlternatives } },
+      intent, includeAlternatives, signal,
+    });
     source = await candidateSource({
       fixture,
       provider,
@@ -932,6 +940,12 @@ async function planRideAttempt(
       includeAlternatives,
       signal,
     });
+    // A start the connected-road rule cannot leave (a long dead end) gets the
+    // plain search instead of no loop at all.
+    if (prizeLoopPlanned && !signal.aborted && (source.ok ? source.candidates.length === 0 : !ROUTER_DOWN_CODES.has(source.error.code))) {
+      prizeLoopPlanned = false;
+      source = await plainSource();
+    }
   }
   if (!source.ok) return { ok: false, error: source.error };
   let candidates = source.candidates;
