@@ -234,19 +234,23 @@ async function drawAt(browser: Browser, device: Device, theme: (typeof THEMES)[n
  * Explore), which is not the hour changing anything. A real hour change (other chips, a moon, a different
  * label) moves hundreds of pixels by far more, so it still fails.
  */
+const FAINT_STEP = 6;
+const FAINT_PIXELS = 200;
+
 async function looksTheSame(a: Buffer, b: Buffer): Promise<boolean> {
   if (a.equals(b)) return true;
   const [left, right] = await Promise.all([a, b].map((png) => sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true })));
+  if (left!.info.channels !== 4 || right!.info.channels !== 4) throw new Error("expected RGBA screenshots");
   if (left!.info.width !== right!.info.width || left!.info.height !== right!.info.height) return false;
   let faint = 0;
   for (let i = 0; i < left!.data.length; i += 4) {
     let step = 0;
     for (let c = 0; c < 4; c += 1) step = Math.max(step, Math.abs(left!.data[i + c]! - right!.data[i + c]!));
     if (step === 0) continue;
-    if (step > 6) return false;
+    if (step > FAINT_STEP) return false;
     faint += 1;
   }
-  return faint <= 200;
+  return faint <= FAINT_PIXELS;
 }
 
 for (const theme of THEMES) {
