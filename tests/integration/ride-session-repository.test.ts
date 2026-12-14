@@ -494,6 +494,22 @@ describe("RideSessionController", () => {
     expect(replay.state?.activity).toBe("completed");
   });
 
+  it("never reopens a ride another tab already finished when lining up with the head", async () => {
+    const { controller, repository } = harness();
+    await controller.start({ activity: "free", rideId: RIDE_ID, rideRevision: 1, sessionId: SESSION_ID });
+    const failing = vi.spyOn(repository, "appendEvents").mockResolvedValue({ ok: false, reason: "write-failed" });
+    expect((await controller.dispatch(positionEvent(1, 40.21))).persistence).toBe("failed");
+    failing.mockRestore();
+
+    // Tab B finishes the same ride.
+    const stored = reconstructRideSession(await repository.loadSession(SESSION_ID), SESSION_ID).state!;
+    const finished = applied(stored, { type: "session.completed", at: at(2) });
+    expect(await repository.checkpoint({ state: finished, checkpointSeq: 2, writerToken: "tab-b" })).toEqual({ ok: true });
+
+    expect((await controller.dispatch(positionEvent(3, 40.23))).persistence).toBe("failed");
+    expect(reconstructRideSession(await repository.loadSession(SESSION_ID), SESSION_ID).state?.activity).toBe("completed");
+  });
+
   it("starts a fresh durable journal after ending a leftover ride", async () => {
     const { controller, repository, advance } = harness();
     await controller.start({ activity: "free", rideId: RIDE_ID, rideRevision: 1, sessionId: SESSION_ID });

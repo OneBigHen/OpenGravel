@@ -236,7 +236,11 @@ export function createRideSessionController(
         failedJournal = null;
         return true;
       }
-      if (saved?.reason !== "stale-checkpoint" || saved.durableHeadSeq === undefined || saved.durableHeadSeq === lastSeq) return false;
+      if (saved?.reason !== "stale-checkpoint" || saved.durableHeadSeq === undefined) return false;
+      // Never bring an ended ride back: another tab may have finished or discarded it.
+      const wouldReopen = saved.durableEnded === true && applied.activity !== "completed";
+      if (wouldReopen || saved.durableHeadSeq === lastSeq) return false;
+      // Adopted even if the retry below fails, so the next save starts from the real head.
       lastSeq = saved.durableHeadSeq;
     }
     return false;

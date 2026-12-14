@@ -116,6 +116,8 @@ export type SessionCheckpointWriteResult =
       readonly storedCheckpointSeq?: number;
       /** On "stale-checkpoint": the highest sequence actually durable, so a writer can line up and retry. */
       readonly durableHeadSeq?: number;
+      /** On "stale-checkpoint": the stored ride already ended (finished or discarded), possibly in another tab. */
+      readonly durableEnded?: boolean;
       readonly error?: unknown;
     };
 

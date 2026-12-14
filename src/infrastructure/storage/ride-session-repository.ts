@@ -272,18 +272,21 @@ class RideSessionRepository implements RideSessionRepositoryPort {
           const previous = isCheckpointRow(stored) ? stored : null;
           const rows = await this.database.rideSessionJournal.where("sessionId").equals(sessionId).toArray();
           const head = rows.reduce((seq, row) => Math.max(seq, row.seq), previous?.checkpointSeq ?? 0);
+          const durableEnded = normalizeStoredState(previous?.state)?.activity === "completed" ||
+            rows.some((row) => row.event?.type === "session.completed" || row.event?.type === "session.abandoned");
           if (previous !== null && previous.checkpointSeq >= checkpointSeq) {
             refusal = {
               ok: false,
               reason: "stale-checkpoint",
               storedCheckpointSeq: previous.checkpointSeq,
               durableHeadSeq: head,
+              durableEnded,
               message: `a checkpoint at ${previous.checkpointSeq} is already durable`,
             };
             return;
           }
           if (expectedHeadSeq !== undefined && (head !== expectedHeadSeq || checkpointSeq !== head + 1)) {
-            refusal = { ok: false, reason: "stale-checkpoint", durableHeadSeq: head, message: "the durable session head changed" };
+            refusal = { ok: false, reason: "stale-checkpoint", durableHeadSeq: head, durableEnded, message: "the durable session head changed" };
             return;
           }
           const previousPlan = normalizeStoredState(previous?.state)?.plan;
