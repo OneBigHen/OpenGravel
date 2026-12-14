@@ -200,6 +200,7 @@
 .og-phone-summary[data-comparing="false"] .og-phone-summary__compare::after { content: "›"; color: var(--og-ink-2); font-size: var(--og-text-headline); line-height: 1; }
 .og-phone-summary[data-comparing="true"] .og-phone-summary__compare { justify-content: space-between; border: 0; background: none; padding-inline: 0; color: var(--og-primary-text); }
 .og-phone-summary .og-phone-summary__compare:active { transform: scale(var(--og-press-scale)); }
+.og-compare-heading { position: sticky; top: 0; z-index: 2; padding-bottom: var(--og-space-1); background: var(--og-surface); }
 
 .og-phone-summary__icon {
   display: grid;

@@ -245,18 +245,20 @@ export function RideSummary({
   return <section className="og-phone-summary" data-testid="route-summary" data-comparing={comparing ? "true" : "false"} aria-label="Your ride">
     {/* The way back leads the comparison, so the sticky ride style under the
         list can never cover it (the old link sat under it and was clipped). */}
-    {comparing ? <div className="og-phone-summary__head">
-      <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={true} onClick={onCompare}>
-        <span><span aria-hidden="true">‹ </span>Back to ride</span><span aria-hidden="true" className="og-compare-count">{cards.length} routes</span>
-      </button>
-      <FullMapButton />
+    {comparing ? <div className="og-compare-heading">
+      <div className="og-phone-summary__head">
+        <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={true} onClick={onCompare}>
+          <span><span aria-hidden="true">‹ </span>Back to ride</span><span aria-hidden="true" className="og-compare-count">{cards.length} routes</span>
+        </button>
+        <FullMapButton />
+      </div>
+      <p className="og-phone-choice__meta">
+        <strong role="status" data-testid="ride-comparison-selected">
+          Selected: {names[card.routeId] ?? card.roleLabel} · {card.durationLabel}
+        </strong>
+        {timeReference === null ? null : <span data-testid="ride-comparison-reference"> · Compared with Fastest</span>}
+      </p>
     </div> : null}
-    {comparing ? <p className="og-phone-choice__meta">
-      <strong role="status" data-testid="ride-comparison-selected">
-        Selected: {names[card.routeId] ?? card.roleLabel} · {card.durationLabel}
-      </strong>
-      {timeReference === null ? null : <span data-testid="ride-comparison-reference"> · Compared with Fastest</span>}
-    </p> : null}
     {comparing ? <ul className="og-phone-alternatives" data-testid="phone-alternatives" aria-label="Compare rides">
       {cards.map((choice) => <RouteDecisionCard compact key={choice.routeId} card={choice} onSelect={onSelect}
         compactLabel={names[choice.routeId] ?? choice.roleLabel} tradeoffFacts={rideTradeoffFacts(choice, timeReference)}/>) }

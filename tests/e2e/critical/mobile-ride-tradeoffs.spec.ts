@@ -51,6 +51,8 @@ test("a narrow phone can distinguish the extra road miles worth a detour", async
   await detour.click();
   await expect(detour).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("ride-comparison-selected")).toContainText("Selected:");
+  await expect(compare).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("route-summary").getByRole("button", { name: "Full map" })).toBeInViewport({ ratio: 1 });
   const sizes = await detour.evaluate((button) => ({
     target: button.getBoundingClientRect().height, view: button.clientWidth, content: button.scrollWidth,
   }));
