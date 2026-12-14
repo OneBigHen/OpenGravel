@@ -21,24 +21,44 @@ export async function chooseStart(page: Page, query = "Jim Thorpe") {
   await page.getByTestId("place-sheet").getByRole("button", { name: "Start here" }).click();
 }
 
-/** Map-first phones disclose categories; tablet/landscape keep their own layout. */
+export async function openMapSearch(page: Page): Promise<void> {
+  await page.getByTestId("top-place-search").click();
+  await expect(page.getByRole("region", { name: "Search and ride shortcuts" })).toBeVisible();
+}
+
+export async function openMoreRideActions(page: Page): Promise<void> {
+  const more = page.getByText("More ways to ride", { exact: true });
+  await expect(more).toBeVisible();
+  if (!(await more.evaluate((element) => element.closest("details")?.open))) await more.click();
+}
+
+export async function openManualPlanner(page: Page): Promise<void> {
+  await openMapSearch(page);
+  await openMoreRideActions(page);
+  await page.getByTestId("open-manual-planner").click();
+}
+
+async function discloseMapSearch(page: Page, action: string): Promise<void> {
+  if (await page.locator("[data-testid='top-search'][data-map-first]").isVisible() &&
+      !(await page.getByTestId(action).isVisible())) await openMapSearch(page);
+}
+
+/** Map-first phones disclose categories in search; wider layouts have their own. */
 export async function findNearby(page: Page, id: string): Promise<void> {
+  await discloseMapSearch(page, "nearby-places-toggle");
   const trigger = page.getByTestId("nearby-places-toggle");
   if (await trigger.isVisible() && await trigger.getAttribute("aria-expanded") === "false") await trigger.click();
   await page.getByTestId(`search-chip-${id}`).click();
 }
 
-/** Starting without a route is an intentional two-step action on the phone map. */
 export async function chooseUnplannedRide(page: Page, testId: "record-a-ride" | "just-ride"): Promise<void> {
-  const trigger = page.getByTestId("ride-options-trigger");
-  if (await trigger.isVisible() && !(await page.getByTestId(testId).isVisible())) await trigger.click();
+  await discloseMapSearch(page, "just-ride");
+  if (testId === "record-a-ride" && !(await page.getByTestId(testId).isVisible())) await openMoreRideActions(page);
   await page.getByTestId(testId).click();
 }
 
-/** Phones disclose Loop with the other ride actions; wider layouts keep it in the planner. */
 export async function chooseLoop(page: Page): Promise<void> {
-  const loop = page.getByTestId("loop-near-me");
-  const ride = page.getByTestId("ride-options-trigger");
-  if (await ride.isVisible() && !(await loop.isVisible())) await ride.click();
-  await loop.click();
+  await discloseMapSearch(page, "loop-near-me");
+  await page.getByTestId("loop-near-me").click();
+  if (await page.getByTestId("quick-loop-120").isVisible()) await page.getByTestId("quick-loop-120").click();
 }

@@ -26,6 +26,7 @@ export interface PlaceSheetProps {
   readonly onSave: () => void;
   readonly onShare: () => void;
   readonly onClose: () => void;
+  readonly backLabel?: string;
   readonly onBack?: (() => void) | undefined;
 }
 
@@ -37,7 +38,7 @@ const BOOKMARK = "M7 3h10v18l-5-3.5L7 21z";
 const SHARE = "M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6";
 
 /** The shared sheet is non-modal: the map and top search remain reachable. */
-export function PlaceSheet({ place, rider, busy = false, saved = false, driveTime, onDirections, onAddStop, onStart, startLabel = "Start here", onSave, onShare, onClose, onBack }: PlaceSheetProps) {
+export function PlaceSheet({ place, rider, busy = false, saved = false, driveTime, onDirections, onAddStop, onStart, startLabel = "Start here", onSave, onShare, onClose, onBack, backLabel = "Back to results" }: PlaceSheetProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const invoker = document.activeElement;
@@ -62,7 +63,7 @@ export function PlaceSheet({ place, rider, busy = false, saved = false, driveTim
   return <section className="og-place-sheet" data-testid="place-sheet" role="region" aria-labelledby="place-sheet-title">
     <div data-testid="place-card">
     {onBack && <button type="button" className="og-place-sheet__back" onClick={onBack}>
-      <Glyph d="m14 6-6 6 6 6"/>Back to results
+      <Glyph d="m14 6-6 6 6 6"/>{backLabel}
     </button>}
     <h2 id="place-sheet-title" ref={heading} tabIndex={-1}>{place.name}</h2>
     <p className="og-place-sheet__context">{place.context || `${place.coordinate.lat.toFixed(5)}, ${place.coordinate.lon.toFixed(5)}`}</p>

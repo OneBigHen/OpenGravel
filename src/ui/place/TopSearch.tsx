@@ -126,8 +126,10 @@ function useChipRow(
   );
 }
 
-export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear, onChip, onLayer, onSearchList, route, mapLayers, rideOptionsRef }: {
+export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear, onChip, onLayer, onSearchList, route, mapLayers, rideOptionsRef, restoreSearch, onSearchPick }: {
   readonly search: ComposerPlaceSearch;
+  readonly restoreSearch?: { readonly text: string } | undefined;
+  readonly onSearchPick?: ((place: PlaceMatch, query: string) => void) | undefined;
   readonly bias: Coordinate;
   readonly selected: boolean;
   readonly rideOptionsRef?: ((node: HTMLDivElement | null) => void) | undefined;
@@ -189,30 +191,18 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
       row.removeEventListener("scroll", read);
     };
   }, [chips.length, mapFirst]);
-  return <div className="og-top-search" data-testid="top-search" data-map-first={mapFirst || undefined}>
-    <div className="og-top-search__row">
-    <div className="og-top-search__bar">
-      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
-      <PlaceSearchField slot="finish" testIdPrefix="top-place" placeholder={mapFirst ? "Search map" : "Search here"} search={search.port} bias={bias}
-        onPick={(place, query) => search.onPick("finish", place, query)}
-        {...(onSearchList === undefined ? {} : { onSubmitList: onSearchList })}
-        {...(search.remembered === undefined ? {} : { remembered: search.remembered })}/>
-      {selected ? <button type="button" aria-label="Clear place" onClick={onClear}>×</button> : <ConditionsPill at={bias}/>}
-    </div>
-    {mapFirst && <button ref={nearbyTrigger} className="og-nearby-trigger" type="button"
+  const nearby = <button ref={nearbyTrigger} className="og-nearby-trigger" type="button"
       aria-label="Nearby places" aria-expanded={nearbyOpen} aria-controls={panelId} data-testid="nearby-places-toggle"
       onClick={() => setNearbyOpen((open) => !open)}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M18.5 10.5C18.5 15 12 21 12 21S5.5 15 5.5 10.5a6.5 6.5 0 0 1 13 0Z"/><circle cx="12" cy="10.5" r="2"/></svg>
       <span>Nearby</span>
-    </button>}
-    <AppMenu className="og-top-search__menu" mapLinks={mapFirst}/>
-    </div>
-    <div className="og-search-chips" id={panelId} ref={chipRow}
+    </button>;
+  const categories = <div className="og-search-chips" id={panelId} ref={chipRow}
       data-disclosed={mapFirst ? String(nearbyOpen) : undefined} data-overflow={!mapFirst && moreChips ? "true" : undefined}
       role="group" aria-label="Nearby places">
       {mapFirst && <p className="og-nearby-heading">Find a stop</p>}
       {!mapFirst && <MapAdvisorAsk />}
-      {chips.map(({ chip, label, smart }) => <button key={smart ? `smart:${chip.id}` : chip.id} type="button" data-chip={chip.id} data-smart={smart ? "true" : undefined} data-testid={smart ? `smart-chip-${chip.id}` : `search-chip-${chip.id}`} aria-pressed={activeChip === chip.id} onClick={() => { if (mapFirst) { setNearbyOpen(false); nearbyTrigger.current?.focus({ preventScroll: true }); } onChip(chip); }}>
+      {chips.map(({ chip, label, smart }) => <button key={smart ? `smart:${chip.id}` : chip.id} type="button" data-chip={chip.id} data-smart={smart ? "true" : undefined} data-testid={smart ? `smart-chip-${chip.id}` : `search-chip-${chip.id}`} aria-pressed={activeChip === chip.id} onClick={() => { if (mapFirst) { setNearbyOpen(false); } onChip(chip); }}>
         <LayerGlyph id={CHIP_ICON[chip.id]} className="og-search-chips__glyph"/>{label}
       </button>)}
       {!mapFirst && <>
@@ -227,11 +217,30 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
           })}
         </span>
       </>}
+    </div>;
+  return <div className="og-top-search" data-testid="top-search" data-map-first={mapFirst || undefined}>
+    <div className="og-top-search__row">
+      <div className="og-top-search__bar">
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+        <PlaceSearchField slot="finish" testIdPrefix="top-place" placeholder={mapFirst ? "Search map" : "Search here"} search={search.port} bias={bias}
+          onPick={(place, query) => {
+            if (mapFirst && onSearchPick !== undefined) onSearchPick(place, query);
+            else search.onPick("finish", place, query);
+          }}
+          {...(restoreSearch === undefined ? {} : { restoredQuery: restoreSearch })}
+          {...(onSearchList === undefined ? {} : { onSubmitList: onSearchList })}
+          {...(search.remembered === undefined ? {} : { remembered: search.remembered })}
+          emptyActions={mapFirst ? <section className="og-search-shortcuts" aria-label="Search and ride shortcuts">
+            <div className="og-search-shortcuts__ride" ref={rideOptionsRef}/>
+            {nearby}
+            {categories}
+            <MapAdvisorAsk />
+          </section> : undefined}/>
+        {selected ? <button type="button" aria-label="Clear place" onClick={onClear}>×</button> : <ConditionsPill at={bias}/>}
+      </div>
+      <AppMenu className="og-top-search__menu" mapLinks={mapFirst}/>
     </div>
-    {mapFirst && <div className="og-map-first-tools">
-      <div className="og-map-first-ride" ref={rideOptionsRef}/>
-      <MapAdvisorAsk />
-    </div>}
+    {!mapFirst && categories}
   </div>;
 }
 

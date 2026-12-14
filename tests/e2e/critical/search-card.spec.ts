@@ -197,9 +197,9 @@ test("back from a nearby place restores the same results without searching again
     if (url.pathname === "/api/geocode" && url.searchParams.get("q") === "gas") searches++;
   });
   const nearby = page.getByTestId("nearby-places-toggle");
+  await page.getByTestId("top-place-search").click();
   await nearby.click();
   await expect(page.getByRole("group", { name: "Nearby places", exact: true }).getByRole("group", { name: "Map layers" })).toHaveCount(0);
-  await expect(page.getByTestId("map-layers-toggle")).toBeVisible();
   await page.getByTestId("search-chip-gas").click();
   const row = page.getByTestId("category-result").filter({ hasText: "Wawa Gas" });
   await expect(row).toBeVisible();
@@ -219,5 +219,6 @@ test("back from a nearby place restores the same results without searching again
   expect(searches).toBe(1);
   await page.getByRole("button", { name: "Close results" }).click();
   await expect(page.getByTestId("category-results")).toHaveCount(0);
-  await expect(nearby).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("top-place-search")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("map-layers-toggle")).toBeVisible();
 });

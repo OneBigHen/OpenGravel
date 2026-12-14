@@ -402,3 +402,9 @@ the primary button.
 ## Open proposals
 
 (none)
+- 2026-12-14 Phone rider journeys (owner approved): one settled search bar over the map;
+  no idle planner sheet. Tapping Search reveals remembered places and the two distinct ways
+  to ride without an address: choose a loop duration before planning, or start Free Ride. Nearby lives in this surface;
+  typing replaces shortcuts with matches. Additional ride actions remain in a disclosure.
+  Back from a direct search pick restores the query and the previous map area. Directions
+  still previews the route and requires a separate Start; no changes to routing or navigation.

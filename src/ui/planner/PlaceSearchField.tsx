@@ -20,7 +20,7 @@
  * offers it after the places.
  */
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import {
   dedupePlaces,
@@ -46,6 +46,9 @@ export interface CurrentLocationOption {
 
 export interface PlaceSearchFieldProps {
   readonly testIdPrefix?: string;
+  /** A map search may offer separate actions before the rider types. */
+  readonly emptyActions?: ReactNode;
+  readonly restoredQuery?: { readonly text: string };
   readonly placeholder?: string;
   readonly slot: "start" | "finish";
   readonly search: PlaceSearchPort;
@@ -102,6 +105,8 @@ const DESCRIBE_PLACEHOLDER = "Where to, or a ride idea";
 
 export function PlaceSearchField({
   placeholder,
+  emptyActions,
+  restoredQuery,
   testIdPrefix,
   autoFocus = false,
   onIdleBlur,
@@ -119,6 +124,35 @@ export function PlaceSearchField({
   const baseId = useId();
   const listId = `${baseId}-list`;
   const [query, setQuery] = useState("");
+  const [seenRestore, setSeenRestore] = useState(restoredQuery);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const journeySearch = emptyActions !== undefined;
+  const visibleViewport = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!journeySearch) return;
+    const viewport = window.visualViewport;
+    const measure = (): void => {
+      const root = fieldRef.current;
+      if (root === null || viewport === null) return;
+      const height = Math.max(0, viewport.height + viewport.offsetTop - root.getBoundingClientRect().bottom - 24);
+      if (height !== visibleViewport.current) {
+        visibleViewport.current = height;
+        root.style.setProperty("--og-search-available", `${height}px`);
+      }
+    };
+    measure();
+    viewport?.addEventListener("resize", measure);
+    viewport?.addEventListener("scroll", measure);
+    return () => {
+      viewport?.removeEventListener("resize", measure);
+      viewport?.removeEventListener("scroll", measure);
+    };
+  }, [journeySearch]);
+  useEffect(() => {
+    if (restoredQuery === undefined) return;
+    inputRef.current?.focus({ preventScroll: true });
+  }, [restoredQuery]);
   const [open, setOpen] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
   // A response can arrive after the rendered handler's "searching" state,
@@ -128,6 +162,14 @@ export function PlaceSearchField({
     if (answerBeforeCommit.current === answer) answerBeforeCommit.current = null;
   }, [answer]);
   const [activeIndex, setActiveIndex] = useState(-1);
+  if (seenRestore !== restoredQuery) {
+    setSeenRestore(restoredQuery);
+    if (restoredQuery !== undefined) {
+      setQuery(restoredQuery.text);
+      setOpen(true);
+      setActiveIndex(-1);
+    }
+  }
   const pickFirstWhenReady = useRef(false);
   const onPickRef = useRef(onPick);
   useEffect(() => {
@@ -235,6 +277,13 @@ export function PlaceSearchField({
     reset();
   }
 
+  function dismissJourney(): void {
+    reset();
+    if (document.activeElement instanceof HTMLElement && fieldRef.current?.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -304,9 +353,21 @@ export function PlaceSearchField({
   const noun = slot === "start" ? "start" : "destination";
 
   return (
-    <div className="og-place-search" data-testid={`${prefix}-search-field`}>
+    <div className="og-place-search" data-testid={`${prefix}-search-field`} ref={fieldRef}
+      data-journey={journeySearch || undefined}
+      onBlur={journeySearch ? (event) => {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+        setOpen(false);
+      } : undefined}
+      onKeyDownCapture={journeySearch && open ? (event) => {
+        if (event.key !== "Escape" || (event.currentTarget.querySelector('[data-disclosed="true"]') !== null)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dismissJourney();
+      } : undefined}>
       <input
         type="search"
+        ref={inputRef}
         className="og-place-search__input"
         data-testid={`${prefix}-search`}
         role="combobox"
@@ -329,13 +390,20 @@ export function PlaceSearchField({
           pickFirstWhenReady.current = false;
         }}
         onFocus={() => setOpen(true)}
+        onClick={journeySearch ? () => setOpen(true) : undefined}
         autoFocus={autoFocus}
         onBlur={() => {
-          setOpen(false);
+          if (!journeySearch) setOpen(false);
           if (query.trim() === "") onIdleBlur?.();
         }}
         onKeyDown={onKeyDown}
       />
+      <div className="og-place-search__panel" hidden={journeySearch && !open}>
+      {journeySearch && <div className="og-place-search__panel-head">
+        <strong>{trimmed === "" ? "Where to?" : "Places"}</strong>
+        <button type="button" className="og-place-search__dismiss" onClick={dismissJourney}>Close search</button>
+      </div>}
+      {journeySearch && <div hidden={trimmed !== ""}>{emptyActions}</div>}
       <ul
         id={listId}
         role="listbox"
@@ -409,6 +477,7 @@ export function PlaceSearchField({
           {status}
         </p>
       )}
+      </div>
     </div>
   );
 }

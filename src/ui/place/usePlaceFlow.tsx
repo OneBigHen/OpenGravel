@@ -36,6 +36,7 @@ type Selection = {
   readonly slot: "start" | "finish";
   readonly routeId?: string | undefined;
   readonly resultReturn?: ResultReturn | undefined;
+  readonly searchReturn?: (ResultReturn & { readonly text: string }) | undefined;
 };
 /** A category chip, or the rider's own words run as a results list. */
 type SearchQuery = { readonly id: string; readonly label: string; readonly query: string; readonly empty: string };
@@ -80,6 +81,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   readonly mapLayers?: MapLayersSource | undefined;
   readonly onMapPointAction: (action: MapPointAction, coordinate: Coordinate) => void;
 }) {
+  const [restoreSearch, setRestoreSearch] = useState<{ readonly text: string }>();
   const [storedSelection, setSelection] = useState<Selection | null>(null);
   const [storedResults, setResults] = useState<Results | null>(null);
   const routeId = route?.routeId;
@@ -119,6 +121,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     operation.current++;
     request.current?.abort();
     restoreResult.current = null;
+    setRestoreSearch(undefined);
     setSelection(null); setResults(null); setBusy(false);
     uiStore.getState().setSheetDetent(hasRoute ? "ride" : "peek");
   }, [uiStore, hasRoute]);
@@ -147,9 +150,9 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   // After the check above, so it reads what the previous route had open.
   useEffect(() => { routeBound.current = storedResults?.routeId !== undefined || storedSelection?.routeId !== undefined; });
 
-  const open = useCallback((place: PlaceMatch, slot: "start" | "finish" = "finish", dropped = false, fromRoute?: string, resultReturn?: ResultReturn) => {
+  const open = useCallback((place: PlaceMatch, slot: "start" | "finish" = "finish", dropped = false, fromRoute?: string, resultReturn?: ResultReturn, searchReturn?: Selection["searchReturn"]) => {
     operation.current++;
-    setBusy(false); setSelection({ place, dropped, slot, routeId: fromRoute, resultReturn }); setOptionsOpen(false);
+    setBusy(false); setSelection({ place, dropped, slot, routeId: fromRoute, resultReturn, searchReturn }); setOptionsOpen(false);
     services?.memory?.record(place);
     uiStore.getState().cancelPlacement();
     uiStore.getState().setSheetDetent("half");
@@ -169,6 +172,19 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     uiStore.getState().setSheetDetent(selection.resultReturn.detent);
     uiStore.getState().requestFit(selection.resultReturn.extent);
   }, [selection, results, uiStore]);
+
+  const pickFromSearch = useCallback((place: PlaceMatch, text: string) => {
+    open(place, "finish", false, undefined, undefined, { text, extent, detent: uiStore.getState().sheetDetent });
+  }, [extent, open, uiStore]);
+
+  const backToSearch = useCallback(() => {
+    const previous = selection?.searchReturn;
+    if (previous === undefined) return;
+    close();
+    uiStore.getState().setSheetDetent(previous.detent);
+    uiStore.getState().requestFit(previous.extent);
+    setRestoreSearch({ text: previous.text });
+  }, [selection, close, uiStore]);
 
   useEffect(() => {
     if (selection !== null || results === null || restoreResult.current === null || listRef.current === null) return;
@@ -394,6 +410,8 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   }, [results, rider, bias]);
   const along = results?.routeId !== undefined;
   const areaSearch = <button type="button" className="og-secondary" data-testid="search-this-area" onClick={searchThisArea}>Search this area</button>;
+  const back = selection?.searchReturn !== undefined ? backToSearch
+    : selection?.resultReturn !== undefined && results !== null ? backToResults : undefined;
   const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" ref={listRef} aria-label={`${results.chip.label} ${along ? "along your ride" : "nearby"}`}>
     <h2 tabIndex={-1}>{results.chip.label}{along ? " along your ride" : results.chip.id !== "query" ? " nearby" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
     {results.status === "searching" ? <p role="status">Searching…</p> : results.status === "unavailable" ? <>
@@ -423,13 +441,14 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     onStart={selection?.dropped || selection?.slot === "start" ? () => edit(() => { const doc = rideStore.getState().document; rideStore.getState().dispatch(selection?.dropped ? placeStartCommand(doc, place.coordinate) : searchedEndpointCommand(doc, "start", { ...place, placeId: place.id }, place.label)); }, "Start set") : undefined}
     onSave={() => { if (services?.memory === undefined) { toast("Saving places is unavailable here."); return; } services.memory.toggleSaved(place); toast("Saved places updated"); }}
     onShare={() => void sharePlace(place)}
-    onBack={selection?.resultReturn !== undefined && results !== null ? backToResults : undefined}
+    onBack={back}
+    {...(selection?.searchReturn === undefined ? {} : { backLabel: "Back to search" })}
     onClose={close}/>;
-  return { composerSearch, sheet, dismissSheet: selection?.resultReturn !== undefined && results !== null ? backToResults : close, pins, intercept, pointAction, overlayPlace, optionsOpen,
+  return { composerSearch, sheet, dismissSheet: selection?.searchReturn !== undefined ? backToSearch : selection?.resultReturn !== undefined && results !== null ? backToResults : close, pins, intercept, pointAction, overlayPlace, optionsOpen,
     /** Leaves the Directions options view (the route was closed). */
     closeOptions: () => setOptionsOpen(false), onViewport: setExtent,
     tabs: services === undefined ? null : <StopTabs along={hasRoute} onChip={category} />,
-    top: search === undefined ? null : <TopSearch rideOptionsRef={rideOptionsRef} search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers}/>,
+    top: search === undefined ? null : <TopSearch rideOptionsRef={rideOptionsRef} restoreSearch={restoreSearch} onSearchPick={pickFromSearch} search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers}/>,
     stopAdded: notice?.message === "Stop added",
     toast: notice === null ? null : <RiderToast notice={notice} onDismiss={dismissToast}/> };
 }

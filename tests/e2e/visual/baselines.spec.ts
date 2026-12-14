@@ -4,7 +4,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { expectDrawnScene, plannerMap, pressPlan, settledExtent } from "../critical/map-helpers";
 import { rideMapReady, startRide } from "../critical/ride-focus-helpers";
-import { directionsTo } from "../critical/search-helpers";
+import { chooseLoop, directionsTo } from "../critical/search-helpers";
 
 /**
  * Screenshot baselines (world-class round, package 1): "the app cannot
@@ -77,7 +77,7 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
     // The start is the rider's own position (geolocation is granted).
     await coldLoad(page);
     if (device.compact && !(await page.getByTestId("ride-shape-loop").isVisible())) {
-      await page.getByTestId("loop-near-me").click();
+      await chooseLoop(page);
     } else {
       await page.getByTestId("ride-shape-loop").check();
     }

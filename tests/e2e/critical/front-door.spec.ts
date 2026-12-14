@@ -1,3 +1,4 @@
+import { openMapSearch, openMoreRideActions } from "./search-helpers";
 import { expect, test, type Page } from "@playwright/test";
 
 import { expectDrawnScene, plannerMap, settledExtent } from "./map-helpers";
@@ -48,16 +49,15 @@ async function expectSearchLoopAndRide(page: Page, device: Device): Promise<void
   await expect(searchBox(page, device)).toBeVisible();
   if (device.compact) {
     await expect(page.getByTestId("loop-near-me")).toBeHidden();
-    const trigger = page.getByTestId("ride-options-trigger");
-    await expect(trigger).toBeVisible();
-    await trigger.click();
+    await openMapSearch(page);
+    await openMoreRideActions(page);
     await expect(page.getByTestId("loop-near-me")).toBeVisible();
   } else {
     await expect(page.getByTestId("ride-shape").getByText("Loop from start", { exact: true })).toBeVisible();
   }
   await expect(page.getByTestId("just-ride")).toBeVisible();
   await expect(page.getByTestId("record-a-ride")).toBeVisible();
-  if (device.compact) await page.getByRole("dialog", { name: "Ride options" }).getByRole("button", { name: "Close", exact: true }).click();
+  if (device.compact) await page.getByRole("button", { name: "Close search", exact: true }).click();
 }
 
 /** What the first screen must not show, in rider words and in test ids. */
@@ -251,7 +251,10 @@ for (const device of DEVICES) {
       // Ask is back where it was: in the search row on a phone, and (once a ride
       // is planned) in the sheet's Options on a phone or under the ride in the
       // desktop's ride panel. The desktop's first screen has no search row for it.
-      if (device.compact) await expect(page.getByTestId("map-ask-open")).toBeVisible();
+      if (device.compact) {
+        await openMapSearch(page);
+        await expect(page.getByTestId("map-ask-open")).toBeVisible();
+      }
       await planFirstRoute(page, device);
       await expectPlannedRouteOnScreen(page, device);
       if (device.compact) {

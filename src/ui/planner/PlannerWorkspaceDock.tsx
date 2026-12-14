@@ -246,8 +246,9 @@ export function PlannerWorkspaceDock({
     host: rideOptionsHost,
     surprise: composer.surprise,
     onEdit: onFullSheet,
-    onLoop: shapeActions === undefined ? undefined : (): void => {
+    onLoop: shapeActions === undefined ? undefined : (minutes: number): void => {
       shapeActions.setShape("loop");
+      shapeActions.setLoopMinutes(minutes);
       if (composer.viewModel.startLabel === NO_START_LABEL) currentLocation?.onUse();
     },
   } : undefined;
@@ -321,7 +322,7 @@ export function PlannerWorkspaceDock({
         data-sheet-view={activeSheetView}
         data-place={placeSheet ? "true" : undefined}
         data-idle={idle && !placeSheet ? "true" : undefined}
-        data-ride-tools-top={topRide !== undefined || undefined}
+        data-ride-tools-top={topRide !== undefined && history === null && !canClear || undefined}
         data-has-ride={hasChoices ? "true" : "false"}
         data-planning={planning ? "true" : undefined}
         label="Ride planning"

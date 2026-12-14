@@ -1,3 +1,4 @@
+import { openMapSearch } from "./search-helpers";
 import { expect, test } from "@playwright/test";
 
 import {
@@ -62,41 +63,9 @@ test("the map fills the viewport and the composer is a bottom sheet", async ({
     "fixed",
   );
 
-  const sheetBox = await sheet.boundingBox();
-  const statusBox = await page.getByTestId("status-line").boundingBox();
-  expect(sheetBox).not.toBeNull();
-  expect(statusBox).not.toBeNull();
-  if (sheetBox === null || statusBox === null) {
-    throw new Error("the sheet and its status line must both be measurable");
-  }
-
-  // Idle phone map leaves only the manual planner grip at the safe bottom.
+  await expect(sheet).toBeHidden();
   await expect(page.getByTestId("primary-nav")).toBeHidden();
-  expect(Math.abs(PHONE.height - (sheetBox.y + sheetBox.height))).toBeLessThanOrEqual(1);
-  expect(sheetBox.height).toBeLessThanOrEqual(56);
-  await expect(sheet).toHaveAttribute("data-idle", "true");
-  expect(statusBox.y).toBeGreaterThanOrEqual(sheetBox.y - 1);
-  expect(statusBox.y + statusBox.height).toBeLessThanOrEqual(sheetBox.y + sheetBox.height);
-
-  // A sheet, not an inline panel: rounded corners, padding, a dense blurred
-  // glass surface so map labels never compete with the text (UX rework 2, #5),
-  // and the glass shadow that lifts it off the map (DESIGN.md §2, v4).
-  const sheetStyle = await sheet.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      radius: style.borderTopLeftRadius,
-      shadow: style.boxShadow,
-      paddingBottom: style.paddingBottom,
-      background: style.backgroundColor,
-    };
-  });
-  expect(Number.parseFloat(sheetStyle.radius)).toBeGreaterThanOrEqual(12);
-  expect(Number.parseFloat(sheetStyle.paddingBottom)).toBeGreaterThan(0);
-  expect(sheetStyle.background).toMatch(/^(rgb|color\()/);
-  await expect(page.getByTestId("sheet-scroll")).toBeHidden();
-  const ride = await page.getByTestId("ride-options-trigger").boundingBox();
-  expect(ride?.y).toBeLessThan(120);
-
+  await expect(page.getByTestId("top-place-search")).toBeInViewport();
   // The determinism claim of the compact gate: no tiles are requested.
   await expect(plannerMap(page)).toHaveAttribute("data-basemap", "empty");
 });
@@ -105,22 +74,19 @@ test("the shared sheet has peek, half and full detents", async ({ page }) => {
   const sheet = page.getByTestId("planner-sheet"), handle = page.getByTestId("sheet-handle");
   await expect(sheet).toHaveAttribute("data-detent", "peek");
   await expect(page.getByTestId("loop-near-me")).toBeHidden();
-  await expect(page.getByTestId("ride-options-trigger")).toBeVisible();
-  await handle.click();
-  await expect(sheet).toHaveAttribute("data-detent", "half");
-  await expect(handle).toHaveAttribute("aria-expanded", "true");
-  const half = await sheet.boundingBox();
-  expect(half!.y).toBeGreaterThanOrEqual(PHONE.height * .5);
+  await expect(handle).toBeHidden();
   await placeEndpoint(page, "start", START_COORDINATE);
   await placeEndpoint(page, "finish", DESTINATION_COORDINATE);
   await pressPlan(page);
   await expectDrawnScene(page, { routes: "2" });
   await expect(page.getByTestId("start-ride")).toBeVisible();
+  await expect(sheet).toHaveAttribute("data-detent", "half");
+  expect((await sheet.boundingBox())!.y).toBeGreaterThanOrEqual(PHONE.height * .5);
   await handle.press("ArrowUp");
   await expect(sheet).toHaveAttribute("data-detent", "full");
   await expect(page.getByTestId("top-search")).toBeHidden();
   const full = await sheet.boundingBox();
-  expect(full!.height).toBeGreaterThan(half!.height);
+  expect(full!.height).toBeGreaterThan(PHONE.height * .5);
   await handle.press("ArrowDown");
   await expect(sheet).toHaveAttribute("data-detent", "half");
   // With a ride open the top is the From / To card, not the search (Google's directions view).
@@ -207,16 +173,11 @@ test("safe-area, control sizes and typefaces are the intended ones", async ({
   expect(css).toContain("--og-safe-bottom:env(safe-area-inset-bottom,0px)");
   expect(css).toMatch(/calc\(6px \+ var\(--og-safe-bottom\)\)/);
 
-  // 12 §10: every planning control is at least 44×44 CSS px.
-  // On the idle sheet "Create ride" waits for a destination; the quick starts
-  // take its place.
-  // The idle grab bar draws 24px (a ride sheet draws 32px) and reaches 12px over the sheet's edge (::after).
-  expect((await page.getByTestId("sheet-handle").boundingBox())!.height).toBeGreaterThanOrEqual(24);
-  for (const testId of ["nearby-places-toggle", "ride-options-trigger"]) {
+  await expect(page.getByTestId("sheet-handle")).toBeHidden();
+  await openMapSearch(page);
+  for (const testId of ["nearby-places-toggle", "loop-near-me", "just-ride"]) {
     const box = await page.getByTestId(testId).boundingBox();
-    expect(box, `${testId} must be measurable`).not.toBeNull();
-    if (box === null) throw new Error(`${testId} has no measured box`);
-    expect(box.height, `${testId} height`).toBeGreaterThanOrEqual(44);
+    expect(box?.height, `${testId} height`).toBeGreaterThanOrEqual(44);
   }
 
   // 12 §4 (revised in VISUAL-OVERHAUL.md): Outfit for headings, Plus Jakarta Sans for body — and both are self-hosted by
@@ -331,6 +292,10 @@ async function touchDrag(page: import("@playwright/test").Page, testId: string, 
 
 test("swiping the shared handle visits all three detents", async ({ page }) => {
   const sheet = page.getByTestId("planner-sheet");
+  await placeEndpoint(page, "start", START_COORDINATE);
+  await placeEndpoint(page, "finish", DESTINATION_COORDINATE);
+  await expect(sheet).toBeVisible();
+  await page.getByTestId("sheet-handle").press("ArrowDown");
   await expect(sheet).toHaveAttribute("data-detent", "peek");
   await touchDrag(page, "sheet-handle", -80);
   await expect(sheet).toHaveAttribute("data-detent", "half");
