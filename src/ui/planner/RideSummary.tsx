@@ -243,7 +243,7 @@ export function RideSummary({
   return <section className="og-phone-summary" data-testid="route-summary" data-comparing={comparing ? "true" : "false"} aria-label="Your ride">
     {/* The way back leads the comparison, so the sticky ride style under the
         list can never cover it (the old link sat under it and was clipped). */}
-    {comparing ? <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" onClick={onCompare}><span><span aria-hidden="true">‹ </span>Back to ride</span><span aria-hidden="true" className="og-compare-count">{cards.length} routes</span></button> : null}
+    {comparing ? <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={true} onClick={onCompare}><span><span aria-hidden="true">‹ </span>Back to ride</span><span aria-hidden="true" className="og-compare-count">{cards.length} routes</span></button> : null}
     {comparing ? <ul className="og-phone-alternatives" data-testid="phone-alternatives" aria-label="Compare rides">
       {cards.map((choice) => <RouteDecisionCard compact key={choice.routeId} card={choice} onSelect={onSelect}
         compactLabel={names[choice.routeId] ?? choice.roleLabel} compactReason={null}/>) }
@@ -308,7 +308,7 @@ export function RideSummary({
     {saving.error === null ? null : <p className="og-planner__error" role="alert" data-testid="ride-save-error">{saving.error}</p>}
     {/* The comparison switch only appears when there is a second choice. */}
     {!comparing && (cards.length > 1 || (stopTabs && onOpenDetails)) ? <div className="og-ride-links">
-      {cards.length > 1 && <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" onClick={onCompare}>{`Compare rides (${cards.length})`}</button>}
+      {cards.length > 1 && <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={false} onClick={onCompare}>{`Compare rides (${cards.length})`}</button>}
       {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={onOpenDetails}>Stops</button>}
     </div> : null}
     {!comparing && !computing ? <>{conditions}{onOpenDetails ? null : stopTabs}</> : null}

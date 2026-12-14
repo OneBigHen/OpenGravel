@@ -546,13 +546,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/*
- * The separator belongs to the fact before it, so a line that wraps starts
- * with a fact ("2.1 mi of curves") rather than a stranded "· 2.1 mi of curves".
- */
-.og-explore-card__facts > :not(:last-child)::after {
-  content: " · ";
-}
+/* Shared by Explore, My rides, and the planner comparison. */
+.og-ride-fact-line { font-variant-numeric: tabular-nums; }
+.og-ride-fact-line__separator { color: var(--og-ink-2); white-space: pre; }
 
 .og-explore-card__source,
 .og-explore-card__byline,

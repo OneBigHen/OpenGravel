@@ -365,6 +365,15 @@ the primary button.
 - 2026-12-13 Full map returns focus to its opener without scrolling the sheet.
   The road-spot confirmation sits below the turn card so Undo stays tappable without covering the maneuver.
 
+- 2026-12-13 Field Atlas identity (owner approved changing the look): warm chart paper,
+  dark slate, copper for action, tighter instrument-style controls, and at least 7:1
+  between the maneuver/action fill and its label. This supersedes the previous green
+  action palette, chrome tint and corner radii where they conflict with the live tokens.
+  The chosen route stays plum, separate from the action and alternative lines.
+  Day/Night, route evidence, safe areas and touch-size rules remain.
+  Ride lists and comparisons use a shared distance-then-time line. Saved rides lead
+  with ride facts, not the date; the empty library leads back to planning, not importing.
+
 ## Open proposals
 
 (none)

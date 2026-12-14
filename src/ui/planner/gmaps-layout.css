@@ -7,7 +7,7 @@
      card instead of the search, the tab bar steps aside and the sheet reaches
      the bottom edge, like Google's directions view.
    - The ride summary reads like Google's: title with icon actions, the time
-     large and green, arrival and distance beside it, then a row of pills. */
+     large in the action color, arrival and distance beside it, then a row of pills. */
 
 /* Phones: the Plan sheet is a bottom sheet, not a floating card. */
 @media (max-width: 760px) and (min-height: 501px) {
@@ -636,7 +636,7 @@
   }
 
   .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"]:has(.og-composer__surprise) :is(.og-composer__loop-quick, .og-composer__surprise, .og-plan-actions__record, .og-plan-actions__free-ride) { flex: 1 1 0; min-width: max-content; padding-inline: 2px; flex-direction: column; gap: 4px; min-height: 60px; font-size: var(--og-text-caption); border-radius: var(--og-radius-card); white-space: nowrap; }
-  /* Loop is the home's main way in: the one green pill. */
+  /* Loop is the home's main way in: the copper action key. */
   .og-planner .og-planner__sheet[data-idle="true"][data-detent="peek"] .og-composer__loop-quick {
     border-color: var(--og-primary);
     background: var(--og-primary);

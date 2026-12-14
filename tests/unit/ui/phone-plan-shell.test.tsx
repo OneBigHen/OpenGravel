@@ -95,14 +95,18 @@ describe("RideSummary", () => {
 
   it("shows the name, the time and miles, Start, Save and a Compare rides count", () => {
     const onCompare = vi.fn();
-    render(<RideSummary {...base} onCompare={onCompare} />);
+    const { rerender } = render(<RideSummary {...base} onCompare={onCompare} />);
     expect(screen.getByTestId("phone-destination").textContent).toBe("To Hawk Mountain");
     expect(screen.getByTestId("route-summary")).toHaveTextContent("53 min");
     expect(screen.getByTestId("route-summary")).toHaveTextContent("33 mi");
     fireEvent.click(screen.getByTestId("start-ride"));
     expect(start.onStart).toHaveBeenCalled();
     expect(screen.getByTestId("summary-save").textContent).toContain("Save");
-    fireEvent.click(screen.getByRole("button", { name: "Compare rides (3)" }));
+    const compare = screen.getByRole("button", { name: "Compare rides (3)" });
+    expect(compare).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(compare);
+    rerender(<RideSummary {...base} onCompare={onCompare} comparing />);
+    expect(screen.getByRole("button", { name: /Back to ride/ })).toHaveAttribute("aria-expanded", "true");
     expect(onCompare).toHaveBeenCalled();
     expect(screen.queryByTestId("phone-weather")).toBeNull();
   });
@@ -369,7 +373,7 @@ describe("phone ride options", () => {
     expect(rows[1]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Fastest");
     expect(rows[2]!.querySelector(".og-phone-choice__role")?.textContent).toBe("Most dirt");
     // The numbers and the cost over the fastest stay.
-    expect(rows[0]!.querySelector(".og-phone-choice__meta")?.textContent).toBe("53 min · 33 mi");
+    expect(rows[0]!.querySelector(".og-phone-choice__meta")?.textContent).toBe("33 mi · 53 min");
     expect(rows[0]!.textContent).toContain("+3 min");
     expect(rows[1]!.textContent).not.toContain("+0 min");
     expect(rows[2]!.textContent).toContain("+9 min");

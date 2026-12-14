@@ -27,6 +27,7 @@
  * duplicate DOM ids are invalid.
  */
 
+import { RideFactLine } from "@/ui/ride/RideFactLine";
 import { RideTruthLines } from "./RideTruthLines";
 import { useState, type ReactNode } from "react";
 
@@ -222,12 +223,11 @@ export function RouteDecisionCard({
       <span className="og-phone-choice__swatch" aria-hidden="true" />
       <span className="og-phone-choice__body">
         <span className="og-phone-choice__role">{compactLabel ?? card.roleLabel}</span>
-        <span className="og-phone-choice__meta">
-          <span className="og-phone-choice__time">{card.durationLabel}</span>
-          <span className="og-phone-choice__dot" aria-hidden="true"> · </span>
-          <span className="og-phone-choice__dist">{card.distanceLabel}</span>
-          {compactReason ? <><span className="og-phone-choice__dot og-phone-choice__dot--reason" aria-hidden="true"> · </span><span className="og-phone-choice__reason">{compactReason}</span></> : null}
-        </span>
+        <RideFactLine className="og-phone-choice__meta" facts={[
+          { text: card.distanceLabel, className: "og-phone-choice__dist" },
+          { text: card.durationLabel, className: "og-phone-choice__time" },
+          ...(compactReason ? [{ text: compactReason, className: "og-phone-choice__reason" }] : []),
+        ]} />
         {roadMiles && <span className="og-phone-choice__roads">{roadMiles}</span>}
       </span>
       {card.addedMinutes == null || card.addedMinutes <= 0 ? null : <span className="og-phone-choice__delta">+{card.addedMinutes} min<span className="og-visually-hidden"> vs fastest</span></span>}

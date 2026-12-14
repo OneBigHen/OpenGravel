@@ -158,13 +158,13 @@
     font-weight: 700;
   }
 
-  /* Material's active indicator: a pill behind the icon, not the whole tab. */
+  /* The selected tab gets a compact instrument-style keycap. */
   .og-nav__icon {
     box-sizing: border-box;
     width: 56px;
     height: 30px;
     padding: 4px 16px;
-    border-radius: 15px;
+    border-radius: var(--og-radius-control);
     transition: background-color var(--og-dur-fast) var(--og-ease);
   }
 
