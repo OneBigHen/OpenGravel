@@ -24,6 +24,9 @@ const ANSWER = {
   },
 };
 
+// The rider's own clock reads the window: pin the browser to Pennsylvania (CI runs in UTC).
+test.use({ timezoneId: "America/New_York" });
+
 test("names the best time to ride, and one tap leaves then", async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   await page.route("**/api/weather/ride-window", (route) => route.fulfill({ json: ANSWER }));
