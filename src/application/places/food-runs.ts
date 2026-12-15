@@ -360,21 +360,33 @@ function sunNote(phase: SunPhase, facts: { readonly azimuth: number; readonly ev
   return phase === "sunset" ? `${view} · a far ridge takes ${facts.ridgeMinutes} min off sunset` : `${view} · a far ridge holds the sun back ${facts.ridgeMinutes} min`;
 }
 
+/** One phrase's cloud cover, 0 (sunny, clear) to 4 (cloudy); `null` for words that say nothing of it ("Breezy"). */
+function cloudScore(phrase: string): number | null {
+  const words = phrase.trim();
+  if (/^(?:sunny|clear)$/i.test(words)) return 0;
+  if (/^mostly (?:sunny|clear)$/i.test(words)) return 1;
+  if (/^partly (?:sunny|cloudy)$/i.test(words)) return 2;
+  if (/^mostly cloudy$/i.test(words)) return 3;
+  if (/^(?:cloudy|overcast)$/i.test(words)) return 4;
+  return null;
+}
+
+/** A sky the words do not place: neither called grey nor offered as clear. */
+const SKY_UNKNOWN = 2.5;
+
 /**
  * How clear the National Weather Service's words say the sky is, 0 (sunny,
  * clear) to 5 (rain likely): 3 and up hides the sun. A slight chance of a
- * shower is a 3; a likely one, or a 30% chance and up, is a 5.
+ * shower is a 3; a likely one, or a 30% chance and up, is a 5. A compound
+ * forecast ("Mostly Sunny then Partly Cloudy") counts its cloudiest part;
+ * words that say nothing of the sky ("Breezy") are {@link SKY_UNKNOWN}.
  */
 export function skyScore(sky: Pick<SunsetSky, "forecast" | "precipChance">): number {
   const words = sky.forecast.trim();
   const wet = /thunder|storm|rain|shower|snow|sleet|drizzle|freezing|flurr|fog|haze|smoke/i.test(words);
   if (wet) return (sky.precipChance ?? 0) >= 30 || /likely|^(?!.*chance)/i.test(words) ? 5 : 3;
-  if (/^(?:sunny|clear)$/i.test(words)) return 0;
-  if (/^mostly (?:sunny|clear)$/i.test(words)) return 1;
-  if (/^partly (?:sunny|cloudy)$/i.test(words)) return 2;
-  if (/^mostly cloudy$/i.test(words)) return 3;
-  if (/cloudy|overcast/i.test(words)) return 4;
-  return 3;
+  const parts = words.split(/\s+(?:then|and|to|becoming)\s+/i).map(cloudScore).filter((score): score is number => score !== null);
+  return parts.length === 0 ? SKY_UNKNOWN : Math.max(...parts);
 }
 
 /** "4:44 pm" today, "tomorrow 7:21 am", "Thu 4:42 pm" another day. */
@@ -423,6 +435,8 @@ export function sunOutlookPick(outlook: readonly SunsetSky[] | undefined, planne
     if (clearer.some((entry) => typeof entry.temperatureF === "number" && entry.temperatureF <= RIDE_WINDOW_ICE_AIR_F)) {
       return { text: `The clearer ${when} this week are below freezing.`, label: null, nth: null };
     }
+    // Clearer days with no temperature are neither offered nor denied.
+    if (clearer.length > 0) return null;
     return outlook.length >= 3 ? { text: "Nothing clearer in the forecast this week.", label: null, nth: null } : null;
   }
   const at = Date.parse(better.atUtc);

@@ -30,8 +30,13 @@ describe("sky score", () => {
     expect(skyScore({ forecast: "Chance Rain Showers", precipChance: 40 })).toBe(5);
     expect(skyScore({ forecast: "Rain Showers Likely", precipChance: 64 })).toBe(5);
     expect(skyScore({ forecast: "Patchy Fog" })).toBe(5);
-    // Words it does not know are not called clear.
-    expect(skyScore({ forecast: "Blowing Dust" })).toBe(3);
+    // A compound forecast counts its cloudiest part; words that say nothing of the sky are neither grey nor clear.
+    expect(skyScore({ forecast: "Mostly Sunny then Partly Cloudy" })).toBe(2);
+    expect(skyScore({ forecast: "Sunny and Breezy" })).toBe(0);
+    expect(skyScore({ forecast: "Partly Cloudy then Mostly Cloudy" })).toBe(3);
+    expect(skyScore({ forecast: "Sunny then Chance Rain Showers", precipChance: 40 })).toBe(5);
+    expect(skyScore({ forecast: "Breezy" })).toBe(2.5);
+    expect(skyScore({ forecast: "Blowing Dust" })).toBe(2.5);
   });
 });
 
@@ -64,9 +69,15 @@ describe("a clearer sun is never an icy one", () => {
     expect(sunOutlookPick(week, 0, NOW, ZONE, "sunrise")).toMatchObject({ text: "Thursday looks clearer: Mostly Sunny, 34°F.", nth: 2 });
     expect(sunOutlookPick(week.slice(0, 2), 0, NOW, ZONE, "sunrise"))
       .toEqual({ text: "The clearer mornings this week are below freezing.", label: null, nth: null });
-    // Unknown air is not offered as warm.
-    expect(sunOutlookPick([sunset(0, "Cloudy"), sunset(1, "Sunny"), sunset(2, "Rain")], 0, NOW, ZONE))
-      .toEqual({ text: "Nothing clearer in the forecast this week.", label: null, nth: null });
+    // Unknown air is not offered as warm, and not denied either.
+    expect(sunOutlookPick([sunset(0, "Cloudy"), sunset(1, "Sunny"), sunset(2, "Rain")], 0, NOW, ZONE)).toBeNull();
+  });
+
+  it("is quiet on a clear evening the words call breezy, and never offers a day it cannot read", () => {
+    expect(sunOutlookPick([sunset(0, "Mostly Sunny and Breezy"), sunset(1, "Sunny", 0, 50)], 0, NOW, ZONE)).toBeNull();
+    expect(sunsetSkyLine(sunset(0, "Mostly Sunny then Partly Cloudy"), ZONE, "sunset", NOW)).toBe("Sky at sunset (4:41 pm) near you: Mostly Sunny then Partly Cloudy.");
+    const week = [sunset(0, "Cloudy"), sunset(1, "Windy", 0, 50), sunset(2, "Rain"), sunset(3, "Mostly Cloudy")];
+    expect(sunOutlookPick(week, 0, NOW, ZONE)).toEqual({ text: "Nothing clearer in the forecast this week.", label: null, nth: null });
   });
 });
 
