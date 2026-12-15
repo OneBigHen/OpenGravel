@@ -575,7 +575,8 @@ describe("merged answer shape", () => {
     const { fetcher } = stub(() => [JIM_THORPE_TOWN], () => ({ results: [WAWA_POI] }));
     const places: PlaceMatch[] = await engine(fetcher)("Wawa Jim Thorpe", JIM_THORPE, signal());
     for (const place of places) {
-      expect(Object.keys(place).sort()).toEqual([
+      // `brand` is optional: present only when the provider names a chain.
+      expect(Object.keys(place).filter((key) => key !== "brand").sort()).toEqual([
         "context",
         "coordinate",
         "id",
@@ -583,6 +584,7 @@ describe("merged answer shape", () => {
         "name",
         "provider",
       ]);
+      if ("brand" in place) expect(typeof place.brand).toBe("string");
     }
   });
 });

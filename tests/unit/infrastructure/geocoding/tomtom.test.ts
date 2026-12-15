@@ -108,6 +108,15 @@ describe("TomTom place search requests", () => {
     expect(url.searchParams.get("query")).toBeNull();
   });
 
+  it("turns spelling fixes off only when the request asks for exact words", async () => {
+    const { fetcher, urls } = stubFetch(() => jsonResponse({ results: [WAWA] }));
+    const search = createTomTomPlaceSearch({ apiKey: "test-key", fetcher });
+    await search.search({ query: "brewery", center: JIM_THORPE, exact: true });
+    await search.search({ query: "Wawa Jim Thorpe", center: JIM_THORPE });
+    expect(urls[0]!.searchParams.get("maxFuzzyLevel")).toBe("1");
+    expect(urls[1]!.searchParams.get("maxFuzzyLevel")).toBeNull();
+  });
+
   it("asks the fuzzy endpoint for a brand, POIs only", async () => {
     const { fetcher, urls } = stubFetch(() => jsonResponse({ results: [WAWA] }));
     const search = createTomTomPlaceSearch({ apiKey: "test-key", fetcher });
@@ -116,7 +125,8 @@ describe("TomTom place search requests", () => {
     expect(url.pathname).toBe(`/search/2/search/${encodeURIComponent("Wawa Jim Thorpe")}.json`);
     expect(url.searchParams.get("idxSet")).toBe("POI");
     expect(url.searchParams.get("typeahead")).toBe("false");
-    expect(url.searchParams.get("limit")).toBe("10");
+    // An oversized ask is capped (a food-run ring point asks the most, 25).
+    expect(url.searchParams.get("limit")).toBe("25");
   });
 
   it("does not ask anything for an empty request", async () => {

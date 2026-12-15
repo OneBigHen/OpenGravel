@@ -40,6 +40,8 @@ export interface PlaceMatch {
   readonly coordinate: Coordinate;
   /** Which upstream answered (`photon`, `tomtom`, `fixture`). */
   readonly provider: string;
+  /** The chain brand the provider named (TomTom `poi.brands`); absent means none known. */
+  readonly brand?: string;
 }
 
 export type PlaceSearchOutcome =

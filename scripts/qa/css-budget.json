@@ -1,5 +1,5 @@
 {
-  "totalLines": 20188,
+  "totalLines": 20224,
   "maxFileLines": 2807,
   "backdropFilter": 81,
   "mediaQueries": 23,
@@ -25,6 +25,7 @@
     "src/ui/map/map.css": 614,
     "src/ui/nav/nav.css": 595,
     "src/ui/offline/keep-for-no-signal.css": 23,
+    "src/ui/passport/passport.css": 40,
     "src/ui/place/top-search.css": 524,
     "src/ui/places/places.css": 748,
     "src/ui/planner/advisor-ask-sheet.css": 242,

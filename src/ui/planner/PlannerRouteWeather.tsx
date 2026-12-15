@@ -23,6 +23,8 @@ import { WeatherGlyph, routeWeatherGlyph, RouteWeatherStrip } from "@/ui/weather
 import { useRouteWeather, type RouteWeatherSubject } from "@/ui/weather/useRouteWeather";
 import { DirtAfterRainLine, dirtAfterRainWarns, useDirtAfterRain } from "@/ui/weather/DirtAfterRain";
 import type { DirtRunShare } from "@/application/weather/dirt-after-rain";
+import type { RouteInstruction } from "@/domain/route/types";
+import { RideFeelLine, SunGlareLine, rideFeelOf, underTheSky, useSunGlare } from "@/ui/weather/RiderForecast";
 
 function departureDaylight(start: RouteWeatherSubject["line"][number] | undefined, departure: string): SunState | null {
   if (start === undefined) return null;
@@ -39,13 +41,15 @@ export interface PlannerRouteWeatherProps {
   readonly route: (Pick<PlannerPreparationRoute, "geometry" | "durationSeconds"> & { readonly distanceMeters?: number }) | null;
   /** The selected ride's surface (shares of the line); with gravel or dirt on it, say how wet that dirt is. */
   readonly surfaceRuns?: readonly DirtRunShare[] | undefined;
+  /** The selected ride's turn instructions on this same line, so the low-sun line can name the road. */
+  readonly instructions?: readonly RouteInstruction[] | undefined;
   readonly departure: DepartureIntent;
   readonly time: TimeIntent;
   readonly showVerdict?: boolean;
   readonly onExpand?: (() => void) | undefined;
 }
 
-export function PlannerRouteWeather({ route, departure, time, showVerdict = true, onExpand, surfaceRuns }: PlannerRouteWeatherProps) {
+export function PlannerRouteWeather({ route, departure, time, showVerdict = true, onExpand, surfaceRuns, instructions }: PlannerRouteWeatherProps) {
   const durationSeconds =
     route === null || !Number.isFinite(route.durationSeconds) || route.durationSeconds <= 0
       ? null
@@ -62,7 +66,15 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
   const dirt = useDirtAfterRain(route?.geometry ?? null, showVerdict ? surfaceRuns : undefined, route?.distanceMeters, departureAt);
   const dirtWarning = dirtAfterRainWarns(dirt) && dirt !== null ? <DirtAfterRainLine verdict={dirt} /> : null;
   const dirtFact = dirt !== null && !dirtAfterRainWarns(dirt) ? <DirtAfterRainLine verdict={dirt} /> : null;
+  // Geometry, not weather: the low sun line shows even when the forecast is down.
+  const glare = underTheSky(
+    useSunGlare(showVerdict ? route?.geometry ?? null : null, departureAt, durationSeconds, riderTimeZone ?? null, instructions),
+    state.status === "ready" ? state.report.samples : null,
+  );
+  const glareLine = glare === null ? null : <SunGlareLine reading={glare} />;
   if (subject === null || departureAt === null || durationSeconds === null) return null;
+  // Lines out of the fold; a phone's half sheet folds them behind the conditions row, which then wears a dot.
+  const outOfFold = (glare?.prominent ? 1 : 0) + (dirtWarning === null ? 0 : 1);
   const strip = <RouteWeatherStrip state={state} timeZone={riderTimeZone ?? null} />;
   if (!showVerdict) return <div className="og-route-weather-well" data-testid="planner-route-weather">{strip}</div>;
 
@@ -77,7 +89,7 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
   const margin = sunset && sunrise ? Math.round((Date.parse(sunset.sunset) - finish) / 60_000) : null;
   const light = beforeDawn ? "Finish before sunrise" : margin === null ? "Sunset unknown"
     : margin === 0 ? "Finish at sunset" : `Finish ${formatDuration(Math.abs(margin) * 60)} ${margin > 0 ? "before" : "after"} sunset`;
-  if (state.status !== "ready") return <div className="og-route-weather-well" data-testid="planner-route-weather">
+  if (state.status !== "ready") return <div className="og-route-weather-well" data-testid="planner-route-weather" data-loud={outOfFold > 0 || undefined}>
     <details>
       <summary data-testid="ride-conditions" onClick={onExpand}>
         <WeatherGlyph kind="unknown" />
@@ -85,17 +97,21 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
           ? <strong data-testid="route-weather-loading" role="status">Checking the forecast…</strong>
           : <strong data-testid="route-weather-unavailable">Forecast unavailable</strong>}
       </summary>
-      <div className="og-condition-facts"><span data-testid="ride-daylight">{light}</span>{dirtFact}</div>
+      <div className="og-condition-facts"><span data-testid="ride-daylight">{light}</span>{glare?.prominent ? null : glareLine}{dirtFact}</div>
     </details>
+    {glare?.prominent ? glareLine : null}
     {dirtWarning}
   </div>;
 
   const { verdict, peak, later, temperature, strongest, partial } = conditions(
     state.report.samples, beforeDawn ? -1 : margin, leavesNow, startLight,
   );
+  const feel = rideFeelOf(state.report.samples, route?.distanceMeters, durationSeconds);
+  const feelLine = feel === null ? null : <RideFeelLine feel={feel} />;
+  const loud = outOfFold + (feel?.prominent ? 1 : 0) > 0;
   const rain = peak === null ? "Unknown" : `${Math.round(peak)}%`;
   const wind = strongest ? `${Math.round(strongest.windMph!)} mph` : "Unknown";
-  return <div className="og-route-weather-well" data-testid="planner-route-weather"><details>
+  return <div className="og-route-weather-well" data-testid="planner-route-weather" data-loud={loud || undefined}><details>
     <summary data-testid="ride-conditions" onClick={onExpand} aria-label={`Ride conditions. ${verdict}. Peak rain chance ${rain}. ${light}.`}>
       <WeatherGlyph kind={routeWeatherGlyph(state.report)} />
       <strong data-testid="ride-verdict">{verdict}</strong>
@@ -110,8 +126,10 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
       <strong data-testid="ride-daylight">{light}</strong>
       {partial && <span>Some miles have missing readings.</span>}
       {leavesNow && later !== null && <span>Leave in an hour · rain up to {Math.round(later)}%{margin !== null && !beforeDawn && margin > 0 && margin < 60 ? ", finish after sunset" : ""}</span>}
+      {feel?.prominent ? null : feelLine}
+      {glare?.prominent ? null : glareLine}
       {dirtFact}
       {strip}
     </div>
-  </details>{dirtWarning}</div>;
+  </details>{glare?.prominent ? glareLine : null}{feel?.prominent ? feelLine : null}{dirtWarning}</div>;
 }
