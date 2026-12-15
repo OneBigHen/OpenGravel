@@ -46,8 +46,10 @@ describe("food run kinds", () => {
       { place: place("Gonnella Frozen Products", 23) },
       { place: place("Gemco Stores Inc Right A Way", 23) },
       { place: place("Senape's Bakery", 24) },
+      { place: place("Dutch Kitchen LLC", 25) },
     ], HOME, NOW, ZONE);
-    expect(rows.map((row) => row.place.name)).toEqual(["Senape's Bakery"]);
+    // A company name is not a stop, but a local place registered as an LLC is.
+    expect(rows.map((row) => row.place.name)).toEqual(["Senape's Bakery", "Dutch Kitchen LLC"]);
   });
 
   it.each(["Perkins Family Farm Creamery", "Outback Trail Diner", "Subway Diner", "Joe's near Wawa", "Carvel Farm Stand"])(

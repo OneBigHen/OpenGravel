@@ -41,10 +41,15 @@ interface Found {
 /** The along-route food search on the route's middle stretch, once per route. */
 export function useHalfwayStops(route: HalfwayRoute | null, source: MapLayersSource | undefined): Found | null {
   const long = route !== null && Number.isFinite(route.durationSeconds) && route.durationSeconds >= HALFWAY_MIN_SECONDS;
-  const routeId = long ? route.routeId : null;
+  // The id plus the line's length and ends: a re-routed line under the same id asks again.
+  const first = route?.geometry[0];
+  const last = route?.geometry.at(-1);
+  const routeId = long && first !== undefined && last !== undefined
+    ? `${route.routeId}|${route.geometry.length}|${first.lat.toFixed(5)},${first.lon.toFixed(5)}|${last.lat.toFixed(5)},${last.lon.toFixed(5)}|${Math.round(route.durationSeconds)}`
+    : null;
   const stretch = useMemo(
     () => (long ? halfwayStretch(route.geometry.map((point): LngLat => [point.lon, point.lat])) : null),
-    // The route id names the line; a new object for the same route is the same question.
+    // `routeId` names the line; a new object for the same line is the same question.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [routeId],
   );
@@ -77,7 +82,7 @@ export function halfwayReading(found: Found | null, durationSeconds: number, dep
   if (pick === undefined) return null;
   const others = picks.slice(1).map((other) => `${other.name} (mile ${Math.round(other.mile)})`);
   return {
-    title: `${halfwayMeal(pick.arrivalMs, timeZone)} halfway: ${pick.name}`,
+    title: `${halfwayMeal(pick.arrivalMs, pick.zone ?? timeZone)} halfway: ${pick.name}`,
     detail: [halfwayDetail(pick, timeZone), ...(others.length === 0 ? [] : [`or ${others.join(" or ")}`])].join(" · "),
     pick,
   };

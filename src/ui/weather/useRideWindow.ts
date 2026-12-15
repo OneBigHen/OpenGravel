@@ -44,13 +44,15 @@ const UNAVAILABLE: RideWindowState = { status: "unavailable" };
 const cache = new Map<string, { readonly state: RideWindowState; readonly at: number }>();
 const requests = new Map<string, Promise<RideWindowState>>();
 
-/** About a hundred metres of rounding over a dozen points, the duration to the minute, and the zone. */
+/** About a hundred metres of rounding over a dozen points, the duration to the minute, the distance, and the zone. */
 export function rideWindowKey(subject: RideWindowSubject): string {
   const { line } = subject;
   const picks = Array.from({ length: 12 }, (_, index) => line[Math.round((index * (line.length - 1)) / 11)]!);
   return [
     ...picks.map((point) => `${point.lat.toFixed(3)},${point.lon.toFixed(3)}`),
     Math.round(subject.durationSeconds / 60),
+    // The distance sets the riding speed the wind chill is felt at.
+    subject.distanceMeters === null ? "" : Math.round(subject.distanceMeters / 100),
     subject.timeZone ?? "",
   ].join(";");
 }
@@ -105,26 +107,25 @@ async function request(key: string, subject: RideWindowSubject, retry = true): P
   }
 }
 
-function fresh(key: string | null): RideWindowState | undefined {
-  if (key === null) return undefined;
-  const entry = cache.get(key);
-  if (entry === undefined) return undefined;
-  if (Date.now() - entry.at > RIDE_WINDOW_CLIENT_TTL_MS) {
-    cache.delete(key);
-    return undefined;
-  }
-  return entry.state;
+/** The last answer for `key`, of any age: a stale one stays up while a fresh one is asked for. */
+function cached(key: string | null): { readonly state: RideWindowState; readonly at: number } | undefined {
+  return key === null ? undefined : cache.get(key);
 }
 
-/** `nowMs` (the minute clock) lets a long-open card ask again once its answer is stale. */
+/**
+ * `nowMs` (the minute clock) lets a long-open card ask again once its answer is
+ * older than {@link RIDE_WINDOW_CLIENT_TTL_MS}; the old answer stays up meanwhile.
+ */
 export function useRideWindow(subject: RideWindowSubject | null, nowMs: number | null = null): RideWindowState {
   const key = subject === null || subject.line.length < 2 ? null : rideWindowKey(subject);
-  const epoch = nowMs === null ? 0 : Math.floor(nowMs / RIDE_WINDOW_CLIENT_TTL_MS);
-  const cached = fresh(key);
+  const minute = nowMs === null ? 0 : Math.floor(nowMs / 60_000);
   const [state, setState] = useState<{ readonly key: string | null; readonly value: RideWindowState }>({ key: null, value: IDLE });
 
   useEffect(() => {
-    if (key === null || subject === null || fresh(key) !== undefined) return;
+    if (key === null || subject === null) return;
+    // Checked here, not during render: once a minute is enough to notice a stale answer.
+    const entry = cached(key);
+    if (entry !== undefined && Date.now() - entry.at <= RIDE_WINDOW_CLIENT_TTL_MS) return;
     let live = true;
     let pending = requests.get(key);
     if (pending === undefined) {
@@ -134,11 +135,11 @@ export function useRideWindow(subject: RideWindowSubject | null, nowMs: number |
     void pending.then((value) => { if (live) setState({ key, value }); });
     return () => { live = false; };
     // `subject` is captured by `key`; a new object for the same route is the same question.
-    // `epoch` only re-runs the effect: a fresh cached answer still short-circuits it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, epoch]);
+  }, [key, minute]);
 
   if (key === null) return IDLE;
-  if (cached !== undefined) return cached;
+  const entry = cached(key);
+  if (entry !== undefined) return entry.state;
   return state.key === key ? state.value : LOADING;
 }

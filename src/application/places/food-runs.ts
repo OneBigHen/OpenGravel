@@ -123,7 +123,7 @@ function fit(mile: number): number {
 }
 
 /** Not a place to stop: plants, warehouses, wholesalers and companies that share a food word ("Bimbo Bakeries", "Gemco Stores Inc"). */
-const NOT_A_STOP = /\b(?:bakeries|wholesale(?:rs?)?|distribut(?:or|ors|ion|ing)|warehouse|(?:frozen |food )?products|headquarters|corporate|inc|llc)\b/i;
+const NOT_A_STOP = /\b(?:bakeries|wholesale(?:rs?)?|distribut(?:or|ors|ion|ing)|warehouse|(?:frozen |food )?products|headquarters|corporate|(?:stores?|enterprises|industries|holdings),?\s+(?:inc|llc))\b/i;
 
 export function isNotAStop(name: string): boolean {
   return NOT_A_STOP.test(name);

@@ -66,6 +66,8 @@ export interface HalfwayPick {
   /** "open till 8 pm", "open when you get there", or "hours unknown". */
   readonly hours: string;
   readonly open: boolean | null;
+  /** The place's own time zone, when its hours named one. */
+  readonly zone: string | null;
   readonly score: number;
 }
 
@@ -175,6 +177,7 @@ export function pickHalfwayStops(stops: readonly AlongStop[], trip: HalfwayTrip)
       arrivalMs,
       hours,
       open,
+      zone: feature.hours?.zone ?? null,
       score: Math.round(score * 10) / 10,
     });
   }
@@ -190,9 +193,12 @@ function clockWord(ms: number, timeZone: string | null): string {
   }
 }
 
-/** "mile 41 · on your route · open till 8 pm · you get there about 12:10 pm". */
+/**
+ * "mile 41 · on your route · open till 8 pm · you get there about 12:10 pm",
+ * in the place's own zone when its hours named one (so the clock and the hours agree).
+ */
 export function halfwayDetail(pick: HalfwayPick, timeZone: string | null): string {
   const off = pick.detourMinutes === 0 ? "on your route" : `${pick.detourMinutes} min off the route`;
-  const at = clockWord(pick.arrivalMs, timeZone);
+  const at = clockWord(pick.arrivalMs, pick.zone ?? timeZone);
   return [`mile ${Math.round(pick.mile)}`, off, pick.hours, ...(at === "" ? [] : [`you get there about ${at}`])].join(" · ");
 }
