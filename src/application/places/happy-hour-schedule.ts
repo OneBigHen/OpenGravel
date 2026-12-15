@@ -78,25 +78,38 @@ function windowOf(text: string): readonly [number, number] | null {
   if (match === null) return null;
   const endHalf = match[6]!;
   const end = minutesOf(match[4]!, match[5], endHalf);
-  const start = minutesOf(match[1]!, match[2], match[3] ?? endHalf);
+  let start = minutesOf(match[1]!, match[2], match[3] ?? endHalf);
+  // A start with no half of its own shares the end's ("3–6 PM"), unless that puts it at or after the end:
+  // "11–1 PM" is 11 AM–1 PM, "10–1 AM" is 10 PM–1 AM.
+  if (match[3] === undefined && start !== null && end !== null && start >= end) {
+    start = minutesOf(match[1]!, match[2], endHalf.toUpperCase() === "PM" ? "AM" : "PM");
+  }
   if (start === null || end === null || start === end) return null;
   return [start, end > start ? end : end + DAY_MINUTES];
 }
 
-/** Every window of the schedule on one weekday. `null` when no segment reads cleanly. */
-function windowsOnDay(schedule: string, day: number): Array<readonly [number, number]> | null {
-  const out: Array<readonly [number, number]> = [];
+/**
+ * Every window of the schedule on one weekday, and whether any segment could
+ * not be read (that day may then have a window this cannot see). `null` when
+ * no segment reads cleanly.
+ */
+function windowsOnDay(schedule: string, day: number): { readonly windows: Array<readonly [number, number]>; readonly unread: boolean } | null {
+  const windows: Array<readonly [number, number]> = [];
   let readable = false;
+  let unread = false;
   for (const segment of schedule.split(/\s*·\s*/)) {
+    if (segment.trim() === "") continue;
     const match = /^(.*?)\s+(\d.*)$/.exec(segment.trim());
-    if (match === null) continue;
-    const days = daysOf(match[1]!);
-    const windows = match[2]!.split(/\s*,\s*/).map(windowOf);
-    if (days === null || windows.some((window) => window === null)) continue;
+    const days = match === null ? null : daysOf(match[1]!);
+    const times = match === null ? [] : match[2]!.split(/\s*,\s*/).map(windowOf);
+    if (days === null || times.length === 0 || times.some((window) => window === null)) {
+      unread = true;
+      continue;
+    }
     readable = true;
-    if (days.has(day)) out.push(...(windows as Array<readonly [number, number]>));
+    if (days.has(day)) windows.push(...(times as Array<readonly [number, number]>));
   }
-  return readable ? out : null;
+  return readable ? { windows, unread } : null;
 }
 
 /**
@@ -111,13 +124,14 @@ export function happyHourWindowAt(schedule: string | null | undefined, instant: 
   if (now === null) return null;
   const today = windowsOnDay(schedule, now.day);
   if (today === null) return null;
-  const carried = (windowsOnDay(schedule, (now.day + 6) % 7) ?? [])
+  const carried = (windowsOnDay(schedule, (now.day + 6) % 7)?.windows ?? [])
     .filter(([, end]) => end > DAY_MINUTES)
     .map(([start, end]) => [start - DAY_MINUTES, end - DAY_MINUTES] as const);
-  const window = [...carried, ...today]
+  const window = [...carried, ...today.windows]
     .filter(([, end]) => end > now.minute)
     .sort((first, second) => first[0] - second[0])[0];
-  if (window === undefined) return "over";
+  // "Over" only when every segment read: an unread one ("Sat Noon–2 PM") may hold today's.
+  if (window === undefined) return today.unread ? null : "over";
   return { kind: window[0] <= now.minute ? "on" : "later", startMin: window[0], endMin: window[1], nowMin: now.minute };
 }
 

@@ -214,6 +214,8 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     return () => controller.abort();
   }, [selection?.dropped, selection?.place.id, selection?.place.provider, selection?.place.coordinate, services]);
 
+  /** The leave-by a sunset row set, so the next Directions elsewhere can hand the ride back to "now". */
+  const sunsetLeave = useRef<string | null>(null);
   /** Directions to a place; `leaveAt` (ISO) also sets when the ride leaves (a sunset run's "leave by"). */
   const directions = useCallback(async (place: PlaceMatch, leaveAt?: string) => {
     const ticket = ++operation.current;
@@ -226,7 +228,12 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     setBusy(false);
     if (result.outcome !== "applied") return;
     // A ride timed for the sunset leaves then: its weather, low sun and daylight read for that hour.
-    const timed = leaveAt === undefined ? result : rideStore.getState().dispatch(departureCommand(result.document, { kind: "future", at: leaveAt }));
+    // Directions anywhere else afterwards leaves now again: that leave-by belonged to the overlook.
+    const departure = result.document.intent.departure;
+    const timing = leaveAt !== undefined ? { kind: "future" as const, at: leaveAt }
+      : departure.kind === "future" && departure.at === sunsetLeave.current ? { kind: "now" as const } : null;
+    const timed = timing === null ? result : rideStore.getState().dispatch(departureCommand(result.document, timing));
+    sunsetLeave.current = leaveAt ?? null;
     const planned = timed.outcome === "applied" ? timed.document : result.document;
     setSelection(null); setResults(null); setOptionsOpen(outcome.status === "located");
     uiStore.getState().cancelPlacement();

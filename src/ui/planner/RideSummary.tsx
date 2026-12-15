@@ -66,8 +66,9 @@ const NO_LINE: readonly Coordinate[] = [];
 function arrivalLine(seconds: number | undefined, loop: boolean, plannedAt: string | undefined, departure: RideDocument["intent"]["departure"]): string | null {
   if (seconds === undefined || !Number.isFinite(seconds)) return null;
   // A ride set to leave later (the best time to ride, a sunset's "leave by") arrives after that, not after now.
+  // Once that time has passed, the ride leaves when the rider does.
   const leaves = departure.kind === "future" ? Date.parse(departure.at) : Number.NaN;
-  if (Number.isFinite(leaves)) return arrivalLabel(arrivalClock(leaves + seconds * 1000), loop);
+  if (Number.isFinite(leaves) && leaves > Date.now()) return arrivalLabel(arrivalClock(leaves + seconds * 1000), loop);
   // The answer's own instant when there is one: the same plan reads the same
   // arrival on every refresh. Only an injected card with no plan falls back to
   // the clock.

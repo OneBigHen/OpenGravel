@@ -28,6 +28,20 @@ describe("happy hour schedules from the places feed", () => {
     expect(happyHourWindowAt("Sun 12–6 PM", Date.parse("2026-12-13T13:00:00-05:00"), ZONE)).toMatchObject({ kind: "on", startMin: 720 });
   });
 
+  it("gives a start with no am/pm the half that makes sense", () => {
+    // "11–1 PM" is 11 am to 1 pm, not 11 pm to 1 pm next day; "10–1 AM" runs to 1 am.
+    expect(happyHourWindowAt("Daily 11–1 PM", tue("12:00"), ZONE)).toMatchObject({ kind: "on", startMin: 660, endMin: 780 });
+    expect(happyHourWindowAt("Daily 11–1 PM", tue("20:00"), ZONE)).toBe("over");
+    expect(happyHourWindowAt("Daily 10–1 AM", tue("23:00"), ZONE)).toMatchObject({ kind: "on", startMin: 1320, endMin: 1500 });
+  });
+
+  it("is unknown, not over, when the part that might hold today cannot be read", () => {
+    const saturday = Date.parse("2026-12-19T13:00:00-05:00");
+    expect(happyHourWindowAt("Mon–Fri 3–6 PM · Sat Noon–2 PM", saturday, ZONE)).toBeNull();
+    // Every part read and none today: over.
+    expect(happyHourWindowAt("Mon–Fri 3–6 PM", saturday, ZONE)).toBe("over");
+  });
+
   it("never guesses: an unreadable schedule is unknown", () => {
     expect(happyHourWindowAt("Ask your server", tue("16:00"), ZONE)).toBeNull();
     expect(happyHourWindowAt("Weekdays after work", tue("16:00"), ZONE)).toBeNull();
