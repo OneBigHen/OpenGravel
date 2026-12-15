@@ -23,10 +23,10 @@
 /** NWS uses the formula at or below 50°F; rider charts extend it into the mid 60s. */
 export const WIND_CHILL_MAX_F = 65;
 
-/** NWS wind chill (°F) for air at `tempF` moving at `mph`. Below 3 mph it is the air itself. */
 /** The slowest speed "Dress for" assumes. */
 export const DRESS_SPEED_FLOOR_MPH = 40;
 
+/** NWS wind chill (°F) for air at `tempF` moving at `mph`. Below 3 mph it is the air itself. */
 export function windChillF(tempF: number, mph: number): number {
   if (!Number.isFinite(tempF) || !Number.isFinite(mph)) return tempF;
   if (mph < 3 || tempF > WIND_CHILL_MAX_F) return tempF;
@@ -79,11 +79,12 @@ const GEAR: Readonly<Record<GearTier, string>> = {
   hot: "vented gear, carry water",
 };
 
+/** The cold end of the ride decides first: a hot afternoon never hides a cold start. */
 function tierFor(feelsF: number, warmestF: number): GearTier {
-  if (warmestF >= 90) return "hot";
   if (feelsF <= 32) return "freezing";
   if (feelsF <= 45) return "cold";
   if (feelsF <= 55) return "chilly";
+  if (warmestF >= 90) return "hot";
   if (feelsF <= 65) return "cool";
   if (warmestF >= 80) return "warm";
   return "comfortable";
@@ -110,10 +111,12 @@ export function rideFeel(samples: readonly RideFeelSample[], speedMph: number | 
     return { tier, title, detail: `${GEAR[tier]}${partial}`, feelsF, speedMph, prominent: tier === "hot" };
   }
   const air = airF === feelsF ? `${airF}°F air` : `${airF}°F air feels like about ${feelsF}°F at ${speedMph} mph`;
+  // A cold start that turns warm: say so, so the rider packs layers they can shed.
+  const warms = warmestF >= 75 ? ` · warms to ${Math.round(warmestF)}°F later, wear layers you can shed` : "";
   return {
     tier,
     title: `Dress for ${feelsF}°F`,
-    detail: `${air} ${where}${partial} · ${GEAR[tier]}`,
+    detail: `${air} ${where}${partial} · ${GEAR[tier]}${warms}`,
     feelsF,
     speedMph,
     prominent: tier === "freezing" || tier === "cold" || tier === "chilly",

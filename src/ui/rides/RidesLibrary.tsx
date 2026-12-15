@@ -233,7 +233,9 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   const expandedRef = useRef<ReadonlySet<string>>(new Set());
   // The passport reads only once a ridden ride's details are opened.
   const wantsStamps = rides.some((ride) => ride.recordedTrack !== undefined && expanded.has(ride.rideId));
-  const passport = usePassport(library, wantsStamps).state;
+  // Keyed on the recorded rides listed, so a ride added or deleted here re-reads the stamps.
+  const recordedKey = rides.filter((ride) => ride.recordedTrack !== undefined).map((ride) => ride.rideId).join(",");
+  const passport = usePassport(library, wantsStamps, recordedKey).state;
   const roadProgressRequests = useRef(new Map<string, { readonly controller: AbortController }>());
   // Until the rider picks a segment, the first non-empty load picks the one
   // that actually has rides, so a recorded-only library never opens empty.

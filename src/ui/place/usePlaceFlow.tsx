@@ -441,17 +441,19 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     return rider === null ? rows : rows.sort((a, b) => a.miles - b.miles);
   }, [results, rider, bias]);
   const along = results?.routeId !== undefined;
+  // A food run is centred on the rider, not on the map: no "nearby" and no "Search this area".
+  const isRun = results?.chip.id.startsWith("run:") === true;
   const areaSearch = <button type="button" className="og-secondary" data-testid="search-this-area" onClick={searchThisArea}>Search this area</button>;
   const back = selection?.searchReturn !== undefined ? backToSearch
     : selection?.resultReturn !== undefined && results !== null ? backToResults : undefined;
-  const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" ref={listRef} aria-label={`${results.chip.label} ${along ? "along your ride" : "nearby"}`}>
-    <h2 tabIndex={-1}>{results.chip.label}{along ? " along your ride" : results.chip.id !== "query" && !results.chip.id.startsWith("run:") ? " nearby" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
+  const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" ref={listRef} aria-label={`${results.chip.label}${along ? " along your ride" : isRun ? "" : " nearby"}`}>
+    <h2 tabIndex={-1}>{results.chip.label}{along ? " along your ride" : results.chip.id !== "query" && !isRun ? " nearby" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
     {results.status === "searching" ? <p role="status">Searching…</p> : results.status === "unavailable" ? <>
       <p role="status">{results.message}</p>
       {along && services !== undefined ? areaSearch : null}
     </> : results.places.length === 0 ? <>
       <p>{along ? "No matching stops found along your ride." : results.chip.empty}</p>
-      {areaSearch}
+      {isRun ? null : areaSearch}
     </> : results.rows ? <StopResults rows={results.rows} along={along} gas={results.chip.id === "gas"}
       onOpen={openResult} onAdd={hasRoute ? addStop : null} onDirections={directions} /> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
       <button type="button" className="og-result-row__main" data-testid="category-result" data-place-result={place.id} onClick={() => openResult(place)}>

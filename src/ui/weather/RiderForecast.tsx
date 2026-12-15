@@ -15,7 +15,7 @@ import { useMemo } from "react";
 
 import { rideFeel, ridingSpeedMph, type RideFeel } from "@/application/weather/ride-feel";
 import type { RouteWeatherSample } from "@/application/weather/route-weather";
-import { skyHidesSun, sunGlareAlong, sunGlareWords, type SunGlareWords } from "@/application/weather/sun-glare";
+import { SUN_BEHIND_NOTE, skyHidesSun, sunGlareAlong, sunGlareWords, type SunGlareWords } from "@/application/weather/sun-glare";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteInstruction } from "@/domain/route/types";
 
@@ -74,7 +74,11 @@ export function underTheSky(reading: SunGlareReading | null, samples: readonly R
   const nearest = timed.reduce((best, sample) =>
     Math.abs(Date.parse(sample.eta!) - reading.words.atMs) < Math.abs(Date.parse(best.eta!) - reading.words.atMs) ? sample : best);
   if (!skyHidesSun(nearest.shortForecast)) return reading;
-  return { prominent: false, words: { ...reading.words, detail: `${reading.words.detail}, if the clouds break` } };
+  // The hedge belongs to the sun's own clause, before the note about oncoming drivers.
+  const { detail } = reading.words;
+  const note = detail.endsWith(SUN_BEHIND_NOTE) ? SUN_BEHIND_NOTE : "";
+  const hedged = `${detail.slice(0, detail.length - note.length)}, if the clouds break${note}`;
+  return { prominent: false, words: { ...reading.words, detail: hedged } };
 }
 
 export function rideFeelOf(

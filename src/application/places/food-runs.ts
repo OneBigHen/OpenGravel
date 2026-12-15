@@ -89,19 +89,44 @@ export type FoodRunAnswer =
  * National and big regional chains riders do not ride out for. A TomTom brand
  * already marks most chains; this catches the ones listed without one.
  */
-const CHAINS = new RegExp([
+const CHAIN_NAMES = [
   "dairy queen", "rita's", "ritas italian", "baskin", "cold stone", "carvel", "friendly'?s", "dunkin", "starbucks", "tim hortons",
   "panera", "ihop", "denny'?s", "waffle house", "cracker barrel", "bob evans", "perkins", "sheetz", "wawa",
   "mcdonald'?s", "burger king", "wendy'?s", "chick-fil-a", "subway", "dickey'?s", "famous dave'?s", "sonic drive",
-  "applebee'?s", "krispy kreme", "chili'?s", "tgi friday", "buffalo wild wings", "olive garden", "red robin",
-  "ruby tuesday", "texas roadhouse", "outback", "kfc", "taco bell", "arby'?s", "popeyes", "five guys",
+  "applebee'?s", "krispy kreme", "chili'?s", "buffalo wild wings", "olive garden", "red robin",
+  "ruby tuesday", "texas roadhouse", "outback", "kfc", "taco bell", "arby'?s", "popeyes", "five guys", "tgi friday'?s?",
   "7-eleven", "royal farms", "turkey hill", "chickie'?s", "dave & buster'?s", "hooters", "twin peaks", "yard house",
   "bj'?s restaurant", "caribou coffee", "peet'?s", "dutch bros", "auntie anne'?s", "cinnabon", "tropical smoothie",
-].map((name) => `\\b${name}`).join("|"), "i");
+];
+
+/**
+ * Words a chain puts after its own name ("Perkins Restaurant & Bakery",
+ * "Dairy Queen Grill & Chill"). A name with any other word after the chain's
+ * ("Perkins Family Farm Creamery", "Outback Trail Diner") is a local place.
+ */
+const CHAIN_TAIL_WORDS = [
+  "and", "restaurants?", "bakery", "grill", "chill", "bar", "coffee", "donuts?", "doughnuts?", "cafe", "café", "family",
+  "express", "drive-?in", "old", "country", "store", "kitchen", "creamery", "italian", "ices?", "burgers?", "fries",
+  "bar-?b-?que", "barbecue", "bbq", "pit", "brewhouse", "pretzels?", "smoothie", "minit", "market", "robbins",
+  "steakhouse", "house", "wings", "pancakes?", "shop", "eatery", "co", "company", "cream", "markets?", "bake", "bread",
+  "louisiana", "chicken", "neighborhood", "gourmet", "brews", "pete'?s", "fashioned", "hamburgers?", "frozen", "custard",
+].join("|");
+
+const CHAINS = new RegExp(
+  `^(?:the\\s+)?(?:${CHAIN_NAMES.join("|")})(?:[\\s'’&+,.\\-]+(?:${CHAIN_TAIL_WORDS})\\b)*[\\s'’&+,.]*(?:[-–—#(@|:].*|\\s(?:at|of|in)\\s.*|\\d.*)?$`,
+  "i",
+);
 
 /** How far a place is from the run riders mean; a short hop counts worse than a longer ride. */
 function fit(mile: number): number {
   return mile < FOOD_RUN_SWEET_MILES ? (FOOD_RUN_SWEET_MILES - mile) * 1.5 : mile - FOOD_RUN_SWEET_MILES;
+}
+
+/** Not a place to stop: plants, warehouses and wholesalers that share a food word ("Bimbo Bakeries"). */
+const NOT_A_STOP = /\b(?:bakeries|wholesale(?:rs?)?|distribut(?:or|ors|ion|ing)|warehouse|(?:frozen |food )?products|headquarters|corporate)\b/i;
+
+export function isNotAStop(name: string): boolean {
+  return NOT_A_STOP.test(name);
 }
 
 export function isChain(place: Pick<PlaceMatch, "name"> & { readonly brand?: string }): boolean {
@@ -144,11 +169,16 @@ function dayClock(iso: string, timeZone: string | undefined): string | null {
   }
 }
 
+/** An event with a start and no end is taken as over this long after it started. */
+const EVENT_OPEN_ENDED_MS = 6 * 3_600_000;
+
 /** An event: over by arrival drops it; on now says till when; later says the day and hour. */
 function eventStatus(candidate: FoodRunPlace, arrivalMs: number, timeZone: string | undefined) {
   const from = candidate.fromUtc ? Date.parse(candidate.fromUtc) : Number.NaN;
   const until = candidate.untilUtc ? Date.parse(candidate.untilUtc) : Number.NaN;
   if (Number.isFinite(until) && arrivalMs >= until) return null;
+  // No end time: a start long past is last week's row, never "On now".
+  if (!Number.isFinite(until) && Number.isFinite(from) && arrivalMs - from > EVENT_OPEN_ENDED_MS) return null;
   if (Number.isFinite(from) && arrivalMs < from) {
     return { open: true, hours: `Starts ${dayClock(candidate.fromUtc!, timeZone) ?? candidate.when ?? "later"}`, startsMs: from };
   }
@@ -189,7 +219,7 @@ export function rankFoodRun(
   const rows = candidates.flatMap((candidate): (FoodRunRow & { readonly rank: number })[] => {
     const { place } = candidate;
     const key = `${place.name.toLowerCase()}|${place.coordinate.lat.toFixed(3)}|${place.coordinate.lon.toFixed(3)}`;
-    if (seen.has(key) || isChain(place)) return [];
+    if (seen.has(key) || isChain(place) || isNotAStop(place.name)) return [];
     seen.add(key);
     const mile = haversine(at, place.coordinate) / METERS_PER_MILE;
     if (mile < FOOD_RUN_MIN_MILES || mile > FOOD_RUN_MAX_MILES) return [];

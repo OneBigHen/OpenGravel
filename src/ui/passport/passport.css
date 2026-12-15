@@ -8,9 +8,7 @@
   min-height: var(--og-touch); border: 0; background: transparent; color: var(--og-ink); font: inherit; text-decoration: none; cursor: pointer;
 }
 .og-passport__row { display: grid; gap: var(--og-space-2); width: 100%; padding: var(--og-space-3) var(--og-space-4); border-radius: inherit; text-align: left; }
-.og-passport__row:focus-visible, .og-passport__plan:focus-visible, .og-passport-link:focus-visible {
-  outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset);
-}
+.og-passport__row:focus-visible, .og-passport__plan:focus-visible, .og-passport-link:focus-visible { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
 .og-passport__row-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--og-space-3); }
 .og-passport__row-name { font-size: var(--og-text-body); font-weight: 700; }
 .og-passport__row-count, .og-passport__place-meta, .og-passport__note, .og-passport__subhead, .og-passport__credit, .og-passport-link__hint {

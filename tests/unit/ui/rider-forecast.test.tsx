@@ -22,6 +22,12 @@ describe("low sun under the forecast sky", () => {
     expect(quiet).toEqual({ prominent: false, words: { ...reading.words, detail: "9 min from mile 31 (4:32 pm) on PA 183, if the clouds break" } });
   });
 
+  it("hedges a sun behind the rider before the note about oncoming drivers", () => {
+    const behind: SunGlareReading = { prominent: false, words: { ...reading.words, kind: "behind", title: "Low sun behind you", detail: "9 min from mile 31 (4:32 pm) on PA 183. Drivers coming toward you look into it." } };
+    const quiet = underTheSky(behind, [sample("2026-12-15T21:30:00Z", "Mostly Cloudy")]);
+    expect(quiet?.words.detail).toBe("9 min from mile 31 (4:32 pm) on PA 183, if the clouds break. Drivers coming toward you look into it.");
+  });
+
   it("leaves the geometry alone without a forecast", () => {
     expect(underTheSky(reading, null)).toBe(reading);
     expect(underTheSky(null, [sample("2026-12-15T21:30:00Z", "Cloudy")])).toBeNull();

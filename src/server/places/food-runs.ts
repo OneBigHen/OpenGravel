@@ -3,17 +3,21 @@
  * food run (see `application/places/food-runs.ts`). The browser ranks them; the
  * server only asks the providers, so the keys stay here.
  *
- * - POI kinds ask TomTom around six points on a ring about 19 mi out, each
- *   with a 14 mi radius, so the answer covers the 8–40 mi a run means instead
- *   of the nearest ten places in town. Ring points fail independently.
+ * - POI kinds ask TomTom around eight points on a ring about 22 mi out, each
+ *   with a 16 mi radius and up to 25 answers, so the answer covers the 8–40 mi
+ *   a run means (the whole band out to ~34 mi, and on the spokes to 40) instead
+ *   of the nearest ten places in town. TomTom answers about five searches a
+ *   second and refuses the rest, so the ring asks four at a time, a second
+ *   apart, and asks a refused point once more. Ring points fail independently.
  * - "happy-hour" and "events" ask the configured places feed
  *   (events.henning.rodeo) for today's happy hours (with their specials) or
  *   this week's events in a box around the rider.
  *
- * Answers are cached per kind and ~1 km cell for three hours. A provider that
+ * Answers are cached per kind and ~1 km cell for three hours (happy hours one hour). A provider that
  * is missing or down is `unavailable` with a reason, never an empty list.
  */
 
+import type { PlaceMatch } from "@/application/geocoding/place-search";
 import {
   foodRunKind,
   type FoodRunAnswer,
@@ -24,10 +28,17 @@ import type { NearbyPlace } from "@/application/places/types";
 import type { Coordinate } from "@/domain/ride/types";
 import type { TomTomPlaceSearch } from "@/infrastructure/geocoding/tomtom";
 
-export const FOOD_RUN_RING_METERS = 30_000;
-export const FOOD_RUN_RING_RADIUS_METERS = 22_000;
-export const FOOD_RUN_RING_POINTS = 6;
+export const FOOD_RUN_RING_METERS = 36_000;
+export const FOOD_RUN_RING_RADIUS_METERS = 26_000;
+export const FOOD_RUN_RING_POINTS = 8;
+/** Per ring point: enough that a busy town's chains cannot fill every slot before the local places. */
+export const FOOD_RUN_RING_LIMIT = 25;
 export const FOOD_RUN_CACHE_TTL_MS = 3 * 60 * 60 * 1000;
+/** TomTom Search takes about five requests a second; a ring asks this many at once, then pauses. */
+export const FOOD_RUN_RING_BATCH = 4;
+export const FOOD_RUN_RING_PAUSE_MS = 1_050;
+/** Happy hours are today's windows: an answer lives an hour, so last night's are gone long before the next happy hour. */
+export const HAPPY_HOUR_CACHE_TTL_MS = 60 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 200;
 /** Half the happy-hour box: 0.55° of latitude is ~38 mi; longitude stays under the feed's 1.5° side. */
 const HAPPY_BOX_HALF_LAT = 0.55;
@@ -37,6 +48,17 @@ export interface FoodRunDeps {
   readonly tomtom?: TomTomPlaceSearch | undefined;
   readonly places?: PlacesSource | null | undefined;
   readonly now?: () => number;
+  /** Waits between ring batches; tests pass one that does not wait. */
+  readonly pause?: (ms: number, signal?: AbortSignal) => Promise<void>;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) { resolve(); return; }
+    const timer = setTimeout(done, ms);
+    function done() { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); }
+    signal?.addEventListener("abort", done, { once: true });
+  });
 }
 
 export interface FoodRunResult {
@@ -62,7 +84,7 @@ export function pointFrom(from: Coordinate, bearing: number, meters: number): Co
   return { lat: lat2 * 180 / Math.PI, lon: ((lon2 * 180 / Math.PI + 540) % 360) - 180 };
 }
 
-/** Six ring points, north first, clockwise. */
+/** The ring points, north first, clockwise. */
 export function ringCenters(at: Coordinate): Coordinate[] {
   return Array.from({ length: FOOD_RUN_RING_POINTS }, (_, index) =>
     pointFrom(at, index * 360 / FOOD_RUN_RING_POINTS, FOOD_RUN_RING_METERS));
@@ -113,9 +135,37 @@ async function fromFeed(places: PlacesSource, kind: "happy-hour" | "events", at:
   return { status: "ok", kind, places: mine.map(kind === "happy-hour" ? happyHourCandidate : eventCandidate) };
 }
 
-async function ringSearch(tomtom: TomTomPlaceSearch, kind: FoodRunAnswer["kind"], query: string, at: Coordinate, signal?: AbortSignal): Promise<FoodRunAnswer> {
-  const answers = await Promise.allSettled(ringCenters(at).map((center) =>
-    tomtom.search({ query, center, radiusMeters: FOOD_RUN_RING_RADIUS_METERS, limit: 10, ...(signal ? { signal } : {}) })));
+async function ringSearch(
+  tomtom: TomTomPlaceSearch,
+  kind: FoodRunAnswer["kind"],
+  query: string,
+  at: Coordinate,
+  pause: (ms: number, signal?: AbortSignal) => Promise<void>,
+  signal?: AbortSignal,
+): Promise<FoodRunAnswer> {
+  const centers = ringCenters(at);
+  const answers: PromiseSettledResult<PlaceMatch[]>[] = centers.map(() => ({ status: "rejected", reason: new Error("not asked") }));
+  let pending = centers.map((_, index) => index);
+  let asked = 0;
+  const stopped = (): boolean => signal?.aborted === true;
+  // A first pass in paced batches, then one more try for the points TomTom refused.
+  for (let pass = 0; pass < 2 && pending.length > 0 && !stopped(); pass += 1) {
+    const refused: number[] = [];
+    for (let start = 0; start < pending.length && !stopped(); start += FOOD_RUN_RING_BATCH) {
+      if (asked > 0) await pause(FOOD_RUN_RING_PAUSE_MS, signal);
+      const batch = pending.slice(start, start + FOOD_RUN_RING_BATCH);
+      asked += batch.length;
+      const settled = await Promise.allSettled(batch.map((index) => tomtom.search({
+        query, center: centers[index]!, radiusMeters: FOOD_RUN_RING_RADIUS_METERS, limit: FOOD_RUN_RING_LIMIT, exact: true, ...(signal ? { signal } : {}),
+      })));
+      settled.forEach((answer, position) => {
+        const index = batch[position]!;
+        answers[index] = answer;
+        if (answer.status === "rejected") refused.push(index);
+      });
+    }
+    pending = refused;
+  }
   const found = answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : []));
   if (found.length === 0 && answers.every((answer) => answer.status === "rejected")) {
     return { status: "unavailable", kind, reason: "Place search is unavailable right now." };
@@ -147,12 +197,12 @@ export async function handleFoodRunRequest(url: URL, deps: FoodRunDeps, signal?:
       : { status: "unavailable", kind: kind.id, reason: `${what} aren't set up on this server.` };
   } else {
     answer = deps.tomtom
-      ? await ringSearch(deps.tomtom, kind.id, kind.query, at, signal)
+      ? await ringSearch(deps.tomtom, kind.id, kind.query, at, deps.pause ?? sleep, signal)
       : { status: "unavailable", kind: kind.id, reason: "Place search isn't set up on this server." };
   }
   if (answer.status === "ok") {
     if (cache.size >= CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value!);
-    cache.set(key, { answer, expiresAt: now + FOOD_RUN_CACHE_TTL_MS });
+    cache.set(key, { answer, expiresAt: now + (kind.id === "happy-hour" ? HAPPY_HOUR_CACHE_TTL_MS : FOOD_RUN_CACHE_TTL_MS) });
   }
   return { status: 200, body: answer };
 }

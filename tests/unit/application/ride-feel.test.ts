@@ -59,6 +59,14 @@ describe("what to wear", () => {
     expect(rideFeel([at(0, 88), at(10, 93)], 45)).toMatchObject({ tier: "hot", title: "Hot ride, up to 93°F", prominent: true });
   });
 
+  it("never lets a hot afternoon hide a cold start", () => {
+    const feel = rideFeel([at(0, 45), at(40, 91)], 45)!;
+    expect(feel.tier).toBe("cold");
+    expect(feel.title).toBe("Dress for 33°F");
+    expect(feel.detail).toBe("45°F air feels like about 33°F at 45 mph at the start · heated or thermal layer, winter gloves · warms to 91°F later, wear layers you can shed");
+    expect(feel.prominent).toBe(true);
+  });
+
   it("says where measured when some samples are missing, and nothing when most are", () => {
     expect(rideFeel([at(0, 40), at(10, null)], 45)?.detail).toContain("where measured");
     expect(rideFeel([at(0, 40), at(10, null), at(20, null)], 45)).toBeNull();

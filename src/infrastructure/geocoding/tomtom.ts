@@ -46,6 +46,9 @@ export const TOMTOM_PLACE_RADIUS_METERS = 30_000;
 
 export const TOMTOM_PLACE_LIMIT = 6;
 
+/** The most answers one POI request may ask for (TomTom allows 100; a food-run ring point asks 25). */
+export const TOMTOM_PLACE_MAX_LIMIT = 25;
+
 /** The fallback geocoder answers a page once; it may take a little longer. */
 export const TOMTOM_GEOCODE_TIMEOUT_MS = 4_000;
 
@@ -58,6 +61,11 @@ export interface TomTomPlaceRequest {
   readonly center: Coordinate;
   readonly radiusMeters?: number;
   readonly limit?: number;
+  /**
+   * Words as typed, no spelling fixes: TomTom otherwise falls back to typo
+   * matches where nothing matches exactly ("brewery" finding a birrieria).
+   */
+  readonly exact?: boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -274,6 +282,7 @@ function searchUrl(baseUrl: string, request: TomTomPlaceRequest, radiusMeters: n
     // next search is what asks them.
     url.searchParams.set("idxSet", "POI");
     url.searchParams.set("typeahead", "false");
+    if (request.exact === true) url.searchParams.set("maxFuzzyLevel", "1");
   }
   return url;
 }
@@ -291,7 +300,7 @@ export function createTomTomPlaceSearch(options: TomTomPlaceOptions): TomTomPlac
         baseUrl,
         { ...request, query },
         request.radiusMeters ?? TOMTOM_PLACE_RADIUS_METERS,
-        Math.max(1, Math.min(request.limit ?? TOMTOM_PLACE_LIMIT, 10)),
+        Math.max(1, Math.min(request.limit ?? TOMTOM_PLACE_LIMIT, TOMTOM_PLACE_MAX_LIMIT)),
       );
       url.searchParams.set("key", options.apiKey);
       let response: Response;

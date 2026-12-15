@@ -32,6 +32,29 @@ describe("food run kinds", () => {
     expect(isChain({ name: "Hershey's Ice Cream Stand" })).toBe(false);
     expect(isChain({ name: "Ritas Farm Market" })).toBe(false);
   });
+
+  it.each([
+    "Dunkin' Donuts", "Starbucks - Lehighton", "Wawa #8123", "Baskin-Robbins", "Perkins Restaurant & Bakery",
+    "TGI Fridays", "Applebee's Grill + Bar", "Carvel Ice Cream", "Rita's of Lehighton", "Starbucks (Route 209)",
+  ])("knows the chain in %s, with its own words or a branch label after it", (name) => {
+    expect(isChain({ name })).toBe(true);
+  });
+
+  it("leaves out plants and wholesalers that share a food word", () => {
+    const rows = rankFoodRun("bakery", [
+      { place: place("Bimbo Bakeries", 22) },
+      { place: place("Gonnella Frozen Products", 23) },
+      { place: place("Senape's Bakery", 24) },
+    ], HOME, NOW, ZONE);
+    expect(rows.map((row) => row.place.name)).toEqual(["Senape's Bakery"]);
+  });
+
+  it.each(["Perkins Family Farm Creamery", "Outback Trail Diner", "Subway Diner", "Joe's near Wawa", "Carvel Farm Stand"])(
+    "keeps %s, a local place that only shares a word with a chain",
+    (name) => {
+      expect(isChain({ name })).toBe(false);
+    },
+  );
 });
 
 describe("ranking a food run", () => {
@@ -102,6 +125,14 @@ describe("event runs", () => {
       ["Strawberry Social", "On now till 4 pm", "Fairgrounds · festival"],
       ["Fall Fest", "Starts Sun 10 am", "Fairgrounds · festival"],
     ]);
+  });
+
+  it("drops an event with a start long past and no end, instead of calling it on now", () => {
+    const rows = rankFoodRun("events", [
+      event("Last Week's Show", 20, "2026-06-10T14:00:00Z", null),
+      event("Cruise In", 22, "2026-06-13T15:00:00Z", null),
+    ], HOME, NOW, ZONE);
+    expect(rows.map((row) => [row.place.name, row.hours])).toEqual([["Cruise In", "On now"]]);
   });
 
   it("falls back to the source's own time words when it gave no times", () => {
