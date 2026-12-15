@@ -266,8 +266,8 @@ export interface SunriseView {
   readonly sunriseMs: number;
   /** The first minute the sun is above this viewpoint's own horizon. */
   readonly firstSunMs: number;
-  /** Civil dawn that morning: light enough to see the road. */
-  readonly dawnMs: number;
+  /** Civil dawn that morning: light enough to see the road; `null` when the sun never gets that low (a far-north summer). */
+  readonly dawnMs: number | null;
   /** Minutes the far ridge holds the sun back (0 when the horizon is open). */
   readonly ridgeMinutes: number;
   /** The sun's azimuth at the first sun, degrees from north. */
@@ -285,7 +285,6 @@ export function sunriseViewAt(view: ViewpointHorizon, at: Coordinate, fromMs: nu
   const sunriseMs = nextSunriseMs(at, fromMs);
   if (sunriseMs === null || horizonAngleAt(view, 0) === null) return null;
   const dawnMs = civilDawnBeforeMs(at, sunriseMs);
-  if (dawnMs === null) return null;
   // Walk on from sunrise to the first minute the sun clears the measured horizon.
   let firstSunMs: number | null = null;
   for (let ms = sunriseMs; ms <= sunriseMs + 150 * MINUTE_MS; ms += MINUTE_MS) {

@@ -91,8 +91,8 @@ export interface SunriseFacts {
   readonly firstSunUtc: string;
   /** The standard sunrise over a flat horizon. */
   readonly sunriseUtc: string;
-  /** Civil dawn that morning at the overlook: light enough to see the road. */
-  readonly dawnUtc: string;
+  /** Civil dawn that morning at the overlook: light enough to see the road (absent when the sun never gets that low). */
+  readonly dawnUtc?: string;
   /** Where the sun comes up, degrees from north. */
   readonly azimuth: number;
   /** Minutes the far ridge holds the sun back. */
@@ -267,9 +267,12 @@ export const SUNSET_LINGER_MS = 10 * 60_000;
 /** The light running down the valley: a rider stays this long after the first sun. */
 export const SUNRISE_LINGER_MS = 20 * 60_000;
 /**
- * A sun run plans for the next sunrise or sunset at least this far ahead: the
- * nearest overlook (8 mi, ~19 min up the hill) is still reachable then. Closer
- * to it, every overlook would be too late, and the next day's is the useful one.
+ * A sun run plans for the next standard sunrise or sunset at least this far
+ * ahead: the nearest overlook (8 mi, ~19 min up the hill, with the 5 minute
+ * margin) can still be made with "Go now", though without time to settle.
+ * Closer to it, every overlook would be too late, and the next day's is the
+ * useful one. Measured on the standard time, so an overlook whose ridge holds
+ * the first sun back past it is planned for the next day too.
  */
 export const SUN_RUN_LOOKAHEAD_MS = 25 * 60_000;
 /** Breakfast after a sunrise is worth it this close to the overlook. */
@@ -422,7 +425,7 @@ export function rankFoodRun(
       if (status === null) return [];
       // Can make it first; then a mapper's word or a tower over the terrain's; a deep valley; a half-hour ride.
       const rank = (status.open ? 0 : 2) * 1000 + (facts.evidence === "terrain" ? 4 : 0) - Math.min(facts.valleyMeters, 300) / 30 + fit(mile);
-      const dawnMs = sunrise === undefined ? Number.NaN : Date.parse(sunrise.dawnUtc);
+      const dawnMs = sunrise?.dawnUtc === undefined ? Number.NaN : Date.parse(sunrise.dawnUtc);
       return [{
         place, mile, extra: null, arrival: climb, open: status.open, hours: status.hours, rank,
         reason: status.open ? `Faces the ${phase}, a good ride away` : `Faces the ${phase}, but too far for this one`,

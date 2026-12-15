@@ -32,7 +32,8 @@ const TWIN_METERS = 500;
 /** A bare name ("North Lookout", "View") says nothing on its own: it borrows the nearest named landmark this close. */
 const LANDMARK_METERS = 1_200;
 const GENERIC_NAME = /^(?:the\s+)?(?:scenic\s+)?(?:(?:north|south|east|west|northeast|northwest|southeast|southwest|upper|lower|main)\s+)?(?:view|viewpoint|vista|overlook|lookout|overlook point|observation (?:deck|tower|point|platform)|scenic (?:view|overlook|vista|area))s?$/i;
-/** Landmarks that place an overlook for a rider; art pieces and roadside oddities do not. */
+/** Landmarks that place an overlook for a rider (a park, a summit, a falls); art pieces, oddities and other overlooks do not. */
+const LANDMARK_KINDS = new Set(["nature", "scenic", "recreation", "history", "museum", "architecture", "waterfall", "bridge", "ruins", "camping"]);
 const NOT_A_LANDMARK = new Set(["viewpoint", "public-art", "quirky", "roadside"]);
 
 /** "North Lookout" → "North Lookout, Hawk Mountain Sanctuary": a bare name with the nearest named landmark, when one is close. */
@@ -75,7 +76,8 @@ export function overlookSpotsFrom(index: unknown, horizons: unknown): OverlookSp
   let landmarks: { readonly name: string; readonly at: Coordinate }[] | null = null;
   const landmarksOnce = () => landmarks ??= (places as readonly { name?: unknown; c?: unknown; at?: unknown }[]).flatMap((entry) => {
     if (typeof entry !== "object" || entry === null || typeof entry.name !== "string" || entry.name.trim() === "" || !Array.isArray(entry.c) || !Array.isArray(entry.at)) return [];
-    if (entry.c.some((category) => NOT_A_LANDMARK.has(String(category)))) return [];
+    const kinds = entry.c.map(String);
+    if (kinds.some((category) => NOT_A_LANDMARK.has(category)) || !kinds.some((category) => LANDMARK_KINDS.has(category))) return [];
     const lon = Number(entry.at[0]);
     const lat = Number(entry.at[1]);
     return Number.isFinite(lon) && Number.isFinite(lat) ? [{ name: entry.name.trim(), at: { lon, lat } }] : [];
@@ -188,7 +190,7 @@ export function sunriseCandidates(spots: readonly OverlookSpot[], at: Coordinate
       sunrise: {
         firstSunUtc: new Date(view.firstSunMs).toISOString(),
         sunriseUtc: new Date(view.sunriseMs).toISOString(),
-        dawnUtc: new Date(view.dawnMs).toISOString(),
+        ...(view.dawnMs === null ? {} : { dawnUtc: new Date(view.dawnMs).toISOString() }),
         ...facing(spot, view),
       },
     });

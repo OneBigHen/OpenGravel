@@ -67,6 +67,7 @@ describe("overlook spots", () => {
     const index = { places: [
       { id: "osm:a", name: "North Lookout", c: ["viewpoint"], at: [-75.99, 40.64] },
       { id: "osm:b", name: "Owl Totem Pole", c: ["public-art"], at: [-75.9901, 40.6401] },
+      { id: "osm:g", name: "Sunoco", c: ["fuel"], at: [-75.9902, 40.6402] },
       { id: "osm:c", name: "Hawk Mountain Sanctuary", c: ["nature"], at: [-75.99, 40.645] },
       { id: "osm:d", name: "Observation Deck", c: ["viewpoint"], at: [-76.5, 40.64] },
       { id: "osm:e", name: "Far Park", c: ["nature"], at: [-76.5, 40.66] },
@@ -127,7 +128,7 @@ describe("sunrise candidates", () => {
     expect(Date.parse(rock.firstSunUtc)).toBeGreaterThan(Date.parse("2026-12-16T12:10:00Z"));
     expect(Date.parse(rock.firstSunUtc)).toBeLessThan(Date.parse("2026-12-16T12:30:00Z"));
     expect(Date.parse(rock.firstSunUtc)).toBeGreaterThanOrEqual(Date.parse(rock.sunriseUtc));
-    const dawnBefore = (Date.parse(rock.sunriseUtc) - Date.parse(rock.dawnUtc)) / 60_000;
+    const dawnBefore = (Date.parse(rock.sunriseUtc) - Date.parse(rock.dawnUtc!)) / 60_000;
     expect(dawnBefore).toBeGreaterThan(25);
     expect(dawnBefore).toBeLessThan(35);
     expect(candidates[1]!.sunrise).toMatchObject({ evidence: "tagged", mappedToward: 90 });

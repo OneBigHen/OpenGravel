@@ -81,6 +81,13 @@ describe("the sunrise lead line", () => {
       .toMatch(/^Sky at sunrise \(7:20 am\) near you: Cloudy, 40% chance of rain\. The sun may not show\. First light 6:50 am/);
     expect(sunriseLeadLine(null, rows, NOW, ZONE)).toBe("First light 6:50 am: the ride there starts in the dark, and deer are out at dawn.");
     expect(sunriseLeadLine(null, [], NOW, ZONE)).toBeNull();
+    // A morning with no civil dawn (a far-north summer) says nothing of the dark rather than guess.
+    const noDawn = overlook("Hawk Mountain", 20);
+    const { dawnUtc, ...rest } = noDawn.sunrise!;
+    void dawnUtc;
+    const [row] = rankFoodRun("sunrise", [{ ...noDawn, sunrise: rest }], HOME, NOW, ZONE);
+    expect(row!.dawnMs).toBeUndefined();
+    expect(sunriseLeadLine(sky, [row!], NOW, ZONE)).toBe("Sky at sunrise (7:20 am) near you: Mostly Clear.");
   });
 });
 
