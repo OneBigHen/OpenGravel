@@ -691,14 +691,6 @@
   }
 }
 
-/* Nothing planned: no sheet docks over the map, so the timeline sits just
-   above the home indicator instead of floating where a sheet would be. */
-@media (max-width: 1180px) and (min-height: 501px) {
-  .og-planner:has(.og-planner__sheet[data-idle="true"][data-detent="peek"]) .og-radar {
-    bottom: calc(var(--og-safe-bottom) + var(--og-space-3));
-  }
-}
-
 @media (orientation: landscape) and (max-height: 500px) {
   .og-radar {
     right: calc(var(--og-safe-right) + var(--og-space-3));
