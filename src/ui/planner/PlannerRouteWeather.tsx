@@ -13,6 +13,8 @@
  * Each sample uses its actual ETA to select the provider’s hourly reading.
  */
 
+import { useState } from "react";
+
 import type { PlannerPreparationRoute } from "@/application/preparation/planner-context";
 import type { DepartureIntent, TimeIntent } from "@/domain/ride/types";
 import { plannerDepartureOf, usePlannerDaylight } from "@/ui/planner/hooks/usePlannerDaylight";
@@ -25,6 +27,8 @@ import { DirtAfterRainLine, dirtAfterRainWarns, useDirtAfterRain } from "@/ui/we
 import type { DirtRunShare } from "@/application/weather/dirt-after-rain";
 import type { RouteInstruction } from "@/domain/route/types";
 import { RideFeelLine, SunGlareLine, rideFeelOf, underTheSky, useSunGlare } from "@/ui/weather/RiderForecast";
+import { BestTimeLine, bestTimeReading } from "@/ui/weather/BestTimeToRide";
+import { useRideWindow } from "@/ui/weather/useRideWindow";
 
 function departureDaylight(start: RouteWeatherSubject["line"][number] | undefined, departure: string): SunState | null {
   if (start === undefined) return null;
@@ -47,9 +51,11 @@ export interface PlannerRouteWeatherProps {
   readonly time: TimeIntent;
   readonly showVerdict?: boolean;
   readonly onExpand?: (() => void) | undefined;
+  /** Sets the ride's departure: "Leave then" on the best time to ride. */
+  readonly onDepartureChange?: ((departure: DepartureIntent) => void) | undefined;
 }
 
-export function PlannerRouteWeather({ route, departure, time, showVerdict = true, onExpand, surfaceRuns, instructions }: PlannerRouteWeatherProps) {
+export function PlannerRouteWeather({ route, departure, time, showVerdict = true, onExpand, onDepartureChange, surfaceRuns, instructions }: PlannerRouteWeatherProps) {
   const durationSeconds =
     route === null || !Number.isFinite(route.durationSeconds) || route.durationSeconds <= 0
       ? null
@@ -72,9 +78,19 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
     state.status === "ready" ? state.report.samples : null,
   );
   const glareLine = glare === null ? null : <SunGlareLine reading={glare} />;
+  // Best time to ride: only when the rider picks the departure (an arrive-by or
+  // return-by ride leaves when it must), and never for a hike.
+  const picksDeparture = time.kind === "none" || time.kind === "budget";
+  const rideWindow = useRideWindow(showVerdict && picksDeparture && route !== null && durationSeconds !== null
+    ? { line: route.geometry, durationSeconds, distanceMeters: route.distanceMeters ?? null, timeZone: riderTimeZone ?? null }
+    : null);
+  const [openedAt] = useState(() => Date.now());
+  const best = departureAt === null ? null : bestTimeReading(rideWindow, Date.parse(departureAt), openedAt, riderTimeZone ?? null);
+  const bestLine = best === null ? null : <BestTimeLine reading={best}
+    onLeave={onDepartureChange === undefined ? undefined : (at) => onDepartureChange({ kind: "future", at })} />;
   if (subject === null || departureAt === null || durationSeconds === null) return null;
   // Lines out of the fold; a phone's half sheet folds them behind the conditions row, which then wears a dot.
-  const outOfFold = (glare?.prominent ? 1 : 0) + (dirtWarning === null ? 0 : 1);
+  const outOfFold = (best?.prominent ? 1 : 0) + (glare?.prominent ? 1 : 0) + (dirtWarning === null ? 0 : 1);
   const strip = <RouteWeatherStrip state={state} timeZone={riderTimeZone ?? null} />;
   if (!showVerdict) return <div className="og-route-weather-well" data-testid="planner-route-weather">{strip}</div>;
 
@@ -97,8 +113,9 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
           ? <strong data-testid="route-weather-loading" role="status">Checking the forecast…</strong>
           : <strong data-testid="route-weather-unavailable">Forecast unavailable</strong>}
       </summary>
-      <div className="og-condition-facts"><span data-testid="ride-daylight">{light}</span>{glare?.prominent ? null : glareLine}{dirtFact}</div>
+      <div className="og-condition-facts"><span data-testid="ride-daylight">{light}</span>{glare?.prominent ? null : glareLine}{best?.prominent ? null : bestLine}{dirtFact}</div>
     </details>
+    {best?.prominent ? bestLine : null}
     {glare?.prominent ? glareLine : null}
     {dirtWarning}
   </div>;
@@ -128,8 +145,9 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
       {leavesNow && later !== null && <span>Leave in an hour · rain up to {Math.round(later)}%{margin !== null && !beforeDawn && margin > 0 && margin < 60 ? ", finish after sunset" : ""}</span>}
       {feel?.prominent ? null : feelLine}
       {glare?.prominent ? null : glareLine}
+      {best?.prominent ? null : bestLine}
       {dirtFact}
       {strip}
     </div>
-  </details>{glare?.prominent ? glareLine : null}{feel?.prominent ? feelLine : null}{dirtWarning}</div>;
+  </details>{best?.prominent ? bestLine : null}{glare?.prominent ? glareLine : null}{feel?.prominent ? feelLine : null}{dirtWarning}</div>;
 }
