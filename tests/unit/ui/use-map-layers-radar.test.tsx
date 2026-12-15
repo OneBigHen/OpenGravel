@@ -44,9 +44,14 @@ describe("rain radar in the map layers view", () => {
   it("starts on the newest past frame and hands that frame to the scene", async () => {
     const { result } = renderHook(() => useMapLayers(makeSource()));
 
-    await waitFor(() => expect(result.current.radar?.frames).toHaveLength(3));
+    // The list lands one render before the timeline starts on it (an effect):
+    // wait for the started timeline, not just the frames, or a loaded machine
+    // reads that in-between render as "paused".
+    await waitFor(() => {
+      expect(result.current.radar?.frames).toHaveLength(3);
+      expect(result.current.radar?.playing).toBe(true);
+    });
     expect(result.current.radar?.index).toBe(1);
-    expect(result.current.radar?.playing).toBe(true);
     expect(result.current.status["weather-radar"]).toBe("ready");
     expect(result.current.scene?.radarTiles).toBe(
       "https://tilecache.rainviewer.com/v2/radar/latest/256/{z}/{x}/{y}/2/1_1.png",
