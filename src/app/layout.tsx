@@ -134,6 +134,24 @@ window.addEventListener("error",function(e){if(isSheet(e.target))recover();},tru
 window.addEventListener("load",function(){var links=document.querySelectorAll('link[rel="stylesheet"]');for(var i=0;i<links.length;i++){if(!links[i].sheet){recover();return;}}});
 })();`;
 
+/**
+ * iOS Home Screen app height. In standalone mode some iOS versions size `100vh`
+ * and `100dvh` short of the screen (WebKit 316008), leaving an empty strip under
+ * the map. When the app runs standalone and fills the screen's width, measure the
+ * screen itself and publish it as `--og-app-h`; layouts read
+ * `var(--og-app-h, 100dvh)`. A gap bigger than any status-bar bug (Stage Manager,
+ * split view) is left alone, and the keyboard never shrinks the map.
+ */
+const STANDALONE_HEIGHT_SCRIPT = `(function(){
+try{if(!navigator.standalone)return;}catch(e){return}
+var d=document.documentElement;
+function set(){var portrait=innerHeight>=innerWidth,long=Math.max(screen.width,screen.height),short=Math.min(screen.width,screen.height);
+var w=portrait?short:long,h=portrait?long:short;
+if(Math.abs(innerWidth-w)>2||h<innerHeight||h-innerHeight>120){d.style.removeProperty("--og-app-h");return;}
+d.style.setProperty("--og-app-h",h+"px");}
+set();addEventListener("resize",set);addEventListener("orientationchange",function(){setTimeout(set,250);});
+})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -149,6 +167,8 @@ export default function RootLayout({
             __html: "try{if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())document.documentElement.dataset.native='1'}catch(e){}",
           }}
         />
+        {/* An installed iPhone app fills the whole screen, not iOS's short 100dvh. */}
+        <script dangerouslySetInnerHTML={{ __html: STANDALONE_HEIGHT_SCRIPT }} />
         {/* A stylesheet that fails to load (a restart mid-request, a dropped
             connection) would leave the page in browser-default styling (AQ-03).
             Reload once to fetch it again; the stamp stops a reload loop. */}
