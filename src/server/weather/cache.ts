@@ -29,7 +29,7 @@ export const WEATHER_CACHE_TTL_MS = Math.min(
 );
 
 /** What a cache entry holds; the weather endpoints never share a key. */
-export type WeatherCacheKind = "snapshot" | "forecast" | "wind" | "rain";
+export type WeatherCacheKind = "snapshot" | "forecast" | "wind" | "dirt";
 
 /** One rounded forecast cell and the key it is stored under. */
 export interface WeatherCell {
