@@ -42,6 +42,9 @@ import type { GeometryStore } from "@/application/geometry/geometry-store";
 import { RideCard } from "@/ui/ride/RideCard";
 import { RideFactLine, type RideLineFact } from "@/ui/ride/RideFactLine";
 import { buildStoredRideCard } from "@/application/ride-metrics/ride-card";
+import { RideNewStamps } from "@/ui/passport/RideNewStamps";
+import { usePassport } from "@/ui/passport/usePassport";
+import "@/ui/passport/passport.css";
 
 const NO_EXPORT_CAPABILITIES = {
   plannedRoute: false,
@@ -228,6 +231,9 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   const [removed, setRemoved] = useState<RideSummary | null>(null);
   const removal = useRef<{ ride: RideSummary; timer: ReturnType<typeof setTimeout> } | null>(null);
   const expandedRef = useRef<ReadonlySet<string>>(new Set());
+  // The passport reads only once a ridden ride's details are opened.
+  const wantsStamps = rides.some((ride) => ride.recordedTrack !== undefined && expanded.has(ride.rideId));
+  const passport = usePassport(library, wantsStamps).state;
   const roadProgressRequests = useRef(new Map<string, { readonly controller: AbortController }>());
   // Until the rider picks a segment, the first non-empty load picks the one
   // that actually has rides, so a recorded-only library never opens empty.
@@ -569,6 +575,11 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
         />
       </header>
 
+      <Link className="og-passport-link" href="/rides/passport" data-testid="passport-link">
+        <span>Ride Passport</span>
+        <span className="og-passport-link__hint">Places you have ridden past</span>
+      </Link>
+
       {/* An empty library is one line and one way out. Dropping a file on it
           still starts the import flow without competing with the button. */}
       {libraryIsEmpty ? (
@@ -829,6 +840,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                     <p>{sourceText(ride)}</p>
                     <RideCreditLine credit={ride.credit} />
                     <p>Saved {formatRideDate(ride.savedAt)}</p>
+                    {ride.recordedTrack === undefined ? null : <RideNewStamps state={passport} rideId={ride.rideId} />}
                     {/* R3-7: "offline" is said only by the switch, and only when every tile is kept. */}
                     {ridePacks === undefined || ride.recordedTrack !== undefined || ride.exportCapabilities?.plannedRoute !== true ? null : (
                       <KeepForNoSignal rideId={ride.rideId} service={ridePacks} />

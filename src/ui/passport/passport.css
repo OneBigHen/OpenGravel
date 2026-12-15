@@ -1,0 +1,42 @@
+/* Ride Passport: the page, and the one quiet line on a planned or ridden ride. */
+.og-passport-line { margin: 0; color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.4; }
+
+.og-passport__collections { display: grid; gap: var(--og-space-3); margin-top: var(--og-space-4); list-style: none; }
+.og-passport__collection { min-width: 0; border: 1px solid var(--og-line); border-radius: var(--og-radius-card); background: var(--og-surface); }
+
+.og-passport__row, .og-passport-link {
+  min-height: var(--og-touch); border: 0; background: transparent; color: var(--og-ink); font: inherit; text-decoration: none; cursor: pointer;
+}
+.og-passport__row { display: grid; gap: var(--og-space-2); width: 100%; padding: var(--og-space-3) var(--og-space-4); border-radius: inherit; text-align: left; }
+.og-passport__row:focus-visible, .og-passport__plan:focus-visible, .og-passport-link:focus-visible {
+  outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset);
+}
+.og-passport__row-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--og-space-3); }
+.og-passport__row-name { font-size: var(--og-text-body); font-weight: 700; }
+.og-passport__row-count, .og-passport__place-meta, .og-passport__note, .og-passport__subhead, .og-passport__credit, .og-passport-link__hint {
+  color: var(--og-ink-2); font-size: var(--og-text-meta); font-variant-numeric: tabular-nums;
+}
+.og-passport__row-count { flex: none; }
+
+/* A slim bar: the fill is the primary green, the track a quiet well. */
+.og-passport__bar { display: block; width: 100%; height: 6px; border: 0; border-radius: var(--og-radius-pill); background: var(--og-surface-2); appearance: none; overflow: hidden; }
+.og-passport__bar::-webkit-progress-bar { background: var(--og-surface-2); }
+.og-passport__bar::-webkit-progress-value { background: var(--og-primary); border-radius: var(--og-radius-pill); }
+.og-passport__bar::-moz-progress-bar { background: var(--og-primary); border-radius: var(--og-radius-pill); }
+
+.og-passport__panel { display: grid; gap: var(--og-space-2); padding: var(--og-space-1) var(--og-space-4) var(--og-space-4); border-top: 1px solid var(--og-line); }
+.og-passport__subhead { margin: var(--og-space-2) 0 0; font-weight: 700; }
+.og-passport__note { margin: 0; }
+.og-passport__places { display: grid; list-style: none; }
+.og-passport__place { display: grid; gap: 2px; min-width: 0; padding: var(--og-space-3) 0; border-bottom: 1px solid var(--og-line); }
+.og-passport__place:last-child { border-bottom: 0; }
+.og-passport__place-name { overflow-wrap: anywhere; font-size: var(--og-text-body); font-weight: 600; }
+.og-passport__plan { justify-self: start; margin-top: var(--og-space-2); min-height: var(--og-touch); }
+.og-passport__credit { margin-top: var(--og-space-4); }
+
+.og-passport-link {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--og-space-1) var(--og-space-3);
+  margin-bottom: var(--og-space-3); padding: var(--og-space-2) var(--og-space-4);
+  border: 1px solid var(--og-line); border-radius: var(--og-radius-card); background: var(--og-surface); font-weight: 600;
+}
+.og-passport-link__hint { font-weight: 500; }

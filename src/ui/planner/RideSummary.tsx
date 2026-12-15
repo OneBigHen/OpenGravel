@@ -56,6 +56,7 @@ import { SurpriseHighlights, type SurpriseResult } from "./SurpriseHighlights";
 import { surpriseHero } from "@/application/planner/surprise";
 import { useOneTapSave } from "./useOneTapSave";
 import { RoadLooks } from "@/ui/planner/RoadLooks";
+import { PassportRideLine } from "@/ui/passport/PassportRideLine";
 
 const ShareSheet = dynamic(() => import("@/ui/sharing/ShareSheet").then((mod) => mod.ShareSheet), { loading: () => <p className="og-composer__reason" role="status">Opening sharing…</p> });
 
@@ -332,6 +333,7 @@ export function RideSummary({
       {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={onOpenDetails}>Stops</button>}
     </div> : null}
     {!comparing && !computing ? <>{conditions}{onOpenDetails ? null : stopTabs}</> : null}
+    {comparing || computing ? null : <PassportRideLine line={geometry} libraryService={libraryService} />}
     {comparing || computing ? null : <RoadLooks routeId={routeLine?.routeId ?? null} line={geometry} surfaceRuns={card.surfaceRuns} distanceMeters={card.distanceMeters} turnIndexes={routeLine?.instructions?.flatMap((turn) => turn.geometryIndex === undefined ? [] : [turn.geometryIndex])} />}
     {showQuickStyle && rideStyle !== undefined ? <PhoneQuickStyle model={rideStyle} /> : null}
     {weatherLine === null ? null : <p className="og-phone-summary__weather" data-testid="phone-weather">{weatherLine}</p>}
