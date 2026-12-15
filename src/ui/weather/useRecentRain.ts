@@ -47,9 +47,13 @@ export function recentRainKey(points: readonly Coordinate[]): string {
 
 function isReading(value: unknown): value is DirtRainReading {
   if (typeof value !== "object" || value === null) return false;
-  const { inches48h, hoursSinceRain } = value as Record<string, unknown>;
+  const { inches48h, hoursSinceRain, frozenHours7d, soilNowC, hoursSinceFrozen } = value as Record<string, unknown>;
   const numberOrNull = (field: unknown) => field === null || (typeof field === "number" && Number.isFinite(field) && field >= 0);
-  return numberOrNull(inches48h) && numberOrNull(hoursSinceRain);
+  // The ground fields are optional (an older server omits them); a temperature may be below zero.
+  const optional = (field: unknown, check: (field: unknown) => boolean) => field === undefined || check(field);
+  const celsiusOrNull = (field: unknown) => field === null || (typeof field === "number" && Number.isFinite(field));
+  return numberOrNull(inches48h) && numberOrNull(hoursSinceRain) && optional(frozenHours7d, numberOrNull) && optional(soilNowC, celsiusOrNull)
+    && optional(hoursSinceFrozen, numberOrNull);
 }
 
 async function request(key: string, points: readonly Coordinate[]): Promise<RecentRainState> {
