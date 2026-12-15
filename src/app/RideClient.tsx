@@ -37,6 +37,7 @@ import { createLibraryService } from "@/application/library/library-service";
 import { createBrowserPositionSource } from "@/infrastructure/ride/browser-position-source";
 import { createBrowserSpeech } from "@/infrastructure/ride/browser-speech";
 import { createCurveVoiceCache } from "@/application/ride-session/curves-ahead";
+import { createGlareVoiceCache } from "@/application/ride-session/glare-ahead";
 import { createSurfaceVoiceCache, type SurfaceVoice } from "@/application/ride-session/surface-ahead";
 import { isVoiceMuted, mutableSpeech, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import { readNavScreen } from "@/ui/navigation/nav-screen";
@@ -280,6 +281,7 @@ export function RideClient({
     const riderSettings = createLocalStorageRiderSettings();
     const surfaceVoiceFor = createSurfaceVoiceCache(() => riderSettings.read().units);
     const curveVoiceFor = createCurveVoiceCache(() => riderSettings.read().units);
+    const glareVoiceFor = createGlareVoiceCache();
     const store = createRideFocusStore({
       controller: sessions,
       announceOpportunity: (text) => { void opportunityVoice?.speakText?.(text); },
@@ -343,11 +345,19 @@ export function RideClient({
             (route.maneuvers ?? []).filter((maneuver) => maneuver.kind !== "continue" && maneuver.kind !== "arrive")
               .map((maneuver) => maneuver.atDistanceMeters),
           );
+          // "Low sun in your eyes in about a minute": the real sun against the
+          // road ahead, at the route's own pace.
+          const duration = routeFacts?.routeDurationSeconds;
+          const glare = duration === undefined || !(duration > 0)
+            ? undefined
+            : glareVoiceFor(JSON.stringify([state.sessionId, routeId, planningGeneration]), routeLine, duration);
           const surface = announceSurface;
-          // One sentence slot: a bend (nearer, and time-critical) goes first and
-          // the surface line waits for the next fix rather than evicting it.
+          // One sentence slot: a bend (nearer, and time-critical) goes first,
+          // then the low sun; the surface line waits for the next fix rather
+          // than evicting either.
           announceSurface = async (progress, speech) => {
             if (await curves(progress, speech)) return;
+            if (glare !== undefined && await glare(progress, speech)) return;
             await surface?.(progress, speech);
           };
         } else if (activity === "track" && routeLine.length >= 2) {
