@@ -59,6 +59,7 @@ import {
   type RecordingTelemetry,
 } from "@/domain/recording/telemetry";
 import type { GuidedReroutePlanner, GuidedRerouteResult } from "@/application/ride-session/guided-reroute";
+import { clearApproach, requestApproach } from "@/application/ride-session/approach-request";
 import type { SpotifyPlayerPort, SpotifyPlayerSnapshot } from "@/application/ride-session/ports/spotify-player";
 import { buildRideFocusViewModel } from "@/application/ride-session/ride-focus-view-model";
 import { rideCardFromTelemetry } from "@/application/ride-metrics/ride-card";
@@ -3257,5 +3258,56 @@ describe("a tight bend coming up, on the maneuver card", () => {
     const viewModel = store.getState().viewModel!;
     act(() => store.setState({ viewModel: { ...viewModel, progress: { ...viewModel.progress, fraction: 0.8 } } }));
     expect(screen.queryByTestId("ride-curve-ahead")).toBeNull();
+  });
+});
+
+describe("riding to the start of a ride the rider asked for from afar", () => {
+  /** The rider sits beside the middle of the line, about a mile from its start. */
+  async function beside(harnessed: Harness): Promise<void> {
+    await act(async () => {
+      await harnessed.controller.dispatch(positionUpdatedEvent(
+        { coordinate: { lon: -75.4301, lat: 40.1201 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: 0, speedMps: 0 },
+        NOW,
+      ));
+      harnessed.tick();
+    });
+  }
+
+  afterEach(() => clearApproach());
+
+  it("heads to the start even when the loop passes near the rider, with no second question", async () => {
+    const plan = vi.fn<GuidedReroutePlanner["plan"]>(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
+    requestApproach(String(RIDE_ID), { autoStart: false });
+    const harnessed = await harness({ reroutePlanner: { plan } });
+    await beside(harnessed);
+    await waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    expect(plan.mock.calls[0]?.[0]).toMatchObject({ followLine: true });
+  });
+
+  it("without being asked, a rider beside the line just rides from there", async () => {
+    const plan = vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
+    const harnessed = await harness({ reroutePlanner: { plan } });
+    await beside(harnessed);
+    expect(plan).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("ride-far-from-start")).toBeNull();
+  });
+
+  it("when no way to the start is found, the choice comes back instead of leaving the rider with nothing", async () => {
+    const plan = vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
+    requestApproach(String(RIDE_ID));
+    const harnessed = await harness({ reroutePlanner: { plan } });
+    await beside(harnessed);
+    await waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      harnessed.tick();
+    });
+    const card = await screen.findByTestId("ride-far-from-start");
+    expect(within(card).getByTestId("ride-head-to-start")).toBeEnabled();
+    expect(within(card).getByTestId("ride-far-dismiss")).toBeEnabled();
+    // Riding from here instead is the rider's way out.
+    await act(async () => {
+      fireEvent.click(within(card).getByTestId("ride-far-dismiss"));
+    });
+    expect(screen.queryByTestId("ride-far-from-start")).toBeNull();
   });
 });

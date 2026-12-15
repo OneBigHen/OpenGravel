@@ -77,3 +77,38 @@ test("an Explore ride from far away rides to the start without a No route yet sc
   await expect(page.getByText("No route yet")).toHaveCount(0);
   await expect(page.getByTestId("ride-far-from-start")).toHaveCount(0);
 });
+
+/**
+ * "Ride this" from far away opens the ride on the map for a look, and the
+ * rider's own Start then rides to the start first: no "No route yet", and no
+ * second "Head to the start" question on the ride screen. On a phone.
+ */
+test("an Explore ride from far away: Ride this, then Start, rides to the start first", async ({ page, context }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 393, height: 852 });
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ longitude: -75.1, latitude: 40.18, accuracy: 10 });
+  const plans: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/api/route-plan")) plans.push(request.postDataJSON());
+  });
+  await page.goto("/explore/sample-ridge-loop");
+  await expect(page.getByTestId("ride-to-start")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("Start takes you to the start first.")).toBeVisible();
+  await page.getByTestId("ride-this").click();
+  await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
+  // The rider looks first: nothing starts by itself.
+  const start = page.getByTestId("start-ride");
+  await expect(start).toBeVisible({ timeout: 30_000 });
+  await expect(page).not.toHaveURL(/\/ride/);
+  await start.click();
+  await expect(page).toHaveURL(/\/ride/, { timeout: 60_000 });
+  await context.setGeolocation({ longitude: -75.1, latitude: 40.18, accuracy: 8 });
+  await expect.poll(() => plans.length, { timeout: 60_000 }).toBeGreaterThan(0);
+  expect(JSON.stringify(plans.at(-1))).toContain("-75.1");
+  await expect(page.getByText("No route yet")).toHaveCount(0);
+  await expect(page.getByTestId("ride-far-from-start")).toHaveCount(0);
+  // The way out is still there: the ride's controls end it.
+  await page.getByTestId("ride-menu").click();
+  await expect(page.getByText("End ride")).toBeVisible();
+});
