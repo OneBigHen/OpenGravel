@@ -11,14 +11,15 @@
  * (120–400 m) and how far the valley lies below (0.4–2 km).
  *
  * - **Faces the sunset** when OSM's own `direction` points within
- *   {@link TAGGED_FACING_DEG}° of it (a mapper stood there), or, with no tag,
+ *   {@link TAGGED_FACING_DEG}° of it or a mapped `from-to` sector holds it (a
+ *   mapper stood there), or, with no tag,
  *   when the rim drops toward it nearly as steeply as it drops anywhere
  *   ({@link RIM_SHARE} of its steepest) and the valley lies at least
  *   {@link VALLEY_METERS} below. Checked against the 79 viewpoints whose
  *   mappers gave a direction, that terrain rule agrees with 81% of their
  *   directions and wrongly calls about 10% of the other ways a view. A
- *   lookout tower sees every way, unless it is a fire tower not marked open
- *   to climb. A tagged direction that points elsewhere wins over the terrain.
+ *   climbable lookout tower sees every way (its tag names the highlight). A
+ *   tagged direction that points elsewhere wins over the terrain.
  * - **Last sun** is the last minute the top of the sun (refraction included)
  *   clears the measured skyline at its own azimuth: a high ridge ends the day
  *   early. A skyline below level never stretches the day past the standard
@@ -43,8 +44,10 @@ export const RIM_METERS = 10;
 export const RIM_SHARE = 0.75;
 /** The valley in front (0.4–2 km out) must lie at least this far below the eye. */
 export const VALLEY_METERS = 25;
-/** An OSM `direction` this close to the sunset azimuth faces it. */
+/** An OSM `direction` bearing this close to the sunset azimuth faces it (a bearing is the middle of a view). */
 export const TAGGED_FACING_DEG = 45;
+/** A mapped sector is the view's own edges: only this much past them still counts. */
+const ARC_MARGIN_DEG = 10;
 /** The terrain is read this far either side of the sunset azimuth. */
 const TERRAIN_FACING_DEG = 10;
 /** The standard sunset: the sun's centre 0.833° below a flat horizon (refraction and radius). */
@@ -59,8 +62,10 @@ export interface ViewpointHorizon {
   readonly n: readonly number[];
   /** How far the ground lies below the eye 0.4–2 km out (the valley) per direction, in metres. */
   readonly f: readonly number[];
-  /** The OSM `direction` tag in degrees, when the mapper gave one. */
+  /** The OSM `direction` tag's single bearings, when the mapper gave them. */
   readonly dir?: readonly number[];
+  /** The OSM `direction` tag's `from-to` sectors (clockwise), when the mapper gave them. */
+  readonly arc?: readonly (readonly [number, number])[];
   /** A lookout tower open to climb: above the trees, so every direction is a view. */
   readonly tower?: boolean;
 }
@@ -116,12 +121,33 @@ export function dropToward(view: ViewpointHorizon, azimuth: number): { readonly 
   return rim === null || valley === null ? null : { rim, valley };
 }
 
+function insideArc(azimuth: number, [from, to]: readonly [number, number]): boolean {
+  const span = (to - from + 360) % 360;
+  const offset = (azimuth - from + 360) % 360;
+  return offset <= span || Math.min(angleBetween(azimuth, from), angleBetween(azimuth, to)) <= ARC_MARGIN_DEG;
+}
+
+/** The mapper's bearing nearest `azimuth` (inside a mapped sector, the azimuth itself); `undefined` with no tag. */
+export function mappedToward(view: ViewpointHorizon, azimuth: number): number | undefined {
+  const marks = [
+    ...(view.dir ?? []),
+    ...(view.arc ?? []).map(([from, to]) => {
+      if ((azimuth - from + 360) % 360 <= (to - from + 360) % 360) return azimuth;
+      return angleBetween(azimuth, from) < angleBetween(azimuth, to) ? from : to;
+    }),
+  ];
+  return marks.length === 0 ? undefined : marks.reduce((best, mark) => (angleBetween(mark, azimuth) < angleBetween(best, azimuth) ? mark : best));
+}
+
 /** Whether the view looks toward `azimuth`, and on what evidence. */
 export function facesAzimuth(view: ViewpointHorizon, azimuth: number): { readonly faces: boolean; readonly evidence: SunsetView["evidence"] } {
-  if (view.dir !== undefined && view.dir.length > 0) {
-    return { faces: view.dir.some((direction) => angleBetween(direction, azimuth) <= TAGGED_FACING_DEG), evidence: "tagged" };
-  }
+  // A climbable lookout tower sees over the trees every way; a direction on it names the highlight, not the limit.
   if (view.tower === true) return { faces: true, evidence: "tower" };
+  if ((view.dir?.length ?? 0) + (view.arc?.length ?? 0) > 0) {
+    const faces = (view.dir ?? []).some((direction) => angleBetween(direction, azimuth) <= TAGGED_FACING_DEG)
+      || (view.arc ?? []).some((arc) => insideArc(azimuth, arc));
+    return { faces, evidence: "tagged" };
+  }
   const drop = dropToward(view, azimuth);
   const steepest = view.n.length === HORIZON_DIRECTIONS ? Math.max(...view.n) : Number.POSITIVE_INFINITY;
   const faces = drop !== null && drop.rim >= RIM_METERS && drop.rim >= RIM_SHARE * steepest && drop.valley >= VALLEY_METERS;
@@ -154,7 +180,8 @@ export function nextSunsetMs(at: Coordinate, fromMs: number): number | null {
         if (altitudeAt(at, middle) > SUNSET_ALTITUDE_DEG) low = middle;
         else high = middle;
       }
-      return Math.round(low / 30_000) * 30_000;
+      // The half minute before the crossing: the sun is still up at the time named.
+      return Math.floor(low / 30_000) * 30_000;
     }
     previous = altitude;
   }
@@ -176,7 +203,9 @@ export function sunsetViewAt(view: ViewpointHorizon, at: Coordinate, fromMs: num
     if (sun === null) break;
     // Beyond the 15 km measured, a skyline below level is not known to stay low: it ends at the standard sunset.
     const horizon = Math.max(0, horizonAngleAt(view, sun.azimuth) ?? 0);
-    if (sun.altitude > horizon - SUN_SEMI_DIAMETER_DEG - refractionAt(horizon)) {
+    // A level skyline is the standard sunset itself; a raised one, its top edge with that height's refraction.
+    const threshold = horizon === 0 ? SUNSET_ALTITUDE_DEG : horizon - SUN_SEMI_DIAMETER_DEG - refractionAt(horizon);
+    if (sun.altitude > threshold) {
       lastSunMs = ms;
       break;
     }

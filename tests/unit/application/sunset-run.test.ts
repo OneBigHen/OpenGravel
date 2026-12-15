@@ -22,17 +22,20 @@ describe("sunset run", () => {
     // 20 mi × 1.3 at 40 mph is just over 39 minutes; 20 minutes to settle; the minute before: leave by 3:41.
     expect(row!.hours).toBe("Leave by 3:41 · last sun 4:41 pm");
     expect(row!.open).toBe(true);
+    // Directions from the row plans the ride for then.
+    expect(row!.leaveAtMs).toBe(Date.parse("2026-12-15T20:41:00Z"));
     expect(row!.note).toBe("The land drops 590 ft to the southwest");
     expect(row!.reason).toBe("Faces the sunset, a good ride away");
   });
 
   it("says go now when the margin is gone, and too late when it is", () => {
     const late = Date.parse("2026-12-15T21:10:00Z");
+    // With one in reach, the ones out of reach are left off; with none, they say so.
     const rows = rankFoodRun("sunset", [overlook("Far Rim", 30), overlook("Near Rim", 10)], HOME, late, ZONE);
-    expect(rows.map((row) => [row.place.name, row.hours, row.open])).toEqual([
-      ["Near Rim", "Go now · last sun 4:41 pm", true],
-      ["Far Rim", "The sun is down before you get there", false],
-    ]);
+    expect(rows.map((row) => [row.place.name, row.hours, row.open])).toEqual([["Near Rim", "Go now · last sun 4:41 pm", true]]);
+    expect(rows[0]!.leaveAtMs).toBeUndefined();
+    const none = rankFoodRun("sunset", [overlook("Far Rim", 30)], HOME, late, ZONE);
+    expect(none.map((row) => [row.place.name, row.hours, row.open])).toEqual([["Far Rim", "The sun is down before you get there", false]]);
   });
 
   it("names the day when the sunset is tomorrow's", () => {
@@ -85,6 +88,17 @@ describe("golden hour, then happy hour", () => {
       happyHour("Times Unknown", 1, null, null),
     ], NOW, ZONE);
     expect(paired[0]!.then).toBe("Then happy hour at Bube's Brewery, 9 mi on, till 7 pm");
+  });
+
+  it("reads a happy hour known only by its weekly schedule", () => {
+    const rows = rankFoodRun("sunset", [overlook("Hawk Mountain", 20)], HOME, NOW, ZONE);
+    const scheduled = (name: string, miles: number, schedule: string): FoodRunPlace => ({ ...happyHour(name, miles, null, null), schedule });
+    const paired = afterSunset(rows, [
+      scheduled("Weekday Early", 2, "Mon–Fri 3–5 PM"),
+      scheduled("Tuesday Taproom", 7, "Tue–Fri 4–7 PM"),
+      scheduled("Weekend Only", 1, "Sat–Sun 1–8 PM"),
+    ], NOW, ZONE);
+    expect(paired[0]!.then).toBe("Then happy hour at Tuesday Taproom, 7 mi on, till 7 pm");
   });
 
   it("leaves a row alone with no happy hour to pair, or when the sunset is not tonight's", () => {

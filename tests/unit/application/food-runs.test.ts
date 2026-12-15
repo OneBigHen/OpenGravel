@@ -112,6 +112,27 @@ describe("happy hour runs", () => {
   });
 });
 
+describe("happy hours known only by their weekly schedule", () => {
+  const scheduled = (name: string, miles: number, schedule: string): FoodRunPlace =>
+    ({ place: place(name, miles, { provider: "places" }), fromUtc: null, untilUtc: null, specials: [], schedule });
+
+  it("reads the schedule for when the rider gets there", () => {
+    // Saturday 1 pm; 20 mi is about 40 minutes.
+    const rows = rankFoodRun("happy-hour", [
+      scheduled("Weekend Tap", 20, "Sat–Sun 1–3 PM"),
+      scheduled("Later Lounge", 22, "Daily 4:30–6:30 PM"),
+      scheduled("Weekday Only", 18, "Mon–Fri 3–6 PM"),
+      scheduled("Mystery Bar", 21, "Ask your server"),
+    ], HOME, NOW, ZONE);
+    expect(rows.map((row) => [row.place.name, row.hours, row.open])).toEqual([
+      ["Later Lounge", "Happy hour 4:30–6:30 pm", true],
+      ["Weekend Tap", "Happy hour till 3 pm", true],
+      ["Mystery Bar", "Ask your server", undefined],
+      ["Weekday Only", "Over by the time you get there", false],
+    ]);
+  });
+});
+
 describe("event runs", () => {
   const event = (name: string, miles: number, from: string | null, until: string | null, extra: Partial<FoodRunPlace> = {}): FoodRunPlace =>
     ({ place: place(name, miles, { provider: "places" }), fromUtc: from, untilUtc: until, when: "Sat 7 PM", about: "Fairgrounds · festival", ...extra });

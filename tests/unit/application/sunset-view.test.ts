@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   compassWord,
   facesAzimuth,
+  mappedToward,
   HORIZON_DIRECTIONS,
   nextSunsetMs,
   sunsetViewAt,
@@ -93,6 +94,22 @@ describe("sunset view", () => {
     expect(taggedAway).toEqual({ faces: false, evidence: "tagged" });
   });
 
+  it("a mapped sector is its own edges, not 45° past them", () => {
+    const sector = flat(-2, 0, { arc: [[90, 180]] });
+    expect(facesAzimuth(sector, 135).faces).toBe(true);
+    expect(facesAzimuth(sector, 188).faces).toBe(true);
+    expect(facesAzimuth(sector, 225).faces).toBe(false);
+    // A sector across north.
+    expect(facesAzimuth(flat(-2, 0, { arc: [[300, 30]] }), 350).faces).toBe(true);
+    expect(mappedToward(sector, 140)).toBe(140);
+    expect(mappedToward(sector, 188)).toBe(180);
+    expect(mappedToward(flat(-2, 0, { dir: [250, 90] }), 238)).toBe(250);
+  });
+
+  it("a climbable tower sees every way, whatever its direction tag names", () => {
+    expect(facesAzimuth(flat(-2, 0, { tower: true, dir: [90] }), 295)).toEqual({ faces: true, evidence: "tower" });
+  });
+
   it("a tower sees every way; flat land with no tag is never a guessed view", () => {
     expect(facesAzimuth(flat(-2, 0, { tower: true }), 238)).toEqual({ faces: true, evidence: "tower" });
     expect(facesAzimuth(flat(-2, 0), 238)).toEqual({ faces: false, evidence: "terrain" });
@@ -142,11 +159,11 @@ describe("measuring a horizon", () => {
 
 describe("OSM direction tags", () => {
   it("reads degrees, compass words, lists and sectors", () => {
-    expect(parseDirection("270")).toEqual([270]);
-    expect(parseDirection("SW")).toEqual([225]);
-    expect(parseDirection("100;120")).toEqual([100, 120]);
-    expect(parseDirection("200-280")).toEqual([200, 240, 280]);
-    expect(parseDirection("NW-NE")).toEqual([315, 0, 45]);
+    expect(parseDirection("270")).toEqual({ dir: [270] });
+    expect(parseDirection("SW")).toEqual({ dir: [225] });
+    expect(parseDirection("100;120")).toEqual({ dir: [100, 120] });
+    expect(parseDirection("200-280")).toEqual({ arc: [[200, 280]] });
+    expect(parseDirection("NW-NE;180")).toEqual({ dir: [180], arc: [[315, 45]] });
     expect(parseDirection("view")).toBeUndefined();
     expect(parseDirection(undefined)).toBeUndefined();
   });
@@ -185,9 +202,10 @@ describe("the answer key", () => {
     const views = {
       right: { ...fallingToward(240, 150), dir: [240] },
       wrong: { ...fallingToward(60, 150), dir: [240] },
+      sector: { ...fallingToward(240, 150), arc: [[200, 280]] as [number, number][] },
     };
-    // `right`: agrees, no side wrongly a view. `wrong`: the terrain looks the other way (180° and none of the sides).
-    expect(checkAgainstTags(views)).toEqual({ agree: 1, tagged: 2, wrong: 1, away: 6 });
+    // `right` and `sector`: agree, no side wrongly a view. `wrong`: the terrain looks the other way (180° and none of the sides).
+    expect(checkAgainstTags(views)).toEqual({ agree: 2, tagged: 3, wrong: 1, away: 9 });
   });
 });
 

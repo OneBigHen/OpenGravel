@@ -27,6 +27,8 @@ export interface StopRow {
   note?: string;
   /** Where to ride on to afterwards (a sunset run's happy hour). */
   then?: string;
+  /** When to leave for it (a sunset run's "leave by", epoch ms): Directions plans the ride for then. */
+  leaveAtMs?: number;
 }
 
 function availability(open: boolean | undefined) {

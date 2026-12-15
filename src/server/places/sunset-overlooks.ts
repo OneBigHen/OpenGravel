@@ -17,7 +17,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { normalizedName } from "@/application/discover/dedupe";
-import { dropToward, HORIZON_DIRECTIONS, nextSunsetMs, sunsetViewAt, type ViewpointHorizon } from "@/application/discover/sunset-view";
+import { dropToward, HORIZON_DIRECTIONS, mappedToward, nextSunsetMs, sunsetViewAt, type ViewpointHorizon } from "@/application/discover/sunset-view";
 import type { FoodRunPlace, SunsetSky } from "@/application/places/food-runs";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
@@ -70,7 +70,16 @@ export function overlookSpotsFrom(index: unknown, horizons: unknown): OverlookSp
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
     const dirRaw = raw["dir"];
     const dir = Array.isArray(dirRaw) ? dirRaw.filter((value): value is number => typeof value === "number" && Number.isFinite(value)) : [];
-    const horizon: ViewpointHorizon = { h, n, f, ...(dir.length > 0 ? { dir } : {}), ...(raw["tower"] === true ? { tower: true } : {}) };
+    const arcRaw = raw["arc"];
+    const arc = Array.isArray(arcRaw)
+      ? arcRaw.filter((value): value is [number, number] => Array.isArray(value) && value.length === 2 && value.every((end) => typeof end === "number" && Number.isFinite(end)))
+      : [];
+    const horizon: ViewpointHorizon = {
+      h, n, f,
+      ...(dir.length > 0 ? { dir } : {}),
+      ...(arc.length > 0 ? { arc } : {}),
+      ...(raw["tower"] === true ? { tower: true } : {}),
+    };
     const spot = { id, name: name.trim(), at: { lon, lat }, horizon };
     // OSM often maps one overlook twice (a node and its platform way): one row.
     const key = normalizedName(spot.name).replace(/\s+/g, "");
@@ -128,8 +137,7 @@ export function sunsetCandidates(spots: readonly OverlookSpot[], at: Coordinate,
     if (meters > REACH_METERS) continue;
     const view = sunsetViewAt(spot.horizon, spot.at, nowMs);
     if (view === null || !view.faces) continue;
-    const toward = spot.horizon.dir?.reduce((best, direction) =>
-      Math.abs(((direction - view.azimuth) % 360 + 540) % 360 - 180) < Math.abs(((best - view.azimuth) % 360 + 540) % 360 - 180) ? direction : best);
+    const toward = view.evidence === "tagged" ? mappedToward(spot.horizon, view.azimuth) : undefined;
     const valley = dropToward(spot.horizon, view.azimuth)?.valley ?? 0;
     out.push({
       place: {

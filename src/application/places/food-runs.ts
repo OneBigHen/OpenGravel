@@ -20,6 +20,7 @@
 
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { compassWord } from "@/application/discover/sunset-view";
+import { happyHourWindowAt, windowClock } from "@/application/places/happy-hour-schedule";
 import { openingAt } from "@/application/places/opening-hours";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
@@ -179,6 +180,8 @@ export interface FoodRunRow {
   readonly doneMs?: number;
   /** What to ride on to afterwards ("Then happy hour at …"). */
   readonly then?: string;
+  /** A sunset overlook: when to leave for it (epoch ms), when that is still ahead. */
+  readonly leaveAtMs?: number;
 }
 
 function clock(iso: string, timeZone: string | undefined): string | null {
@@ -251,7 +254,7 @@ function weekday(instant: number, timeZone: string | undefined): string {
 }
 
 /** "Leave by 3:55 · last sun 4:41 pm", "Go now · last sun 4:41 pm", or too late; another day names itself ("Tue: leave by…"). */
-function sunsetStatus(facts: SunsetFacts, nowMs: number, arrivalMs: number, timeZone: string | undefined) {
+function sunsetStatus(facts: SunsetFacts, nowMs: number, arrivalMs: number, timeZone: string | undefined): { readonly open: boolean; readonly hours: string; readonly leaveAtMs?: number } | null {
   const lastSun = Date.parse(facts.lastSunUtc);
   if (!Number.isFinite(lastSun)) return null;
   if (arrivalMs + SUNSET_LATEST_MS > lastSun) return { open: false, hours: "The sun is down before you get there" };
@@ -265,7 +268,7 @@ function sunsetStatus(facts: SunsetFacts, nowMs: number, arrivalMs: number, time
   const leaveTime = leaveClock.includes(":") ? leaveClock : leaveClock.replace(/ (am|pm)$/, ":00 $1");
   const leave = leaveTime.slice(-2) === sunClock.slice(-2) ? leaveTime.slice(0, -3) : leaveTime;
   const day = localDay(lastSun, timeZone) === localDay(nowMs, timeZone) ? "" : `${weekday(lastSun, timeZone)}: `;
-  return { open: true, hours: `${day}${day ? "leave" : "Leave"} by ${leave} · last sun ${sunClock}` };
+  return { open: true, hours: `${day}${day ? "leave" : "Leave"} by ${leave} · last sun ${sunClock}`, leaveAtMs: leaveBy };
 }
 
 /** What we know about which way it looks, in a rider's words. */
@@ -289,7 +292,16 @@ export function sunsetSkyLine(sky: SunsetSky | null | undefined, timeZone?: stri
 function happyHourStatus(candidate: FoodRunPlace, arrivalMs: number, timeZone: string | undefined) {
   const from = candidate.fromUtc ? Date.parse(candidate.fromUtc) : Number.NaN;
   const until = candidate.untilUtc ? Date.parse(candidate.untilUtc) : Number.NaN;
-  if (!Number.isFinite(until)) return { open: undefined, hours: candidate.schedule ?? "Times unknown" };
+  if (!Number.isFinite(until)) {
+    // Most of the feed's happy hours come as a weekly schedule only: read it for the moment the rider gets there.
+    const window = happyHourWindowAt(candidate.schedule, arrivalMs, timeZone);
+    if (window === null) return { open: undefined, hours: candidate.schedule ?? "Times unknown" };
+    if (window === "over") return { open: false, hours: "Over by the time you get there" };
+    const end = windowClock(window.endMin);
+    if (window.kind === "on") return { open: true, hours: `Happy hour till ${end}` };
+    const start = windowClock(window.startMin);
+    return { open: true, hours: `Happy hour ${start.slice(-2) === end.slice(-2) ? start.slice(0, -3) : start}–${end}` };
+  }
   const end = clock(candidate.untilUtc!, timeZone);
   if (arrivalMs >= until) return { open: false, hours: "Over by the time you get there" };
   if (Number.isFinite(from) && arrivalMs < from) {
@@ -335,6 +347,7 @@ export function rankFoodRun(
         reason: status.open ? "Faces the sunset, a good ride away" : "Faces the sunset, but too far for this one",
         note: sunsetNote(facts),
         doneMs: Date.parse(facts.lastSunUtc) + SUNSET_LINGER_MS,
+        ...(status.leaveAtMs === undefined ? {} : { leaveAtMs: status.leaveAtMs }),
       }];
     }
     if (kind === "events") {
@@ -367,11 +380,32 @@ export function rankFoodRun(
       ...(note === undefined ? {} : { note }),
     }];
   });
-  return rows.sort((a, b) => a.rank - b.rank).slice(0, MAX_ROWS).map((row): FoodRunRow => {
+  // An overlook the rider cannot reach before the light goes is worth a row only when none can be reached.
+  const shown = kind === "sunset" && rows.some((row) => row.open === true) ? rows.filter((row) => row.open === true) : rows;
+  return shown.sort((a, b) => a.rank - b.rank).slice(0, MAX_ROWS).map((row): FoodRunRow => {
     const { rank, ...rest } = row;
     void rank;
     return rest;
   });
+}
+
+/**
+ * When a happy hour is on, with half an hour to spare, for a rider walking in
+ * at `arriveMs` (already started, or starting within that half hour): its end
+ * in the rider's words; `null` when it is not, or its times are unknown.
+ */
+function happyHourTill(candidate: FoodRunPlace, arriveMs: number, timeZone: string | undefined): string | null {
+  const until = candidate.untilUtc ? Date.parse(candidate.untilUtc) : Number.NaN;
+  if (Number.isFinite(until)) {
+    const from = candidate.fromUtc ? Date.parse(candidate.fromUtc) : Number.NaN;
+    if (arriveMs + AFTER_SUNSET_MIN_LEFT_MS > until || (Number.isFinite(from) && from > arriveMs + AFTER_SUNSET_MIN_LEFT_MS)) return null;
+    return clock(candidate.untilUtc!, timeZone) ?? "";
+  }
+  const window = happyHourWindowAt(candidate.schedule, arriveMs, timeZone);
+  if (window === null || window === "over") return null;
+  const spare = AFTER_SUNSET_MIN_LEFT_MS / 60_000;
+  if (window.startMin > window.nowMin + spare || window.nowMin + spare > window.endMin) return null;
+  return windowClock(window.endMin);
 }
 
 /**
@@ -385,21 +419,18 @@ export function afterSunset(rows: readonly FoodRunRow[], happyHours: readonly Fo
   return rows.map((row) => {
     if (row.open !== true || row.doneMs === undefined || localDay(row.doneMs, timeZone) !== today) return row;
     const done = row.doneMs;
-    let best: { readonly name: string; readonly miles: number; readonly until: string } | null = null;
+    let best: { readonly name: string; readonly miles: number; readonly till: string } | null = null;
     for (const candidate of happyHours) {
       const { place } = candidate;
-      if (isChain(place) || isNotAStop(place.name) || !candidate.untilUtc) continue;
-      const until = Date.parse(candidate.untilUtc);
-      const from = candidate.fromUtc ? Date.parse(candidate.fromUtc) : Number.NaN;
+      if (isChain(place) || isNotAStop(place.name)) continue;
       const miles = haversine(row.place.coordinate, place.coordinate) / METERS_PER_MILE;
-      if (!Number.isFinite(until) || miles > AFTER_SUNSET_MAX_MILES) continue;
+      if (miles > AFTER_SUNSET_MAX_MILES) continue;
       const arrive = done + (miles * ROAD_FACTOR / RUN_MPH) * 3_600_000;
-      // Still on with time to spare, and already started (or about to) when the rider walks in.
-      if (arrive + AFTER_SUNSET_MIN_LEFT_MS > until || (Number.isFinite(from) && from > arrive + AFTER_SUNSET_MIN_LEFT_MS)) continue;
-      if (best === null || miles < best.miles) best = { name: place.name, miles, until: candidate.untilUtc };
+      const till = happyHourTill(candidate, arrive, timeZone);
+      if (till !== null && (best === null || miles < best.miles)) best = { name: place.name, miles, till };
     }
     if (best === null) return row;
-    const till = clock(best.until, timeZone);
+    const till = best.till;
     const distance = best.miles < 1 ? "next door" : `${Math.round(best.miles)} mi on`;
     return { ...row, then: `Then happy hour at ${best.name}, ${distance}${till ? `, till ${till}` : ""}` };
   });

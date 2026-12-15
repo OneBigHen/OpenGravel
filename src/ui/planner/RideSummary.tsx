@@ -63,8 +63,11 @@ const ShareSheet = dynamic(() => import("@/ui/sharing/ShareSheet").then((mod) =>
 const NO_LINE: readonly Coordinate[] = [];
 
 /** "Back 12:04 PM" for a loop, "Arrive 12:04 PM" for a destination (Google's arrival line). */
-function arrivalLine(seconds: number | undefined, loop: boolean, plannedAt: string | undefined): string | null {
+function arrivalLine(seconds: number | undefined, loop: boolean, plannedAt: string | undefined, departure: RideDocument["intent"]["departure"]): string | null {
   if (seconds === undefined || !Number.isFinite(seconds)) return null;
+  // A ride set to leave later (the best time to ride, a sunset's "leave by") arrives after that, not after now.
+  const leaves = departure.kind === "future" ? Date.parse(departure.at) : Number.NaN;
+  if (Number.isFinite(leaves)) return arrivalLabel(arrivalClock(leaves + seconds * 1000), loop);
   // The answer's own instant when there is one: the same plan reads the same
   // arrival on every refresh. Only an injected card with no plan falls back to
   // the clock.
@@ -205,7 +208,7 @@ export function RideSummary({
       {(["paved", "gravel", "dirt", "unknown"] as const).filter((kind) => strip[kind] > 0).map((kind) => <span key={kind} data-surface={kind}>{SURFACE_WORDS[kind]}</span>)}
     </p>
   );
-  const arrival = arrivalLine(card.durationSeconds, rideStyle?.view.shape === "loop", card.plannedAt);
+  const arrival = arrivalLine(card.durationSeconds, rideStyle?.view.shape === "loop", card.plannedAt, document.intent.departure);
   // Three lines, always: a card that carries none (an injected view model) gets
   // the neutral answer to the same questions rather than no lines at all.
   const truth = truthOf(card);

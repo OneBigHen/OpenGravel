@@ -114,28 +114,34 @@ const COMPASS_DEG: Record<string, number> = {
   S: 180, SSW: 202.5, SW: 225, WSW: 247.5, W: 270, WNW: 292.5, NW: 315, NNW: 337.5,
 };
 
-/** OSM `direction`: degrees, compass letters, a `;` list, or a `from-to` sector. Sectors give their middle and ends. */
-export function parseDirection(raw: string | undefined): number[] | undefined {
+/** A mapper's `direction`: single bearings (the middle of a view), and `from-to` sectors (clockwise). */
+export interface MappedDirection {
+  readonly dir?: readonly number[];
+  readonly arc?: readonly (readonly [number, number])[];
+}
+
+/** OSM `direction`: degrees, compass letters, a `;` list, or a `from-to` sector; `undefined` when it says nothing readable. */
+export function parseDirection(raw: string | undefined): MappedDirection | undefined {
   if (raw === undefined) return undefined;
-  const out: number[] = [];
+  const dir: number[] = [];
+  const arc: [number, number][] = [];
   const one = (part: string): number | null => {
     const trimmed = part.trim().toUpperCase();
     if (trimmed in COMPASS_DEG) return COMPASS_DEG[trimmed]!;
     const number = Number(trimmed);
-    return trimmed !== "" && Number.isFinite(number) ? ((number % 360) + 360) % 360 : null;
+    return trimmed !== "" && Number.isFinite(number) ? Math.round(((number % 360) + 360) % 360) : null;
   };
   for (const part of raw.split(";")) {
     const sector = /^\s*([^-]+?)\s*-\s*([^-]+?)\s*$/u.exec(part);
     if (sector !== null) {
       const from = one(sector[1]!);
       const to = one(sector[2]!);
-      if (from === null || to === null) continue;
-      const span = (to - from + 360) % 360;
-      out.push(from, Math.round((from + span / 2) % 360), to);
+      if (from !== null && to !== null) arc.push([from, to]);
       continue;
     }
     const single = one(part);
-    if (single !== null) out.push(Math.round(single));
+    if (single !== null && !dir.includes(single)) dir.push(single);
   }
-  return out.length > 0 ? [...new Set(out)] : undefined;
+  if (dir.length === 0 && arc.length === 0) return undefined;
+  return { ...(dir.length > 0 ? { dir } : {}), ...(arc.length > 0 ? { arc } : {}) };
 }

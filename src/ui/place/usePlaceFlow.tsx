@@ -13,7 +13,7 @@ import type { MapIntent, MapPointAction } from "@/application/map/types";
 import type { MapLayersSource } from "@/application/map-layers";
 import { asPlaceId, type NearbyPlace } from "@/application/places";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
-import { directionsCommand, searchedEndpointCommand, insertStopCommand, placeStartCommand, type RideDocumentStore } from "@/ui/stores/ride-document-store";
+import { departureCommand, directionsCommand, searchedEndpointCommand, insertStopCommand, placeStartCommand, type RideDocumentStore } from "@/ui/stores/ride-document-store";
 import type { PlannerUiStore, SheetDetent } from "@/ui/stores/planner-ui-store";
 import type { ComposerPlaceSearch, PlannerPlaceServices } from "@/ui/planner/usePlannerPlaces";
 import { useMapLayers } from "@/ui/layers/useMapLayers";
@@ -214,7 +214,8 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     return () => controller.abort();
   }, [selection?.dropped, selection?.place.id, selection?.place.provider, selection?.place.coordinate, services]);
 
-  const directions = useCallback(async (place: PlaceMatch) => {
+  /** Directions to a place; `leaveAt` (ISO) also sets when the ride leaves (a sunset run's "leave by"). */
+  const directions = useCallback(async (place: PlaceMatch, leaveAt?: string) => {
     const ticket = ++operation.current;
     const revision = rideStore.getState().document.revision;
     setBusy(true);
@@ -224,6 +225,9 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     const result = rideStore.getState().dispatch(directionsCommand(document, { ...place, placeId: place.id }, outcome.status === "located" ? outcome : null));
     setBusy(false);
     if (result.outcome !== "applied") return;
+    // A ride timed for the sunset leaves then: its weather, low sun and daylight read for that hour.
+    const timed = leaveAt === undefined ? result : rideStore.getState().dispatch(departureCommand(result.document, { kind: "future", at: leaveAt }));
+    const planned = timed.outcome === "applied" ? timed.document : result.document;
     setSelection(null); setResults(null); setOptionsOpen(outcome.status === "located");
     uiStore.getState().cancelPlacement();
     uiStore.getState().setSheetDetent("half");
@@ -237,7 +241,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     if (outcome.status === "located") {
       uiStore.getState().setCameraUserOwned(false);
       uiStore.getState().requestFit(null);
-      onDirectionsReady(result.document);
+      onDirectionsReady(planned);
     }
     if (outcome.status === "failed") {
       // The destination mounts the start editor; focus after that render.
@@ -484,7 +488,10 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     </> : results.rows ? <>
       {results.lead ? <p data-testid="run-lead">{results.lead}</p> : null}
       <StopResults rows={results.rows} along={along} gas={results.chip.id === "gas"}
-        onOpen={openResult} onAdd={hasRoute ? addStop : null} onDirections={directions} />
+        onOpen={openResult} onAdd={hasRoute ? addStop : null} onDirections={(place) => {
+          const leaveAt = results.rows?.find((row) => row.place.id === place.id)?.leaveAtMs;
+          void directions(place, leaveAt !== undefined && leaveAt > Date.now() ? new Date(leaveAt).toISOString() : undefined);
+        }} />
     </> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
       <button type="button" className="og-result-row__main" data-testid="category-result" data-place-result={place.id} onClick={() => openResult(place)}>
         <strong>{place.name}</strong>

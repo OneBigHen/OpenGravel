@@ -24,7 +24,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { measureHorizon, parseDirection, type HeightSampler } from "../src/application/discover/viewpoint-horizon";
+import { HORIZON_REACH_M, measureHorizon, parseDirection, type HeightSampler } from "../src/application/discover/viewpoint-horizon";
 import { facesAzimuth, type ViewpointHorizon } from "../src/application/discover/sunset-view";
 import type { Coordinate } from "../src/domain/ride/types";
 import { decodePng, type DecodedPng } from "../src/infrastructure/elevation/png-decode";
@@ -35,6 +35,7 @@ const NEAR_ZOOM = 12;
 const FAR_ZOOM = 11;
 const NEAR_REACH_M = 3_000;
 const TILE_CACHE_MAX = 400;
+const OVERPASS_BATCH = 150;
 
 interface Args {
   readonly places: string;
@@ -76,25 +77,41 @@ function osmRef(id: string): { readonly type: string; readonly id: number } | nu
   return match === null ? null : { type: OSM_TYPE[match[1]!]!, id: Number(match[2]) };
 }
 
+/** One Overpass query; a busy server (429/5xx) is asked again after a pause, up to four times. */
+async function overpass(query: string): Promise<{ elements?: OverpassElement[]; remark?: string }> {
+  let status = 0;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 15_000 * attempt));
+    const response = await fetch(OVERPASS_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": "OpenGravel viewpoint-horizon build" },
+      body: `data=${encodeURIComponent(query)}`,
+    });
+    if (response.ok) return (await response.json()) as { elements?: OverpassElement[]; remark?: string };
+    status = response.status;
+    if (status !== 429 && status < 500) break;
+  }
+  throw new Error(`Overpass ${status}`);
+}
+
 async function overpassTags(places: readonly IndexPlace[], saved: string | null): Promise<Map<string, Record<string, string>>> {
   let elements: OverpassElement[];
   if (saved !== null && existsSync(saved)) {
     const parsed = JSON.parse(readFileSync(saved, "utf8")) as { elements?: OverpassElement[] } | OverpassElement[];
     elements = Array.isArray(parsed) ? parsed : (parsed.elements ?? []);
   } else {
-    const byType = new Map<string, number[]>();
-    for (const place of places) {
-      const ref = osmRef(place.id);
-      if (ref !== null) byType.set(ref.type, [...(byType.get(ref.type) ?? []), ref.id]);
+    const refs = places.map((place) => osmRef(place.id)).filter((ref): ref is NonNullable<typeof ref> => ref !== null);
+    elements = [];
+    // In batches: one giant query can time out, and Overpass then answers 200 with a `remark` and half the elements.
+    for (let start = 0; start < refs.length; start += OVERPASS_BATCH) {
+      const byType = new Map<string, number[]>();
+      for (const ref of refs.slice(start, start + OVERPASS_BATCH)) byType.set(ref.type, [...(byType.get(ref.type) ?? []), ref.id]);
+      const parts = [...byType].map(([type, ids]) => `${type}(id:${ids.join(",")});`).join("");
+      const answer = await overpass(`[out:json][timeout:120];(${parts});out tags;`);
+      if (typeof answer.remark === "string" && answer.remark.trim() !== "") throw new Error(`Overpass answered incompletely: ${answer.remark}`);
+      elements.push(...(answer.elements ?? []));
     }
-    const parts = [...byType].map(([type, ids]) => `${type}(id:${ids.join(",")});`).join("");
-    const response = await fetch(OVERPASS_URL, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": "OpenGravel viewpoint-horizon build" },
-      body: `data=${encodeURIComponent(`[out:json][timeout:120];(${parts});out tags;`)}`,
-    });
-    if (!response.ok) throw new Error(`Overpass ${response.status}`);
-    elements = ((await response.json()) as { elements?: OverpassElement[] }).elements ?? [];
+    // Saved only once every batch is complete, so a later run never reuses half an answer.
     if (saved !== null) writeFileSync(saved, JSON.stringify(elements));
   }
   const out = new Map<string, Record<string, string>>();
@@ -150,20 +167,37 @@ function createTerrain(tileDir: string | null) {
     const name = key(zoom, x, y);
     if (decoded.has(name)) return;
     const file = tileDir === null ? null : join(tileDir, `${zoom}-${x}-${y}.png`);
-    let bytes: Uint8Array | null = null;
-    if (file !== null && existsSync(file)) bytes = readFileSync(file);
-    for (let attempt = 0; bytes === null && attempt < 3; attempt += 1) {
+    let tile: DecodedPng | null = null;
+    if (file !== null && existsSync(file)) {
       try {
-        const response = await fetch(`${TILE_URL}/${name}.png`, { signal: AbortSignal.timeout(20_000) });
-        if (response.ok) {
-          bytes = new Uint8Array(await response.arrayBuffer());
-          if (file !== null) writeFileSync(file, bytes);
-        } else if (response.status === 404) break;
+        tile = decodePng(readFileSync(file));
       } catch {
-        await new Promise((resolve) => setTimeout(resolve, 1_000 * (attempt + 1)));
+        // A corrupt saved tile is fetched again.
       }
     }
-    decoded.set(name, bytes === null ? null : decodePng(bytes));
+    let absent = false;
+    let failure = "";
+    for (let attempt = 0; tile === null && !absent && attempt < 3; attempt += 1) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1_000 * attempt));
+      try {
+        const response = await fetch(`${TILE_URL}/${name}.png`, { signal: AbortSignal.timeout(20_000) });
+        if (response.status === 404) {
+          absent = true;
+        } else if (!response.ok) {
+          failure = `HTTP ${response.status}`;
+        } else {
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          tile = decodePng(bytes);
+          if (file !== null) writeFileSync(file, bytes);
+        }
+      } catch (error) {
+        failure = error instanceof Error ? error.message : String(error);
+      }
+    }
+    // Only a tile the server says does not exist is remembered as missing; a failed download stops the build
+    // rather than write a skyline measured with a hole in it.
+    if (tile === null && !absent) throw new Error(`terrain tile ${name} could not be read (${failure || "no answer"})`);
+    decoded.set(name, tile);
     while (decoded.size > TILE_CACHE_MAX) {
       const oldest = decoded.keys().next().value;
       if (oldest === undefined) break;
@@ -199,8 +233,8 @@ function createTerrain(tileDir: string | null) {
     return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
   };
 
-  /** Fetch every tile the horizon around `at` needs (with one pixel of margin). */
-  const prepare = async (at: Coordinate, reach: number): Promise<void> => {
+  /** Fetch every tile the horizon around `at` needs (with one pixel of margin); `false` when one does not exist. */
+  const prepare = async (at: Coordinate, reach: number): Promise<boolean> => {
     const tiles: Array<[number, number, number]> = [];
     for (const [zoom, radius] of [[NEAR_ZOOM, NEAR_REACH_M + 200], [FAR_ZOOM, reach + 200]] as const) {
       const dLat = radius / 111_320;
@@ -214,6 +248,8 @@ function createTerrain(tileDir: string | null) {
     for (let start = 0; start < tiles.length; start += 8) {
       await Promise.all(tiles.slice(start, start + 8).map(([zoom, x, y]) => load(zoom, x, y)));
     }
+    // Every tile the horizon reads must be there: a hole would read as open sky.
+    return tiles.every(([zoom, x, y]) => decoded.get(key(zoom, x, y)) !== null && decoded.has(key(zoom, x, y)));
   };
 
   const sampler: HeightSampler = (at, distance) => heightAt(at, distance <= NEAR_REACH_M ? NEAR_ZOOM : FAR_ZOOM);
@@ -242,15 +278,18 @@ export function checkAgainstTags(places: Record<string, ViewpointHorizon>): { re
   let wrong = 0;
   let away = 0;
   for (const view of Object.values(places)) {
-    if (view.dir === undefined) continue;
+    const marks = [...(view.dir ?? []), ...(view.arc ?? []).map(([from, to]) => (from + ((to - from + 360) % 360) / 2) % 360)];
+    if (marks.length === 0) continue;
     const terrainOnly: ViewpointHorizon = { h: view.h, n: view.n, f: view.f };
-    for (const direction of view.dir) {
+    const tagOnly: ViewpointHorizon = { ...terrainOnly, ...(view.dir ? { dir: view.dir } : {}), ...(view.arc ? { arc: view.arc } : {}) };
+    for (const mark of marks) {
       tagged += 1;
-      if (facesAzimuth(terrainOnly, direction).faces) agree += 1;
+      if (facesAzimuth(terrainOnly, mark).faces) agree += 1;
     }
     for (const turn of [90, 180, 270]) {
-      const other = (view.dir[0]! + turn) % 360;
-      if (view.dir.some((direction) => angleBetween(direction, other) <= (turn === 180 ? 90 : 60))) continue;
+      const other = (marks[0]! + turn) % 360;
+      // A direction the mapper's own tag covers is not "away".
+      if (facesAzimuth(tagOnly, other).faces || marks.some((mark) => angleBetween(mark, other) <= 60)) continue;
       away += 1;
       if (facesAzimuth(terrainOnly, other).faces) wrong += 1;
     }
@@ -288,14 +327,14 @@ async function main(): Promise<void> {
       continue;
     }
     const at = { lon: place.at[0], lat: place.at[1] };
-    await terrain.prepare(at, 15_000);
-    const measured = measureHorizon(terrain.sampler, at);
+    const complete = await terrain.prepare(at, HORIZON_REACH_M);
+    const measured = complete ? measureHorizon(terrain.sampler, at) : null;
     if (measured === null) {
       missing += 1;
       continue;
     }
-    const dir = parseDirection(placeTags?.["direction"]);
-    places[place.id] = { ...measured, ...(dir === undefined ? {} : { dir }), ...(isOpenTower(placeTags) ? { tower: true } : {}) };
+    const mapped = parseDirection(placeTags?.["direction"]);
+    places[place.id] = { ...measured, ...mapped, ...(isOpenTower(placeTags) ? { tower: true } : {}) };
     if ((position + 1) % 25 === 0) process.stderr.write(`${position + 1}/${viewpoints.length}\n`);
   }
   const file: HorizonFile = {

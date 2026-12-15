@@ -52,4 +52,9 @@ test("Ride out for a sunset: when to leave, the sky, and a happy hour after", as
   await expect(row).toContainText("The land drops 590 ft to the southwest");
   await expect(row.getByTestId("stop-then")).toHaveText("Then happy hour at Bube's Brewery, 6 mi on, till 7 pm");
   await expect(page.getByTestId("best-stop")).toBeVisible();
+
+  // Directions plans the ride for the leave-by time (3:41), not for now (1 pm).
+  await row.locator("xpath=..").getByTestId("category-result-directions").click();
+  await expect(page.getByTestId("status-line")).toHaveText("Ride ready.", { timeout: 30_000 });
+  await expect(page.getByTestId("route-summary")).toContainText(/Arrive (3:[45]\d|4:\d\d) PM/);
 });
