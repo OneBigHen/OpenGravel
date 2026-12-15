@@ -130,6 +130,8 @@ export interface RideSummaryProps {
   readonly conditions?: ReactNode;
   readonly onOpenDetails?: (() => void) | undefined;
   readonly stopTabs?: ReactNode;
+  /** "Lunch halfway", under the conditions. */
+  readonly halfway?: ReactNode;
   readonly weatherLine: string | null;
   readonly quick?: RideSummaryQuickActions;
   /** False on a wide screen, where the ride style lives in the rail's own rows. */
@@ -165,6 +167,7 @@ export function RideSummary({
   conditions,
   onOpenDetails,
   stopTabs,
+  halfway,
   weatherLine,
   quick = {},
   showQuickStyle = true,
@@ -332,7 +335,7 @@ export function RideSummary({
       {cards.length > 1 && <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={false} onClick={onCompare}>{`Compare rides (${cards.length})`}</button>}
       {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={onOpenDetails}>Stops</button>}
     </div> : null}
-    {!comparing && !computing ? <>{conditions}{onOpenDetails ? null : stopTabs}</> : null}
+    {!comparing && !computing ? <>{conditions}{halfway}{onOpenDetails ? null : stopTabs}</> : null}
     {comparing || computing ? null : <PassportRideLine line={geometry} libraryService={libraryService} />}
     {comparing || computing ? null : <RoadLooks routeId={routeLine?.routeId ?? null} line={geometry} surfaceRuns={card.surfaceRuns} distanceMeters={card.distanceMeters} turnIndexes={routeLine?.instructions?.flatMap((turn) => turn.geometryIndex === undefined ? [] : [turn.geometryIndex])} />}
     {showQuickStyle && rideStyle !== undefined ? <PhoneQuickStyle model={rideStyle} /> : null}

@@ -22,7 +22,9 @@ import { PlaceSheet } from "./PlaceSheet";
 import { RiderToast, type ToastNotice } from "./RiderToast";
 import { CHIP_ICON, StopTabs, TopSearch, type LayerChip, type SearchChip } from "./TopSearch";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
-import { plannerDepartureOf } from "@/ui/planner/hooks/usePlannerDaylight";
+import { plannerDepartureOf, useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
+import { useActivityMode } from "@/ui/stores/activity-mode";
+import { HalfwayStopLine, halfwayReading, useHalfwayStops } from "./HalfwayStop";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { usableRangeMiles } from "@/application/ride-session/fuel-ahead";
 import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertion";
@@ -346,6 +348,16 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     }
   }, [close, searchChip, bias, route, uiStore, mapLayers, rideStore]);
 
+  // Lunch halfway: a long ride with no stops of its own gets one local, open
+  // place near its middle, ranked against the ride's own departure.
+  const riding = useActivityMode() !== "hike";
+  const intent = useStore(rideStore, (state) => state.document.intent);
+  const halfwayFound = useHalfwayStops(riding && services !== undefined && intent.stops.length === 0 ? route ?? null : null, mapLayers);
+  const halfwayLeave = halfwayFound === null || route == null ? null : plannerDepartureOf({ departure: intent.departure, time: intent.time, durationSeconds: route.durationSeconds });
+  const halfwayClock = useMinuteClock(halfwayLeave?.kind === "now");
+  const halfwayDeparture = halfwayLeave === null ? null : halfwayLeave.kind === "future" ? Date.parse(halfwayLeave.at) : halfwayClock === null ? null : Date.parse(halfwayClock);
+  const halfway = route == null || intent.stops.length > 0 ? null : halfwayReading(halfwayFound, route.durationSeconds, halfwayDeparture, null);
+
   function addStop(match: PlaceMatch) {
     edit(() => {
       const doc = rideStore.getState().document;
@@ -482,6 +494,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     /** Leaves the Directions options view (the route was closed). */
     closeOptions: () => setOptionsOpen(false), onViewport: setExtent,
     tabs: services === undefined ? null : <StopTabs along={hasRoute} onChip={category} />,
+    halfway: halfway === null ? null : <HalfwayStopLine reading={halfway} onAdd={hasRoute ? (pick) => addStop({ id: pick.id, name: pick.name, label: pick.name, context: pick.context, coordinate: pick.coordinate, provider: "places" }) : undefined} />,
     top: search === undefined ? null : <TopSearch rideOptionsRef={rideOptionsRef} restoreSearch={restoreSearch} onSearchPick={pickFromSearch} search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers} onRun={(id) => void run(id)}/>,
     stopAdded: notice?.message === "Stop added",
     toast: notice === null ? null : <RiderToast notice={notice} onDismiss={dismissToast}/> };

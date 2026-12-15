@@ -72,7 +72,7 @@ type ParseResult =
 
 let defaultSource: HourlyForecastSource | null = null;
 
-function forecastSource(): HourlyForecastSource {
+export function forecastSource(): HourlyForecastSource {
   defaultSource ??= createCachedHourlyForecastSource();
   return defaultSource;
 }
@@ -81,7 +81,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function coordinate(value: unknown): Coordinate | null {
+export function coordinate(value: unknown): Coordinate | null {
   if (Array.isArray(value)) {
     const [lon, lat] = value as readonly unknown[];
     if (value.length !== 2) return null;
@@ -160,7 +160,7 @@ function errorResponse(status: number, message: string): Response {
   );
 }
 
-async function readBody(
+export async function readBody(
   request: Request,
 ): Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly status: number; readonly message: string }> {
   const declared = request.headers.get("content-length");
@@ -188,7 +188,7 @@ async function readBody(
  * failure stays local to this cell: one unavailable grid point must not erase
  * the weather the rest of the route has.
  */
-async function safeForecast(
+export async function safeForecast(
   source: HourlyForecastSource,
   cell: WeatherCell,
   signal: AbortSignal | undefined,

@@ -63,6 +63,8 @@ function useInspectorTier(): boolean {
 export interface PlannerResultPanelProps {
   readonly onOpenDetails?: (() => void) | undefined;
   readonly stopTabs?: ReactNode;
+  /** "Lunch halfway": a local place near the middle of a long ride. */
+  readonly halfway?: ReactNode;
   /** The inspector column's element; `null` until it is mounted. */
   readonly showOptions?: boolean;
   readonly onEditOptions?: (() => void) | undefined;
@@ -109,7 +111,7 @@ export interface PlannerResultPanelProps {
   readonly computing?: boolean;
 }
 
-export function PlannerResultPanel({ onOpenDetails, stopTabs, showOptions = false, onEditOptions, onOpenOptions, startLabel = "My location", finishLabel = "Destination", inspector, choices, actions, briefing, sheetExpanded = false, destinationLine = null, rideStyle, onExpandSheet, quick, hike = null, placeLabel, surprise, computing = false }: PlannerResultPanelProps) {
+export function PlannerResultPanel({ onOpenDetails, stopTabs, halfway, showOptions = false, onEditOptions, onOpenOptions, startLabel = "My location", finishLabel = "Destination", inspector, choices, actions, briefing, sheetExpanded = false, destinationLine = null, rideStyle, onExpandSheet, quick, hike = null, placeLabel, surprise, computing = false }: PlannerResultPanelProps) {
   const activity = useActivityMode();
   const hikeView = activity === "hike" ? hike : null;
   const wide = useInspectorTier();
@@ -168,11 +170,13 @@ export function PlannerResultPanel({ onOpenDetails, stopTabs, showOptions = fals
     showQuickStyle={phone}
     conditions={briefing.route === null ? null : <PlannerRouteWeather
       onExpand={onOpenDetails} route={briefing.route} departure={briefing.ride.intent.departure} time={briefing.ride.intent.time}
+      onDepartureChange={briefing.actions.setDeparture}
       surfaceRuns={selectedCard.surfaceRuns}
       instructions={actions.route?.geometry.length === briefing.route.geometry.length ? actions.route.instructions : undefined}
     />}
     onOpenDetails={onOpenDetails}
     stopTabs={stopTabs}
+    halfway={halfway}
     weatherLine={weatherLine}
     /* The directions view shows this summary with no choices list under it, so
        the plan's own sentences (a basic route) have to be in the summary. */

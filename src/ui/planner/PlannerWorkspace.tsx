@@ -832,7 +832,7 @@ export function PlannerWorkspace({
           planning={planning}
           onCancelPlanning={handleCancel}
           results={{
-            ...surprise.results, inspector: inspectorNode, stopTabs: placeFlow.tabs,
+            ...surprise.results, inspector: inspectorNode, stopTabs: placeFlow.tabs, halfway: placeFlow.halfway,
             rideStyle,
             choices: {
               cards: viewModel.routeCards,

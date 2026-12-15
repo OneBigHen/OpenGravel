@@ -203,7 +203,8 @@ describe("PlannerRouteWeather", () => {
     render(<PlannerRouteWeather route={{ ...ROUTE, durationSeconds: 3000 }} departure={{ kind: "now" }} time={{ kind: "none" }} />);
 
     expect(await screen.findByTestId("route-weather")).toBeInTheDocument();
-    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    // The card also asks for the best time to ride; this test reads the forecast request.
+    const [, init] = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([url]) => !String(url).includes("ride-window"))!;
     expect(JSON.parse(String(init.body))).toMatchObject({
       departureTime: "2026-07-01T19:14:00.000Z", durationSeconds: 3000,
     });

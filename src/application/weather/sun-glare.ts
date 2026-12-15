@@ -235,14 +235,14 @@ function clock(ms: number, timeZone: string | null): string | null {
   }
 }
 
+/** The sentence a low sun behind the rider adds: the danger is the oncoming driver's. */
+export const SUN_BEHIND_NOTE = ". Drivers coming toward you look into it.";
+
 /**
  * The words for the card. The longest stretch names the place and time; the
  * total says how much of the ride it is. `roadNameAt` maps a route vertex to
  * the road's name when instructions supplied one.
  */
-/** The sentence a low sun behind the rider adds: the danger is the oncoming driver's. */
-export const SUN_BEHIND_NOTE = ". Drivers coming toward you look into it.";
-
 export function sunGlareWords(
   glare: SunGlare | null,
   timeZone: string | null,
