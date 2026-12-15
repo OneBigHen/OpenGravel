@@ -33,6 +33,8 @@ interface CollectionRule {
   readonly matches: (categories: readonly string[], name: string) => boolean;
 }
 
+const NOT_A_BRIDGE = /covered bri?dge\s+(road|rd|park|lane|ln|drive|dr|street|st|avenue|ave|way|trail|campground|inn|farm|golf|estates|school)\b/i;
+
 /** In priority order: a place in two collections counts in the first that matches. */
 export const PASSPORT_COLLECTIONS: readonly CollectionRule[] = [
   {
@@ -40,7 +42,8 @@ export const PASSPORT_COLLECTIONS: readonly CollectionRule[] = [
     label: "Covered bridges",
     singular: "covered bridge",
     radiusMeters: 60,
-    matches: (categories, name) => categories.includes("bridge") && /covered bridge/i.test(name),
+    // "Covered Bridge Road" and "Covered Bridge Park" are named after a bridge, not one.
+    matches: (categories, name) => categories.includes("bridge") && /covered bri?dge/i.test(name) && !NOT_A_BRIDGE.test(name),
   },
   {
     id: "waterfalls",

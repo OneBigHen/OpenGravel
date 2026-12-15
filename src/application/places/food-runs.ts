@@ -226,5 +226,9 @@ export function rankFoodRun(
       ...(note === undefined ? {} : { note }),
     }];
   });
-  return rows.sort((a, b) => a.rank - b.rank).slice(0, MAX_ROWS).map(({ rank: _rank, ...row }) => row);
+  return rows.sort((a, b) => a.rank - b.rank).slice(0, MAX_ROWS).map((row): FoodRunRow => {
+    const { rank, ...rest } = row;
+    void rank;
+    return rest;
+  });
 }

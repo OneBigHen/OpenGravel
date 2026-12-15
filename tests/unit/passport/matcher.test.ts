@@ -167,3 +167,15 @@ describe("placeDestinationDocument", () => {
     expect(document.intent.finish).toMatchObject({ kind: "finish", coordinate: { lon: FALLS.lon, lat: FALLS.lat }, label: "Hawk Falls" });
   });
 });
+
+describe("covered bridges are bridges", () => {
+  it("counts a named or described covered bridge, never the road or park named after one", async () => {
+    const { classifyPassportPlace } = await import("@/application/passport/collections");
+    expect(classifyPassportPlace(["bridge"], "Knecht's Covered Bridge")).toBe("covered-bridges");
+    expect(classifyPassportPlace(["bridge"], "Hollingshead Covered Bridge Number 40")).toBe("covered-bridges");
+    expect(classifyPassportPlace(["bridge"], "Covered bridge on Hollow Horn Road")).toBe("covered-bridges");
+    expect(classifyPassportPlace(["bridge"], "Covered Bridge Road")).not.toBe("covered-bridges");
+    expect(classifyPassportPlace(["bridge"], "Covered Bridge Park")).not.toBe("covered-bridges");
+    expect(classifyPassportPlace(["bridge"], "Thomas Covered Bridge Road")).not.toBe("covered-bridges");
+  });
+});

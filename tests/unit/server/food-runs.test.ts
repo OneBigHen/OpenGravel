@@ -38,7 +38,7 @@ describe("GET /api/places/runs", () => {
     expect(search).toHaveBeenCalledTimes(6);
     expect(search.mock.calls[0]![0]).toMatchObject({ query: "ice cream", radiusMeters: 22_000, limit: 10 });
     expect(result.body).toMatchObject({ status: "ok", kind: "ice-cream" });
-    expect((result.body as { places: { place: PlaceMatch }[] }).places.map((entry) => entry.place.id)).toEqual(["a", "b", "c"]);
+    expect((result.body as unknown as { places: { place: PlaceMatch }[] }).places.map((entry) => entry.place.id)).toEqual(["a", "b", "c"]);
     await handleFoodRunRequest(url("kind=ice-cream&lat=40.634&lon=-75.99"), deps);
     expect(search).toHaveBeenCalledTimes(6);
   });
