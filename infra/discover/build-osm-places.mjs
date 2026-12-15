@@ -14,7 +14,7 @@
  * plaques and towers are dropped unless something marks them notable.
  */
 
-import { createReadStream, writeFileSync } from "node:fs";
+import { createReadStream, realpathSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -61,8 +61,10 @@ export function categorize(p) {
   if (p.tourism === "artwork") return named ? ["public-art"] : null;
   // "attraction" is mapped on everything from mini golf to a street address.
   // With an `attraction=*` kind it is a ride inside an amusement park
-  // (roller_coaster, log_flume, dark_ride, drop_tower…): Dorney Park's coasters
-  // were the "roadside oddities" a Passport hunt sent riders to.
+  // (roller_coaster, log_flume, dark_ride, drop_tower, even free text like
+  // "Enterprise"): in PA/NJ every notable one is. Dorney Park's coasters were the
+  // "roadside oddities" a Passport hunt sent riders to. A heritage coaster
+  // (Leap-the-Dips, historic=*) is still kept by the history rules above.
   if (p.tourism === "attraction") return named && notable(p) && !p.attraction ? ["quirky", "roadside"] : null;
   if (p.tourism === "camp_site") return named ? ["camping", "recreation"] : null;
   if (p.tourism === "picnic_site") return named ? ["recreation"] : null;
@@ -144,7 +146,16 @@ export async function build(output, inputs) {
   console.log(`${places.length} places →`, output, counts);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** Run as a command (also through a symlinked path), not imported by a test. */
+function invokedDirectly() {
+  try {
+    return process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
   const [output, ...inputs] = process.argv.slice(2);
   if (!output || inputs.length === 0) {
     console.error("usage: build-osm-places.mjs out.json in.geojsonseq [...]");
