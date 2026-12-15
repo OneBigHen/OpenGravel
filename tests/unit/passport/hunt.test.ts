@@ -23,6 +23,8 @@ describe("huntTour", () => {
     // Out 5 mi, four sides of ~7.07 mi minus one, back 5 mi: about 31 straight miles, × 1.3 for roads.
     expect(tour.miles).toBeGreaterThan(36);
     expect(tour.miles).toBeLessThan(45);
+    // Every place is 5 mi out: "all within 5 mi".
+    expect(tour.withinMiles).toBe(5);
   });
 
   it("skips stamped places, other collections and anything past 30 miles, and takes at most five", () => {
@@ -37,8 +39,8 @@ describe("huntTour", () => {
   });
 
   it("fits the hunt in one ride, taking the pair that rides well together", () => {
-    // Places 28 mi out in every direction: going round them all is far more than a ride.
-    const places = [bridge("n", 28, 0), bridge("e", 0, 28), bridge("s", -28, 0), bridge("w", 0, -28), bridge("ne", 20, 20)];
+    // Places 20 mi out in every direction: going round them all is far more than a ride.
+    const places = [bridge("n", 20, 0), bridge("e", 0, 20), bridge("s", -20, 0), bridge("w", 0, -20), bridge("ne", 14, 14)];
     const tour = huntTour(places, [], "covered-bridges", HOME)!;
     expect(tour.miles).toBeLessThanOrEqual(HUNT_MAX_MILES);
     expect(tour.places.length).toBeGreaterThanOrEqual(2);
@@ -66,8 +68,17 @@ describe("huntTour", () => {
     const described = { ...bridge("penn", 3, 0), name: "Covered bridge on Penn Grant Road" };
     const named = { ...bridge("neffs", 3, 0), name: "Neff's Mill Covered Bridge", lat: described.lat + 0.00002 };
     const tour = huntTour([described, named, bridge("rex", 0, 4)], [], "covered-bridges", HOME)!;
-    expect(tour.places.map((place) => place.name)).toContain("Neff's Mill Covered Bridge");
+    const stop = tour.places.find((place) => place.name === "Neff's Mill Covered Bridge")!;
+    // The name moves; the stop stays at the closer entry, so whatever it collected it still collects.
+    expect({ id: stop.id, lat: stop.lat }).toEqual({ id: "penn", lat: described.lat });
     expect(tour.places.map((place) => place.name)).not.toContain("Covered bridge on Penn Grant Road");
+  });
+
+  it("keeps a real name that happens to say \"on\"", () => {
+    const real = { ...bridge("real", 3, 0), name: "Bridge on the Conodoguinet" };
+    const twin = { ...bridge("twin", 3, 0), name: "Old Mill Bridge", lat: real.lat + 0.00002 };
+    const tour = huntTour([real, twin, bridge("rex", 0, 4)], [], "covered-bridges", HOME)!;
+    expect(tour.places.map((place) => place.name)).toContain("Bridge on the Conodoguinet");
   });
 
   it("is no hunt with fewer than two places in reach", () => {
@@ -101,5 +112,17 @@ describe("huntDocument", () => {
     });
     expect(document.history.baseIntent).toEqual(document.intent);
     expect(Object.isFrozen(document)).toBe(true);
+  });
+
+  it("starts where the hunt was measured from, when given", () => {
+    const tour = huntTour([bridge("n", 5, 0), bridge("e", 0, 5)], [], "covered-bridges", HOME)!;
+    const document = huntDocument(tour, "Covered bridges loop", {
+      now: "2026-06-01T12:00:00Z",
+      start: { coordinate: HOME, label: "Home", provenance: { type: "search", provider: "home", query: "Home" } },
+    });
+    expect(document.revision).toBe(0);
+    expect(document.intent.shape).toBe("loop");
+    expect(document.intent.start).toMatchObject({ kind: "start", coordinate: HOME, label: "Home" });
+    expect(document.intent.stops).toHaveLength(2);
   });
 });

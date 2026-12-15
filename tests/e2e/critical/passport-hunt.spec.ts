@@ -11,8 +11,9 @@ import { chooseUnplannedRide } from "./search-helpers";
  * Passport knows where they ride from. The places endpoint is answered with
  * three covered bridges a few miles around that start, one far away and a
  * waterfall. Covered bridges then offers one loop through the three close ones
- * in riding order, and the button opens the planner on that loop: Loop shape,
- * the bridges as stops, and the start filled from the rider's location.
+ * in riding order, from where that ride started (or the rider's saved Home),
+ * and the button opens the planner on that loop: Loop shape, that start, and
+ * the bridges as stops.
  */
 
 const HOME = { longitude: -75.44, latitude: 40.14 };
@@ -48,30 +49,36 @@ test("a Passport collection opens as one loop through its closest places", async
   await page.getByTestId("ride-finish").click();
   await expect(page.getByTestId("ride-card")).toBeVisible();
 
-  // Back home for the hunt.
-  await context.setGeolocation({ ...HOME, accuracy: 5 });
+  // A saved Home is where the hunt starts and is measured from.
+  await page.evaluate((home) => localStorage.setItem("opengravel.vnext.home-location.v1", JSON.stringify(home)), at(20, 0));
+  await page.goto("/rides/passport");
+  await page.getByRole("button", { name: /Covered bridges/ }).click();
+  await expect(page.getByTestId("passport-hunt-line")).toHaveText(/\. From Home and back\.$/);
+  // Without one, it is where the last ride started.
+  await page.evaluate(() => localStorage.removeItem("opengravel.vnext.home-location.v1"));
   await page.goto("/rides/passport");
   await page.getByRole("button", { name: /Covered bridges/ }).click();
 
   // The three close bridges, never the far one, round the loop the short way.
   const line = page.getByTestId("passport-hunt-line");
   await expect(line).toHaveText(
-    /^(Sheards Mill Covered Bridge, Knecht's Covered Bridge and Mood's Covered Bridge|Mood's Covered Bridge, Knecht's Covered Bridge and Sheards Mill Covered Bridge), in that order, starting and ending where you are\.$/,
+    /^All within 6 mi, in this order: (Sheards Mill Covered Bridge, Knecht's Covered Bridge and Mood's Covered Bridge|Mood's Covered Bridge, Knecht's Covered Bridge and Sheards Mill Covered Bridge)\. From where your last ride started and back\.$/,
   );
   const hunt = page.getByTestId("passport-hunt");
-  await expect(hunt).toHaveText(/^Plan a loop through 3 · about \d+ mi$/);
-  const order = (await line.innerText()).split(", in that order")[0]!.split(/, | and /);
+  // Mood's is the farthest, about 5.1 mi out: "All within 6 mi".
+  await expect(hunt).toHaveText("Plan a loop through all 3");
+  const order = (await line.innerText()).split("in this order: ")[1]!.split(". From")[0]!.split(/, | and /);
 
   await hunt.click();
   await expect(page).toHaveURL(/\/$/);
   // The planner holds the loop: Loop shape, its title, the three bridges as
   // stops in the Passport line's order (named where a ride time would be), and
-  // on the map the start (filled from the rider's location) and the three
-  // stops. The router fixture cannot route through stops, so the routed line
+  // on the map the start (where the last ride started) and the three stops. The router fixture cannot route through stops, so the routed line
   // itself is proven on the real router, not here.
   await expect(page.getByTestId("ride-shape-loop")).toBeChecked();
   await expect(page.getByText("Covered bridges loop").first()).toBeVisible();
   await expect(page.getByTestId("loop-stops")).toHaveText(`Through 3 stops${order.join(" · ")}`);
   await expect(page.getByTestId("loop-time")).toHaveCount(0);
+  await expect(page.getByText("Last ride's start").first()).toBeVisible();
   await expectDrawnScene(page, { points: "4" });
 });
