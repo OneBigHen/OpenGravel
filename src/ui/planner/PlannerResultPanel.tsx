@@ -169,6 +169,7 @@ export function PlannerResultPanel({ onOpenDetails, stopTabs, showOptions = fals
     conditions={briefing.route === null ? null : <PlannerRouteWeather
       onExpand={onOpenDetails} route={briefing.route} departure={briefing.ride.intent.departure} time={briefing.ride.intent.time}
       surfaceRuns={selectedCard.surfaceRuns}
+      instructions={actions.route?.geometry.length === briefing.route.geometry.length ? actions.route.instructions : undefined}
     />}
     onOpenDetails={onOpenDetails}
     stopTabs={stopTabs}
