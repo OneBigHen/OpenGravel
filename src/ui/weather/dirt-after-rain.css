@@ -9,6 +9,6 @@
   flex: none; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: currentColor;
   stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--og-ink-2);
 }
-.og-dirt-rain:is([data-condition="greasy"], [data-condition="soft"], [data-condition="damp"]) .og-dirt-rain__glyph,
-.og-dirt-rain:is([data-condition="greasy"], [data-condition="soft"]) strong { color: var(--og-warn); }
+.og-dirt-rain:is([data-condition="icy"], [data-condition="greasy"], [data-condition="thawing"], [data-condition="soft"], [data-condition="damp"]) .og-dirt-rain__glyph,
+.og-dirt-rain:is([data-condition="icy"], [data-condition="greasy"], [data-condition="thawing"], [data-condition="soft"]) strong { color: var(--og-warn); }
 .og-route-weather-well > .og-dirt-rain { border-top: 1px solid var(--og-line); }

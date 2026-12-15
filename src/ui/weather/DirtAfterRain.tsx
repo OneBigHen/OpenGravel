@@ -3,7 +3,7 @@
 /**
  * "Dirt likely greasy · 0.8 in of rain in the last 48 h on 9.4 mi of unpaved road."
  * Rain that already fell, measured where this route's dirt is. A warning
- * (greasy, soft, damp) sits outside the folded conditions so it is seen
+ * (icy, greasy, thawing, soft, damp) sits outside the folded conditions so it is seen
  * without a tap; a calm or unknown reading stays inside with the other facts.
  */
 
@@ -38,11 +38,11 @@ export function useDirtAfterRain(
   const state = useRecentRain(points);
   if (points.length === 0) return null;
   if (state.status === "ready") return dirtAfterRain(state.readings, unpavedMiles);
-  if (state.status === "unavailable") return dirtAfterRain(points.map(() => ({ inches48h: null, hoursSinceRain: null })), unpavedMiles);
+  if (state.status === "unavailable") return dirtAfterRain(points.map(() => ({ inches48h: null, hoursSinceRain: null, frozenHours7d: null, soilNowC: null })), unpavedMiles);
   return null;
 }
 
-const WARNINGS = new Set(["greasy", "soft", "damp"]);
+const WARNINGS = new Set(["icy", "greasy", "thawing", "soft", "damp"]);
 
 export function dirtAfterRainWarns(verdict: DirtAfterRainVerdict | null): boolean {
   return verdict !== null && WARNINGS.has(verdict.condition);
