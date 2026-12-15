@@ -51,7 +51,7 @@ test("Ride out for a sunrise: when to leave, the dark ride there, and breakfast 
   const results = page.getByTestId("category-results");
   await expect(results.locator("h2")).toHaveText("Sunrise overlooks");
   await expect(page.getByTestId("run-lead")).toHaveText(
-    "Sky at sunrise (7:20 am) near you: Mostly Clear. First light 6:50 am: the ride there starts in the dark, and deer are out at dawn.",
+    "Sky at sunrise (tomorrow 7:20 am) near you: Mostly Clear. First light 6:50 am: the ride there starts in the dark, and deer are out at dawn.",
   );
   const row = page.getByTestId("category-result").first();
   await expect(row).toContainText("Bake Oven Knob");

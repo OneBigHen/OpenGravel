@@ -66,19 +66,20 @@ describe("the sunrise lead line", () => {
   it("gives the sky, and says the ride starts in the dark when it does", () => {
     const rows = rankFoodRun("sunrise", [overlook("Hawk Mountain", 20)], HOME, NOW, ZONE);
     expect(sunriseLeadLine(sky, rows, NOW, ZONE)).toBe(
-      "Sky at sunrise (7:20 am) near you: Mostly Clear. First light 6:50 am: the ride there starts in the dark, and deer are out at dawn.",
+      "Sky at sunrise (tomorrow 7:20 am) near you: Mostly Clear. First light 6:50 am: the ride there starts in the dark, and deer are out at dawn.",
     );
   });
 
   it("says nothing of the dark when the ride starts after first light", () => {
     const rows = rankFoodRun("sunrise", [overlook("Near Rim", 9)], HOME, Date.parse("2026-12-16T11:55:00Z"), ZONE);
+    // That morning, the sunrise is today's: the time alone.
     expect(sunriseLeadLine(sky, rows, Date.parse("2026-12-16T11:55:00Z"), ZONE)).toBe("Sky at sunrise (7:20 am) near you: Mostly Clear.");
   });
 
   it("warns a grey sunrise may not show, and still warns of the dark without a forecast", () => {
     const rows = rankFoodRun("sunrise", [overlook("Hawk Mountain", 20)], HOME, NOW, ZONE);
     expect(sunriseLeadLine({ ...sky, forecast: "Cloudy", precipChance: 40 }, rows, NOW, ZONE))
-      .toMatch(/^Sky at sunrise \(7:20 am\) near you: Cloudy, 40% chance of rain\. The sun may not show\. First light 6:50 am/);
+      .toMatch(/^Sky at sunrise \(tomorrow 7:20 am\) near you: Cloudy, 40% chance of rain\. The sun may not show\. First light 6:50 am/);
     expect(sunriseLeadLine(null, rows, NOW, ZONE)).toBe("First light 6:50 am: the ride there starts in the dark, and deer are out at dawn.");
     expect(sunriseLeadLine(null, [], NOW, ZONE)).toBeNull();
     // A morning with no civil dawn (a far-north summer) says nothing of the dark rather than guess.
@@ -87,7 +88,7 @@ describe("the sunrise lead line", () => {
     void dawnUtc;
     const [row] = rankFoodRun("sunrise", [{ ...noDawn, sunrise: rest }], HOME, NOW, ZONE);
     expect(row!.dawnMs).toBeUndefined();
-    expect(sunriseLeadLine(sky, [row!], NOW, ZONE)).toBe("Sky at sunrise (7:20 am) near you: Mostly Clear.");
+    expect(sunriseLeadLine(sky, [row!], NOW, ZONE)).toBe("Sky at sunrise (tomorrow 7:20 am) near you: Mostly Clear.");
   });
 });
 

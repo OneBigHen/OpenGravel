@@ -36,7 +36,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import type { TomTomPlaceSearch } from "@/infrastructure/geocoding/tomtom";
 import type { HourlyForecastSource } from "@/server/weather/forecast-source";
 
-import { skyAtSunset, sunriseCandidates, sunsetCandidates, type OverlookSpots } from "./sunset-overlooks";
+import { skyOutlook, sunriseCandidates, sunsetCandidates, upcomingSunMoments, type OverlookSpots } from "./sunset-overlooks";
 
 export const FOOD_RUN_RING_METERS = 36_000;
 export const FOOD_RUN_RING_RADIUS_METERS = 26_000;
@@ -50,6 +50,10 @@ export const FOOD_RUN_RING_PAUSE_MS = 1_050;
 /** Happy hours are today's windows: an answer lives an hour, so last night's are gone long before the next happy hour. */
 export const HAPPY_HOUR_CACHE_TTL_MS = 60 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 200;
+/** A sun run looks this many sunsets (or sunrises) ahead: about what the hourly forecast covers. */
+export const SUN_OUTLOOK_DAYS = 7;
+/** A later day's overlooks are measured from this long before its sun: after the day before's, before its own. */
+const SUN_DAY_LEAD_MS = 3 * 60 * 60 * 1000;
 /** Half the happy-hour box: 0.55° of latitude is ~38 mi; longitude stays under the feed's 1.5° side. */
 const HAPPY_BOX_HALF_LAT = 0.55;
 const HAPPY_BOX_HALF_LON = 0.74;
@@ -203,14 +207,22 @@ export async function handleFoodRunRequest(url: URL, deps: FoodRunDeps, signal?:
   if (cached !== undefined && cached.expiresAt > now) return { status: 200, body: cached.answer };
 
   if (kind.id === "sunset" || kind.id === "sunrise") {
+    const nthRaw = url.searchParams.get("nth");
+    const nth = nthRaw === null ? 0 : Number(nthRaw);
+    if (!Number.isInteger(nth) || nth < 0 || nth >= SUN_OUTLOOK_DAYS) return validation(`nth must be a whole number from 0 to ${SUN_OUTLOOK_DAYS - 1}.`);
     const spots = deps.overlooks ? await deps.overlooks().catch((): OverlookSpots => ({ status: "unavailable", reason: "Overlooks are unavailable right now." }))
       : { status: "unavailable", reason: "Overlooks aren't set up on this server." } as const;
     if (spots.status !== "ok") return { status: 200, body: { status: "unavailable", kind: kind.id, reason: spots.reason } };
-    // Too close to it, every overlook is too late: plan for the next one.
-    const from = now + SUN_RUN_LOOKAHEAD_MS;
+    // Too close to it, every overlook is too late: plan for the next one. A later day (`nth`) is
+    // measured from a few hours before its own sun.
+    const moments = upcomingSunMoments(at, now + SUN_RUN_LOOKAHEAD_MS, kind.id, SUN_OUTLOOK_DAYS);
+    const planned = moments[nth];
+    if (planned === undefined) return { status: 200, body: { status: "ok", kind: kind.id, places: [], sky: null, outlook: [], nth } };
+    const from = nth === 0 ? now + SUN_RUN_LOOKAHEAD_MS : planned - SUN_DAY_LEAD_MS;
     const places = kind.id === "sunset" ? sunsetCandidates(spots.spots, at, from) : sunriseCandidates(spots.spots, at, from);
-    const sky = deps.forecast && places.length > 0 ? await skyAtSunset(deps.forecast, at, from, signal, kind.id) : null;
-    return { status: 200, body: { status: "ok", kind: kind.id, places, sky } };
+    const outlook = deps.forecast && places.length > 0 ? await skyOutlook(deps.forecast, at, moments, signal) : [];
+    const sky = outlook.find((entry) => entry.nth === nth) ?? null;
+    return { status: 200, body: { status: "ok", kind: kind.id, places, sky, outlook, nth } };
   }
 
   let answer: FoodRunAnswer;

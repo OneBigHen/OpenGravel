@@ -22,6 +22,7 @@ import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { compassWord } from "@/application/discover/sunset-view";
 import { happyHourWindowAt, windowClock } from "@/application/places/happy-hour-schedule";
 import { openingAt } from "@/application/places/opening-hours";
+import { RIDE_WINDOW_ICE_AIR_F } from "@/application/weather/ride-window";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -105,10 +106,13 @@ export interface SunriseFacts {
 
 /** The forecast sky at sunset (or sunrise) where the rider is. */
 export interface SunsetSky {
+  /** In a week's outlook: which upcoming sun this is (0 the next). */
+  readonly nth?: number;
   readonly atUtc: string;
   /** The National Weather Service's words ("Partly Cloudy"). */
   readonly forecast: string;
   readonly precipChance?: number;
+  readonly temperatureF?: number;
 }
 
 /** One candidate as the server returns it: a place, and for a happy hour its specials. */
@@ -134,7 +138,17 @@ export interface FoodRunPlace {
 }
 
 export type FoodRunAnswer =
-  | { readonly status: "ok"; readonly kind: FoodRunId; readonly places: readonly FoodRunPlace[]; readonly sky?: SunsetSky | null }
+  | {
+    readonly status: "ok";
+    readonly kind: FoodRunId;
+    readonly places: readonly FoodRunPlace[];
+    /** A sun run: the sky at the sun it planned for. */
+    readonly sky?: SunsetSky | null;
+    /** A sun run: the sky at each upcoming sun the forecast covers, to find a clearer day. */
+    readonly outlook?: readonly SunsetSky[];
+    /** A sun run: which upcoming sun it planned for (0 the next). */
+    readonly nth?: number;
+  }
   | { readonly status: "unavailable"; readonly kind: FoodRunId; readonly reason: string };
 
 /**
@@ -306,6 +320,14 @@ function dayPrefix(instant: number, nowMs: number, timeZone: string | undefined)
 
 type SunPhase = "sunset" | "sunrise";
 
+function longWeekday(instant: number, timeZone: string | undefined): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", { weekday: "long", ...(timeZone ? { timeZone } : {}) }).format(new Date(instant));
+  } catch {
+    return weekday(instant, timeZone);
+  }
+}
+
 /**
  * "Leave by 3:55 · last sun 4:41 pm", "Go now · first sun 7:24 am", or too
  * late; another day names itself ("Tomorrow: leave by…"). `sunMs` is the last
@@ -338,13 +360,91 @@ function sunNote(phase: SunPhase, facts: { readonly azimuth: number; readonly ev
   return phase === "sunset" ? `${view} · a far ridge takes ${facts.ridgeMinutes} min off sunset` : `${view} · a far ridge holds the sun back ${facts.ridgeMinutes} min`;
 }
 
+/** One phrase's cloud cover, 0 (sunny, clear) to 4 (cloudy); `null` for words that say nothing of it ("Breezy"). */
+function cloudScore(phrase: string): number | null {
+  const words = phrase.trim();
+  if (/^(?:sunny|clear)$/i.test(words)) return 0;
+  if (/^mostly (?:sunny|clear)$/i.test(words)) return 1;
+  if (/^partly (?:sunny|cloudy)$/i.test(words)) return 2;
+  if (/^mostly cloudy$/i.test(words)) return 3;
+  if (/^(?:cloudy|overcast)$/i.test(words)) return 4;
+  return null;
+}
+
+/** A sky the words do not place: neither called grey nor offered as clear. */
+const SKY_UNKNOWN = 2.5;
+
+/**
+ * How clear the National Weather Service's words say the sky is, 0 (sunny,
+ * clear) to 5 (rain likely): 3 and up hides the sun. A slight chance of a
+ * shower is a 3; a likely one, or a 30% chance and up, is a 5. A compound
+ * forecast ("Mostly Sunny then Partly Cloudy") counts its cloudiest part;
+ * words that say nothing of the sky ("Breezy") are {@link SKY_UNKNOWN}.
+ */
+export function skyScore(sky: Pick<SunsetSky, "forecast" | "precipChance">): number {
+  const words = sky.forecast.trim();
+  const wet = /thunder|storm|rain|shower|snow|sleet|drizzle|freezing|flurr|fog|haze|smoke/i.test(words);
+  if (wet) return (sky.precipChance ?? 0) >= 30 || /likely|^(?!.*chance)/i.test(words) ? 5 : 3;
+  const parts = words.split(/\s+(?:then|and|to|becoming)\s+/i).map(cloudScore).filter((score): score is number => score !== null);
+  return parts.length === 0 ? SKY_UNKNOWN : Math.max(...parts);
+}
+
+/** "4:44 pm" today, "tomorrow 7:21 am", "Thu 4:42 pm" another day. */
+function whenWords(iso: string, nowMs: number | undefined, timeZone: string | undefined): string | null {
+  const instant = Date.parse(iso);
+  const time = clock(iso, timeZone);
+  if (time === null || nowMs === undefined || !Number.isFinite(instant)) return time;
+  const day = dayPrefix(instant, nowMs, timeZone);
+  return day === "" ? time : `${day === "Tomorrow: " ? "tomorrow" : day.slice(0, -2)} ${time}`;
+}
+
 /** The results' first line for a sunset run: the forecast sky at sunset near the rider. */
-export function sunsetSkyLine(sky: SunsetSky | null | undefined, timeZone?: string, phase: SunPhase = "sunset"): string | null {
+export function sunsetSkyLine(sky: SunsetSky | null | undefined, timeZone?: string, phase: SunPhase = "sunset", nowMs?: number): string | null {
   if (sky === null || sky === undefined || sky.forecast.trim() === "") return null;
-  const when = clock(sky.atUtc, timeZone);
+  const when = whenWords(sky.atUtc, nowMs, timeZone);
   const rain = typeof sky.precipChance === "number" && sky.precipChance >= 30 ? `, ${sky.precipChance}% chance of rain` : "";
-  const dull = /rain|snow|shower|storm|drizzle|sleet|fog|overcast|^\s*cloudy|mostly cloudy/i.test(sky.forecast);
-  return `Sky at ${phase}${when ? ` (${when})` : ""} near you: ${sky.forecast}${rain}.${dull ? " The sun may not show." : ""}`;
+  return `Sky at ${phase}${when ? ` (${when})` : ""} near you: ${sky.forecast}${rain}.${skyScore(sky) >= 3 ? " The sun may not show." : ""}`;
+}
+
+/** A clearer sun to ride for: what to say, and which upcoming sun to plan for. */
+export interface SunOutlookPick {
+  readonly text: string;
+  /** The button's words ("Plan for Thursday's sunset"); `null` when there is no clearer day to offer. */
+  readonly label: string | null;
+  readonly nth: number | null;
+}
+
+/**
+ * When the sun planned for looks grey, the soonest clearer one this week
+ * (partly cloudy or better, under a 30% chance of rain, above freezing, as
+ * the best time to ride never offers ice): "Thursday looks clearer: Mostly
+ * Sunny, 48°F." With none, says so, and says when the clearer ones are too
+ * cold. `null` when the planned sky is fine or unknown: a guess is never
+ * offered as a forecast.
+ */
+export function sunOutlookPick(outlook: readonly SunsetSky[] | undefined, plannedNth: number, nowMs: number, timeZone?: string, phase: SunPhase = "sunset"): SunOutlookPick | null {
+  const planned = outlook?.find((entry) => entry.nth === plannedNth);
+  if (outlook === undefined || planned === undefined || skyScore(planned) < 3) return null;
+  const clearer = outlook
+    .filter((entry) => entry.nth !== undefined && entry.nth !== plannedNth && skyScore(entry) <= 2 && (entry.precipChance ?? 0) < 30)
+    .sort((a, b) => Date.parse(a.atUtc) - Date.parse(b.atUtc));
+  // Unknown air is not warm air: only a known temperature above freezing is offered.
+  const better = clearer.find((entry) => typeof entry.temperatureF === "number" && entry.temperatureF > RIDE_WINDOW_ICE_AIR_F);
+  if (better === undefined) {
+    const when = phase === "sunrise" ? "mornings" : "evenings";
+    if (clearer.some((entry) => typeof entry.temperatureF === "number" && entry.temperatureF <= RIDE_WINDOW_ICE_AIR_F)) {
+      return { text: `The clearer ${when} this week are below freezing.`, label: null, nth: null };
+    }
+    // Clearer days with no temperature are neither offered nor denied.
+    if (clearer.length > 0) return null;
+    return outlook.length >= 3 ? { text: "Nothing clearer in the forecast this week.", label: null, nth: null } : null;
+  }
+  const at = Date.parse(better.atUtc);
+  const day = dayPrefix(at, nowMs, timeZone);
+  const name = day === "" ? "today" : day === "Tomorrow: " ? "tomorrow" : longWeekday(at, timeZone);
+  const warmth = typeof better.temperatureF === "number" ? `, ${Math.round(better.temperatureF)}°F` : "";
+  const sentence = `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+  return { text: `${sentence} looks clearer: ${better.forecast}${warmth}.`, label: `Plan for ${name}'s ${phase}`, nth: better.nth! };
 }
 
 /**
@@ -353,7 +453,7 @@ export function sunsetSkyLine(sky: SunsetSky | null | undefined, timeZone?: stri
  * (deer are out at dawn). `null` with nothing to say.
  */
 export function sunriseLeadLine(sky: SunsetSky | null | undefined, rows: readonly FoodRunRow[], nowMs: number, timeZone?: string): string | null {
-  const skyLine = sunsetSkyLine(sky, timeZone, "sunrise");
+  const skyLine = sunsetSkyLine(sky, timeZone, "sunrise", nowMs);
   const best = rows.find((row) => row.open === true && row.dawnMs !== undefined);
   const leaves = best === undefined ? null : best.leaveAtMs ?? nowMs;
   const light = best?.dawnMs === undefined ? null : clock(new Date(best.dawnMs).toISOString(), timeZone);

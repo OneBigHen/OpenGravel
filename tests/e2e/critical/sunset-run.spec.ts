@@ -60,3 +60,43 @@ test("Ride out for a sunset: when to leave, the sky, and a happy hour after", as
   await expect(page.getByTestId("route-summary")).toContainText(/Leave [2-4]:\d\d PM/);
   await expect(page.getByRole("button", { name: /^Arrive 4:21 PM/ })).toBeVisible();
 });
+
+test("A grey sunset offers the clearer one this week, a tap away", async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  const grey = { atUtc: "2026-12-15T21:44:00Z", forecast: "Rain Showers Likely", precipChance: 70 };
+  const outlook = [
+    { nth: 0, ...grey },
+    { nth: 1, atUtc: "2026-12-16T21:44:00Z", forecast: "Cloudy" },
+    { nth: 2, atUtc: "2026-12-17T21:45:00Z", forecast: "Mostly Sunny", precipChance: 5, temperatureF: 48 },
+  ];
+  const thursday = {
+    ...SUNSET,
+    nth: 2,
+    sky: outlook[2],
+    outlook,
+    places: [{ ...SUNSET.places[0]!, sunset: { ...SUNSET.places[0]!.sunset, lastSunUtc: "2026-12-17T21:42:00Z", sunsetUtc: "2026-12-17T21:45:00Z" } }],
+  };
+  const asked: string[] = [];
+  await page.route("**/api/places/runs?kind=sunset*", (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ json: route.request().url().includes("nth=2") ? thursday : { ...SUNSET, nth: 0, sky: grey, outlook } });
+  });
+  await page.route("**/api/places/runs?kind=happy-hour*", (route) => route.fulfill({ json: HAPPY }));
+  await page.goto("/");
+  await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
+  await searchHydrated(page);
+  await page.getByTestId("top-place-search").click();
+  await page.getByTestId("food-run-toggle").click();
+  await page.getByTestId("food-run-sunset").click();
+
+  await expect(page.getByTestId("run-lead")).toHaveText(
+    "Sky at sunset (4:44 pm) near you: Rain Showers Likely, 70% chance of rain. The sun may not show. Thursday looks clearer: Mostly Sunny, 48°F.",
+  );
+  await page.getByTestId("run-lead-action").filter({ hasText: "Plan for Thursday's sunset" }).click();
+  await expect(page.getByTestId("run-lead")).toHaveText("Sky at sunset (Thu 4:45 pm) near you: Mostly Sunny.");
+  await expect(page.getByTestId("category-result").first()).toContainText("Thu: leave by 3:33 · last sun 4:42 pm");
+  // Thursday's sunset is not tonight's happy hour.
+  await expect(page.getByTestId("stop-then")).toHaveCount(0);
+  await expect(page.getByTestId("run-lead-action")).toHaveCount(0);
+  expect(asked.some((url) => url.includes("nth=2"))).toBe(true);
+});
