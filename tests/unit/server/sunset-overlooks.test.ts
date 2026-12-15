@@ -215,3 +215,47 @@ describe("GET /api/places/runs?kind=sunrise", () => {
     expect(Date.parse(early.places[0]!.sunset.lastSunUtc)).toBeLessThan(Date.parse("2026-12-15T22:00:00Z"));
   });
 });
+
+describe("a sun run's week", () => {
+  const url = (nth?: string) => new URL(`http://localhost/api/places/runs?kind=sunset&lat=${AT.lat}&lon=${AT.lon}${nth === undefined ? "" : `&nth=${nth}`}`);
+  const overlooks = async () => ({ status: "ok" as const, spots: overlookSpotsFrom(INDEX, HORIZONS) });
+  /** An hourly forecast across the week: grey this evening, clear on Thursday's. */
+  const forecast: HourlyForecastSource = {
+    forecast: async () => Array.from({ length: 7 * 24 }, (_, hour) => {
+      const start = Date.parse("2026-12-15T18:00:00Z") + hour * 3_600_000;
+      const day = Math.floor((start - Date.parse("2026-12-15T05:00:00Z")) / 86_400_000);
+      return {
+        name: "",
+        startTime: new Date(start).toISOString(),
+        endTime: new Date(start + 3_600_000).toISOString(),
+        shortForecast: day === 2 ? "Mostly Sunny" : "Rain Showers Likely",
+        precipChance: day === 2 ? 5 : 70,
+        temperatureF: 44,
+      };
+    }),
+  };
+
+  it("gives the sky at each sunset the forecast covers, and plans for the one asked", async () => {
+    const today = (await handleFoodRunRequest(url(), { overlooks, forecast, now: () => NOW })).body as unknown as {
+      nth: number; sky: { forecast: string }; outlook: { nth: number; atUtc: string; forecast: string }[]; places: { sunset: { lastSunUtc: string } }[];
+    };
+    expect(today.nth).toBe(0);
+    expect(today.sky.forecast).toBe("Rain Showers Likely");
+    expect(today.outlook.map((entry) => entry.nth)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(today.outlook[2]).toMatchObject({ forecast: "Mostly Sunny", precipChance: 5, temperatureF: 44 });
+
+    // Thursday's: the overlooks measured for Thursday's sunset, with its sky.
+    const thursday = (await handleFoodRunRequest(url("2"), { overlooks, forecast, now: () => NOW })).body as unknown as typeof today;
+    expect(thursday.nth).toBe(2);
+    expect(thursday.sky.forecast).toBe("Mostly Sunny");
+    const lastSun = Date.parse(thursday.places[0]!.sunset.lastSunUtc);
+    expect(lastSun).toBeGreaterThan(Date.parse("2026-12-17T21:30:00Z"));
+    expect(lastSun).toBeLessThan(Date.parse("2026-12-17T21:50:00Z"));
+  });
+
+  it("refuses a day it cannot plan for", async () => {
+    for (const nth of ["7", "-1", "1.5", "soon"]) {
+      expect((await handleFoodRunRequest(url(nth), { overlooks, now: () => NOW })).status).toBe(400);
+    }
+  });
+});

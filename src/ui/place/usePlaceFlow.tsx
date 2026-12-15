@@ -1,6 +1,6 @@
 "use client";
 
-import { afterSunrise, afterSunset, foodRunKind, rankFoodRun, sunriseLeadLine, sunsetSkyLine, type FoodRunAnswer, type FoodRunId, type FoodRunPlace } from "@/application/places/food-runs";
+import { afterSunrise, afterSunset, foodRunKind, rankFoodRun, sunOutlookPick, sunriseLeadLine, sunsetSkyLine, type FoodRunAnswer, type FoodRunId, type FoodRunPlace } from "@/application/places/food-runs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { searchPinGlyph } from "@/application/geocoding/place-glyph";
@@ -53,6 +53,8 @@ type Results = {
   readonly message: string | null;
   /** A line above a ready list (the sky at sunset for a sunset run). */
   readonly lead?: string | null;
+  /** A sun run under a grey sky: a clearer day this week to plan for instead. */
+  readonly leadAction?: { readonly label: string; readonly kind: FoodRunId; readonly nth: number } | null;
 };
 
 /**
@@ -384,7 +386,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   }
 
   /** Food run: local places a good ride away, open when the rider gets there. */
-  const run = useCallback(async (id: FoodRunId) => {
+  const run = useCallback(async (id: FoodRunId, nth = 0) => {
     const kind = foodRunKind(id);
     if (kind === null) return;
     close(); setOptionsOpen(false);
@@ -405,7 +407,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
             return reply.ok && body.status === "ok" ? body.places : [];
           })
           .catch(() => []);
-      const response = await fetch(`/api/places/runs?kind=${kind.id}&${where}`, { signal: controller.signal });
+      const response = await fetch(`/api/places/runs?kind=${kind.id}&${where}${nth > 0 ? `&nth=${nth}` : ""}`, { signal: controller.signal });
       const answer = (await response.json()) as FoodRunAnswer;
       if (controller.signal.aborted) return;
       if (!response.ok || answer.status !== "ok") {
@@ -422,8 +424,12 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
         const lats = [at.lat, ...rows.map((row) => row.place.coordinate.lat)], lons = [at.lon, ...rows.map((row) => row.place.coordinate.lon)];
         uiStore.getState().requestFit({ minLat: Math.min(...lats) - .01, maxLat: Math.max(...lats) + .01, minLon: Math.min(...lons) - .01, maxLon: Math.max(...lons) + .01 });
       }
-      const lead = rows.length === 0 ? null : kind.id === "sunrise" ? sunriseLeadLine(answer.sky, rows, now, zone) : sunsetSkyLine(answer.sky, zone);
-      setResults({ chip, places: rows.map((row) => row.place), rows, status: "ready", message: null, lead });
+      const sky = rows.length === 0 ? null : kind.id === "sunrise" ? sunriseLeadLine(answer.sky, rows, now, zone) : sunsetSkyLine(answer.sky, zone, "sunset", now);
+      // A grey sky at the planned sun: the soonest clearer one this week, a tap away.
+      const pick = kind.id === "sunset" || kind.id === "sunrise" ? sunOutlookPick(answer.outlook, answer.nth ?? nth, now, zone, kind.id) : null;
+      const lead = [sky, pick?.text].filter(Boolean).join(" ") || null;
+      const leadAction = pick?.label && pick.nth !== null ? { label: pick.label, kind: kind.id, nth: pick.nth } : null;
+      setResults({ chip, places: rows.map((row) => row.place), rows, status: "ready", message: null, lead, leadAction });
     } catch {
       if (!controller.signal.aborted) setResults({ chip, places: [], status: "unavailable", message: "Food runs are unavailable right now." });
     }
@@ -501,6 +507,9 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
       {isRun ? null : areaSearch}
     </> : results.rows ? <>
       {results.lead ? <p data-testid="run-lead">{results.lead}</p> : null}
+      {results.leadAction ? <div className="og-place-sheet__actions">
+        <button type="button" className="og-secondary" data-testid="run-lead-action" onClick={() => { const action = results.leadAction!; void run(action.kind, action.nth); }}>{results.leadAction.label}</button>
+      </div> : null}
       <StopResults rows={results.rows} along={along} gas={results.chip.id === "gas"}
         onOpen={openResult} onAdd={hasRoute ? addStop : null} onDirections={(place) => {
           // An overlook with time in hand: arrive for the sun (a "Go now" row just leaves now).

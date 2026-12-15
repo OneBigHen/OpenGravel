@@ -215,20 +215,50 @@ function facing(spot: OverlookSpot, view: { readonly azimuth: number; readonly r
   };
 }
 
-/** The forecast sky at the next sunset (or sunrise) after `fromMs` where the rider is; `null` when the forecast cannot say. */
-export async function skyAtSunset(source: HourlyForecastSource, at: Coordinate, fromMs: number, signal?: AbortSignal, phase: "sunset" | "sunrise" = "sunset"): Promise<SunsetSky | null> {
-  const moment = phase === "sunset" ? nextSunsetMs(at, fromMs) : nextSunriseMs(at, fromMs);
-  if (moment === null) return null;
+/** The next `count` standard sunsets (or sunrises) at `at` after `fromMs`, soonest first. */
+export function upcomingSunMoments(at: Coordinate, fromMs: number, phase: "sunset" | "sunrise", count: number): number[] {
+  const next = phase === "sunset" ? nextSunsetMs : nextSunriseMs;
+  const moments: number[] = [];
+  let from = fromMs;
+  while (moments.length < count) {
+    const moment = next(at, from);
+    if (moment === null) break;
+    moments.push(moment);
+    from = moment + 60_000;
+  }
+  return moments;
+}
+
+/**
+ * The forecast sky at each of `moments` where the rider is, from one hourly
+ * forecast: an entry per moment the forecast covers, `nth` its place in the
+ * list. Empty when the forecast cannot say.
+ */
+export async function skyOutlook(source: HourlyForecastSource, at: Coordinate, moments: readonly number[], signal?: AbortSignal): Promise<SunsetSky[]> {
+  if (moments.length === 0) return [];
   try {
     const periods = await source.forecast(at.lat, at.lon, signal ? { signal } : undefined);
-    const period = periods.find((entry) => Date.parse(entry.startTime) <= moment && moment < Date.parse(entry.endTime));
-    if (period === undefined) return null;
-    return {
-      atUtc: new Date(moment).toISOString(),
-      forecast: period.shortForecast,
-      ...(typeof period.precipChance === "number" ? { precipChance: period.precipChance } : {}),
-    };
+    return moments.flatMap((moment, nth): SunsetSky[] => {
+      const period = periods.find((entry) => Date.parse(entry.startTime) <= moment && moment < Date.parse(entry.endTime));
+      if (period === undefined) return [];
+      return [{
+        nth,
+        atUtc: new Date(moment).toISOString(),
+        forecast: period.shortForecast,
+        ...(typeof period.precipChance === "number" ? { precipChance: period.precipChance } : {}),
+        ...(typeof period.temperatureF === "number" ? { temperatureF: period.temperatureF } : {}),
+      }];
+    });
   } catch {
-    return null;
+    return [];
   }
+}
+
+/** The forecast sky at the next sunset (or sunrise) after `fromMs` where the rider is; `null` when the forecast cannot say. */
+export async function skyAtSunset(source: HourlyForecastSource, at: Coordinate, fromMs: number, signal?: AbortSignal, phase: "sunset" | "sunrise" = "sunset"): Promise<SunsetSky | null> {
+  const [sky] = await skyOutlook(source, at, upcomingSunMoments(at, fromMs, phase, 1), signal);
+  if (sky === undefined) return null;
+  const { nth, ...rest } = sky;
+  void nth;
+  return rest;
 }
