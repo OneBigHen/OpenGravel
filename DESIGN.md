@@ -425,6 +425,8 @@ the primary button.
   baseline row says "Time baseline". The "Selected … Compared with Fastest" sentence is for
   screen readers only; the tick and the baseline row carry it on screen.
 
+- 2026-12-14 Rain already on the dirt: when a planned ride has at least half a mile unpaved, the conditions card adds one line from the last 48 hours of rain measured at the middle of its longest unpaved stretches (Open-Meteo, free). "Dirt likely greasy" (0.75 in or more), "may be soft in spots" (0.3 in), "damp from fresh rain" (within 6 h) sit outside the folded card in the warn ink with the evidence beside them; "should be dry" (only when every point was measured) and "unknown" stay inside. It never changes the route.
+
 ## Open proposals
 
 (none)

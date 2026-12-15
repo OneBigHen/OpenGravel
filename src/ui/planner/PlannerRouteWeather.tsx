@@ -21,6 +21,8 @@ import { formatDuration } from "@/application/planner/measurements";
 import { sunriseOnDepartureDay, sunsetOnDepartureDay, type SunState } from "@/application/long-trip/daylight";
 import { WeatherGlyph, routeWeatherGlyph, RouteWeatherStrip } from "@/ui/weather/RouteWeatherStrip";
 import { useRouteWeather, type RouteWeatherSubject } from "@/ui/weather/useRouteWeather";
+import { DirtAfterRainLine, dirtAfterRainWarns, useDirtAfterRain } from "@/ui/weather/DirtAfterRain";
+import type { DirtRunShare } from "@/application/weather/dirt-after-rain";
 
 function departureDaylight(start: RouteWeatherSubject["line"][number] | undefined, departure: string): SunState | null {
   if (start === undefined) return null;
@@ -34,14 +36,16 @@ function departureDaylight(start: RouteWeatherSubject["line"][number] | undefine
 
 export interface PlannerRouteWeatherProps {
   /** The selected route, or `null` while there is nothing to preview. */
-  readonly route: Pick<PlannerPreparationRoute, "geometry" | "durationSeconds"> | null;
+  readonly route: (Pick<PlannerPreparationRoute, "geometry" | "durationSeconds"> & { readonly distanceMeters?: number }) | null;
+  /** The selected ride's surface (shares of the line); with gravel or dirt on it, say how wet that dirt is. */
+  readonly surfaceRuns?: readonly DirtRunShare[] | undefined;
   readonly departure: DepartureIntent;
   readonly time: TimeIntent;
   readonly showVerdict?: boolean;
   readonly onExpand?: (() => void) | undefined;
 }
 
-export function PlannerRouteWeather({ route, departure, time, showVerdict = true, onExpand }: PlannerRouteWeatherProps) {
+export function PlannerRouteWeather({ route, departure, time, showVerdict = true, onExpand, surfaceRuns }: PlannerRouteWeatherProps) {
   const durationSeconds =
     route === null || !Number.isFinite(route.durationSeconds) || route.durationSeconds <= 0
       ? null
@@ -54,6 +58,10 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
       // minute reuses the same answer instead of asking again.
       : { line: route.geometry, departureTime: new Date(Math.floor(Date.parse(departureAt) / 60_000) * 60_000).toISOString(), durationSeconds };
   const state = useRouteWeather(subject);
+  // A separate, optional provider: the dirt line shows even when the forecast is down.
+  const dirt = useDirtAfterRain(route?.geometry ?? null, showVerdict ? surfaceRuns : undefined, route?.distanceMeters, departureAt);
+  const dirtWarning = dirtAfterRainWarns(dirt) && dirt !== null ? <DirtAfterRainLine verdict={dirt} /> : null;
+  const dirtFact = dirt !== null && !dirtAfterRainWarns(dirt) ? <DirtAfterRainLine verdict={dirt} /> : null;
   if (subject === null || departureAt === null || durationSeconds === null) return null;
   const strip = <RouteWeatherStrip state={state} timeZone={riderTimeZone ?? null} />;
   if (!showVerdict) return <div className="og-route-weather-well" data-testid="planner-route-weather">{strip}</div>;
@@ -77,8 +85,9 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
           ? <strong data-testid="route-weather-loading" role="status">Checking the forecast…</strong>
           : <strong data-testid="route-weather-unavailable">Forecast unavailable</strong>}
       </summary>
-      <div className="og-condition-facts" data-testid="ride-daylight">{light}</div>
+      <div className="og-condition-facts"><span data-testid="ride-daylight">{light}</span>{dirtFact}</div>
     </details>
+    {dirtWarning}
   </div>;
 
   const { verdict, peak, later, temperature, strongest, partial } = conditions(
@@ -101,7 +110,8 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
       <strong data-testid="ride-daylight">{light}</strong>
       {partial && <span>Some miles have missing readings.</span>}
       {leavesNow && later !== null && <span>Leave in an hour · rain up to {Math.round(later)}%{margin !== null && !beforeDawn && margin > 0 && margin < 60 ? ", finish after sunset" : ""}</span>}
+      {dirtFact}
       {strip}
     </div>
-  </details></div>;
+  </details>{dirtWarning}</div>;
 }

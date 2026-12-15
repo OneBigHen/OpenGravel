@@ -252,3 +252,65 @@ describe("PlannerRouteWeather", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("PlannerRouteWeather: rain already on the dirt", () => {
+  const LINE: readonly Coordinate[] = [
+    { lon: -77.9, lat: 40.9 },
+    { lon: -77.8, lat: 40.95 },
+    { lon: -77.7, lat: 41.0 },
+  ];
+  // 20 mi, half of it gravel.
+  const ROUTE = { geometry: LINE, durationSeconds: 3600, distanceMeters: 32_186.88 };
+  const RUNS = [{ kind: "paved", from: 0, to: 0.5 }, { kind: "gravel", from: 0.5, to: 1 }];
+
+  function stub(readings: unknown, status = 200) {
+    const mock = vi.fn(async (url: string) => url === "/api/weather/recent-rain"
+      ? (status === 200 ? Response.json({ readings }) : new Response("down", { status }))
+      : Response.json({ report: report() }));
+    vi.stubGlobal("fetch", mock);
+    return mock;
+  }
+
+  it("warns about greasy dirt outside the folded conditions, with the evidence", async () => {
+    const mock = stub([{ inches48h: 0.9, hoursSinceRain: 4 }]);
+    render(<PlannerRouteWeather route={ROUTE} surfaceRuns={RUNS} departure={{ kind: "future", at: "2026-10-27T15:00:00.000Z" }} time={{ kind: "none" }} />);
+    const line = await screen.findByTestId("dirt-after-rain");
+    expect(line).toHaveAttribute("data-condition", "greasy");
+    expect(line).toHaveTextContent("Dirt likely greasy 0.9 in of rain in the last 48 h on 10 mi of unpaved road · rain 4 h ago");
+    expect(line.closest("details")).toBeNull();
+    const [, init] = mock.mock.calls.find(([url]) => url === "/api/weather/recent-rain") as unknown as [string, RequestInit];
+    const asked = JSON.parse(String(init.body)) as { points: Coordinate[] };
+    expect(asked.points).toHaveLength(1);
+  });
+
+  it("keeps a dry reading inside the conditions, and an outage reads unknown, not dry", async () => {
+    stub([{ inches48h: 0.05, hoursSinceRain: null }]);
+    // Another road: the hook remembers readings by place.
+    const { unmount } = render(<PlannerRouteWeather route={{ ...ROUTE, geometry: [{ lon: -78.9, lat: 41.1 }, { lon: -78.8, lat: 41.2 }] }} surfaceRuns={RUNS} departure={{ kind: "future", at: "2026-10-27T15:00:00.000Z" }} time={{ kind: "none" }} />);
+    const dry = await screen.findByTestId("dirt-after-rain");
+    expect(dry).toHaveAttribute("data-condition", "dry");
+    expect(dry.closest("details")).not.toBeNull();
+    unmount();
+
+    stub(null, 503);
+    render(<PlannerRouteWeather route={{ ...ROUTE, geometry: [{ lon: -76.9, lat: 40.1 }, { lon: -76.8, lat: 40.2 }] }} surfaceRuns={RUNS} departure={{ kind: "future", at: "2026-10-27T15:00:00.000Z" }} time={{ kind: "none" }} />);
+    expect(await screen.findByTestId("dirt-after-rain")).toHaveTextContent("Dirt condition unknown");
+  });
+
+  it("says nothing for a ride days away: rain that fell before now does not describe it", async () => {
+    const mock = stub([{ inches48h: 0.05, hoursSinceRain: null }]);
+    const later = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+    render(<PlannerRouteWeather route={{ ...ROUTE, geometry: [{ lon: -79.9, lat: 41.3 }, { lon: -79.8, lat: 41.4 }] }} surfaceRuns={RUNS} departure={{ kind: "future", at: later }} time={{ kind: "none" }} />);
+    expect(await screen.findByTestId("planner-route-weather")).toBeInTheDocument();
+    expect(screen.queryByTestId("dirt-after-rain")).toBeNull();
+    expect(mock.mock.calls.some(([url]) => url === "/api/weather/recent-rain")).toBe(false);
+  });
+
+  it("says nothing about dirt on a paved route", async () => {
+    const mock = stub([]);
+    render(<PlannerRouteWeather route={ROUTE} surfaceRuns={[{ kind: "paved", from: 0, to: 1 }]} departure={{ kind: "future", at: "2026-10-27T15:00:00.000Z" }} time={{ kind: "none" }} />);
+    expect(await screen.findByTestId("route-weather")).toBeInTheDocument();
+    expect(screen.queryByTestId("dirt-after-rain")).toBeNull();
+    expect(mock.mock.calls.some(([url]) => url === "/api/weather/recent-rain")).toBe(false);
+  });
+});

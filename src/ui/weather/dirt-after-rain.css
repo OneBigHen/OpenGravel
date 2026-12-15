@@ -1,0 +1,14 @@
+/* Rain already on the route's dirt. A warning wears the warn ink; calm and unknown stay quiet. */
+.og-dirt-rain {
+  display: flex; align-items: flex-start; gap: var(--og-space-2); margin: 0; padding-block: var(--og-space-2);
+  color: var(--og-ink); font-size: var(--og-text-meta); line-height: 1.35;
+}
+.og-dirt-rain strong { font-weight: 700; }
+.og-dirt-rain__detail { color: var(--og-ink-2); }
+.og-dirt-rain__glyph {
+  flex: none; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: currentColor;
+  stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--og-ink-2);
+}
+.og-dirt-rain:is([data-condition="greasy"], [data-condition="soft"], [data-condition="damp"]) .og-dirt-rain__glyph,
+.og-dirt-rain:is([data-condition="greasy"], [data-condition="soft"]) strong { color: var(--og-warn); }
+.og-route-weather-well > .og-dirt-rain { border-top: 1px solid var(--og-line); }

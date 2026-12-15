@@ -167,7 +167,9 @@ describe("PlannerResultPanel's deferred elevation chart", () => {
     expect(screen.getAllByTestId("route-weather-cell")).toHaveLength(1);
 
     // The route is what the request is about: its line and its measured time.
-    const body = JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as {
+    // (A route with dirt also asks about recent rain; this test is about the forecast call.)
+    const weatherCall = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([url]) => String(url) === "/api/weather/route")!;
+    const body = JSON.parse(String(weatherCall[1].body)) as {
       readonly durationSeconds: number;
       readonly line: readonly { readonly lon: number; readonly lat: number }[];
     };

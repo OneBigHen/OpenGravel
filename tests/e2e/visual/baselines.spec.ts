@@ -38,11 +38,25 @@ async function coldLoad(page: Page): Promise<void> {
   await settledExtent(page);
 }
 
+/**
+ * Rain already on the dirt is read from the server's real clock, not the page's pinned one, so a live
+ * answer would change the picture from run to run. Every shot sees the same soaking instead.
+ */
+async function pinRecentRain(page: Page): Promise<void> {
+  await page.route("**/api/weather/recent-rain", async (route) => {
+    const asked = JSON.parse(route.request().postData() ?? "{}") as { points?: unknown[] };
+    const readings = (asked.points ?? []).map(() => ({ inches48h: 0.9, hoursSinceRain: 3 }));
+    await route.fulfill({ json: { readings } });
+  });
+}
+
 /** Toasts and focus rings are transient: they must be gone before a picture. */
 async function quiet(page: Page, keepFocus = false): Promise<void> {
   await expect(page.getByTestId("rider-toast")).toHaveCount(0, { timeout: 15_000 }).catch(() => {});
   if (!keepFocus) await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   if (await plannerMap(page).count()) await settledExtent(page);
+  // The conditions card settles to a verdict or "Forecast unavailable"; never shoot it mid-check.
+  await expect(page.getByTestId("route-weather-loading")).toHaveCount(0, { timeout: 15_000 }).catch(() => {});
   await page.waitForTimeout(400);
 }
 
@@ -156,6 +170,7 @@ for (const device of DEVICES) {
           // would show Night chrome under a "light" name.
           const look = theme === "dark" ? "night" : "day";
           await page.addInitScript((value) => { try { window.localStorage.setItem("og-appearance", value); } catch { /* storage off */ } }, look);
+          await pinRecentRain(page);
           // Every screen starts at the same pinned moment. The ride screen's position feed needs time to
           // pass, so its clock starts there and runs on; the others stand still.
           if (state === "active-ride") await page.clock.install({ time: FIXED_TIME });
@@ -210,6 +225,7 @@ async function drawAt(browser: Browser, device: Device, theme: (typeof THEMES)[n
   });
   try {
     const page = await context.newPage();
+    await pinRecentRain(page);
     const look = theme === "dark" ? "night" : "day";
     await page.addInitScript((value) => { try { window.localStorage.setItem("og-appearance", value); } catch { /* storage off */ } }, look);
     await page.clock.setFixedTime(when);
