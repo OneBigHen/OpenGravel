@@ -266,4 +266,38 @@ describe("createGuidedReroutePlanner: Head to the start rides the planned line i
     expect(requests.at(-1)?.shaping).toEqual([]);
     expect(result.instructions?.at(-1)).toMatchObject({ type: "finish", geometryIndex: route.length - 1 });
   });
+
+  it("a ride from Explore with no turn list of its own still goes to the start, then follows its line exactly", async () => {
+    // Explore and imported rides hand the planner their line with no turn list.
+    // "Ride to the start" used to throw such a line away and re-plan the whole
+    // ride through points on it, so the rider got a different, often failing, ride.
+    const geometry = createMemoryGeometryStore();
+    const planner = createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: ride })) } as never, geometry, provider: router });
+    const far = { lon: line[0]!.lon - 16_000 * lonPerMeter, lat: LAT };
+    requests.length = 0;
+    const result = await planner.plan({
+      navigation: navigation({ position: { ...navigation().position, coordinate: far, headingDegrees: 90, speedMps: 0 } }),
+      aheadLine: line,
+      followLine: true,
+      route: { line, alongMeters: 0 },
+      signal: new AbortController().signal,
+    });
+    expect(result.status).toBe("planned");
+    if (result.status !== "planned") return;
+    const stored = await geometry.get(result.routeGeometryRef);
+    const route = stored?.payload.kind === "line" ? stored.payload.coordinates : [];
+    expect(route[0]).toEqual(far);
+    expect(route.slice(route.length - line.length)).toEqual(line);
+    // One router call: the way to the start, with no shaping through the line.
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.destination).toEqual(line[0]);
+    expect(requests[0]?.shaping).toEqual([]);
+    const offset = route.length - line.length;
+    expect(result.instructions?.find((instruction) => instruction.text === "Start of the ride")).toMatchObject({ type: "continue", geometryIndex: offset });
+    expect(result.instructions?.at(-1)).toMatchObject({ type: "finish", geometryIndex: route.length - 1 });
+    expect(result.instructions?.filter((instruction) => instruction.type === "finish")).toHaveLength(1);
+    // The ride's own miles count toward the total, not just the way there.
+    expect(result.distanceMeters).toBeGreaterThan(chain[80]! + 15_000);
+    expect(result.durationSeconds).toBeGreaterThan(0);
+  });
 });

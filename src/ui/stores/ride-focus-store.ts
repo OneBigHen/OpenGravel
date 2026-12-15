@@ -128,7 +128,7 @@ import {
 import { routeLengthMeters } from "@/domain/offline/capabilities";
 import { emitTelemetry } from "@/ui/telemetry/emit-telemetry";
 import { RECORDING_OFF_NOTICE } from "@/ui/ride/recording-row";
-import { clearApproach, takeApproach } from "@/application/ride-session/approach-request";
+import { clearApproach, hasApproach, takeApproach } from "@/application/ride-session/approach-request";
 
 /**
  * What the surface is doing right now.
@@ -754,6 +754,8 @@ export function createRideFocusStore(
     /** DV-07: the start question is asked once, until answered or the rider joins the line. */
     let farFromStartSettled = false;
     let farFromStartDismissed = false;
+    /** The rider asked to ride this ride from its start (the note is used up by then). */
+    let startAsked = false;
     let noFixSince: number | null = null;
     let lastLocationRetryAt = Number.NEGATIVE_INFINITY;
 
@@ -846,7 +848,14 @@ export function createRideFocusStore(
       // anywhere), so only the distance to the line decides.
       const nearest = nearestOnLine(line, position.coordinate);
       if (nearest === null) return;
-      if (nearest.meters <= FAR_FROM_START_METERS) {
+      // The rider asked to ride the whole ride from its start ("Ride to the
+      // start", or "Ride this" from far away): only being at the start settles
+      // it. A loop that happens to pass near them is not where they asked to begin.
+      const start = line[0];
+      if (start === undefined) return;
+      const startMeters = haversine(position.coordinate, start);
+      const askedForStart = startAsked || hasApproach(String(navigation.plan.rideId));
+      if (askedForStart ? startMeters <= FAR_FROM_START_METERS : nearest.meters <= FAR_FROM_START_METERS) {
         farFromStartSettled = true;
         clearApproach();
         if (get().farFromStart !== null) set({ farFromStart: null });
@@ -854,13 +863,12 @@ export function createRideFocusStore(
       }
       // The rider already chose "Ride to the start" on the ride's card: no
       // second question, the way to the start is planned now.
-      if (position.quality === "fresh-good" && !get().rerouteBusy && takeApproach()) {
+      if (position.quality === "fresh-good" && !get().rerouteBusy && takeApproach({ rideId: String(navigation.plan.rideId) })) {
+        startAsked = true;
         void get().headToStart();
         return;
       }
-      const start = line[0];
-      if (start === undefined) return;
-      const meters = Math.round(haversine(position.coordinate, start));
+      const meters = Math.round(startMeters);
       if (farFromStartDismissed) return;
       const shown = get().farFromStart;
       if (shown === null || Math.abs(shown.meters - meters) > 100) set({ farFromStart: { meters } });
@@ -2528,12 +2536,14 @@ export function createRideFocusStore(
           const aheadLine = along === undefined ? undefined : lineAhead(get().routeLine, along);
           // RM-6: the bound line and its facts, so a missed turn routes only the way back.
           const facts = currentRoutePointer(state);
-          const boundRoute = along === undefined || facts === null || facts.instructions === undefined
+          // "Head to the start" needs the line even when it came with no turn
+          // list (a catalog or imported ride): the way there is joined to it.
+          const boundRoute = along === undefined || facts === null || (facts.instructions === undefined && !wholeRoute)
             ? undefined
             : {
                 line: get().routeLine,
                 alongMeters: along,
-                instructions: facts.instructions,
+                ...(facts.instructions === undefined ? {} : { instructions: facts.instructions }),
                 ...(facts.routeDurationSeconds === undefined ? {} : { durationSeconds: facts.routeDurationSeconds }),
                 ...(facts.speedLimits === undefined ? {} : { speedLimits: facts.speedLimits }),
                 ...(facts.surfaceRuns === undefined ? {} : { surfaceRuns: facts.surfaceRuns }),
@@ -2914,6 +2924,10 @@ export function createRideFocusStore(
         farFromStartSettled = true;
         set({ farFromStart: null });
         await get().reroute(undefined, { wholeRoute: true });
+        // No way to the start was found (or no fix good enough to ask): the
+        // question comes back, so the rider can try again or ride from here,
+        // instead of being left far from a ride with no way there.
+        if (running && get().rerouteError !== null && !farFromStartDismissed) farFromStartSettled = false;
       },
 
       setNoSignal(noSignal: boolean): void {

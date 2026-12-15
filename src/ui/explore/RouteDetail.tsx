@@ -71,7 +71,11 @@ import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 export interface RouteDetailProps {
   readonly entry: CatalogEntry;
   readonly variants?: readonly CatalogVariantSummary[];
-  readonly onUse: (entry: CatalogEntry) => Promise<void> | void;
+  /**
+   * Open the ride on the map to start it. `fromAfar` is true when the rider is
+   * far from its start: Start then routes them to the start first.
+   */
+  readonly onUse: (entry: CatalogEntry, options?: { readonly fromAfar?: boolean }) => Promise<void> | void;
   /** Open the ride and plan the way from the rider to its start first. */
   readonly onRideToStart?: (entry: CatalogEntry) => Promise<void> | void;
   /** Keep this ride in the rider's own library without leaving the page. */
@@ -663,7 +667,7 @@ export function RouteDetail({
           start. Saving and sharing sit beside it as the quiet choices, together
           on their own row so the commitment is the only thing that stands out. */}
       {fullGeometry && libraryRide?.kind !== "area" ? (
-        <p className="og-route-detail__action-hint" id="route-open-hint">Opens on the map. You choose when to start.</p>
+        <p className="og-route-detail__action-hint" id="route-open-hint">{toStartLabel === null ? "Opens on the map. You choose when to start." : "Opens on the map. Start takes you to the start first."}</p>
       ) : null}
       <section className="og-route-detail__actions" aria-label="Route actions">
         {libraryRide?.kind === "area" && libraryDirections !== null && libraryPlace !== null ? (
@@ -695,7 +699,7 @@ export function RouteDetail({
             aria-describedby={fullGeometry ? "route-open-hint" : undefined}
             aria-busy={busy === "use"}
             disabled={busy !== null || !fullGeometry}
-            onClick={() => void runAction("use", () => onUse(entry))}
+            onClick={() => void runAction("use", () => (toStartLabel === null ? onUse(entry) : onUse(entry, { fromAfar: true })))}
           >
             {busy === "use" ? "Getting this ride ready…" : entry.referenceTrack === true ? "Follow this track" : "Ride this"}
           </button>

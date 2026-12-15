@@ -16,6 +16,11 @@ import type { Coordinate } from "@/domain/ride/types";
 export const APPROACH_STORAGE_KEY = "opengravel.ride.approach";
 /** A tapped "Ride to the start" that is never followed through goes stale. */
 export const APPROACH_TTL_MS = 10 * 60_000;
+/**
+ * "Ride this" from far away opens the ride for a look first; the rider may read
+ * it for a while before pressing Start, and Start still means "from here".
+ */
+export const PREVIEW_APPROACH_TTL_MS = 3 * 60 * 60_000;
 /** Closer than this the start is where the rider already is. */
 export const APPROACH_MIN_METERS = 3_219;
 
@@ -30,6 +35,11 @@ export interface ApproachStorage {
 interface ApproachNote {
   readonly rideId: string;
   readonly requestedAt: number;
+  /**
+   * True for "Ride to the start" (the ride starts by itself); false for "Ride
+   * this" from far away (the rider looks first and presses Start).
+   */
+  readonly autoStart: boolean;
 }
 
 function browserStorage(): ApproachStorage | null {
@@ -64,12 +74,12 @@ export function approachLabel(meters: number): string | null {
 /** Remember that this ride is to be ridden from where the rider is now. */
 export function requestApproach(
   rideId: string,
-  options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {},
+  options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly autoStart?: boolean } = {},
 ): void {
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   if (storage === null) return;
   try {
-    const note: ApproachNote = { rideId, requestedAt: options.now ?? Date.now() };
+    const note: ApproachNote = { rideId, requestedAt: options.now ?? Date.now(), autoStart: options.autoStart !== false };
     storage.setItem(APPROACH_STORAGE_KEY, JSON.stringify(note));
   } catch {
     // Without the note the ride screen asks the ordinary question instead.
@@ -82,18 +92,34 @@ function read(storage: ApproachStorage, now: number): ApproachNote | null {
     if (raw === null) return null;
     const parsed = JSON.parse(raw) as Partial<ApproachNote>;
     if (typeof parsed.rideId !== "string" || typeof parsed.requestedAt !== "number") return null;
-    if (now - parsed.requestedAt > APPROACH_TTL_MS || now < parsed.requestedAt - 60_000) {
+    const autoStart = parsed.autoStart !== false;
+    const ttl = autoStart ? APPROACH_TTL_MS : PREVIEW_APPROACH_TTL_MS;
+    if (now - parsed.requestedAt > ttl || now < parsed.requestedAt - 60_000) {
       storage.removeItem(APPROACH_STORAGE_KEY);
       return null;
     }
-    return { rideId: parsed.rideId, requestedAt: parsed.requestedAt };
+    return { rideId: parsed.rideId, requestedAt: parsed.requestedAt, autoStart };
   } catch {
     return null;
   }
 }
 
-/** Whether this ride was asked to be ridden from afar; the note is kept. */
+/**
+ * Whether this ride was asked to start by itself and be ridden from afar
+ * ("Ride to the start"); the note is kept.
+ */
 export function peekApproach(
+  rideId: string,
+  options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {},
+): boolean {
+  const storage = options.storage === undefined ? browserStorage() : options.storage;
+  if (storage === null) return false;
+  const note = read(storage, options.now ?? Date.now());
+  return note !== null && note.rideId === rideId && note.autoStart;
+}
+
+/** Whether this ride is waiting to be ridden from its start; the note is kept. */
+export function hasApproach(
   rideId: string,
   options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {},
 ): boolean {
@@ -102,12 +128,16 @@ export function peekApproach(
   return read(storage, options.now ?? Date.now())?.rideId === rideId;
 }
 
-/** Whether any ride was asked for; the note is used up. */
-export function takeApproach(options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {}): boolean {
+/**
+ * Whether a ride was asked for (this one, when `rideId` is given); the note is
+ * used up. A note left by another ride is not this ride's answer.
+ */
+export function takeApproach(options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly rideId?: string } = {}): boolean {
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   if (storage === null) return false;
   const note = read(storage, options.now ?? Date.now());
   if (note === null) return false;
+  if (options.rideId !== undefined && note.rideId !== options.rideId) return false;
   try {
     storage.removeItem(APPROACH_STORAGE_KEY);
   } catch {
