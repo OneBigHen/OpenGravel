@@ -7,7 +7,7 @@
  * The line sits in the conditions card. It comes out of the fold only when the
  * planned departure is wet or clearly worse than the best window, so a good
  * plan is not nagged. Unknown or dark answers say nothing; a forecast with rain
- * in every daylight hour says that, quietly.
+ * (or freezing air) in every daylight hour says that, quietly.
  */
 
 import {
@@ -23,7 +23,7 @@ import type { RideWindowState } from "./useRideWindow";
 const HALF_HOUR_MS = 30 * 60 * 1000;
 
 export interface BestTimeReading {
-  readonly kind: "best" | "now" | "wet";
+  readonly kind: "best" | "now" | "wet" | "cold";
   readonly title: string;
   readonly detail: string;
   readonly prominent: boolean;
@@ -41,9 +41,9 @@ export function bestTimeReading(
   if (state.status !== "ready" || !Number.isFinite(departureMs)) return null;
   const { answer, speedMph } = state;
   if (answer.status === "none") {
-    return answer.reason === "wet"
-      ? { kind: "wet", title: "No dry time to ride in the next 3 days", detail: "Rain is likely somewhere on this ride every daylight hour.", prominent: false, leave: null }
-      : null;
+    if (answer.reason === "wet") return { kind: "wet", title: "No dry time to ride in the next 3 days", detail: "Rain is likely somewhere on this ride every daylight hour.", prominent: false, leave: null };
+    if (answer.reason === "cold") return { kind: "cold", title: "No dry time above freezing in the next 3 days", detail: `The dry hours have air at or below 32°F on this ride, or feel colder than 20°F at ${speedMph} mph.`, prominent: false, leave: null };
+    return null;
   }
   const { best, other } = answer;
   // An answer from a tab left open past its own best window says nothing rather than something stale.

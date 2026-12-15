@@ -11,7 +11,7 @@ const NOW = Date.parse("2026-06-12T12:00:00Z");
 const SAT_10 = Date.parse("2026-06-13T14:00:00Z");
 
 function candidate(departureMs: number, extra: Partial<RideCandidate> = {}): RideCandidate {
-  return { departureMs, rainPct: 5, feelsF: 58, warmestF: 66, windMph: 7, glareSeconds: 0, wet: false, score: 2, ...extra };
+  return { departureMs, rainPct: 5, feelsF: 58, warmestF: 66, coldestF: 62, windMph: 7, glareSeconds: 0, wet: false, cold: false, score: 2, ...extra };
 }
 
 function ready(answer: RideWindowAnswer): RideWindowState {
@@ -64,6 +64,7 @@ describe("best time to ride on the conditions card", () => {
 
   it("says no dry time quietly, and nothing at all when unknown, dark or not ready", () => {
     expect(bestTimeReading(ready({ status: "none", reason: "wet", candidates: [] }), NOW, NOW, ZONE)).toMatchObject({ kind: "wet", title: "No dry time to ride in the next 3 days", prominent: false });
+    expect(bestTimeReading(ready({ status: "none", reason: "cold", candidates: [] }), NOW, NOW, ZONE)).toMatchObject({ kind: "cold", title: "No dry time above freezing in the next 3 days", detail: "The dry hours have air at or below 32°F on this ride, or feel colder than 20°F at 45 mph.", prominent: false, leave: null });
     expect(bestTimeReading(ready({ status: "none", reason: "unknown", candidates: [] }), NOW, NOW, ZONE)).toBeNull();
     expect(bestTimeReading(ready({ status: "none", reason: "dark", candidates: [] }), NOW, NOW, ZONE)).toBeNull();
     expect(bestTimeReading({ status: "loading" }, NOW, NOW, ZONE)).toBeNull();

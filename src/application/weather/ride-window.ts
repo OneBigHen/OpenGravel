@@ -14,7 +14,10 @@
  *   ride that feels like 23°F.
  * - **Cold** is the wind chill at riding speed (the same rule "Dress for" uses),
  *   at the coldest sample, and costs more below freezing; **heat** is the
- *   warmest air.
+ *   warmest air. A ride with air at or below freezing anywhere (ice on the
+ *   road), or that feels colder than {@link RIDE_WINDOW_TOO_COLD_FEELS_F} at
+ *   speed, is never offered either: the driest hour of a frozen week is not a
+ *   good time to ride.
  * - **Wind** above 15 mph and **low sun ahead** (NOAA sun against the route's own
  *   headings, ignored when the sky at that hour hides the sun) cost a little.
  *
@@ -44,6 +47,10 @@ import { skyHidesSun, sunGlareAlong } from "./sun-glare";
 export const RIDE_WINDOW_HORIZON_HOURS = 72;
 /** At or above this rain chance anywhere on the ride, rain is likely: the departure is wet and never offered. */
 export const RIDE_WINDOW_WET_PCT = 40;
+/** Air at or below this anywhere on the ride: ice is possible, so the hour is never offered. */
+export const RIDE_WINDOW_ICE_AIR_F = 32;
+/** Felt this cold or colder at riding speed, the hour is never offered. */
+export const RIDE_WINDOW_TOO_COLD_FEELS_F = 20;
 /** Departures scoring within this of the best one on the same day make up its window. */
 export const RIDE_WINDOW_TOLERANCE = 6;
 /** A planned departure this much worse than the best window is worth a louder line. */
@@ -79,10 +86,14 @@ export interface RideCandidate {
   readonly feelsF: number;
   /** The warmest air on the ride, °F, rounded. */
   readonly warmestF: number;
+  /** The coldest air on the ride, °F, rounded. */
+  readonly coldestF: number;
   readonly windMph: number;
   /** Seconds of low sun ahead under a sky that would show it. */
   readonly glareSeconds: number;
   readonly wet: boolean;
+  /** Freezing air or a bitter wind chill: never offered, like wet. */
+  readonly cold: boolean;
   /** Lower is better. */
   readonly score: number;
 }
@@ -103,7 +114,7 @@ export type RideWindowAnswer =
       /** Every daylight departure scored, so the planned one can be compared without asking again. */
       readonly candidates: readonly RideCandidate[];
     }
-  | { readonly status: "none"; readonly reason: "wet" | "dark" | "unknown"; readonly candidates: readonly RideCandidate[] };
+  | { readonly status: "none"; readonly reason: "wet" | "cold" | "dark" | "unknown"; readonly candidates: readonly RideCandidate[] };
 
 function rideDaylit(line: readonly Coordinate[], departureMs: number, durationSeconds: number): boolean {
   const start = line[0]!;
@@ -130,6 +141,7 @@ export function rideCandidate(input: RideWindowInput, departureMs: number): Ride
   let rainPct = 0;
   let feels = Number.POSITIVE_INFINITY;
   let warmest = Number.NEGATIVE_INFINITY;
+  let coldest = Number.POSITIVE_INFINITY;
   let windMph = 0;
   let stormy = false;
   const skies: { readonly atMs: number; readonly words: string }[] = [];
@@ -143,6 +155,7 @@ export function rideCandidate(input: RideWindowInput, departureMs: number): Ride
     rainPct = Math.max(rainPct, rain);
     feels = Math.min(feels, windChillF(temp, input.speedMph));
     warmest = Math.max(warmest, temp);
+    coldest = Math.min(coldest, temp);
     if (typeof period.windMph === "number" && Number.isFinite(period.windMph)) windMph = Math.max(windMph, period.windMph);
     if (STORMY.test(period.shortForecast)) stormy = true;
     skies.push({ atMs, words: period.shortForecast });
@@ -156,7 +169,9 @@ export function rideCandidate(input: RideWindowInput, departureMs: number): Ride
   }, 0);
   const feelsF = Math.round(feels);
   const warmestF = Math.round(warmest);
+  const coldestF = Math.round(coldest);
   const wet = stormy || rainPct >= RIDE_WINDOW_WET_PCT;
+  const cold = coldestF <= RIDE_WINDOW_ICE_AIR_F || feelsF <= RIDE_WINDOW_TOO_COLD_FEELS_F;
   const score =
     rainCost(rainPct)
     + (stormy ? 100 : 0)
@@ -165,7 +180,7 @@ export function rideCandidate(input: RideWindowInput, departureMs: number): Ride
     + Math.max(0, warmestF - 86) * 1.5
     + Math.max(0, windMph - 15)
     + (glareSeconds / 60) * 1.5;
-  return { departureMs, rainPct, feelsF, warmestF, windMph, glareSeconds, wet, score: Math.round(score * 10) / 10 };
+  return { departureMs, rainPct, feelsF, warmestF, coldestF, windMph, glareSeconds, wet, cold, score: Math.round(score * 10) / 10 };
 }
 
 function dayKey(ms: number, timeZone: string | null): string {
@@ -180,7 +195,7 @@ function dayKey(ms: number, timeZone: string | null): string {
 function windowAround(best: RideCandidate, good: readonly RideCandidate[], timeZone: string | null): RideWindow {
   const day = dayKey(best.departureMs, timeZone);
   const fits = (candidate: RideCandidate | undefined): candidate is RideCandidate =>
-    candidate !== undefined && !candidate.wet && candidate.score <= best.score + RIDE_WINDOW_TOLERANCE && dayKey(candidate.departureMs, timeZone) === day;
+    candidate !== undefined && !candidate.wet && !candidate.cold && candidate.score <= best.score + RIDE_WINDOW_TOLERANCE && dayKey(candidate.departureMs, timeZone) === day;
   const byHour = new Map(good.map((candidate) => [candidate.departureMs, candidate]));
   let fromMs = best.departureMs;
   while (fits(byHour.get(fromMs - HOUR_MS))) fromMs -= HOUR_MS;
@@ -208,9 +223,12 @@ export function bestRideWindows(input: RideWindowInput, timeZone: string | null)
     if (candidate !== null) candidates.push(candidate);
   }
   if (daylit === 0) return { status: "none", reason: "dark", candidates };
-  const dry = candidates.filter((candidate) => !candidate.wet);
-  // "Wet every hour" only when every daylight hour was read; a gap is unknown, not rain.
-  if (dry.length === 0) return { status: "none", reason: candidates.length === daylit ? "wet" : "unknown", candidates };
+  const dry = candidates.filter((candidate) => !candidate.wet && !candidate.cold);
+  if (dry.length === 0) {
+    // "Wet" or "too cold" every hour only when every daylight hour was read; a gap is unknown.
+    const reason = candidates.length < daylit ? "unknown" : candidates.some((candidate) => !candidate.wet) ? "cold" : "wet";
+    return { status: "none", reason, candidates };
+  }
   // Best score first; a tie goes to the sooner ride.
   const ranked = [...dry].sort((a, b) => a.score - b.score || a.departureMs - b.departureMs);
   const best = windowAround(ranked[0]!, dry, timeZone);
@@ -273,10 +291,10 @@ export function candidateNear(candidates: readonly RideCandidate[], departureMs:
 
 /**
  * Whether the best window is worth a line the rider sees without a tap: the
- * planned departure is wet, or clearly worse than the best one.
+ * planned departure is wet or freezing, or clearly worse than the best one.
  */
 export function worthMovingFor(current: RideCandidate | null, best: RideCandidate): boolean {
-  return current !== null && (current.wet || current.score - best.score >= RIDE_WINDOW_WORTH_MOVING);
+  return current !== null && (current.wet || current.cold || current.score - best.score >= RIDE_WINDOW_WORTH_MOVING);
 }
 
 /** True when `departureMs` sits inside the window (to the hour). */

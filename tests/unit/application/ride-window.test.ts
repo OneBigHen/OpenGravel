@@ -155,6 +155,22 @@ describe("best time to ride", () => {
     expect(answer.candidates.filter((candidate) => localDay(candidate.departureMs) === 14).every((candidate) => candidate.wet)).toBe(true);
   });
 
+  it("never offers freezing air or a bitter wind chill, and says so when that is all there is", () => {
+    // Friday rains; Saturday is dry at 33°F air (feels ~18°F at 45 mph); Sunday dry at 30°F.
+    const frozen = bestRideWindows(input((ms) => {
+      if (localDay(ms) === 12) return { temp: 50, rain: 70, words: "Rain" };
+      if (localDay(ms) === 13) return { temp: 33, rain: 0 };
+      return { temp: 30, rain: 0 };
+    }), ZONE);
+    expect(frozen).toMatchObject({ status: "none", reason: "cold" });
+    const saturday = rideCandidate(input(() => ({ temp: 33, rain: 0 })), NOW + 26 * HOUR)!;
+    expect(saturday).toMatchObject({ wet: false, cold: true, coldestF: 33 });
+    expect(saturday.feelsF).toBeLessThanOrEqual(20);
+    // A cold plan is worth moving off a dry, mild window.
+    const mild = rideCandidate(input(() => ({ temp: 58, rain: 0 })), NOW + 26 * HOUR)!;
+    expect(worthMovingFor(saturday, mild)).toBe(true);
+  });
+
   it("treats thunder or snow as wet even at a low rain chance", () => {
     const stormy = rideCandidate(input(() => ({ temp: 80, rain: 10, words: "Isolated Thunderstorms" })), NOW + 4 * HOUR);
     expect(stormy?.wet).toBe(true);
@@ -192,7 +208,7 @@ describe("the words", () => {
   });
 
   it("says why in rider terms", () => {
-    const candidate = { departureMs: NOW, rainPct: 5, feelsF: 52, warmestF: 61, windMph: 8, glareSeconds: 0, wet: false, score: 3 };
+    const candidate = { departureMs: NOW, rainPct: 5, feelsF: 52, warmestF: 61, coldestF: 58, windMph: 8, glareSeconds: 0, wet: false, cold: false, score: 3 };
     expect(rideWindowWhy(candidate, 45)).toBe("dry · feels 52°F at 45 mph · light wind · no low sun in your eyes");
     expect(rideWindowWhy({ ...candidate, rainPct: 15, feelsF: 70, warmestF: 78, windMph: 18, glareSeconds: 420 }, 45))
       .toBe("rain chance 15% · up to 78°F · wind up to 18 mph · low sun ahead 7 min");
