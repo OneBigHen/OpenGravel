@@ -2,6 +2,8 @@ import { createTomTomPlaceSearch } from "@/infrastructure/geocoding";
 import { createApiGuard, guarded } from "@/server/api-guard";
 import { handleFoodRunRequest } from "@/server/places/food-runs";
 import { defaultPlacesSource } from "@/server/places/handler";
+import { loadOverlookSpots } from "@/server/places/sunset-overlooks";
+import { forecastSource } from "@/server/weather/route-weather";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,7 +24,15 @@ export async function GET(request: Request): Promise<Response> {
     } catch {
       return Response.json({ error: { code: "validation", message: "Malformed query." } }, { status: 400 });
     }
-    const result = await handleFoodRunRequest(url, { tomtom: tomtom(), places: await defaultPlacesSource() }, request.signal);
-    return Response.json(result.body, { status: result.status, headers: { "cache-control": "private, max-age=300" } });
+    const kind = url.searchParams.get("kind");
+    const result = await handleFoodRunRequest(url, {
+      tomtom: tomtom(),
+      places: await defaultPlacesSource(),
+      overlooks: () => loadOverlookSpots(),
+      forecast: forecastSource(),
+    }, request.signal);
+    // A sunset answer turns over at sunset: no browser cache for it.
+    const cache = kind === "sunset" ? "no-store" : "private, max-age=300";
+    return Response.json(result.body, { status: result.status, headers: { "cache-control": cache } });
   });
 }

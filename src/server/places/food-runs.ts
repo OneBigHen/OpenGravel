@@ -12,6 +12,10 @@
  * - "happy-hour" and "events" ask the configured places feed
  *   (events.henning.rodeo) for today's happy hours (with their specials) or
  *   this week's events in a box around the rider.
+ * - "sunset" reads the measured overlooks (`./sunset-overlooks.ts`): those in
+ *   reach that face the next sunset, with the forecast sky at sunset. It is
+ *   not cached here: the answer turns over at sunset, and both inputs are
+ *   cached where they are read.
  *
  * Answers are cached per kind and ~1 km cell for three hours (happy hours one hour). A provider that
  * is missing or down is `unavailable` with a reason, never an empty list.
@@ -19,6 +23,7 @@
 
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import {
+  FOOD_RUN_IDS,
   foodRunKind,
   type FoodRunAnswer,
   type FoodRunPlace,
@@ -27,6 +32,9 @@ import type { PlacesSource } from "@/application/places/places-source";
 import type { NearbyPlace } from "@/application/places/types";
 import type { Coordinate } from "@/domain/ride/types";
 import type { TomTomPlaceSearch } from "@/infrastructure/geocoding/tomtom";
+import type { HourlyForecastSource } from "@/server/weather/forecast-source";
+
+import { skyAtSunset, sunsetCandidates, type OverlookSpots } from "./sunset-overlooks";
 
 export const FOOD_RUN_RING_METERS = 36_000;
 export const FOOD_RUN_RING_RADIUS_METERS = 26_000;
@@ -50,6 +58,10 @@ export interface FoodRunDeps {
   readonly now?: () => number;
   /** Waits between ring batches; tests pass one that does not wait. */
   readonly pause?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** The measured overlooks, for the sunset run. */
+  readonly overlooks?: () => Promise<OverlookSpots>;
+  /** The hourly forecast, for the sky at sunset. */
+  readonly forecast?: HourlyForecastSource | undefined;
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -177,7 +189,7 @@ async function ringSearch(
 
 export async function handleFoodRunRequest(url: URL, deps: FoodRunDeps, signal?: AbortSignal): Promise<FoodRunResult> {
   const kind = foodRunKind(url.searchParams.get("kind"));
-  if (kind === null) return validation("kind must be one of ice-cream, diner, coffee, bakery, bbq, brewery, happy-hour, events.");
+  if (kind === null) return validation(`kind must be one of ${FOOD_RUN_IDS.join(", ")}.`);
   const lat = Number(url.searchParams.get("lat"));
   const lon = Number(url.searchParams.get("lon"));
   if (!url.searchParams.has("lat") || !url.searchParams.has("lon") || !Number.isFinite(lat) || !Number.isFinite(lon)
@@ -187,6 +199,15 @@ export async function handleFoodRunRequest(url: URL, deps: FoodRunDeps, signal?:
   const key = `${kind.id}|${lat.toFixed(2)}|${lon.toFixed(2)}`;
   const cached = cache.get(key);
   if (cached !== undefined && cached.expiresAt > now) return { status: 200, body: cached.answer };
+
+  if (kind.id === "sunset") {
+    const spots = deps.overlooks ? await deps.overlooks().catch((): OverlookSpots => ({ status: "unavailable", reason: "Sunset overlooks are unavailable right now." }))
+      : { status: "unavailable", reason: "Sunset overlooks aren't set up on this server." } as const;
+    if (spots.status !== "ok") return { status: 200, body: { status: "unavailable", kind: kind.id, reason: spots.reason } };
+    const places = sunsetCandidates(spots.spots, at, now);
+    const sky = deps.forecast && places.length > 0 ? await skyAtSunset(deps.forecast, at, now, signal) : null;
+    return { status: 200, body: { status: "ok", kind: kind.id, places, sky } };
+  }
 
   let answer: FoodRunAnswer;
   if (kind.query === null) {

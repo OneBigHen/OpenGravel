@@ -136,6 +136,30 @@ describe("RideSummary", () => {
     }
   });
 
+  it("arrives after a later departure, not after now (best time to ride, a sunset's leave-by)", () => {
+    const planned = { ...cards[0]!, durationSeconds: 2_700, plannedAt: "2026-12-15T18:00:00.000Z" };
+    const leaving = createRideDocument({ now: "2026-12-15T18:00:00.000Z" });
+    const later = { ...leaving, intent: { ...leaving.intent, departure: { kind: "future" as const, at: "2026-12-15T20:41:00.000Z" } } };
+    render(<RideSummary {...base} card={planned} document={later} />);
+    const expected = new Date(Date.parse("2026-12-15T20:41:00.000Z") + 2_700_000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    expect(screen.getByTestId("route-summary").textContent).toContain(`Arrive ${expected}`);
+  });
+
+  it("leaves when the rider does once a set departure has passed", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-15T22:00:00.000Z"));
+      const planned = { ...cards[0]!, durationSeconds: 2_700, plannedAt: "2026-12-15T22:00:00.000Z" };
+      const leaving = createRideDocument({ now: "2026-12-15T18:00:00.000Z" });
+      const stale = { ...leaving, intent: { ...leaving.intent, departure: { kind: "future" as const, at: "2026-12-15T20:41:00.000Z" } } };
+      render(<RideSummary {...base} card={planned} document={stale} />);
+      const expected = new Date(Date.parse("2026-12-15T22:00:00.000Z") + 2_700_000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      expect(screen.getByTestId("route-summary").textContent).toContain(`Arrive ${expected}`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("tells the rider a basic route is basic, as a sentence above Start and in the meta line", () => {
     const message = "Basic route — OpenGravel's curvy and gravel tuning covers PA, NJ and NY only.";
     render(<RideSummary {...base} showPlanNotices card={{ ...cards[0]!, notices: [message], badges: ["Basic routing"] }} />);

@@ -19,7 +19,7 @@ const lunchOnly = { zone: ZONE, ranges: [["2026-06-13T11:00", "2026-06-13T13:20"
 
 describe("food run kinds", () => {
   it("offers the runs riders ask for, and events", () => {
-    expect(FOOD_RUNS.map((kind) => kind.label)).toEqual(["Ice cream", "Diner", "Coffee", "Pie & bakery", "BBQ", "Brewery", "Happy hour", "Events"]);
+    expect(FOOD_RUNS.map((kind) => kind.label)).toEqual(["Ice cream", "Diner", "Coffee", "Pie & bakery", "BBQ", "Brewery", "Happy hour", "Sunset", "Events"]);
     expect(foodRunKind("bbq")?.query).toBe("barbecue");
     expect(foodRunKind("happy-hour")?.query).toBeNull();
     expect(foodRunKind("nope")).toBeNull();
@@ -108,6 +108,27 @@ describe("happy hour runs", () => {
       ["Barrel and Ale", "Happy hour 3–5 pm", "$1 off drinks and drafts · $5 wings"],
       ["Already On Pub", "Happy hour till 6 pm", "Mon–Fri 3–6 PM"],
       ["Early Bird Tap", "Over by the time you get there", "Mon–Fri 3–6 PM"],
+    ]);
+  });
+});
+
+describe("happy hours known only by their weekly schedule", () => {
+  const scheduled = (name: string, miles: number, schedule: string): FoodRunPlace =>
+    ({ place: place(name, miles, { provider: "places" }), fromUtc: null, untilUtc: null, specials: [], schedule });
+
+  it("reads the schedule for when the rider gets there", () => {
+    // Saturday 1 pm; 20 mi is about 40 minutes.
+    const rows = rankFoodRun("happy-hour", [
+      scheduled("Weekend Tap", 20, "Sat–Sun 1–3 PM"),
+      scheduled("Later Lounge", 22, "Daily 4:30–6:30 PM"),
+      scheduled("Weekday Only", 18, "Mon–Fri 3–6 PM"),
+      scheduled("Mystery Bar", 21, "Ask your server"),
+    ], HOME, NOW, ZONE);
+    expect(rows.map((row) => [row.place.name, row.hours, row.open])).toEqual([
+      ["Later Lounge", "Happy hour 4:30–6:30 pm", true],
+      ["Weekend Tap", "Happy hour till 3 pm", true],
+      ["Mystery Bar", "Ask your server", undefined],
+      ["Weekday Only", "Over by the time you get there", false],
     ]);
   });
 });
