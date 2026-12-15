@@ -10,7 +10,9 @@
 
 import { readFile } from "node:fs/promises";
 
+import { normalizedName } from "@/application/discover/dedupe";
 import { classifyPassportPlace } from "@/application/passport/collections";
+import { haversine } from "@/domain/geometry/analysis";
 import type { PassportPlace } from "@/application/passport/types";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -48,6 +50,7 @@ interface RawPlace {
 const READY_TTL_MS = 10 * 60_000;
 /** A missing index is retried soon: it may only be mid-rebuild. */
 const MISSING_TTL_MS = 60_000;
+const DUPLICATE_METERS = 500;
 
 /** Pure: the passport view of a parsed OSM index, or null when it is not an index. */
 export function passportPlacesFromIndex(raw: unknown): PassportPlacesBody | null {
@@ -56,6 +59,7 @@ export function passportPlacesFromIndex(raw: unknown): PassportPlacesBody | null
   if (!Array.isArray(index.places)) return null;
   const places: PassportPlace[] = [];
   const seen = new Set<string>();
+  const sameName = new Map<string, PassportPlace[]>();
   for (const entry of index.places as readonly RawPlace[]) {
     if (typeof entry !== "object" || entry === null) continue;
     const { id, name, c, at } = entry;
@@ -68,8 +72,15 @@ export function passportPlacesFromIndex(raw: unknown): PassportPlacesBody | null
     const collection = classifyPassportPlace(c.filter((value): value is string => typeof value === "string"), trimmed);
     if (collection === null) continue;
     seen.add(id);
+    // OSM often maps one bridge or falls twice (a node and a way, "Sheards Mill" and
+    // "Sheard's Mill"): the same name in the same collection within 500 m is one stamp.
+    const key = `${collection}|${normalizedName(trimmed).replace(/\s+/g, "")}`;
+    const twin = sameName.get(key)?.find((other) => haversine(other, { lon, lat }) <= DUPLICATE_METERS);
+    if (twin !== undefined) continue;
     // Five decimals is about a metre: enough to match, smaller to send.
-    places.push({ id, name: trimmed, collection, lon: Math.round(lon * 1e5) / 1e5, lat: Math.round(lat * 1e5) / 1e5 });
+    const place = { id, name: trimmed, collection, lon: Math.round(lon * 1e5) / 1e5, lat: Math.round(lat * 1e5) / 1e5 };
+    places.push(place);
+    sameName.set(key, [...(sameName.get(key) ?? []), place]);
   }
   return {
     status: "ok",

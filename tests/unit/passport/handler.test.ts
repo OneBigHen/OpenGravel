@@ -107,3 +107,16 @@ describe("the browser's reader", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("one place, one stamp", () => {
+  it("keeps a bridge mapped twice under two spellings once, and namesakes far apart twice", async () => {
+    const { passportPlacesFromIndex } = await import("@/server/passport/handler");
+    const body = passportPlacesFromIndex({ version: 1, builtAt: "x", places: [
+      { id: "osm:n1", name: "Sheards Mill Covered Bridge", c: ["bridge", "history"], at: [-75.278164, 40.45482] },
+      { id: "osm:w2", name: "Sheard's Mill Covered Bridge", c: ["bridge", "history"], at: [-75.27814, 40.454776] },
+      { id: "osm:n3", name: "Twin Falls", c: ["waterfall"], at: [-75.5, 40.9] },
+      { id: "osm:n4", name: "Twin Falls", c: ["waterfall"], at: [-77.5, 41.5] },
+    ] });
+    expect(body?.places.map((place) => place.id)).toEqual(["osm:n1", "osm:n3", "osm:n4"]);
+  });
+});
