@@ -72,9 +72,25 @@ describe("lunch halfway", () => {
     expect(picks[2]).toMatchObject({ hours: "hours unknown", open: null });
   });
 
+  it("knows a chain by its brand, skips ice cream for a meal, and puts fast food behind a sit-down place", () => {
+    const stretch = halfwayStretch(LINE)!;
+    const branded = (name: string, kinds: string[], brand?: string, offset = 0): AlongStop => {
+      const base = stop(name, MIDDLE + offset, 40, hours("06:00", "20:00"));
+      return { ...base, feature: { ...base.feature, kinds, ...(brand === undefined ? {} : { brand }) } };
+    };
+    const picks = pickHalfwayStops([
+      branded("Subway Muncy Plaza", ["restaurant", "sandwich"], "Subway"),
+      branded("Zaspy's Scoops", ["ice cream parlor", "restaurant"]),
+      branded("Riss's Place", ["fast food", "restaurant"]),
+      branded("Water Street Tavern", ["restaurant"], undefined, 3_000),
+    ], { departureMs: DEPART, durationSeconds: THREE_HOURS, stretch });
+    expect(picks.map((pick) => pick.name)).toEqual(["Water Street Tavern", "Riss's Place"]);
+  });
+
   it("names the meal by the hour the rider gets there", () => {
     expect(halfwayMeal(Date.parse("2026-06-13T12:00:00Z"), ZONE)).toBe("Breakfast");
     expect(halfwayMeal(Date.parse("2026-06-13T16:00:00Z"), ZONE)).toBe("Lunch");
+    expect(halfwayMeal(Date.parse("2026-06-13T14:33:00Z"), ZONE)).toBe("Brunch");
     expect(halfwayMeal(Date.parse("2026-06-13T22:30:00Z"), ZONE)).toBe("Dinner");
     expect(halfwayMeal(Date.parse("2026-06-13T20:00:00Z"), ZONE)).toBe("A bite");
   });

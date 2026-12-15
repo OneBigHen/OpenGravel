@@ -35,7 +35,7 @@ describe("provider payloads", () => {
       results: [
         {
           id: "a1",
-          poi: { name: "Wawa", brands: [{ name: "Wawa" }], phone: "+1 610-555-0100" },
+          poi: { name: "Wawa", brands: [{ name: "Wawa" }], categories: ["petrol station"], phone: "+1 610-555-0100" },
           address: { streetName: "Dekalb Pike", municipality: "King of Prussia" },
           position: { lat: 40.09, lon: -75.39 },
         },
@@ -48,6 +48,8 @@ describe("provider payloads", () => {
       layerId: "fuel",
       name: "Wawa",
       detail: "Dekalb Pike, King of Prussia · +1 610-555-0100",
+      brand: "Wawa",
+      kinds: ["petrol station"],
       geometry: { type: "Point", coordinates: [-75.39, 40.09] },
     });
   });

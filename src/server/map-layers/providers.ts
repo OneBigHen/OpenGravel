@@ -178,10 +178,14 @@ export function parseTomTomStops(payload: unknown, layerId: MapLayerId, bounds: 
     const point = lngLat(position?.["lon"], position?.["lat"]);
     const name = text(poi?.["name"]);
     if (result === null || poi === null || point === null || name === null || !inside(bounds, point)) return [];
+    const brand = (Array.isArray(poi["brands"]) ? poi["brands"] : []).map((entry) => text(record(entry)?.["name"])).find((value) => value !== null);
+    const kinds = (Array.isArray(poi["categories"]) ? poi["categories"] : []).flatMap((entry) => { const kind = text(entry); return kind === null ? [] : [kind]; });
     return [{
       id: `tomtom:${text(result["id"]) ?? `${point[0]},${point[1]}`}`,
       layerId,
       name,
+      ...(brand === undefined || brand === null ? {} : { brand }),
+      ...(kinds.length === 0 ? {} : { kinds }),
       ...tomTomHours(poi),
       detail: stopDetail(poi, record(result["address"])),
       weight: null,

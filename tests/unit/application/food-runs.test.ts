@@ -44,6 +44,7 @@ describe("food run kinds", () => {
     const rows = rankFoodRun("bakery", [
       { place: place("Bimbo Bakeries", 22) },
       { place: place("Gonnella Frozen Products", 23) },
+      { place: place("Gemco Stores Inc Right A Way", 23) },
       { place: place("Senape's Bakery", 24) },
     ], HOME, NOW, ZONE);
     expect(rows.map((row) => row.place.name)).toEqual(["Senape's Bakery"]);

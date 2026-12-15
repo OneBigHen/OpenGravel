@@ -41,6 +41,10 @@ export interface InfoFeature {
   readonly detail: string | null;
   /** A number the map styles by (curvature rating, incident magnitude), if any. */
   readonly weight: number | null;
+  /** The chain brand the provider named (TomTom `poi.brands`); absent means none known. */
+  readonly brand?: string;
+  /** The provider's own kinds for a place, most general first ("restaurant", "fast food"). */
+  readonly kinds?: readonly string[];
   /** A validated OSM route colour, when the relation publishes one. */
   readonly color?: string;
   /** A local derived presentation variant, without changing the source layer. */

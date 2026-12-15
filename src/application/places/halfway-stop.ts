@@ -13,8 +13,9 @@
  * - **Near the middle.** Minutes of riding from the halfway mark, plus the
  *   detour there and back counted double (leaving the road costs more than
  *   riding it).
- * - **Local.** Chains, wholesalers and plants are left out, with the same rules
- *   "Ride out for…" uses.
+ * - **Local.** Chains (by the provider's brand or the name), wholesalers and
+ *   plants are left out, with the same rules "Ride out for…" uses. A meal is
+ *   not an ice cream parlor, and a sit-down place beats fast food a little.
  *
  * Pure: no clock, no provider. The caller passes the departure and zone.
  */
@@ -38,6 +39,10 @@ export const HALFWAY_PICKS = 3;
 const BESIDE_METERS = 150;
 /** What a place with no published hours costs, in minutes of riding. */
 const UNKNOWN_HOURS_COST = 12;
+/** What fast food costs against a sit-down place, in minutes of riding. */
+const FAST_FOOD_COST = 6;
+/** Kinds that are not a meal. */
+const NOT_A_MEAL = /ice cream|dessert|frozen yogurt|candy/i;
 
 /** The middle stretch of `line` and how far along the route it starts. */
 export interface HalfwayStretch {
@@ -113,12 +118,13 @@ function localMinutes(ms: number, timeZone: string | null): number | null {
   }
 }
 
-/** The meal a stop at `ms` is: "Breakfast", "Lunch", "Dinner", or "A bite" between them. */
+/** The meal a stop at `ms` is: "Breakfast", "Brunch", "Lunch", "Dinner", or "A bite" between them. */
 export function halfwayMeal(ms: number, timeZone: string | null): string {
   const minutes = localMinutes(ms, timeZone);
   if (minutes === null) return "A bite";
-  if (minutes >= 6 * 60 && minutes < 10 * 60 + 30) return "Breakfast";
-  if (minutes >= 10 * 60 + 30 && minutes < 15 * 60) return "Lunch";
+  if (minutes >= 6 * 60 && minutes < 10 * 60) return "Breakfast";
+  if (minutes >= 10 * 60 && minutes < 11 * 60 + 30) return "Brunch";
+  if (minutes >= 11 * 60 + 30 && minutes < 15 * 60) return "Lunch";
   if (minutes >= 17 * 60 && minutes < 21 * 60) return "Dinner";
   return "A bite";
 }
@@ -144,7 +150,9 @@ export function pickHalfwayStops(stops: readonly AlongStop[], trip: HalfwayTrip)
     if (feature.geometry.type !== "Point") continue;
     const name = feature.name.trim();
     const key = name.toLowerCase();
-    if (seen.has(key) || isChain({ name }) || isNotAStop(name)) continue;
+    const kinds = feature.kinds ?? [];
+    if (seen.has(key) || isChain({ name, ...(feature.brand === undefined ? {} : { brand: feature.brand }) }) || isNotAStop(name)) continue;
+    if (kinds.some((kind) => NOT_A_MEAL.test(kind))) continue;
     const routeMeters = stretch.startMeters + alongMeters;
     const detourMinutes = offMeters < BESIDE_METERS ? 0 : Math.max(1, Math.round((2 * offMeters) / pace / 60));
     const arrivalMs = departureMs + ((routeMeters + offMeters) / pace) * 1000;
@@ -154,7 +162,8 @@ export function pickHalfwayStops(stops: readonly AlongStop[], trip: HalfwayTrip)
     const open = schedule === null ? null : true;
     const hours = schedule === null ? "hours unknown" : schedule.until ? `open till ${schedule.until}` : "open when you get there";
     const fromMiddle = Math.abs(routeMeters - middle) / pace / 60;
-    const score = fromMiddle + detourMinutes * 2 + (open === null ? UNKNOWN_HOURS_COST : 0);
+    const fastFood = kinds.some((kind) => /fast food/i.test(kind));
+    const score = fromMiddle + detourMinutes * 2 + (open === null ? UNKNOWN_HOURS_COST : 0) + (fastFood ? FAST_FOOD_COST : 0);
     const [lon, lat] = feature.geometry.coordinates;
     picks.push({
       id: feature.id,
