@@ -1,12 +1,12 @@
-/* One quiet line each: rain already on the dirt, low sun, what to wear. A warning wears the warn ink. */
+/* One quiet line each: the state of the dirt, low sun, what to wear. A warning wears the warn ink. */
 :is(.og-dirt-rain, .og-rider-line) { display: flex; align-items: flex-start; gap: var(--og-space-2); margin: 0;
   padding-block: var(--og-space-2); color: var(--og-ink); font-size: var(--og-text-meta); line-height: 1.35; }
 :is(.og-dirt-rain, .og-rider-line) strong { font-weight: 700; }
 :is(.og-dirt-rain__detail, .og-rider-line__detail) { color: var(--og-ink-2); }
 :is(.og-dirt-rain__glyph, .og-rider-line__glyph) { flex: none; width: 18px; height: 18px; margin-top: 1px; fill: none;
   stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--og-ink-2); }
-.og-dirt-rain:is([data-condition="greasy"], [data-condition="soft"], [data-condition="damp"]) .og-dirt-rain__glyph,
-.og-dirt-rain:is([data-condition="greasy"], [data-condition="soft"]) strong,
+.og-dirt-rain:is([data-condition="icy"], [data-condition="greasy"], [data-condition="thawing"], [data-condition="soft"], [data-condition="frozen"], [data-condition="damp"]) .og-dirt-rain__glyph,
+.og-dirt-rain:is([data-condition="icy"], [data-condition="greasy"], [data-condition="thawing"], [data-condition="soft"]) strong,
 .og-rider-line[data-kind="ahead"][data-prominent] :is(.og-rider-line__glyph, strong),
 .og-rider-line:is([data-tier="freezing"], [data-tier="hot"]) .og-rider-line__glyph { color: var(--og-warn); }
 .og-route-weather-well > :is(.og-dirt-rain, .og-rider-line) { border-top: 1px solid var(--og-line); }

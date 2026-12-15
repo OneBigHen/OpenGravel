@@ -6,7 +6,11 @@
  * {@link MAX_RECENT_RAIN_POINTS}. Answer: `{ "readings": [{ "inches48h": 0.8,
  * "hoursSinceRain": 3 }, …] }`, one per point and in the same order.
  *
- * Open-Meteo (free, no key) measures the last 48 hours; every point shares one
+ * Each reading also carries the ground temperature about 6 cm down (`soilNowC`)
+ * and how many of the last 7 days' hours it spent frozen (`frozenHours7d`):
+ * the mud-season thaw signal.
+ *
+ * Open-Meteo (free, no key) measures the last 48 hours (rain) and 7 days (ground); every point shares one
  * upstream call and each forecast cell is cached for half an hour. The provider
  * is optional: a point it cannot answer reads `null`, never dry.
  */
@@ -27,7 +31,10 @@ export interface RecentRainDeps {
   readonly now?: () => number;
 }
 
-const UNKNOWN: DirtRainReading = { inches48h: null, hoursSinceRain: null };
+const UNKNOWN: DirtRainReading = { inches48h: null, hoursSinceRain: null, frozenHours7d: null, soilNowC: null, hoursSinceFrozen: null };
+const WEEK_HOURS = 7 * 24;
+/** Fewer ground hours than this (about five days) is not a week's reading. */
+const MIN_GROUND_HOURS = 120;
 
 function finitePoint(value: unknown): Coordinate | null {
   if (typeof value !== "object" || value === null) return null;
@@ -44,7 +51,7 @@ function bad(message: string, status = 400): Response {
 /** One location's hourly series → the reading, measured up to `nowSeconds`. */
 export function readingFromHourly(hourly: unknown, nowSeconds: number): DirtRainReading {
   if (typeof hourly !== "object" || hourly === null) return UNKNOWN;
-  const { time, precipitation } = hourly as Record<string, unknown>;
+  const { time, precipitation, soil_temperature_6cm: soil } = hourly as Record<string, unknown>;
   if (!Array.isArray(time) || !Array.isArray(precipitation) || time.length !== precipitation.length) return UNKNOWN;
   let total = 0, measured = 0, lastWet: number | null = null;
   for (let index = 0; index < time.length; index += 1) {
@@ -61,6 +68,39 @@ export function readingFromHourly(hourly: unknown, nowSeconds: number): DirtRain
     inches48h: Math.round(total * 100) / 100,
     // An hour's amount is the sum of the hour before its label, so the rain ended at or before it.
     hoursSinceRain: lastWet === null ? null : Math.max(0, Math.floor((nowSeconds - lastWet) / 3600)),
+    ...groundFromHourly(time, soil, nowSeconds),
+  };
+}
+
+/** The ground (about 6 cm down) over the last week: hours frozen and the latest temperature. */
+export function groundFromHourly(
+  time: readonly unknown[],
+  soil: unknown,
+  nowSeconds: number,
+): Pick<DirtRainReading, "frozenHours7d" | "soilNowC" | "hoursSinceFrozen"> {
+  const none = { frozenHours7d: null, soilNowC: null, hoursSinceFrozen: null };
+  if (!Array.isArray(soil) || soil.length !== time.length) return none;
+  let frozen = 0, measured = 0, latestAt = -Infinity, latest: number | null = null, lastFrozenAt: number | null = null;
+  for (let index = 0; index < time.length; index += 1) {
+    const at = time[index], celsius: unknown = soil[index];
+    if (typeof at !== "number" || at > nowSeconds || at < nowSeconds - WEEK_HOURS * 3600) continue;
+    if (typeof celsius !== "number" || !Number.isFinite(celsius) || celsius < -60 || celsius > 70) continue;
+    measured += 1;
+    if (celsius <= 0) {
+      frozen += 1;
+      lastFrozenAt = lastFrozenAt === null ? at : Math.max(lastFrozenAt, at);
+    }
+    if (at > latestAt) { latestAt = at; latest = celsius; }
+  }
+  // A stale "now" (over 3 h old) or a short week says nothing about a thaw.
+  if (measured < MIN_GROUND_HOURS || latest === null || nowSeconds - latestAt > 3 * 3600) return none;
+  // Rounding must never move a reading across freezing: +0.04 °C is thawing, not 0.0.
+  const rounded = Math.round(latest * 10) / 10;
+  const soilNowC = latest > 0 && rounded <= 0 ? 0.1 : latest <= 0 && rounded > 0 ? 0 : rounded || 0;
+  return {
+    frozenHours7d: frozen,
+    soilNowC,
+    hoursSinceFrozen: lastFrozenAt === null ? null : Math.max(0, Math.floor((nowSeconds - lastFrozenAt) / 3600)),
   };
 }
 
@@ -68,8 +108,8 @@ async function fetchCells(cells: readonly WeatherCell[], deps: Required<RecentRa
   const url = new URL(OPEN_METEO_FORECAST_URL);
   url.searchParams.set("latitude", cells.map((cell) => cell.lat.toFixed(2)).join(","));
   url.searchParams.set("longitude", cells.map((cell) => cell.lon.toFixed(2)).join(","));
-  url.searchParams.set("hourly", "precipitation");
-  url.searchParams.set("past_hours", "48");
+  url.searchParams.set("hourly", "precipitation,soil_temperature_6cm");
+  url.searchParams.set("past_hours", String(WEEK_HOURS));
   url.searchParams.set("forecast_hours", "1");
   url.searchParams.set("precipitation_unit", "inch");
   url.searchParams.set("timeformat", "unixtime");
@@ -113,7 +153,7 @@ export async function handleRecentRainRequest(request: Request, deps: RecentRain
   }
 
   const now = resolved.now();
-  const cells = points.map((point) => weatherCell("rain", point.lat, point.lon));
+  const cells = points.map((point) => weatherCell("dirt", point.lat, point.lon));
   const known = new Map<string, DirtRainReading | null>();
   for (const cell of cells) {
     const cached = readWeatherCache<DirtRainReading>(cell, now);

@@ -283,8 +283,17 @@ describe("PlannerRouteWeather: rain already on the dirt", () => {
     expect(asked.points).toHaveLength(1);
   });
 
+  it("warns of a mud-season thaw outside the folded conditions", async () => {
+    stub([{ inches48h: 0, hoursSinceRain: null, frozenHours7d: 60, soilNowC: 1.6, hoursSinceFrozen: 14 }]);
+    render(<PlannerRouteWeather route={{ ...ROUTE, geometry: [{ lon: -72.6, lat: 44.3 }, { lon: -72.5, lat: 44.4 }] }} surfaceRuns={RUNS} departure={{ kind: "future", at: "2026-10-27T15:00:00.000Z" }} time={{ kind: "none" }} />);
+    const line = await screen.findByTestId("dirt-after-rain");
+    expect(line).toHaveAttribute("data-condition", "thawing");
+    expect(line).toHaveTextContent("Mud season: dirt thawing, expect soft ruts Ground frozen 2.5 days this week, thawed 14 h ago on 10 mi of unpaved road");
+    expect(line.closest("details")).toBeNull();
+  });
+
   it("keeps a dry reading inside the conditions, and an outage reads unknown, not dry", async () => {
-    stub([{ inches48h: 0.05, hoursSinceRain: null }]);
+    stub([{ inches48h: 0.05, hoursSinceRain: null, frozenHours7d: 0, soilNowC: 7 }]);
     // Another road: the hook remembers readings by place.
     const { unmount } = render(<PlannerRouteWeather route={{ ...ROUTE, geometry: [{ lon: -78.9, lat: 41.1 }, { lon: -78.8, lat: 41.2 }] }} surfaceRuns={RUNS} departure={{ kind: "future", at: "2026-10-27T15:00:00.000Z" }} time={{ kind: "none" }} />);
     const dry = await screen.findByTestId("dirt-after-rain");
@@ -298,7 +307,7 @@ describe("PlannerRouteWeather: rain already on the dirt", () => {
   });
 
   it("says nothing for a ride days away: rain that fell before now does not describe it", async () => {
-    const mock = stub([{ inches48h: 0.05, hoursSinceRain: null }]);
+    const mock = stub([{ inches48h: 0.05, hoursSinceRain: null, frozenHours7d: 0, soilNowC: 7 }]);
     const later = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
     render(<PlannerRouteWeather route={{ ...ROUTE, geometry: [{ lon: -79.9, lat: 41.3 }, { lon: -79.8, lat: 41.4 }] }} surfaceRuns={RUNS} departure={{ kind: "future", at: later }} time={{ kind: "none" }} />);
     expect(await screen.findByTestId("planner-route-weather")).toBeInTheDocument();
