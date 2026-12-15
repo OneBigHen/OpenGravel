@@ -31,8 +31,8 @@ export async function GET(request: Request): Promise<Response> {
       overlooks: () => loadOverlookSpots(),
       forecast: forecastSource(),
     }, request.signal);
-    // A sunset answer turns over at sunset: no browser cache for it.
-    const cache = kind === "sunset" ? "no-store" : "private, max-age=300";
+    // A sunset or sunrise answer turns over with the sun: no browser cache for it.
+    const cache = kind === "sunset" || kind === "sunrise" ? "no-store" : "private, max-age=300";
     return Response.json(result.body, { status: result.status, headers: { "cache-control": cache } });
   });
 }

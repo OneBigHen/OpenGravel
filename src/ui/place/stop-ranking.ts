@@ -29,6 +29,8 @@ export interface StopRow {
   then?: string;
   /** When to leave for it (a sunset run's "leave by", epoch ms): Directions plans the ride for then. */
   leaveAtMs?: number;
+  /** A sun run's overlook: when to be there (epoch ms); Directions plans the ride to arrive then. */
+  arriveByMs?: number;
 }
 
 function availability(open: boolean | undefined) {

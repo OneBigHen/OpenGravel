@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   arrivalFromInput,
+  arrivalTargetAt,
   arrivalIsLate,
   arrivalTargetOf,
   arriveByTime,
@@ -36,5 +37,8 @@ describe("arrive-by", () => {
     expect(arrivalTargetOf({ kind: "none" })).toBeNull();
     expect(arrivalFromInput("2026-06-21T18:00")).toEqual(arrival);
     expect(arrivalFromInput("")).toBeNull();
+    // An instant reads back as the device's own calendar and clock, to the minute.
+    expect(arrivalTargetAt(new Date(2026, 11, 16, 7, 4, 30).getTime())).toEqual({ date: "2026-12-16", localTime: "07:04" });
+    expect(arrivalTargetAt(Number.NaN)).toBeNull();
   });
 });

@@ -12,9 +12,10 @@
  * - "happy-hour" and "events" ask the configured places feed
  *   (events.henning.rodeo) for today's happy hours (with their specials) or
  *   this week's events in a box around the rider.
- * - "sunset" reads the measured overlooks (`./sunset-overlooks.ts`): those in
- *   reach that face the next sunset, with the forecast sky at sunset. It is
- *   not cached here: the answer turns over at sunset, and both inputs are
+ * - "sunset" and "sunrise" read the measured overlooks
+ *   (`./sunset-overlooks.ts`): those in reach that face the next sunset (or
+ *   sunrise) at least 25 minutes off, with the forecast sky then. They are
+ *   not cached here: the answer turns over with the sun, and both inputs are
  *   cached where they are read.
  *
  * Answers are cached per kind and ~1 km cell for three hours (happy hours one hour). A provider that
@@ -25,6 +26,7 @@ import type { PlaceMatch } from "@/application/geocoding/place-search";
 import {
   FOOD_RUN_IDS,
   foodRunKind,
+  SUN_RUN_LOOKAHEAD_MS,
   type FoodRunAnswer,
   type FoodRunPlace,
 } from "@/application/places/food-runs";
@@ -34,7 +36,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import type { TomTomPlaceSearch } from "@/infrastructure/geocoding/tomtom";
 import type { HourlyForecastSource } from "@/server/weather/forecast-source";
 
-import { skyAtSunset, sunsetCandidates, type OverlookSpots } from "./sunset-overlooks";
+import { skyAtSunset, sunriseCandidates, sunsetCandidates, type OverlookSpots } from "./sunset-overlooks";
 
 export const FOOD_RUN_RING_METERS = 36_000;
 export const FOOD_RUN_RING_RADIUS_METERS = 26_000;
@@ -200,12 +202,14 @@ export async function handleFoodRunRequest(url: URL, deps: FoodRunDeps, signal?:
   const cached = cache.get(key);
   if (cached !== undefined && cached.expiresAt > now) return { status: 200, body: cached.answer };
 
-  if (kind.id === "sunset") {
-    const spots = deps.overlooks ? await deps.overlooks().catch((): OverlookSpots => ({ status: "unavailable", reason: "Sunset overlooks are unavailable right now." }))
-      : { status: "unavailable", reason: "Sunset overlooks aren't set up on this server." } as const;
+  if (kind.id === "sunset" || kind.id === "sunrise") {
+    const spots = deps.overlooks ? await deps.overlooks().catch((): OverlookSpots => ({ status: "unavailable", reason: "Overlooks are unavailable right now." }))
+      : { status: "unavailable", reason: "Overlooks aren't set up on this server." } as const;
     if (spots.status !== "ok") return { status: 200, body: { status: "unavailable", kind: kind.id, reason: spots.reason } };
-    const places = sunsetCandidates(spots.spots, at, now);
-    const sky = deps.forecast && places.length > 0 ? await skyAtSunset(deps.forecast, at, now, signal) : null;
+    // Too close to it, every overlook is too late: plan for the next one.
+    const from = now + SUN_RUN_LOOKAHEAD_MS;
+    const places = kind.id === "sunset" ? sunsetCandidates(spots.spots, at, from) : sunriseCandidates(spots.spots, at, from);
+    const sky = deps.forecast && places.length > 0 ? await skyAtSunset(deps.forecast, at, from, signal, kind.id) : null;
     return { status: 200, body: { status: "ok", kind: kind.id, places, sky } };
   }
 

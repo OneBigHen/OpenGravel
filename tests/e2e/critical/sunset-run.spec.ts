@@ -53,8 +53,10 @@ test("Ride out for a sunset: when to leave, the sky, and a happy hour after", as
   await expect(row.getByTestId("stop-then")).toHaveText("Then happy hour at Bube's Brewery, 6 mi on, till 7 pm");
   await expect(page.getByTestId("best-stop")).toBeVisible();
 
-  // Directions plans the ride for the leave-by time (3:32), not for now (1 pm).
+  // Directions plans the ride to arrive by 4:21, 20 minutes before the last sun:
+  // the route's own time says when to leave, not now (1 pm).
   await row.locator("xpath=..").getByTestId("category-result-directions").click();
   await expect(page.getByTestId("status-line")).toHaveText("Ride ready.", { timeout: 30_000 });
-  await expect(page.getByTestId("route-summary")).toContainText(/Arrive (3:[3-5]\d|4:\d\d) PM/);
+  await expect(page.getByTestId("route-summary")).toContainText(/Leave [2-4]:\d\d PM/);
+  await expect(page.getByRole("button", { name: /^Arrive 4:21 PM/ })).toBeVisible();
 });
