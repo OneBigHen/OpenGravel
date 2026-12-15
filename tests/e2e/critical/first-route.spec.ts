@@ -175,6 +175,9 @@ test("idle: the planner asks for a start and offers a loop from here", async ({
   );
   await page.getByTestId("ride-shape-loop").check({ force: true });
   await expect(plan).toHaveText("Make my loop");
+  // The sheet re-lays out for a loop over one frame (its heading becomes "Build a loop"), moving the
+  // switch ~40 px: a click aimed in that frame lands beside it. Switch back once the layout settles.
+  await expect(page.getByRole("heading", { name: "Build a loop" })).toBeVisible();
   await page.getByTestId("ride-shape-destination").check({ force: true });
   await expect(plan).toHaveText("Create ride");
 
