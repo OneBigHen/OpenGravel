@@ -708,6 +708,7 @@ export class RideRepository implements RideRepositoryPort, RideLibraryRepository
       this.database.rides,
       this.database.draft,
       this.database.geometry,
+      this.database.rideSessions,
       async () => {
         await this.database.rides.delete(rideId);
         const pointer = await this.database.draft.get("active");
@@ -743,6 +744,7 @@ export class RideRepository implements RideRepositoryPort, RideLibraryRepository
       this.database.rides,
       this.database.draft,
       this.database.geometry,
+      this.database.rideSessions,
       async () => {
         removed = await this.sweepUnreferencedGeometryInTransaction(limit);
       },
@@ -755,6 +757,14 @@ export class RideRepository implements RideRepositoryPort, RideLibraryRepository
     const refs = referencedGeometryRefs(records);
     const draft = await this.database.draft.get("active");
     for (const ref of draft?.geometryRefs ?? []) refs.add(ref);
+    // A route checkpoint can commit just before the tab loses its localStorage
+    // update. The newly committed line is already live for crash recovery.
+    for (const session of await this.database.rideSessions.toArray()) {
+      const route = session.routePointer;
+      if (route === undefined || session.state?.activity === "completed") continue;
+      if (route.routeGeometryRef !== null) refs.add(route.routeGeometryRef);
+      for (const ref of route.acceptedSuggestionGeometryRefs ?? []) refs.add(ref);
+    }
     if (this.protectedGeometryRefs !== undefined) {
       try {
         const protectedRefs = this.protectedGeometryRefs();

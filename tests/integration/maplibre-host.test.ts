@@ -561,6 +561,15 @@ describe("MapLibreHost — the real host against a fake renderer", () => {
     host.dispose();
   });
 
+  it("gives the tile-free basemap a same-origin glyph stack under the app prefix", async () => {
+    const host = await createMapLibreHost(container(), { ...OPTIONS, assetBasePath: "/preview" });
+    expect(fake.state.constructorOptions.at(-1)?.style).toMatchObject({
+      glyphs: "/preview/basemap-assets/fonts/{fontstack}/{range}.pbf",
+      sources: {},
+    });
+    host.dispose();
+  });
+
   it("redraws the place pills in the new theme's colours when Day and Night switch (QA-05)", async () => {
     fake.state.glyphs = "https://tiles.example/fonts/{fontstack}/{range}.pbf";
     const root = document.documentElement;

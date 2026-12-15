@@ -487,6 +487,12 @@ describe("dark chrome and honest states", () => {
 
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
     expect(screen.getByTestId("ride-journal-warning")).toBeVisible();
+    expect(screen.getByTestId("ride-journal-warning")).toHaveTextContent("Keep the app open");
+    expect(screen.getByTestId("ride-journal-warning")).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("ride-status")).toHaveTextContent("Recording is off.");
+
+    act(() => store.setState({ journalWriteFailed: false }));
+    expect(screen.queryByTestId("ride-journal-warning")).not.toBeInTheDocument();
     expect(screen.getByTestId("ride-status")).toHaveTextContent("Recording is off.");
   });
 
@@ -1353,6 +1359,21 @@ describe("device failures are visible and non-blocking (08 §3, §7, §8)", () =
     expect(screen.getByTestId("ride-retry-location")).toBeEnabled();
   });
 
+  it("retries blocked location from the map in Free Ride", async () => {
+    const { store, environment } = await harness({ position: "none", environment: { locationPermission: "denied" } });
+    const current = store.getState().navigation!;
+    const navigation = { ...current, activity: "free" as const, plan: { ...current.plan, route: null } };
+    const viewModel = buildRideFocusViewModel({
+      navigation,
+      environment: { locationPermission: "denied", wakeLock: "active", speech: "ready" },
+      now: NOW,
+    });
+    act(() => store.setState({ navigation, viewModel }));
+    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
+    fireEvent.click(screen.getByTestId("ride-card-retry-location"));
+    await waitFor(() => expect(environment.permissionRequests).toBe(1));
+  });
+
   it("keeps the session controllable when location is blocked", async () => {
     const { environment, store } = await harness({
       position: "none",
@@ -1362,6 +1383,9 @@ describe("device failures are visible and non-blocking (08 §3, §7, §8)", () =
     expect(screen.getByTestId("ride-warning-location-denied")).toHaveTextContent(
       "Location is blocked",
     );
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent("Location is blocked");
+    expect(screen.queryByText(/Looking…/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("ride-card-retry-location")).toBeEnabled();
     // 8 §3: Retry / Finish / Discard, and the ride still runs.
     expect(screen.getByTestId("ride-retry-location")).toBeEnabled();
     expect(screen.getByTestId("ride-stop")).toBeEnabled();

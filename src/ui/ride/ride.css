@@ -53,9 +53,7 @@
   box-shadow: var(--og-shadow-float);
 }
 
-.og-ride__maneuver[data-then="true"] {
-  min-height: 128px;
-}
+.og-ride__maneuver[data-then="true"] { min-height: 128px; }
 
 .og-ride__maneuver-symbol {
   position: relative;
@@ -67,18 +65,26 @@
   height: 56px;
 }
 
+.og-ride__maneuver[data-kind="maneuver"] .og-ride__maneuver-symbol {
+  background: var(--og-on-primary);
+  color: var(--og-primary);
+  border-radius: var(--og-radius-card);
+}
+
+.og-ride__maneuver[data-kind="maneuver"] .og-ride__maneuver-symbol .og-ride__maneuver-glyph {
+  width: 44px;
+  height: 44px;
+}
+
+.og-ride__distance-unit {
+  font-size: var(--og-ride-text-street);
+  letter-spacing: normal;
+}
+
 .og-ride__maneuver-glyph {
   width: 56px;
   height: 56px;
   color: currentColor;
-}
-
-.og-ride__maneuver-glyph path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .og-ride__maneuver-distance {
@@ -108,9 +114,7 @@
   min-width: 0;
 }
 
-.og-ride__maneuver-turn .og-ride__maneuver-distance {
-  flex: none;
-}
+.og-ride__maneuver-turn .og-ride__maneuver-distance { flex: none; }
 
 .og-ride__maneuver-turn .og-ride__maneuver-action {
   flex: 1 1 8em;
@@ -145,9 +149,7 @@
   background: repeating-linear-gradient(135deg, var(--og-ink-2) 0 2px, var(--og-on-primary) 2px 4px);
 }
 
-.og-ride__maneuver-road {
-  font-weight: 700;
-}
+.og-ride__maneuver-road { font-weight: 700; }
 
 .og-ride__maneuver-exit {
   position: absolute;
@@ -204,9 +206,7 @@
   overflow-wrap: anywhere;
 }
 
-.og-ride__maneuver-then-road {
-  font-weight: 700;
-}
+.og-ride__maneuver-then-road { font-weight: 700; }
 
 /* Suspended (off route, no GPS) and waiting: a quiet card, not the green turn. */
 .og-ride__maneuver:is([data-kind="suspended"], [data-kind="waiting"]) {
@@ -222,12 +222,6 @@
   padding-right: 48px;
   font-size: var(--og-ride-text-street);
   font-weight: 700;
-}
-
-.og-ride__off-route-actions {
-  display: flex;
-  grid-column: 1 / -1;
-  gap: var(--og-space-2);
 }
 
 .og-ride__maneuver[data-kind="suspended"][data-compact="true"] {
@@ -263,14 +257,35 @@
   grid-row: auto;
 }
 
+.og-ride__maneuver[data-kind="suspended"][data-compact="true"][data-blocked] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: var(--og-space-2) var(--og-space-3);
+  gap: var(--og-space-2);
+}
+
+.og-ride__blocked {
+  font-size: var(--og-ride-text-street);
+  font-weight: 700;
+  color: var(--og-danger);
+  line-height: 1.2;
+}
+
+.og-ride__blocked span {
+  display: block;
+  color: var(--og-ink-2);
+  font-size: var(--og-text-meta);
+  font-weight: 600;
+  margin-top: var(--og-space-1);
+}
+
 .og-ride__gps-badge {
   position: absolute;
   top: 4px;
   right: 4px;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--og-touch-ride);
+  height: var(--og-touch-ride);
   padding: 0;
   border: 0;
   border-radius: var(--og-radius-pill);
@@ -279,14 +294,15 @@
   cursor: pointer;
 }
 
-.og-ride__maneuver:has(.og-ride__gps-badge) {
-  /* PF-7: the text never runs under the 44px warning button. */
-  padding-right: 52px;
+.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:has(.og-ride__gps-badge) {
+  min-height: calc(var(--og-touch-ride) + var(--og-space-2));
 }
 
-.og-ride__gps-badge[data-tone="bad"] {
-  color: var(--og-danger);
+.og-ride__maneuver:has(.og-ride__gps-badge) {
+  padding-right: calc(var(--og-touch-ride) + var(--og-space-2));
 }
+
+.og-ride__gps-badge[data-tone="bad"] { color: var(--og-danger); }
 
 .og-ride__maneuver:not([data-kind="suspended"], [data-kind="waiting"]) .og-ride__gps-badge {
   color: var(--og-on-primary);
@@ -399,6 +415,7 @@
 }
 
 .og-ride-metrics__slot {
+  container: readout / inline-size;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -444,6 +461,13 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* Use available instrument width, including the narrow landscape side rail. */
+@container readout (max-width: 99px) {
+  .og-ride-metrics__reading[data-compact] .og-ride-metrics__value {
+    font-size: var(--og-text-headline);
+  }
+}
+
 .og-ride-metrics__reading[data-long="true"] .og-ride-metrics__value {
   font-size: var(--og-text-headline);
 }
@@ -458,17 +482,14 @@
 .og-ride-metrics__caption {
   max-width: 100%;
   line-height: 1.15;
+  letter-spacing: 0.025em;
   text-align: center;
   white-space: nowrap;
 }
 
-.og-ride-metrics__slot[data-state="stale"] .og-ride-metrics__reading {
-  opacity: 0.62;
-}
+.og-ride-metrics__slot[data-state="stale"] .og-ride-metrics__reading { opacity: 0.62; }
 
-.og-ride-metrics__slot[data-over="true"] .og-ride-metrics__value {
-  color: var(--og-danger);
-}
+.og-ride-metrics__slot[data-over="true"] .og-ride-metrics__value { color: var(--og-danger); }
 
 .og-ride-metrics__toggle {
   display: grid;
@@ -481,14 +502,12 @@
   padding: 0;
   border: 0;
   border-radius: var(--og-radius-control);
-  background: transparent;
-  color: var(--og-ink-2);
+  background: var(--og-surface-2);
+  color: var(--og-ink);
   cursor: pointer;
 }
 
-.og-ride-metrics__toggle[data-held="true"] {
-  display: none;
-}
+.og-ride-metrics__toggle[data-held="true"] { display: none; }
 
 .og-ride-metrics__toggle-label {
   font-size: var(--og-text-caption);
@@ -592,9 +611,7 @@
   gap: var(--og-space-3);
 }
 
-.og-ride__rail-extra {
-  display: none;
-}
+.og-ride__rail-extra { display: none; }
 
 .og-ride__rail-button,
 .og-ride__rail-zoom .og-map__zoom {
@@ -626,9 +643,7 @@
   stroke-linejoin: round;
 }
 
-.og-ride__rail-button[aria-pressed="true"] {
-  color: var(--og-primary-text);
-}
+.og-ride__rail-button[aria-pressed="true"] { color: var(--og-primary-text); }
 
 /* Zoom: two 56px halves of one pill — gloves can't pinch. */
 .og-ride__rail-zoom {
@@ -644,9 +659,7 @@
   box-shadow: none;
 }
 
-.og-ride__rail-zoom .og-map__zoom + .og-map__zoom {
-  border-top: 1px solid var(--og-line);
-}
+.og-ride__rail-zoom .og-map__zoom + .og-map__zoom { border-top: 1px solid var(--og-line); }
 
 .og-ride__rail-zoom .og-map__zoom[data-disabled="true"] {
   color: var(--og-ink-2);
@@ -691,9 +704,7 @@
 /* Landscape phones: card and strip at the left, controls in a row. */
 /* Off route: the card keeps one fixed box, so the recovery row never
    re-lays out under a thumb at speed. */
-.og-ride__maneuver[data-kind="suspended"] {
-  min-height: 124px;
-}
+.og-ride__maneuver[data-kind="suspended"] { min-height: 124px; }
 
 @media (orientation: landscape) and (max-height: 500px) {
   .og-ride {
@@ -756,17 +767,11 @@
   color: var(--og-ink-2);
   font-variant-numeric: tabular-nums;
 }
-.og-ride__gps[data-tone="good"] .og-ride__gps-label {
-  color: var(--og-ink);
-}
+.og-ride__gps[data-tone="good"] .og-ride__gps-label { color: var(--og-ink); }
 
-.og-ride__gps[data-tone="degraded"] .og-ride__gps-label {
-  color: var(--og-warn);
-}
+.og-ride__gps[data-tone="degraded"] .og-ride__gps-label { color: var(--og-warn); }
 
-.og-ride__gps[data-tone="bad"] .og-ride__gps-label {
-  color: var(--og-danger);
-}
+.og-ride__gps[data-tone="bad"] .og-ride__gps-label { color: var(--og-danger); }
 
 .og-ride__telemetry {
   display: flex;
@@ -797,9 +802,7 @@
   stroke-linejoin: round;
 }
 
-.og-ride__maneuver-then .og-ride__maneuver-glyph--then path {
-  stroke-width: 3.6;
-}
+.og-ride__maneuver-then .og-ride__maneuver-glyph--then path { stroke-width: 3.6; }
 
 .og-ride__notice {
   font-size: var(--og-text-meta);
@@ -847,6 +850,56 @@
   background: var(--og-surface);
   box-shadow: var(--og-shadow-float);
 }
+
+.og-ride__save-warning {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--og-space-2);
+  padding: var(--og-space-2) var(--og-space-3);
+  background: var(--og-surface);
+  border: 1px solid var(--og-warn);
+  border-radius: var(--og-radius-card);
+  box-shadow: var(--og-shadow-float);
+  font-size: var(--og-text-meta);
+  line-height: 1.3;
+}
+
+.og-ride__save-warning strong {
+  display: block;
+  font-size: var(--og-text-body);
+  color: var(--og-warn);
+}
+
+.og-ride__save-warning svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--og-warn);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.og-ride__card.og-ride__start {
+  gap: var(--og-space-2);
+  padding: var(--og-space-2) var(--og-space-3) var(--og-space-3);
+}
+
+.og-ride__start strong {
+  font-family: var(--og-face-display);
+  font-size: var(--og-text-headline);
+  font-variant-numeric: tabular-nums;
+}
+
+.og-ride__start .og-ride__actions {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: var(--og-space-2);
+}
+
+.og-ride__start .og-ride__action { padding: var(--og-space-1); }
 
 .og-ride__card-text {
   font-size: var(--og-text-body);
@@ -937,9 +990,7 @@
   box-shadow: var(--og-shadow-sheet);
 }
 
-.og-ride__sheet[hidden] {
-  display: none;
-}
+.og-ride__sheet[hidden] { display: none; }
 
 .og-ride__details {
   display: flex;
@@ -949,16 +1000,8 @@
   border-top: 1px solid var(--og-line-strong);
 }
 
-.og-ride .og-places-control {
-  top: calc(var(--og-ride-top-h, 100px) + 8px);
-}
-
 .og-ride .og-layers {
   top: calc(var(--og-ride-top-h, 100px) + 8px);
-}
-
-.og-ride .og-layers {
-  left: calc(max(12px, var(--og-safe-left)) + 118px);
 }
 @media (min-width: 761px) {
   .og-ride__sheet {
@@ -1147,9 +1190,7 @@
   gap: 8px;
 }
 
-.og-ride__safety-actions > button {
-  flex: 1 1 0;
-}
+.og-ride__safety-actions > button { flex: 1 1 0; }
 
 .og-ride__safety-name,
 .og-ride__safety-field {
@@ -1321,18 +1362,15 @@
   border: 1px solid var(--og-line-strong);
   border-radius: var(--og-radius-control);
 }
-.og-ride__actions .og-ride__action {
-  flex: 1 1 132px;
-}
+.og-ride__actions .og-ride__action { flex: 1 1 132px; }
 
 .og-ride__action--primary {
+  color: var(--og-on-primary);
   background: var(--og-primary);
   border-color: var(--og-primary);
 }
 
-.og-ride__action--link {
-  background: transparent;
-}
+.og-ride__action--link { background: transparent; }
 
 .og-ride__action:disabled {
   cursor: not-allowed;
@@ -1351,12 +1389,8 @@
   flex-direction: column;
   gap: var(--og-space-3);
 }
-.og-ride__confirm .og-ride__action--primary {
-  flex-basis: 100%;
-}
-.og-ride__sheet > .og-ride__action--link {
-  align-self: stretch;
-}
+.og-ride__confirm .og-ride__action--primary { flex-basis: 100%; }
+.og-ride__sheet > .og-ride__action--link { align-self: stretch; }
 
 .og-ride__confirm-text {
   font-size: var(--og-text-body);
@@ -1431,9 +1465,7 @@
   gap: 8px;
 }
 
-.og-ride__detour-actions .og-ride__action {
-  flex: 1 1 140px;
-}
+.og-ride__detour-actions .og-ride__action { flex: 1 1 140px; }
 
 .og-ride__detour-note {
   margin: 0;
@@ -1601,9 +1633,7 @@
   margin-top: 2px;
 }
 
-.og-ride-interest-card__actions .og-ride__action {
-  flex: 0 0 auto;
-}
+.og-ride-interest-card__actions .og-ride__action { flex: 0 0 auto; }
 
 .og-ride__error {
   font-size: var(--og-text-meta);
@@ -1769,9 +1799,7 @@
   font-weight: 600;
 }
 
-.og-ride .og-places-card__when--live {
-  color: var(--og-warn);
-}
+.og-ride .og-places-card__when--live { color: var(--og-warn); }
 
 .og-ride .og-places-card__live-dot {
   width: 8px;
@@ -2429,18 +2457,14 @@
   cursor: pointer;
 }
 
-.og-ride__sheet-row::-webkit-details-marker {
-  display: none;
-}
+.og-ride__sheet-row::-webkit-details-marker { display: none; }
 
 .og-ride__sheet-row:disabled {
   color: var(--og-ink-2);
   cursor: not-allowed;
 }
 
-.og-ride__sheet-row--danger {
-  border-color: var(--og-danger);
-}
+.og-ride__sheet-row--danger { border-color: var(--og-danger); }
 
 .og-ride__sheet-row:focus-visible {
   outline: var(--og-focus-width) solid var(--og-focus-ring);
@@ -2488,9 +2512,7 @@
   outline-offset: var(--og-focus-offset);
 }
 
-.og-ride__style[open] > .og-ride__sheet-row {
-  margin-bottom: 8px;
-}
+.og-ride__style[open] > .og-ride__sheet-row { margin-bottom: 8px; }
 
 .og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"]) .og-ride__off-route-distance {
   grid-column: 1;
@@ -2617,24 +2639,12 @@
   z-index: 8;
 }
 
-/* A narrow phone: the ✕ and the Menu chevron shrink and Menu loses its word,
-   so three glove-size readouts still fit side by side. */
+/* Keep the full glove target on narrow bars. */
 @media (max-width: 360px) {
   .og-ride__strip {
-    gap: 2px;
-    padding-inline: max(var(--og-space-2), var(--og-safe-left));
-  }
-
-  .og-ride-metrics__toggle {
-    width: 40px;
-  }
-
-  .og-ride-metrics__toggle-label {
-    display: none;
-  }
-
-  .og-ride-metrics__unit {
-    font-size: var(--og-text-caption);
+    gap: var(--og-space-1);
+    padding-left: max(var(--og-space-1), var(--og-safe-left));
+    padding-right: max(var(--og-space-2), var(--og-safe-right));
   }
 }
 
@@ -2651,9 +2661,7 @@
   background: var(--og-glass-well);
 }
 
-.og-ride__sheet .og-ride__detour > .og-ride__sheet-rows {
-  gap: 0;
-}
+.og-ride__sheet .og-ride__detour > .og-ride__sheet-rows { gap: 0; }
 
 .og-ride__sheet :is(.og-ride__detour, .og-ride__menu-group) > * + *,
 .og-ride__menu-group .og-ride__more > :is(.og-ride__more-row, .og-ride__more) {
@@ -2711,9 +2719,7 @@
   border: 0;
 }
 
-.og-ride__sheet .og-ride__detour .og-ride__detour-actions {
-  padding: 0 12px 12px;
-}
+.og-ride__sheet .og-ride__detour .og-ride__detour-actions { padding: 0 12px 12px; }
 
 .og-ride__sheet .og-ride-fuel {
   flex-direction: row;
@@ -2726,9 +2732,7 @@
   background: var(--og-glass-well);
 }
 
-.og-ride__sheet .og-ride-fuel[data-tone="warn"] {
-  border-color: var(--og-danger);
-}
+.og-ride__sheet .og-ride-fuel[data-tone="warn"] { border-color: var(--og-danger); }
 
 .og-ride__sheet .og-ride-fuel__line {
   flex: 1 1 12em;
@@ -2753,9 +2757,7 @@
   color: var(--og-danger);
 }
 
-.og-ride__sheet .og-ride__sheet-row--danger .og-ride__sheet-row-hint {
-  color: var(--og-danger);
-}
+.og-ride__sheet .og-ride__sheet-row--danger .og-ride__sheet-row-hint { color: var(--og-danger); }
 
 .og-ride__sheet .og-ride__sheet-rows > .og-ride__sheet-row:not(.og-ride__sheet-row--danger) {
   border-color: transparent;
@@ -2777,9 +2779,7 @@
    its rows and slice them through the letters. Nothing in the sheet shrinks;
    the sheet scrolls instead. Emergency stays pinned at the top edge with the
    rows scrolling under it, and a row scrolled to by keyboard clears it. */
-.og-ride__sheet > * {
-  flex-shrink: 0;
-}
+.og-ride__sheet > * { flex-shrink: 0; }
 
 .og-ride__sheet:has(> .og-ride__sheet-pin) {
   padding-top: 0;

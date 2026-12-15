@@ -59,7 +59,7 @@ async function prepareMap(driver, target) {
 }
 // Transient toasts ("Directions set / Undo") must be gone before a screenshot, or the picture is not repeatable.
 async function quiet(driver) { await wait(driver, "toast gone", `return !/Directions set/.test(document.body.innerText);`, 20000).catch(() => {}); await sleep(300); }
-async function route(driver, target, failure) {
+async function route(driver, target, failure, startingRide) {
   await prepareMap(driver, target);
   if (failure) await driver.evaluate("document.cookie='ogshots-error=1; path=/; SameSite=Lax'");
   const search = await driver.evaluate("return innerWidth <= 1180 ? '[data-testid=\"top-place-search\"]' : '[data-testid=\"finish-search\"]';");
@@ -69,7 +69,10 @@ async function route(driver, target, failure) {
   await visible(driver, testId("place-directions"));
   await driver.click(testId("place-directions"));
   if (failure) { await visible(driver, testId("planner-error")); await driver.evaluate("document.activeElement && document.activeElement.blur && document.activeElement.blur(); return 1;"); await sleep(600); await quiet(driver); return; }
-  await wait(driver, "ride ready with two alternatives", `return !!document.querySelector('[data-testid="status-line"]')?.textContent.includes('Ride ready') && /alternative/i.test(document.body.innerText) && /fastest/i.test(document.body.innerText);`, 45000);
+  // On a phone the comparison lives behind "Compare rides". A ride capture
+  // needs the enabled Start button, even when comparison copy is collapsed.
+  if (startingRide) await wait(driver, "ride ready to start", `return !!document.querySelector('[data-testid="start-ride"]:enabled');`, 45000);
+  else await wait(driver, "ride ready with two alternatives", `return !!document.querySelector('[data-testid="status-line"]')?.textContent.includes('Ride ready') && /alternative/i.test(document.body.innerText) && /fastest/i.test(document.body.innerText);`, 45000);
   await driver.evaluate("document.activeElement && document.activeElement.blur && document.activeElement.blur(); return 1;");
   await sleep(600);
   await quiet(driver);
@@ -97,7 +100,7 @@ export async function journey(driver, state, target, local) {
     return;
   }
   if (state === "planner-error" && !local) throw new Error("Planner failure injection is only available for --target local");
-  await route(driver, target, state === "planner-error");
+  await route(driver, target, state === "planner-error", state === "active-ride");
   if (state === "planner-error") return;
   if (state === "route-sheet-expanded") {
     const hasOptions = await driver.evaluate(`return !!document.querySelector('${testId("route-options-settings")}');`);

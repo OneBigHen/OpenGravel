@@ -327,3 +327,27 @@ for (const theme of ["day", "night"] as const) {
     });
   });
 }
+
+test("the narrow instrument strip keeps a glove-size menu and contains every reading", async ({ page }) => {
+  await rideWithAFix(page, "day");
+  for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport);
+    const menu = page.getByTestId("ride-menu");
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    const box = await menu.boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(TARGET);
+    expect(box?.height).toBeGreaterThanOrEqual(TARGET);
+    const slots = page.getByTestId("ride-metric-strip").getByRole("button");
+    await expect(slots).toHaveCount(3);
+    for (const slot of await slots.all()) {
+      const reading = slot.locator(".og-ride-metrics__reading");
+      expect(await reading.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      const bounds = await slot.boundingBox();
+      const text = await reading.boundingBox();
+      expect(text!.x).toBeGreaterThanOrEqual(bounds!.x);
+      expect(text!.x + text!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width);
+    }
+  }
+  await page.getByTestId("ride-menu").click();
+  await expect(page.getByTestId("ride-pause")).toBeVisible();
+});

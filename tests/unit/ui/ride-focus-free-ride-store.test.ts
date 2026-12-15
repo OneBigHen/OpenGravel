@@ -110,7 +110,9 @@ async function makeRide(input: {
           appendEvents: async (sessionId, entries) => failingJournal.failed
             ? { ok: false, reason: "write-failed" as const }
             : repository.appendEvents(sessionId, entries),
-          checkpoint: (checkpoint) => repository.checkpoint(checkpoint),
+          checkpoint: async (checkpoint) => failingJournal.failed
+            ? { ok: false, reason: "write-failed" as const }
+            : repository.checkpoint(checkpoint),
           loadSession: (sessionId) => repository.loadSession(sessionId),
           listSessions: () => repository.listSessions(),
           deleteSession: (sessionId) => repository.deleteSession(sessionId),
@@ -685,6 +687,44 @@ describe("Ride Focus reroute", () => {
     ride.database.close();
   });
 
+  it("commits a reroute and its geometry together, even if the bootstrap pointer is stale", async () => {
+    const journal = { failed: false };
+    const plan = vi.fn<GuidedReroutePlanner["plan"]>(async () => ({
+      status: "planned" as const,
+      route: { planningGeneration: 12, routeId: asRouteCandidateId("route_recovered") },
+      routeGeometryRef: "geo_recovered" as GeometryRef,
+      durationSeconds: 700,
+      distanceMeters: 5_000,
+    }));
+    const ride = await makeRide({ suggestions: "off", failingJournal: journal, readSavedHome: () => SAVED_HOME,
+      returnPlanner: { plan: homePlan }, reroutePlanner: { plan } });
+    await ride.store.getState().headHome();
+    const before = ride.controller.snapshot()!;
+    const detour = { coordinate: { lon: -77.3, lat: 40.2 }, label: "Sunoco" };
+
+    journal.failed = true;
+    await ride.store.getState().reroute(detour);
+    expect(ride.controller.snapshot()?.plan.route?.routeId).toBe("route_recovered");
+    expect(ride.writes.at(-1)?.routeGeometryRef).toBe("geo_home");
+    expect(ride.store.getState().journalWriteFailed).toBe(true);
+    const repository = createRideSessionRepository({ database: ride.database });
+    expect((await repository.loadSession(before.sessionId))?.checkpoint).toMatchObject({
+      state: { plan: { route: before.plan.route } },
+      routePointer: { routeGeometryRef: "geo_home" },
+    });
+
+    journal.failed = false;
+    await ride.controller.flush();
+    const reload = createRideSessionController({ repository, now: () => new Date(BASE + 90_000).toISOString() });
+    expect(await reload.resume(before.sessionId)).toMatchObject({
+      status: "restored",
+      state: { plan: { route: { routeId: "route_recovered" } } },
+      routePointer: { routeGeometryRef: "geo_recovered", routeDurationSeconds: 700 },
+    });
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+
   it("plans a loop from here in Free Ride, and a missed turn gets the rider back on it", async () => {
     const reroutePlan = vi.fn<GuidedReroutePlanner["plan"]>(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
     const returnPlan = vi.fn(async (request: { readonly mode: import("@/application/free-ride/return-routing").ReturnMode; readonly fallbackToBest?: boolean }) => ({
@@ -1252,6 +1292,25 @@ describe("Ride Focus journal write failures", () => {
     ride.database.close();
   });
 
+  it("leaving the ride mid-outage makes one last save, so a return restores the latest ride", async () => {
+    const journal = { failed: false };
+    const ride = await makeRide({ suggestions: "off", failingJournal: journal });
+    const sessionId = ride.controller.snapshot()!.sessionId;
+
+    journal.failed = true;
+    await ride.store.getState().pause();
+    expect(ride.store.getState().journalWriteFailed).toBe(true);
+    journal.failed = false;
+
+    ride.store.getState().stop();
+    const repository = createRideSessionRepository({ database: ride.database });
+    await vi.waitFor(async () => {
+      expect((await repository.loadSession(sessionId))?.checkpoint?.state.activity).toBe("paused");
+    });
+    expect(ride.controller.journalWriteFailed()).toBe(false);
+    ride.database.close();
+  });
+
   it("surfaces a failed pause instead of reporting nothing", async () => {
     const journal = { failed: false };
     const ride = await makeRide({ suggestions: "off", failingJournal: journal });
@@ -1262,6 +1321,13 @@ describe("Ride Focus journal write failures", () => {
     expect(ride.controller.snapshot()?.activity).toBe("paused");
     expect(ride.store.getState().lastError).toBeNull();
     expect(ride.store.getState().journalWriteFailed).toBe(true);
+
+    // A paused rider gets no fresh fixes to trigger a write.
+    journal.failed = false;
+    ride.tick();
+    await vi.waitFor(() => expect(ride.store.getState().journalWriteFailed).toBe(false));
+    const stored = await createRideSessionRepository({ database: ride.database }).loadSession(ride.controller.snapshot()!.sessionId);
+    expect(stored?.checkpoint?.state.activity).toBe("paused");
 
     ride.store.getState().stop();
     ride.database.close();
@@ -1552,7 +1618,7 @@ describe("review findings: Finish and the journal", () => {
     journal.failed = false;
     await ride.moveTo({ lon: -77.1989, lat: 40.1011 });
     ride.tick();
-    expect(ride.store.getState()).toMatchObject({ journalWriteFailed: true });
+    expect(ride.store.getState()).toMatchObject({ journalWriteFailed: false, statusMessage: recordingMessage });
     await ride.store.getState().pause();
     expect(ride.store.getState()).toMatchObject({ journalWriteFailed: false });
 
