@@ -67,6 +67,25 @@ describe("spoken low sun on the ride", () => {
     expect(night.spoken).toEqual([]);
   });
 
+  it("says a long stretch once while the rider rides through it", async () => {
+    const line = leg(START, sun.azimuth, 12);
+    const total = 12_000;
+    let clock = LOW_SUN;
+    const voice = createGlareVoice(line, total / SPEED, () => clock);
+    const { spoken, speech } = speaker();
+    for (let meters = 0; meters <= 6_000; meters += 350) {
+      clock = LOW_SUN + (meters / SPEED) * 1000;
+      await voice(meters / total, speech);
+    }
+    expect(spoken).toHaveLength(1);
+  });
+
+  it("lets the surface line speak when the low-sun sentence was dropped", async () => {
+    const line = leg(START, sun.azimuth, 12);
+    const dropped = { speakText: vi.fn(async () => false) };
+    expect(await createGlareVoice(line, 600, () => LOW_SUN)(0, dropped)).toBe(false);
+  });
+
   it("keeps what it said across an engine restart on the same route", async () => {
     const line = leg(START, sun.azimuth, 12);
     const cache = createGlareVoiceCache(() => LOW_SUN);
@@ -80,5 +99,7 @@ describe("spoken low sun on the ride", () => {
     expect(spokenGlare(70, 250)).toBe("Low sun in your eyes in about a minute, for 4 minutes.");
     expect(spokenGlare(0, 50)).toBe("Low sun in your eyes for the next minute.");
     expect(spokenGlare(80, 70)).toBe("Low sun in your eyes in about a minute, for a minute.");
+    expect(spokenGlare(70, 1800, true)).toBe("Low sun in your eyes in about a minute, for at least 30 minutes.");
+    expect(spokenGlare(0, 1800, true)).toBe("Low sun in your eyes for at least 30 minutes.");
   });
 });

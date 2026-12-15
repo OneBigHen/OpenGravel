@@ -15,6 +15,8 @@
  *   blinding.
  * - **Glances stay quiet.** A stretch under a minute is not spoken; the card's
  *   own rule already drops anything under 45 seconds.
+ * - **Once per stretch.** A stretch is remembered by its span on the route, so
+ *   riding through it (each check measures from the rider's place) is not news.
  * - **Turns come first.** The caller offers this after a bend and before a
  *   surface line, through the same sentence queue.
  */
@@ -25,25 +27,29 @@ import { sunGlareAlong } from "@/application/weather/sun-glare";
 
 /** Speak when the glare starts within this many seconds. */
 export const GLARE_SPEAK_AHEAD_SECONDS = 90;
-/** How far ahead of the rider the sun is measured. */
-export const GLARE_LOOK_AHEAD_METERS = 15_000;
+/** How far ahead of the rider the sun is measured (half an hour at highway pace). */
+export const GLARE_LOOK_AHEAD_METERS = 40_000;
 /** A stretch shorter than this is a glance, not a warning. */
 export const GLARE_MIN_SPOKEN_SECONDS = 60;
 /** Measure again after the rider moves this far, or {@link GLARE_RECHECK_MS} passes. */
 const GLARE_RECHECK_METERS = 300;
 const GLARE_RECHECK_MS = 30_000;
-/** Two stretches that start this close on the route are the same one. */
+/** A stretch starting within this of one already spoken (or inside it) is the same one. */
 const SAME_STRETCH_METERS = 400;
 
 type GlareSpeech = {
   readonly speakText?: (text: string, stillAhead?: (progress: number) => boolean) => unknown;
 };
 
-/** "Low sun in your eyes in about a minute, for 4 minutes." */
-export function spokenGlare(startsInSeconds: number, lastsSeconds: number): string {
+/**
+ * "Low sun in your eyes in about a minute, for 4 minutes." `atLeast` when the
+ * stretch runs past the measured distance.
+ */
+export function spokenGlare(startsInSeconds: number, lastsSeconds: number, atLeast = false): string {
   const minutes = Math.max(1, Math.round(lastsSeconds / 60));
-  if (startsInSeconds <= 20) return minutes === 1 ? "Low sun in your eyes for the next minute." : `Low sun in your eyes for the next ${minutes} minutes.`;
-  return `Low sun in your eyes in about a minute, for ${minutes === 1 ? "a minute" : `${minutes} minutes`}.`;
+  const span = atLeast ? `at least ${minutes} minute${minutes === 1 ? "" : "s"}` : minutes === 1 ? "a minute" : `${minutes} minutes`;
+  if (startsInSeconds <= 20) return atLeast || minutes > 1 ? `Low sun in your eyes for ${atLeast ? span : `the next ${span}`}.` : "Low sun in your eyes for the next minute.";
+  return `Low sun in your eyes in about a minute, for ${span}.`;
 }
 
 /** The part of `line` from `fromMeters` to `toMeters` along it. */
@@ -72,8 +78,13 @@ export function createGlareVoice(line: readonly Coordinate[], durationSeconds: n
   for (let index = 1; index < line.length; index += 1) cumulative.push(cumulative[index - 1]! + haversine(line[index - 1]!, line[index]!));
   const total = cumulative.at(-1) ?? 0;
   const pace = durationSeconds > 0 && total > 0 ? total / durationSeconds : 0;
-  const announced: number[] = [];
-  let checked: { readonly along: number; readonly at: number; readonly next: { readonly fromMeters: number; readonly startMs: number; readonly endMs: number } | null } | null = null;
+  /** The spans already spoken, in metres along the route. */
+  const announced: { readonly from: number; readonly to: number }[] = [];
+  let checked: {
+    readonly along: number;
+    readonly at: number;
+    readonly next: { readonly fromMeters: number; readonly toMeters: number; readonly startMs: number; readonly endMs: number; readonly clipped: boolean } | null;
+  } | null = null;
 
   return async (progress: number, speech: GlareSpeech): Promise<boolean> => {
     if (speech.speakText === undefined || pace <= 0 || line.length < 2 || !Number.isFinite(progress)) return false;
@@ -83,7 +94,18 @@ export function createGlareVoice(line: readonly Coordinate[], durationSeconds: n
       const end = Math.min(total, along + GLARE_LOOK_AHEAD_METERS);
       const glare = end - along < 50 ? null : sunGlareAlong({ line: cut(line, cumulative, along, end), departureMs: clock, durationSeconds: (end - along) / pace });
       const first = glare?.ahead[0];
-      checked = { along, at: clock, next: first === undefined ? null : { fromMeters: along + first.fromMeters, startMs: first.startMs, endMs: first.endMs } };
+      checked = {
+        along,
+        at: clock,
+        next: first === undefined ? null : {
+          fromMeters: along + first.fromMeters,
+          toMeters: along + first.toMeters,
+          startMs: first.startMs,
+          endMs: first.endMs,
+          // Runs to the end of what was measured, short of the route's end: it lasts longer.
+          clipped: along + first.toMeters >= end - 1 && end < total,
+        },
+      };
     }
     const next = checked.next;
     if (next === null) return false;
@@ -92,14 +114,20 @@ export function createGlareVoice(line: readonly Coordinate[], durationSeconds: n
     // Already inside it (a ride that starts in the glare): what is left of it.
     const lasts = (next.endMs - next.startMs) / 1000 - Math.max(0, (along - next.fromMeters) / pace);
     if (startsIn > GLARE_SPEAK_AHEAD_SECONDS || lasts < GLARE_MIN_SPOKEN_SECONDS) return false;
-    if (announced.some((start) => Math.abs(start - next.fromMeters) < SAME_STRETCH_METERS)) return false;
-    announced.push(next.fromMeters);
+    // The same stretch, re-measured from further along (or with the sun a little lower), is not news.
+    if (announced.some((span) => next.fromMeters >= span.from - SAME_STRETCH_METERS && next.fromMeters <= span.to + SAME_STRETCH_METERS)) return false;
+    const span = { from: next.fromMeters, to: next.toMeters };
+    announced.push(span);
     try {
       // Dropped when the rider is already well into the stretch by the time its turn in the queue comes.
-      const spoken = await speech.speakText?.(spokenGlare(startsIn, lasts), (current) => current * total < next.fromMeters + 200);
-      if (spoken === false) announced.splice(announced.indexOf(next.fromMeters), 1);
+      const spoken = await speech.speakText?.(spokenGlare(startsIn, lasts, next.clipped), (current) => current * total < Math.max(next.fromMeters, along) + 200);
+      if (spoken === false) {
+        announced.splice(announced.indexOf(span), 1);
+        return false;
+      }
     } catch {
       // Speech failure must not stop the next GPS fix.
+      return false;
     }
     return true;
   };
