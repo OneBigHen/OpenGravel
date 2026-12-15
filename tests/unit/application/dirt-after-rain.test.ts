@@ -4,8 +4,8 @@ import { dirtAfterRain, dirtRainPoints, unpavedMilesOf } from "@/application/wea
 
 const wet = (inches48h: number | null, hoursSinceRain: number | null = null) => ({ inches48h, hoursSinceRain });
 /** A reading with the ground measured: `frozenHours7d` frozen this week, `soilNowC` now. */
-const ground = (inches48h: number, frozenHours7d: number, soilNowC: number, hoursSinceRain: number | null = null) =>
-  ({ inches48h, hoursSinceRain, frozenHours7d, soilNowC });
+const ground = (inches48h: number, frozenHours7d: number, soilNowC: number, hoursSinceRain: number | null = null, hoursSinceFrozen: number | null = frozenHours7d > 0 ? 14 : null) =>
+  ({ inches48h, hoursSinceRain, frozenHours7d, soilNowC, hoursSinceFrozen });
 
 describe("dirt after rain", () => {
   it("says nothing for a route with no real dirt", () => {
@@ -73,11 +73,11 @@ describe("mud-season thaw", () => {
     expect(dirtAfterRain([ground(0, 60, 1.6), ground(0, 0, 5)], 7.2)).toEqual({
       condition: "thawing",
       verdict: "Mud season: dirt thawing, expect soft ruts",
-      detail: "Ground frozen 2.5 days this week, above freezing now on 7.2 mi of unpaved road",
+      detail: "Ground frozen 2.5 days this week, thawed 14 h ago on 7.2 mi of unpaved road",
       partial: false,
       wettestInches: 0,
     });
-    expect(dirtAfterRain([ground(0.2, 30, 2)], 5)?.detail).toBe("Ground frozen a day this week, above freezing now on 5.0 mi of unpaved road · 0.2 in of rain in 48 h");
+    expect(dirtAfterRain([ground(0.2, 30, 2)], 5)?.detail).toBe("Ground frozen a day this week, thawed 14 h ago on 5.0 mi of unpaved road · 0.2 in of rain in 48 h");
   });
 
   it("outranks soft and damp, but a soaking still reads greasy with the thaw as evidence", () => {
@@ -89,9 +89,19 @@ describe("mud-season thaw", () => {
     expect(dirtAfterRain([ground(0, 10, 4)], 5)?.condition).toBe("dry");
   });
 
-  it("says frozen firm when all the dirt is still frozen, and warns of ice where it was wet", () => {
-    expect(dirtAfterRain([ground(0, 100, -1.5), ground(0, 90, -0.2)], 5)).toMatchObject({ condition: "frozen", verdict: "Dirt frozen firm", detail: "Ground below freezing on 5.0 mi of unpaved road" });
-    expect(dirtAfterRain([ground(0.1, 100, -1)], 5)?.detail).toContain("wet spots may be ice");
+  it("says frozen, never firm, when all the dirt is still frozen, and warns of ice where it was wet", () => {
+    expect(dirtAfterRain([ground(0, 100, -1.5, null, 0), ground(0, 90, -0.2, null, 0)], 5)).toMatchObject({ condition: "frozen", verdict: "Dirt frozen", detail: "Ground below freezing on 5.0 mi of unpaved road · frost or ice possible" });
+    expect(dirtAfterRain([ground(0.1, 100, -1, null, 0)], 5)?.detail).toContain("wet spots may be ice");
+  });
+
+  it("keeps the ice warning when light rain just fell on frozen dirt", () => {
+    expect(dirtAfterRain([ground(0.1, 100, -2, 2, 0)], 5)).toMatchObject({ condition: "frozen", detail: expect.stringContaining("rain 2 h ago · wet spots may be ice") });
+  });
+
+  it("does not call a thaw that finished days ago thawing now", () => {
+    expect(dirtAfterRain([ground(0, 30, 8, null, 140)], 5)?.condition).toBe("dry");
+    expect(dirtAfterRain([ground(0, 30, 8, null, 50)], 5)?.detail).toContain("thawed 2 days ago");
+    expect(dirtAfterRain([ground(0, 30, 0.1, null, 0)], 5)?.detail).toContain("thawing now");
   });
 
   it("calls real rain on ground frozen now ice, not mud", () => {

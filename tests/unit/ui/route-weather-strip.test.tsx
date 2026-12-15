@@ -284,11 +284,11 @@ describe("PlannerRouteWeather: rain already on the dirt", () => {
   });
 
   it("warns of a mud-season thaw outside the folded conditions", async () => {
-    stub([{ inches48h: 0, hoursSinceRain: null, frozenHours7d: 60, soilNowC: 1.6 }]);
+    stub([{ inches48h: 0, hoursSinceRain: null, frozenHours7d: 60, soilNowC: 1.6, hoursSinceFrozen: 14 }]);
     render(<PlannerRouteWeather route={{ ...ROUTE, geometry: [{ lon: -72.6, lat: 44.3 }, { lon: -72.5, lat: 44.4 }] }} surfaceRuns={RUNS} departure={{ kind: "future", at: "2026-10-27T15:00:00.000Z" }} time={{ kind: "none" }} />);
     const line = await screen.findByTestId("dirt-after-rain");
     expect(line).toHaveAttribute("data-condition", "thawing");
-    expect(line).toHaveTextContent("Mud season: dirt thawing, expect soft ruts Ground frozen 2.5 days this week, above freezing now on 10 mi of unpaved road");
+    expect(line).toHaveTextContent("Mud season: dirt thawing, expect soft ruts Ground frozen 2.5 days this week, thawed 14 h ago on 10 mi of unpaved road");
     expect(line.closest("details")).toBeNull();
   });
 

@@ -41,6 +41,8 @@ export const FRESH_RAIN_HOURS = 6;
 export const TRACE_INCHES = 0.02;
 /** Hours of frozen ground in the last week that make a thaw a mud-season thaw, not one cold night. */
 export const THAW_FROZEN_HOURS = 24;
+/** A thaw older than this has drained or dried enough that "thawing now" would overstate it. */
+export const THAW_RECENT_HOURS = 72;
 
 /** Rain at one point on the route's dirt; `null` fields were not measured. */
 export interface DirtRainReading {
@@ -52,6 +54,8 @@ export interface DirtRainReading {
   readonly frozenHours7d?: number | null;
   /** Ground temperature (about 6 cm down) now, in °C; absent or `null` when not measured. */
   readonly soilNowC?: number | null;
+  /** Hours since the ground was last at or below 0 °C (within the week); absent or `null` when not frozen or not measured. */
+  readonly hoursSinceFrozen?: number | null;
 }
 
 export type DirtCondition = "icy" | "greasy" | "thawing" | "soft" | "damp" | "frozen" | "dry" | "unknown";
@@ -82,6 +86,12 @@ function hoursAgo(hours: number): string {
   return `rain ${Math.round(hours)} h ago`;
 }
 
+function thawedAgo(hours: number | null): string {
+  if (hours === null || hours <= 1) return "thawing now";
+  if (hours < 48) return `thawed ${Math.round(hours)} h ago`;
+  return `thawed ${days(hours)} ago`;
+}
+
 function days(hours: number): string {
   if (hours < 36) return "a day";
   const value = Math.round((hours / 24) * 2) / 2;
@@ -91,6 +101,8 @@ function days(hours: number): string {
 interface GroundState {
   /** The longest freeze (hours) among points that froze and are thawing now; `null` when none is. */
   readonly thawAfterHours: number | null;
+  /** Hours since the most recent of those points was last frozen. */
+  readonly thawedHoursAgo: number | null;
   /** Every point has a ground reading and every one is frozen now. */
   readonly allFrozen: boolean;
   /** Every point has a ground reading. */
@@ -102,15 +114,22 @@ function finite(value: number | null | undefined): value is number {
 }
 
 function groundOf(readings: readonly DirtRainReading[]): GroundState {
-  let thawAfterHours: number | null = null, frozenNow = 0, measured = 0;
+  let thawAfterHours: number | null = null, thawedHoursAgo: number | null = null, frozenNow = 0, measured = 0;
   for (const reading of readings) {
     if (!finite(reading.soilNowC) || !finite(reading.frozenHours7d)) continue;
     measured += 1;
     if (reading.soilNowC <= 0) frozenNow += 1;
-    else if (reading.frozenHours7d >= THAW_FROZEN_HOURS) thawAfterHours = Math.max(thawAfterHours ?? 0, reading.frozenHours7d);
+    else if (
+      reading.frozenHours7d >= THAW_FROZEN_HOURS
+      && finite(reading.hoursSinceFrozen)
+      && reading.hoursSinceFrozen <= THAW_RECENT_HOURS
+    ) {
+      thawAfterHours = Math.max(thawAfterHours ?? 0, reading.frozenHours7d);
+      thawedHoursAgo = Math.min(thawedHoursAgo ?? Infinity, reading.hoursSinceFrozen);
+    }
   }
   const known = readings.length > 0 && measured === readings.length;
-  return { thawAfterHours, allFrozen: known && frozenNow === measured, known };
+  return { thawAfterHours, thawedHoursAgo, allFrozen: known && frozenNow === measured, known };
 }
 
 /** The dirt line for a route, or `null` when the route has no dirt worth one. */
@@ -149,20 +168,21 @@ export function dirtAfterRain(
     return {
       condition: "thawing",
       verdict: "Mud season: dirt thawing, expect soft ruts",
-      detail: `Ground frozen ${days(ground.thawAfterHours)} this week, above freezing now ${on}${wettest >= TRACE_INCHES ? ` · ${inches(wettest)} of rain in 48 h` : ""}${note}`,
+      detail: `Ground frozen ${days(ground.thawAfterHours)} this week, ${thawedAgo(ground.thawedHoursAgo)} ${on}${wettest >= TRACE_INCHES ? ` · ${inches(wettest)} of rain in 48 h` : ""}${note}`,
       partial,
       wettestInches: wettest,
     };
+  }
+  if (ground.allFrozen && !partial) {
+    // Frozen dirt is hard, but frost and any wet spot are slick: say so, never "firm".
+    const ice = wettest >= TRACE_INCHES ? `${inches(wettest)} of rain in 48 h${when} · wet spots may be ice` : "frost or ice possible";
+    return { condition: "frozen", verdict: "Dirt frozen", detail: `Ground below freezing ${on} · ${ice}`, partial, wettestInches: wettest };
   }
   if (wettest >= SOFT_INCHES) {
     return { condition: "soft", verdict: "Dirt may be soft in spots", detail: `${fell}${when}${note}`, partial, wettestInches: wettest };
   }
   if (fresh) {
     return { condition: "damp", verdict: "Dirt damp from fresh rain", detail: `${fell}${when}${note}`, partial, wettestInches: wettest };
-  }
-  if (ground.allFrozen && !partial) {
-    const ice = wettest >= TRACE_INCHES ? " · wet spots may be ice" : "";
-    return { condition: "frozen", verdict: "Dirt frozen firm", detail: `Ground below freezing ${on}${ice}`, partial, wettestInches: wettest };
   }
   if (partial) {
     // Dry where measured is not dry everywhere.

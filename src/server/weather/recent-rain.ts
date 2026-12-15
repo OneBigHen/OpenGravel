@@ -31,7 +31,7 @@ export interface RecentRainDeps {
   readonly now?: () => number;
 }
 
-const UNKNOWN: DirtRainReading = { inches48h: null, hoursSinceRain: null, frozenHours7d: null, soilNowC: null };
+const UNKNOWN: DirtRainReading = { inches48h: null, hoursSinceRain: null, frozenHours7d: null, soilNowC: null, hoursSinceFrozen: null };
 const WEEK_HOURS = 7 * 24;
 /** Fewer ground hours than this (about five days) is not a week's reading. */
 const MIN_GROUND_HOURS = 120;
@@ -73,20 +73,35 @@ export function readingFromHourly(hourly: unknown, nowSeconds: number): DirtRain
 }
 
 /** The ground (about 6 cm down) over the last week: hours frozen and the latest temperature. */
-export function groundFromHourly(time: readonly unknown[], soil: unknown, nowSeconds: number): Pick<DirtRainReading, "frozenHours7d" | "soilNowC"> {
-  if (!Array.isArray(soil) || soil.length !== time.length) return { frozenHours7d: null, soilNowC: null };
-  let frozen = 0, measured = 0, latestAt = -Infinity, latest: number | null = null;
+export function groundFromHourly(
+  time: readonly unknown[],
+  soil: unknown,
+  nowSeconds: number,
+): Pick<DirtRainReading, "frozenHours7d" | "soilNowC" | "hoursSinceFrozen"> {
+  const none = { frozenHours7d: null, soilNowC: null, hoursSinceFrozen: null };
+  if (!Array.isArray(soil) || soil.length !== time.length) return none;
+  let frozen = 0, measured = 0, latestAt = -Infinity, latest: number | null = null, lastFrozenAt: number | null = null;
   for (let index = 0; index < time.length; index += 1) {
     const at = time[index], celsius: unknown = soil[index];
     if (typeof at !== "number" || at > nowSeconds || at < nowSeconds - WEEK_HOURS * 3600) continue;
     if (typeof celsius !== "number" || !Number.isFinite(celsius) || celsius < -60 || celsius > 70) continue;
     measured += 1;
-    if (celsius <= 0) frozen += 1;
+    if (celsius <= 0) {
+      frozen += 1;
+      lastFrozenAt = lastFrozenAt === null ? at : Math.max(lastFrozenAt, at);
+    }
     if (at > latestAt) { latestAt = at; latest = celsius; }
   }
   // A stale "now" (over 3 h old) or a short week says nothing about a thaw.
-  if (measured < MIN_GROUND_HOURS || latest === null || nowSeconds - latestAt > 3 * 3600) return { frozenHours7d: null, soilNowC: null };
-  return { frozenHours7d: frozen, soilNowC: Math.round(latest * 10) / 10 };
+  if (measured < MIN_GROUND_HOURS || latest === null || nowSeconds - latestAt > 3 * 3600) return none;
+  // Rounding must never move a reading across freezing: +0.04 °C is thawing, not 0.0.
+  const rounded = Math.round(latest * 10) / 10;
+  const soilNowC = latest > 0 && rounded <= 0 ? 0.1 : latest <= 0 && rounded > 0 ? 0 : rounded || 0;
+  return {
+    frozenHours7d: frozen,
+    soilNowC,
+    hoursSinceFrozen: lastFrozenAt === null ? null : Math.max(0, Math.floor((nowSeconds - lastFrozenAt) / 3600)),
+  };
 }
 
 async function fetchCells(cells: readonly WeatherCell[], deps: Required<RecentRainDeps>): Promise<(DirtRainReading | null)[]> {
