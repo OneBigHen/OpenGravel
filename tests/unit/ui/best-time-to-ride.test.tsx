@@ -50,6 +50,18 @@ describe("best time to ride on the conditions card", () => {
     expect(reading).toMatchObject({ kind: "now", title: "Leaving at the best time", leave: null, prominent: false });
   });
 
+  it("offers to leave now when the best window has already opened", () => {
+    const tenPast = NOW + 10 * 60_000;
+    const opened: RideWindowAnswer = { status: "ok", best: { fromMs: NOW, toMs: NOW + 2 * HOUR, best: candidate(NOW) }, other: null, candidates: [candidate(NOW)] };
+    const reading = bestTimeReading(ready(opened), SAT_10, tenPast, ZONE)!;
+    expect(reading.title).toBe("Best time to ride: now – 10 am");
+    expect(reading.leave).toEqual({ atMs: null, label: "Leave now" });
+  });
+
+  it("goes quiet when a tab has held the answer past its window", () => {
+    expect(bestTimeReading(ready(ANSWER), SAT_10 + 30 * HOUR, SAT_10 + 5 * HOUR, ZONE)).toBeNull();
+  });
+
   it("says no dry time quietly, and nothing at all when unknown, dark or not ready", () => {
     expect(bestTimeReading(ready({ status: "none", reason: "wet", candidates: [] }), NOW, NOW, ZONE)).toMatchObject({ kind: "wet", title: "No dry time to ride in the next 3 days", prominent: false });
     expect(bestTimeReading(ready({ status: "none", reason: "unknown", candidates: [] }), NOW, NOW, ZONE)).toBeNull();

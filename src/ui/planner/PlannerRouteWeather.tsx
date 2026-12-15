@@ -13,11 +13,9 @@
  * Each sample uses its actual ETA to select the provider’s hourly reading.
  */
 
-import { useState } from "react";
-
 import type { PlannerPreparationRoute } from "@/application/preparation/planner-context";
 import type { DepartureIntent, TimeIntent } from "@/domain/ride/types";
-import { plannerDepartureOf, usePlannerDaylight } from "@/ui/planner/hooks/usePlannerDaylight";
+import { plannerDepartureOf, useMinuteClock, usePlannerDaylight } from "@/ui/planner/hooks/usePlannerDaylight";
 import { conditions } from "@/application/weather/ride-conditions";
 import { formatDuration } from "@/application/planner/measurements";
 import { sunriseOnDepartureDay, sunsetOnDepartureDay, type SunState } from "@/application/long-trip/daylight";
@@ -81,13 +79,16 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
   // Best time to ride: only when the rider picks the departure (an arrive-by or
   // return-by ride leaves when it must), and never for a hike.
   const picksDeparture = time.kind === "none" || time.kind === "budget";
-  const rideWindow = useRideWindow(showVerdict && picksDeparture && route !== null && durationSeconds !== null
+  const asksWindow = showVerdict && picksDeparture && route !== null && durationSeconds !== null;
+  // The minute clock keeps "today"/"tomorrow" true and refreshes an answer a tab has held too long.
+  const clock = useMinuteClock(asksWindow);
+  const nowMs = clock === null ? null : Date.parse(clock);
+  const rideWindow = useRideWindow(asksWindow
     ? { line: route.geometry, durationSeconds, distanceMeters: route.distanceMeters ?? null, timeZone: riderTimeZone ?? null }
-    : null);
-  const [openedAt] = useState(() => Date.now());
-  const best = departureAt === null ? null : bestTimeReading(rideWindow, Date.parse(departureAt), openedAt, riderTimeZone ?? null);
+    : null, nowMs);
+  const best = departureAt === null || nowMs === null ? null : bestTimeReading(rideWindow, Date.parse(departureAt), nowMs, riderTimeZone ?? null);
   const bestLine = best === null ? null : <BestTimeLine reading={best}
-    onLeave={onDepartureChange === undefined ? undefined : (at) => onDepartureChange({ kind: "future", at })} />;
+    onLeave={onDepartureChange === undefined ? undefined : (at) => onDepartureChange(at === null ? { kind: "now" } : { kind: "future", at })} />;
   if (subject === null || departureAt === null || durationSeconds === null) return null;
   // Lines out of the fold; a phone's half sheet folds them behind the conditions row, which then wears a dot.
   const outOfFold = (best?.prominent ? 1 : 0) + (glare?.prominent ? 1 : 0) + (dirtWarning === null ? 0 : 1);

@@ -20,13 +20,15 @@ import {
 
 import type { RideWindowState } from "./useRideWindow";
 
+const HALF_HOUR_MS = 30 * 60 * 1000;
+
 export interface BestTimeReading {
   readonly kind: "best" | "now" | "wet";
   readonly title: string;
   readonly detail: string;
   readonly prominent: boolean;
-  /** The best hour to leave, when it is not the planned one. */
-  readonly leave: { readonly atMs: number; readonly label: string } | null;
+  /** The best hour to leave, when it is not the planned one; `atMs` is `null` for "leave now". */
+  readonly leave: { readonly atMs: number | null; readonly label: string } | null;
 }
 
 /** The card's words for this answer and the planned departure, or `null` to stay quiet. */
@@ -44,18 +46,21 @@ export function bestTimeReading(
       : null;
   }
   const { best, other } = answer;
+  // An answer from a tab left open past its own best window says nothing rather than something stale.
+  if (best.toMs + HALF_HOUR_MS < nowMs) return null;
   const why = rideWindowWhy(best.best, speedMph);
   if (departureInWindow(best, departureMs)) {
     return { kind: "now", title: "Leaving at the best time", detail: `${why} · best of the next 3 days`, prominent: false, leave: null };
   }
   const also = other === null ? "" : ` · next best ${rideWindowWhen(other, nowMs, timeZone)}`;
   const leaveAt = best.best.departureMs;
+  const leavesNow = leaveAt <= nowMs;
   return {
     kind: "best",
     title: `Best time to ride: ${rideWindowWhen(best, nowMs, timeZone)}`,
     detail: `${why}${also}`,
     prominent: worthMovingFor(candidateNear(answer.candidates, departureMs), best.best),
-    leave: { atMs: leaveAt, label: `Leave ${rideWindowWhen({ fromMs: leaveAt, toMs: leaveAt }, nowMs, timeZone)}` },
+    leave: leavesNow ? { atMs: null, label: "Leave now" } : { atMs: leaveAt, label: `Leave ${rideWindowWhen({ fromMs: leaveAt, toMs: leaveAt }, nowMs, timeZone)}` },
   };
 }
 
@@ -68,7 +73,8 @@ function ClockGlyph() {
   );
 }
 
-export function BestTimeLine({ reading, onLeave }: { readonly reading: BestTimeReading; readonly onLeave?: ((at: string) => void) | undefined }) {
+/** `onLeave` gets the ISO instant to leave at, or `null` to leave now. */
+export function BestTimeLine({ reading, onLeave }: { readonly reading: BestTimeReading; readonly onLeave?: ((at: string | null) => void) | undefined }) {
   const leave = reading.leave;
   return (
     <div className="og-rider-line" data-testid="best-time" data-kind={reading.kind} data-prominent={reading.prominent || undefined}>
@@ -76,7 +82,7 @@ export function BestTimeLine({ reading, onLeave }: { readonly reading: BestTimeR
       <span>
         <strong>{reading.title}</strong> <span className="og-rider-line__detail">{reading.detail}</span>
         {leave === null || onLeave === undefined ? null : (
-          <button type="button" className="og-secondary og-rider-line__action" data-testid="best-time-leave" onClick={() => onLeave(new Date(leave.atMs).toISOString())}>
+          <button type="button" className="og-secondary og-rider-line__action" data-testid="best-time-leave" onClick={() => onLeave(leave.atMs === null ? null : new Date(leave.atMs).toISOString())}>
             {leave.label}
           </button>
         )}

@@ -21,7 +21,8 @@
  * Honest limits, kept on purpose:
  *
  * - **Unknown is never good.** A departure with any sample missing a forecast
- *   is skipped, never scored as dry.
+ *   is skipped, never scored as dry; and "rain every hour" is said only when
+ *   every daylight hour was read.
  * - **Daylight only.** A departure before sunrise at the start, or a finish
  *   after sunset at the end, is not offered: this names a good time to ride,
  *   and a dark finish is not one.
@@ -189,13 +190,15 @@ function windowAround(best: RideCandidate, good: readonly RideCandidate[], timeZ
 }
 
 /**
- * Every whole-hour departure from the next hour to the horizon, scored; the best
- * dry daylight window, and the best on another day. `timeZone` decides what a
- * "day" is for grouping (the rider's own), and is optional.
+ * Every whole-hour departure from the current hour to the horizon, scored; the
+ * best dry daylight window, and the best on another day. The current hour (a
+ * few minutes gone) stands for leaving now, so a "now" plan always has a scored
+ * hour to compare. `timeZone` decides what a "day" is for grouping (the
+ * rider's own), and is optional.
  */
 export function bestRideWindows(input: RideWindowInput, timeZone: string | null): RideWindowAnswer {
   const horizon = input.horizonHours ?? RIDE_WINDOW_HORIZON_HOURS;
-  const first = Math.ceil(input.nowMs / HOUR_MS) * HOUR_MS;
+  const first = Math.floor(input.nowMs / HOUR_MS) * HOUR_MS;
   const candidates: RideCandidate[] = [];
   let daylit = 0;
   for (let departureMs = first; departureMs <= input.nowMs + horizon * HOUR_MS; departureMs += HOUR_MS) {
@@ -205,9 +208,9 @@ export function bestRideWindows(input: RideWindowInput, timeZone: string | null)
     if (candidate !== null) candidates.push(candidate);
   }
   if (daylit === 0) return { status: "none", reason: "dark", candidates };
-  if (candidates.length === 0) return { status: "none", reason: "unknown", candidates };
   const dry = candidates.filter((candidate) => !candidate.wet);
-  if (dry.length === 0) return { status: "none", reason: "wet", candidates };
+  // "Wet every hour" only when every daylight hour was read; a gap is unknown, not rain.
+  if (dry.length === 0) return { status: "none", reason: candidates.length === daylit ? "wet" : "unknown", candidates };
   // Best score first; a tie goes to the sooner ride.
   const ranked = [...dry].sort((a, b) => a.score - b.score || a.departureMs - b.departureMs);
   const best = windowAround(ranked[0]!, dry, timeZone);
@@ -230,8 +233,12 @@ function hourWord(ms: number, timeZone: string | null, withDay: boolean): string
   }
 }
 
-/** "Sat 10 am – 1 pm", or "Sat 11 am" for a single hour; "today"/"tomorrow" when they fit. */
+/**
+ * "Sat 10 am – 1 pm", or "Sat 11 am" for a single hour; "today"/"tomorrow" when
+ * they fit, and "now – 1 pm" for a window that has already opened.
+ */
 export function rideWindowWhen(window: Pick<RideWindow, "fromMs" | "toMs">, nowMs: number, timeZone: string | null): string {
+  if (window.fromMs <= nowMs) return window.toMs <= nowMs ? "now" : `now – ${hourWord(window.toMs, timeZone, false)}`;
   const today = dayKey(nowMs, timeZone);
   const tomorrow = dayKey(nowMs + 24 * HOUR_MS, timeZone);
   const day = dayKey(window.fromMs, timeZone);

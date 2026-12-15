@@ -121,6 +121,25 @@ describe("best time to ride", () => {
     expect(bestRideWindows(blind, ZONE)).toMatchObject({ status: "none", reason: "unknown" });
   });
 
+  it("says unknown, not wet, when some daylight hours could not be read", () => {
+    // Rain every hour we know about, but the forecast ends on Saturday evening.
+    const short = input(() => ({ temp: 60, rain: 80, words: "Rain" }));
+    const end = Date.parse("2026-06-13T22:00:00Z");
+    const cut = { ...short, points: short.points.map((point) => ({ ...point, periods: point.periods!.filter((period) => Date.parse(period.startTime) < end) })) };
+    expect(bestRideWindows(cut, ZONE)).toMatchObject({ status: "none", reason: "unknown" });
+  });
+
+  it("scores the current hour, so leaving ten minutes past it can be compared", () => {
+    // 10:10 am: leaving now is wet; from 1 pm it is dry.
+    const tenPast = NOW + 2 * HOUR + 10 * 60_000;
+    const answer = bestRideWindows(input((ms) => (localDay(ms) === 12 && localHour(ms) < 13 ? { temp: 66, rain: 70, words: "Rain" } : { temp: 68, rain: 5 }), { nowMs: tenPast }), ZONE);
+    if (answer.status !== "ok") throw new Error("expected a window");
+    expect(answer.candidates[0]!.departureMs).toBe(NOW + 2 * HOUR);
+    const leavingNow = candidateNear(answer.candidates, tenPast);
+    expect(leavingNow?.wet).toBe(true);
+    expect(worthMovingFor(leavingNow, answer.best.best)).toBe(true);
+  });
+
   it("weighs a slight chance of rain against the cold, and never offers likely rain", () => {
     // Friday: 22% at 54°F. Saturday: dry but 39°F (feels ~29°F at 45 mph). Sunday: 45%, warm.
     const answer = bestRideWindows(input((ms) => {
@@ -167,6 +186,9 @@ describe("the words", () => {
     expect(rideWindowWhen({ fromMs: sat10 + 24 * HOUR, toMs: sat10 + 24 * HOUR }, NOW, ZONE)).toBe("Sun 10 am");
     expect(rideWindowWhen({ fromMs: sat10 + 27 * HOUR, toMs: sat10 + 29 * HOUR }, NOW, ZONE)).toBe("Sun 1 – 3 pm");
     expect(rideWindowWhen({ fromMs: NOW + 2 * HOUR, toMs: NOW + 4 * HOUR }, NOW, ZONE)).toBe("today 10 am – 12 pm");
+    // A window that has already opened starts now.
+    expect(rideWindowWhen({ fromMs: NOW, toMs: NOW + 3 * HOUR }, NOW + 10 * 60_000, ZONE)).toBe("now – 11 am");
+    expect(rideWindowWhen({ fromMs: NOW, toMs: NOW }, NOW + 10 * 60_000, ZONE)).toBe("now");
   });
 
   it("says why in rider terms", () => {

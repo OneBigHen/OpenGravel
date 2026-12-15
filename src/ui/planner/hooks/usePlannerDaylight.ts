@@ -76,6 +76,11 @@ function noClock(): string | null {
   return null;
 }
 
+/** The shared minute clock as an ISO instant, or `null` when off or before it starts (and on the server). */
+export function useMinuteClock(enabled: boolean): string | null {
+  return useSyncExternalStore(enabled ? subscribeToClock : subscribeToNothing, enabled ? clockValue : noClock, noClock);
+}
+
 export interface PlannerDaylightInput {
   readonly departure: DepartureIntent;
   readonly time: TimeIntent;

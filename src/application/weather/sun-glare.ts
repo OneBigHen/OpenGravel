@@ -243,7 +243,6 @@ export const SUN_BEHIND_NOTE = ". Drivers coming toward you look into it.";
  * total says how much of the ride it is. `roadNameAt` maps a route vertex to
  * the road's name when instructions supplied one.
  */
-
 export function sunGlareWords(
   glare: SunGlare | null,
   timeZone: string | null,

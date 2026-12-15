@@ -5,7 +5,9 @@
  * `/api/weather/ride-window`. Keyed by the route alone (not the departure), so
  * picking "Leave then" re-reads nothing: the answer carries every scored hour
  * and the card compares the planned one locally. A failed or malformed answer
- * is `unavailable`, never a good time.
+ * is `unavailable`, never a good time; a refused or failed ask is tried once
+ * more after a short wait. With the clock passed in, an answer older than
+ * {@link RIDE_WINDOW_CLIENT_TTL_MS} is asked again while the old one stays up.
  */
 
 import { useEffect, useState } from "react";
@@ -19,6 +21,8 @@ const CACHE_MAX = 12;
 export const RIDE_WINDOW_CLIENT_TTL_MS = 30 * 60 * 1000;
 /** The server's limit: a longer line is thinned, keeping both ends. */
 const MAX_LINE_POINTS = 2048;
+/** A busy server (429) or a provider hiccup (5xx) gets one more try after this. */
+const RETRY_AFTER_MS = 2_500;
 
 export interface RideWindowSubject {
   readonly line: readonly Coordinate[];
@@ -67,7 +71,9 @@ function isAnswer(value: unknown): value is RideWindowAnswer {
   return typeof best?.fromMs === "number" && typeof best.toMs === "number" && typeof best.best?.departureMs === "number";
 }
 
-async function request(key: string, subject: RideWindowSubject): Promise<RideWindowState> {
+const pause = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+async function request(key: string, subject: RideWindowSubject, retry = true): Promise<RideWindowState> {
   try {
     const response = await fetch(RIDE_WINDOW_PATH, {
       method: "POST",
@@ -79,7 +85,11 @@ async function request(key: string, subject: RideWindowSubject): Promise<RideWin
         ...(subject.timeZone === null ? {} : { timeZone: subject.timeZone }),
       }),
     });
-    if (!response.ok) return UNAVAILABLE;
+    if (!response.ok) {
+      if (!retry || (response.status !== 429 && response.status < 500)) return UNAVAILABLE;
+      await pause(RETRY_AFTER_MS);
+      return request(key, subject, false);
+    }
     const body = (await response.json()) as { answer?: unknown; speedMph?: unknown } | null;
     if (body === null || !isAnswer(body.answer) || typeof body.speedMph !== "number") return UNAVAILABLE;
     const state: RideWindowState = { status: "ready", answer: body.answer, speedMph: body.speedMph };
@@ -106,8 +116,10 @@ function fresh(key: string | null): RideWindowState | undefined {
   return entry.state;
 }
 
-export function useRideWindow(subject: RideWindowSubject | null): RideWindowState {
+/** `nowMs` (the minute clock) lets a long-open card ask again once its answer is stale. */
+export function useRideWindow(subject: RideWindowSubject | null, nowMs: number | null = null): RideWindowState {
   const key = subject === null || subject.line.length < 2 ? null : rideWindowKey(subject);
+  const epoch = nowMs === null ? 0 : Math.floor(nowMs / RIDE_WINDOW_CLIENT_TTL_MS);
   const cached = fresh(key);
   const [state, setState] = useState<{ readonly key: string | null; readonly value: RideWindowState }>({ key: null, value: IDLE });
 
@@ -122,8 +134,9 @@ export function useRideWindow(subject: RideWindowSubject | null): RideWindowStat
     void pending.then((value) => { if (live) setState({ key, value }); });
     return () => { live = false; };
     // `subject` is captured by `key`; a new object for the same route is the same question.
+    // `epoch` only re-runs the effect: a fresh cached answer still short-circuits it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, epoch]);
 
   if (key === null) return IDLE;
   if (cached !== undefined) return cached;
