@@ -241,3 +241,74 @@ describe("ride recording workflow", () => {
     expect(pointer.clear).toHaveBeenCalled();
   });
 });
+
+describe("discard after a failed end-of-ride write", () => {
+  it("retrying Discard saves the ended ride instead of refusing, so reopening never brings it back", async () => {
+    let state: RideSessionState | null = null;
+    let storageWorks = true;
+    let owed = false;
+    const session = {
+      snapshot: () => state,
+      journalWriteFailed: () => owed,
+      async flush() {
+        if (storageWorks) owed = false;
+      },
+      async start(input: Parameters<RideSessionController["start"]>[0]) {
+        const started = reduce(null, sessionStartedEvent({
+          at: input.at ?? INITIAL,
+          activity: input.activity,
+          plan: { rideId: input.rideId, rideRevision: input.rideRevision, route: input.route ?? null },
+          recordingId: input.recordingId ?? null,
+          suggestions: input.suggestions ?? "off",
+          itinerary: input.itinerary ?? [],
+        }));
+        if (started.outcome !== "applied") throw new Error(started.message);
+        state = started.state;
+        return { outcome: "applied" as const, state, persistence: "durable" as const };
+      },
+      async dispatch(event: RideSessionEvent) {
+        const result = reduce(state, event);
+        if (result.outcome !== "applied") {
+          return { outcome: "rejected" as const, code: result.code, message: result.message, state, persistence: "durable" as const };
+        }
+        state = result.state;
+        // Only the end-of-ride write hits the broken storage; a later durable write saves everything owed.
+        const fails = !storageWorks && event.type === "session.abandoned";
+        owed = fails;
+        return { outcome: "applied" as const, state, persistence: fails ? "failed" as const : "durable" as const };
+      },
+    } as unknown as RideSessionController;
+    let discardedTrace = false;
+    const recordings: RecordingRepositoryPort = {
+      create: async () => ({ ok: true }),
+      appendBatch: async () => ({ ok: true }),
+      load: async (recordingId: RecordingId) => discardedTrace
+        ? null
+        : { recordingId, status: "open", lastBatchSeq: 0, pointCount: 0, summary: null },
+      scan: async (recordingId) => ({
+        status: "complete",
+        trace: { recordingId, status: "open", lastBatchSeq: 0, pointCount: 0, summary: null },
+        readablePointCount: 0,
+        tail: null,
+      }),
+      seal: async (_recordingId, summary) => ({ ok: true, summary }),
+      delete: async () => {
+        discardedTrace = true;
+        return { ok: true };
+      },
+    };
+    const pointer: RideFocusPointerPort = { read: () => ({ status: "absent" }), write: vi.fn(), clear: vi.fn() };
+    const library = { saveRecorded: vi.fn(), findRecorded: vi.fn() } as unknown as Pick<LibraryServicePort, "saveRecorded" | "findRecorded">;
+    const workflow = createRideRecordingWorkflow({ session, pointer, recordings, library, now: () => INTERNAL_CLOCK });
+    expect((await workflow.start(newRideId(), 1, INITIAL)).outcome).toBe("started");
+
+    storageWorks = false;
+    expect(await workflow.discard(DISCARD_AT)).toEqual({ outcome: "failed", reason: "session-write-failed" });
+    expect(pointer.clear).not.toHaveBeenCalled();
+
+    storageWorks = true;
+    expect(await workflow.discard(DISCARD_AT)).toEqual({ outcome: "discarded" });
+    expect(owed).toBe(false);
+    expect(pointer.clear).toHaveBeenCalledOnce();
+  });
+});

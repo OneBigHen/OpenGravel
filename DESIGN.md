@@ -141,6 +141,12 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-12 Ride screen. Put the direction arrow on a light inset and give
+  the distance number more weight than its unit. Menu keeps a 56 px target
+  and a label even at 320 px. Use the width of each readout to size wide
+  numbers. When location is blocked before a fix, show Retry in the card.
+  Keep unsaved changes visible independently of recording status.
+
 - 2026-10-25 Small-screen v2 rules; maps-for-riders interaction contract.
 - 2026-10-26 This file. Direction "trail instrument". Two themes only; glass layer retired.
   Night = dark basemap. Single tokens.css. Visual gate = og-shots gallery.
