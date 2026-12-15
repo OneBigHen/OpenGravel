@@ -16,12 +16,7 @@
 
 import { createReadStream, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-
-const [output, ...inputs] = process.argv.slice(2);
-if (!output || inputs.length === 0) {
-  console.error("usage: build-osm-places.mjs out.json in.geojsonseq [...]");
-  process.exit(2);
-}
+import { fileURLToPath } from "node:url";
 
 const notable = (p) => Boolean(p.wikidata || p.wikipedia || p.heritage || p["heritage:operator"]);
 
@@ -65,7 +60,10 @@ export function categorize(p) {
   if (p.tourism === "museum" || p.tourism === "gallery") return named ? ["museum"] : null;
   if (p.tourism === "artwork") return named ? ["public-art"] : null;
   // "attraction" is mapped on everything from mini golf to a street address.
-  if (p.tourism === "attraction") return named && notable(p) ? ["quirky", "roadside"] : null;
+  // With an `attraction=*` kind it is a ride inside an amusement park
+  // (roller_coaster, log_flume, dark_ride, drop_tower…): Dorney Park's coasters
+  // were the "roadside oddities" a Passport hunt sent riders to.
+  if (p.tourism === "attraction") return named && notable(p) && !p.attraction ? ["quirky", "roadside"] : null;
   if (p.tourism === "camp_site") return named ? ["camping", "recreation"] : null;
   if (p.tourism === "picnic_site") return named ? ["recreation"] : null;
   if (p.highway === "trailhead") return named ? ["recreation", "nature"] : null;
@@ -99,46 +97,58 @@ function describe(p) {
   return typeof p.description === "string" && p.description.length >= 20 && p.description.length <= 300 ? p.description : null;
 }
 
-const byId = new Map();
-for (const input of inputs) {
-  const lines = createInterface({ input: createReadStream(input) });
-  for await (const raw of lines) {
-    const line = raw.replace(/^\x1e/, "").trim();
-    if (!line) continue;
-    const feature = JSON.parse(line);
-    const p = feature.properties ?? {};
-    const categories = categorize(p);
-    if (!categories || !p.name) continue;
-    // A bare category word ("Overlook", "Ruins", "Waterfall") names nothing.
-    if (/^(the )?(ruins?|overlook|viewpoint|scenic (view|overlook)|vista|waterfall|falls|monument|memorial|park|picnic area|trailhead|campground)$/i.test(String(p.name).trim())) continue;
-    // A covered bridge mapped on the road way carries the road's name.
-    let name = String(p["bridge:name"] ?? p.name);
-    if (categories[0] === "bridge" && !/bridge/i.test(name)) name = `Covered bridge on ${name}`;
-    const at = centroid(feature.geometry);
-    if (!at) continue;
-    const id = `osm:${String(p["@type"] ?? "x").charAt(0)}${p["@id"]}`;
-    if (byId.has(id)) continue;
-    const facts = {};
-    const built = year(p.start_date);
-    if (built) facts.builtYear = built;
-    const ele = Number(p.ele);
-    if (Number.isFinite(ele) && ele > 0) facts.elevationMeters = Math.round(ele);
-    if (p.heritage) facts.heritage = [String(p["heritage:operator"] ?? "heritage-listed")];
-    byId.set(id, {
-      id,
-      name: name.slice(0, 120),
-      c: categories,
-      at,
-      ...(p.wikidata ? { wd: String(p.wikidata) } : {}),
-      ...(p.wikipedia ? { wp: String(p.wikipedia) } : {}),
-      ...(describe(p) ? { d: describe(p) } : {}),
-      ...(Object.keys(facts).length > 0 ? { f: facts } : {}),
-    });
+/** Reads the GeoJSON sequences and writes the categorized places to `output`. */
+export async function build(output, inputs) {
+  const byId = new Map();
+  for (const input of inputs) {
+    const lines = createInterface({ input: createReadStream(input) });
+    for await (const raw of lines) {
+      const line = raw.replace(/^\x1e/, "").trim();
+      if (!line) continue;
+      const feature = JSON.parse(line);
+      const p = feature.properties ?? {};
+      const categories = categorize(p);
+      if (!categories || !p.name) continue;
+      // A bare category word ("Overlook", "Ruins", "Waterfall") names nothing.
+      if (/^(the )?(ruins?|overlook|viewpoint|scenic (view|overlook)|vista|waterfall|falls|monument|memorial|park|picnic area|trailhead|campground)$/i.test(String(p.name).trim())) continue;
+      // A covered bridge mapped on the road way carries the road's name.
+      let name = String(p["bridge:name"] ?? p.name);
+      if (categories[0] === "bridge" && !/bridge/i.test(name)) name = `Covered bridge on ${name}`;
+      const at = centroid(feature.geometry);
+      if (!at) continue;
+      const id = `osm:${String(p["@type"] ?? "x").charAt(0)}${p["@id"]}`;
+      if (byId.has(id)) continue;
+      const facts = {};
+      const built = year(p.start_date);
+      if (built) facts.builtYear = built;
+      const ele = Number(p.ele);
+      if (Number.isFinite(ele) && ele > 0) facts.elevationMeters = Math.round(ele);
+      if (p.heritage) facts.heritage = [String(p["heritage:operator"] ?? "heritage-listed")];
+      byId.set(id, {
+        id,
+        name: name.slice(0, 120),
+        c: categories,
+        at,
+        ...(p.wikidata ? { wd: String(p.wikidata) } : {}),
+        ...(p.wikipedia ? { wp: String(p.wikipedia) } : {}),
+        ...(describe(p) ? { d: describe(p) } : {}),
+        ...(Object.keys(facts).length > 0 ? { f: facts } : {}),
+      });
+    }
   }
+
+  const places = [...byId.values()];
+  writeFileSync(output, JSON.stringify({ version: 1, builtAt: new Date().toISOString(), places }));
+  const counts = {};
+  for (const place of places) counts[place.c[0]] = (counts[place.c[0]] ?? 0) + 1;
+  console.log(`${places.length} places →`, output, counts);
 }
 
-const places = [...byId.values()];
-writeFileSync(output, JSON.stringify({ version: 1, builtAt: new Date().toISOString(), places }));
-const counts = {};
-for (const place of places) counts[place.c[0]] = (counts[place.c[0]] ?? 0) + 1;
-console.log(`${places.length} places →`, output, counts);
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [output, ...inputs] = process.argv.slice(2);
+  if (!output || inputs.length === 0) {
+    console.error("usage: build-osm-places.mjs out.json in.geojsonseq [...]");
+    process.exit(2);
+  }
+  await build(output, inputs);
+}
