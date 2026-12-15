@@ -18,7 +18,8 @@
 
 import { useCallback } from "react";
 
-import { requestApproach } from "@/application/ride-session/approach-request";
+import { distanceToRideStartMeters, needsApproach, requestApproach } from "@/application/ride-session/approach-request";
+import type { Coordinate } from "@/domain/ride/types";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import {
   fetchCatalogRide,
@@ -38,10 +39,33 @@ export function useOpenCuratedRide(options: {
     if (libraryService === undefined) throw new Error("This map cannot open rides.");
     const entry = await fetchCatalogRide(routeId);
     if (entry === null) throw new Error("That ride could not be read.");
-    const opened = await openCatalogRide(entry, libraryService, geometryStore ?? null);
+    const [opened, rider] = await Promise.all([
+      openCatalogRide(entry, libraryService, geometryStore ?? null),
+      knownRiderPosition(),
+    ]);
     markRideToRestore(opened.rideId);
+    // Far from its start, Start routes the rider there first instead of
+    // asking again on the ride screen (approach-request.ts).
+    const start = entry.geometry[0];
+    if (rider !== null && start !== undefined && needsApproach(distanceToRideStartMeters(rider, start))) {
+      requestApproach(String(opened.rideId), { autoStart: false });
+    }
     loadPlanner();
   }, [geometryStore, libraryService]);
+}
+
+/** Where the rider is, only when location is already allowed; never asks. */
+function knownRiderPosition(): Promise<Coordinate | null> {
+  if (typeof navigator === "undefined" || !navigator.geolocation || navigator.permissions?.query === undefined) return Promise.resolve(null);
+  return navigator.permissions.query({ name: "geolocation" as PermissionName })
+    .then((status) => status.state !== "granted" ? null : new Promise<Coordinate | null>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => resolve({ lon: position.coords.longitude, lat: position.coords.latitude }),
+        () => resolve(null),
+        { enableHighAccuracy: false, maximumAge: 600_000, timeout: 3_000 },
+      );
+    }))
+    .catch(() => null);
 }
 
 /** A full load, deliberately: the planner restores its ride once, at boot. */

@@ -268,6 +268,57 @@ test("QA-20 the map's corner (i) disc sits below the locate button, not behind i
   expect(gap.clash, `(i) disc overlaps a map button ${JSON.stringify(gap)}`).toBe(0);
 });
 
+test("nothing planned: the (i) credits sit in the map's bottom-right corner, clear of the legend", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto("/");
+  await expect(plannerMap(page)).toBeVisible();
+  await settledExtent(page);
+  const spot = await page.evaluate(() => {
+    const map = document.querySelector(".og-planner__map-slot .og-map")!;
+    let corner = map.querySelector<HTMLElement>(".maplibregl-ctrl-bottom-right");
+    if (corner === null) { corner = document.createElement("div"); corner.className = "maplibregl-ctrl-bottom-right"; map.appendChild(corner); }
+    const disc = document.createElement("button");
+    disc.className = "maplibregl-ctrl-attrib-button";
+    disc.setAttribute("aria-label", "Toggle attribution");
+    disc.style.cssText = "width:29px;height:29px;display:block;margin:0 10px 10px 0;position:relative";
+    corner.appendChild(disc);
+    const attr = disc.getBoundingClientRect();
+    const legend = document.querySelector("[data-testid='map-legend']")?.getBoundingClientRect() ?? null;
+    const hits = legend !== null && Math.min(attr.right, legend.right) - Math.max(attr.left, legend.left) > 0
+      && Math.min(attr.bottom, legend.bottom) - Math.max(attr.top, legend.top) > 0;
+    return { fromBottom: Math.round(innerHeight - attr.bottom), fromRight: Math.round(innerWidth - attr.right), hits };
+  });
+  expect(spot.fromBottom, JSON.stringify(spot)).toBeLessThanOrEqual(40);
+  expect(spot.fromBottom).toBeGreaterThanOrEqual(0);
+  expect(spot.fromRight).toBeLessThanOrEqual(40);
+  expect(spot.hits).toBe(false);
+});
+
+test("installed iPhone app: the map runs to the screen's bottom even when iOS reports a short viewport", async ({ browser, baseURL }) => {
+  // WebKit 316008: standalone apps can get a 100dvh shorter than the screen. Emulate a
+  // viewport 60px short of an 852px screen and require the map to reach the screen's bottom.
+  const context = await browser.newContext({ baseURL, viewport: { width: 393, height: 792 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "standalone", { get: () => true });
+    Object.defineProperty(screen, "height", { get: () => 852 });
+    Object.defineProperty(screen, "width", { get: () => 393 });
+  });
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(plannerMap(page)).toBeVisible();
+  const slot = await page.evaluate(() => Math.round(document.querySelector(".og-planner__map-slot")!.getBoundingClientRect().height));
+  expect(slot).toBe(852);
+  await context.close();
+
+  // A browser tab is never stretched: the map is exactly the viewport.
+  const tab = await browser.newContext({ baseURL, viewport: { width: 393, height: 659 }, isMobile: true, hasTouch: true });
+  const tabPage = await tab.newPage();
+  await tabPage.goto("/");
+  await expect(plannerMap(tabPage)).toBeVisible();
+  expect(await tabPage.evaluate(() => Math.round(document.querySelector(".og-planner__map-slot")!.getBoundingClientRect().height))).toBe(659);
+  await tab.close();
+});
+
 test("QA-21 desktop: the destination shape does not say Make my loop, and the corners are clear", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");

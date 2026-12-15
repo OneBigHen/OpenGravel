@@ -7,7 +7,9 @@ import {
   approachLabel,
   clearApproach,
   distanceToRideStartMeters,
+  hasApproach,
   needsApproach,
+  PREVIEW_APPROACH_TTL_MS,
   peekApproach,
   requestApproach,
   takeApproach,
@@ -77,5 +79,33 @@ describe("ride to the start", () => {
     requestApproach("ride-1", { storage: null });
     expect(peekApproach("ride-1", { storage: null })).toBe(false);
     expect(takeApproach({ storage: null })).toBe(false);
+  });
+
+  it("Ride this from far away waits for the rider's own Start, then still rides from here", () => {
+    const storage = memory();
+    requestApproach("ride-1", { storage, now: 1_000, autoStart: false });
+    // The planner does not start it by itself: the rider looks first.
+    expect(peekApproach("ride-1", { storage, now: 2_000 })).toBe(false);
+    // The ride screen still knows the ride is to be ridden from its start,
+    // long after the ten minutes a "Ride to the start" note lasts.
+    const later = 1_000 + APPROACH_TTL_MS + 60_000;
+    expect(hasApproach("ride-1", { storage, now: later })).toBe(true);
+    expect(hasApproach("ride-2", { storage, now: later })).toBe(false);
+    // Another ride never uses it up.
+    expect(takeApproach({ storage, now: later, rideId: "ride-2" })).toBe(false);
+    expect(takeApproach({ storage, now: later, rideId: "ride-1" })).toBe(true);
+    expect(hasApproach("ride-1", { storage, now: later })).toBe(false);
+  });
+
+  it("a Ride this note goes stale after a few hours", () => {
+    const storage = memory();
+    requestApproach("ride-1", { storage, now: 0, autoStart: false });
+    expect(hasApproach("ride-1", { storage, now: PREVIEW_APPROACH_TTL_MS + 1 })).toBe(false);
+  });
+
+  it("a note written before this change still starts the ride by itself", () => {
+    const storage = memory();
+    storage.setItem(APPROACH_STORAGE_KEY, JSON.stringify({ rideId: "ride-1", requestedAt: 1_000 }));
+    expect(peekApproach("ride-1", { storage, now: 2_000 })).toBe(true);
   });
 });

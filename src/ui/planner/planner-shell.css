@@ -121,7 +121,8 @@
     position: fixed;
     inset: 0 0 auto;
     width: 100%;
-    height: 100dvh;
+    /* --og-app-h: the real screen height in an installed iPhone app (layout.tsx). */
+    height: var(--og-app-h, 100dvh);
     min-height: 0;
   }
 

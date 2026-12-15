@@ -121,6 +121,8 @@ const MAX_CONNECTOR_SHARE_OF_TIME_LEFT = 0.25;
 const IGNORED_REROUTE_METERS = 1_000;
 /** The same, when the rider reported a spot: a way round it is wanted even when it costs more. */
 const MAX_REPORT_CONNECTOR_SHARE_OF_TIME_LEFT = 0.5;
+/** A line with no time of its own is timed at a back-road pace (about 40 mph). */
+const LINE_FALLBACK_SPEED_MPS = 18;
 /** Ignored reroutes in a row before the targets start further on. */
 const IGNORED_BEFORE_FAR = 2;
 
@@ -182,10 +184,13 @@ export function createGuidedReroutePlanner(deps: {
     const { navigation, route, planningGeneration, signal } = args;
     const position = navigation.position.coordinate;
     const line = route.line;
-    const instructions = route.instructions;
+    // A catalog or imported line can come with no turn list of its own. The
+    // way to its start is still the router's, and the line is still ridden as
+    // drawn; only a turn list that does not fit the line sends this to a replan.
+    const instructions = route.instructions !== undefined && route.instructions.length > 0 ? route.instructions : null;
     const start = line[0];
-    if (position === null || start === undefined || line.length < 2 || instructions === undefined || instructions.length === 0) return null;
-    if (instructions.some((instruction) => instruction.geometryIndex === undefined || instruction.geometryIndex >= line.length)) return null;
+    if (position === null || start === undefined || line.length < 2) return null;
+    if (instructions?.some((instruction) => instruction.geometryIndex === undefined || instruction.geometryIndex >= line.length) === true) return null;
     const base = await buildRerouteRequest(
       {
         currentPosition: position,
@@ -235,14 +240,22 @@ export function createGuidedReroutePlanner(deps: {
     const geometry = [...head, ...line];
     const connectorInstructions = (connector.instructions ?? [])
       .filter((instruction) => instruction.type !== "finish" && instruction.type !== "arrive");
-    const plannedInstructions = instructions.map((instruction) => ({
-      ...instruction,
-      geometryIndex: (instruction.geometryIndex as number) + offset,
-    }));
-    const joined: RouteInstruction[] = [...connectorInstructions, ...plannedInstructions];
     const connectorMeters = chainage(connector.geometry).at(-1) ?? connector.distanceMeters;
     const lineMeters = chainage(line).at(-1) ?? 0;
-    const lineSeconds = route.durationSeconds ?? instructions.reduce((sum, instruction) => sum + instruction.durationSeconds, 0);
+    const lineSeconds = route.durationSeconds
+      ?? (instructions === null ? lineMeters / LINE_FALLBACK_SPEED_MPS : instructions.reduce((sum, instruction) => sum + instruction.durationSeconds, 0));
+    const plannedInstructions: readonly RouteInstruction[] = instructions === null
+      // No turn list on the line: say where the ride itself begins and ends, so
+      // the way there does not end in silence and the finish still arrives.
+      ? [
+          { text: "Start of the ride", type: "continue", geometryIndex: offset, distanceMeters: lineMeters, durationSeconds: lineSeconds },
+          { text: "Arrive", type: "finish", geometryIndex: offset + line.length - 1, distanceMeters: 0, durationSeconds: 0 },
+        ]
+      : instructions.map((instruction) => ({
+          ...instruction,
+          geometryIndex: (instruction.geometryIndex as number) + offset,
+        }));
+    const joined: RouteInstruction[] = [...connectorInstructions, ...plannedInstructions];
     const stored = await deps.geometry.put(
       { kind: "line", coordinates: geometry },
       { kind: "route", now: now() },
