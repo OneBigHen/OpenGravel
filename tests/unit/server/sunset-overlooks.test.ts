@@ -9,6 +9,7 @@ import {
   loadOverlookSpots,
   overlookSpotsFrom,
   skyAtSunset,
+  sunriseCandidates,
   sunsetCandidates,
   type OverlookSpot,
 } from "@/server/places/sunset-overlooks";
@@ -62,6 +63,21 @@ describe("overlook spots", () => {
     expect(spots[2]!.horizon.dir).toEqual([90]);
   });
 
+  it("places a bare name by the nearest landmark, never by a roadside oddity or a far one", () => {
+    const index = { places: [
+      { id: "osm:a", name: "North Lookout", c: ["viewpoint"], at: [-75.99, 40.64] },
+      { id: "osm:b", name: "Owl Totem Pole", c: ["public-art"], at: [-75.9901, 40.6401] },
+      { id: "osm:g", name: "Sunoco", c: ["fuel"], at: [-75.9902, 40.6402] },
+      { id: "osm:c", name: "Hawk Mountain Sanctuary", c: ["nature"], at: [-75.99, 40.645] },
+      { id: "osm:d", name: "Observation Deck", c: ["viewpoint"], at: [-76.5, 40.64] },
+      { id: "osm:e", name: "Far Park", c: ["nature"], at: [-76.5, 40.66] },
+      { id: "osm:f", name: "Pulpit Rock", c: ["viewpoint"], at: [-75.99, 40.646] },
+    ] };
+    const horizons = { places: { "osm:a": facing(240), "osm:d": facing(240), "osm:f": facing(240) } };
+    expect(overlookSpotsFrom(index, horizons).map((spot) => spot.name))
+      .toEqual(["North Lookout, Hawk Mountain Sanctuary", "Observation Deck", "Pulpit Rock"]);
+  });
+
   it("refuses a broken horizon rather than guess", () => {
     expect(overlookSpotsFrom(INDEX, { places: { "osm:n1": { h: [1], n: [], f: [] } } })).toEqual([]);
     expect(overlookSpotsFrom(null, HORIZONS)).toEqual([]);
@@ -77,7 +93,7 @@ describe("overlook spots", () => {
     expect(await loadOverlookSpots({ env, read, now: () => NOW })).toMatchObject({ status: "ok" });
     clearOverlookCache();
     expect(await loadOverlookSpots({ env: { OGV_DISCOVER_OSM_PLACES: "/elsewhere/osm-places.json" }, read, now: () => NOW }))
-      .toEqual({ status: "unavailable", reason: "Sunset overlooks aren't set up on this server." });
+      .toEqual({ status: "unavailable", reason: "Overlooks aren't set up on this server." });
     clearOverlookCache();
     expect(await loadOverlookSpots({ env: {}, read, now: () => NOW })).toMatchObject({ status: "unavailable" });
   });
@@ -99,6 +115,35 @@ describe("sunset candidates", () => {
   });
 });
 
+describe("sunrise candidates", () => {
+  it("keeps the overlooks in reach that face the sunrise, with first light", () => {
+    const candidates = sunriseCandidates(overlookSpotsFrom(INDEX, HORIZONS), AT, NOW);
+    // Sunrise Rock's land falls away east-southeast; Tagged East's mapper looked east; West Rim looks the wrong way.
+    expect(candidates.map((candidate) => candidate.place.name)).toEqual(["Sunrise Rock", "Tagged East"]);
+    const rock = candidates[0]!.sunrise!;
+    expect(rock.evidence).toBe("terrain");
+    expect(rock.azimuth).toBeGreaterThan(112);
+    expect(rock.azimuth).toBeLessThan(125);
+    // Tomorrow's sunrise, about 7:20 am, with civil dawn about half an hour before.
+    expect(Date.parse(rock.firstSunUtc)).toBeGreaterThan(Date.parse("2026-12-16T12:10:00Z"));
+    expect(Date.parse(rock.firstSunUtc)).toBeLessThan(Date.parse("2026-12-16T12:30:00Z"));
+    expect(Date.parse(rock.firstSunUtc)).toBeGreaterThanOrEqual(Date.parse(rock.sunriseUtc));
+    const dawnBefore = (Date.parse(rock.sunriseUtc) - Date.parse(rock.dawnUtc!)) / 60_000;
+    expect(dawnBefore).toBeGreaterThan(25);
+    expect(dawnBefore).toBeLessThan(35);
+    expect(candidates[1]!.sunrise).toMatchObject({ evidence: "tagged", mappedToward: 90 });
+  });
+
+  it("holds the first sun back behind a ridge toward the sunrise", () => {
+    const ridge = { ...facing(100), h: all(-2).map((value, index) => (index * 5 >= 100 && index * 5 <= 140 ? 30 : value)) };
+    const spots = overlookSpotsFrom({ places: [{ id: "osm:r", name: "Ridge Rock", c: ["viewpoint"], at: [-75.99, 40.35] }] }, { places: { "osm:r": ridge } });
+    const [candidate] = sunriseCandidates(spots, AT, NOW);
+    // A skyline 3° up holds the sun back about 20 minutes in December.
+    expect(candidate!.sunrise!.ridgeMinutes).toBeGreaterThan(12);
+    expect(candidate!.sunrise!.ridgeMinutes).toBeLessThan(30);
+  });
+});
+
 describe("sky at sunset", () => {
   const period = (start: string, end: string, shortForecast: string, precipChance?: number): WeatherForecastPeriod =>
     ({ name: "", startTime: start, endTime: end, shortForecast, ...(precipChance === undefined ? {} : { precipChance }) });
@@ -109,6 +154,16 @@ describe("sky at sunset", () => {
       period("2026-12-15T21:00:00Z", "2026-12-15T22:00:00Z", "Partly Cloudy", 10),
     ]) };
     expect(await skyAtSunset(source, AT, NOW)).toMatchObject({ forecast: "Partly Cloudy", precipChance: 10 });
+  });
+
+  it("reads the hour the sun rises in, for a sunrise run", async () => {
+    const source: HourlyForecastSource = { forecast: vi.fn(async () => [
+      period("2026-12-15T21:00:00Z", "2026-12-15T22:00:00Z", "Partly Cloudy"),
+      period("2026-12-16T12:00:00Z", "2026-12-16T13:00:00Z", "Mostly Clear", 5),
+    ]) };
+    const sky = await skyAtSunset(source, AT, NOW, undefined, "sunrise");
+    expect(sky).toMatchObject({ forecast: "Mostly Clear", precipChance: 5 });
+    expect(Date.parse(sky!.atUtc)).toBeGreaterThan(Date.parse("2026-12-16T12:10:00Z"));
   });
 
   it("says nothing when the forecast cannot", async () => {
@@ -131,8 +186,32 @@ describe("GET /api/places/runs?kind=sunset", () => {
   });
 
   it("is unavailable, with the reason, without measured overlooks", async () => {
-    expect((await handleFoodRunRequest(url, {})).body).toEqual({ status: "unavailable", kind: "sunset", reason: "Sunset overlooks aren't set up on this server." });
+    expect((await handleFoodRunRequest(url, {})).body).toEqual({ status: "unavailable", kind: "sunset", reason: "Overlooks aren't set up on this server." });
     const broken = async () => { throw new Error("disk"); };
-    expect((await handleFoodRunRequest(url, { overlooks: broken })).body).toMatchObject({ status: "unavailable", reason: "Sunset overlooks are unavailable right now." });
+    expect((await handleFoodRunRequest(url, { overlooks: broken })).body).toMatchObject({ status: "unavailable", reason: "Overlooks are unavailable right now." });
+  });
+});
+
+describe("GET /api/places/runs?kind=sunrise", () => {
+  it("answers the overlooks facing the next sunrise, never cached", async () => {
+    const url = new URL(`http://localhost/api/places/runs?kind=sunrise&lat=${AT.lat}&lon=${AT.lon}`);
+    const overlooks = vi.fn(async () => ({ status: "ok" as const, spots: overlookSpotsFrom(INDEX, HORIZONS) }));
+    const result = await handleFoodRunRequest(url, { overlooks, now: () => NOW });
+    expect(result.body).toMatchObject({ status: "ok", kind: "sunrise", sky: null });
+    expect((result.body as unknown as { places: { place: { name: string } }[] }).places.map((entry) => entry.place.name)).toEqual(["Sunrise Rock", "Tagged East"]);
+    await handleFoodRunRequest(url, { overlooks, now: () => NOW });
+    expect(overlooks).toHaveBeenCalledTimes(2);
+  });
+
+  it("plans for tomorrow's sun when today's is too close to reach", async () => {
+    const url = new URL(`http://localhost/api/places/runs?kind=sunset&lat=${AT.lat}&lon=${AT.lon}`);
+    const overlooks = async () => ({ status: "ok" as const, spots: overlookSpotsFrom(INDEX, HORIZONS) });
+    // 4:25 pm, a quarter hour before sunset: no overlook 8 mi or more away can be reached.
+    const late = Date.parse("2026-12-15T21:25:00Z");
+    const body = (await handleFoodRunRequest(url, { overlooks, now: () => late })).body as unknown as { places: { sunset: { lastSunUtc: string } }[] };
+    expect(Date.parse(body.places[0]!.sunset.lastSunUtc)).toBeGreaterThan(Date.parse("2026-12-16T21:30:00Z"));
+    // An hour before, today's is still the one.
+    const early = (await handleFoodRunRequest(url, { overlooks, now: () => late - 3_600_000 })).body as unknown as { places: { sunset: { lastSunUtc: string } }[] };
+    expect(Date.parse(early.places[0]!.sunset.lastSunUtc)).toBeLessThan(Date.parse("2026-12-15T22:00:00Z"));
   });
 });

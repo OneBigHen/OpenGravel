@@ -38,10 +38,12 @@ describe("sunset run", () => {
     expect(none.map((row) => [row.place.name, row.hours, row.open])).toEqual([["Far Rim", "The sun is down before you get there", false]]);
   });
 
-  it("names the day when the sunset is tomorrow's", () => {
+  it("says tomorrow when the sunset is tomorrow's, and names a later day", () => {
     const night = Date.parse("2026-12-15T23:30:00Z");
     const [row] = rankFoodRun("sunset", [overlook("Hawk Mountain", 20, { lastSunUtc: "2026-12-16T21:41:00Z" })], HOME, night, ZONE);
-    expect(row!.hours).toBe("Wed: leave by 3:32 · last sun 4:41 pm");
+    expect(row!.hours).toBe("Tomorrow: leave by 3:32 · last sun 4:41 pm");
+    const [later] = rankFoodRun("sunset", [overlook("Hawk Mountain", 20, { lastSunUtc: "2026-12-17T21:41:00Z" })], HOME, night, ZONE);
+    expect(later!.hours).toBe("Thu: leave by 3:32 · last sun 4:41 pm");
   });
 
   it("says what it knows about the view, and the ridge", () => {

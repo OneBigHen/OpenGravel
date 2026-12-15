@@ -41,6 +41,14 @@ export function arrivalInstant(target: ArrivalTarget): Date | null {
   return Number.isFinite(at.getTime()) ? at : null;
 }
 
+/** The arrival at instant `ms`, on the device's calendar and clock (the zone `arrivalInstant` reads it back in), to the minute. */
+export function arrivalTargetAt(ms: number): ArrivalTarget | null {
+  if (!Number.isFinite(ms)) return null;
+  const at = new Date(ms);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return { date: `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`, localTime: `${pad(at.getHours())}:${pad(at.getMinutes())}` };
+}
+
 /** The arrival a `datetime-local` value names, or null. */
 export function arrivalFromInput(value: string): ArrivalTarget | null {
   const match = /^(\d{4}-\d{2}-\d{2})T((?:[01]\d|2[0-3]):[0-5]\d)/.exec(value);

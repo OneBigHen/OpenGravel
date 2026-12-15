@@ -47,6 +47,7 @@ import type { RouteExplanation } from "@/application/planner/route-explanation";
 import type { RideActionsProps } from "./RideActions";
 import { formatFeet } from "@/application/planner/measurements";
 import { arrivalClock, arrivalLabel, plannedArrivalClock } from "@/application/planner/arrival";
+import { arrivalTargetOf, departureForArrival } from "@/application/planner/arrive-by";
 import { RouteDecisionCard, RoutePlanNotices, WhyThisRide } from "./RouteDecisionCard";
 import { PhoneQuickStyle } from "./PhoneQuickStyle";
 import { RouteContext } from "./RouteContext";
@@ -62,9 +63,18 @@ const ShareSheet = dynamic(() => import("@/ui/sharing/ShareSheet").then((mod) =>
 
 const NO_LINE: readonly Coordinate[] = [];
 
-/** "Back 12:04 PM" for a loop, "Arrive 12:04 PM" for a destination (Google's arrival line). */
-function arrivalLine(seconds: number | undefined, loop: boolean, plannedAt: string | undefined, departure: RideDocument["intent"]["departure"]): string | null {
+/**
+ * "Back 12:04 PM" for a loop, "Arrive 12:04 PM" for a destination (Google's
+ * arrival line); "Leave 6:26 AM" for a ride that must arrive by a time (a
+ * sunrise's first sun), when that departure is still ahead.
+ */
+function arrivalLine(seconds: number | undefined, loop: boolean, plannedAt: string | undefined, intent: RideDocument["intent"]): string | null {
   if (seconds === undefined || !Number.isFinite(seconds)) return null;
+  const target = loop ? null : arrivalTargetOf(intent.time);
+  const derived = target === null ? null : departureForArrival(target, seconds);
+  const leaveAt = derived?.kind === "future" ? Date.parse(derived.at) : Number.NaN;
+  if (Number.isFinite(leaveAt) && leaveAt > Date.now()) return `Leave ${arrivalClock(leaveAt)}`;
+  const departure = intent.departure;
   // A ride set to leave later (the best time to ride, a sunset's "leave by") arrives after that, not after now.
   // Once that time has passed, the ride leaves when the rider does.
   const leaves = departure.kind === "future" ? Date.parse(departure.at) : Number.NaN;
@@ -209,7 +219,7 @@ export function RideSummary({
       {(["paved", "gravel", "dirt", "unknown"] as const).filter((kind) => strip[kind] > 0).map((kind) => <span key={kind} data-surface={kind}>{SURFACE_WORDS[kind]}</span>)}
     </p>
   );
-  const arrival = arrivalLine(card.durationSeconds, rideStyle?.view.shape === "loop", card.plannedAt, document.intent.departure);
+  const arrival = arrivalLine(card.durationSeconds, rideStyle?.view.shape === "loop", card.plannedAt, document.intent);
   // Three lines, always: a card that carries none (an injected view model) gets
   // the neutral answer to the same questions rather than no lines at all.
   const truth = truthOf(card);

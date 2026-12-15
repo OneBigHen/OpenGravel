@@ -1,6 +1,6 @@
 "use client";
 
-import { afterSunset, foodRunKind, rankFoodRun, sunsetSkyLine, type FoodRunAnswer, type FoodRunId, type FoodRunPlace } from "@/application/places/food-runs";
+import { afterSunrise, afterSunset, foodRunKind, rankFoodRun, sunriseLeadLine, sunsetSkyLine, type FoodRunAnswer, type FoodRunId, type FoodRunPlace } from "@/application/places/food-runs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { searchPinGlyph } from "@/application/geocoding/place-glyph";
@@ -13,7 +13,8 @@ import type { MapIntent, MapPointAction } from "@/application/map/types";
 import type { MapLayersSource } from "@/application/map-layers";
 import { asPlaceId, type NearbyPlace } from "@/application/places";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
-import { departureCommand, directionsCommand, searchedEndpointCommand, insertStopCommand, placeStartCommand, type RideDocumentStore } from "@/ui/stores/ride-document-store";
+import { arriveByCommand, directionsCommand, searchedEndpointCommand, insertStopCommand, placeStartCommand, type RideDocumentStore } from "@/ui/stores/ride-document-store";
+import { arrivalTargetAt, type ArrivalTarget } from "@/application/planner/arrive-by";
 import type { PlannerUiStore, SheetDetent } from "@/ui/stores/planner-ui-store";
 import type { ComposerPlaceSearch, PlannerPlaceServices } from "@/ui/planner/usePlannerPlaces";
 import { useMapLayers } from "@/ui/layers/useMapLayers";
@@ -214,10 +215,10 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     return () => controller.abort();
   }, [selection?.dropped, selection?.place.id, selection?.place.provider, selection?.place.coordinate, services]);
 
-  /** The leave-by a sunset row set, so the next Directions elsewhere can hand the ride back to "now". */
-  const sunsetLeave = useRef<string | null>(null);
-  /** Directions to a place; `leaveAt` (ISO) also sets when the ride leaves (a sunset run's "leave by"). */
-  const directions = useCallback(async (place: PlaceMatch, leaveAt?: string) => {
+  /** The arrival a sun row set ("2026-12-16T07:01"), so the next Directions elsewhere hands the ride back to a plain departure. */
+  const sunArrival = useRef<string | null>(null);
+  /** Directions to a place; `arriveBy` also sets when the ride must be there (a sunset or sunrise run's settle time). */
+  const directions = useCallback(async (place: PlaceMatch, arriveBy?: ArrivalTarget) => {
     const ticket = ++operation.current;
     const revision = rideStore.getState().document.revision;
     setBusy(true);
@@ -227,13 +228,15 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     const result = rideStore.getState().dispatch(directionsCommand(document, { ...place, placeId: place.id }, outcome.status === "located" ? outcome : null));
     setBusy(false);
     if (result.outcome !== "applied") return;
-    // A ride timed for the sunset leaves then: its weather, low sun and daylight read for that hour.
-    // Directions anywhere else afterwards leaves now again: that leave-by belonged to the overlook.
-    const departure = result.document.intent.departure;
-    const timing = leaveAt !== undefined ? { kind: "future" as const, at: leaveAt }
-      : departure.kind === "future" && departure.at === sunsetLeave.current ? { kind: "now" as const } : null;
-    const timed = timing === null ? result : rideStore.getState().dispatch(departureCommand(result.document, timing));
-    sunsetLeave.current = leaveAt ?? null;
+    // A ride to an overlook arrives before the sun: the real route's time sets when it leaves, and its
+    // weather, low sun and daylight read for that hour. Directions anywhere else afterwards drops
+    // that arrival: it belonged to the overlook.
+    const time = result.document.intent.time;
+    const set = time.kind === "arriveBy" ? `${time.date}T${time.localTime}` : null;
+    const command = arriveBy !== undefined ? arriveByCommand(result.document, arriveBy)
+      : set !== null && set === sunArrival.current ? arriveByCommand(result.document, null) : null;
+    const timed = command === null ? result : rideStore.getState().dispatch(command);
+    sunArrival.current = arriveBy === undefined ? null : `${arriveBy.date}T${arriveBy.localTime}`;
     const planned = timed.outcome === "applied" ? timed.document : result.document;
     setSelection(null); setResults(null); setOptionsOpen(outcome.status === "located");
     uiStore.getState().cancelPlacement();
@@ -392,9 +395,11 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     uiStore.getState().setSheetDetent("half");
     try {
       const where = `lat=${at.lat.toFixed(4)}&lon=${at.lon.toFixed(4)}`;
-      // A sunset run also asks for tonight's happy hours, to ride on to after the light goes.
-      const happy: Promise<readonly FoodRunPlace[]> = kind.id !== "sunset" ? Promise.resolve([])
-        : fetch(`/api/places/runs?kind=happy-hour&${where}`, { signal: controller.signal })
+      // A sunset run also asks for tonight's happy hours, to ride on to after the light goes;
+      // a sunrise run asks for diners, for breakfast once the light is up.
+      const pairKind = kind.id === "sunset" ? "happy-hour" : kind.id === "sunrise" ? "diner" : null;
+      const after: Promise<readonly FoodRunPlace[]> = pairKind === null ? Promise.resolve([])
+        : fetch(`/api/places/runs?kind=${pairKind}&${where}`, { signal: controller.signal })
           .then(async (reply) => {
             const body = (await reply.json()) as FoodRunAnswer;
             return reply.ok && body.status === "ok" ? body.places : [];
@@ -410,13 +415,15 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const now = Date.now();
       const ranked = rankFoodRun(kind.id, answer.places, at, now, zone);
-      const rows = kind.id === "sunset" ? afterSunset(ranked, await happy, now, zone) : ranked;
+      const rows = kind.id === "sunset" ? afterSunset(ranked, await after, now, zone)
+        : kind.id === "sunrise" ? afterSunrise(ranked, await after) : ranked;
       if (controller.signal.aborted) return;
       if (rows.length > 0) {
         const lats = [at.lat, ...rows.map((row) => row.place.coordinate.lat)], lons = [at.lon, ...rows.map((row) => row.place.coordinate.lon)];
         uiStore.getState().requestFit({ minLat: Math.min(...lats) - .01, maxLat: Math.max(...lats) + .01, minLon: Math.min(...lons) - .01, maxLon: Math.max(...lons) + .01 });
       }
-      setResults({ chip, places: rows.map((row) => row.place), rows, status: "ready", message: null, lead: rows.length > 0 ? sunsetSkyLine(answer.sky, zone) : null });
+      const lead = rows.length === 0 ? null : kind.id === "sunrise" ? sunriseLeadLine(answer.sky, rows, now, zone) : sunsetSkyLine(answer.sky, zone);
+      setResults({ chip, places: rows.map((row) => row.place), rows, status: "ready", message: null, lead });
     } catch {
       if (!controller.signal.aborted) setResults({ chip, places: [], status: "unavailable", message: "Food runs are unavailable right now." });
     }
@@ -496,8 +503,10 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
       {results.lead ? <p data-testid="run-lead">{results.lead}</p> : null}
       <StopResults rows={results.rows} along={along} gas={results.chip.id === "gas"}
         onOpen={openResult} onAdd={hasRoute ? addStop : null} onDirections={(place) => {
-          const leaveAt = results.rows?.find((row) => row.place.id === place.id)?.leaveAtMs;
-          void directions(place, leaveAt !== undefined && leaveAt > Date.now() ? new Date(leaveAt).toISOString() : undefined);
+          // An overlook with time in hand: arrive for the sun (a "Go now" row just leaves now).
+          const row = results.rows?.find((entry) => entry.place.id === place.id);
+          const timed = row?.leaveAtMs !== undefined && row.leaveAtMs > Date.now() && row.arriveByMs !== undefined;
+          void directions(place, timed ? arrivalTargetAt(row.arriveByMs!) ?? undefined : undefined);
         }} />
     </> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
       <button type="button" className="og-result-row__main" data-testid="category-result" data-place-result={place.id} onClick={() => openResult(place)}>

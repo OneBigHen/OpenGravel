@@ -145,6 +145,26 @@ describe("RideSummary", () => {
     expect(screen.getByTestId("route-summary").textContent).toContain(`Arrive ${expected}`);
   });
 
+  it("names when to leave for a ride that must arrive by a time (a sunrise overlook)", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 15, 20, 0));
+      const planned = { ...cards[0]!, durationSeconds: 2_100, plannedAt: new Date(2026, 11, 15, 20, 0).toISOString() };
+      const leaving = createRideDocument({ now: "2026-12-16T01:00:00.000Z" });
+      const sunrise = { ...leaving, intent: { ...leaving.intent, time: { kind: "arriveBy" as const, date: "2026-12-16", localTime: "07:01", toleranceMinutes: 15 } } };
+      render(<RideSummary {...base} card={planned} document={sunrise} />);
+      // 35 minutes before 7:01 tomorrow.
+      const expected = new Date(2026, 11, 16, 6, 26).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      expect(screen.getByTestId("route-summary").textContent).toContain(`Leave ${expected}`);
+      // Once that departure has passed, the ride arrives when the rider does.
+      vi.setSystemTime(new Date(2026, 11, 16, 6, 40));
+      render(<RideSummary {...base} card={{ ...planned, plannedAt: new Date(2026, 11, 16, 6, 40).toISOString() }} document={sunrise} />);
+      expect(screen.getAllByTestId("route-summary").at(-1)!.textContent).toContain("Arrive");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves when the rider does once a set departure has passed", () => {
     vi.useFakeTimers();
     try {
