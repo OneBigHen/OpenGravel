@@ -286,10 +286,11 @@
 
   /* A place card is as tall as its buttons, up to half: no empty glass under
      Directions / Add stop / Save / Share. */
-  .og-planner .og-planner__sheet[data-detent="half"]:has(.og-place-sheet) {
-    height: auto;
-    max-height: var(--og-sheet-half);
-  }
+  .og-planner .og-planner__sheet[data-detent="half"]:has(.og-place-sheet) { height: auto; max-height: var(--og-sheet-half); }
+
+  /* Below full the rider lines (low sun, dress for, best time, wet dirt) fold behind the conditions row, which wears a dot; a tap opens the full sheet. */
+  .og-planner__sheet:not([data-detent="full"]) .og-route-weather-well > :is(.og-rider-line, .og-dirt-rain) { display: none; }
+  .og-planner__sheet:not([data-detent="full"]) .og-route-weather-well[data-loud] summary > strong::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: var(--og-space-2); border-radius: var(--og-radius-pill); background: var(--og-primary); vertical-align: middle; }
 
   /* A ride's full sheet is nearly the whole screen; a place, Edit ride and Options keep 40% of the map (--og-sheet-tool). */
   .og-planner .og-planner__sheet[data-detent="full"] {

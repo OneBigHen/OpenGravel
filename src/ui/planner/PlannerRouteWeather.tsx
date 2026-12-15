@@ -73,6 +73,8 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
   );
   const glareLine = glare === null ? null : <SunGlareLine reading={glare} />;
   if (subject === null || departureAt === null || durationSeconds === null) return null;
+  // Lines out of the fold; a phone's half sheet folds them behind the conditions row, which then wears a dot.
+  const outOfFold = (glare?.prominent ? 1 : 0) + (dirtWarning === null ? 0 : 1);
   const strip = <RouteWeatherStrip state={state} timeZone={riderTimeZone ?? null} />;
   if (!showVerdict) return <div className="og-route-weather-well" data-testid="planner-route-weather">{strip}</div>;
 
@@ -87,7 +89,7 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
   const margin = sunset && sunrise ? Math.round((Date.parse(sunset.sunset) - finish) / 60_000) : null;
   const light = beforeDawn ? "Finish before sunrise" : margin === null ? "Sunset unknown"
     : margin === 0 ? "Finish at sunset" : `Finish ${formatDuration(Math.abs(margin) * 60)} ${margin > 0 ? "before" : "after"} sunset`;
-  if (state.status !== "ready") return <div className="og-route-weather-well" data-testid="planner-route-weather">
+  if (state.status !== "ready") return <div className="og-route-weather-well" data-testid="planner-route-weather" data-loud={outOfFold > 0 || undefined}>
     <details>
       <summary data-testid="ride-conditions" onClick={onExpand}>
         <WeatherGlyph kind="unknown" />
@@ -106,9 +108,10 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
   );
   const feel = rideFeelOf(state.report.samples, route?.distanceMeters, durationSeconds);
   const feelLine = feel === null ? null : <RideFeelLine feel={feel} />;
+  const loud = outOfFold + (feel?.prominent ? 1 : 0) > 0;
   const rain = peak === null ? "Unknown" : `${Math.round(peak)}%`;
   const wind = strongest ? `${Math.round(strongest.windMph!)} mph` : "Unknown";
-  return <div className="og-route-weather-well" data-testid="planner-route-weather"><details>
+  return <div className="og-route-weather-well" data-testid="planner-route-weather" data-loud={loud || undefined}><details>
     <summary data-testid="ride-conditions" onClick={onExpand} aria-label={`Ride conditions. ${verdict}. Peak rain chance ${rain}. ${light}.`}>
       <WeatherGlyph kind={routeWeatherGlyph(state.report)} />
       <strong data-testid="ride-verdict">{verdict}</strong>
