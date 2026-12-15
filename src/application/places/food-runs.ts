@@ -19,11 +19,12 @@
  */
 
 import type { PlaceMatch } from "@/application/geocoding/place-search";
+import { compassWord } from "@/application/discover/sunset-view";
 import { openingAt } from "@/application/places/opening-hours";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
-export const FOOD_RUN_IDS = ["ice-cream", "diner", "coffee", "bakery", "bbq", "brewery", "happy-hour", "events"] as const;
+export const FOOD_RUN_IDS = ["ice-cream", "diner", "coffee", "bakery", "bbq", "brewery", "happy-hour", "sunset", "events"] as const;
 export type FoodRunId = (typeof FOOD_RUN_IDS)[number];
 
 export interface FoodRunKind {
@@ -32,7 +33,7 @@ export interface FoodRunKind {
   readonly label: string;
   /** The results heading. */
   readonly title: string;
-  /** What the POI search is asked for (`null`: the places feed answers instead: happy hours, events). */
+  /** What the POI search is asked for (`null`: another source answers: the places feed for happy hours and events, the overlook index for sunsets). */
   readonly query: string | null;
   readonly empty: string;
 }
@@ -45,6 +46,7 @@ export const FOOD_RUNS: readonly FoodRunKind[] = [
   { id: "bbq", label: "BBQ", title: "BBQ runs", query: "barbecue", empty: "No local BBQ found 8–40 mi from here." },
   { id: "brewery", label: "Brewery", title: "Brewery runs", query: "brewery", empty: "No local breweries found 8–40 mi from here." },
   { id: "happy-hour", label: "Happy hour", title: "Happy hour runs", query: null, empty: "No happy hours found 8–40 mi from here today." },
+  { id: "sunset", label: "Sunset", title: "Sunset overlooks", query: null, empty: "No overlooks facing the sunset found 8–40 mi from here." },
   { id: "events", label: "Events", title: "Worth the ride this week", query: null, empty: "No events found 8–40 mi from here this week." },
 ];
 
@@ -63,6 +65,32 @@ const RUN_MPH = 40;
 const METERS_PER_MILE = 1609.344;
 const MAX_ROWS = 8;
 
+/** An overlook's next sunset, as the server measured it (`application/discover/sunset-view.ts`). */
+export interface SunsetFacts {
+  /** The last minute of sun over this overlook's own skyline. */
+  readonly lastSunUtc: string;
+  /** The standard sunset over a flat horizon. */
+  readonly sunsetUtc: string;
+  /** Where the sun goes down, degrees from north. */
+  readonly azimuth: number;
+  /** Minutes the far ridge takes off the day. */
+  readonly ridgeMinutes: number;
+  /** Why it faces the sunset: the mapper's direction, a lookout tower, or the land's drop. */
+  readonly evidence: "tagged" | "tower" | "terrain";
+  /** How far the valley toward the sunset lies below the overlook, in metres. */
+  readonly valleyMeters: number;
+  /** The mapper's direction nearest the sunset, when there is one. */
+  readonly mappedToward?: number;
+}
+
+/** The forecast sky at sunset where the rider is. */
+export interface SunsetSky {
+  readonly atUtc: string;
+  /** The National Weather Service's words ("Partly Cloudy"). */
+  readonly forecast: string;
+  readonly precipChance?: number;
+}
+
 /** One candidate as the server returns it: a place, and for a happy hour its specials. */
 export interface FoodRunPlace {
   readonly place: PlaceMatch;
@@ -79,10 +107,12 @@ export interface FoodRunPlace {
   readonly motorcycle?: boolean;
   /** Where an event happens and what it is ("Hellerick's Farm · festival"). */
   readonly about?: string | null;
+  /** A sunset overlook's next sunset. */
+  readonly sunset?: SunsetFacts;
 }
 
 export type FoodRunAnswer =
-  | { readonly status: "ok"; readonly kind: FoodRunId; readonly places: readonly FoodRunPlace[] }
+  | { readonly status: "ok"; readonly kind: FoodRunId; readonly places: readonly FoodRunPlace[]; readonly sky?: SunsetSky | null }
   | { readonly status: "unavailable"; readonly kind: FoodRunId; readonly reason: string };
 
 /**
@@ -145,6 +175,10 @@ export interface FoodRunRow {
   readonly reason: string;
   /** One line under the row: the first specials, or the schedule. */
   readonly note?: string;
+  /** A sunset overlook: when the rider leaves it, the light gone (epoch ms). */
+  readonly doneMs?: number;
+  /** What to ride on to afterwards ("Then happy hour at …"). */
+  readonly then?: string;
 }
 
 function clock(iso: string, timeZone: string | undefined): string | null {
@@ -189,6 +223,69 @@ function eventStatus(candidate: FoodRunPlace, arrivalMs: number, timeZone: strin
   return { open: undefined, hours: candidate.when ?? "Time unknown", startsMs: Number.POSITIVE_INFINITY };
 }
 
+/** Get there this long before the last sun: park, walk to the rail, watch the light go gold. */
+export const SUNSET_SETTLE_MS = 20 * 60_000;
+/** Arriving later than this before the last sun misses it. */
+const SUNSET_LATEST_MS = 5 * 60_000;
+/** The afterglow: a rider stays this long after the last sun. */
+export const SUNSET_LINGER_MS = 10 * 60_000;
+/** A happy hour after the sunset is worth it this close to the overlook… */
+const AFTER_SUNSET_MAX_MILES = 15;
+/** …with at least this long left when the rider gets there. */
+const AFTER_SUNSET_MIN_LEFT_MS = 30 * 60_000;
+
+function localDay(instant: number, timeZone: string | undefined): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", ...(timeZone ? { timeZone } : {}) }).format(new Date(instant));
+  } catch {
+    return new Date(instant).toDateString();
+  }
+}
+
+function weekday(instant: number, timeZone: string | undefined): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", { weekday: "short", ...(timeZone ? { timeZone } : {}) }).format(new Date(instant));
+  } catch {
+    return "";
+  }
+}
+
+/** "Leave by 3:55 · last sun 4:41 pm", "Go now · last sun 4:41 pm", or too late; another day names itself ("Tue: leave by…"). */
+function sunsetStatus(facts: SunsetFacts, nowMs: number, arrivalMs: number, timeZone: string | undefined) {
+  const lastSun = Date.parse(facts.lastSunUtc);
+  if (!Number.isFinite(lastSun)) return null;
+  if (arrivalMs + SUNSET_LATEST_MS > lastSun) return { open: false, hours: "The sun is down before you get there" };
+  const sunClock = clock(facts.lastSunUtc, timeZone);
+  if (sunClock === null) return null;
+  // To the minute before: an early leave costs a minute, a late one the sunset.
+  const leaveBy = Math.floor((lastSun - (arrivalMs - nowMs) - SUNSET_SETTLE_MS) / 60_000) * 60_000;
+  if (leaveBy <= nowMs) return { open: true, hours: `Go now · last sun ${sunClock}` };
+  const leaveClock = clock(new Date(leaveBy).toISOString(), timeZone) ?? "";
+  // "3 pm" is "3:00" beside "last sun 4:41 pm": the half of day is said once.
+  const leaveTime = leaveClock.includes(":") ? leaveClock : leaveClock.replace(/ (am|pm)$/, ":00 $1");
+  const leave = leaveTime.slice(-2) === sunClock.slice(-2) ? leaveTime.slice(0, -3) : leaveTime;
+  const day = localDay(lastSun, timeZone) === localDay(nowMs, timeZone) ? "" : `${weekday(lastSun, timeZone)}: `;
+  return { open: true, hours: `${day}${day ? "leave" : "Leave"} by ${leave} · last sun ${sunClock}` };
+}
+
+/** What we know about which way it looks, in a rider's words. */
+function sunsetNote(facts: SunsetFacts): string {
+  const toward = compassWord(facts.azimuth);
+  const view = facts.evidence === "tower" ? "Lookout tower: open sky every way from the top"
+    : facts.evidence === "tagged" ? `Mapped looking ${compassWord(facts.mappedToward ?? facts.azimuth)}, into the sunset`
+    : `The land drops ${Math.max(10, Math.round((facts.valleyMeters * 3.281) / 10) * 10)} ft to the ${toward}`;
+  return facts.ridgeMinutes >= 3 ? `${view} · a far ridge takes ${facts.ridgeMinutes} min off sunset` : view;
+}
+
+/** The results' first line for a sunset run: the forecast sky at sunset near the rider. */
+export function sunsetSkyLine(sky: SunsetSky | null | undefined, timeZone?: string): string | null {
+  if (sky === null || sky === undefined || sky.forecast.trim() === "") return null;
+  const when = clock(sky.atUtc, timeZone);
+  const rain = typeof sky.precipChance === "number" && sky.precipChance >= 30 ? `, ${sky.precipChance}% chance of rain` : "";
+  const dull = /rain|snow|shower|storm|drizzle|sleet|fog|overcast|^\s*cloudy|mostly cloudy/i.test(sky.forecast);
+  return `Sky at sunset${when ? ` (${when})` : ""} near you: ${sky.forecast}${rain}.${dull ? " The sun may not show." : ""}`;
+}
+
 function happyHourStatus(candidate: FoodRunPlace, arrivalMs: number, timeZone: string | undefined) {
   const from = candidate.fromUtc ? Date.parse(candidate.fromUtc) : Number.NaN;
   const until = candidate.untilUtc ? Date.parse(candidate.untilUtc) : Number.NaN;
@@ -206,7 +303,8 @@ function happyHourStatus(candidate: FoodRunPlace, arrivalMs: number, timeZone: s
 /**
  * The runs worth riding, best first: a good ride away (8–40 mi), never a chain,
  * open (or on) when the rider gets there before unknown, unknown before closed,
- * then nearest to a half-hour ride. At most eight.
+ * then nearest to a half-hour ride. At most eight. A sunset overlook is "open"
+ * when the rider can get there before its last sun.
  */
 export function rankFoodRun(
   kind: FoodRunId,
@@ -219,13 +317,26 @@ export function rankFoodRun(
   const rows = candidates.flatMap((candidate): (FoodRunRow & { readonly rank: number })[] => {
     const { place } = candidate;
     const key = `${place.name.toLowerCase()}|${place.coordinate.lat.toFixed(3)}|${place.coordinate.lon.toFixed(3)}`;
-    if (seen.has(key) || isChain(place) || isNotAStop(place.name)) return [];
+    if (seen.has(key) || (kind !== "sunset" && (isChain(place) || isNotAStop(place.name)))) return [];
     seen.add(key);
     const mile = haversine(at, place.coordinate) / METERS_PER_MILE;
     if (mile < FOOD_RUN_MIN_MILES || mile > FOOD_RUN_MAX_MILES) return [];
     const arrival = nowMs + (mile * ROAD_FACTOR / RUN_MPH) * 3_600_000;
     let open: boolean | undefined;
     let hours: string;
+    if (kind === "sunset") {
+      const facts = candidate.sunset;
+      const status = facts === undefined ? null : sunsetStatus(facts, nowMs, arrival, timeZone);
+      if (facts === undefined || status === null) return [];
+      // Can make it first; then a mapper's word or a tower over the terrain's; a deep valley; a half-hour ride.
+      const rank = (status.open ? 0 : 2) * 1000 + (facts.evidence === "terrain" ? 4 : 0) - Math.min(facts.valleyMeters, 300) / 30 + fit(mile);
+      return [{
+        place, mile, extra: null, arrival, open: status.open, hours: status.hours, rank,
+        reason: status.open ? "Faces the sunset, a good ride away" : "Faces the sunset, but too far for this one",
+        note: sunsetNote(facts),
+        doneMs: Date.parse(facts.lastSunUtc) + SUNSET_LINGER_MS,
+      }];
+    }
     if (kind === "events") {
       const status = eventStatus(candidate, arrival, timeZone);
       if (status === null) return [];
@@ -260,5 +371,36 @@ export function rankFoodRun(
     const { rank, ...rest } = row;
     void rank;
     return rest;
+  });
+}
+
+/**
+ * Golden hour, then happy hour: for each overlook the rider can make tonight,
+ * the nearest local happy hour within 15 mi of it that is still on, with half
+ * an hour left, when the rider gets there after the afterglow. Only tonight's:
+ * the feed's happy hours are today's. Rows without one are left as they are.
+ */
+export function afterSunset(rows: readonly FoodRunRow[], happyHours: readonly FoodRunPlace[], nowMs: number, timeZone?: string): FoodRunRow[] {
+  const today = localDay(nowMs, timeZone);
+  return rows.map((row) => {
+    if (row.open !== true || row.doneMs === undefined || localDay(row.doneMs, timeZone) !== today) return row;
+    const done = row.doneMs;
+    let best: { readonly name: string; readonly miles: number; readonly until: string } | null = null;
+    for (const candidate of happyHours) {
+      const { place } = candidate;
+      if (isChain(place) || isNotAStop(place.name) || !candidate.untilUtc) continue;
+      const until = Date.parse(candidate.untilUtc);
+      const from = candidate.fromUtc ? Date.parse(candidate.fromUtc) : Number.NaN;
+      const miles = haversine(row.place.coordinate, place.coordinate) / METERS_PER_MILE;
+      if (!Number.isFinite(until) || miles > AFTER_SUNSET_MAX_MILES) continue;
+      const arrive = done + (miles * ROAD_FACTOR / RUN_MPH) * 3_600_000;
+      // Still on with time to spare, and already started (or about to) when the rider walks in.
+      if (arrive + AFTER_SUNSET_MIN_LEFT_MS > until || (Number.isFinite(from) && from > arrive + AFTER_SUNSET_MIN_LEFT_MS)) continue;
+      if (best === null || miles < best.miles) best = { name: place.name, miles, until: candidate.untilUtc };
+    }
+    if (best === null) return row;
+    const till = clock(best.until, timeZone);
+    const distance = best.miles < 1 ? "next door" : `${Math.round(best.miles)} mi on`;
+    return { ...row, then: `Then happy hour at ${best.name}, ${distance}${till ? `, till ${till}` : ""}` };
   });
 }

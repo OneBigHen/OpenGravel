@@ -1,6 +1,6 @@
 "use client";
 
-import { foodRunKind, rankFoodRun, type FoodRunAnswer, type FoodRunId } from "@/application/places/food-runs";
+import { afterSunset, foodRunKind, rankFoodRun, sunsetSkyLine, type FoodRunAnswer, type FoodRunId, type FoodRunPlace } from "@/application/places/food-runs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { searchPinGlyph } from "@/application/geocoding/place-glyph";
@@ -50,6 +50,8 @@ type Results = {
   readonly places: readonly PlaceMatch[];
   readonly status: "searching" | "ready" | "unavailable";
   readonly message: string | null;
+  /** A line above a ready list (the sky at sunset for a sunset run). */
+  readonly lead?: string | null;
 };
 
 /**
@@ -378,19 +380,32 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     setResults({ chip, places: [], status: "searching", message: null });
     uiStore.getState().setSheetDetent("half");
     try {
-      const response = await fetch(`/api/places/runs?kind=${kind.id}&lat=${at.lat.toFixed(4)}&lon=${at.lon.toFixed(4)}`, { signal: controller.signal });
+      const where = `lat=${at.lat.toFixed(4)}&lon=${at.lon.toFixed(4)}`;
+      // A sunset run also asks for tonight's happy hours, to ride on to after the light goes.
+      const happy: Promise<readonly FoodRunPlace[]> = kind.id !== "sunset" ? Promise.resolve([])
+        : fetch(`/api/places/runs?kind=happy-hour&${where}`, { signal: controller.signal })
+          .then(async (reply) => {
+            const body = (await reply.json()) as FoodRunAnswer;
+            return reply.ok && body.status === "ok" ? body.places : [];
+          })
+          .catch(() => []);
+      const response = await fetch(`/api/places/runs?kind=${kind.id}&${where}`, { signal: controller.signal });
       const answer = (await response.json()) as FoodRunAnswer;
       if (controller.signal.aborted) return;
       if (!response.ok || answer.status !== "ok") {
         setResults({ chip, places: [], status: "unavailable", message: answer.status === "unavailable" ? answer.reason : "Food runs are unavailable right now." });
         return;
       }
-      const rows = rankFoodRun(kind.id, answer.places, at, Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const now = Date.now();
+      const ranked = rankFoodRun(kind.id, answer.places, at, now, zone);
+      const rows = kind.id === "sunset" ? afterSunset(ranked, await happy, now, zone) : ranked;
+      if (controller.signal.aborted) return;
       if (rows.length > 0) {
         const lats = [at.lat, ...rows.map((row) => row.place.coordinate.lat)], lons = [at.lon, ...rows.map((row) => row.place.coordinate.lon)];
         uiStore.getState().requestFit({ minLat: Math.min(...lats) - .01, maxLat: Math.max(...lats) + .01, minLon: Math.min(...lons) - .01, maxLon: Math.max(...lons) + .01 });
       }
-      setResults({ chip, places: rows.map((row) => row.place), rows, status: "ready", message: null });
+      setResults({ chip, places: rows.map((row) => row.place), rows, status: "ready", message: null, lead: rows.length > 0 ? sunsetSkyLine(answer.sky, zone) : null });
     } catch {
       if (!controller.signal.aborted) setResults({ chip, places: [], status: "unavailable", message: "Food runs are unavailable right now." });
     }
@@ -466,8 +481,11 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     </> : results.places.length === 0 ? <>
       <p>{along ? "No matching stops found along your ride." : results.chip.empty}</p>
       {isRun ? null : areaSearch}
-    </> : results.rows ? <StopResults rows={results.rows} along={along} gas={results.chip.id === "gas"}
-      onOpen={openResult} onAdd={hasRoute ? addStop : null} onDirections={directions} /> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
+    </> : results.rows ? <>
+      {results.lead ? <p data-testid="run-lead">{results.lead}</p> : null}
+      <StopResults rows={results.rows} along={along} gas={results.chip.id === "gas"}
+        onOpen={openResult} onAdd={hasRoute ? addStop : null} onDirections={directions} />
+    </> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
       <button type="button" className="og-result-row__main" data-testid="category-result" data-place-result={place.id} onClick={() => openResult(place)}>
         <strong>{place.name}</strong>
         <span className="og-result-row__meta">

@@ -25,6 +25,8 @@ export interface StopRow {
   onwardOutOfRange?: boolean;
   /** One extra line under the row (a food run's happy-hour specials). */
   note?: string;
+  /** Where to ride on to afterwards (a sunset run's happy hour). */
+  then?: string;
 }
 
 function availability(open: boolean | undefined) {
