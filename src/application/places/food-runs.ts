@@ -230,6 +230,9 @@ function eventStatus(candidate: FoodRunPlace, arrivalMs: number, timeZone: strin
 export const SUNSET_SETTLE_MS = 20 * 60_000;
 /** Arriving later than this before the last sun misses it. */
 const SUNSET_LATEST_MS = 5 * 60_000;
+/** Ride time to an overlook: real routes from Wellsboro ran ~1.4× the crow-flies miles at ~35 mph average. */
+const SUNSET_ROAD_FACTOR = 1.4;
+const SUNSET_MPH = 35;
 /** The afterglow: a rider stays this long after the last sun. */
 export const SUNSET_LINGER_MS = 10 * 60_000;
 /** A happy hour after the sunset is worth it this close to the overlook… */
@@ -338,12 +341,14 @@ export function rankFoodRun(
     let hours: string;
     if (kind === "sunset") {
       const facts = candidate.sunset;
-      const status = facts === undefined ? null : sunsetStatus(facts, nowMs, arrival, timeZone);
+      // Overlooks sit up mountain roads: a slower, longer ride than a run into town, and a missed sunset is no do-over.
+      const climb = nowMs + (mile * SUNSET_ROAD_FACTOR / SUNSET_MPH) * 3_600_000;
+      const status = facts === undefined ? null : sunsetStatus(facts, nowMs, climb, timeZone);
       if (facts === undefined || status === null) return [];
       // Can make it first; then a mapper's word or a tower over the terrain's; a deep valley; a half-hour ride.
       const rank = (status.open ? 0 : 2) * 1000 + (facts.evidence === "terrain" ? 4 : 0) - Math.min(facts.valleyMeters, 300) / 30 + fit(mile);
       return [{
-        place, mile, extra: null, arrival, open: status.open, hours: status.hours, rank,
+        place, mile, extra: null, arrival: climb, open: status.open, hours: status.hours, rank,
         reason: status.open ? "Faces the sunset, a good ride away" : "Faces the sunset, but too far for this one",
         note: sunsetNote(facts),
         doneMs: Date.parse(facts.lastSunUtc) + SUNSET_LINGER_MS,

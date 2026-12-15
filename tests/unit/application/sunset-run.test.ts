@@ -19,11 +19,11 @@ function overlook(name: string, miles: number, facts: Partial<SunsetFacts> = {})
 describe("sunset run", () => {
   it("says when to leave, in the rider's clock", () => {
     const [row] = rankFoodRun("sunset", [overlook("Hawk Mountain", 20)], HOME, NOW, ZONE);
-    // 20 mi × 1.3 at 40 mph is just over 39 minutes; 20 minutes to settle; the minute before: leave by 3:41.
-    expect(row!.hours).toBe("Leave by 3:41 · last sun 4:41 pm");
+    // Up a mountain road: 20 mi × 1.4 at 35 mph is just over 48 minutes; 20 minutes to settle; the minute before: leave by 3:32.
+    expect(row!.hours).toBe("Leave by 3:32 · last sun 4:41 pm");
     expect(row!.open).toBe(true);
     // Directions from the row plans the ride for then.
-    expect(row!.leaveAtMs).toBe(Date.parse("2026-12-15T20:41:00Z"));
+    expect(row!.leaveAtMs).toBe(Date.parse("2026-12-15T20:32:00Z"));
     expect(row!.note).toBe("The land drops 590 ft to the southwest");
     expect(row!.reason).toBe("Faces the sunset, a good ride away");
   });
@@ -41,7 +41,7 @@ describe("sunset run", () => {
   it("names the day when the sunset is tomorrow's", () => {
     const night = Date.parse("2026-12-15T23:30:00Z");
     const [row] = rankFoodRun("sunset", [overlook("Hawk Mountain", 20, { lastSunUtc: "2026-12-16T21:41:00Z" })], HOME, night, ZONE);
-    expect(row!.hours).toBe("Wed: leave by 3:41 · last sun 4:41 pm");
+    expect(row!.hours).toBe("Wed: leave by 3:32 · last sun 4:41 pm");
   });
 
   it("says what it knows about the view, and the ridge", () => {

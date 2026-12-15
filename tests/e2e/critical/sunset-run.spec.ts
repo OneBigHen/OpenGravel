@@ -48,13 +48,13 @@ test("Ride out for a sunset: when to leave, the sky, and a happy hour after", as
   await expect(page.getByTestId("run-lead")).toHaveText("Sky at sunset (4:44 pm) near you: Partly Cloudy.");
   const row = page.getByTestId("category-result").first();
   await expect(row).toContainText("Bake Oven Knob");
-  await expect(row).toContainText("Leave by 3:41 · last sun 4:41 pm");
+  await expect(row).toContainText("Leave by 3:32 · last sun 4:41 pm");
   await expect(row).toContainText("The land drops 590 ft to the southwest");
   await expect(row.getByTestId("stop-then")).toHaveText("Then happy hour at Bube's Brewery, 6 mi on, till 7 pm");
   await expect(page.getByTestId("best-stop")).toBeVisible();
 
-  // Directions plans the ride for the leave-by time (3:41), not for now (1 pm).
+  // Directions plans the ride for the leave-by time (3:32), not for now (1 pm).
   await row.locator("xpath=..").getByTestId("category-result-directions").click();
   await expect(page.getByTestId("status-line")).toHaveText("Ride ready.", { timeout: 30_000 });
-  await expect(page.getByTestId("route-summary")).toContainText(/Arrive (3:[45]\d|4:\d\d) PM/);
+  await expect(page.getByTestId("route-summary")).toContainText(/Arrive (3:[3-5]\d|4:\d\d) PM/);
 });
