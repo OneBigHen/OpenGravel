@@ -475,6 +475,9 @@ export function IntentComposer({
   hideCommitment = false,
 }: IntentComposerProps) {
   const loop = rideStyle?.view.shape === "loop";
+  // A loop through chosen stops (a Passport hunt) is routed through them, not
+  // found by length and heading: ride time and "Which way?" would do nothing.
+  const loopStops = loop ? viewModel.itinerary.filter((row) => row.kind === "stop") : [];
   const hiking = useActivityMode() === "hike";
   const reverseRide = onReverse ?? rideStyle?.actions.reverse;
   const hasStart = viewModel.startLabel !== NO_START_LABEL;
@@ -587,10 +590,17 @@ export function IntentComposer({
       </div>
 
       {loop && rideStyle !== undefined ? (
-        <>
-          <LoopTimeRow model={rideStyle} />
-          <LoopDirectionRow model={rideStyle} />
-        </>
+        loopStops.length > 0 ? (
+          <div className="og-composer__row og-composer__row--loop" data-testid="loop-stops">
+            <span className="og-composer__label">{`Through ${loopStops.length === 1 ? "1 stop" : `${loopStops.length} stops`}`}</span>
+            <span className="og-composer__value">{loopStops.map((row) => row.label).join(" · ")}</span>
+          </div>
+        ) : (
+          <>
+            <LoopTimeRow model={rideStyle} />
+            <LoopDirectionRow model={rideStyle} />
+          </>
+        )
       ) : (
         <div className={rowClass}>
           <span className="og-composer__dot og-composer__dot--finish" aria-hidden="true" />

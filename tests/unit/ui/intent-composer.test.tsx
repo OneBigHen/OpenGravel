@@ -20,7 +20,7 @@ import {
   type PlanningPhase,
 } from "@/application/planner/planning-session";
 import { defaultRideIntent } from "@/domain/ride/create";
-import { newRideId, type PointId, type RideId } from "@/domain/ride/ids";
+import { newRideId, type PointId, type RideId, type StopId } from "@/domain/ride/ids";
 import {
   SCHEMA_VERSION,
   type Coordinate,
@@ -77,6 +77,54 @@ function renderComposer(
   );
   return { onPlan, onSetStart, onSetFinish };
 }
+
+describe("a loop through chosen stops", () => {
+  it("names its stops instead of offering a ride time and a heading that would do nothing", () => {
+    const stop = (id: string, label: string, coordinate: Coordinate) => ({
+      id: id as StopId,
+      kind: "stop" as const,
+      coordinate,
+      label,
+      provenance: { type: "search" as const, provider: "passport", placeId: id, query: label },
+    });
+    const document = documentWith({
+      shape: "loop",
+      start: endpoint("pt_start", "start", ORIGIN),
+      stops: [
+        stop("pt_a", "Knecht's Covered Bridge", { lon: -75.1, lat: 40.0 }),
+        stop("pt_b", "Sheards Mill Covered Bridge", { lon: -75.15, lat: 40.05 }),
+      ],
+    });
+    const rideStyle = {
+      view: {
+        shape: "loop" as const,
+        loopMinutes: 120,
+        loopHeading: "any" as const,
+        roadCharacter: "balanced" as const,
+        noveltyPreference: "balanced" as const,
+        surface: "mixed" as const,
+        traffic: "protect-ride" as const,
+        avoidHighways: false,
+        avoidTolls: true,
+      },
+      actions: {
+        setBike: vi.fn(), setShape: vi.fn(), setLoopMinutes: vi.fn(), setLoopHeading: vi.fn(), setRoadCharacter: vi.fn(),
+        setNoveltyPreference: vi.fn(), setTraffic: vi.fn(), setSurface: vi.fn(), setAvoidHighways: vi.fn(), setAvoidTolls: vi.fn(), setDeparture: vi.fn(),
+      },
+    };
+    render(<IntentComposer viewModel={viewModelFor(document, "idle")} onPlan={vi.fn()} onSetStart={vi.fn()} onSetFinish={vi.fn()} rideStyle={rideStyle} />);
+
+    expect(screen.getByTestId("loop-stops")).toHaveTextContent("Through 2 stops");
+    expect(screen.getByTestId("loop-stops")).toHaveTextContent("Knecht's Covered Bridge · Sheards Mill Covered Bridge");
+    expect(screen.queryByTestId("loop-time")).toBeNull();
+    cleanup();
+
+    // The same loop with no stops is found by length and heading, as ever.
+    render(<IntentComposer viewModel={viewModelFor(documentWith({ shape: "loop", start: endpoint("pt_start", "start", ORIGIN) }), "idle")} onPlan={vi.fn()} onSetStart={vi.fn()} onSetFinish={vi.fn()} rideStyle={rideStyle} />);
+    expect(screen.getByTestId("loop-time")).toBeInTheDocument();
+    expect(screen.queryByTestId("loop-stops")).toBeNull();
+  });
+});
 
 describe("the laptop's first screen (R3-4)", () => {
   it("offers a live Make my loop instead of a disabled Create ride", () => {

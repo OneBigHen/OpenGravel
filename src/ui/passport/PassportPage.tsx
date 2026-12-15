@@ -14,10 +14,11 @@ import { AppBar } from "@/ui/nav/AppBar";
 import { AppMenu } from "@/ui/nav/AppMenu";
 import type { LibraryServicePort } from "@/application/library/library-service";
 import { collectionLabel, PASSPORT_COLLECTIONS, type PassportCollectionId } from "@/application/passport/collections";
+import { huntDocument, huntTour, type HuntTour } from "@/application/passport/hunt";
 import { placeDestinationDocument } from "@/application/passport/place-destination";
 import { collectionProgress, nearestUnstamped } from "@/application/passport/progress";
 import type { PassportPlace, PassportStamp, PassportTrace } from "@/application/passport/types";
-import type { BikeConstraintSnapshot } from "@/domain/ride/types";
+import type { BikeConstraintSnapshot, RideDocument } from "@/domain/ride/types";
 import { formatDistance } from "@/application/planner/measurements";
 
 import "./passport.css";
@@ -31,6 +32,14 @@ function stampDate(value: string): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
 }
 
+/** "A, B and C": the hunt's places in riding order. */
+function inOrder(names: readonly string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
+}
+
+/** The `planning` key while a collection's loop opens; a place's own key is its id. */
+const huntKey = (id: PassportCollectionId): string => `hunt:${id}`;
+
 interface Loaded {
   readonly places: readonly PassportPlace[];
   readonly stamps: readonly PassportStamp[];
@@ -42,11 +51,13 @@ function CollectionRow({
   loaded,
   planning,
   onPlan,
+  onHunt,
 }: {
   readonly id: PassportCollectionId;
   readonly loaded: Loaded;
   readonly planning: string | null;
   readonly onPlan: (place: PassportPlace) => void;
+  readonly onHunt: (tour: HuntTour) => void;
 }) {
   const [open, setOpen] = useState(false);
   const progress = useMemo(() => collectionProgress(loaded.places, loaded.stamps).find((row) => row.id === id)!, [loaded, id]);
@@ -62,6 +73,11 @@ function CollectionRow({
   const next = useMemo(
     () => origin === null ? [] : nearestUnstamped(loaded.places, loaded.stamps, id, origin, NEAREST_SHOWN),
     [loaded.places, loaded.stamps, id, origin],
+  );
+  // Only worked out once the row is open: it tries every order of a few places.
+  const tour = useMemo(
+    () => !open || origin === null ? null : huntTour(loaded.places, loaded.stamps, id, origin),
+    [open, loaded.places, loaded.stamps, id, origin],
   );
   const label = collectionLabel(id);
   const panel = `passport-${id}`;
@@ -90,6 +106,16 @@ function CollectionRow({
             </ul>
           )}
           <h3 className="og-passport__subhead">Closest to find</h3>
+          {tour === null ? null : (
+            <>
+              <button type="button" className="og-primary og-passport__plan" data-testid="passport-hunt" aria-describedby={`${panel}-hunt`} disabled={planning !== null} onClick={() => onHunt(tour)}>
+                {planning === huntKey(id) ? "Opening the planner…" : `Plan a loop through ${tour.places.length} · about ${tour.miles} mi`}
+              </button>
+              <p id={`${panel}-hunt`} className="og-passport__note" data-testid="passport-hunt-line">
+                {inOrder(tour.places.map((place) => place.name))}, in that order, starting and ending where you are.
+              </p>
+            </>
+          )}
           {origin === null ? <p className="og-passport__note">Your closest places show up after your first recorded ride.</p> : next.length === 0 ? <p className="og-passport__note">You have every one of these.</p> : (
             <ul className="og-passport__places" aria-label={`${label} still to find`}>
               {next.map(({ place, meters }) => (
@@ -120,19 +146,27 @@ export function PassportPage({ library, readBike }: {
   const [planning, setPlanning] = useState<string | null>(null);
   const [planFailed, setPlanFailed] = useState(false);
 
-  async function plan(place: PassportPlace): Promise<void> {
-    setPlanning(place.id);
+  /** Saves `build`'s ride as the planner's next ride and opens the planner on it. */
+  async function open(key: string, title: string, build: (bike: BikeConstraintSnapshot | undefined) => RideDocument): Promise<void> {
+    setPlanning(key);
     setPlanFailed(false);
     try {
-      const bike = readBike?.();
-      const document = placeDestinationDocument(place, bike === undefined ? {} : { bike });
-      await library.createDerivative("ride", place.id, document, { title: place.name });
+      const document = build(readBike?.());
+      await library.createDerivative("ride", key, document, { title });
       router.push("/");
     } catch {
       setPlanFailed(true);
       setPlanning(null);
     }
   }
+
+  const plan = (place: PassportPlace): Promise<void> =>
+    open(place.id, place.name, (bike) => placeDestinationDocument(place, bike === undefined ? {} : { bike }));
+
+  const hunt = (tour: HuntTour): Promise<void> => {
+    const title = `${collectionLabel(tour.collection)} loop`;
+    return open(huntKey(tour.collection), title, (bike) => huntDocument(tour, title, bike === undefined ? {} : { bike }));
+  };
 
   const ready = state.status === "ready" ? state.snapshot : null;
   const noRides = ready !== null && ready.traces.length === 0;
@@ -192,7 +226,7 @@ export function PassportPage({ library, readBike }: {
           {planFailed ? <p className="og-library__reason" role="alert">Could not open the planner. Try again.</p> : null}
           <ul className="og-passport__collections" aria-label="Collections">
             {PASSPORT_COLLECTIONS.map((rule) => (
-              <CollectionRow key={rule.id} id={rule.id} loaded={ready} planning={planning} onPlan={(place) => void plan(place)} />
+              <CollectionRow key={rule.id} id={rule.id} loaded={ready} planning={planning} onPlan={(place) => void plan(place)} onHunt={(tour) => void hunt(tour)} />
             ))}
           </ul>
           <p className="og-passport__credit">Places from OpenStreetMap contributors.</p>
