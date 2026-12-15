@@ -59,7 +59,7 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
       : { line: route.geometry, departureTime: new Date(Math.floor(Date.parse(departureAt) / 60_000) * 60_000).toISOString(), durationSeconds };
   const state = useRouteWeather(subject);
   // A separate, optional provider: the dirt line shows even when the forecast is down.
-  const dirt = useDirtAfterRain(route?.geometry ?? null, showVerdict ? surfaceRuns : undefined, route?.distanceMeters);
+  const dirt = useDirtAfterRain(route?.geometry ?? null, showVerdict ? surfaceRuns : undefined, route?.distanceMeters, departureAt);
   const dirtWarning = dirtAfterRainWarns(dirt) && dirt !== null ? <DirtAfterRainLine verdict={dirt} /> : null;
   const dirtFact = dirt !== null && !dirtAfterRainWarns(dirt) ? <DirtAfterRainLine verdict={dirt} /> : null;
   if (subject === null || departureAt === null || durationSeconds === null) return null;

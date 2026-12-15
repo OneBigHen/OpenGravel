@@ -7,7 +7,7 @@
  * without a tap; a calm or unknown reading stays inside with the other facts.
  */
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import {
   dirtAfterRain,
@@ -19,15 +19,21 @@ import {
 import type { Coordinate } from "@/domain/ride/types";
 import { useRecentRain } from "./useRecentRain";
 
+/** Rain that fell before now describes a ride leaving soon, not one days out. */
+export const DIRT_RAIN_DEPARTURE_WINDOW_MS = 6 * 60 * 60 * 1000;
+
 export function useDirtAfterRain(
   line: readonly Coordinate[] | null,
   runs: readonly DirtRunShare[] | null | undefined,
   distanceMeters: number | null | undefined,
+  departureAt: string | null,
 ): DirtAfterRainVerdict | null {
+  const [openedAt] = useState(() => Date.now());
+  const leavesSoon = departureAt !== null && Date.parse(departureAt) - openedAt <= DIRT_RAIN_DEPARTURE_WINDOW_MS;
   const unpavedMiles = distanceMeters == null ? null : unpavedMilesOf(runs, distanceMeters);
   const points = useMemo(
-    () => (line === null || unpavedMiles === null || unpavedMiles < 0.5 ? [] : dirtRainPoints(line, runs)),
-    [line, runs, unpavedMiles],
+    () => (!leavesSoon || line === null || unpavedMiles === null || unpavedMiles < 0.5 ? [] : dirtRainPoints(line, runs)),
+    [leavesSoon, line, runs, unpavedMiles],
   );
   const state = useRecentRain(points);
   if (points.length === 0) return null;

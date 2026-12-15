@@ -13,6 +13,8 @@ import type { Coordinate } from "@/domain/ride/types";
 
 const RECENT_RAIN_PATH = "/api/weather/recent-rain";
 const CACHE_MAX = 16;
+/** Same as the server's cell cache: a tab left open overnight asks again. */
+export const RECENT_RAIN_CLIENT_TTL_MS = 30 * 60 * 1000;
 
 export type RecentRainState =
   | { readonly status: "idle" }
@@ -24,10 +26,21 @@ const IDLE: RecentRainState = { status: "idle" };
 const LOADING: RecentRainState = { status: "loading" };
 const UNAVAILABLE: RecentRainState = { status: "unavailable" };
 
-const cache = new Map<string, readonly DirtRainReading[]>();
+const cache = new Map<string, { readonly readings: readonly DirtRainReading[]; readonly at: number }>();
+
+function fresh(key: string | null): readonly DirtRainReading[] | undefined {
+  if (key === null) return undefined;
+  const entry = cache.get(key);
+  if (entry === undefined) return undefined;
+  if (Date.now() - entry.at > RECENT_RAIN_CLIENT_TTL_MS) {
+    cache.delete(key);
+    return undefined;
+  }
+  return entry.readings;
+}
 const requests = new Map<string, Promise<RecentRainState>>();
 
-/** Points rounded to the server's ~5 km cells, so a nudged route reuses the answer. */
+/** Points rounded to about a kilometre, so a nudged route reuses the answer. */
 export function recentRainKey(points: readonly Coordinate[]): string {
   return points.map((point) => `${point.lat.toFixed(2)},${point.lon.toFixed(2)}`).join(";");
 }
@@ -50,7 +63,7 @@ async function request(key: string, points: readonly Coordinate[]): Promise<Rece
     const body: unknown = await response.json();
     const readings = (body as { readings?: unknown } | null)?.readings;
     if (!Array.isArray(readings) || readings.length !== points.length || !readings.every(isReading)) return UNAVAILABLE;
-    cache.set(key, readings);
+    cache.set(key, { readings, at: Date.now() });
     while (cache.size > CACHE_MAX) {
       const oldest = cache.keys().next().value;
       if (oldest === undefined) break;
@@ -64,11 +77,11 @@ async function request(key: string, points: readonly Coordinate[]): Promise<Rece
 
 export function useRecentRain(points: readonly Coordinate[]): RecentRainState {
   const key = points.length === 0 ? null : recentRainKey(points);
-  const cached = key === null ? undefined : cache.get(key);
+  const cached = fresh(key);
   const [state, setState] = useState<{ readonly key: string | null; readonly value: RecentRainState }>({ key: null, value: IDLE });
 
   useEffect(() => {
-    if (key === null || cache.has(key)) return;
+    if (key === null || fresh(key) !== undefined) return;
     let live = true;
     let pending = requests.get(key);
     if (pending === undefined) {

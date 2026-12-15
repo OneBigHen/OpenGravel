@@ -59,7 +59,8 @@ export function readingFromHourly(hourly: unknown, nowSeconds: number): DirtRain
   if (measured < 36) return UNKNOWN;
   return {
     inches48h: Math.round(total * 100) / 100,
-    hoursSinceRain: lastWet === null ? null : Math.max(0, Math.round((nowSeconds - lastWet) / 3600)),
+    // An hour's amount is the sum of the hour before its label, so the rain ended at or before it.
+    hoursSinceRain: lastWet === null ? null : Math.max(0, Math.floor((nowSeconds - lastWet) / 3600)),
   };
 }
 
@@ -91,7 +92,7 @@ async function fetchCells(cells: readonly WeatherCell[], deps: Required<RecentRa
 export async function handleRecentRainRequest(request: Request, deps: RecentRainDeps = {}): Promise<Response> {
   const resolved: Required<RecentRainDeps> = { fetch: deps.fetch ?? fetch, now: deps.now ?? Date.now };
   const declared = request.headers.get("content-length");
-  if (declared !== null && Number(declared) > MAX_BODY_BYTES) return bad("The body is too large.", 413);
+  if (declared !== null && !(Number(declared) <= MAX_BODY_BYTES)) return bad("The body is too large.", 413);
   let value: unknown;
   try {
     const text = await request.text();

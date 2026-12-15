@@ -63,7 +63,7 @@ function miles(value: number): string {
 }
 
 function hoursAgo(hours: number): string {
-  if (hours <= 0) return "raining now";
+  if (hours <= 0) return "rain within the hour";
   if (hours < 1.5) return "rain an hour ago";
   return `rain ${Math.round(hours)} h ago`;
 }

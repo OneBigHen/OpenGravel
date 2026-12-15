@@ -23,7 +23,7 @@ describe("dirt after rain", () => {
   it("calls a moderate total soft, and fresh light rain damp", () => {
     expect(dirtAfterRain([wet(0.4, 20)], 5)?.verdict).toBe("Dirt may be soft in spots");
     expect(dirtAfterRain([wet(0.1, 2)], 5)).toMatchObject({ condition: "damp", detail: expect.stringContaining("rain 2 h ago") });
-    expect(dirtAfterRain([wet(0.3, 0)], 5)?.detail).toContain("raining now");
+    expect(dirtAfterRain([wet(0.3, 0)], 5)?.detail).toContain("rain within the hour");
   });
 
   it("says dry only when every dirt point was measured", () => {

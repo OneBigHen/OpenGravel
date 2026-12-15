@@ -27,6 +27,11 @@ describe("recent rain reading", () => {
     expect(reading).toEqual({ inches48h: 0.8, hoursSinceRain: 5 });
   });
 
+  it("counts a wet hour labelled this hour as within the hour, not rounded up", () => {
+    const at = NOW_S + 50 * 60;
+    expect(readingFromHourly(hourly((ago) => (ago === 1 ? 0.3 : 0)), at).hoursSinceRain).toBe(1);
+  });
+
   it("reports a dry 48 hours as no recent rain, and too few hours as unknown", () => {
     expect(readingFromHourly(hourly(() => 0), NOW_S)).toEqual({ inches48h: 0, hoursSinceRain: null });
     const short = hourly(() => 0);

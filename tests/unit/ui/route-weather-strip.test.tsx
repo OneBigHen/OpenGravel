@@ -297,6 +297,15 @@ describe("PlannerRouteWeather: rain already on the dirt", () => {
     expect(await screen.findByTestId("dirt-after-rain")).toHaveTextContent("Dirt condition unknown");
   });
 
+  it("says nothing for a ride days away: rain that fell before now does not describe it", async () => {
+    const mock = stub([{ inches48h: 0.05, hoursSinceRain: null }]);
+    const later = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+    render(<PlannerRouteWeather route={{ ...ROUTE, geometry: [{ lon: -79.9, lat: 41.3 }, { lon: -79.8, lat: 41.4 }] }} surfaceRuns={RUNS} departure={{ kind: "future", at: later }} time={{ kind: "none" }} />);
+    expect(await screen.findByTestId("planner-route-weather")).toBeInTheDocument();
+    expect(screen.queryByTestId("dirt-after-rain")).toBeNull();
+    expect(mock.mock.calls.some(([url]) => url === "/api/weather/recent-rain")).toBe(false);
+  });
+
   it("says nothing about dirt on a paved route", async () => {
     const mock = stub([]);
     render(<PlannerRouteWeather route={ROUTE} surfaceRuns={[{ kind: "paved", from: 0, to: 1 }]} departure={{ kind: "future", at: "2026-10-27T15:00:00.000Z" }} time={{ kind: "none" }} />);
