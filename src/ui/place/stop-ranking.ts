@@ -23,6 +23,8 @@ export interface StopRow {
   reason: string;
   beyondRange?: boolean;
   onwardOutOfRange?: boolean;
+  /** One extra line under the row (a food run's happy-hour specials). */
+  note?: string;
 }
 
 function availability(open: boolean | undefined) {

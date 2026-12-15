@@ -1,5 +1,7 @@
 "use client";
 
+import type { FoodRunId } from "@/application/places/food-runs";
+import { FoodRuns } from "./FoodRuns";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { sunState, type SunState } from "@/application/long-trip/daylight";
 import type { MapLayerId, MapLayersSource } from "@/application/map-layers";
@@ -127,7 +129,9 @@ function useChipRow(
   );
 }
 
-export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear, onChip, onLayer, onSearchList, route, mapLayers, rideOptionsRef, restoreSearch, onSearchPick }: {
+export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear, onChip, onLayer, onSearchList, route, mapLayers, rideOptionsRef, restoreSearch, onSearchPick, onRun }: {
+  /** Food run: local places a good ride away. */
+  readonly onRun?: ((id: FoodRunId) => void) | undefined;
   readonly search: ComposerPlaceSearch;
   readonly restoreSearch?: { readonly text: string } | undefined;
   readonly onSearchPick?: ((place: PlaceMatch, query: string) => void) | undefined;
@@ -238,6 +242,7 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
             <div className="og-search-shortcuts__ride" ref={rideOptionsRef}/>
             {nearby}
             {categories}
+            {onRun && <FoodRuns onRun={onRun} />}
             <div className="og-search-shortcuts__browse" role="group" aria-label="Ride library">
               <Link href="/explore">Explore rides</Link>
               <Link href="/rides">My rides</Link>

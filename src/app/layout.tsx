@@ -31,7 +31,6 @@ import "@/ui/safety/emergency.css";
 import "@/ui/places/places.css";
 import "@/ui/weather/route-weather.css";
 import "@/ui/weather/dirt-after-rain.css";
-import "@/ui/weather/rider-forecast.css";
 import "@/ui/planner/gmaps-layout.css";
 import "@/ui/planner/map-first.css";
 import "@/ui/planner/surprise.css";

@@ -1,5 +1,6 @@
 "use client";
 
+import { foodRunKind, rankFoodRun, type FoodRunAnswer, type FoodRunId } from "@/application/places/food-runs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { searchPinGlyph } from "@/application/geocoding/place-glyph";
@@ -354,6 +355,35 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     }, "Stop added");
   }
 
+  /** Food run: local places a good ride away, open when the rider gets there. */
+  const run = useCallback(async (id: FoodRunId) => {
+    const kind = foodRunKind(id);
+    if (kind === null) return;
+    close(); setOptionsOpen(false);
+    const controller = new AbortController(); request.current = controller;
+    const at = rider ?? bias;
+    const chip = { id: `run:${kind.id}`, label: kind.title, query: kind.label, empty: kind.empty };
+    setResults({ chip, places: [], status: "searching", message: null });
+    uiStore.getState().setSheetDetent("half");
+    try {
+      const response = await fetch(`/api/places/runs?kind=${kind.id}&lat=${at.lat.toFixed(4)}&lon=${at.lon.toFixed(4)}`, { signal: controller.signal });
+      const answer = (await response.json()) as FoodRunAnswer;
+      if (controller.signal.aborted) return;
+      if (!response.ok || answer.status !== "ok") {
+        setResults({ chip, places: [], status: "unavailable", message: answer.status === "unavailable" ? answer.reason : "Food runs are unavailable right now." });
+        return;
+      }
+      const rows = rankFoodRun(kind.id, answer.places, at, Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+      if (rows.length > 0) {
+        const lats = [at.lat, ...rows.map((row) => row.place.coordinate.lat)], lons = [at.lon, ...rows.map((row) => row.place.coordinate.lon)];
+        uiStore.getState().requestFit({ minLat: Math.min(...lats) - .01, maxLat: Math.max(...lats) + .01, minLon: Math.min(...lons) - .01, maxLon: Math.max(...lons) + .01 });
+      }
+      setResults({ chip, places: rows.map((row) => row.place), rows, status: "ready", message: null });
+    } catch {
+      if (!controller.signal.aborted) setResults({ chip, places: [], status: "unavailable", message: "Food runs are unavailable right now." });
+    }
+  }, [close, rider, bias, uiStore]);
+
   /** Enter on words that name many places ("coffee", "wawa"): the same
       matches the rider just saw, as a list with pins, like Google. */
   const searchList = useCallback((query: string, places: readonly PlaceMatch[]) => {
@@ -415,7 +445,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   const back = selection?.searchReturn !== undefined ? backToSearch
     : selection?.resultReturn !== undefined && results !== null ? backToResults : undefined;
   const sheet = place === undefined ? results === null ? null : <section className="og-category-results" data-testid="category-results" ref={listRef} aria-label={`${results.chip.label} ${along ? "along your ride" : "nearby"}`}>
-    <h2 tabIndex={-1}>{results.chip.label}{along ? " along your ride" : results.chip.id !== "query" ? " nearby" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
+    <h2 tabIndex={-1}>{results.chip.label}{along ? " along your ride" : results.chip.id !== "query" && !results.chip.id.startsWith("run:") ? " nearby" : ""}</h2><button type="button" className="og-place-sheet__close" aria-label="Close results" onClick={close}>×</button>
     {results.status === "searching" ? <p role="status">Searching…</p> : results.status === "unavailable" ? <>
       <p role="status">{results.message}</p>
       {along && services !== undefined ? areaSearch : null}
@@ -450,7 +480,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     /** Leaves the Directions options view (the route was closed). */
     closeOptions: () => setOptionsOpen(false), onViewport: setExtent,
     tabs: services === undefined ? null : <StopTabs along={hasRoute} onChip={category} />,
-    top: search === undefined ? null : <TopSearch rideOptionsRef={rideOptionsRef} restoreSearch={restoreSearch} onSearchPick={pickFromSearch} search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers}/>,
+    top: search === undefined ? null : <TopSearch rideOptionsRef={rideOptionsRef} restoreSearch={restoreSearch} onSearchPick={pickFromSearch} search={{ ...search, bias, onPick: pick }} onSearchList={searchList} bias={bias} selected={selection !== null || results !== null} activeChip={results?.chip.id ?? null} layerOn={(layer) => layers.enabled.includes(layer)} onClear={close} onChip={category} onLayer={toggleLayer} route={route ?? null} mapLayers={mapLayers} onRun={(id) => void run(id)}/>,
     stopAdded: notice?.message === "Stop added",
     toast: notice === null ? null : <RiderToast notice={notice} onDismiss={dismissToast}/> };
 }

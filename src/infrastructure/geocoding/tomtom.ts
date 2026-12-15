@@ -202,6 +202,7 @@ export function placeFromTomTomResult(
     context,
     coordinate,
     provider: "tomtom",
+    ...(brand === null ? {} : { brand }),
     ...tomTomHours(result.poi),
   };
 }
