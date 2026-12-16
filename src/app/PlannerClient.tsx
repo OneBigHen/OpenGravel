@@ -215,7 +215,9 @@ export function PlannerClient({
       // In the app, the native watcher: the web view's geolocation asks a
       // second, per-site question ("localhost would like to use
       // your location") on top of the app's own grant.
-      position: nativeShellPositionSource() ?? createBrowserPositionSource(),
+      // "While Using" only: asking for "Always" at first launch, before any
+      // ride, is the wrong moment (QA 2026-12-15); the ride asks when it starts.
+      position: nativeShellPositionSource(globalThis, Date.now, { background: false }) ?? createBrowserPositionSource(),
       autoLocate: inNativeShell() ? ("ask" as const) : ("when-granted" as const),
       memory: createPlaceMemoryStore(),
       home: (): PlaceMatch | null => {

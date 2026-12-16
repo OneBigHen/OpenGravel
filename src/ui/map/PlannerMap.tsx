@@ -274,6 +274,12 @@ export interface PlannerMapProps {
    */
   readonly legend?: ReactNode;
   /**
+   * The phone home's way to the closest rides (QA 2026-12-15: "it doesn't map
+   * me to the nearest routes"). Shown in the same bottom-left stack, only while
+   * no ride is on the map.
+   */
+  readonly homeHint?: ReactNode;
+  /**
    * The basemap look the layers sheet owns, when the sheet is the control on
    * this screen. Supplying it (with `onLookChange`) makes this surface's look
    * controlled; omitting both leaves the map's own button in charge.
@@ -394,6 +400,7 @@ export function PlannerMap({
   retryToken = 0,
   clusterControls,
   legend,
+  homeHint,
 }: PlannerMapProps) {
   const [pointMenu, setPointMenu] = useState<PointMenuIntent | null>(null);
   /** OG-26: the loading card stops pretending after a while and says so. */
@@ -768,7 +775,12 @@ export function PlannerMap({
     if (lastFitKey.current === key) return;
     lastFitKey.current = key;
     if (key === null) return;
-    hostRef.current?.fitBounds(fitExtentRef.current ?? sceneExtent(sceneRef.current), insets);
+    const target = fitExtentRef.current ?? sceneExtent(sceneRef.current);
+    // An empty scene (the rider just closed a route) has nothing to frame:
+    // keep the map where it is rather than flying out to the default region
+    // (QA 2026-12-15: × on a route zoomed out to half the state).
+    if (target === DEFAULT_MAP_EXTENT) return;
+    hostRef.current?.fitBounds(target, insets);
   }, [fitKey, insets]);
 
   /** The follow camera: each new key eases the map to the rider (DV-10). */
@@ -1060,6 +1072,7 @@ export function PlannerMap({
           } as CSSProperties
         }
       >
+        {homeHint !== undefined && scene.mode !== "ride" && !scene.routes.some((route) => route.geometry.length >= 2) ? homeHint : null}
         {legend ?? null}
         {cameraView?.scale === null || cameraView === null ? null : (
           <MapScaleBar

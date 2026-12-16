@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { createPortal } from "react-dom";
+
+import type { MapInsets } from "@/application/map/insets";
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
 
 import type { CatalogEntry } from "@/application/explore/catalog";
@@ -67,8 +69,39 @@ function extentOf(entries: readonly CatalogEntry[]): MapExtent | null {
  * The card under the pointer is drawn as the chosen line, and tapping a line
  * opens that route. A read-only map: nothing here authors a ride.
  */
+/**
+ * A ride's own page runs its map up under the iPhone's status bar and the back
+ * button: fit the line below them (QA 2026-12-15, iOS app: the route and its
+ * name were drawn under the clock and the camera notch). Measured from the
+ * safe-area inset, so a browser without one fits as before.
+ */
+let safeTopPx: number | null = null;
+
+/** The status bar / notch height, read once from `env(safe-area-inset-top)`. */
+function readSafeTop(): number {
+  if (safeTopPx !== null) return safeTopPx;
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)";
+  document.body.appendChild(probe);
+  safeTopPx = Number.parseFloat(getComputedStyle(probe).paddingTop) || 0;
+  probe.remove();
+  return safeTopPx;
+}
+
+const noSubscription = (): (() => void) => () => {};
+
+function useTopChromeInsets(enabled: boolean): MapInsets | undefined {
+  const safeTop = useSyncExternalStore(noSubscription, readSafeTop, () => null);
+  return useMemo(
+    // The back button row sits under the safe area: about 56px tall.
+    () => (!enabled || safeTop === null ? undefined : { top: safeTop + 56, right: 16, bottom: 16, left: 16 }),
+    [enabled, safeTop],
+  );
+}
+
 function ExploreMapCanvas({ entries, highlightedId, onOpen, hostFactory, basemap, assetBasePath, tools = "count" }: ExploreMapProps) {
   const [fitRevision, setFitRevision] = useState(0);
+  const topInsets = useTopChromeInsets(tools !== "count");
   const [cameraOwned, setCameraOwned] = useState(false);
   const available = useMemo(() => entries.filter((entry) => lineOf(entry).length >= 2), [entries]);
   const scene = useMemo<MapScene>(() => {
@@ -126,9 +159,11 @@ function ExploreMapCanvas({ entries, highlightedId, onOpen, hostFactory, basemap
         {tools === "count" ? (
           <span>{entries.length} {entries.length === 1 ? "ride" : "rides"}</span>
         ) : null}
-        <button type="button" className="og-secondary" onClick={() => { setCameraOwned(false); setFitRevision((value) => value + 1); }}>
+        {/* A ride's page shows Recenter only once the rider has moved the map:
+            on a freshly framed ride it was a big pill over the line with nothing to do. */}
+        {tools === "count" || cameraOwned ? <button type="button" className="og-secondary" onClick={() => { setCameraOwned(false); setFitRevision((value) => value + 1); }}>
           {tools === "count" ? "Fit routes" : "Recenter"}
-        </button>
+        </button> : null}
       </div>
       <PlannerMap
         scene={scene}
@@ -141,6 +176,7 @@ function ExploreMapCanvas({ entries, highlightedId, onOpen, hostFactory, basemap
         dimmed={false}
         fitKey={cameraOwned ? null : fitKey}
         fitExtent={fitExtent}
+        {...(topInsets === undefined ? {} : { insets: topInsets })}
       />
     </div>
   );

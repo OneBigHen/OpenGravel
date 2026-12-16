@@ -5,13 +5,15 @@ export const NATIVE_NAVIGATION_SCHEMA_VERSION = 1 as const;
 export const MAX_NATIVE_NAVIGATION_COORDINATES = 50_000;
 export const MAX_NATIVE_NAVIGATION_MANEUVERS = 1_024;
 
-export type NativeNavigationManeuverKind =
-  | "turn"
-  | "continue"
-  | "arrive"
-  | "roundabout"
-  | "keep-left"
-  | "keep-right";
+/**
+ * The maneuver kinds the iOS app's native navigator decodes. Any other kind
+ * makes it refuse the whole route ("Cannot initialize
+ * OpenGravelNavigationManeuverKind from invalid String value keep-right"), and
+ * the ride then had no GPS at all (QA 2026-12-16). Richer web kinds are
+ * translated into these at the boundary (see {@link nativeManeuverOf}).
+ */
+export type NativeNavigationManeuverKind = "turn" | "continue" | "arrive";
+type RouteManeuverKind = NativeNavigationManeuverKind | "roundabout" | "keep-left" | "keep-right";
 export type NativeNavigationTurn =
   | "left"
   | "right"
@@ -83,6 +85,27 @@ function validCoordinate(coordinate: NativeNavigationCoordinate): boolean {
 }
 
 /**
+ * One web maneuver in the native vocabulary: a fork is a bear left/right, and a
+ * roundabout is a turn in the direction of its exit. The exit number still
+ * travels (native ignores what it does not know).
+ */
+export function nativeManeuverOf(
+  kind: RouteManeuverKind,
+  maneuver: NativeNavigationTurn,
+): { readonly kind: NativeNavigationManeuverKind; readonly maneuver: NativeNavigationTurn } {
+  switch (kind) {
+    case "keep-left":
+      return { kind: "turn", maneuver: "slight-left" };
+    case "keep-right":
+      return { kind: "turn", maneuver: "slight-right" };
+    case "roundabout":
+      return { kind: "turn", maneuver: maneuver ?? "straight" };
+    default:
+      return { kind, maneuver };
+  }
+}
+
+/**
  * Builds the only route shape allowed to cross from VNext into native
  * navigation. Ferrostar types deliberately stop on the Swift side of this
  * boundary.
@@ -129,8 +152,7 @@ export function buildNativeNavigationPayload(
     previousDistance = maneuver.atDistanceMeters;
     return {
       id: maneuver.instructionId as string,
-      kind: maneuver.kind,
-      maneuver: maneuver.maneuver,
+      ...nativeManeuverOf(maneuver.kind, maneuver.maneuver),
       roadName: maneuver.roadName,
       atDistanceMeters: maneuver.atDistanceMeters,
       ...(maneuver.exitNumber === undefined || maneuver.exitNumber === null

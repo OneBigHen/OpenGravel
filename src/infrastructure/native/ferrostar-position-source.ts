@@ -31,6 +31,12 @@ export interface FerrostarPositionSourceOptions {
    * watch is a reroute of the same ride (F3). Default 1.5 s.
    */
   readonly handoffMs?: number;
+  /**
+   * Where fixes come from if native navigation refuses the route or fails to
+   * start: the app's own location watcher. Without it the ride screen sat on
+   * "No GPS fix yet" for the whole ride (QA 2026-12-16).
+   */
+  readonly fallback?: PositionSource;
 }
 
 const DEFAULT_HANDOFF_MS = 1_500;
@@ -105,18 +111,26 @@ export function createFerrostarPositionSource(options: FerrostarPositionSourceOp
       const begin = pending !== undefined && bridge.replaceRoute !== undefined
         ? bridge.replaceRoute({ payload }).catch(start)
         : start();
+      let fallbackWatch: PositionWatch | null = null;
+      const refused = (): void => {
+        if (stopped) return;
+        if (options.fallback === undefined) {
+          observer.error({ code: "position-unavailable" });
+          return;
+        }
+        if (fallbackWatch === null) fallbackWatch = options.fallback.watch(observer);
+      };
       void begin
         .then((result) => {
-          if (!result.accepted && !stopped) observer.error({ code: "position-unavailable" });
+          if (!result.accepted) refused();
           else applyMute();
         })
-        .catch(() => {
-          if (!stopped) observer.error({ code: "position-unavailable" });
-        });
+        .catch(refused);
       return {
         stop(): void {
           if (stopped) return;
           stopped = true;
+          fallbackWatch?.stop();
           unsubscribeMute?.();
           for (const handle of handles) void Promise.resolve(handle).then((resolved) => resolved.remove());
           const existing = pendingStops.get(bridge);

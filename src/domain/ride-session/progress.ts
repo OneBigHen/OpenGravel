@@ -315,10 +315,24 @@ export function buildProgressModel(route: ProgressRoute): ProgressModel {
   };
 }
 
+/**
+ * The ride's first fix knows nothing of where the rider has been, and a loop's
+ * start and finish share the same streets: QA 2026-12-15 started a 1 h loop at
+ * its start and was told "Now · Arrive at your destination, 0.0 mi left". A
+ * rider who has just pressed Start is at the start far more often than at the
+ * end, so the first fix leans toward the early route, by at most this much.
+ */
+const FIRST_FIX_START_LEAN_MAX = 60;
+
+function firstFixLean(routeDistanceMeters: number, firstFix: boolean): number {
+  return firstFix ? Math.min(Math.max(0, routeDistanceMeters) * 0.01, FIRST_FIX_START_LEAN_MAX) : 0;
+}
+
 function bestProjection(
   model: ProgressModel,
   fix: PositionFix,
   previous: ProgressFrame | undefined,
+  firstFix = false,
 ): { readonly projection: Projection; readonly ambiguous: boolean } {
   if (model.segments.length === 0) throw new InvalidProgressRouteError();
   const heading =
@@ -374,7 +388,8 @@ function bestProjection(
         score:
           projected.distanceMeters +
           headingPenalty +
-          continuityPenalty(projected.routeDistanceMeters, fix, previous),
+          continuityPenalty(projected.routeDistanceMeters, fix, previous) +
+          firstFixLean(projected.routeDistanceMeters, firstFix),
       };
     })
     .sort((first, second) => first.score - second.score);
@@ -452,6 +467,12 @@ function offRouteState(
 
 export interface MatchProgressOptions {
   readonly rerouting?: boolean;
+  /**
+   * Whether the ride has only just begun, so a first fix may lean toward the
+   * route's start (see {@link FIRST_FIX_START_LEAN_MAX}). A ride restored deep
+   * into its route (the app was reopened) passes `false`. Default `true`.
+   */
+  readonly justStarted?: boolean;
 }
 
 /** Match one fix without mutating either the model or the previous frame. */
@@ -465,7 +486,7 @@ export function matchRouteProgress(
   const continuity = previous !== undefined && Number.isFinite(gapMs) && gapMs > CONTINUITY_MAX_GAP_MS
     ? undefined
     : previous;
-  const { projection, ambiguous } = bestProjection(model, fix, continuity);
+  const { projection, ambiguous } = bestProjection(model, fix, continuity, previous === undefined && options.justStarted !== false);
   const total = model.totalDistanceMeters;
   const distanceAlongMeters = Math.max(0, Math.min(total, projection.routeDistanceMeters));
   const accuracy = fix.accuracyMeters ?? 30;

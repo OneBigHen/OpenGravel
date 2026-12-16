@@ -106,7 +106,7 @@
 @media (max-width: 1180px) and (min-height: 501px) {
   :root {
     --og-tabbar-gap: 0px;
-    --og-tabbar-h: var(--og-tabbar-measured-h, calc(68px + var(--og-safe-bottom)));
+    --og-tabbar-h: var(--og-tabbar-measured-h, calc(62px + max(0px, var(--og-safe-bottom) - 14px)));
   }
 
   .og-appbar { display: contents; }
@@ -121,7 +121,10 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0;
-    padding: 6px calc(var(--og-space-2) + var(--og-safe-right)) calc(6px + var(--og-safe-bottom)) calc(var(--og-space-2) + var(--og-safe-left));
+    /* The labels may sit in the top of the home-indicator area, as iOS's own
+       tab bars do; the full inset under them made the bar 102pt tall, a band
+       of dead space riders read as "the bar is too high" (QA 2026-12-15). */
+    padding: 4px calc(var(--og-space-2) + var(--og-safe-right)) max(6px, calc(var(--og-safe-bottom) - 14px)) calc(var(--og-space-2) + var(--og-safe-left));
     border-top: 1px solid var(--og-line);
     background: var(--og-glass-dense);
     -webkit-backdrop-filter: var(--og-glass-blur);
@@ -135,9 +138,9 @@
   .og-planner__nav a,
   .og-planner__settings-link {
     flex-direction: column;
-    gap: 4px;
+    gap: 2px;
     min-width: 0;
-    min-height: 56px;
+    min-height: 52px;
     padding: 0;
     border-radius: 16px;
     color: var(--og-ink-2);

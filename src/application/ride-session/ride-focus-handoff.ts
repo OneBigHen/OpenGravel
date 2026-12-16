@@ -246,7 +246,15 @@ async function ensureRecording(
 export async function startRideFromHandoff(
   input: StartRideFromHandoffInput,
 ): Promise<RideStartOutcome> {
-  const existing = input.existingSessionId ?? null;
+  let existing = input.existingSessionId ?? null;
+  if (existing !== null && input.controller.snapshot() === null) {
+    // The app was closed mid-ride and reopened: the pointer still names that
+    // session, but this page has not loaded it. Load it first; one that is gone
+    // or already finished gives way to a fresh start. Without this, Start said
+    // "recording could not start. Check device storage" (QA 2026-12-16).
+    const recovered = await input.controller.resume(existing);
+    if (recovered.status !== "restored" || recovered.state.activity === "completed") existing = null;
+  }
   if (existing !== null) {
     input.pointer.write({
       sessionId: existing,

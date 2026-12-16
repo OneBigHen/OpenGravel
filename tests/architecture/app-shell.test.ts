@@ -96,7 +96,7 @@ describe("phone tab bar", () => {
     expect(shell["position"]).toBe("fixed");
     expect(shell["inset"]).toBe("auto 0 0");
     // It reaches under the home indicator and keeps its tabs above it.
-    expect(shell["padding"]).toContain("calc(6px + var(--og-safe-bottom))");
+    expect(shell["padding"]).toContain("max(6px, calc(var(--og-safe-bottom) - 14px))");
     expect(shell["border-top"]).toBe("1px solid var(--og-line)");
     expect(shell["background"]).toBe("var(--og-glass-dense)");
     expect(shell["backdrop-filter"]).toBe("var(--og-glass-blur)");
@@ -108,7 +108,7 @@ describe("phone tab bar", () => {
     // label row that has wrapped to two lines from overlapping the page.
     expect(root["--og-tabbar-gap"]).toBe("0px");
     expect(root["--og-tabbar-h"]).toBe(
-      "var(--og-tabbar-measured-h, calc(68px + var(--og-safe-bottom)))",
+      "var(--og-tabbar-measured-h, calc(62px + max(0px, var(--og-safe-bottom) - 14px)))",
     );
     for (const selector of [".og-explore", ".og-library", ".og-settings"]) {
       expect(declarationsFor(compactBlocks(), selector)["padding-bottom"]).toBe(
@@ -119,7 +119,7 @@ describe("phone tab bar", () => {
 
   it("draws Material tabs: an icon pill and 12px labels in targets at least 48px tall", () => {
     const tab = declarationsFor(phoneBlocks(), ".og-planner__nav a");
-    expect(tab["min-height"]).toBe("56px");
+    expect(tab["min-height"]).toBe("52px");
     expect(tab["font-size"]).toBe("var(--og-text-caption)");
 
     const icon = declarationsFor(phoneBlocks(), ".og-nav__icon");
@@ -127,7 +127,7 @@ describe("phone tab bar", () => {
     expect(icon["height"]).toBe("30px");
 
     const settings = declarationsFor(phoneBlocks(), ".og-planner__settings-link");
-    expect(settings["min-height"]).toBe("56px");
+    expect(settings["min-height"]).toBe("52px");
   });
 
   it("never hides itself while the map moves", () => {

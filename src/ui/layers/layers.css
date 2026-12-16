@@ -714,3 +714,26 @@
 .og-layers__about-line { margin: 0 0 var(--og-space-1); }
 .og-layers__data summary { cursor: pointer; color: var(--og-ink-2); }
 .og-layers__data p { margin: var(--og-space-1) 0 0; }
+
+/* Phone home: one tap to the rides that start closest (QA 2026-12-15). Glass
+   over the map, the same skin as the legend, a full 48px target. */
+.og-near-rides {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--og-space-2);
+  min-height: 48px;
+  padding: 0 var(--og-space-4) 0 var(--og-space-3);
+  border: 1px solid var(--og-glass-edge);
+  border-radius: var(--og-radius-pill);
+  background: var(--og-glass-dense);
+  box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
+  -webkit-backdrop-filter: var(--og-glass-blur);
+  backdrop-filter: var(--og-glass-blur);
+  color: var(--og-ink);
+  font-size: var(--og-text-meta);
+  font-weight: 700;
+  text-decoration: none;
+  pointer-events: auto;
+}
+.og-near-rides svg { color: var(--og-primary-text); }
+.og-near-rides:focus-visible { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: 2px; }

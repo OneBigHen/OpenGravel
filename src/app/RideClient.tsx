@@ -379,6 +379,7 @@ export function RideClient({
               simulate: fixturePosition,
               presentation: readNavScreen() === "native" ? "native" : "headless",
               voiceMute: { read: isVoiceMuted, subscribe: subscribeVoiceMuted },
+              fallback: nativeShellPositionSource() ?? createBrowserPositionSource(),
               // Closing the native screen pauses the ride; Resume reopens it.
               onNativeEnded: (reason) => {
                 if (reason === "exit") void store.getState().pause();

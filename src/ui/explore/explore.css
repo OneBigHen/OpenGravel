@@ -976,3 +976,10 @@
   .og-explore__heading-row { gap: var(--og-space-2); }
   .og-explore__lens > [role="tab"] { min-width: 56px; padding-inline: var(--og-space-2); }
 }
+
+/* "Standout · Twisty · 106 mi": the facts are separate spans, and without a
+   separator they ran together ("Twisty106 mi", QA 2026-12-15). */
+.og-explore-card__fact + .og-explore-card__fact::before {
+  content: " · ";
+  color: var(--og-ink-2);
+}

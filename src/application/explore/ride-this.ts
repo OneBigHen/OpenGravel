@@ -508,8 +508,21 @@ export function takeRideToRestoreOnce(): RideId | null {
 }
 
 export function takeRideToRestoreRequestOnce(): RideToRestore | null {
-  if (pendingRideRestore === undefined) pendingRideRestore = takeRideToRestoreRequest();
+  // A new marker means a new "Ride this": the map was opened earlier in this
+  // page's life (client-side navigation keeps the module), and the old answer
+  // (usually "nothing") must not hide the ride the rider just asked for (QA
+  // 2026-12-15: map → Explore → Ride this planned a loop from Kutztown).
+  if (pendingRideRestore === undefined || hasStored(OPEN_RIDE_STORAGE_KEY)) pendingRideRestore = takeRideToRestoreRequest();
   return pendingRideRestore;
+}
+
+/** True when this tab holds a handoff record under `key` that nothing has taken yet. */
+function hasStored(key: string): boolean {
+  try {
+    return browserStorage()?.getItem(key) != null;
+  } catch {
+    return false;
+  }
 }
 
 /** A parsed field that was present but malformed, distinct from an absent one. */
@@ -897,7 +910,9 @@ export function withPreparedRoute(
 let pendingPreparedRoute: PreparedRoute | null | undefined;
 
 export function takePreparedRouteOnce(activeRideId: string | null = null): PreparedRoute | null {
-  if (pendingPreparedRoute === undefined) {
+  // A fresh handoff from Explore replaces whatever this module read on an
+  // earlier visit to the map in the same page life (see takeRideToRestoreRequestOnce).
+  if (pendingPreparedRoute === undefined || hasStored(PREPARED_ROUTE_STORAGE_KEY)) {
     pendingPreparedRoute = takePreparedRoute() ?? readKeptRoute(activeRideId);
   }
   return pendingPreparedRoute;

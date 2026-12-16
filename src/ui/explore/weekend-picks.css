@@ -48,7 +48,8 @@
 
 .og-weekend-card:focus-visible { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
 
-.og-weekend-card__map { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: var(--og-surface-2); }
+/* cover, not contain: the static map is not 16:9, and contain left empty bands above and below it (QA 2026-12-15). */
+.og-weekend-card__map { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: var(--og-surface-2); }
 
 .og-weekend-card__map--line { height: auto; aspect-ratio: 16 / 9; border-radius: 0; color: var(--og-route); }
 

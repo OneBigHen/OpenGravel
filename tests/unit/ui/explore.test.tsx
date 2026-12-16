@@ -818,8 +818,11 @@ describe("Explore UI", () => {
     await waitFor(() => expect(hosts.hosts[0]?.lastScene()?.routes).toHaveLength(1));
 
     expect(screen.queryByText(/1 mapped/)).toBeNull();
+    // A freshly framed ride needs no way back; moving the map offers one.
+    expect(screen.queryByRole("button", { name: "Recenter" })).toBeNull();
+    act(() => hosts.hosts[0]!.emit({ type: "camera-changed" }));
     const fits = hosts.hosts[0]!.fits.length;
-    fireEvent.click(screen.getByRole("button", { name: "Recenter" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Recenter" }));
     await waitFor(() => expect(hosts.hosts[0]!.fits.length).toBeGreaterThan(fits));
   });
 
@@ -1004,7 +1007,7 @@ describe("Explore UI", () => {
     expect(screen.queryByText("Long-trip considerations")).toBeNull();
     const truth = screen.getByTestId("ride-truth");
     expect(truth).toHaveTextContent("Surface unknown");
-    expect(truth).toHaveTextContent("Closures not checked for this ride");
+    expect(truth).toHaveTextContent("Closures are checked once it's on the map");
     // No bike was supplied, so the bike line says so rather than guessing one.
     expect(truth).toHaveTextContent("Not checked for your bike: no bike selected");
     // Nothing knows this ride's tank and no gas answer loaded, so no fuel line

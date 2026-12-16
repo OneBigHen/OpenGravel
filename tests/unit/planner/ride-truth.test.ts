@@ -333,7 +333,7 @@ describe("copy and edge cases", () => {
     const lines = rideTruth({ evidence: {}, distanceMeters: TWENTY_MI, bike: TOURING });
     expect(lines).toEqual([
       { tone: "unknown", text: "Surface unknown" },
-      { tone: "unknown", text: "Not checked for your bike: rough-track check did not run" },
+      { tone: "unknown", text: "Couldn't check rough sections for your bike" },
       { tone: "unknown", text: "Closure check did not answer" },
     ]);
   });
@@ -453,7 +453,7 @@ describe("a curated ride's truth", () => {
     // mileage the record actually measured.
     expect(surface).toEqual({ tone: "good", text: "2.1 mi gravel" });
     expect(bike.tone).toBe("unknown");
-    expect(checked).toEqual({ tone: "unknown", text: "Closures not checked for this ride" });
+    expect(checked).toEqual({ tone: "unknown", text: "Closures are checked once it's on the map" });
   });
 
   it("says all paved when the record says all paved", () => {
@@ -465,7 +465,7 @@ describe("a curated ride's truth", () => {
     expect(surface).toEqual({ tone: "good", text: "all paved" });
     // The stored line has no rough-track measurement, so the bike is unchecked
     // rather than declared fine.
-    expect(bike).toEqual({ tone: "unknown", text: "Not checked for your bike: rough-track check did not run" });
+    expect(bike).toEqual({ tone: "unknown", text: "Rough sections are checked for your bike once it's on the map" });
   });
 
   it("is over the bike's limit when the rider avoids the gravel it measured", () => {

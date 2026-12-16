@@ -53,14 +53,23 @@
   }
   .og-search-shortcuts { display: grid; gap: var(--og-space-1); }
   .og-search-shortcuts__ride:empty { display: none; }
-  .og-search-shortcuts__main, .og-search-shortcuts__more { display: grid; gap: var(--og-space-1); }
+  .og-search-shortcuts__main { display: grid; gap: var(--og-space-1); }
+  /* Block, not grid: a closed <details> as a grid kept a row (and a gap) for
+     its hidden content, a 50px hole under "More ways to ride" (QA 2026-12-15). */
+  .og-search-shortcuts__more { display: block; }
+  .og-search-shortcuts__loop-time > strong { display: block; padding-inline: var(--og-space-2); }
   .og-search-shortcuts__more summary, .og-nearby-trigger, .og-ride-launch__edit {
     min-height: var(--og-touch); padding-inline: var(--og-space-2); color: var(--og-primary-text);
     font: 650 var(--og-text-meta)/1.25 var(--og-face-body); text-align: start; cursor: pointer;
   }
-  .og-search-shortcuts__more summary { align-content: center; }
+  .og-search-shortcuts__more summary { display: flex; align-items: center; gap: var(--og-space-1); list-style: none; }
+  .og-search-shortcuts__more summary::-webkit-details-marker { display: none; }
+  .og-search-shortcuts__more summary::before { content: "▸"; transition: transform 120ms ease; }
+  .og-search-shortcuts__more[open] summary::before { transform: rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { .og-search-shortcuts__more summary::before { transition: none; } }
   .og-search-shortcuts__more[open] { padding-block-end: var(--og-space-2); }
   .og-search-shortcuts__more[open] > :not(summary) { margin-block-start: var(--og-space-1); }
+  .og-search-shortcuts__ride:empty + .og-nearby-trigger { margin-block-start: 0; }
   .og-nearby-trigger, .og-ride-launch__edit {
     display: flex; align-items: center; gap: var(--og-space-2); background: transparent;
     border: 0; border-radius: var(--og-radius-control);
@@ -109,4 +118,22 @@
   margin: 0 0 var(--og-space-1); padding: 0 var(--og-space-2) 0 0; border: 0;
   border-radius: var(--og-radius-control); background: transparent; color: var(--og-primary-text);
   font: 700 var(--og-text-meta)/1.2 var(--og-face-body); cursor: pointer;
+}
+
+/* After × on a ride the phone map is home again: no empty sheet frame, no
+   handle with nothing to pull up, only the Undo chip, floating where the
+   thumb is, above the map info button (QA 2026-12-15: a half-drawn sheet hung
+   at the bottom and Undo covered the "i"). */
+@media (max-width: 760px) and (min-height: 501px) {
+  .og-planner:has(.og-top-search[data-map-first]) .og-planner__sheet[data-idle="true"][data-has-ride="false"] {
+    border-color: transparent; background: transparent; box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
+  }
+  .og-planner:has(.og-top-search[data-map-first]) .og-planner__sheet[data-idle="true"][data-has-ride="false"] :is(.og-sheet__handle, .og-sheet__body, .og-sheet__foot) {
+    visibility: hidden;
+  }
+  .og-planner:has(.og-top-search[data-map-first]) .og-planner__sheet[data-idle="true"][data-has-ride="false"] .og-sheet__undo-clear {
+    pointer-events: auto; margin-inline-start: auto; margin-block-end: 48px;
+    box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
+  }
 }

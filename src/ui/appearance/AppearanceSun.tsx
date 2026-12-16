@@ -13,6 +13,7 @@
 
 import { useEffect } from "react";
 
+import { NATIVE_FIX_EVENT } from "@/application/native/native-location";
 import {
   APPEARANCE_CHANGE_EVENT,
   applyAppearance,
@@ -23,6 +24,9 @@ import {
   riderSunTheme,
   type ResolvedTheme,
 } from "./appearance";
+
+/** How often a native location fix may refresh the rider's place for the sun. */
+const NATIVE_FIX_EVERY_MS = 10 * 60_000;
 
 const CHECK_MS = 60_000;
 
@@ -48,6 +52,21 @@ export function AppearanceSun(): null {
     window.addEventListener(APPEARANCE_CHANGE_EVENT, check);
 
     let cancelled = false;
+    // Inside the iOS app the first fix can land after this check ran: take it then.
+    // The app's watcher reports about once a second; the sun needs the place
+    // once, then a refresh now and then.
+    let lastNativeAt = Number.NEGATIVE_INFINITY;
+    const onNativeFix = (event: Event): void => {
+      const detail = (event as CustomEvent<{ lat?: unknown; lon?: unknown }>).detail;
+      if (typeof detail?.lat !== "number" || typeof detail.lon !== "number") return;
+      const at = Date.now();
+      if (at - lastNativeAt < NATIVE_FIX_EVERY_MS) return;
+      lastNativeAt = at;
+      rememberRiderPlace({ lon: detail.lon, lat: detail.lat });
+      last = null;
+      check();
+    };
+    window.addEventListener(NATIVE_FIX_EVENT, onNativeFix);
     if (typeof navigator !== "undefined" && navigator.permissions?.query !== undefined && navigator.geolocation) {
       navigator.permissions
         .query({ name: "geolocation" as PermissionName })
@@ -70,6 +89,7 @@ export function AppearanceSun(): null {
       cancelled = true;
       window.clearInterval(timer);
       window.removeEventListener(APPEARANCE_CHANGE_EVENT, check);
+      window.removeEventListener(NATIVE_FIX_EVENT, onNativeFix);
     };
   }, []);
   return null;

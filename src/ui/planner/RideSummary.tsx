@@ -383,7 +383,10 @@ export function RideSummary({
     {comparing || computing ? null : <PassportRideLine line={geometry} libraryService={libraryService} />}
     {comparing || computing ? null : <RoadLooks routeId={routeLine?.routeId ?? null} line={geometry} surfaceRuns={card.surfaceRuns} distanceMeters={card.distanceMeters} turnIndexes={routeLine?.instructions?.flatMap((turn) => turn.geometryIndex === undefined ? [] : [turn.geometryIndex])} />}
     {showQuickStyle && rideStyle !== undefined ? <PhoneQuickStyle model={rideStyle} /> : null}
-    {weatherLine === null ? null : <p className="og-phone-summary__weather" data-testid="phone-weather">{weatherLine}</p>}
+    {/* The route weather row above already says the weather at the start;
+        a second, rounded-differently line under it read as a stutter
+        ("Rain possible 38%" then "Rain possible · 37%", QA 2026-12-15). */}
+    {weatherLine === null || (conditions != null && !comparing && !computing) ? null : <p className="og-phone-summary__weather" data-testid="phone-weather">{weatherLine}</p>}
     {shareOpen && shareSource !== null && shareService !== undefined ? <ShareSheet
       service={shareService}
       source={shareSource.title.trim() === "" ? { ...shareSource, title: shareTitle } : shareSource}

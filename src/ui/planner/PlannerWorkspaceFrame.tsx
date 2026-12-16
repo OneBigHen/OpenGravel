@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 /**
  * The planner's page frame: identity header, map canvas and responsive body.
  *
@@ -229,6 +231,10 @@ export function PlannerWorkspaceFrame({
         >
           <PlannerPlacesMap
             {...map}
+            {...(phone && !hiking && !tripMode ? { homeHint: <Link href="/explore" className="og-near-rides" data-testid="rides-near-you">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 17c3 0 3-10 6-10s3 10 6 10 3-6 6-6"/></svg>
+              Rides near you
+            </Link> } : {})}
             onEscape={mapFocus ? () => setMapFocus(false) : map.onEscape}
             scene={scene}
             hint={hint}

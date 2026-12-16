@@ -20,6 +20,7 @@ import { LIVE_RIDER_NAME_STORAGE_KEY, LIVE_SESSION_STORAGE_KEY } from "@/applica
 import { HIKE_EXPLORE_ORIGIN_KEY, HIKE_EXPLORE_STATE_KEY } from "@/application/map/explore-origin";
 import { KEPT_ROUTE_STORAGE_KEY } from "@/application/explore/ride-this";
 import { APPROACH_STORAGE_KEY } from "@/application/ride-session/approach-request";
+import { NATIVE_LOCATION_OK_KEY } from "@/infrastructure/native/native-geolocation";
 export const LOCAL_DATA_STORAGE_KEYS = [
   APPROACH_STORAGE_KEY,
   KEPT_ROUTE_STORAGE_KEY,
@@ -57,6 +58,8 @@ export const LOCAL_DATA_STORAGE_KEYS = [
   SPOTIFY_CLIENT_ID_STORAGE_KEY,
   VOICE_MUTED_STORAGE_KEY,
   HIDDEN_ROUTES_STORAGE_KEY,
+  // The app's note that this phone already allowed location.
+  NATIVE_LOCATION_OK_KEY,
   RIDER_REPORTS_STORAGE_KEY,
   // A live link being shared, with its write secret, and the name on it.
   LIVE_SESSION_STORAGE_KEY,
