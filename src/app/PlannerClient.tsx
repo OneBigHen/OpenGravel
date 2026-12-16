@@ -215,7 +215,9 @@ export function PlannerClient({
       // In the app, the native watcher: the web view's geolocation asks a
       // second, per-site question ("localhost would like to use
       // your location") on top of the app's own grant.
-      position: nativeShellPositionSource() ?? createBrowserPositionSource(),
+      // "While Using" only: asking for "Always" at first launch, before any
+      // ride, is the wrong moment (QA 2026-12-15); the ride asks when it starts.
+      position: nativeShellPositionSource(globalThis, Date.now, { background: false }) ?? createBrowserPositionSource(),
       autoLocate: inNativeShell() ? ("ask" as const) : ("when-granted" as const),
       memory: createPlaceMemoryStore(),
       home: (): PlaceMatch | null => {
@@ -274,12 +276,10 @@ export function PlannerClient({
    */
   const router = useRouter();
   const rideSessions = useMemo(
-    () => ({
-      controller: createRideSessionController({
-        repository: createRideSessionRepository(),
-      }),
-      pointer: rideFocusPointer,
-    }),
+    () => {
+      const sessions = createRideSessionRepository();
+      return { controller: createRideSessionController({ repository: sessions }), sessions, pointer: rideFocusPointer };
+    },
     [rideFocusPointer],
   );
   /**
@@ -364,6 +364,17 @@ export function PlannerClient({
     },
     [repository, router],
   );
+  // The pointer can outlive a finished ride; the journal's own end time decides.
+  const rideInProgress = useCallback(async (): Promise<boolean> => {
+    const read = rideSessions.pointer.read();
+    if (read.status !== "found") return false;
+    try {
+      const open = (await rideSessions.sessions.listSessions()).find((row) => row.sessionId === read.pointer.sessionId);
+      return open !== undefined && open.endedAt === null;
+    } catch {
+      return false;
+    }
+  }, [rideSessions]);
   const startFreeRide = useCallback(
     async (document: RideDocument): Promise<RideStartOutcome> => {
       const outcome = await startFreeRideFromPlanner({
@@ -424,7 +435,7 @@ export function PlannerClient({
           shareService={shareService}
           basemap={basemap}
           mapHostFactory={hostFactory}
-          rideActions={{ start: startRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb }}
+          rideActions={{ start: startRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }}
           {...(assetBasePath === undefined ? {} : { assetBasePath })}
         />
       </InstalledOfflineAreasProvider>

@@ -80,6 +80,36 @@ describe("native navigation contract", () => {
     ]);
   });
 
+  it("speaks only the maneuver kinds the iOS app decodes: forks bear, roundabouts turn", () => {
+    // QA 2026-12-16: one "keep-right" made the app refuse the whole route
+    // and the ride never got a GPS fix.
+    const base = guidedRoute();
+    const step = (id: string, kind: "keep-left" | "keep-right" | "roundabout", maneuver: "left" | null, at: number, exitNumber?: number) => ({
+      instructionId: asSessionInstructionId(id), kind, maneuver, roadName: null, targetStopId: null, atDistanceMeters: at,
+      ...(exitNumber === undefined ? {} : { exitNumber }),
+    });
+    const route: ResolvedNavigationRoute = {
+      ...base,
+      maneuvers: [
+        step("fork_l", "keep-left", null, 100),
+        step("fork_r", "keep-right", null, 200),
+        step("circle", "roundabout", "left", 300, 2),
+        step("circle_plain", "roundabout", null, 400),
+        ...(base.maneuvers ?? []).slice(1),
+      ],
+    };
+    const payload = buildNativeNavigationPayload(route, metadata);
+    expect(payload.maneuvers.map(({ kind, maneuver }) => [kind, maneuver])).toEqual([
+      ["turn", "slight-left"],
+      ["turn", "slight-right"],
+      ["turn", "left"],
+      ["turn", "straight"],
+      ["arrive", null],
+    ]);
+    expect(payload.maneuvers[2]?.exitNumber).toBe(2);
+    expect(payload.maneuvers.every((entry) => ["turn", "continue", "arrive"].includes(entry.kind))).toBe(true);
+  });
+
   it("refuses an unbound track instead of pretending it is guided navigation", () => {
     expect(() =>
       buildNativeNavigationPayload(

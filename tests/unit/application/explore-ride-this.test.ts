@@ -30,6 +30,7 @@ import {
   takePreparedRoute,
   takePreparedRouteOnce,
   takeRideToRestore,
+  takeRideToRestoreRequestOnce,
   withPreparedRoute,
   type PreparedRoute,
   type PreparedRouteStorage,
@@ -246,6 +247,33 @@ describe("Explore ride-this handoff", () => {
     // The ride session holds this line rather than a library row, so storage is
     // told to keep it instead of reclaiming it as an orphan.
     expect(preparedRouteGeometryRefs()).toEqual(["geometry-1"]);
+    window.sessionStorage.clear();
+    window.localStorage.removeItem(KEPT_ROUTE_STORAGE_KEY);
+  });
+
+  it("takes a fresh handoff even when the map already read one earlier in this page life", () => {
+    // QA 2026-12-15: open the map, go to Explore, press Ride this. Client-side
+    // navigation keeps this module, so the map's first "nothing to open" answer
+    // was reused and the ride was lost (the planner made a loop from here).
+    const record = (geometryRef: string): string => JSON.stringify({
+      version: 1,
+      rideId: "ride-1",
+      rideRevision: 1,
+      geometryRef,
+      distanceMeters: 1000,
+      durationSeconds: 600,
+      preparedAt: new Date().toISOString(),
+    });
+    window.sessionStorage.setItem(PREPARED_ROUTE_STORAGE_KEY, record("geometry-a"));
+    expect(takePreparedRouteOnce()?.geometryRef).toBe("geometry-a");
+    window.sessionStorage.setItem(PREPARED_ROUTE_STORAGE_KEY, record("geometry-b"));
+    expect(takePreparedRouteOnce()?.geometryRef).toBe("geometry-b");
+    // ...and a second render of that same visit still sees it.
+    expect(takePreparedRouteOnce()?.geometryRef).toBe("geometry-b");
+
+    markRideToRestore("ride_new" as never);
+    expect(takeRideToRestoreRequestOnce()?.rideId).toBe("ride_new");
+    expect(takeRideToRestoreRequestOnce()?.rideId).toBe("ride_new");
     window.sessionStorage.clear();
     window.localStorage.removeItem(KEPT_ROUTE_STORAGE_KEY);
   });

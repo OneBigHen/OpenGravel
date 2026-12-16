@@ -735,7 +735,7 @@ export function PlannerWorkspace({
         saveStatus.state === "quota" || activeTool !== "pan")}
       toast={placeFlow.stopAdded ? placeFlow.toast : upgradeToast}
       trip={tripCard}
-      document={document} libraryService={libraryService}
+      document={document} libraryService={libraryService} rideInProgress={rideActions?.inProgress}
       headerRef={headerRef}
       mapSlotRef={mapSlotRef}
       armedTool={armedTool}

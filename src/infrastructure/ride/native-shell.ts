@@ -12,6 +12,7 @@
 import type { PositionSource } from "@/application/ride-session/position-pipeline";
 import { spokenManeuver } from "@/application/ride-session/ride-focus-view-model";
 import type { SpeechPort } from "@/application/ride-session/speech";
+import { noteNativeFix } from "@/infrastructure/native/native-geolocation";
 
 interface KeepAwakePlugin {
   keepAwake(): Promise<void>;
@@ -71,8 +72,8 @@ interface NativeLocation {
 interface BackgroundGeolocationPlugin {
   addWatcher(
     options: {
-      readonly backgroundMessage: string;
-      readonly backgroundTitle: string;
+      readonly backgroundMessage?: string;
+      readonly backgroundTitle?: string;
       readonly requestPermissions: boolean;
       readonly stale: boolean;
       readonly distanceFilter: number;
@@ -107,7 +108,12 @@ function measured(value: number | null): number | null {
  * keeps delivering fixes (iOS shows the blue location indicator) until the
  * ride stops watching. `undefined` outside the shell.
  */
-export function nativeShellPositionSource(scope: unknown = globalThis, now: () => number = Date.now): PositionSource | undefined {
+export function nativeShellPositionSource(
+  scope: unknown = globalThis,
+  now: () => number = Date.now,
+  /** A ride keeps following with the screen off ("Always"); the planner needs only "While Using". */
+  { background = true }: { readonly background?: boolean } = {},
+): PositionSource | undefined {
   const plugin = backgroundGeolocationPlugin(scope);
   if (plugin === undefined) return undefined;
   return {
@@ -123,8 +129,7 @@ export function nativeShellPositionSource(scope: unknown = globalThis, now: () =
       try {
         id = Promise.resolve(plugin.addWatcher(
           {
-            backgroundMessage: "OpenGravel is following your ride.",
-            backgroundTitle: "Ride in progress",
+            ...(background ? { backgroundMessage: "OpenGravel is following your ride.", backgroundTitle: "Ride in progress" } : {}),
             requestPermissions: true,
             // A fresh-only watcher answers nothing until the phone moves (on
             // the owner's iPhone: no fix at all while standing at the start,
@@ -140,6 +145,7 @@ export function nativeShellPositionSource(scope: unknown = globalThis, now: () =
               return;
             }
             if (location === undefined) return;
+            noteNativeFix({ lat: location.latitude, lon: location.longitude });
             observer.position({
               coordinate: { lon: location.longitude, lat: location.latitude },
               observedAt: new Date(location.time ?? now()).toISOString(),

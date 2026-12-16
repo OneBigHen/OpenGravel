@@ -182,6 +182,18 @@ export function createRideDocumentStore(
   let checkpointDrainEpoch = 0;
   let inspectForConflict: (() => Promise<void>) | null = null;
   let cancelPendingCheckpoint = (): void => undefined;
+  /**
+   * The name a "Clear route" took off the ride. A cleared ride is no longer
+   * that ride: QA 2026-12-15 closed NightRide 2.0, planned a 1 h loop from
+   * home and the new loop was still called "NightRide 2.0". History keeps only
+   * the intent, so each clear's name is held here, keyed by its own history
+   * entry, for Undo clear (and Redo) to restore.
+   */
+  const clearedTitles = new Map<string, string>();
+  const currentEntryId = (document: RideDocument): string | null =>
+    document.history.entries[document.history.cursor]?.entryId ?? null;
+  const withTitle = (document: RideDocument, title: string | null): RideDocument =>
+    document.title === title ? document : Object.freeze<RideDocument>({ ...document, title });
 
   const store = createStore<RideDocumentState>((set, get) => ({
     document:
@@ -251,11 +263,17 @@ export function createRideDocumentStore(
         && options.newRideBike !== undefined
         ? { ...command, bike: options.newRideBike() }
         : command;
-      const result = applyRideCommand(
+      const applied = applyRideCommand(
         get().document,
         commandWithBike,
         now === undefined ? {} : { now: now() },
       );
+      let result = applied;
+      if (applied.outcome === "applied" && command.type === "ride.clear" && applied.document.title !== null) {
+        const entryId = currentEntryId(applied.document);
+        if (entryId !== null) clearedTitles.set(entryId, applied.document.title);
+        result = { ...applied, document: withTitle(applied.document, null) };
+      }
       switch (result.outcome) {
         case "applied":
           markDraftDirty(true);
@@ -284,8 +302,13 @@ export function createRideDocumentStore(
     },
 
     undo(): HistoryMoveResult {
-      const move = undoRide(get().document, now === undefined ? {} : { now: now() });
-      if (move === null) return null;
+      const undoneEntry = currentEntryId(get().document);
+      const undone = undoRide(get().document, now === undefined ? {} : { now: now() });
+      if (undone === null) return null;
+      const restoredTitle = undoneEntry === null ? undefined : clearedTitles.get(undoneEntry);
+      const move = undone.label === CLEAR_RIDE_LABEL && restoredTitle !== undefined
+        ? { ...undone, document: withTitle(undone.document, restoredTitle) }
+        : undone;
       markDraftDirty(true);
       set({
         document: move.document,
@@ -297,8 +320,13 @@ export function createRideDocumentStore(
     },
 
     redo(): HistoryMoveResult {
-      const move = redoRide(get().document, now === undefined ? {} : { now: now() });
-      if (move === null) return null;
+      const redone = redoRide(get().document, now === undefined ? {} : { now: now() });
+      if (redone === null) return null;
+      let move = redone;
+      const redoneEntry = currentEntryId(redone.document);
+      if (redone.label === CLEAR_RIDE_LABEL && redoneEntry !== null && clearedTitles.has(redoneEntry)) {
+        move = { ...redone, document: withTitle(redone.document, null) };
+      }
       markDraftDirty(true);
       set({
         document: move.document,

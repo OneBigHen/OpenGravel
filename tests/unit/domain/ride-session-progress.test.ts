@@ -55,6 +55,40 @@ describe("route progress continuity", () => {
     ).toThrow(InvalidProgressRouteError);
   });
 
+  it("puts a rider who just pressed Start on a loop at its start, not its finish", () => {
+    // QA 2026-12-15: a 1 h loop said "Now · Arrive at your destination, 0.0 mi
+    // left" at the start, because the closing street passes the start too.
+    const loop: ProgressRoute = {
+      mode: "guided",
+      geometry: [metres(0, 0), metres(1_000, 0), metres(1_000, 1_000), metres(0, 1_000), metres(0, 8)],
+      maneuvers: [],
+    };
+    const first = match(loop, fix(0, 6, 0, null));
+    expect(first.distanceAlongMeters).toBeLessThan(50);
+    expect(first.distanceRemainingMeters).toBeGreaterThan(3_900);
+  });
+
+  it("does not lean to the start for a ride restored deep into its loop", () => {
+    const loop: ProgressRoute = {
+      mode: "guided",
+      geometry: [metres(0, 0), metres(1_000, 0), metres(1_000, 1_000), metres(0, 1_000), metres(0, 8)],
+      maneuvers: [],
+    };
+    const restored = matchRouteProgress(buildProgressModel(loop), fix(0, 6, 0, null), undefined, { justStarted: false });
+    expect(restored.distanceAlongMeters).toBeGreaterThan(3_900);
+  });
+
+  it("still finds a rider who starts mid-route, away from the start", () => {
+    const loop: ProgressRoute = {
+      mode: "guided",
+      geometry: [metres(0, 0), metres(1_000, 0), metres(1_000, 1_000), metres(0, 1_000), metres(0, 8)],
+      maneuvers: [],
+    };
+    const first = match(loop, fix(1_000, 500, 0, null));
+    expect(first.distanceAlongMeters).toBeGreaterThan(1_400);
+    expect(first.distanceAlongMeters).toBeLessThan(1_600);
+  });
+
   it("does not jump to the nearer later parallel road", () => {
     const route: ProgressRoute = {
       mode: "guided",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { arrivalLabel, arrivalWithLight } from "@/application/planner/arrival";
+import { arrivalClock, arrivalLabel, arrivalWithLight, plannedArrivalClock } from "@/application/planner/arrival";
 import { formatDuration } from "@/application/planner/measurements";
 import { formatWholeMinutes } from "@/domain/format/duration";
 import { formatTempF, formatWeatherLine, plainCondition } from "@/application/weather/weather-line";
@@ -36,5 +36,17 @@ describe("one weather string", () => {
     expect(formatWeatherLine({ shortForecast: "Cloudy", rainChancePct: 40, tempF: 61 })).toBe("Cloudy · Rain 40% · 61°F");
     expect(formatTempF(49.4)).toBe("49°F");
     expect(plainCondition("Partly Sunny")).toBe("Partly Sunny");
+  });
+});
+
+describe("a plan's arrival", () => {
+  const planned = "2026-12-16T06:23:00.000Z";
+  const plannedMs = Date.parse(planned);
+  it("stays put while the plan is fresh, so reopening does not nudge it", () => {
+    expect(plannedArrivalClock(planned, 46 * 60, plannedMs + 5 * 60_000)).toBe(arrivalClock(plannedMs + 46 * 60_000));
+  });
+  it("counts from now once the plan has sat on screen (QA 2026-12-16: Back 2:09 AM at 1:32)", () => {
+    const now = plannedMs + 40 * 60_000;
+    expect(plannedArrivalClock(planned, 46 * 60, now)).toBe(arrivalClock(now + 46 * 60_000));
   });
 });

@@ -154,6 +154,18 @@ export function PlaceSearchField({
     inputRef.current?.focus({ preventScroll: true });
   }, [restoredQuery]);
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!journeySearch || !open) return;
+    // A tap anywhere outside the field and its panel closes it. The DOM tree
+    // counts here, so portalled ride choices are "inside".
+    const onOutside = (event: PointerEvent): void => {
+      const root = fieldRef.current;
+      if (root === null || (event.target instanceof Node && root.contains(event.target))) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onOutside, true);
+    return () => document.removeEventListener("pointerdown", onOutside, true);
+  }, [journeySearch, open]);
   const [answer, setAnswer] = useState<Answer | null>(null);
   // A response can arrive after the rendered handler's "searching" state,
   // but before React commits its result list. Bridge only that commit window.
@@ -356,7 +368,13 @@ export function PlaceSearchField({
     <div className="og-place-search" data-testid={`${prefix}-search-field`} ref={fieldRef}
       data-journey={journeySearch || undefined}
       onBlur={journeySearch ? (event) => {
-        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+        // iOS blurs to a null relatedTarget when a button is tapped, and the
+        // ride choices are portalled in, so React's onMouseDown guard below
+        // never sees them: closing here ate the tap on "Plan a loop" (QA
+        // 2026-12-15, iPhone). Only a focus move to somewhere else closes;
+        // a tap outside is caught by the pointerdown listener instead.
+        const next = event.relatedTarget;
+        if (!(next instanceof Node) || event.currentTarget.contains(next)) return;
         setOpen(false);
       } : undefined}
       onKeyDownCapture={journeySearch && open ? (event) => {
@@ -409,6 +427,13 @@ export function PlaceSearchField({
         // except on fields that need it.
         onMouseDown={(event) => {
           if (!(event.target instanceof Element) || event.target.closest("input, select, textarea") === null) event.preventDefault();
+        }}
+        // An action chosen here (a category, a run, a ride start) closes the
+        // panel once its own click has landed; a toggle that only discloses
+        // more of the panel, or a step inside it, keeps it open.
+        onClick={(event) => {
+          const control = event.target instanceof Element ? event.target.closest("button, a") : null;
+          if (control !== null && !control.hasAttribute("aria-expanded") && !control.hasAttribute("data-keeps-search")) setOpen(false);
         }}>{emptyActions}</div>}
       <ul
         id={listId}

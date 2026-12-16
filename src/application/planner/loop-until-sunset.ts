@@ -1,4 +1,4 @@
-import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
+import { sunriseOnDepartureDay, sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import type { Coordinate } from "@/domain/ride/types";
 
 /**
@@ -39,6 +39,10 @@ export function loopMinutesUntilSunset(input: {
   if (coordinate === null || !Number.isFinite(now.getTime())) return null;
   const daylight = sunsetOnDepartureDay(coordinate, now.toISOString());
   if (daylight === null) return null;
+  // Before sunrise it is dark now, so "home before dark" is not a ride: at
+  // 12:50 AM the chip offered "Until sunset · 6 h" (QA 2026-12-15).
+  const sunrise = sunriseOnDepartureDay(coordinate, now.toISOString());
+  if (sunrise !== null && Date.parse(sunrise) > now.getTime()) return null;
 
   const daylightMinutes = Math.floor((Date.parse(daylight.sunset) - now.getTime()) / MINUTE_MS);
   const riddenMinutes = Math.floor(

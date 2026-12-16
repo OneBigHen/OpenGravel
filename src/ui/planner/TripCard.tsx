@@ -29,16 +29,26 @@ export interface TripCardProps {
    * ride is still being planned it keeps the two-line form.
    */
   readonly compact?: boolean;
+  /**
+   * The ride's own name (an Explore "Ride this", a saved or shared ride). The
+   * one-line pill shows it instead of "Loop from <you>": QA 2026-12-15 opened
+   * NightRide 2.0 and the top said "Loop from Kutztown, PA".
+   */
+  readonly title?: string | null | undefined;
 }
 
 const CLOSE = <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>;
 const SWAP = <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4"/></svg>;
 
-export function TripCard({ startLabel, finishLabel, loop, onEdit, onClose, closeLabel, onSwap, compact = false }: TripCardProps) {
+export function TripCard({ startLabel, finishLabel, loop, onEdit, onClose, closeLabel, onSwap, compact = false, title = null }: TripCardProps) {
+  const named = title?.trim() ?? "";
   const editLabel = `Edit ride: from ${startInSentence(startLabel)} ${loop ? "and back" : `to ${finishLabel}`}`;
   if (compact) return <div className="og-trip" data-testid="trip-card" data-compact="true">
     <button type="button" className="og-trip__lines og-trip__one" data-testid="trip-edit" aria-label={editLabel} onClick={onEdit}>
-      {loop ? <>
+      {named.length > 0 ? <>
+        <span className="og-trip__dot" data-end={loop ? "loop" : "finish"} aria-hidden="true"/>
+        <span className="og-trip__label og-trip__label--finish">{named}</span>
+      </> : loop ? <>
         <span className="og-trip__dot" data-end="loop" aria-hidden="true"/>
         <span className="og-trip__label og-trip__label--finish">{`Loop from ${startInSentence(startLabel)}`}</span>
       </> : <>
@@ -95,6 +105,7 @@ export function PlannerTripCard({ document, viewModel, rideStyle, onCancelPlanni
     onSwap={rideStyle.actions.reverse}
     closeLabel={hasRide ? "Close route" : "Stop planning"}
     compact={hasRide}
+    title={document.title}
     onClose={hasRide ? onClearRide : onCancelPlanning}
     onEdit={(): void => {
       focus?.setActive(false);

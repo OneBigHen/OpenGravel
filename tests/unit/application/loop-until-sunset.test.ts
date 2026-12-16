@@ -55,6 +55,16 @@ describe("loop minutes until sunset", () => {
     })).toBe(290);
   });
 
+  it("offers nothing in the small hours: it is dark now, so 'before dark' is not a ride", () => {
+    // 05:50Z is 00:50 EST. The day's sunset is 16 hours away, which used to
+    // read as "Until sunset · 6 h" (QA 2026-12-15).
+    expect(loopMinutesUntilSunset({
+      coordinate: JIM_THORPE,
+      now: new Date("2026-12-16T05:50:00.000Z"),
+      maxMinutes: MAX_MINUTES,
+    })).toBeNull();
+  });
+
   it("caps a long afternoon at the picker's longest loop", () => {
     expect(loopMinutesUntilSunset({
       coordinate: JIM_THORPE,

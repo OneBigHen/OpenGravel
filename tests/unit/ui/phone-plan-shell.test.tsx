@@ -127,10 +127,18 @@ describe("RideSummary", () => {
       expect(arrival).toContain("Arrive");
       first.unmount();
 
-      // A refresh 37 minutes later, same plan: the arrival is the plan's own.
+      // A refresh 7 minutes later, same plan: the arrival is the plan's own.
+      vi.setSystemTime(new Date("2026-11-14T01:07:00.000Z"));
+      const second = render(<RideSummary {...base} card={planned} />);
+      expect(screen.getByTestId("route-summary").textContent).toBe(arrival);
+      second.unmount();
+
+      // Left on screen 37 minutes, the plan no longer leaves at its own instant:
+      // the arrival counts from now rather than naming a time already out of reach.
       vi.setSystemTime(new Date("2026-11-14T01:37:00.000Z"));
       render(<RideSummary {...base} card={planned} />);
-      expect(screen.getByTestId("route-summary").textContent).toBe(arrival);
+      const fromNow = new Date(Date.parse("2026-11-14T02:37:00.000Z")).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      expect(screen.getByTestId("route-summary").textContent).toContain(`Arrive ${fromNow}`);
     } finally {
       vi.useRealTimers();
     }

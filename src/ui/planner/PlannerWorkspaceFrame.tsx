@@ -1,5 +1,6 @@
 "use client";
 
+
 /**
  * The planner's page frame: identity header, map canvas and responsive body.
  *
@@ -8,6 +9,7 @@
  */
 
 import { PhoneMapFocus } from "./PhoneMapFocus";
+import { RideHomeHint } from "./RideHomeHint";
 import { HikeActivityControls } from "@/ui/planner/HikeActivityControls";
 import { useEffect, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 
@@ -58,6 +60,8 @@ export interface PlannerWorkspaceFrameProps {
   /** The phone's From / To card, while a ride is on the map; it replaces the search. */
   readonly trip?: ReactNode;
   readonly toast?: ReactNode;
+  /** Whether a ride is still open; the phone map then offers a way back to it. */
+  readonly rideInProgress?: (() => Promise<boolean>) | undefined;
   readonly children: ReactNode;
 }
 
@@ -91,6 +95,7 @@ export function PlannerWorkspaceFrame({
   activity,
   trip = null,
   toast,
+  rideInProgress,
 }: PlannerWorkspaceFrameProps) {
   useMarkLayoutReady();
   const hasDrawnRoute = map.scene.routes.some((route) => route.geometry.length >= 2);
@@ -229,6 +234,7 @@ export function PlannerWorkspaceFrame({
         >
           <PlannerPlacesMap
             {...map}
+            {...(phone && !hiking && !tripMode ? { homeHint: <RideHomeHint rideInProgress={rideInProgress} /> } : {})}
             onEscape={mapFocus ? () => setMapFocus(false) : map.onEscape}
             scene={scene}
             hint={hint}

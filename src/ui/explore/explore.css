@@ -976,3 +976,4 @@
   .og-explore__heading-row { gap: var(--og-space-2); }
   .og-explore__lens > [role="tab"] { min-width: 56px; padding-inline: var(--og-space-2); }
 }
+.og-explore-card__fact + .og-explore-card__fact::before { content: " · "; color: var(--og-ink-2); }

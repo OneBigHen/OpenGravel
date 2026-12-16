@@ -552,7 +552,7 @@ describe("startRideFromHandoff", () => {
     const controller = createRideSessionController({ now: () => NOW });
 
     const started = pointer();
-    await startRideFromHandoff({
+    const first = await startRideFromHandoff({
       controller,
       pointer: started,
       request: { ...request, surfaceRuns },
@@ -561,7 +561,7 @@ describe("startRideFromHandoff", () => {
     expect(started.writes[0]).toMatchObject({ surfaceRuns });
 
     const resumed = pointer();
-    const resumedId = newRideSessionId();
+    const resumedId = first.sessionId!;
     await startRideFromHandoff({
       controller,
       pointer: resumed,
@@ -575,8 +575,9 @@ describe("startRideFromHandoff", () => {
   it("resumes an existing session for the same ride instead of starting a second one", async () => {
     const controller = createRideSessionController({ now: () => NOW });
     const port = pointer();
+    const running = await startRideFromHandoff({ controller, pointer: pointer(), request, now: NOW });
     const start = vi.spyOn(controller, "start");
-    const existing = newRideSessionId();
+    const existing = running.sessionId!;
 
     const outcome = await startRideFromHandoff({
       controller,
@@ -589,6 +590,39 @@ describe("startRideFromHandoff", () => {
     expect(outcome).toMatchObject({ outcome: "resumed", sessionId: existing });
     expect(start).not.toHaveBeenCalled();
     expect(port.writes[0]).toMatchObject({ sessionId: existing });
+  });
+
+  it("starts afresh when the app reopens and the session the pointer names is gone", async () => {
+    // QA 2026-12-16: close the app mid-ride, reopen, press Start: the pointer
+    // still named the old session, this page had never loaded it, and Start
+    // said "recording could not start. Check device storage".
+    const controller = createRideSessionController({ now: () => NOW });
+    const port = pointer();
+    const stale = newRideSessionId();
+
+    const outcome = await startRideFromHandoff({
+      controller,
+      pointer: port,
+      request,
+      now: NOW,
+      existingSessionId: stale,
+    });
+
+    expect(outcome.outcome).toBe("started");
+    expect(outcome.sessionId).not.toBe(stale);
+    expect(port.writes.at(-1)).toMatchObject({ sessionId: outcome.sessionId });
+  });
+
+  it("starts afresh when the session the pointer names cannot be read at all", async () => {
+    const controller = createRideSessionController({ now: () => NOW });
+    vi.spyOn(controller, "resume").mockRejectedValue(new Error("storage unreadable"));
+    const port = pointer();
+    const stale = newRideSessionId();
+
+    const outcome = await startRideFromHandoff({ controller, pointer: port, request, now: NOW, existingSessionId: stale });
+
+    expect(outcome.outcome).toBe("started");
+    expect(outcome.sessionId).not.toBe(stale);
   });
 
   it("returns the reducer's refusal and writes no pointer", async () => {

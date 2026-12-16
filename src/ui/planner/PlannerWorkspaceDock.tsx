@@ -331,6 +331,8 @@ export function PlannerWorkspaceDock({
         data-idle={idle && !placeSheet ? "true" : undefined}
         data-ride-tools-top={searchOwnsIdle || undefined}
         data-has-ride={hasChoices ? "true" : "false"}
+        // Nothing of the rider's own on it: no dropped start, only where they are (or nothing).
+        data-blank={idle && !placeSheet && detent === "peek" && ["gps", "saved", undefined].includes(results.actions.document.intent.start?.provenance.type) ? "true" : undefined}
         data-planning={planning ? "true" : undefined}
         label="Ride planning"
         detent={sheetDetent === "expanded" ? "full" : sheetDetent === "half" || sheetDetent === "ride" ? "half" : "peek"}

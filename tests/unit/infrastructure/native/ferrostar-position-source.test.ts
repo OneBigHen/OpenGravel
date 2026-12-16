@@ -123,6 +123,19 @@ describe("Ferrostar position source (F2)", () => {
     expect(observer.error).toHaveBeenCalledWith({ code: "position-unavailable" });
   });
 
+  it("a refused start hands the ride to the app's own GPS when one is given", async () => {
+    const { fake } = bridge(false);
+    const observer = { position: vi.fn(), error: vi.fn() };
+    const stopFallback = vi.fn();
+    const fallback = { permission: async () => "granted" as const, watch: vi.fn(() => ({ stop: stopFallback })) };
+    const watch = createFerrostarPositionSource({ bridge: fake, payload, fallback }).watch(observer);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fallback.watch).toHaveBeenCalledWith(observer);
+    expect(observer.error).not.toHaveBeenCalled();
+    watch.stop();
+    expect(stopFallback).toHaveBeenCalled();
+  });
+
   it("a re-planned route replaces the running one in place; the native screen never closes (F3)", async () => {
     vi.useFakeTimers();
     try {

@@ -19,6 +19,7 @@ import {
   surpriseLoopCommand, roadCharacterCommand, surfacePreferenceCommand,
   placeFinishCommand,
   placeStartCommand,
+  clearRideCommand,
 } from "@/ui/stores/ride-document-store";
 
 const FIXED = "2026-09-17T00:00:00.000Z";
@@ -291,4 +292,50 @@ it("authors a GPS Surprise in one revision while keeping the rider's settings", 
   expect(revision).toBe(previous.revision + 1);
   expect(intent).toMatchObject({ shape: "loop", loopHeading: "east", start: { coordinate: ORIGIN, provenance: { type: "gps" } },
     time: { kind: "budget", targetMinutes: 40, toleranceMinutes: 5 }, roadCharacter: "curvy", surface: previous.intent.surface });
+});
+
+describe("Clear route takes the ride's name with it", () => {
+  it("drops a named ride's name, Undo clear brings it back and Redo drops it again", () => {
+    // QA 2026-12-15: close NightRide 2.0, plan a 1 h loop from home, and the
+    // new loop was still called "NightRide 2.0".
+    const named = { ...createRideDocument({ now: FIXED }), title: "NightRide 2.0" };
+    const store = createRideDocumentStore({ now, document: named });
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    store.getState().dispatch(placeFinishCommand(store.getState().document, DESTINATION, now));
+    expect(store.getState().document.title).toBe("NightRide 2.0");
+
+    const cleared = store.getState().dispatch(clearRideCommand(store.getState().document));
+    expect(cleared.outcome).toBe("applied");
+    expect(store.getState().document.title).toBeNull();
+
+    expect(store.getState().undo()?.label).toBe("Clear route");
+    expect(store.getState().document.title).toBe("NightRide 2.0");
+    expect(store.getState().document.intent.finish).not.toBeNull();
+
+    store.getState().redo();
+    expect(store.getState().document.title).toBeNull();
+  });
+
+  it("never hands one ride's name to another ride's Undo clear", () => {
+    const named = { ...createRideDocument({ now: FIXED }), title: "NightRide 2.0" };
+    const store = createRideDocumentStore({ now, document: named });
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    store.getState().dispatch(placeFinishCommand(store.getState().document, DESTINATION, now));
+    store.getState().dispatch(clearRideCommand(store.getState().document));
+    // A new, unnamed ride, cleared too.
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    store.getState().dispatch(placeFinishCommand(store.getState().document, DESTINATION, now));
+    store.getState().dispatch(clearRideCommand(store.getState().document));
+
+    store.getState().undo();
+    expect(store.getState().document.title).toBeNull();
+  });
+
+  it("leaves an unnamed ride unnamed", () => {
+    const store = createRideDocumentStore({ now });
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    store.getState().dispatch(clearRideCommand(store.getState().document));
+    store.getState().undo();
+    expect(store.getState().document.title).toBeNull();
+  });
 });

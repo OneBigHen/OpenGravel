@@ -141,6 +141,13 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the
+  home-indicator inset, not taller. The phone map home gets one "Rides near
+  you" pill. After × an empty lowered sheet disappears and only Undo floats;
+  a dropped start or an opened sheet still shows it. The compact trip pill
+  names the ride. Rider-picked roads draw fainter (0.45, 1 px) so the route
+  stays the strongest line.
+
 - 2026-12-12 Ride screen. Put the direction arrow on a light inset and give
   the distance number more weight than its unit. Menu keeps a 56 px target
   and a label even at 320 px. Use the width of each readout to size wide

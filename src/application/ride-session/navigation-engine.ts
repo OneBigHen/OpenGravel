@@ -120,6 +120,9 @@ function sameBinding(
   );
 }
 
+/** How long after Start a ride's first matched fix may lean toward the route's start. */
+const JUST_STARTED_MS = 10 * 60_000;
+
 export function createRideNavigationEngine(
   options: RideNavigationEngineOptions,
 ): RideNavigationEngine {
@@ -273,7 +276,11 @@ export function createRideNavigationEngine(
     // would let a foreign line decide the ride's off-route state.
     if (model === null || guidanceMessage !== null || !routeStillBound()) return;
 
-    const matchedFrame = matchRouteProgress(model, fix, frame ?? undefined);
+    // Only a ride in its first minutes leans its first fix toward the start: a
+    // ride restored deep into a loop must not snap back to the opening leg.
+    const sinceStartMs = Date.parse(fix.observedAt) - Date.parse(navigation.startedAt);
+    const justStarted = !Number.isFinite(sinceStartMs) || sinceStartMs < JUST_STARTED_MS;
+    const matchedFrame = matchRouteProgress(model, fix, frame ?? undefined, { justStarted });
     frame = sourceOffRoute === null
       ? matchedFrame
       : {
