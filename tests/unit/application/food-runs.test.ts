@@ -19,7 +19,7 @@ const lunchOnly = { zone: ZONE, ranges: [["2026-06-13T11:00", "2026-06-13T13:20"
 
 describe("food run kinds", () => {
   it("offers the runs riders ask for, and events", () => {
-    expect(FOOD_RUNS.map((kind) => kind.label)).toEqual(["Ice cream", "Diner", "Coffee", "Pie & bakery", "BBQ", "Brewery", "Happy hour", "Sunset", "Sunrise", "Events"]);
+    expect(FOOD_RUNS.map((kind) => kind.label)).toEqual(["Ice cream", "Diner", "Coffee", "Pie & bakery", "BBQ", "Brewery", "Happy hour", "Sunset", "Sunrise", "Stars", "Events"]);
     expect(foodRunKind("bbq")?.query).toBe("barbecue");
     expect(foodRunKind("happy-hour")?.query).toBeNull();
     expect(foodRunKind("nope")).toBeNull();

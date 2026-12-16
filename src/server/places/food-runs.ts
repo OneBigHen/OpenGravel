@@ -36,6 +36,9 @@ import type { Coordinate } from "@/domain/ride/types";
 import type { TomTomPlaceSearch } from "@/infrastructure/geocoding/tomtom";
 import type { HourlyForecastSource } from "@/server/weather/forecast-source";
 
+import { upcomingNights } from "@/application/sky/night-sky";
+
+import { darkSkyCandidates, nightFacts, type TownLights } from "./dark-sky";
 import { skyOutlook, sunriseCandidates, sunsetCandidates, upcomingSunMoments, type OverlookSpots } from "./sunset-overlooks";
 
 export const FOOD_RUN_RING_METERS = 36_000;
@@ -52,6 +55,10 @@ export const HAPPY_HOUR_CACHE_TTL_MS = 60 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 200;
 /** A sun run looks this many sunsets (or sunrises) ahead: about what the hourly forecast covers. */
 export const SUN_OUTLOOK_DAYS = 7;
+/** A dark-sky run looks back this far for tonight's dusk, so a ride after midnight still plans for the night it is in. */
+const NIGHT_LOOKBACK_MS = 12 * 60 * 60 * 1000;
+/** A night is still worth riding out into with this much of it left: the ride (up to 60 mi) and time under the stars. */
+const NIGHT_LEFT_MS = 3 * 60 * 60 * 1000;
 /** A later day's overlooks are measured from this long before its sun: after the day before's, before its own. */
 const SUN_DAY_LEAD_MS = 3 * 60 * 60 * 1000;
 /** Half the happy-hour box: 0.55° of latitude is ~38 mi; longitude stays under the feed's 1.5° side. */
@@ -68,6 +75,8 @@ export interface FoodRunDeps {
   readonly overlooks?: () => Promise<OverlookSpots>;
   /** The hourly forecast, for the sky at sunset. */
   readonly forecast?: HourlyForecastSource | undefined;
+  /** The town lights, for how dark a dark-sky overlook's sky is. */
+  readonly townLights?: () => Promise<TownLights>;
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -223,6 +232,28 @@ export async function handleFoodRunRequest(url: URL, deps: FoodRunDeps, signal?:
     const outlook = deps.forecast && places.length > 0 ? await skyOutlook(deps.forecast, at, moments, signal) : [];
     const sky = outlook.find((entry) => entry.nth === nth) ?? null;
     return { status: 200, body: { status: "ok", kind: kind.id, places, sky, outlook, nth } };
+  }
+
+  if (kind.id === "dark-sky") {
+    const nthRaw = url.searchParams.get("nth");
+    const nth = nthRaw === null ? 0 : Number(nthRaw);
+    if (!Number.isInteger(nth) || nth < 0 || nth >= SUN_OUTLOOK_DAYS) return validation(`nth must be a whole number from 0 to ${SUN_OUTLOOK_DAYS - 1}.`);
+    const [spots, towns] = await Promise.all([
+      deps.overlooks ? deps.overlooks().catch((): OverlookSpots => ({ status: "unavailable", reason: "Overlooks are unavailable right now." }))
+        : Promise.resolve<OverlookSpots>({ status: "unavailable", reason: "Overlooks aren't set up on this server." }),
+      deps.townLights ? deps.townLights().catch((): TownLights => ({ status: "unavailable", reason: "Dark-sky estimates are unavailable right now." }))
+        : Promise.resolve<TownLights>({ status: "unavailable", reason: "Dark-sky estimates aren't set up on this server." }),
+    ]);
+    if (spots.status !== "ok") return { status: 200, body: { status: "unavailable", kind: kind.id, reason: spots.reason } };
+    if (towns.status !== "ok") return { status: 200, body: { status: "unavailable", kind: kind.id, reason: towns.reason } };
+    // Tonight, even after midnight while it is still dark; a night with too little dark left to ride out for is over.
+    const nights = upcomingNights(at, now - NIGHT_LOOKBACK_MS, SUN_OUTLOOK_DAYS + 1).filter((night) => night.dawnMs > now + NIGHT_LEFT_MS).slice(0, SUN_OUTLOOK_DAYS);
+    const places = darkSkyCandidates(spots.spots, towns.towns, at);
+    const skies = deps.forecast && places.length > 0
+      // The sky when the dark begins, or now when it already has (the forecast holds no past hours).
+      ? await skyOutlook(deps.forecast, at, nights.map((night) => Math.max(now, night.dark?.fromMs ?? night.duskMs)), signal)
+      : [];
+    return { status: 200, body: { status: "ok", kind: kind.id, places, nights: nightFacts(nights, skies), nth } };
   }
 
   let answer: FoodRunAnswer;
