@@ -57,6 +57,9 @@ type Results = {
   readonly leadAction?: { readonly label: string; readonly kind: FoodRunId; readonly nth: number } | null;
 };
 
+/** A sun run's one-tap plan: the overlook, the show, then the place after. */
+const EVENING_LABEL = { evening: "Make an evening of it", morning: "Make a morning of it" } as const;
+
 /**
  * "0.5 mi · 412 South York Road": the rider's distance (or the one the
  * search already gave) and the street, each once.
@@ -223,7 +226,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
    * Directions to a place; `arriveBy` also sets when the ride must be there (a sunset or sunrise run's settle time).
    * With `visit`, the ride goes by way of an overlook first and the arrival is for it ("Make an evening of it").
    */
-  const directions = useCallback(async (place: PlaceMatch, arriveBy?: ArrivalTarget, visit?: { readonly overlook: PlaceMatch; readonly lingerMinutes: number; readonly label: string }) => {
+  const directions = useCallback(async (place: PlaceMatch, arriveBy?: ArrivalTarget, visit?: { readonly overlook: PlaceMatch; readonly lingerMinutes: number; readonly kind: "evening" | "morning" }) => {
     const ticket = ++operation.current;
     const revision = rideStore.getState().document.revision;
     setBusy(true);
@@ -233,7 +236,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     const fix = outcome.status === "located" ? outcome : null;
     const result = rideStore.getState().dispatch(visit === undefined ? directionsCommand(document, { ...place, placeId: place.id }, fix)
       : eveningCommand(document, { ...place, placeId: place.id }, fix,
-        { place: { ...visit.overlook, placeId: visit.overlook.id }, arriveBy, lingerMinutes: visit.lingerMinutes }, visit.label));
+        { place: { ...visit.overlook, placeId: visit.overlook.id }, arriveBy, lingerMinutes: visit.lingerMinutes }, EVENING_LABEL[visit.kind]));
     setBusy(false);
     if (result.outcome !== "applied") return;
     // A ride to an overlook arrives before the sun: the real route's time sets when it leaves, and its
@@ -255,7 +258,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     const letGo = () => { const focused = window.document.activeElement; if (focused instanceof HTMLInputElement && focused.dataset.testid !== "start-search") focused.blur(); };
     letGo();
     requestAnimationFrame(() => requestAnimationFrame(letGo));
-    toast(visit === undefined ? "Directions set" : visit.label.includes("morning") ? "Morning planned" : "Evening planned", true);
+    toast(visit === undefined ? "Directions set" : visit.kind === "morning" ? "Morning planned" : "Evening planned", true);
     if (outcome.status === "located") {
       uiStore.getState().setCameraUserOwned(false);
       uiStore.getState().requestFit(null);
@@ -523,14 +526,14 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
           const row = results.rows?.find((entry) => entry.place.id === place.id);
           const timed = row?.leaveAtMs !== undefined && row.leaveAtMs > Date.now() && row.arriveByMs !== undefined;
           void directions(place, timed ? arrivalTargetAt(row.arriveByMs!) ?? undefined : undefined);
-        }} eveningLabel={results.chip.id === "run:sunrise" ? "Make a morning of it" : "Make an evening of it"}
+        }} eveningLabel={EVENING_LABEL[results.chip.id === "run:sunrise" ? "morning" : "evening"]}
         onEvening={(row) => {
           // Be at the overlook by the settle time (when there is time in hand), stay for the show, then ride on.
           if (row.thenPlace === undefined) return;
           const timed = row.leaveAtMs !== undefined && row.leaveAtMs > Date.now() && row.arriveByMs !== undefined;
           const arriveBy = timed ? arrivalTargetAt(row.arriveByMs!) ?? undefined : undefined;
           const lingerMinutes = row.doneMs !== undefined && row.arriveByMs !== undefined ? (row.doneMs - row.arriveByMs) / 60_000 : 30;
-          void directions(row.thenPlace, arriveBy, { overlook: row.place, lingerMinutes, label: results.chip.id === "run:sunrise" ? "Make a morning of it" : "Make an evening of it" });
+          void directions(row.thenPlace, arriveBy, { overlook: row.place, lingerMinutes, kind: results.chip.id === "run:sunrise" ? "morning" : "evening" });
         }} />
     </> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
       <button type="button" className="og-result-row__main" data-testid="category-result" data-place-result={place.id} onClick={() => openResult(place)}>

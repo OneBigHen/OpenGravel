@@ -36,7 +36,8 @@ export function StopResults({ rows, along, gas, onOpen, onAdd, onDirections, onE
   return <ul className="og-stop-list">{rows.map((row, index) => {
     const { place, extra } = row;
     const best = index === 0 && row.open !== false && !row.beyondRange && !row.onwardOutOfRange;
-    return <li key={place.id} className="og-result-row" data-best={best || undefined}>
+    const evening = onEvening !== undefined && row.thenPlace !== undefined && row.open === true;
+    return <li key={place.id} className="og-result-row" data-best={best || undefined} data-evening={evening || undefined}>
       <button type="button" className="og-result-row__main" data-testid="category-result" data-place-result={place.id} onClick={() => onOpen(place)}>
         {best && <span className="og-stop-best" data-testid="best-stop">Best stop</span>}
         <strong>{place.name}</strong>
@@ -55,8 +56,8 @@ export function StopResults({ rows, along, gas, onOpen, onAdd, onDirections, onE
       </button> : <button type="button" className="og-result-row__go" data-testid="category-result-directions" aria-label={`Directions to ${place.name}`} title="Directions" onClick={() => onDirections(place)}>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20v-6a4 4 0 0 1 4-4h10M14 6l4 4-4 4"/></svg>
       </button>}
-      {onEvening && row.thenPlace && row.open === true ? <button type="button" className="og-secondary og-stop-evening" data-testid="stop-evening"
-        aria-label={`${eveningLabel}: ${place.name}, then ${row.thenPlace.name}`} onClick={() => onEvening(row)}>{eveningLabel}</button> : null}
+      {evening ? <button type="button" className="og-secondary og-stop-evening" data-testid="stop-evening"
+        aria-label={`${eveningLabel}: ${place.name}, then ${row.thenPlace!.name}`} onClick={() => onEvening!(row)}>{eveningLabel}</button> : null}
     </li>;
   })}</ul>;
 }

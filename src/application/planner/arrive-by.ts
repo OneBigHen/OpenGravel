@@ -113,12 +113,32 @@ export function arrivalLeadSeconds(
   if (index === -1 || intent.start === null) return null;
   const end = intent.finish ?? intent.start;
   const points = [intent.start.coordinate, ...intent.stops.map((stop) => stop.coordinate), end.coordinate];
+  const stays = lingerSeconds(intent.stops.slice(0, index));
   const legs = routeLegs(line, points, { distanceMeters: lineMeters(line), durationSeconds });
   let seconds = 0;
   for (let leg = 1; leg <= index + 1; leg += 1) {
     const measured = legs[leg];
-    if (measured?.kind !== "measured" || measured.durationSeconds === null) return null;
+    if (measured?.kind !== "measured" || measured.durationSeconds === null) {
+      // An overlook often sits up a footpath, past the legs' lane-wide reach of the road:
+      // read where the road comes nearest it instead, within a short walk.
+      const share = nearestShare(line, intent.stops[index]!.coordinate);
+      return share === null ? null : share * durationSeconds + stays;
+    }
     seconds += measured.durationSeconds;
   }
-  return seconds + lingerSeconds(intent.stops.slice(0, index));
+  return seconds + stays;
+}
+
+/** How far a stop may sit from the road it is reached by and still be read along it: a short walk. */
+const STOP_REACH_METERS = 1_500;
+
+/** The share of the line, by distance, to where it comes nearest `point`; `null` past a short walk. */
+function nearestShare(line: readonly Coordinate[], point: Coordinate): number | null {
+  let along = 0, best = Number.POSITIVE_INFINITY, bestAlong = 0;
+  for (let index = 0; index < line.length; index += 1) {
+    if (index > 0) along += haversine(line[index - 1]!, line[index]!);
+    const away = haversine(line[index]!, point);
+    if (away < best) { best = away; bestAlong = along; }
+  }
+  return best <= STOP_REACH_METERS && along > 0 ? bestAlong / along : null;
 }

@@ -108,7 +108,9 @@ function eveningLine(rideSeconds: number | undefined, intent: RideDocument["inte
   const there = leaves + lead * 1000;
   const done = leaves + (rideSeconds + lingerSeconds(intent.stops)) * 1000;
   const stay = stop.lingerMinutes ? `, ${stop.lingerMinutes} min there` : "";
-  const next = intent.finish?.label ? `then ${intent.finish.label} about ${arrivalClock(done)}` : `arrive about ${arrivalClock(done)}`;
+  // The place's own name, not its whole address ("Olive Branch Family Diner", not "…, Brecknock, PA").
+  const finish = intent.finish?.label?.split(",")[0]?.trim();
+  const next = finish ? `then ${finish} about ${arrivalClock(done)}` : `arrive about ${arrivalClock(done)}`;
   return `At ${stop.label ?? "your stop"} ${arrivalClock(there)}${stay}, ${next}`;
 }
 

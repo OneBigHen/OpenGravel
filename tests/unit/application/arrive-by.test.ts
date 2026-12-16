@@ -67,6 +67,12 @@ describe("an arrival at a stop", () => {
     expect(lead).toBeCloseTo(1_000 + 600, -1);
   });
 
+  it("reads an overlook up a footpath where the road comes nearest it", () => {
+    // ~600 m east of the road: past a leg's lane-wide reach, within a short walk.
+    const uphill = { ...overlook, coordinate: { lon: line[10]!.lon + 0.007, lat: line[10]!.lat } };
+    expect(arrivalLeadSeconds({ start, finish, stops: [uphill], time: at }, line, 3_000)).toBeCloseTo(1_000, -1);
+  });
+
   it("is not measured when the stop is off this line (a route for an older ride)", () => {
     const away = { ...overlook, coordinate: { lon: -76.5, lat: 39.93 } };
     expect(arrivalLeadSeconds({ start, finish, stops: [away], time: at }, line, 3_000)).toBeNull();
