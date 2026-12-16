@@ -1,5 +1,6 @@
 "use client";
 
+import { lingerSeconds } from "@/application/planner/arrive-by";
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { sunriseOnDepartureDay, sunsetOnDepartureDay } from "@/application/long-trip";
@@ -35,8 +36,9 @@ export function RouteContext(props: { readonly route: DaylightRoute; readonly in
  */
 function RouteDaylightChip({ route, intent }: { readonly route: DaylightRoute; readonly intent: RideDocument["intent"] }) {
   const [open, setOpen] = useState(false);
-  const departure = usePlannerDaylight({ departure: intent.departure, time: intent.time, durationSeconds: route.durationSeconds });
-  const arrival = departure.departureAt === null ? null : Date.parse(departure.departureAt) + route.durationSeconds * 1000;
+  const departure = usePlannerDaylight({ departure: intent.departure, time: intent.time, durationSeconds: route.durationSeconds, ride: intent, line: route.geometry });
+  // The ride ends after its stays too (a sunset's half hour at the overlook).
+  const arrival = departure.departureAt === null ? null : Date.parse(departure.departureAt) + (route.durationSeconds + lingerSeconds(intent.stops)) * 1000;
   const daylight = useMemo(() => {
     if (departure.departureAt === null || arrival === null || !Number.isFinite(arrival)) return null;
     const end = route.geometry.at(-1);

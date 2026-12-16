@@ -75,8 +75,17 @@ export interface StopPoint {
   readonly coordinate: Coordinate;
   readonly label?: string;
   readonly arrivalIntent?: StopArrivalIntent;
+  /**
+   * How long the rider means to stay (a sunset's show, a meal), in whole
+   * minutes, 0 to {@link MAX_LINGER_MINUTES}. It moves every later arrival:
+   * the ride's clock pauses here. Absent is "no plan", not zero.
+   */
+  readonly lingerMinutes?: number;
   readonly provenance: LocationProvenance;
 }
+
+/** The longest stay a stop may plan: four hours. */
+export const MAX_LINGER_MINUTES = 240;
 
 /** A shaping anchor: routes through it, never appears in guidance (§4). */
 export interface ShapingPoint {
@@ -101,6 +110,12 @@ export type TimeIntent =
       readonly localTime: string;
       readonly date: string;
       readonly toleranceMinutes: number;
+      /**
+       * The stop the arrival is for ("at the overlook by 4:22"); absent, it is
+       * the finish. It always names one of the ride's stops: removing that stop
+       * drops the arrival with it.
+       */
+      readonly atStopId?: StopId;
     };
 
 /** When the ride starts (§3). */

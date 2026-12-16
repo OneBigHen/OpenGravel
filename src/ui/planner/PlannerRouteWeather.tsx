@@ -14,7 +14,8 @@
  */
 
 import type { PlannerPreparationRoute } from "@/application/preparation/planner-context";
-import type { DepartureIntent, TimeIntent } from "@/domain/ride/types";
+import type { DepartureIntent, RideIntent, TimeIntent } from "@/domain/ride/types";
+import { lingerSeconds } from "@/application/planner/arrive-by";
 import { plannerDepartureOf, useMinuteClock, usePlannerDaylight } from "@/ui/planner/hooks/usePlannerDaylight";
 import { conditions } from "@/application/weather/ride-conditions";
 import { formatDuration } from "@/application/planner/measurements";
@@ -47,18 +48,20 @@ export interface PlannerRouteWeatherProps {
   readonly instructions?: readonly RouteInstruction[] | undefined;
   readonly departure: DepartureIntent;
   readonly time: TimeIntent;
+  /** The ride's points, so an arrival at a stop leaves by the legs up to it. */
+  readonly ride?: Pick<RideIntent, "start" | "stops" | "finish"> | undefined;
   readonly showVerdict?: boolean;
   readonly onExpand?: (() => void) | undefined;
   /** Sets the ride's departure: "Leave then" on the best time to ride. */
   readonly onDepartureChange?: ((departure: DepartureIntent) => void) | undefined;
 }
 
-export function PlannerRouteWeather({ route, departure, time, showVerdict = true, onExpand, onDepartureChange, surfaceRuns, instructions }: PlannerRouteWeatherProps) {
+export function PlannerRouteWeather({ route, departure, time, ride, showVerdict = true, onExpand, onDepartureChange, surfaceRuns, instructions }: PlannerRouteWeatherProps) {
   const durationSeconds =
     route === null || !Number.isFinite(route.durationSeconds) || route.durationSeconds <= 0
       ? null
       : route.durationSeconds;
-  const { departureAt, riderTimeZone } = usePlannerDaylight({ departure, time, durationSeconds });
+  const { departureAt, riderTimeZone } = usePlannerDaylight({ departure, time, durationSeconds, ride, line: route?.geometry });
   const subject: RouteWeatherSubject | null =
     route === null || departureAt === null || durationSeconds === null
       ? null
@@ -95,8 +98,8 @@ export function PlannerRouteWeather({ route, departure, time, showVerdict = true
   const strip = <RouteWeatherStrip state={state} timeZone={riderTimeZone ?? null} />;
   if (!showVerdict) return <div className="og-route-weather-well" data-testid="planner-route-weather">{strip}</div>;
 
-  const leavesNow = plannerDepartureOf({ departure, time, durationSeconds }).kind === "now";
-  const finish = Date.parse(departureAt) + durationSeconds * 1000;
+  const leavesNow = plannerDepartureOf({ departure, time, durationSeconds, ride, line: subject.line }).kind === "now";
+  const finish = Date.parse(departureAt) + (durationSeconds + lingerSeconds(ride?.stops ?? [])) * 1000;
   const end = subject.line.at(-1);
   const startLight = departureDaylight(subject.line[0], departureAt);
   const arrival = new Date(finish).toISOString();

@@ -43,7 +43,9 @@ import type {
   RidePoint,
   StopArrivalIntent,
   StopPoint,
+  TimeIntent,
 } from "@/domain/ride/types";
+import { MAX_LINGER_MINUTES } from "@/domain/ride/types";
 import { DRAFT_DIRTY_STORAGE_KEY } from "@/application/persistence/local-data-keys";
 
 export type SaveIndicatorState =
@@ -835,6 +837,34 @@ export function directionsCommand(document: RideDocument, place: SearchedPlace, 
     finish: searchedEndpointCommand(document, "finish", place, place.label).point };
 }
 
+/** The stay and arrival an evening (or a morning) plans at its overlook. */
+export interface OverlookVisit {
+  readonly place: SearchedPlace;
+  /** Be there by: the settle time before the sun; absent, the ride leaves now. */
+  readonly arriveBy?: ArrivalTarget | undefined;
+  /** Minutes there, the show over. */
+  readonly lingerMinutes: number;
+}
+
+/**
+ * "Make an evening of it": directions to the place after (a happy hour, a
+ * breakfast) by way of the overlook, there by the settle time and staying for
+ * the show. One command, so one undo takes the whole plan back.
+ */
+export function eveningCommand(document: RideDocument, after: SearchedPlace, fix: Parameters<typeof currentLocationStartCommand>[1] | null,
+  visit: OverlookVisit, label = "Make an evening of it"): RideCommand {
+  const { coordinate, label: name, provider, placeId } = visit.place;
+  const stop: StopPoint = {
+    id: newStopId(), kind: "stop", coordinate: { lon: coordinate.lon, lat: coordinate.lat }, label: name, arrivalIntent: "scenic",
+    lingerMinutes: Math.max(0, Math.min(MAX_LINGER_MINUTES, Math.round(visit.lingerMinutes))),
+    provenance: { type: "search", provider, query: name, ...(placeId === undefined ? {} : { placeId }) },
+  };
+  return { ...commandBase(document, "rider", label), type: "ride.directions",
+    start: fix === null ? null : currentLocationStartCommand(document, fix).point,
+    finish: searchedEndpointCommand(document, "finish", after, after.label).point,
+    via: [stop], time: visit.arriveBy === undefined ? { kind: "none" } : { ...arriveByTime(visit.arriveBy), atStopId: stop.id } };
+}
+
 export function surpriseLoopCommand(document: RideDocument, fix: Parameters<typeof currentLocationStartCommand>[1],
   pick: NonNullable<Extract<RideCommand, { type: "ride.loopFrom" }>["surprise"]>): RideCommand {
   const { heading, targetMinutes, toleranceMinutes } = pick;
@@ -1118,6 +1148,10 @@ export function loopTimeCommand(
   };
 }
 
+function atStopOf(time: TimeIntent): { readonly atStopId?: StopId } {
+  return time.kind === "arriveBy" && time.atStopId !== undefined ? { atStopId: time.atStopId } : {};
+}
+
 export function arriveByCommand(
   document: RideDocument,
   arrival: ArrivalTarget | null,
@@ -1125,7 +1159,8 @@ export function arriveByCommand(
   return {
     ...commandBase(document, "rider", arrival === null ? "Clear arrival time" : "Arrive by"),
     type: "time.set",
-    time: arrival === null ? { kind: "none" } : arriveByTime(arrival),
+    // A new time for an arrival at a stop (the sunset's overlook) is still for that stop.
+    time: arrival === null ? { kind: "none" } : { ...arriveByTime(arrival), ...atStopOf(document.intent.time) },
   };
 }
 

@@ -94,7 +94,15 @@ export type RideCommand =
   | (RideCommandBase<"ride.shape.set"> & {
       readonly shape: RideIntent["shape"];
     })
-  | (RideCommandBase<"ride.directions"> & { readonly start: RidePoint | null; readonly finish: RidePoint; readonly keepWaypoints?: boolean })
+  | (RideCommandBase<"ride.directions"> & {
+      readonly start: RidePoint | null;
+      readonly finish: RidePoint;
+      readonly keepWaypoints?: boolean;
+      /** Stops on the way, in order (an evening's overlook before the bar); replaces any kept ones. */
+      readonly via?: readonly StopPoint[];
+      /** The ride's time with it, so the whole plan is one step to undo (an arrival at one of `via`). */
+      readonly time?: TimeIntent;
+    })
   | (RideCommandBase<"ride.loopFrom"> & {
       readonly start: RidePoint;
       readonly surprise?: { readonly heading: Exclude<LoopHeading, "any">; readonly targetMinutes: number; readonly toleranceMinutes: number };

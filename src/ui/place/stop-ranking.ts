@@ -27,6 +27,10 @@ export interface StopRow {
   note?: string;
   /** Where to ride on to afterwards (a sunset run's happy hour). */
   then?: string;
+  /** The place `then` names: "Make an evening of it" rides there by way of this one. */
+  thenPlace?: PlaceMatch;
+  /** A sun run's overlook: when the show is over and the rider leaves it (epoch ms). */
+  doneMs?: number;
   /** When to leave for it (a sunset run's "leave by", epoch ms): Directions plans the ride for then. */
   leaveAtMs?: number;
   /** A sun run's overlook: when to be there (epoch ms); Directions plans the ride to arrive then. */

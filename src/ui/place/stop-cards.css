@@ -25,12 +25,16 @@
 .og-stop-timing { display: flex; flex-wrap: wrap; gap: 0 var(--og-space-2); }
 .og-stop-timing b { color: var(--og-ink); }
 .og-stop-list .og-result-row .og-stop-why { margin-top: var(--og-space-1); color: var(--og-ink); }
-.og-planner .og-stop-list .og-result-row .og-stop-add {
+.og-planner .og-stop-list .og-result-row .og-stop-add,
+.og-planner .og-stop-list .og-result-row .og-stop-evening {
   display: grid; flex: none; width: auto; place-items: center; align-content: center;
   min-height: var(--og-touch); padding: var(--og-space-2); border: 1px solid var(--og-line-strong);
   border-radius: var(--og-radius-control); background: var(--og-surface); color: var(--og-primary-text);
   font-size: var(--og-text-caption); font-weight: 700;
 }
+.og-stop-list .og-result-row[data-evening] { flex-wrap: wrap; }
+.og-stop-list .og-result-row[data-evening] > .og-result-row__main { flex-basis: 0; }
+.og-planner .og-stop-list .og-result-row .og-stop-evening { flex: 1 0 100%; }
 .og-planner .og-stop-tabs button:active,
 .og-planner .og-stop-list button:active { background: var(--og-press); }
 
