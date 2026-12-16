@@ -47,7 +47,7 @@ import type { RouteExplanation } from "@/application/planner/route-explanation";
 import type { RideActionsProps } from "./RideActions";
 import { formatFeet } from "@/application/planner/measurements";
 import { arrivalClock, arrivalLabel, plannedArrivalClock } from "@/application/planner/arrival";
-import { arrivalTargetOf, departureForArrival } from "@/application/planner/arrive-by";
+import { arrivalLeadSeconds, arrivalTargetOf, departureForArrival, lingerSeconds } from "@/application/planner/arrive-by";
 import { RouteDecisionCard, RoutePlanNotices, WhyThisRide } from "./RouteDecisionCard";
 import { PhoneQuickStyle } from "./PhoneQuickStyle";
 import { RouteContext } from "./RouteContext";
@@ -68,12 +68,15 @@ const NO_LINE: readonly Coordinate[] = [];
  * arrival line); "Leave 6:26 AM" for a ride that must arrive by a time (a
  * sunrise's first sun), when that departure is still ahead.
  */
-function arrivalLine(seconds: number | undefined, loop: boolean, plannedAt: string | undefined, intent: RideDocument["intent"]): string | null {
-  if (seconds === undefined || !Number.isFinite(seconds)) return null;
+function arrivalLine(rideSeconds: number | undefined, loop: boolean, plannedAt: string | undefined, intent: RideDocument["intent"], line: readonly Coordinate[]): string | null {
+  if (rideSeconds === undefined || !Number.isFinite(rideSeconds)) return null;
   const target = loop ? null : arrivalTargetOf(intent.time);
-  const derived = target === null ? null : departureForArrival(target, seconds);
+  const lead = target === null ? null : arrivalLeadSeconds(intent, line, rideSeconds);
+  const derived = target === null || lead === null ? null : departureForArrival(target, lead);
   const leaveAt = derived?.kind === "future" ? Date.parse(derived.at) : Number.NaN;
   if (Number.isFinite(leaveAt) && leaveAt > Date.now()) return `Leave ${arrivalClock(leaveAt)}`;
+  // The stays at the stops (a sunset's half hour) are part of the ride's clock.
+  const seconds = rideSeconds + lingerSeconds(intent.stops);
   const departure = intent.departure;
   // A ride set to leave later (the best time to ride, a sunset's "leave by") arrives after that, not after now.
   // Once that time has passed, the ride leaves when the rider does.
@@ -84,6 +87,29 @@ function arrivalLine(seconds: number | undefined, loop: boolean, plannedAt: stri
   // the clock.
   const clock = plannedArrivalClock(plannedAt, seconds) ?? arrivalClock(Date.now() + seconds * 1000);
   return arrivalLabel(clock, loop);
+}
+
+/**
+ * An evening's plan in one line: "At Top of York 4:22 PM, 25 min there, then
+ * Victor's about 5:20 PM". Only for an arrival at a stop the route measures:
+ * the time there is the one the rider set (or later, if they leave late), and
+ * the finish adds the stay and the rest of the ride.
+ */
+function eveningLine(rideSeconds: number | undefined, intent: RideDocument["intent"], line: readonly Coordinate[]): string | null {
+  const time = intent.time;
+  if (rideSeconds === undefined || time.kind !== "arriveBy" || time.atStopId === undefined) return null;
+  const stop = intent.stops.find((entry) => entry.id === time.atStopId);
+  const target = arrivalTargetOf(time);
+  const lead = arrivalLeadSeconds(intent, line, rideSeconds);
+  const derived = target === null || lead === null ? null : departureForArrival(target, lead);
+  if (stop === undefined || lead === null || derived?.kind !== "future") return null;
+  const leaves = Math.max(Date.parse(derived.at), Date.now());
+  if (!Number.isFinite(leaves)) return null;
+  const there = leaves + lead * 1000;
+  const done = leaves + (rideSeconds + lingerSeconds(intent.stops)) * 1000;
+  const stay = stop.lingerMinutes ? `, ${stop.lingerMinutes} min there` : "";
+  const next = intent.finish?.label ? `then ${intent.finish.label} about ${arrivalClock(done)}` : `arrive about ${arrivalClock(done)}`;
+  return `At ${stop.label ?? "your stop"} ${arrivalClock(there)}${stay}, ${next}`;
 }
 
 /**
@@ -219,7 +245,8 @@ export function RideSummary({
       {(["paved", "gravel", "dirt", "unknown"] as const).filter((kind) => strip[kind] > 0).map((kind) => <span key={kind} data-surface={kind}>{SURFACE_WORDS[kind]}</span>)}
     </p>
   );
-  const arrival = arrivalLine(card.durationSeconds, rideStyle?.view.shape === "loop", card.plannedAt, document.intent);
+  const arrival = arrivalLine(card.durationSeconds, rideStyle?.view.shape === "loop", card.plannedAt, document.intent, geometry);
+  const evening = eveningLine(card.durationSeconds, document.intent, geometry);
   // Three lines, always: a card that carries none (an injected view model) gets
   // the neutral answer to the same questions rather than no lines at all.
   const truth = truthOf(card);
@@ -317,6 +344,7 @@ export function RideSummary({
         <h2 className="og-phone-summary__time">{card.durationLabel}</h2>
         <div className="og-phone-summary__facts">
           <p className="og-phone-summary__arrive"><strong>{card.distanceLabel}</strong>{!hero && arrival !== null && <> <span>{arrival}</span></>}</p>
+          {evening === null ? null : <p className="og-phone-summary__meta" data-testid="evening-line">{evening}</p>}
           <p className="og-phone-summary__meta"><span className="og-phone-summary__meta-text">{meta.filter(Boolean).flatMap((fact, index, all) => [index > 0 ? " " : null, <span key={index} className="og-phone-summary__fact">{fact}{index < all.length - 1 ? "\u00a0·" : ""}</span>])}</span>{geometry.length > 1 && card.durationSeconds !== undefined ? <> <RouteContext route={{ geometry, durationSeconds: card.durationSeconds }} intent={document.intent} /></> : null}</p>
           {/* The peek's one line (PF-2): miles and the surface, in the surface line's own words. */}
           <p className="og-phone-summary__peek" data-testid="peek-facts">{`${card.distanceLabel} · ${surfaceFacts(strip, card.distanceMeters).line}`}</p>

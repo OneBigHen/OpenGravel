@@ -54,6 +54,7 @@ export function PlannerRouteBriefing({
       route={route}
       departure={ride.intent.departure}
       timeTarget={ride.intent.time}
+      ride={ride.intent}
       bike={ride.intent.bike}
       bikes={bikes}
       providers={providers}

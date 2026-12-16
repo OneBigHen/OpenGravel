@@ -1,4 +1,6 @@
-import type { DepartureIntent, TimeIntent } from "@/domain/ride/types";
+import { haversine } from "@/domain/geometry/analysis";
+import { routeLegs } from "@/domain/route/legs";
+import type { Coordinate, DepartureIntent, RideIntent, StopPoint, TimeIntent } from "@/domain/ride/types";
 
 /**
  * Arrive-by planning (NV-09). The rider names when they want to be there; the
@@ -17,7 +19,7 @@ export interface ArrivalTarget {
 /** Slack the planner allows around the arrival, as the advisor already uses. */
 export const ARRIVE_BY_TOLERANCE_MINUTES = 15;
 
-export function arriveByTime(target: ArrivalTarget): TimeIntent {
+export function arriveByTime(target: ArrivalTarget): Extract<TimeIntent, { kind: "arriveBy" }> {
   return {
     kind: "arriveBy",
     date: target.date,
@@ -77,4 +79,46 @@ export function arrivalIsLate(target: ArrivalTarget, durationSeconds: number, no
   if (arrive === null || !Number.isFinite(durationSeconds)) return false;
   const earliest = now.getTime() + durationSeconds * 1000;
   return earliest > arrive.getTime() + ARRIVE_BY_TOLERANCE_MINUTES * 60_000;
+}
+
+/** The stays the ride plans at its stops (a sunset's show), in seconds. */
+export function lingerSeconds(stops: readonly Pick<StopPoint, "lingerMinutes">[]): number {
+  return stops.reduce((sum, stop) => sum + (Number.isFinite(stop.lingerMinutes) ? (stop.lingerMinutes as number) * 60 : 0), 0);
+}
+
+function lineMeters(line: readonly Coordinate[]): number {
+  let meters = 0;
+  for (let index = 1; index < line.length; index += 1) meters += haversine(line[index - 1]!, line[index]!);
+  return meters;
+}
+
+/**
+ * Seconds from the start to where the ride's arrival applies, on the route
+ * the rider is looking at: the whole ride and every stay for the finish, or,
+ * for an arrival at a stop ("at the overlook by 4:22"), the legs up to that
+ * stop and the stays before it. The legs share the route's own time out by
+ * distance, never invented; `null` when the stop is not on this line (a route
+ * still planning for an older ride), so the caller keeps the authored departure.
+ */
+export function arrivalLeadSeconds(
+  intent: Pick<RideIntent, "time" | "start" | "stops" | "finish">,
+  line: readonly Coordinate[],
+  durationSeconds: number,
+): number | null {
+  if (!Number.isFinite(durationSeconds) || durationSeconds < 0) return null;
+  const time = intent.time;
+  const at = time.kind === "arriveBy" ? time.atStopId : undefined;
+  if (at === undefined) return durationSeconds + lingerSeconds(intent.stops);
+  const index = intent.stops.findIndex((stop) => stop.id === at);
+  if (index === -1 || intent.start === null) return null;
+  const end = intent.finish ?? intent.start;
+  const points = [intent.start.coordinate, ...intent.stops.map((stop) => stop.coordinate), end.coordinate];
+  const legs = routeLegs(line, points, { distanceMeters: lineMeters(line), durationSeconds });
+  let seconds = 0;
+  for (let leg = 1; leg <= index + 1; leg += 1) {
+    const measured = legs[leg];
+    if (measured?.kind !== "measured" || measured.durationSeconds === null) return null;
+    seconds += measured.durationSeconds;
+  }
+  return seconds + lingerSeconds(intent.stops.slice(0, index));
 }

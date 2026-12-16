@@ -1659,3 +1659,43 @@ describe("purity and immutability", () => {
     expect(result.document.intent.sketch?.rawStrokeRefs).toEqual(["geom_stroke_1"]);
   });
 });
+
+describe("an evening: an arrival at a stop, and a stay there", () => {
+  const SUNSET = { kind: "arriveBy" as const, date: "2026-12-16", localTime: "16:22", toleranceMinutes: 15 };
+
+  it("plans directions by way of a stop, with the arrival for that stop, in one step", () => {
+    const document = fixture();
+    const overlook = stopPoint({ label: "Top of York", arrivalIntent: "scenic", lingerMinutes: 30 });
+    const command: RideCommand = { ...base(document), type: "ride.directions", start: startPoint(), finish: finishPoint({ label: "Victor's" }),
+      via: [overlook], time: { ...SUNSET, atStopId: overlook.id } };
+    const result = expectApplied(applyRideCommand(document, command));
+    expect(result.document.intent.stops.map((stop) => [stop.label, stop.lingerMinutes])).toEqual([["Top of York", 30]]);
+    expect(result.document.intent.time).toEqual({ ...SUNSET, atStopId: overlook.id });
+    expect(result.document.history.entries.length - document.history.entries.length).toBe(1);
+  });
+
+  it("refuses an arrival at a stop the ride does not have, and a stay out of range", () => {
+    const document = fixture({ stops: [stopPoint()] });
+    const unknown: RideCommand = { ...base(document), type: "time.set", time: { ...SUNSET, atStopId: newStopId() } };
+    expect(expectInvalid(applyRideCommand(document, unknown)).code).toBe("unknown-stop-id");
+    const directions: RideCommand = { ...base(document), type: "ride.directions", start: startPoint(), finish: finishPoint(),
+      via: [stopPoint()], time: { ...SUNSET, atStopId: newStopId() } };
+    expect(expectInvalid(applyRideCommand(document, directions)).code).toBe("unknown-stop-id");
+    for (const lingerMinutes of [-5, 12.5, 241, Number.NaN]) {
+      const insert: RideCommand = { ...base(document), type: "stop.insert", stop: stopPoint({ lingerMinutes }) };
+      expect(expectInvalid(applyRideCommand(document, insert)).code).toBe("invalid-linger");
+    }
+  });
+
+  it("drops the arrival with its stop, never moving it to the finish", () => {
+    const overlook = stopPoint({ label: "Top of York" });
+    const document = fixture({ shape: "destination", start: startPoint(), finish: finishPoint(), stops: [overlook], time: { ...SUNSET, atStopId: overlook.id } });
+    const removed = expectApplied(applyRideCommand(document, { ...base(document), type: "stop.remove", stopId: overlook.id }));
+    expect(removed.document.intent.time).toEqual({ kind: "none" });
+    const elsewhere = expectApplied(applyRideCommand(document, { ...base(document), type: "ride.directions", start: startPoint(), finish: finishPoint({ coordinate: COORD_B }) }));
+    expect(elsewhere.document.intent.time).toEqual({ kind: "none" });
+    // A plain arrival (at the finish) is the rider's own and stays.
+    const plain = fixture({ shape: "destination", start: startPoint(), finish: finishPoint(), stops: [overlook], time: SUNSET });
+    expect(expectApplied(applyRideCommand(plain, { ...base(plain), type: "stop.remove", stopId: overlook.id })).document.intent.time).toEqual(SUNSET);
+  });
+});

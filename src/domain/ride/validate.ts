@@ -15,7 +15,7 @@ import {
   type SketchEndpointPolicy,
 } from "../sketch/types";
 import { isRideCredit } from "./credit";
-import type { Coordinate, RideIntent, RideProvenance, SurfaceIntent, TimeIntent } from "./types";
+import { MAX_LINGER_MINUTES, type Coordinate, type RideIntent, type RideProvenance, type StopPoint, type SurfaceIntent, type TimeIntent } from "./types";
 
 /** Validate the small provenance envelope at persistence and import boundaries. */
 export function isRideProvenance(value: unknown): value is RideProvenance {
@@ -266,6 +266,9 @@ export function validateTimeIntent(time: TimeIntent): string[] {
           `${time.kind} toleranceMinutes ${time.toleranceMinutes} must be a finite number 0 or greater`,
         );
       }
+      if (time.kind === "arriveBy" && time.atStopId !== undefined && (typeof time.atStopId !== "string" || !time.atStopId.startsWith("stop_"))) {
+        issues.push(`arriveBy atStopId must name a stop`);
+      }
       return issues;
     }
     default:
@@ -450,7 +453,13 @@ export function validateRideIntent(intent: RideIntent): string[] {
     issues.push(...pointIssues(fieldPath, stop.kind, "stop", stop.coordinate));
     const prefixIssue = idPrefixIssue(`${fieldPath}.id`, stop.id, "stop_");
     if (prefixIssue !== null) issues.push(prefixIssue);
+    const linger = lingerIssue(stop);
+    if (linger !== null) issues.push(`${fieldPath}.${linger}`);
   });
+  if (intent.time.kind === "arriveBy" && intent.time.atStopId !== undefined
+    && !intent.stops.some((stop) => stop.id === (intent.time as { atStopId?: string }).atStopId)) {
+    issues.push(`time.atStopId "${intent.time.atStopId}" names no stop of the ride`);
+  }
 
   intent.shaping.forEach((point, index) => {
     const fieldPath = `shaping[${index}]`;
@@ -486,4 +495,13 @@ export function validateRideIntent(intent: RideIntent): string[] {
     ...(intent.breadcrumb == null ? [] : breadcrumbIssues(intent.breadcrumb)),
   );
   return issues;
+}
+
+/** A stop's planned stay is whole minutes, 0 to four hours; `null` when it is fine or absent. */
+export function lingerIssue(stop: Pick<StopPoint, "lingerMinutes">): string | null {
+  const linger = stop.lingerMinutes;
+  if (linger === undefined) return null;
+  return Number.isInteger(linger) && linger >= 0 && linger <= MAX_LINGER_MINUTES
+    ? null
+    : `lingerMinutes ${String(linger)} must be whole minutes from 0 to ${MAX_LINGER_MINUTES}`;
 }

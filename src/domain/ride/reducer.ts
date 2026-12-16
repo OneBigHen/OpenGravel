@@ -74,7 +74,7 @@ import type {
   TollPolicy,
   TrafficPreference,
 } from "./types";
-import { validateBikeConstraintSnapshot, validateCoordinate, validateSurfaceIntent, validateTimeIntent } from "./validate";
+import { lingerIssue, validateBikeConstraintSnapshot, validateCoordinate, validateSurfaceIntent, validateTimeIntent } from "./validate";
 
 /** Runtime enum-ish guards: commands may carry untrusted (persisted) values. */
 const ROAD_CHARACTERS: readonly RoadCharacterIntent[] = [
@@ -138,6 +138,17 @@ function fail(code: string, message: string): InvalidOperation {
 
 function applyChange(intent: RideIntent, reroute: boolean): OperationOutcome {
   return { intent, reroute };
+}
+
+/**
+ * An arrival belongs to its stop: once the stop is gone (removed, turned into a
+ * shaping point, or a new ride planned), "be at the overlook by 4:22" names
+ * nothing, and it is not quietly moved to the finish. The ride keeps no time.
+ */
+function withoutOrphanArrival(intent: RideIntent): RideIntent {
+  const time = intent.time;
+  if (time.kind !== "arriveBy" || time.atStopId === undefined) return intent;
+  return intent.stops.some((stop) => stop.id === time.atStopId) ? intent : { ...intent, time: { kind: "none" } };
 }
 
 /**
@@ -329,11 +340,28 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
         const issues = rejectCoordinateIssues(validateCoordinate(point.coordinate));
         if (issues !== null) return issues;
       }
+      const via = command.via ?? [];
+      for (const stop of via) {
+        const issues = rejectCoordinateIssues(validateCoordinate(stop.coordinate));
+        if (issues !== null) return issues;
+        const linger = lingerIssue(stop);
+        if (linger !== null) return fail("invalid-linger", linger);
+      }
+      if (new Set(via.map((stop) => stop.id)).size !== via.length) return fail("duplicate-stop-id", "a stop on the way is listed twice");
+      const stops: readonly StopPoint[] = command.via !== undefined ? via.map((stop) => ({ ...stop, kind: "stop" as const }))
+        : command.keepWaypoints === true ? intent.stops : [];
+      if (command.time !== undefined) {
+        const invalid = validateTimeIntent(command.time);
+        if (invalid.length) return fail("invalid-time", invalid.join("; "));
+        const at = command.time.kind === "arriveBy" ? command.time.atStopId : undefined;
+        if (at !== undefined && !stops.some((stop) => stop.id === at)) return fail("unknown-stop-id", `no stop "${at}" to arrive at`);
+      }
       return applyChange({ ...intent, shape: "destination", sketch: null, ...noBreadcrumb(intent),
         start: command.start === null ? null : { ...command.start, kind: "start" },
         finish: { ...command.finish, kind: "finish" },
-        stops: command.keepWaypoints === true ? intent.stops : [],
-        shaping: command.keepWaypoints === true ? intent.shaping : [] }, true);
+        stops,
+        shaping: command.keepWaypoints === true ? intent.shaping : [],
+        ...(command.time === undefined ? {} : { time: command.time }) }, true);
     }
     case "ride.loopFrom": {
       const issues = rejectCoordinateIssues(validateCoordinate(command.start.coordinate));
@@ -390,6 +418,8 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
       if (intent.stops.some((stop) => stop.id === command.stop.id)) {
         return fail("duplicate-stop-id", `a stop "${command.stop.id}" already exists`);
       }
+      const linger = lingerIssue(command.stop);
+      if (linger !== null) return fail("invalid-linger", linger);
       const stop: StopPoint = { ...command.stop, kind: "stop" };
       if (command.beforeStopId === undefined) {
         return applyChange({ ...intent, stops: [...intent.stops, stop] }, true);
@@ -629,6 +659,10 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
     case "time.set": {
       const issues = validateTimeIntent(command.time);
       if (issues.length > 0) return fail("invalid-time", issues.join("; "));
+      const at = command.time.kind === "arriveBy" ? command.time.atStopId : undefined;
+      if (at !== undefined && !intent.stops.some((stop) => stop.id === at)) {
+        return fail("unknown-stop-id", `no stop "${at}" to arrive at`);
+      }
       return applyChange({ ...intent, time: command.time }, true);
     }
 
@@ -920,8 +954,9 @@ export function applyRideCommand(
   if (command.type === "proposal.apply") {
     return applyProposal(document, command, options);
   }
-  const outcome = applyOperation(document.intent, command);
-  if (isInvalid(outcome)) return invalid(outcome.code, outcome.message);
+  const applied = applyOperation(document.intent, command);
+  if (isInvalid(applied)) return invalid(applied.code, applied.message);
+  const outcome = { ...applied, intent: withoutOrphanArrival(applied.intent) };
   if (structurallyEqual(outcome.intent, document.intent)) {
     return { outcome: "noop", document };
   }
@@ -955,7 +990,7 @@ function applyProposal(
   for (const operation of command.operations) {
     const outcome = applyOperation(intent, operation);
     if (isInvalid(outcome)) return invalid(outcome.code, outcome.message);
-    intent = outcome.intent;
+    intent = withoutOrphanArrival(outcome.intent);
     reroute = reroute || outcome.reroute;
   }
   if (structurallyEqual(intent, document.intent)) {

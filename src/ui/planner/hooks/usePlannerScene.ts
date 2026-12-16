@@ -68,15 +68,17 @@ export function usePlannerScene(input: MapSceneInput & { readonly routeCards?: r
     [routeNamesKey],
   );
   const selectedObject = uiState.selectedObject;
-  const departure = usePlannerDaylight({
-    departure: document.intent.departure,
-    time: document.intent.time,
-    durationSeconds: selectedRouteLine(session, readGeometry)?.durationSeconds ?? null,
-  });
   const selectedLine = useMemo(
     () => selectedRouteLine(session, readGeometry),
     [session, readGeometry],
   );
+  const departure = usePlannerDaylight({
+    departure: document.intent.departure,
+    time: document.intent.time,
+    durationSeconds: selectedLine?.durationSeconds ?? null,
+    ride: document.intent,
+    line: selectedLine?.geometry,
+  });
   /**
    * One sun calculation per route, not per frame: the geometry array and the
    * departure only change when the answer does, so a drag preview (which lives in

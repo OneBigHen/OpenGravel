@@ -26,13 +26,14 @@ import { enrichPlannerPreparationForLongTrip } from "@/application/preparation/l
 import { prepareRoute, type RoutePreparationContext } from "@/application/preparation/prepare-route";
 import { daylightLine } from "@/application/preparation/daylight-line";
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
-import type { BikeConstraintSnapshot, Coordinate, DepartureIntent, TimeIntent } from "@/domain/ride/types";
+import type { BikeConstraintSnapshot, Coordinate, DepartureIntent, RideIntent, TimeIntent } from "@/domain/ride/types";
 import { deadlineFeasibility } from "@/application/planner/deadline-feasibility";
 import {
   arrivalFromInput,
   arrivalInputValue,
   arrivalInstant,
   arrivalIsLate,
+  arrivalLeadSeconds,
   departureForArrival,
   type ArrivalTarget,
 } from "@/application/planner/arrive-by";
@@ -60,6 +61,8 @@ export interface PlannerPreparationProps {
   readonly departure: DepartureIntent;
   /** Full time intent, including loop return-by deadlines. */
   readonly timeTarget?: TimeIntent;
+  /** The ride's points: an arrival at a stop leaves by the legs up to it. */
+  readonly ride?: Pick<RideIntent, "start" | "stops" | "finish">;
   readonly bike: BikeConstraintSnapshot;
   readonly bikes?: readonly BikeProfile[];
   readonly providers?: PreparationProviderRegistry;
@@ -330,6 +333,7 @@ export function PlannerPreparation({
   route,
   departure,
   timeTarget,
+  ride,
   bike,
   bikes = [],
   providers,
@@ -356,9 +360,16 @@ export function PlannerPreparation({
   );
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const open = userOpen ?? wide;
-  const timeFeasibility = route === null || timeTarget === undefined
+  // Seconds from the start to where the arrival applies: the whole ride, or the
+  // legs up to the stop it names (a sunset's overlook), with any stays before.
+  const atStop = timeTarget?.kind === "arriveBy" ? timeTarget.atStopId : undefined;
+  const lead = route === null ? null
+    : ride !== undefined && timeTarget !== undefined ? arrivalLeadSeconds({ ...ride, time: timeTarget }, route.geometry, route.durationSeconds)
+      : atStop === undefined ? route.durationSeconds : null;
+  const stopName = atStop === undefined ? null : ride?.stops.find((stop) => stop.id === atStop)?.label ?? "your stop";
+  const timeFeasibility = route === null || timeTarget === undefined || lead === null
     ? null
-    : deadlineFeasibility(timeTarget, departure, route.durationSeconds);
+    : deadlineFeasibility(timeTarget, departure, lead);
 
   function moment(value: Date): string {
     return value.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -366,7 +377,7 @@ export function PlannerPreparation({
 
   // Arrive-by: the departure follows from the chosen route's time (NV-09).
   const arrivalDeparture =
-    arrival === null || route === null ? null : departureForArrival(arrival, route.durationSeconds);
+    arrival === null || lead === null ? null : departureForArrival(arrival, lead);
   const effectiveDeparture = arrivalDeparture ?? departure;
   const briefingKey =
     route === null ? null : `${route.routeId}|${JSON.stringify(effectiveDeparture)}`;
@@ -389,7 +400,7 @@ export function PlannerPreparation({
     const nowDate = new Date();
     const now = nowDate.toISOString();
     const late =
-      arrival !== null && arrivalDeparture !== null && arrivalIsLate(arrival, route.durationSeconds, nowDate);
+      arrival !== null && arrivalDeparture !== null && lead !== null && arrivalIsLate(arrival, lead, nowDate);
     // A departure already behind us is a ride that leaves now.
     const briefDeparture: DepartureIntent =
       arrivalDeparture?.kind === "future" && Date.parse(arrivalDeparture.at) <= nowDate.getTime()
@@ -452,7 +463,7 @@ export function PlannerPreparation({
           {timeFeasibility.status === "missed"
             ? `This route is estimated to miss your ${timeTarget?.kind === "returnBy" ? "return-by" : "arrive-by"} deadline. Estimated ${timeTarget?.kind === "returnBy" ? "back" : "arrival"}: ${moment(timeFeasibility.estimatedArrival)}.`
             : timeFeasibility.scheduledDeparture !== null
-              ? `Leave ${timeFeasibility.scheduledDeparture.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} to arrive by ${moment(timeFeasibility.deadline)}.`
+              ? `Leave ${timeFeasibility.scheduledDeparture.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} to ${stopName === null ? "arrive" : `be at ${stopName}`} by ${moment(timeFeasibility.deadline)}.`
               : `Estimated ${timeTarget?.kind === "returnBy" ? "back" : "arrival"}: ${moment(timeFeasibility.estimatedArrival)} · meets your deadline.`}
         </p>
       )}
@@ -485,7 +496,7 @@ export function PlannerPreparation({
                     arrival,
                     effectiveDeparture,
                     current?.late ?? false,
-                    route.durationSeconds,
+                    lead ?? route.durationSeconds,
                     new Date(current?.now ?? 0),
                     timeZone,
                   )

@@ -23,8 +23,8 @@
 
 import { useSyncExternalStore } from "react";
 
-import { arrivalTargetOf, departureForArrival } from "@/application/planner/arrive-by";
-import type { DepartureIntent, TimeIntent } from "@/domain/ride/types";
+import { arrivalLeadSeconds, arrivalTargetOf, departureForArrival } from "@/application/planner/arrive-by";
+import type { Coordinate, DepartureIntent, RideIntent, TimeIntent } from "@/domain/ride/types";
 
 /** How often a `now` departure is re-sampled. */
 const NOW_REFRESH_MS = 60_000;
@@ -86,6 +86,13 @@ export interface PlannerDaylightInput {
   readonly time: TimeIntent;
   /** The selected route's engine duration, or `null` when no route is chosen. */
   readonly durationSeconds: number | null;
+  /**
+   * The ride's points and the selected route's line, so an arrival at a stop
+   * ("at the overlook by 4:22") leaves by the legs up to it, and stays count.
+   * Without them an arrival at a stop keeps the authored departure.
+   */
+  readonly ride?: Pick<RideIntent, "start" | "stops" | "finish"> | undefined;
+  readonly line?: readonly Coordinate[] | undefined;
 }
 
 export interface PlannerDaylightContext {
@@ -114,7 +121,10 @@ function useRiderTimeZone(): string | undefined {
 export function plannerDepartureOf(input: PlannerDaylightInput): DepartureIntent {
   const arrival = arrivalTargetOf(input.time);
   if (arrival === null || input.durationSeconds === null) return input.departure;
-  return departureForArrival(arrival, input.durationSeconds) ?? input.departure;
+  const lead = input.ride !== undefined && input.line !== undefined
+    ? arrivalLeadSeconds({ ...input.ride, time: input.time }, input.line, input.durationSeconds)
+    : input.time.kind === "arriveBy" && input.time.atStopId !== undefined ? null : input.durationSeconds;
+  return lead === null ? input.departure : departureForArrival(arrival, lead) ?? input.departure;
 }
 
 export function usePlannerDaylight(input: PlannerDaylightInput): PlannerDaylightContext {

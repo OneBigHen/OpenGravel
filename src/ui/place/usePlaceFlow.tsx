@@ -13,7 +13,7 @@ import type { MapIntent, MapPointAction } from "@/application/map/types";
 import type { MapLayersSource } from "@/application/map-layers";
 import { asPlaceId, type NearbyPlace } from "@/application/places";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
-import { arriveByCommand, directionsCommand, searchedEndpointCommand, insertStopCommand, placeStartCommand, type RideDocumentStore } from "@/ui/stores/ride-document-store";
+import { arriveByCommand, directionsCommand, eveningCommand, searchedEndpointCommand, insertStopCommand, placeStartCommand, type RideDocumentStore } from "@/ui/stores/ride-document-store";
 import { arrivalTargetAt, type ArrivalTarget } from "@/application/planner/arrive-by";
 import type { PlannerUiStore, SheetDetent } from "@/ui/stores/planner-ui-store";
 import type { ComposerPlaceSearch, PlannerPlaceServices } from "@/ui/planner/usePlannerPlaces";
@@ -219,15 +219,21 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
 
   /** The arrival a sun row set ("2026-12-16T07:01"), so the next Directions elsewhere hands the ride back to a plain departure. */
   const sunArrival = useRef<string | null>(null);
-  /** Directions to a place; `arriveBy` also sets when the ride must be there (a sunset or sunrise run's settle time). */
-  const directions = useCallback(async (place: PlaceMatch, arriveBy?: ArrivalTarget) => {
+  /**
+   * Directions to a place; `arriveBy` also sets when the ride must be there (a sunset or sunrise run's settle time).
+   * With `visit`, the ride goes by way of an overlook first and the arrival is for it ("Make an evening of it").
+   */
+  const directions = useCallback(async (place: PlaceMatch, arriveBy?: ArrivalTarget, visit?: { readonly overlook: PlaceMatch; readonly lingerMinutes: number; readonly label: string }) => {
     const ticket = ++operation.current;
     const revision = rideStore.getState().document.revision;
     setBusy(true);
     const outcome = await locateStart();
     if (ticket !== operation.current || rideStore.getState().document.revision !== revision) { setBusy(false); return; }
     const document = rideStore.getState().document;
-    const result = rideStore.getState().dispatch(directionsCommand(document, { ...place, placeId: place.id }, outcome.status === "located" ? outcome : null));
+    const fix = outcome.status === "located" ? outcome : null;
+    const result = rideStore.getState().dispatch(visit === undefined ? directionsCommand(document, { ...place, placeId: place.id }, fix)
+      : eveningCommand(document, { ...place, placeId: place.id }, fix,
+        { place: { ...visit.overlook, placeId: visit.overlook.id }, arriveBy, lingerMinutes: visit.lingerMinutes }, visit.label));
     setBusy(false);
     if (result.outcome !== "applied") return;
     // A ride to an overlook arrives before the sun: the real route's time sets when it leaves, and its
@@ -235,10 +241,10 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     // that arrival: it belonged to the overlook.
     const time = result.document.intent.time;
     const set = time.kind === "arriveBy" ? `${time.date}T${time.localTime}` : null;
-    const command = arriveBy !== undefined ? arriveByCommand(result.document, arriveBy)
+    const command = visit !== undefined ? null : arriveBy !== undefined ? arriveByCommand(result.document, arriveBy)
       : set !== null && set === sunArrival.current ? arriveByCommand(result.document, null) : null;
     const timed = command === null ? result : rideStore.getState().dispatch(command);
-    sunArrival.current = arriveBy === undefined ? null : `${arriveBy.date}T${arriveBy.localTime}`;
+    sunArrival.current = arriveBy === undefined || visit !== undefined ? null : `${arriveBy.date}T${arriveBy.localTime}`;
     const planned = timed.outcome === "applied" ? timed.document : result.document;
     setSelection(null); setResults(null); setOptionsOpen(outcome.status === "located");
     uiStore.getState().cancelPlacement();
@@ -249,7 +255,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     const letGo = () => { const focused = window.document.activeElement; if (focused instanceof HTMLInputElement && focused.dataset.testid !== "start-search") focused.blur(); };
     letGo();
     requestAnimationFrame(() => requestAnimationFrame(letGo));
-    toast("Directions set", true);
+    toast(visit === undefined ? "Directions set" : visit.label.includes("morning") ? "Morning planned" : "Evening planned", true);
     if (outcome.status === "located") {
       uiStore.getState().setCameraUserOwned(false);
       uiStore.getState().requestFit(null);
@@ -347,11 +353,12 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     uiStore.getState().setSheetDetent("half");
     const line = route.geometry.map(p => [p.lon, p.lat] as const);
     const { bike, departure, time } = rideStore.getState().document.intent;
+    const ride = rideStore.getState().document.intent;
     try {
       const result = await mapLayers?.along?.(line, CHIP_ICON[chip.id], controller.signal);
       if (controller.signal.aborted) return;
       if (!result?.available) throw new Error("unavailable");
-      const leave = plannerDepartureOf({ departure, time, durationSeconds: route.durationSeconds });
+      const leave = plannerDepartureOf({ departure, time, durationSeconds: route.durationSeconds, ride, line: route.geometry });
       const start = leave.kind === "future" ? Date.parse(leave.at) : Date.now();
       const end = route.geometry.at(-1);
       const dusk = end && sunsetOnDepartureDay(end, new Date(start).toISOString());
@@ -371,7 +378,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
   const riding = useActivityMode() !== "hike";
   const intent = useStore(rideStore, (state) => state.document.intent);
   const halfwayFound = useHalfwayStops(riding && services !== undefined && intent.stops.length === 0 ? route ?? null : null, mapLayers);
-  const halfwayLeave = halfwayFound === null || route == null ? null : plannerDepartureOf({ departure: intent.departure, time: intent.time, durationSeconds: route.durationSeconds });
+  const halfwayLeave = halfwayFound === null || route == null ? null : plannerDepartureOf({ departure: intent.departure, time: intent.time, durationSeconds: route.durationSeconds, ride: intent, line: route.geometry });
   const halfwayClock = useMinuteClock(halfwayLeave?.kind === "now");
   const halfwayDeparture = halfwayLeave === null ? null : halfwayLeave.kind === "future" ? Date.parse(halfwayLeave.at) : halfwayClock === null ? null : Date.parse(halfwayClock);
   const halfway = route == null || intent.stops.length > 0 ? null : halfwayReading(halfwayFound, route.durationSeconds, halfwayDeparture, null);
@@ -516,6 +523,14 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
           const row = results.rows?.find((entry) => entry.place.id === place.id);
           const timed = row?.leaveAtMs !== undefined && row.leaveAtMs > Date.now() && row.arriveByMs !== undefined;
           void directions(place, timed ? arrivalTargetAt(row.arriveByMs!) ?? undefined : undefined);
+        }} eveningLabel={results.chip.id === "run:sunrise" ? "Make a morning of it" : "Make an evening of it"}
+        onEvening={(row) => {
+          // Be at the overlook by the settle time (when there is time in hand), stay for the show, then ride on.
+          if (row.thenPlace === undefined) return;
+          const timed = row.leaveAtMs !== undefined && row.leaveAtMs > Date.now() && row.arriveByMs !== undefined;
+          const arriveBy = timed ? arrivalTargetAt(row.arriveByMs!) ?? undefined : undefined;
+          const lingerMinutes = row.doneMs !== undefined && row.arriveByMs !== undefined ? (row.doneMs - row.arriveByMs) / 60_000 : 30;
+          void directions(row.thenPlace, arriveBy, { overlook: row.place, lingerMinutes, label: results.chip.id === "run:sunrise" ? "Make a morning of it" : "Make an evening of it" });
         }} />
     </> : <ul>{sortedResults.map(({ place, miles }) => <li key={place.id} className="og-result-row">
       <button type="button" className="og-result-row__main" data-testid="category-result" data-place-result={place.id} onClick={() => openResult(place)}>

@@ -90,6 +90,8 @@ describe("golden hour, then happy hour", () => {
       happyHour("Times Unknown", 1, null, null),
     ], NOW, ZONE);
     expect(paired[0]!.then).toBe("Then happy hour at Bube's Brewery, 9 mi on, till 7 pm");
+    // The bar itself rides with the row, so the whole evening plans in one tap.
+    expect(paired[0]!.thenPlace?.name).toBe("Bube's Brewery");
   });
 
   it("reads a happy hour known only by its weekly schedule", () => {

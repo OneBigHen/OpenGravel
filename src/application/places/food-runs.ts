@@ -215,6 +215,8 @@ export interface FoodRunRow {
   readonly doneMs?: number;
   /** What to ride on to afterwards ("Then happy hour at …", "Then breakfast at …"). */
   readonly then?: string;
+  /** The place `then` names, so the whole evening (or morning) can be planned in one tap. */
+  readonly thenPlace?: PlaceMatch;
   /** A sunset or sunrise overlook: when to leave for it (epoch ms), when that is still ahead. */
   readonly leaveAtMs?: number;
   /**
@@ -604,7 +606,7 @@ export function afterSunset(rows: readonly FoodRunRow[], happyHours: readonly Fo
   return rows.map((row) => {
     if (row.open !== true || row.doneMs === undefined || localDay(row.doneMs, timeZone) !== today) return row;
     const done = row.doneMs;
-    let best: { readonly name: string; readonly miles: number; readonly till: string } | null = null;
+    let best: { readonly place: PlaceMatch; readonly name: string; readonly miles: number; readonly till: string } | null = null;
     for (const candidate of happyHours) {
       const { place } = candidate;
       if (isChain(place) || isNotAStop(place.name)) continue;
@@ -612,12 +614,12 @@ export function afterSunset(rows: readonly FoodRunRow[], happyHours: readonly Fo
       if (miles > AFTER_SUNSET_MAX_MILES) continue;
       const arrive = done + (miles * ROAD_FACTOR / RUN_MPH) * 3_600_000;
       const till = happyHourTill(candidate, arrive, timeZone);
-      if (till !== null && (best === null || miles < best.miles)) best = { name: place.name, miles, till };
+      if (till !== null && (best === null || miles < best.miles)) best = { place, name: place.name, miles, till };
     }
     if (best === null) return row;
     const till = best.till;
     const distance = best.miles < 1 ? "next door" : `${Math.round(best.miles)} mi on`;
-    return { ...row, then: `Then happy hour at ${best.name}, ${distance}${till ? `, till ${till}` : ""}` };
+    return { ...row, thenPlace: best.place, then: `Then happy hour at ${best.name}, ${distance}${till ? `, till ${till}` : ""}` };
   });
 }
 
@@ -650,17 +652,17 @@ export function afterSunrise(rows: readonly FoodRunRow[], diners: readonly FoodR
   return rows.map((row) => {
     if (row.open !== true || row.doneMs === undefined) return row;
     const done = row.doneMs;
-    let best: { readonly name: string; readonly miles: number; readonly since: string | null } | null = null;
+    let best: { readonly place: PlaceMatch; readonly name: string; readonly miles: number; readonly since: string | null } | null = null;
     for (const { place } of diners) {
       if (isChain(place) || isNotAStop(place.name)) continue;
       const miles = haversine(row.place.coordinate, place.coordinate) / METERS_PER_MILE;
       if (miles > AFTER_SUNRISE_MAX_MILES || (best !== null && miles >= best.miles)) continue;
       const arrive = done + (miles * ROAD_FACTOR / RUN_MPH) * 3_600_000;
       if (openingAt(place.hours, arrive)?.open !== true) continue;
-      best = { name: place.name, miles, since: openedAt(place.hours, arrive) };
+      best = { place, name: place.name, miles, since: openedAt(place.hours, arrive) };
     }
     if (best === null) return row;
     const distance = best.miles < 1 ? "next door" : `${Math.round(best.miles)} mi on`;
-    return { ...row, then: `Then breakfast at ${best.name}, ${distance}${best.since ? `, open from ${best.since}` : ""}` };
+    return { ...row, thenPlace: best.place, then: `Then breakfast at ${best.name}, ${distance}${best.since ? `, open from ${best.since}` : ""}` };
   });
 }

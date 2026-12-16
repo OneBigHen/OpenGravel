@@ -22,13 +22,16 @@ function nearbyLabel(row: StopRow) {
   return [`${distance} mi`, street].filter(Boolean).join(" · ");
 }
 
-export function StopResults({ rows, along, gas, onOpen, onAdd, onDirections }: {
+export function StopResults({ rows, along, gas, onOpen, onAdd, onDirections, onEvening, eveningLabel = "Make an evening of it" }: {
   rows: readonly StopRow[];
   along: boolean;
   gas: boolean;
   onOpen: (place: PlaceMatch) => void;
   onAdd: ((place: PlaceMatch) => void) | null;
   onDirections: (place: PlaceMatch) => void;
+  /** A sun run's overlook with a place to ride on to: plan the whole evening (or morning) in one tap. */
+  onEvening?: ((row: StopRow) => void) | undefined;
+  eveningLabel?: string;
 }) {
   return <ul className="og-stop-list">{rows.map((row, index) => {
     const { place, extra } = row;
@@ -52,6 +55,8 @@ export function StopResults({ rows, along, gas, onOpen, onAdd, onDirections }: {
       </button> : <button type="button" className="og-result-row__go" data-testid="category-result-directions" aria-label={`Directions to ${place.name}`} title="Directions" onClick={() => onDirections(place)}>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20v-6a4 4 0 0 1 4-4h10M14 6l4 4-4 4"/></svg>
       </button>}
+      {onEvening && row.thenPlace && row.open === true ? <button type="button" className="og-secondary og-stop-evening" data-testid="stop-evening"
+        aria-label={`${eveningLabel}: ${place.name}, then ${row.thenPlace.name}`} onClick={() => onEvening(row)}>{eveningLabel}</button> : null}
     </li>;
   })}</ul>;
 }

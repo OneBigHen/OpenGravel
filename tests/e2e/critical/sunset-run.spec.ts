@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { plannerMap } from "./map-helpers";
+import { expectDrawnScene, plannerMap } from "./map-helpers";
 import { searchHydrated } from "./search-helpers";
 
 /** Tuesday 15 December 2026, 1 pm in Pennsylvania. */
@@ -99,4 +99,28 @@ test("A grey sunset offers the clearer one this week, a tap away", async ({ page
   await expect(page.getByTestId("stop-then")).toHaveCount(0);
   await expect(page.getByTestId("run-lead-action")).toHaveCount(0);
   expect(asked.some((url) => url.includes("nth=2"))).toBe(true);
+});
+
+test("Make an evening of it: the overlook by the settle time, the show, then the happy hour", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.clock.setFixedTime(NOW);
+  await page.route("**/api/places/runs?kind=sunset*", (route) => route.fulfill({ json: SUNSET }));
+  await page.route("**/api/places/runs?kind=happy-hour*", (route) => route.fulfill({ json: HAPPY }));
+  await page.goto("/");
+  await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
+  await searchHydrated(page);
+  await page.getByTestId("top-place-search").click();
+  await page.getByTestId("food-run-toggle").click();
+  await page.getByTestId("food-run-sunset").click();
+
+  const evening = page.getByTestId("stop-evening");
+  await expect(evening).toHaveText("Make an evening of it");
+  await expect(evening).toHaveAccessibleName("Make an evening of it: Bake Oven Knob, then Bube's Brewery");
+  await evening.click();
+  // One ride: here, the overlook, then the bar.
+  await expect(page.getByRole("button", { name: "Edit ride: from your location to Bube's Brewery" })).toBeVisible({ timeout: 30_000 });
+  await expectDrawnScene(page, { points: "3" });
+  // The fixture's short line never passes the overlook, so it cannot say when to leave for it:
+  // the ride leaves now (1 pm), and the half hour at the overlook is still on the clock.
+  await expect(page.getByTestId("route-summary")).toContainText(/Arrive 1:3\d PM/);
 });
