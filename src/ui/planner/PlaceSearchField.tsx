@@ -427,6 +427,13 @@ export function PlaceSearchField({
         // except on fields that need it.
         onMouseDown={(event) => {
           if (!(event.target instanceof Element) || event.target.closest("input, select, textarea") === null) event.preventDefault();
+        }}
+        // An action chosen here (a category, a run, a ride start) closes the
+        // panel once its own click has landed; a toggle that only discloses
+        // more of the panel, or a step inside it, keeps it open.
+        onClick={(event) => {
+          const control = event.target instanceof Element ? event.target.closest("button, a") : null;
+          if (control !== null && !control.hasAttribute("aria-expanded") && !control.hasAttribute("data-keeps-search")) setOpen(false);
         }}>{emptyActions}</div>}
       <ul
         id={listId}

@@ -85,7 +85,7 @@ function arrivalLine(rideSeconds: number | undefined, loop: boolean, plannedAt: 
   // The answer's own instant when there is one: the same plan reads the same
   // arrival on every refresh. Only an injected card with no plan falls back to
   // the clock.
-  const clock = plannedArrivalClock(plannedAt, seconds) ?? arrivalClock(Date.now() + seconds * 1000);
+  const clock = plannedArrivalClock(plannedAt, seconds, Date.now()) ?? arrivalClock(Date.now() + seconds * 1000);
   return arrivalLabel(clock, loop);
 }
 

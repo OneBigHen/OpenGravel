@@ -613,6 +613,18 @@ describe("startRideFromHandoff", () => {
     expect(port.writes.at(-1)).toMatchObject({ sessionId: outcome.sessionId });
   });
 
+  it("starts afresh when the session the pointer names cannot be read at all", async () => {
+    const controller = createRideSessionController({ now: () => NOW });
+    vi.spyOn(controller, "resume").mockRejectedValue(new Error("storage unreadable"));
+    const port = pointer();
+    const stale = newRideSessionId();
+
+    const outcome = await startRideFromHandoff({ controller, pointer: port, request, now: NOW, existingSessionId: stale });
+
+    expect(outcome.outcome).toBe("started");
+    expect(outcome.sessionId).not.toBe(stale);
+  });
+
   it("returns the reducer's refusal and writes no pointer", async () => {
     const controller = createRideSessionController({ now: () => NOW });
     const port = pointer();

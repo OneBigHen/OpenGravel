@@ -248,8 +248,8 @@ export function RideActions({
               data-testid={`quick-loop-${minutes}`} onClick={() => { setChoosingLoopTime(false); quickStart.onLoop?.(minutes); }}>
               {formatRideTime(minutes)}
             </button>)}</div>
-            <button type="button" className="og-ride-launch__edit" onClick={() => setChoosingLoopTime(false)}>Back to ride choices</button>
-          </div> : quickStart.onLoop && <button type="button" className="og-secondary og-ride-launch__loop" data-testid="loop-near-me"
+            <button type="button" className="og-ride-launch__edit" data-keeps-search="" onClick={() => setChoosingLoopTime(false)}>Back to ride choices</button>
+          </div> : quickStart.onLoop && <button type="button" className="og-secondary og-ride-launch__loop" data-testid="loop-near-me" data-keeps-search=""
             onClick={() => setChoosingLoopTime(true)}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4"/></svg>
             <span>Plan a loop<small>Pick how long you want to ride</small></span>

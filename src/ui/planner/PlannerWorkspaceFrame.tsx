@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 
 /**
  * The planner's page frame: identity header, map canvas and responsive body.
@@ -10,6 +9,7 @@ import Link from "next/link";
  */
 
 import { PhoneMapFocus } from "./PhoneMapFocus";
+import { RideHomeHint } from "./RideHomeHint";
 import { HikeActivityControls } from "@/ui/planner/HikeActivityControls";
 import { useEffect, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 
@@ -60,6 +60,8 @@ export interface PlannerWorkspaceFrameProps {
   /** The phone's From / To card, while a ride is on the map; it replaces the search. */
   readonly trip?: ReactNode;
   readonly toast?: ReactNode;
+  /** Whether a ride is still open; the phone map then offers a way back to it. */
+  readonly rideInProgress?: (() => Promise<boolean>) | undefined;
   readonly children: ReactNode;
 }
 
@@ -93,6 +95,7 @@ export function PlannerWorkspaceFrame({
   activity,
   trip = null,
   toast,
+  rideInProgress,
 }: PlannerWorkspaceFrameProps) {
   useMarkLayoutReady();
   const hasDrawnRoute = map.scene.routes.some((route) => route.geometry.length >= 2);
@@ -231,10 +234,7 @@ export function PlannerWorkspaceFrame({
         >
           <PlannerPlacesMap
             {...map}
-            {...(phone && !hiking && !tripMode ? { homeHint: <Link href="/explore" className="og-near-rides" data-testid="rides-near-you">
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 17c3 0 3-10 6-10s3 10 6 10 3-6 6-6"/></svg>
-              Rides near you
-            </Link> } : {})}
+            {...(phone && !hiking && !tripMode ? { homeHint: <RideHomeHint rideInProgress={rideInProgress} /> } : {})}
             onEscape={mapFocus ? () => setMapFocus(false) : map.onEscape}
             scene={scene}
             hint={hint}

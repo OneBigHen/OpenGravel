@@ -276,12 +276,10 @@ export function PlannerClient({
    */
   const router = useRouter();
   const rideSessions = useMemo(
-    () => ({
-      controller: createRideSessionController({
-        repository: createRideSessionRepository(),
-      }),
-      pointer: rideFocusPointer,
-    }),
+    () => {
+      const sessions = createRideSessionRepository();
+      return { controller: createRideSessionController({ repository: sessions }), sessions, pointer: rideFocusPointer };
+    },
     [rideFocusPointer],
   );
   /**
@@ -366,6 +364,17 @@ export function PlannerClient({
     },
     [repository, router],
   );
+  // The pointer can outlive a finished ride; the journal's own end time decides.
+  const rideInProgress = useCallback(async (): Promise<boolean> => {
+    const read = rideSessions.pointer.read();
+    if (read.status !== "found") return false;
+    try {
+      const open = (await rideSessions.sessions.listSessions()).find((row) => row.sessionId === read.pointer.sessionId);
+      return open !== undefined && open.endedAt === null;
+    } catch {
+      return false;
+    }
+  }, [rideSessions]);
   const startFreeRide = useCallback(
     async (document: RideDocument): Promise<RideStartOutcome> => {
       const outcome = await startFreeRideFromPlanner({
@@ -426,7 +435,7 @@ export function PlannerClient({
           shareService={shareService}
           basemap={basemap}
           mapHostFactory={hostFactory}
-          rideActions={{ start: startRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb }}
+          rideActions={{ start: startRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }}
           {...(assetBasePath === undefined ? {} : { assetBasePath })}
         />
       </InstalledOfflineAreasProvider>

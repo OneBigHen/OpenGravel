@@ -171,7 +171,8 @@ test("safe-area, control sizes and typefaces are the intended ones", async ({
   // tokens.css derives the safe-area token from `env(safe-area-inset-bottom)`;
   // the docked tab bar pads itself by it (Google Maps layout, 2026-10-27).
   expect(css).toContain("--og-safe-bottom:env(safe-area-inset-bottom,0px)");
-  expect(css).toMatch(/calc\(6px \+ var\(--og-safe-bottom\)\)/);
+  // Less the 14px its own labels already clear above the home indicator (QA 2026-12-16).
+  expect(css).toMatch(/max\(6px, ?calc\(var\(--og-safe-bottom\) - 14px\)\)/);
 
   await expect(page.getByTestId("sheet-handle")).toBeHidden();
   await openMapSearch(page);

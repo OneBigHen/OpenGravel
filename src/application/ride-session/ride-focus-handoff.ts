@@ -252,8 +252,9 @@ export async function startRideFromHandoff(
     // session, but this page has not loaded it. Load it first; one that is gone
     // or already finished gives way to a fresh start. Without this, Start said
     // "recording could not start. Check device storage" (QA 2026-12-16).
-    const recovered = await input.controller.resume(existing);
-    if (recovered.status !== "restored" || recovered.state.activity === "completed") existing = null;
+    // A journal that cannot be read at all is the same as one that is gone.
+    const recovered = await input.controller.resume(existing).catch(() => null);
+    if (recovered === null || recovered.status !== "restored" || recovered.state.activity === "completed") existing = null;
   }
   if (existing !== null) {
     input.pointer.write({
@@ -337,6 +338,8 @@ export interface PlannerRideActions {
   readonly record: (document: RideDocument) => Promise<RecordingPreparationOutcome>;
   readonly freeRide: (document: RideDocument) => Promise<RideStartOutcome>;
   readonly startBreadcrumb?: (document: RideDocument) => Promise<RideStartOutcome>;
+  /** Whether a ride is still open, so the map can offer a way back to it. */
+  readonly inProgress?: () => Promise<boolean>;
 }
 
 export async function startBreadcrumbFromPlanner(input: { readonly document: RideDocument; readonly rides: RideRepositoryPort; readonly geometry: GeometryStore; readonly controller: RideSessionController; readonly pointer: RideFocusPointerPort; readonly now: string; readonly recording?: RideRecordingWorkflow }): Promise<RideStartOutcome> {

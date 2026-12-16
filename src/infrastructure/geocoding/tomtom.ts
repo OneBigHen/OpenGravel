@@ -105,7 +105,11 @@ interface TomTomResult {
   readonly id?: unknown;
   readonly type?: unknown;
   readonly score?: unknown;
-  readonly poi?: { readonly name?: unknown; readonly brands?: readonly { readonly name?: unknown }[] };
+  readonly poi?: {
+    readonly name?: unknown;
+    readonly brands?: readonly { readonly name?: unknown }[];
+    readonly classifications?: readonly { readonly code?: unknown }[];
+  };
   readonly address?: TomTomAddress;
   readonly position?: { readonly lat?: unknown; readonly lon?: unknown };
 }
@@ -249,15 +253,70 @@ export function placeFromTomTom(result: TomTomResult, index: number): PlaceMatch
 }
 
 /** TomTom answers `{ results: [...] }`; a different shape is not an empty answer. */
+/** TomTom classifications a rider rides *to*: the outdoors and the sights. */
+const RIDER_DESTINATION_CODES = new Set([
+  "PARK_RECREATION_AREA",
+  "IMPORTANT_TOURIST_ATTRACTION",
+  "TOURIST_ATTRACTION",
+  "SCENIC_PANORAMIC_VIEW",
+  "MOUNTAIN_PEAK",
+  "TRAIL_SYSTEM",
+  "BEACH",
+  "CAMPING_GROUND",
+  "NATIONAL_PARK",
+]);
+
+/** Scores this close are TomTom's tie (it answered 0.99 for every "Hawk Mountain" row). */
+const TOMTOM_SCORE_TIE = 0.02;
+
+/** The same destination name this close is one place (a park's two entrances). */
+const SAME_DESTINATION_METERS = 2_000;
+
+interface RankedTomTomPlace {
+  readonly place: PlaceMatch;
+  readonly index: number;
+  readonly score: number;
+  /** 0 a destination, 1 anything else, 2 a sign about a place ("… Historic Marker"). */
+  readonly tier: number;
+}
+
+function tierOf(result: TomTomResult, name: string): number {
+  if (/\bhistoric(al)? marker$/i.test(name)) return 2;
+  const codes = (result.poi?.classifications ?? []).map((entry) => text(entry.code));
+  return codes.some((code) => code !== null && RIDER_DESTINATION_CODES.has(code)) ? 0 : 1;
+}
+
+/**
+ * TomTom's POI answers, in its order except where its scores tie: then a
+ * rider's destination leads (QA 2026-12-16: "Hawk Mountain" put the
+ * Distillery above the Sanctuary, both scored 0.99), and one destination named
+ * twice a few hundred metres apart is one row.
+ */
 export function parseTomTomPlaces(payload: unknown, center: Coordinate): PlaceMatch[] {
   const results = record(payload)?.["results"];
   if (!Array.isArray(results)) throw new Error("TomTom search answered without results");
-  return results.flatMap((entry, index): PlaceMatch[] => {
+  const ranked = results.flatMap((entry, index): RankedTomTomPlace[] => {
     const result = record(entry);
     if (result === null) return [];
     const place = placeFromTomTomResult(result, center, index);
-    return place === null ? [] : [place];
+    if (place === null) return [];
+    return [{ place, index, score: finite(result["score"]) ?? 0, tier: tierOf(result as TomTomResult, place.name) }];
   });
+  const top = ranked.reduce((best, entry) => Math.max(best, entry.score), 0);
+  const tied = (entry: RankedTomTomPlace): boolean => top - entry.score <= TOMTOM_SCORE_TIE;
+  const ordered = [
+    ...ranked.filter(tied).sort((left, right) => left.tier - right.tier || left.index - right.index),
+    ...ranked.filter((entry) => !tied(entry)),
+  ];
+  const kept: RankedTomTomPlace[] = [];
+  for (const entry of ordered) {
+    const twin = entry.tier === 0 && kept.some((other) =>
+      other.tier === 0 &&
+      other.place.name.toLowerCase() === entry.place.name.toLowerCase() &&
+      haversine(other.place.coordinate, entry.place.coordinate) <= SAME_DESTINATION_METERS);
+    if (!twin) kept.push(entry);
+  }
+  return kept.map((entry) => entry.place);
 }
 
 function searchUrl(baseUrl: string, request: TomTomPlaceRequest, radiusMeters: number, limit: number): URL {

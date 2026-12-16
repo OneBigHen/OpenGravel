@@ -249,3 +249,32 @@ describe("withFallback", () => {
     expect(withFallback(down, null)).toBe(down);
   });
 });
+
+describe("TomTom place order when its scores tie", () => {
+  const row = (name: string, code: string, lat: number, lon: number, score = 0.99) => ({
+    type: "POI", score, poi: { name, classifications: [{ code }] }, position: { lat, lon }, address: {},
+  });
+  it("puts the place a rider rides to first, signs last, and one park named twice once (QA 2026-12-16)", () => {
+    const places = parseTomTomPlaces({ results: [
+      row("Hawk Mountain Distillery", "NIGHTLIFE", 40.5473, -75.6757),
+      row("Hawk Mountain Sanctuary Pennsylvania Historic Marker", "IMPORTANT_TOURIST_ATTRACTION", 40.6349, -75.987),
+      row("Hawk Mountain Sanctuary", "PARK_RECREATION_AREA", 40.6288, -75.9772),
+      row("Hawk Mountain Bed & Breakfast", "HOTEL_MOTEL", 40.6079, -75.8293),
+      row("Hawk Mountain Sanctuary", "PARK_RECREATION_AREA", 40.6346, -75.9895),
+    ] }, JIM_THORPE);
+    expect(places.map((place) => place.name)).toEqual([
+      "Hawk Mountain Sanctuary",
+      "Hawk Mountain Distillery",
+      "Hawk Mountain Bed & Breakfast",
+      "Hawk Mountain Sanctuary Pennsylvania Historic Marker",
+    ]);
+  });
+
+  it("keeps TomTom's order when it is sure: a clearly better match is not overtaken", () => {
+    const places = parseTomTomPlaces({ results: [
+      row("Wawa", "PETROL_STATION", 40.87, -75.73, 0.99),
+      row("Wawa Lookout", "SCENIC_PANORAMIC_VIEW", 40.88, -75.74, 0.7),
+    ] }, JIM_THORPE);
+    expect(places.map((place) => place.name)).toEqual(["Wawa", "Wawa Lookout"]);
+  });
+});
