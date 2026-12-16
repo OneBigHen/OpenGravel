@@ -250,7 +250,8 @@ export async function handleFoodRunRequest(url: URL, deps: FoodRunDeps, signal?:
     const nights = upcomingNights(at, now - NIGHT_LOOKBACK_MS, SUN_OUTLOOK_DAYS + 1).filter((night) => night.dawnMs > now + NIGHT_LEFT_MS).slice(0, SUN_OUTLOOK_DAYS);
     const places = darkSkyCandidates(spots.spots, towns.towns, at);
     const skies = deps.forecast && places.length > 0
-      ? await skyOutlook(deps.forecast, at, nights.map((night) => night.dark?.fromMs ?? night.duskMs), signal)
+      // The sky when the dark begins, or now when it already has (the forecast holds no past hours).
+      ? await skyOutlook(deps.forecast, at, nights.map((night) => Math.max(now, night.dark?.fromMs ?? night.duskMs)), signal)
       : [];
     return { status: 200, body: { status: "ok", kind: kind.id, places, nights: nightFacts(nights, skies), nth } };
   }

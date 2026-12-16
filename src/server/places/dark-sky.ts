@@ -97,7 +97,8 @@ export function nightFacts(nights: readonly NightSky[], skies: readonly SunsetSk
       dawnUtc: iso(night.dawnMs)!,
       darkFromUtc: iso(night.dark?.fromMs ?? null),
       darkToUtc: iso(night.dark?.toMs ?? null),
-      moon: { name: night.moon.name, percent: Math.round(night.moon.fraction * 100) },
+      // Down, not to nearest: a moon under the thin line (15%) never reads 15%, so the words and the dark agree.
+      moon: { name: night.moon.name, percent: Math.floor(night.moon.fraction * 100) },
       moonRiseUtc: iso(night.moonRiseMs),
       moonSetUtc: iso(night.moonSetMs),
       ...(sky === undefined ? {} : { sky }),

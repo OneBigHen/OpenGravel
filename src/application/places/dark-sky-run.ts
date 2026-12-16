@@ -10,6 +10,7 @@
  */
 
 import { compassWord } from "@/application/discover/sunset-view";
+import { THIN_MOON } from "@/application/sky/night-sky";
 import { RIDE_WINDOW_ICE_AIR_F } from "@/application/weather/ride-window";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
@@ -105,7 +106,8 @@ export function rankDarkSky(candidates: readonly FoodRunPlace[], night: NightFac
     const glow = dark.glowFrom ? ` · a glow low to the ${compassWord(dark.glowFrom.bearing)}, from ${dark.glowFrom.name}` : "";
     const rank = (open === true ? 0 : open === undefined ? 1 : 2) * 1000 - dark.sqm * 10 + mile / 10;
     const row: FoodRunRow & { readonly rank: number } = {
-      place: candidate.place, mile, extra: null, arrival: nowMs + rideMs, open, hours, rank,
+      // Another night's ride arrives when it is planned to, not a ride's length from now.
+      place: candidate.place, mile, extra: null, arrival: timing?.arriveByMs ?? nowMs + rideMs, open, hours, rank,
       reason: "The darkest sky a ride away",
       note: `${dark.words}${glow}`,
       ...(timing ?? {}),
@@ -125,7 +127,7 @@ export function darkSkyLeadLine(night: NightFacts | undefined, nowMs: number, ti
   const from = night.darkFromUtc ? Date.parse(night.darkFromUtc) : null;
   const to = night.darkToUtc ? Date.parse(night.darkToUtc) : null;
   let moonLine: string;
-  if (moon.percent < 15) {
+  if (moon.percent < THIN_MOON * 100) {
     moonLine = `${name}: ${lit}, too thin to dim the stars. Full dark ${clockAt(dusk, timeZone)}–${clockAt(dawn, timeZone)}.`;
   } else if (from === null || to === null) {
     moonLine = `${name}: ${lit}, up all night. Only the brightest stars will show.`;
