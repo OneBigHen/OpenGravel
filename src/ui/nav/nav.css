@@ -121,9 +121,6 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0;
-    /* The labels may sit in the top of the home-indicator area, as iOS's own
-       tab bars do; the full inset under them made the bar 102pt tall, a band
-       of dead space riders read as "the bar is too high" (QA 2026-12-15). */
     padding: 4px calc(var(--og-space-2) + var(--og-safe-right)) max(6px, calc(var(--og-safe-bottom) - 14px)) calc(var(--og-space-2) + var(--og-safe-left));
     border-top: 1px solid var(--og-line);
     background: var(--og-glass-dense);
