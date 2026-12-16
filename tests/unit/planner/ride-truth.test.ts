@@ -306,7 +306,7 @@ describe("three lines for six routes on three bikes", () => {
       distanceMeters: TWENTY_MI,
       bike: TOURING,
     });
-    expect(checked).toEqual({ tone: "unknown", text: "Closure check did not answer" });
+    expect(checked).toEqual({ tone: "unknown", text: "Couldn't check closures right now" });
   });
 
   it("says plainly when no closure feed covers the area, never that it failed or that the route is open", () => {
@@ -314,7 +314,7 @@ describe("three lines for six routes on three bikes", () => {
     const line = (reason: string) => rideTruth({ evidence: { ...ROUTES[4]!.evidence, ...unknown(reason) }, distanceMeters: TWENTY_MI, bike: TOURING })[2];
     expect(line("No closure feed covers this route.")).toEqual({ tone: "unknown", text: "No closure feed for this area" });
     expect(line("No closure feed covers all of this route.")).toEqual({ tone: "unknown", text: "Closures checked on part of this route only" });
-    expect(line("Closure check incomplete: PennDOT timed out")).toEqual({ tone: "unknown", text: "Closure check did not answer" });
+    expect(line("Closure check incomplete: PennDOT timed out")).toEqual({ tone: "unknown", text: "Couldn't check closures right now" });
   });
 
   it("is bad when a closure was reported", () => {
@@ -334,7 +334,7 @@ describe("copy and edge cases", () => {
     expect(lines).toEqual([
       { tone: "unknown", text: "Surface unknown" },
       { tone: "unknown", text: "Couldn't check rough sections for your bike" },
-      { tone: "unknown", text: "Closure check did not answer" },
+      { tone: "unknown", text: "Couldn't check closures right now" },
     ]);
   });
 

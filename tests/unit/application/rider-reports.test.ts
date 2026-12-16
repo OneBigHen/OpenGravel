@@ -58,7 +58,7 @@ describe("truth line with rider reports", () => {
     expect(line.tone).toBe("good");
   });
   it("keeps an unknown check unknown", () => {
-    const line = withRiderReportSentence({ tone: "unknown", text: "Closure check did not answer" }, { avoided: 2, couldNotAvoid: false });
+    const line = withRiderReportSentence({ tone: "unknown", text: "Couldn't check closures right now" }, { avoided: 2, couldNotAvoid: false });
     expect(line.tone).toBe("unknown");
   });
   it("says when it could not avoid, and leaves the line alone with no reports", () => {
