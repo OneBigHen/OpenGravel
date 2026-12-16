@@ -25,8 +25,9 @@ import { openingAt } from "@/application/places/opening-hours";
 import { RIDE_WINDOW_ICE_AIR_F } from "@/application/weather/ride-window";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
+import type { DarkFacts, NightFacts } from "@/application/places/dark-sky-run";
 
-export const FOOD_RUN_IDS = ["ice-cream", "diner", "coffee", "bakery", "bbq", "brewery", "happy-hour", "sunset", "sunrise", "events"] as const;
+export const FOOD_RUN_IDS = ["ice-cream", "diner", "coffee", "bakery", "bbq", "brewery", "happy-hour", "sunset", "sunrise", "dark-sky", "events"] as const;
 export type FoodRunId = (typeof FOOD_RUN_IDS)[number];
 
 export interface FoodRunKind {
@@ -50,6 +51,7 @@ export const FOOD_RUNS: readonly FoodRunKind[] = [
   { id: "happy-hour", label: "Happy hour", title: "Happy hour runs", query: null, empty: "No happy hours found 8–40 mi from here today." },
   { id: "sunset", label: "Sunset", title: "Sunset overlooks", query: null, empty: "No overlooks facing the sunset found 8–40 mi from here." },
   { id: "sunrise", label: "Sunrise", title: "Sunrise overlooks", query: null, empty: "No overlooks facing the sunrise found 8–40 mi from here." },
+  { id: "dark-sky", label: "Stars", title: "Dark-sky overlooks", query: null, empty: "No overlooks with a dark sky found 8–60 mi from here." },
   { id: "events", label: "Events", title: "Worth the ride this week", query: null, empty: "No events found 8–40 mi from here this week." },
 ];
 
@@ -135,6 +137,8 @@ export interface FoodRunPlace {
   readonly sunset?: SunsetFacts;
   /** A sunrise overlook's next sunrise. */
   readonly sunrise?: SunriseFacts;
+  /** A dark-sky overlook: how dark its sky is, estimated from the towns around it. */
+  readonly dark?: DarkFacts;
 }
 
 export type FoodRunAnswer =
@@ -148,6 +152,8 @@ export type FoodRunAnswer =
     readonly outlook?: readonly SunsetSky[];
     /** A sun run: which upcoming sun it planned for (0 the next). */
     readonly nth?: number;
+    /** A dark-sky run: the week's nights, with their moon and sky. */
+    readonly nights?: readonly NightFacts[];
   }
   | { readonly status: "unavailable"; readonly kind: FoodRunId; readonly reason: string };
 
@@ -666,3 +672,6 @@ export function afterSunrise(rows: readonly FoodRunRow[], diners: readonly FoodR
     return { ...row, thenPlace: best.place, then: `Then breakfast at ${best.name}, ${distance}${best.since ? `, open from ${best.since}` : ""}` };
   });
 }
+
+/** Shared with the dark-sky run's words. */
+export { clock as runClock, dayPrefix as runDayPrefix, longWeekday as runLongWeekday, fit as runFit };

@@ -2,6 +2,7 @@ import { createTomTomPlaceSearch } from "@/infrastructure/geocoding";
 import { createApiGuard, guarded } from "@/server/api-guard";
 import { handleFoodRunRequest } from "@/server/places/food-runs";
 import { defaultPlacesSource } from "@/server/places/handler";
+import { loadTownLights } from "@/server/places/dark-sky";
 import { loadOverlookSpots } from "@/server/places/sunset-overlooks";
 import { forecastSource } from "@/server/weather/route-weather";
 
@@ -29,10 +30,11 @@ export async function GET(request: Request): Promise<Response> {
       tomtom: tomtom(),
       places: await defaultPlacesSource(),
       overlooks: () => loadOverlookSpots(),
+      townLights: () => loadTownLights(),
       forecast: forecastSource(),
     }, request.signal);
     // A sunset or sunrise answer turns over with the sun: no browser cache for it.
-    const cache = kind === "sunset" || kind === "sunrise" ? "no-store" : "private, max-age=300";
+    const cache = kind === "sunset" || kind === "sunrise" || kind === "dark-sky" ? "no-store" : "private, max-age=300";
     return Response.json(result.body, { status: result.status, headers: { "cache-control": cache } });
   });
 }

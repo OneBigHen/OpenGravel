@@ -1,5 +1,6 @@
 "use client";
 
+import { darkOutlookPick, darkSkyLeadLine, rankDarkSky } from "@/application/places/dark-sky-run";
 import { afterSunrise, afterSunset, foodRunKind, rankFoodRun, sunOutlookPick, sunriseLeadLine, sunsetSkyLine, type FoodRunAnswer, type FoodRunId, type FoodRunPlace } from "@/application/places/food-runs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
@@ -426,7 +427,8 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
       }
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const now = Date.now();
-      const ranked = rankFoodRun(kind.id, answer.places, at, now, zone);
+      const night = answer.nights?.find((entry) => entry.nth === (answer.nth ?? nth));
+      const ranked = kind.id === "dark-sky" ? rankDarkSky(answer.places, night, at, now, zone) : rankFoodRun(kind.id, answer.places, at, now, zone);
       const rows = kind.id === "sunset" ? afterSunset(ranked, await after, now, zone)
         : kind.id === "sunrise" ? afterSunrise(ranked, await after) : ranked;
       if (controller.signal.aborted) return;
@@ -434,9 +436,11 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
         const lats = [at.lat, ...rows.map((row) => row.place.coordinate.lat)], lons = [at.lon, ...rows.map((row) => row.place.coordinate.lon)];
         uiStore.getState().requestFit({ minLat: Math.min(...lats) - .01, maxLat: Math.max(...lats) + .01, minLon: Math.min(...lons) - .01, maxLon: Math.max(...lons) + .01 });
       }
-      const sky = rows.length === 0 ? null : kind.id === "sunrise" ? sunriseLeadLine(answer.sky, rows, now, zone) : sunsetSkyLine(answer.sky, zone, "sunset", now);
-      // A grey sky at the planned sun: the soonest clearer one this week, a tap away.
-      const pick = kind.id === "sunset" || kind.id === "sunrise" ? sunOutlookPick(answer.outlook, answer.nth ?? nth, now, zone, kind.id) : null;
+      const sky = rows.length === 0 ? null : kind.id === "dark-sky" ? darkSkyLeadLine(night, now, zone)
+        : kind.id === "sunrise" ? sunriseLeadLine(answer.sky, rows, now, zone) : sunsetSkyLine(answer.sky, zone, "sunset", now);
+      // A grey sky at the planned sun (or a moonlit, cloudy night): the soonest clearer one this week, a tap away.
+      const pick = kind.id === "sunset" || kind.id === "sunrise" ? sunOutlookPick(answer.outlook, answer.nth ?? nth, now, zone, kind.id)
+        : kind.id === "dark-sky" ? darkOutlookPick(answer.nights, answer.nth ?? nth, now, zone) : null;
       const lead = [sky, pick?.text].filter(Boolean).join(" ") || null;
       const leadAction = pick?.label && pick.nth !== null ? { label: pick.label, kind: kind.id, nth: pick.nth } : null;
       setResults({ chip, places: rows.map((row) => row.place), rows, status: "ready", message: null, lead, leadAction });
