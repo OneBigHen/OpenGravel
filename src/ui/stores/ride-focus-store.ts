@@ -2606,7 +2606,7 @@ export function createRideFocusStore(
           rerouteBusy: false,
           rerouteError: null,
           rerouteMessage: plan.rejoin !== undefined
-            ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride in ${formatDistance(plan.rejoin.connectorMeters)}${plan.rejoin.closureChecked ? "" : " · closure check did not answer"}`
+            ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride in ${formatDistance(plan.rejoin.connectorMeters)}${plan.rejoin.closureChecked ? "" : " · closures not checked"}`
             : `${rerouteOptions?.reason === "report" ? "Around the spot you marked" : wholeRoute ? "Heading to the start" : detour === undefined ? "New route" : `Via ${detour.label}`} · ${formatDistance(plan.distanceMeters)} to go`,
         });
         refresh();
