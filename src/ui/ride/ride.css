@@ -462,6 +462,9 @@
   .og-ride-metrics__reading[data-compact] .og-ride-metrics__value { --og-reading-size: var(--og-text-headline); }
 }
 
+/* A cramped slot shows the number, not its unit (still spoken; the caption names it). */
+@container readout (max-width: 64px) { .og-ride-metrics__unit { display: none; } .og-ride-metrics__value { --og-reading-unit-em: 0; } }
+
 /* A cramped arrival keeps its hour and minute at size and drops AM/PM (still spoken). */
 @container readout (max-width: 76px) {
   .og-ride-metrics__slot[data-metric="route.eta"] .og-ride-metrics__unit { display: none; }

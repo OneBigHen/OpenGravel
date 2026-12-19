@@ -443,8 +443,10 @@ the primary button.
   it goes back to that session rather than reading as a fresh start.
   With End and Menu on either side, a strip reading shrinks to fit its slot and never spills
   out of it ("105 km/h" on a 320 px phone, "10:42 PM" in the landscape column); it never grows
-  past its normal size. A slot under 77 px shows the arrival as "10:42" (AM/PM is still
-  spoken). In landscape the strip lines up with the card past a left notch.
+  past its normal size. A slot under 77 px shows the arrival as "10:42", and one under 65 px
+  (320 px phones, small landscape phones) shows numbers without units; both are still spoken,
+  and the caption names the reading. In landscape the strip lines up with the card past a
+  left notch. Keyboard: the End question takes the focus to Keep riding and gives it back to End.
 
 ## Open proposals
 

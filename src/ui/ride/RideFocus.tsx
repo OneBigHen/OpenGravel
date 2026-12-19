@@ -546,6 +546,18 @@ export function RideFocus({
    * an answer to it, and the answers are Save, Discard and Keep riding.
    */
   const confirmAsking = stopConfirm && terminal === null;
+  // Keyboard and switch riders: the question takes the focus to Keep riding (the
+  // safe answer), and when it closes with the ride still going the focus comes
+  // back to End instead of falling to the page (the button it was on hid).
+  const keepRidingRef = useRef<HTMLButtonElement | null>(null);
+  const endRef = useRef<HTMLButtonElement | null>(null);
+  const wasAsking = useRef(confirmAsking);
+  useEffect(() => {
+    const lost = document.activeElement === null || document.activeElement === document.body;
+    if (confirmAsking && !wasAsking.current) keepRidingRef.current?.focus();
+    else if (!confirmAsking && wasAsking.current && terminal === null && lost) endRef.current?.focus();
+    wasAsking.current = confirmAsking;
+  }, [confirmAsking, terminal]);
 
   // A hold the rider ends (Resume, Keep riding) leaves the sheet open for its
   // usual few seconds rather than snatching it from under their finger. A hold
@@ -1699,6 +1711,7 @@ export function RideFocus({
                 type="button"
                 className="og-ride__action"
                 data-testid="ride-keep-riding"
+                ref={keepRidingRef}
                 onClick={(): void => store.getState().cancelStop()}
               >
                 Keep riding
@@ -2499,6 +2512,7 @@ export function RideFocus({
               type="button"
               className="og-ride-metrics__toggle"
               data-testid="ride-end"
+              ref={endRef}
               data-held={stopConfirm ? "true" : undefined}
               aria-label="End ride"
               disabled={!controls.finish.enabled && !controls.discard.enabled}

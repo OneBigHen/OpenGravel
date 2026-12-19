@@ -1910,9 +1910,12 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     expect(store.getState().stopConfirm).toBe(true);
     expect(screen.getByTestId("ride-stop-confirm")).toHaveTextContent("End this ride?");
     expect(screen.getByTestId("ride-discard")).toBeVisible();
+    // The question takes the focus to its safe answer, and gives it back to End.
+    expect(screen.getByTestId("ride-keep-riding")).toHaveFocus();
     fireEvent.click(screen.getByTestId("ride-keep-riding"));
     expect(store.getState().stopConfirm).toBe(false);
     expect(store.getState().viewModel?.controls.finish.enabled).toBe(true);
+    expect(screen.getByTestId("ride-end")).toHaveFocus();
   });
 
   it("stopping the route follows says so plainly, and never promises a recording that is not running", async () => {
