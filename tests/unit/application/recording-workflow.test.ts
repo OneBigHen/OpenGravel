@@ -242,6 +242,67 @@ describe("ride recording workflow", () => {
   });
 });
 
+describe("discard while GPS moves the ride on", () => {
+  it("still ends the ride when a fix lands after the tap, before the abandon is written", async () => {
+    const tapAt = "2026-09-21T14:00:01.000Z";
+    const gpsDuringDeleteAt = "2026-09-21T14:00:02.000Z";
+    const closeClock = "2026-09-21T14:00:03.000Z";
+    let state: RideSessionState | null = null;
+    const session = {
+      snapshot: () => state,
+      async start(input: Parameters<RideSessionController["start"]>[0]) {
+        const started = reduce(null, sessionStartedEvent({
+          at: input.at ?? INITIAL,
+          activity: input.activity,
+          plan: { rideId: input.rideId, rideRevision: input.rideRevision, route: input.route ?? null },
+          recordingId: input.recordingId ?? null,
+          suggestions: input.suggestions ?? "off",
+          itinerary: input.itinerary ?? [],
+        }));
+        if (started.outcome !== "applied") throw new Error(started.message);
+        state = started.state;
+        return { outcome: "applied" as const, state, persistence: "durable" as const };
+      },
+      async dispatch(event: RideSessionEvent) {
+        const result = reduce(state, event);
+        if (result.outcome !== "applied") {
+          return { outcome: "rejected" as const, code: result.code, message: result.message, state, persistence: "durable" as const };
+        }
+        state = result.state;
+        return { outcome: "applied" as const, state, persistence: "durable" as const };
+      },
+    } as unknown as RideSessionController;
+    const trace = (recordingId: RecordingId) => ({ recordingId, status: "open" as const, lastBatchSeq: 0, pointCount: 0, summary: null });
+    const recordings: RecordingRepositoryPort = {
+      create: async () => ({ ok: true }),
+      appendBatch: async () => ({ ok: true }),
+      load: async (recordingId: RecordingId) => trace(recordingId),
+      scan: async (recordingId) => ({ status: "complete", trace: trace(recordingId), readablePointCount: 0, tail: null }),
+      seal: async (_recordingId, summary) => ({ ok: true, summary }),
+      // The phone's next fix arrives while the trace is being deleted.
+      delete: async () => {
+        await session.dispatch(positionUpdatedEvent({
+          coordinate: { lon: -75.437, lat: 40.14 },
+          observedAt: gpsDuringDeleteAt,
+          accuracyMeters: 5,
+          headingDegrees: 90,
+          speedMps: 8,
+        }, gpsDuringDeleteAt));
+        return { ok: true };
+      },
+    };
+    const pointer: RideFocusPointerPort = { read: () => ({ status: "absent" }), write: vi.fn(), clear: vi.fn() };
+    const library = { saveRecorded: vi.fn(), findRecorded: vi.fn() } as unknown as Pick<LibraryServicePort, "saveRecorded" | "findRecorded">;
+    const workflow = createRideRecordingWorkflow({ session, pointer, recordings, library, now: () => closeClock });
+    expect((await workflow.start(newRideId(), 1, INITIAL)).outcome).toBe("started");
+
+    expect(await workflow.discard(tapAt)).toEqual({ outcome: "discarded" });
+    const finalState = state as RideSessionState | null;
+    expect(finalState).toMatchObject({ activity: "completed", endReason: "abandoned", endedAt: closeClock });
+    expect(pointer.clear).toHaveBeenCalled();
+  });
+});
+
 describe("discard after a failed end-of-ride write", () => {
   it("retrying Discard saves the ended ride instead of refusing, so reopening never brings it back", async () => {
     let state: RideSessionState | null = null;

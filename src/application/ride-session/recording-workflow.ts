@@ -416,7 +416,12 @@ export function createRideRecordingWorkflow(
       if (state === null || state.activity === "completed") {
         return { outcome: "failed", reason: "session-mismatch" };
       }
-      const abandoned = await options.session.dispatch(sessionAbandonedEvent(at));
+      // GPS keeps advancing the session while the trace is deleted (a fix a second on a phone), so
+      // an abandon stamped with the tap can precede it and be refused as a timestamp regression:
+      // the track was gone and the ride ran on, "could not be discarded" (prod walk 2026-12-19).
+      // The tap's instant stands when it still can, as Finish does with closeSession.
+      const abandonAt = Date.parse(at) >= Date.parse(state.updatedAt) ? at : sessionInstantAtOrAfter(state.updatedAt, at);
+      const abandoned = await options.session.dispatch(sessionAbandonedEvent(abandonAt));
       if (abandoned.outcome !== "applied" || abandoned.persistence !== "durable") {
         return { outcome: "failed", reason: "session-write-failed" };
       }
