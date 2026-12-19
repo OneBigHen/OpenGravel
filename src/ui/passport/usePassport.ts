@@ -24,7 +24,7 @@ export function usePassport(
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    void readPassport(library).then(
+    void readPassport(library, { fresh: attempt > 0 }).then(
       (read) => { if (!cancelled) setState(read); },
       () => { if (!cancelled) setState({ status: "places-unavailable" }); },
     );

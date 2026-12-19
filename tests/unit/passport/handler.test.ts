@@ -106,6 +106,18 @@ describe("the browser's reader", () => {
     await load();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("asks again at once when the rider taps Try again, but never doubles a good answer", async () => {
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(new Response(JSON.stringify(answer)));
+    const load = createPassportPlacesLoader({ fetch: fetchMock as unknown as typeof fetch, now: () => 0 });
+    expect((await load()).status).toBe("unavailable");
+    expect((await load({ fresh: true })).status).toBe("ok");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await load({ fresh: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("one place, one stamp", () => {
