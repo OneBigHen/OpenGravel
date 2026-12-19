@@ -139,7 +139,9 @@ window.addEventListener("load",function(){var links=document.querySelectorAll('l
  * and `100dvh` short of the screen (WebKit 316008), leaving an empty strip under
  * the map. When the app runs standalone and fills the screen's width, measure the
  * screen itself and publish it as `--og-app-h`; layouts read
- * `var(--og-app-h, 100dvh)`. A gap bigger than any status-bar bug (Stage Manager,
+ * `var(--og-app-h, 100dvh)`. `--og-app-gap` is how far the map now runs past the
+ * short layout viewport, so a control that clears a fixed bottom sheet can add it
+ * back (the radar bar). A gap bigger than any status-bar bug (Stage Manager,
  * split view) is left alone, and the keyboard never shrinks the map.
  */
 const STANDALONE_HEIGHT_SCRIPT = `(function(){
@@ -147,8 +149,8 @@ try{if(!navigator.standalone)return;}catch(e){return}
 var d=document.documentElement;
 function set(){var portrait=innerHeight>=innerWidth,long=Math.max(screen.width,screen.height),short=Math.min(screen.width,screen.height);
 var w=portrait?short:long,h=portrait?long:short;
-if(Math.abs(innerWidth-w)>2||h<innerHeight||h-innerHeight>120){d.style.removeProperty("--og-app-h");return;}
-d.style.setProperty("--og-app-h",h+"px");}
+if(Math.abs(innerWidth-w)>2||h<innerHeight||h-innerHeight>120){d.style.removeProperty("--og-app-h");d.style.removeProperty("--og-app-gap");return;}
+d.style.setProperty("--og-app-h",h+"px");d.style.setProperty("--og-app-gap",(h-innerHeight)+"px");}
 set();addEventListener("resize",set);addEventListener("orientationchange",function(){setTimeout(set,250);});
 })();`;
 

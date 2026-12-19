@@ -681,13 +681,13 @@
   white-space: nowrap;
 }
 
-/* Phones: the planning sheet docks over the bottom of the map, so the timeline
+/* Phones and tablets: the planning sheet docks over the bottom of the map, so the timeline
    rides above its peek height instead of hiding behind it. A taller sheet can
    still cover the timeline: the sheet is the rider's, and collapsing it brings
    the control back. */
-@media (max-width: 760px) {
+@media (max-width: 1180px) and (min-height: 501px) {
   .og-radar {
-    bottom: calc(var(--og-tabbar-h, 0px) + 168px + var(--og-safe-bottom));
+    bottom: calc(var(--og-tabbar-h, 0px) + 168px + var(--og-safe-bottom) + var(--og-app-gap, 0px));
   }
 }
 
