@@ -164,9 +164,9 @@ for (const theme of ["day", "night"] as const) {
         expect(box.width).toBeGreaterThanOrEqual(TARGET - 0.5);
         expect(box.height).toBeGreaterThanOrEqual(TARGET - 0.5);
       }
-      // The strip is the three readouts and Menu, and nothing else.
+      // The strip is End, the three readouts and Menu, and nothing else.
       await expect(page.getByTestId("ride-strip-bar").locator(".og-ride-metrics__slot")).toHaveCount(3);
-      await expect(page.getByTestId("ride-strip-bar").getByRole("button")).toHaveCount(4);
+      await expect(page.getByTestId("ride-strip-bar").getByRole("button")).toHaveCount(5);
 
       // The card is 96 px; the chrome stays under a fifth of the screen. A "then"
       // tab hangs below the card when a second turn is near; it is not the card.
@@ -328,15 +328,17 @@ for (const theme of ["day", "night"] as const) {
   });
 }
 
-test("the narrow instrument strip keeps a glove-size menu and contains every reading", async ({ page }) => {
+test("the narrow instrument strip keeps a glove-size End and Menu and contains every reading", async ({ page }) => {
   await rideWithAFix(page, "day");
   for (const viewport of [{ width: 320, height: 568 }, { width: 844, height: 390 }]) {
     await page.setViewportSize(viewport);
-    const menu = page.getByTestId("ride-menu");
-    await expect(menu).toBeInViewport({ ratio: 1 });
-    const box = await menu.boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(TARGET);
-    expect(box?.height).toBeGreaterThanOrEqual(TARGET);
+    for (const id of ["ride-end", "ride-menu"]) {
+      const control = page.getByTestId(id);
+      await expect(control).toBeInViewport({ ratio: 1 });
+      const box = await control.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(TARGET);
+      expect(box?.height).toBeGreaterThanOrEqual(TARGET);
+    }
     const slots = page.getByTestId("ride-metric-strip").getByRole("button");
     await expect(slots).toHaveCount(3);
     for (const slot of await slots.all()) {

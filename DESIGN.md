@@ -441,6 +441,10 @@ the primary button.
   open; nothing ends on one tap. The Menu keeps its End ride row. On the planner, Start on a
   ride that is already being ridden says "Back to your ride" ("Resume" in the compact row):
   it goes back to that session rather than reading as a fresh start.
+  With End and Menu on either side, a strip reading shrinks to fit its slot and never spills
+  out of it ("105 km/h" on a 320 px phone, "10:42 PM" in the landscape column); it never grows
+  past its normal size. A slot under 77 px shows the arrival as "10:42" (AM/PM is still
+  spoken). In landscape the strip lines up with the card past a left notch.
 
 ## Open proposals
 

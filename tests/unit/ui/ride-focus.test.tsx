@@ -2941,7 +2941,8 @@ describe("the ride screen's number scale and controls (small-screen design syste
     expect(then).toMatch(/overflow-wrap:\s*anywhere/);
     expect(then).not.toMatch(/text-overflow/);
 
-    expect(rule(".og-ride-metrics__value")).toMatch(/font-size:\s*var\(--og-ride-text-readout\)/);
+    // The readout size, or smaller when the slot is too narrow for it (reading-fit.ts).
+    expect(rule(".og-ride-metrics__value")).toMatch(/font-size:\s*min\(var\(--og-reading-size,\s*var\(--og-ride-text-readout\)\),\s*calc\(\(100cqi\b[^;]*var\(--og-reading-em/);
     expect(rule(".og-ride-metrics__value")).toMatch(/font-variant-numeric:\s*tabular-nums/);
     expect(rule(".og-ride-metrics__unit")).toMatch(/font-size:\s*12px/);
   });
@@ -2960,10 +2961,10 @@ describe("the ride screen's number scale and controls (small-screen design syste
     expect(caption).toMatch(/font-size:\s*12px/);
     expect(caption).not.toMatch(/text-overflow/);
 
-    // The only step-down is the seven-character clock, and it lands on the page
-    // headline size rather than a number nobody can read.
+    // The seven-character clock steps down to the page headline size, not a
+    // number nobody can read; past that, only a slot too narrow shrinks it.
     const long = rule('.og-ride-metrics__reading[data-long="true"] .og-ride-metrics__value');
-    expect(long).toMatch(/font-size:\s*var\(--og-text-headline\)/);
+    expect(long).toMatch(/--og-reading-size:\s*var\(--og-text-headline\)/);
 
     // Every readout rule is on a token: no raw font sizes left in this block.
     for (const selector of [
