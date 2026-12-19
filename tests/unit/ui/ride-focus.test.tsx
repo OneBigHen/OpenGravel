@@ -3008,13 +3008,15 @@ describe("the ride screen's number scale and controls (small-screen design syste
     expect(end).toHaveTextContent("End");
     expect(screen.queryByRole("button", { name: "End this ride" })).toBeNull();
     expect(screen.getByTestId("ride-stop")).toHaveTextContent("End ride");
-    // The strip holds the three readouts and the labelled Menu button only:
-    // no X beside them squeezes a 24 px reading below the width it needs.
+    // The strip holds End, the three readouts and Menu: the two labelled
+    // buttons at its ends, no red X. That the readings still fit at 320 px is
+    // the critical small-phone layout spec's job ("ride screen fits").
     const strip = screen.getByTestId("ride-menu").closest(".og-ride__strip");
     expect(strip).not.toBeNull();
     expect(strip?.querySelectorAll(".og-ride-metrics__slot")).toHaveLength(3);
     expect(strip?.querySelector(".og-ride__strip-end")).toBeNull();
-    expect(strip?.querySelectorAll("button")).toHaveLength(4);
+    expect(strip?.querySelectorAll("button")).toHaveLength(5);
+    expect(strip?.querySelector("button")).toBe(end);
     expect(screen.queryByTestId("ride-strip-stop")).toBeNull();
     expect(screen.getByTestId("ride-menu")).toHaveTextContent("Menu");
   });
