@@ -361,7 +361,7 @@ export function RideSummary({
     </div>}
     {/* Start, Save, Share: the whole answer to the ride, in one row. */}
     <div className="og-phone-summary__actions">
-      {start === null ? null : <button className="og-primary" type="button" data-testid="start-ride" aria-label={start.starting ? undefined : "Start ride"} disabled={start.starting || start.refusal !== null} onClick={start.onStart}><Glyph d={NAV}/>{start.starting ? "Starting…" : "Start"}</button>}
+      {start === null ? null : <button className="og-primary" type="button" data-testid="start-ride" aria-label={start.starting ? undefined : start.resuming === true ? "Resume your ride" : "Start ride"} disabled={start.starting || start.refusal !== null} onClick={start.onStart}><Glyph d={NAV}/>{start.starting ? "Starting…" : start.resuming === true ? "Resume" : "Start"}</button>}
       {hero && surprise && !comparing && <button type="button" className="og-phone-summary__pill" data-testid="surprise-another" disabled={surprise.locating} onClick={surprise.roll}>
         <Glyph d="M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3c1 0 2-1 3-2m6-8c1-1 2-2 3-2h3m-3-3 3 3-3 3"/>{surprise.locating ? "Locating…" : "Another"}
       </button>}

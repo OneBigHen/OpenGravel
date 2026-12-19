@@ -1901,6 +1901,23 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     expect(store.getState().stopConfirm).toBe(false);
   });
 
+  it("the strip's X is the way out without the Menu: it asks the same question, and Keep riding backs out", async () => {
+    const { store } = await harness({ position: "fresh" });
+    const end = screen.getByTestId("ride-end");
+    expect(end).toHaveAccessibleName("End ride");
+    expect(end).toBeEnabled();
+    fireEvent.click(end);
+    expect(store.getState().stopConfirm).toBe(true);
+    expect(screen.getByTestId("ride-stop-confirm")).toHaveTextContent("End this ride?");
+    expect(screen.getByTestId("ride-discard")).toBeVisible();
+    // The question takes the focus to its safe answer, and gives it back to End.
+    expect(screen.getByTestId("ride-keep-riding")).toHaveFocus();
+    fireEvent.click(screen.getByTestId("ride-keep-riding"));
+    expect(store.getState().stopConfirm).toBe(false);
+    expect(store.getState().viewModel?.controls.finish.enabled).toBe(true);
+    expect(screen.getByTestId("ride-end")).toHaveFocus();
+  });
+
   it("stopping the route follows says so plainly, and never promises a recording that is not running", async () => {
     const { store, controller } = await harness({ position: "fresh" });
     const sessionId = controller.snapshot()?.sessionId;
@@ -2927,7 +2944,8 @@ describe("the ride screen's number scale and controls (small-screen design syste
     expect(then).toMatch(/overflow-wrap:\s*anywhere/);
     expect(then).not.toMatch(/text-overflow/);
 
-    expect(rule(".og-ride-metrics__value")).toMatch(/font-size:\s*var\(--og-ride-text-readout\)/);
+    // The readout size, or smaller when the slot is too narrow for it (reading-fit.ts).
+    expect(rule(".og-ride-metrics__value")).toMatch(/font-size:\s*min\(var\(--og-reading-size,\s*var\(--og-ride-text-readout\)\),\s*calc\(\(100cqi\b[^;]*var\(--og-reading-em/);
     expect(rule(".og-ride-metrics__value")).toMatch(/font-variant-numeric:\s*tabular-nums/);
     expect(rule(".og-ride-metrics__unit")).toMatch(/font-size:\s*12px/);
   });
@@ -2946,10 +2964,10 @@ describe("the ride screen's number scale and controls (small-screen design syste
     expect(caption).toMatch(/font-size:\s*12px/);
     expect(caption).not.toMatch(/text-overflow/);
 
-    // The only step-down is the seven-character clock, and it lands on the page
-    // headline size rather than a number nobody can read.
+    // The seven-character clock steps down to the page headline size, not a
+    // number nobody can read; past that, only a slot too narrow shrinks it.
     const long = rule('.og-ride-metrics__reading[data-long="true"] .og-ride-metrics__value');
-    expect(long).toMatch(/font-size:\s*var\(--og-text-headline\)/);
+    expect(long).toMatch(/--og-reading-size:\s*var\(--og-text-headline\)/);
 
     // Every readout rule is on a token: no raw font sizes left in this block.
     for (const selector of [
@@ -2985,17 +3003,24 @@ describe("the ride screen's number scale and controls (small-screen design syste
     // Hidden on a phone, in the stylesheet, so it is never in the way of a thumb.
     expect(rule(".og-ride__rail-extra")).toMatch(/display:\s*none/);
     expect(appCss()).toMatch(/@media \(min-width: 761px\) \{[^@]*\.og-ride__rail-extra \{\s*display:\s*flex/);
-    // The old unlabeled red X is gone; the end of the ride is a named row in the Menu.
-    expect(screen.queryByTestId("ride-end")).toBeNull();
+    // The old unlabeled red X is gone: the way out is the Menu button's named,
+    // neutral twin in the strip (owner 2026-12-19), not a red X on the map.
+    const end = screen.getByTestId("ride-end");
+    expect(within(column).queryByTestId("ride-end")).toBeNull();
+    expect(end).toHaveClass("og-ride-metrics__toggle");
+    expect(end).not.toHaveClass("og-ride__strip-end");
+    expect(end).toHaveTextContent("End");
     expect(screen.queryByRole("button", { name: "End this ride" })).toBeNull();
     expect(screen.getByTestId("ride-stop")).toHaveTextContent("End ride");
-    // The strip holds the three readouts and the labelled Menu button only:
-    // no X beside them squeezes a 24 px reading below the width it needs.
+    // The strip holds End, the three readouts and Menu: the two labelled
+    // buttons at its ends, no red X. That the readings still fit at 320 px is
+    // the critical small-phone layout spec's job ("ride screen fits").
     const strip = screen.getByTestId("ride-menu").closest(".og-ride__strip");
     expect(strip).not.toBeNull();
     expect(strip?.querySelectorAll(".og-ride-metrics__slot")).toHaveLength(3);
     expect(strip?.querySelector(".og-ride__strip-end")).toBeNull();
-    expect(strip?.querySelectorAll("button")).toHaveLength(4);
+    expect(strip?.querySelectorAll("button")).toHaveLength(5);
+    expect(strip?.querySelector("button")).toBe(end);
     expect(screen.queryByTestId("ride-strip-stop")).toBeNull();
     expect(screen.getByTestId("ride-menu")).toHaveTextContent("Menu");
   });

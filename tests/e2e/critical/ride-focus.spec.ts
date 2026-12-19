@@ -173,14 +173,16 @@ test.describe("ride focus", () => {
 
   test("stops the ride in two steps, and clears the pointer when it ends", async ({ page }) => {
     await resumeAndFix(page);
-    // "End ride" is a named row in the sheet; there is no unlabeled ✕ on the map.
-    await expect(page.getByTestId("ride-end")).toHaveCount(0);
-    await clickInRideSheet(page, "ride-stop", "ride-stop-confirm");
+    // The way out is always on screen (owner 2026-12-19): End in the strip, named
+    // and never a bare red ✕, and it asks before anything ends.
+    await expect(page.getByTestId("ride-end")).toBeVisible();
+    await page.getByTestId("ride-end").click();
 
     // The confirmation is in place (not a modal), and the way out is explicit.
     await expect(page.getByTestId("ride-stop-confirm")).toBeVisible();
     await page.getByTestId("ride-keep-riding").click();
     await expect(page.getByTestId("ride-stop-confirm")).toHaveCount(0);
+    await expect(page.getByTestId("ride-end")).toBeVisible();
     await openRideSheet(page);
     await expect(page.getByTestId("ride-pause")).toBeVisible();
 

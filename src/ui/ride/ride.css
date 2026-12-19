@@ -398,11 +398,6 @@
   color: var(--og-ink);
 }
 
-.og-ride__strip-end:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
 /* Three readouts the rider can choose. */
 .og-ride-metrics {
   display: grid;
@@ -455,7 +450,8 @@
 
 .og-ride-metrics__value {
   font-family: var(--og-face-display);
-  font-size: var(--og-ride-text-readout);
+  /* Never wider than the slot: shrink to fit (reading-fit.ts), never grow. */
+  font-size: min(var(--og-reading-size, var(--og-ride-text-readout)), calc((100cqi - var(--og-reading-unit-em, 0) * var(--og-ride-text-unit) - 4px) / var(--og-reading-em, 1)));
   font-weight: 700;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums lining-nums;
@@ -463,14 +459,19 @@
 
 /* Use available instrument width, including the narrow landscape side rail. */
 @container readout (max-width: 99px) {
-  .og-ride-metrics__reading[data-compact] .og-ride-metrics__value {
-    font-size: var(--og-text-headline);
-  }
+  .og-ride-metrics__reading[data-compact] .og-ride-metrics__value { --og-reading-size: var(--og-text-headline); }
 }
 
-.og-ride-metrics__reading[data-long="true"] .og-ride-metrics__value {
-  font-size: var(--og-text-headline);
+/* A cramped slot shows the number, not its unit (still spoken; the caption names it). */
+@container readout (max-width: 64px) { .og-ride-metrics__unit { display: none; } .og-ride-metrics__value { --og-reading-unit-em: 0; } }
+
+/* A cramped arrival keeps its hour and minute at size and drops AM/PM (still spoken). */
+@container readout (max-width: 76px) {
+  .og-ride-metrics__slot[data-metric="route.eta"] .og-ride-metrics__unit { display: none; }
+  .og-ride-metrics__slot[data-metric="route.eta"] .og-ride-metrics__value { --og-reading-unit-em: 0; }
 }
+
+.og-ride-metrics__reading[data-long="true"] .og-ride-metrics__value { --og-reading-size: var(--og-text-headline); }
 
 .og-ride-metrics__unit,
 .og-ride-metrics__caption {
@@ -715,6 +716,9 @@
     right: auto;
     width: min(360px, 44vw);
   }
+
+  /* The strip ends where the card does, past a left notch, and never pads for a right one. */
+  .og-ride .og-ride__strip { width: calc(min(360px, 44vw) + max(var(--og-ride-gap), var(--og-safe-left))); column-gap: 2px; padding-right: var(--og-space-2); padding-left: max(var(--og-ride-gap), var(--og-safe-left)); }
 
   .og-ride__maneuver {
     min-height: 84px;
@@ -2641,11 +2645,7 @@
 
 /* Keep the full glove target on narrow bars. */
 @media (max-width: 360px) {
-  .og-ride__strip {
-    gap: var(--og-space-1);
-    padding-left: max(var(--og-space-1), var(--og-safe-left));
-    padding-right: max(var(--og-space-2), var(--og-safe-right));
-  }
+  .og-ride__strip { column-gap: 2px; padding-left: max(var(--og-space-1), var(--og-safe-left)); padding-right: max(var(--og-space-1), var(--og-safe-right)); }
 }
 
 /* Ride menu polish (mobile UX handoff, 2026-10-27): the controls sheet reads

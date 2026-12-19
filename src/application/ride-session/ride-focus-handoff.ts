@@ -338,8 +338,11 @@ export interface PlannerRideActions {
   readonly record: (document: RideDocument) => Promise<RecordingPreparationOutcome>;
   readonly freeRide: (document: RideDocument) => Promise<RideStartOutcome>;
   readonly startBreadcrumb?: (document: RideDocument) => Promise<RideStartOutcome>;
-  /** Whether a ride is still open, so the map can offer a way back to it. */
-  readonly inProgress?: () => Promise<boolean>;
+  /**
+   * Whether a ride is still open, so the map can offer a way back to it. With
+   * a ride id: whether that ride is the one still open.
+   */
+  readonly inProgress?: (rideId?: string) => Promise<boolean>;
 }
 
 export async function startBreadcrumbFromPlanner(input: { readonly document: RideDocument; readonly rides: RideRepositoryPort; readonly geometry: GeometryStore; readonly controller: RideSessionController; readonly pointer: RideFocusPointerPort; readonly now: string; readonly recording?: RideRecordingWorkflow }): Promise<RideStartOutcome> {

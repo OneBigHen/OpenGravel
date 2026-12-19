@@ -18,10 +18,13 @@ import {
 } from "@/application/ride-session/ride-focus-handoff";
 import type { RideDocument } from "@/domain/ride/types";
 import { useAutoStartApproach } from "./useAutoStartApproach";
+import { useRideResuming } from "./useRideResuming";
 
 export interface PlannerRideStart {
   readonly state: "idle" | "starting";
   readonly message: string | null;
+  /** This ride is already being ridden: Start takes the rider back to it. */
+  readonly resuming: boolean;
 }
 
 export function usePlannerStartRide(input: {
@@ -38,7 +41,7 @@ export function usePlannerStartRide(input: {
   readonly drawingStartFailed: boolean;
 } {
   const { rideActions, rideHandoff, sketchPanelProps, sketchError, session, document } = input;
-  const [rideStart, setRideStart] = useState<PlannerRideStart>({ state: "idle", message: null });
+  const [rideStart, setRideStart] = useState<Omit<PlannerRideStart, "resuming">>({ state: "idle", message: null });
 
   /**
    * The §28 handoff: the composition root journals the session, writes the
@@ -100,5 +103,7 @@ export function usePlannerStartRide(input: {
 
   useAutoStartApproach(String(document.rideId), rideActions !== undefined && rideHandoff.outcome === "ready", handleStartRide);
 
-  return { rideStart, handleStartPressed, startAfterDrawing, drawingStartFailed };
+  const resuming = useRideResuming(rideActions?.inProgress, String(document.rideId));
+
+  return { rideStart: { ...rideStart, resuming }, handleStartPressed, startAfterDrawing, drawingStartFailed };
 }

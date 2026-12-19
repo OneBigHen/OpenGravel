@@ -15,6 +15,14 @@ import type { CSSProperties, Ref } from "react";
 
 import type { RideMetricStripModel } from "@/application/ride-metrics/strip";
 
+import { readingFit } from "./reading-fit";
+
+/** The reading's width, for the CSS that shrinks it to fit a narrow slot. */
+function fitStyle(value: string, unit: string | null): CSSProperties {
+  const fit = readingFit(value, unit);
+  return { "--og-reading-em": fit.valueEm, "--og-reading-unit-em": fit.unitEm } as CSSProperties;
+}
+
 export interface RideMetricStripProps {
   readonly model: RideMetricStripModel;
   /** Moving (or not customizable) tap: the strip's usual "show the sheet". */
@@ -68,6 +76,7 @@ export function RideMetricStrip({ model, onShowControls, onChooseSlot, slotRef }
               aria-hidden="true"
               data-compact={reading.displayValue.length >= 4 || undefined}
               data-long={reading.displayValue.length > 5 ? "true" : undefined}
+              style={fitStyle(reading.displayValue, reading.unit)}
             >
               <span className="og-ride-metrics__value" data-testid={`ride-metric-value-${slot.index}`}>
                 {reading.displayValue}
