@@ -294,6 +294,31 @@ test("nothing planned: the (i) credits sit in the map's bottom-right corner, cle
   expect(spot.hits).toBe(false);
 });
 
+for (const size of [{ width: 393, height: 852 }, { width: 820, height: 1180 }, { width: 1180, height: 820 }]) {
+  test(`radar timeline is never under the quick-start pills or the tab bar at ${size.width}x${size.height}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await expect(plannerMap(page)).toBeVisible();
+    await settledExtent(page);
+    // No radar fixture: place a timeline-sized .og-radar where the layer puts it and measure our CSS.
+    const report = await page.evaluate(() => {
+      const map = document.querySelector(".og-planner__map-slot .og-map")!;
+      const radar = document.createElement("div");
+      radar.className = "og-radar";
+      radar.style.height = "58px";
+      map.appendChild(radar);
+      const box = radar.getBoundingClientRect();
+      const covers = [...document.querySelectorAll<HTMLElement>(".og-planner__sheet button, .og-planner__nav-shell")]
+        .filter((el) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== "hidden")
+        .map((el) => el.getBoundingClientRect())
+        .filter((b) => Math.min(box.right, b.right) - Math.max(box.left, b.left) > 1 && Math.min(box.bottom, b.bottom) - Math.max(box.top, b.top) > 1).length;
+      return { covers, top: Math.round(box.top), bottom: Math.round(box.bottom), height: innerHeight };
+    });
+    expect(report.covers, JSON.stringify(report)).toBe(0);
+    expect(report.bottom).toBeLessThanOrEqual(report.height);
+  });
+}
+
 test("installed iPhone app: the map runs to the screen's bottom even when iOS reports a short viewport", async ({ browser, baseURL }) => {
   // WebKit 316008: standalone apps can get a 100dvh shorter than the screen. Emulate a
   // viewport 60px short of an 852px screen and require the map to reach the screen's bottom.
