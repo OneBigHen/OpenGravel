@@ -34,12 +34,14 @@ export function parsePassportPlaces(payload: unknown): PassportPlacesAnswer {
 export function createPassportPlacesLoader(options: {
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
-} = {}): () => Promise<PassportPlacesAnswer> {
+} = {}): (call?: { readonly fresh?: boolean }) => Promise<PassportPlacesAnswer> {
   let kept: Promise<PassportPlacesAnswer> | null = null;
   let failedAt: number | null = null;
   const now = options.now ?? Date.now;
-  return () => {
-    if (kept !== null && (failedAt === null || now() - failedAt < FAILURE_MEMORY_MS)) return kept;
+  // `fresh` is the rider's own "Try again": a remembered failure never answers it.
+  return (call = {}) => {
+    const remembered = failedAt === null || (call.fresh !== true && now() - failedAt < FAILURE_MEMORY_MS);
+    if (kept !== null && remembered) return kept;
     failedAt = null;
     const fetcher = options.fetch ?? fetch;
     kept = fetcher("/api/passport/places")

@@ -37,8 +37,11 @@ export type PassportRead =
   | { readonly status: "places-unavailable" }
   | { readonly status: "rides-unavailable" };
 
-export async function readPassport(library: Pick<LibraryServicePort, "listExploreRides">): Promise<PassportRead> {
-  const [placesAnswer, device] = await Promise.all([loadPassportPlaces(), readDeviceTraces(library)]);
+export async function readPassport(
+  library: Pick<LibraryServicePort, "listExploreRides">,
+  options: { readonly fresh?: boolean } = {},
+): Promise<PassportRead> {
+  const [placesAnswer, device] = await Promise.all([loadPassportPlaces(options), readDeviceTraces(library)]);
   if (placesAnswer.status !== "ok") return { status: "places-unavailable" };
   if (device.status !== "ready") return { status: "rides-unavailable" };
   return { status: "ready", snapshot: { places: placesAnswer.places, traces: device.traces, stamps: stampTraces(placesAnswer.places, device.traces) } };
