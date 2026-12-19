@@ -854,6 +854,7 @@ export function PlannerWorkspace({
                       // A drawing that is not kept yet is not a refusal: Start keeps it (OG-02).
                       refusal: rideHandoff.outcome === "refused" && rideHandoff.code !== "sketch-preview" ? rideHandoff.message : null,
                       starting: rideStart.state === "starting" || (startAfterDrawing && !drawingStartFailed),
+                      resuming: rideStart.resuming,
                       error: drawingStartFailed
                         ? sketchError ?? "Your drawing could not be planned, so the ride did not start."
                         : rideStart.message,

@@ -55,6 +55,8 @@ export interface RideActionsProps {
   readonly start: {
     readonly refusal: string | null;
     readonly starting: boolean;
+    /** This ride is already being ridden: the button goes back to it. */
+    readonly resuming?: boolean;
     readonly error: string | null;
     readonly onStart: () => void;
   } | null;
@@ -212,7 +214,7 @@ export function RideActions({
               disabled={start.starting}
               onClick={start.onStart}
             >
-              {start.starting ? "Starting…" : "Start ride"}
+              {start.starting ? "Starting…" : start.resuming === true ? "Back to your ride" : "Start ride"}
             </button>
           )}
           {start.error === null ? null : (

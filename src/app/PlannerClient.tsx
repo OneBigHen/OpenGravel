@@ -365,9 +365,10 @@ export function PlannerClient({
     [repository, router],
   );
   // The pointer can outlive a finished ride; the journal's own end time decides.
-  const rideInProgress = useCallback(async (): Promise<boolean> => {
+  const rideInProgress = useCallback(async (rideId?: string): Promise<boolean> => {
     const read = rideSessions.pointer.read();
     if (read.status !== "found") return false;
+    if (rideId !== undefined && String(read.pointer.rideId) !== rideId) return false;
     try {
       const open = (await rideSessions.sessions.listSessions()).find((row) => row.sessionId === read.pointer.sessionId);
       return open !== undefined && open.endedAt === null;

@@ -2490,6 +2490,26 @@ export function RideFocus({
                 <span className="og-visually-hidden">, {recordingIndicator.elapsedTimeSpoken}</span>
               </p>
             )}
+            {/* The way out is always on screen, not only at the foot of the
+                Menu (owner 2026-12-19: "can't back out or exit routes"). The
+                Menu button's twin, named and never red, and it asks "End this
+                ride?" (Save / Discard / Keep riding): a brushed tap never ends
+                a ride. */}
+            <button
+              type="button"
+              className="og-ride-metrics__toggle"
+              data-testid="ride-end"
+              data-held={stopConfirm ? "true" : undefined}
+              aria-label="End ride"
+              disabled={!controls.finish.enabled && !controls.discard.enabled}
+              onClick={(): void => {
+                setPickerSlot(null);
+                store.getState().beginStop();
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
+              <span className="og-ride-metrics__toggle-label" aria-hidden="true">End</span>
+            </button>
             <RideMetricStrip
               model={metrics}
               slotRef={slotRef}

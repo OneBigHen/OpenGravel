@@ -434,6 +434,13 @@ the primary button.
 
 - 2026-12-14 Rain already on the dirt: when a planned ride has at least half a mile unpaved, the conditions card adds one line from the last 48 hours of rain measured at the middle of its longest unpaved stretches (Open-Meteo, free). "Dirt likely greasy" (0.75 in or more), "may be soft in spots" (0.3 in), "damp from fresh rain" (within 6 h) sit outside the folded card in the warn ink with the evidence beside them; "should be dry" (only when every point was measured) and "unknown" stay inside. It never changes the route.
 - 2026-12-14 Mud-season thaw: the same line reads the ground about 6 cm down over the last week. Frozen a day or more this week, last frozen within 3 days and above freezing now reads "Mud season: dirt thawing, expect soft ruts" in the warn ink, outside the folded card (it outranks soft and damp; a soaking still reads greasy, with the thaw added as evidence). All dirt still frozen reads "Dirt frozen · frost or ice possible" (or "wet spots may be ice" after a little rain) outside the card, glyph in warn ink; frozen after 0.3 in or more reads "Dirt frozen, wet spots likely ice" as a warning. "Should be dry" now also needs the ground measured.
+- 2026-12-19 The ride screen always shows its way out (owner: "can't back out or exit
+  routes"). An End button sits at the strip's left end: the Menu button's twin (✕ over the
+  word End, surface-2, never red), so the strip reads End · speed · distance · arrival · Menu.
+  It asks "End this ride?" (Save / Discard / Keep riding) and hides while that question is
+  open; nothing ends on one tap. The Menu keeps its End ride row. On the planner, Start on a
+  ride that is already being ridden says "Back to your ride" ("Resume" in the compact row):
+  it goes back to that session rather than reading as a fresh start.
 
 ## Open proposals
 

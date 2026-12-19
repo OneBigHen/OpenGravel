@@ -1901,6 +1901,20 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     expect(store.getState().stopConfirm).toBe(false);
   });
 
+  it("the strip's X is the way out without the Menu: it asks the same question, and Keep riding backs out", async () => {
+    const { store } = await harness({ position: "fresh" });
+    const end = screen.getByTestId("ride-end");
+    expect(end).toHaveAccessibleName("End ride");
+    expect(end).toBeEnabled();
+    fireEvent.click(end);
+    expect(store.getState().stopConfirm).toBe(true);
+    expect(screen.getByTestId("ride-stop-confirm")).toHaveTextContent("End this ride?");
+    expect(screen.getByTestId("ride-discard")).toBeVisible();
+    fireEvent.click(screen.getByTestId("ride-keep-riding"));
+    expect(store.getState().stopConfirm).toBe(false);
+    expect(store.getState().viewModel?.controls.finish.enabled).toBe(true);
+  });
+
   it("stopping the route follows says so plainly, and never promises a recording that is not running", async () => {
     const { store, controller } = await harness({ position: "fresh" });
     const sessionId = controller.snapshot()?.sessionId;
@@ -2985,8 +2999,13 @@ describe("the ride screen's number scale and controls (small-screen design syste
     // Hidden on a phone, in the stylesheet, so it is never in the way of a thumb.
     expect(rule(".og-ride__rail-extra")).toMatch(/display:\s*none/);
     expect(appCss()).toMatch(/@media \(min-width: 761px\) \{[^@]*\.og-ride__rail-extra \{\s*display:\s*flex/);
-    // The old unlabeled red X is gone; the end of the ride is a named row in the Menu.
-    expect(screen.queryByTestId("ride-end")).toBeNull();
+    // The old unlabeled red X is gone: the way out is the Menu button's named,
+    // neutral twin in the strip (owner 2026-12-19), not a red X on the map.
+    const end = screen.getByTestId("ride-end");
+    expect(within(column).queryByTestId("ride-end")).toBeNull();
+    expect(end).toHaveClass("og-ride-metrics__toggle");
+    expect(end).not.toHaveClass("og-ride__strip-end");
+    expect(end).toHaveTextContent("End");
     expect(screen.queryByRole("button", { name: "End this ride" })).toBeNull();
     expect(screen.getByTestId("ride-stop")).toHaveTextContent("End ride");
     // The strip holds the three readouts and the labelled Menu button only:
