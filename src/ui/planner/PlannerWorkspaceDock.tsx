@@ -298,6 +298,7 @@ export function PlannerWorkspaceDock({
   }, [onFullSheet]);
   const quick = useMemo(() => phone ? {
     onStyle: () => reveal(".og-phone-style", () => undefined),
+    onStops: () => reveal(".og-stop-tabs", (tabs) => tabs.querySelector("button")?.focus({ preventScroll: true })),
     onShowExtent,
   } : undefined, [phone, reveal, onShowExtent]);
   const showingPlace = Boolean(placeSheet);

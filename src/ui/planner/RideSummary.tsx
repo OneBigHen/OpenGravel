@@ -132,6 +132,8 @@ function truthOf(card: RouteCardVm): RideTruth {
 /** The quick actions around the ride; each is absent when the page cannot offer it. */
 export interface RideSummaryQuickActions {
   readonly onStyle?: (() => void) | undefined;
+  /** Opens the sheet at the stop choices and focuses the first one. */
+  readonly onStops?: (() => void) | undefined;
   /** Flies the map to a stretch of the ride; absent where there is no map to move. */
   readonly onShowExtent?: ((extent: MapExtent) => void) | undefined;
 }
@@ -381,7 +383,7 @@ export function RideSummary({
     {/* The comparison switch only appears when there is a second choice. */}
     {!comparing && (cards.length > 1 || (stopTabs && onOpenDetails)) ? <div className="og-ride-links">
       {cards.length > 1 && <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={false} onClick={onCompare}>{`Compare rides (${cards.length})`}</button>}
-      {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={onOpenDetails}>Stops</button>}
+      {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={quick?.onStops ?? onOpenDetails}>Stops</button>}
     </div> : null}
     {!comparing && !computing ? <>{conditions}{halfway}{onOpenDetails ? null : stopTabs}</> : null}
     {comparing || computing ? null : <PassportRideLine line={geometry} libraryService={libraryService} />}

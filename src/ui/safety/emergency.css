@@ -261,8 +261,8 @@
 }
 
 .og-emergency__call {
-  background: var(--og-record);
-  color: var(--og-ink);
+  background: var(--og-danger);
+  color: var(--og-surface);
 }
 
 .og-emergency__share {

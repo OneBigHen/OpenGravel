@@ -456,7 +456,9 @@ the primary button.
 - 2026-12-22 A drawn route line keeps its true shape. The thumbnail, the ride's finish sketch and the
   ride card fit the line into their box with one scale, centred, never stretched to fill it; the
   My rides line box is square like its frame. When a map image cannot load, that line takes its
-  place. A ride opened from My rides reads "Saved"; planning it again brings "Save" back.
+  place. A ride opened from My rides reads "Saved"; planning it again brings "Save" back. The
+  phone's Stops button opens the sheet at the stop choices. The Emergency card's 911 button wears the
+  danger fill and its ink, like the crash screen's (owner OK'd changing the frozen card).
 
 ## Open proposals
 

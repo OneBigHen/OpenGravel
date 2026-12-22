@@ -68,14 +68,12 @@ describe.each(["day", "night"] as const)("contrast — %s", (name) => {
  * night (rider sweep, 2026-12-22). Every rule that sets both is checked.
  */
 describe("every rule that sets a label on a fill can be read", () => {
-  // The emergency card is frozen (docs/PLAN.md §2); its 911 button waits for the owner.
-  const FROZEN = [".og-emergency__call"];
   const rules = [...appCss().replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap((match) => {
     const selector = (match[1] as string).trim().replace(/\s+/g, " ");
     const body = match[2] as string;
     const color = /(?:^|[;\s])color:\s*var\((--og-[a-z0-9-]+)\)/.exec(body)?.[1];
     const fill = /(?:^|[;\s])background(?:-color)?:\s*var\((--og-[a-z0-9-]+)\)\s*(?:;|$)/.exec(body)?.[1];
-    return color === undefined || fill === undefined || FROZEN.includes(selector) ? [] : [{ selector, color, fill }];
+    return color === undefined || fill === undefined ? [] : [{ selector, color, fill }];
   });
 
   it.each(["day", "night"] as const)("clears 4.5:1 — %s", (name) => {
