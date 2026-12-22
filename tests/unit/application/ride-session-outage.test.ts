@@ -104,3 +104,44 @@ describe("a ride through a storage outage (#375)", () => {
     }
   });
 });
+
+describe("storage slower than the GPS (live QA 2026-12-22)", () => {
+  it("writes everything waiting in one go, so the queue never grows, and reloads the same ride", async () => {
+    const real = createRideSessionRepository({ databaseName: "slow-storage" });
+    const sizes: number[] = [];
+    let slow = false;
+    const gates: (() => void)[] = [];
+    const live = createRideSessionController({
+      repository: {
+        appendEvents: async (id, entries) => {
+          sizes.push(entries.length);
+          if (slow) await new Promise<void>((resolve) => { gates.push(resolve); });
+          return real.appendEvents(id, entries);
+        },
+        checkpoint: (input) => real.checkpoint(input),
+        loadSession: (id) => real.loadSession(id),
+        listSessions: () => real.listSessions(),
+        deleteSession: (id) => real.deleteSession(id),
+      },
+      now: () => at(400),
+    });
+    const started = await live.start({ activity: "free", rideId: newRideId(), rideRevision: 1, at: at(0) });
+    sizes.length = 0;
+    slow = true;
+    const fix = (second: number) => live.dispatch(positionUpdatedEvent(
+      { coordinate: { lon: -75.8 + second / 10_000, lat: 40.7 }, observedAt: at(second), accuracyMeters: 6, headingDegrees: 90, speedMps: 12 }, at(second)));
+    const first = fix(1);
+    // Five minutes of fixes arrive while the first is still being written.
+    await Promise.resolve();
+    const rest = Array.from({ length: 299 }, (_, index) => fix(index + 2));
+    slow = false;
+    await expect.poll(() => gates.length).toBe(1);
+    gates[0]!();
+    const saved = await Promise.all([first, ...rest]);
+
+    expect(sizes).toEqual([1, 299]);
+    expect(saved.every((result) => result.persistence === "durable")).toBe(true);
+    const reopened = await createRideSessionController({ repository: real, now: () => at(401) }).resume(started.state!.sessionId);
+    expect(reopened).toMatchObject({ status: "restored", droppedEvents: [], state: { position: { observedAt: at(300) } } });
+  });
+});

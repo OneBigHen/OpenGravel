@@ -1609,6 +1609,42 @@ describe("review findings: Finish and the journal", () => {
     }
   });
 
+  it("keeps waiting, and says so, while queued fixes are still being stored", async () => {
+    // A whole ride on a busy phone: the queue needed longer than five seconds.
+    const engine = engineDouble();
+    let drained: () => void = () => undefined;
+    const ride = await makeRide({
+      suggestions: "off",
+      record: true,
+      createNavigationEngine: () => ({ ...engine.engine, drainRecording: () => new Promise<void>((resolve) => { drained = resolve; }), endRecordingDrain: vi.fn() }),
+    });
+    const real = ride.recording.snapshot.bind(ride.recording);
+    let stored = 100;
+    vi.spyOn(ride.recording, "snapshot").mockImplementation(() => {
+      const now = real();
+      return now === null ? null : { ...now, summary: { ...now.summary, pointCount: stored } };
+    });
+    const seal = vi.spyOn(ride.recording, "finish").mockResolvedValue({ outcome: "failed", message: "sealed in this test" });
+    vi.useFakeTimers();
+    try {
+      const finishing = ride.store.getState().finish();
+      for (let second = 0; second < 20; second += 1) {
+        stored += 10;
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      expect(ride.store.getState().statusMessage).toBe("Saving your ride…");
+      expect(seal).not.toHaveBeenCalled();
+      drained();
+      await finishing;
+      expect(seal).toHaveBeenCalledTimes(1);
+      expect(ride.store.getState().statusMessage).not.toBe("Saving your ride…");
+    } finally {
+      vi.useRealTimers();
+      ride.store.getState().stop();
+      ride.database.close();
+    }
+  });
+
   it("reopens a recording if saving throws before it is sealed", async () => {
     const engine = engineDouble();
     const reopen = vi.fn();

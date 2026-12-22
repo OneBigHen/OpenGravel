@@ -895,6 +895,29 @@ describe("starting a little way off the line", () => {
   });
 });
 
+describe("arriving", () => {
+  it("offers to finish on the card once the rider has stopped at the end, not while still rolling", async () => {
+    const { controller, tick } = await harness({ position: "fresh" });
+    const at = async (speedMps: number, distanceMeters: number): Promise<void> => {
+      await act(async () => {
+        await controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.42, lat: 40.11 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: 212, speedMps }, NOW));
+        await controller.dispatch(instructionIssuedEvent({
+          instructionId: nextInstructionId(), kind: "arrive", maneuver: null, roadName: null, distanceMeters, targetStopId: null,
+        }, NOW));
+        tick();
+      });
+    };
+    await at(0, 900);
+    expect(screen.queryByTestId("ride-arrived-finish")).toBeNull();
+    await at(12, 5);
+    expect(screen.queryByTestId("ride-arrived-finish")).toBeNull();
+    await at(0, 5);
+    fireEvent.click(screen.getByTestId("ride-arrived-finish"));
+    await waitFor(() => expect(controller.snapshot()?.endReason).toBe("completed"));
+    await waitFor(() => expect(screen.queryByTestId("ride-arrived-finish")).toBeNull());
+  });
+});
+
 describe("off the route: the recovery is on the card (DV-10)", () => {
   it("says the way back, shows how far off, offers one New route from here, and reroutes once", async () => {
     const plan = vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));

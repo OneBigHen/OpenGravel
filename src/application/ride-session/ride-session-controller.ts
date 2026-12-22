@@ -171,6 +171,13 @@ export interface RideSessionController extends RideSessionNavigationPort {
   dispose(): void;
 }
 
+/** One applied event on its way to storage, with the state it produced. */
+interface JournaledEvent {
+  readonly event: RideSessionEvent;
+  readonly applied: RideSessionState;
+  readonly presentation: RideFocusPointer | undefined;
+}
+
 function isMoving(state: RideSessionState): boolean {
   return (
     state.activity === "guided" || state.activity === "free" || state.activity === "track"
@@ -193,12 +200,16 @@ export function createRideSessionController(
   let chain: Promise<unknown> = Promise.resolve();
   let failedJournal: RideSessionId | null = null;
   let routePresentation: RideFocusPointer | undefined;
+  /** Events queued for one journal write that has not begun (see {@link journal}). */
+  let waiting: { readonly batch: JournaledEvent[]; readonly saved: Promise<SessionPersistenceStatus> } | null = null;
 
   /**
    * Serializes durable writes. `dispatch` awaits its own write, and a write that
    * fails still resolves the chain, so one storage error cannot block the queue.
    */
   function enqueue<T>(work: () => Promise<T>): Promise<T> {
+    // Whatever is queued now runs before `work`, so no later event may join it.
+    waiting = null;
     const run = chain.then(work, work);
     chain = run.then(
       () => undefined,
@@ -246,24 +257,46 @@ export function createRideSessionController(
     return false;
   }
 
+  /**
+   * Queues one event for the journal, together with any others still waiting.
+   * One write per GPS fix let the queue grow through a whole ride on a device
+   * whose storage could not keep up with a fix a second, until Finish gave up on
+   * it (live QA 2026-12-22). Written together, the queue is never more than one
+   * write long, in the same order and with the same sequence numbers.
+   */
+  function journal(entry: JournaledEvent): Promise<SessionPersistenceStatus> {
+    if (waiting !== null) {
+      waiting.batch.push(entry);
+      return waiting.saved;
+    }
+    const batch = [entry];
+    const saved = enqueue(() => {
+      if (waiting?.batch === batch) waiting = null;
+      return persist(batch, false);
+    });
+    waiting = { batch, saved };
+    return saved;
+  }
+
   async function persist(
-    event: RideSessionEvent,
-    applied: RideSessionState,
-    presentation: RideFocusPointer | undefined,
+    batch: readonly JournaledEvent[],
     routeChanged: boolean,
   ): Promise<SessionPersistenceStatus> {
-    if (repository === null) return "unsaved";
+    const latest = batch[batch.length - 1];
+    if (repository === null || latest === undefined) return "unsaved";
+    const { applied, presentation } = latest;
     if (routeChanged || failedJournal === applied.sessionId) {
       if (await saveSnapshot(applied, presentation)) return "durable";
       failedJournal = applied.sessionId;
       return "failed";
     }
 
-    const seq = lastSeq + 1;
+    const seq = lastSeq + batch.length;
     let appended = false;
     try {
-      const entry: RideSessionJournalEntry = { seq, event };
-      appended = (await repository.appendEvents(applied.sessionId, [entry])).ok;
+      const first = lastSeq + 1;
+      const entries: readonly RideSessionJournalEntry[] = batch.map(({ event }, index) => ({ seq: first + index, event }));
+      appended = (await repository.appendEvents(applied.sessionId, entries)).ok;
     } catch {
       // A failed append leaves a gap between the live and durable state.
     }
@@ -273,8 +306,8 @@ export function createRideSessionController(
     }
 
     lastSeq = seq;
-    uncheckpointed += 1;
-    if (SESSION_BOUNDARY_EVENT_TYPES.includes(event.type) || uncheckpointed >= checkpointInterval) {
+    uncheckpointed += batch.length;
+    if (batch.some(({ event }) => SESSION_BOUNDARY_EVENT_TYPES.includes(event.type)) || uncheckpointed >= checkpointInterval) {
       try {
         const folded = await repository.checkpoint({ state: applied, checkpointSeq: seq, writerToken });
         if (folded.ok) uncheckpointed = 0;
@@ -308,7 +341,7 @@ export function createRideSessionController(
         uncheckpointed = 0;
         routePresentation = undefined;
         state = outcome.state;
-        const persistence = await persist(event, outcome.state, undefined, false);
+        const persistence = await persist([{ event, applied: outcome.state, presentation: undefined }], false);
         return { outcome: "applied", state: outcome.state, persistence };
       });
     }
@@ -332,7 +365,8 @@ export function createRideSessionController(
     // Guidance reads state in the same stack as dispatch, even when storage is slow.
     state = applied;
     const presentation = routePresentation;
-    const persistence = await enqueue(() => persist(event, applied, presentation, routePointer !== undefined));
+    const entry: JournaledEvent = { event, applied, presentation };
+    const persistence = await (routePointer === undefined ? journal(entry) : enqueue(() => persist([entry], true)));
     return { outcome: "applied", state: applied, persistence };
   }
 

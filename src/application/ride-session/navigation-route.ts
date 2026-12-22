@@ -81,13 +81,15 @@ function normalizedManeuver(
       atDistanceMeters,
     };
   }
-  if (instruction.maneuver === undefined || instruction.maneuver === "straight") {
+  // The router's U-turn (out of a dead-end stop) has no turn side, only its words.
+  const maneuver = /^make a u-?turn\b/i.test(instruction.text) ? "uturn" : instruction.maneuver;
+  if (maneuver === undefined || maneuver === "straight") {
     return null;
   }
   return {
     instructionId,
     kind: "turn",
-    maneuver: instruction.maneuver,
+    maneuver,
     roadName: instruction.roadName ?? null,
     targetStopId: null,
     atDistanceMeters,

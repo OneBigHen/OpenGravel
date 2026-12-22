@@ -468,6 +468,8 @@ the primary button.
   here" waits until the rider has been on the route, or is more than 500 m from it.
 - 2026-12-22 The surface line gives an unknown stretch's distance like the others ("Unknown surface in 2 mi") and its
   length only once the rider is on it. A "Continue" with no road name is skipped when a real one follows.
+- 2026-12-22 Stopped at the end of a ride, the arrival card carries one button: "Save ride" (or "End ride" when
+  nothing was recorded). It never shows while the bike is still rolling.
 
 ## Open proposals
 

@@ -282,6 +282,8 @@ const SHEET_AUTO_CLOSE_MS = 8_000;
 const REROUTE_FIX_REASON = "Rerouting needs a fresh, accurate GPS fix.";
 /** Not on the route yet and this close to it: the driveway or lot the ride starts from. */
 const BESIDE_ROUTE_METERS = 500;
+/** Slower than a walk at the destination: the rider has stopped, and can look down. */
+const ARRIVED_SPEED_MPS = 1.5;
 
 /** Phone landscape: the card and strip share a left column, the map the rest. */
 const LANDSCAPE_QUERY = "(orientation: landscape) and (max-height: 500px)";
@@ -1049,6 +1051,11 @@ export function RideFocus({
   */
   const besideStart = toRoute !== null && headBack !== null && headBack.meters <= BESIDE_ROUTE_METERS;
   const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart;
+  // Stopped at the end of the ride: the one thing left to do sits on the card.
+  const arrived =
+    terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.glyph === "arrive" &&
+    guidance.maneuver.distanceText === "Now" && navigation?.activity === "guided" &&
+    (navigation.position.speedMps ?? 0) < ARRIVED_SPEED_MPS;
   // The reroute's own status lives inside the card as one small line (never a pill).
   const cardNote = rerouteError ?? rerouteMessage;
   // "Head to the route · 100 ft" already says how far.
@@ -1232,6 +1239,20 @@ export function RideFocus({
                     </span>
                   </p>
                 )}
+                {arrived ? (
+                  <div className="og-ride__off-route-actions">
+                    <button
+                      type="button"
+                      className="og-ride__action og-ride__off-route-action"
+                      data-testid="ride-arrived-finish"
+                      disabled={recordingToggleBusy || recordingCleanupPending || !controls.finish.enabled}
+                      title={controls.finish.reason ?? undefined}
+                      onClick={(): void => { void store.getState().finish(); }}
+                    >
+                      {recordingToggleBusy ? "Saving…" : navigation?.recordingId == null ? "End ride" : "Save ride"}
+                    </button>
+                  </div>
+                ) : null}
               </>
             ) : blockedCard ? (
               <>
