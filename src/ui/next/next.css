@@ -24,6 +24,8 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__resume span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .og-next__sheet { position: absolute; z-index: var(--og-z-sheet); inset: calc(var(--og-safe-top) + 12px) 0 0; display: flex; flex-direction: column; border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0; background: var(--og-surface); box-shadow: var(--og-shadow-sheet); transform: translateY(var(--og-next-y, 60%)); transition: transform calc(var(--og-dur-base) * 1.5) var(--og-ease); }
 .og-next__sheet[data-dragging="true"] { transition: none; }
+/* A finger anywhere on the head moves the sheet: left to itself, a phone keeps an up or down swipe for scrolling. */
+.og-next__sheet > div:not(.og-next__more) { touch-action: pan-x; }
 .og-next .og-next__grip { position: relative; display: grid; place-items: center; width: 100%; height: 26px; background: none; touch-action: none; }
 .og-next__grip::before { content: ""; position: absolute; inset: -14px 25% -4px; }
 .og-next__grip i { width: 40px; height: 5px; border-radius: var(--og-radius-pill); background: var(--og-line-strong); }

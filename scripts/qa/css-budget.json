@@ -1,5 +1,5 @@
 {
-  "totalLines": 20440,
+  "totalLines": 20442,
   "maxFileLines": 2806,
   "backdropFilter": 82,
   "mediaQueries": 23,
@@ -25,7 +25,7 @@
     "src/ui/map/map.css": 614,
     "src/ui/nav/nav.css": 589,
     "src/ui/next/library.css": 59,
-    "src/ui/next/next.css": 116,
+    "src/ui/next/next.css": 118,
     "src/ui/offline/keep-for-no-signal.css": 23,
     "src/ui/passport/passport.css": 40,
     "src/ui/place/stop-cards.css": 50,

@@ -23,8 +23,8 @@ import type { Coordinate } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { PlannerMap } from "@/ui/map/PlannerMap";
-import { clockLength } from "@/ui/next/clock-length";
 import { Icon } from "@/ui/next/icons";
+import { clockLength, storedSurface } from "@/ui/next/ride-numbers";
 import { rideShape } from "@/ui/next/ride-shape";
 import { useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
@@ -72,15 +72,14 @@ function RideNumbers({ entry, surface }: { readonly entry: CatalogEntry; readonl
   const minutes = known ? stated : estimatedRideMinutes(entry.distanceKm);
   const time = minutes === null ? null : clockLength(minutes * 60);
   const miles = entry.distanceKm === null ? null : (entry.distanceKm * 1000) / METERS_PER_MILE;
-  const loose = surface?.match(/(?:^|[·,])\s*([\d.,]+)\s*mi\s+(gravel|dirt|unpaved)\b/i) ?? null;
+  const ground = storedSurface(surface);
   // Nothing measured at all: the details say so in words, not a lone "unknown" where the numbers go.
   if (time === null && miles === null && !surface) return null;
   return (
     <p className="og-next__nums" data-testid="ride-page-numbers">
       {time === null ? null : <span><b>{known ? "" : "~"}{time.value}</b> {time.unit}</span>}
       {miles === null ? null : <span><b>{miles >= 10 ? Math.round(miles) : miles.toFixed(1)}</b> mi</span>}
-      {loose !== null ? <span><b>{loose[1]}</b> mi {loose[2]!.toLowerCase()}</span>
-        : <span>{surface === null || surface === "" ? "surface unknown" : surface.split(" · ").join(", ").toLowerCase()}</span>}
+      <span>{ground.value === null ? null : <b>{ground.value}</b>} {ground.unit}</span>
     </p>
   );
 }

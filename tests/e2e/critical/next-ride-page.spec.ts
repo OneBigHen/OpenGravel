@@ -67,6 +67,29 @@ test.describe("a library ride's page in the redesign", () => {
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([name]);
   });
 
+  test("a finger on the card or on Start pulls the sheet up, not only the handle", async ({ page }) => {
+    // QA 2026-12-22, iPhone simulator: the phone kept the swipe for scrolling and the sheet stayed down.
+    const cdp = await page.context().newCDPSession(page);
+    const pullUp = async (testId: string): Promise<void> => {
+      const box = (await page.getByTestId(testId).first().boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 12; step += 1) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - step * 22 }] }); await page.waitForTimeout(16); }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    for (const part of ["ride-page-numbers", "ride-page-start"]) {
+      await openRide(page);
+      await expect(page.getByTestId("ride-page")).toHaveAttribute("data-sheet", "low");
+      await pullUp(part);
+      await expect(page.getByTestId("ride-page")).not.toHaveAttribute("data-sheet", "low");
+    }
+    await expect(page).toHaveURL(/explore/);
+    await page.goto("/");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await pullUp("start-ride");
+    await expect(page.getByTestId("next-planner")).not.toHaveAttribute("data-sheet", "low");
+  });
+
   test("it fits the smallest phone, and Save keeps the ride", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await openRide(page);
