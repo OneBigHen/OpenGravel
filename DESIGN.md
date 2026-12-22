@@ -467,7 +467,7 @@ the primary button.
 - 2026-12-22 A ride just started from beside its route shows only "Head to the route · 200 ft". "New route from
   here" waits until the rider has been on the route, or is more than 500 m from it.
 - 2026-12-22 The surface line gives an unknown stretch's distance like the others ("Unknown surface in 2 mi") and its
-  length only once the rider is on it. A "Continue" with no road name is not an instruction and is not shown.
+  length only once the rider is on it. A "Continue" with no road name is skipped when a real one follows.
 
 ## Open proposals
 

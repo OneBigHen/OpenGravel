@@ -35,8 +35,6 @@ function normalizedManeuver(
   atDistanceMeters: number,
 ): RouteManeuver | null {
   if (instruction.type === "continue") {
-    // "Continue" with no road to name says nothing, and hides the next real turn.
-    if (!instruction.roadName) return null;
     return {
       instructionId,
       kind: "continue",
@@ -125,10 +123,13 @@ export function buildGuidedNavigationRoute(
     if (maneuver !== null) maneuvers.push(maneuver);
     instructionDistance += Math.max(0, instruction.distanceMeters);
   });
+  // "Continue" with no road to name says nothing, and hides the real turn after it.
+  const nameless = (maneuver: RouteManeuver): boolean => maneuver.kind === "continue" && !maneuver.roadName;
+  const lastReal = maneuvers.map((maneuver) => !nameless(maneuver)).lastIndexOf(true);
   return {
     mode: "guided",
     binding,
     geometry: geometry.map((coordinate) => ({ ...coordinate })),
-    maneuvers,
+    maneuvers: maneuvers.filter((maneuver, index) => index > lastReal || !nameless(maneuver)),
   };
 }

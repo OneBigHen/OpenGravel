@@ -134,12 +134,15 @@ describe("routed instruction normalization", () => {
         step("Keep left", "keep-right", 2),
         step("Continue", "continue", 3),
         step("Continue onto Mill Road", "continue", 4, "Mill Road"),
+        // Nothing real after it: it is all there is to say.
+        step("Continue", "continue", 4),
       ],
     );
     expect(route.maneuvers?.map((maneuver) => [maneuver.kind, maneuver.roadName])).toEqual([
       ["keep-right", "Germans Road"],
       ["keep-left", ""],
       ["continue", "Mill Road"],
+      ["continue", ""],
     ]);
   });
 
