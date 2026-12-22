@@ -479,6 +479,8 @@ the primary button.
   stretch the router cannot follow is Unknown. Once measured, the words and the strip always say the same figure.
 - 2026-12-22 On a phone the red weather pill names the hazard in one word ("Flood"), never a cut-off "Flood W…". The
   panel it opens says the alert in full.
+- 2026-12-22 A ride whose closures were never looked up says "Closures not checked for this ride", not "Couldn't check
+  closures right now": nothing failed, nobody asked. (New laptop pictures for the three planned-ride screens.)
 
 ## Open proposals
 
