@@ -261,6 +261,8 @@ describe("createGuidedReroutePlanner: Head to the start rides the planned line i
     expect(route[0]).toEqual(far);
     // Every planned vertex is on the route as planned, so a rider on the planned line is on the route.
     expect(route.slice(route.length - line.length)).toEqual(line);
+    // How far the start is, apart from the ride itself.
+    expect(result.approachMeters).toBeCloseTo(result.distanceMeters - chain.at(-1)!, 0);
     // The router only had to find the way to the start.
     expect(requests.at(-1)?.destination).toEqual(line[0]);
     expect(requests.at(-1)?.shaping).toEqual([]);

@@ -62,6 +62,8 @@ export type GuidedRerouteResult =
       readonly routeGeometryRef: GeometryRef;
       readonly durationSeconds: number;
       readonly distanceMeters: number;
+      /** Of that, the way to the ride's own start ("Head to the start"). */
+      readonly approachMeters?: number;
       readonly instructions?: readonly RouteInstruction[];
       /** Carried over from the planned line when the reroute rejoined it (RM-6). */
       readonly speedLimits?: readonly SpeedLimitSpan[];
@@ -266,6 +268,7 @@ export function createGuidedReroutePlanner(deps: {
       routeGeometryRef: stored.geometryRef,
       durationSeconds: connector.durationSeconds + lineSeconds,
       distanceMeters: connectorMeters + lineMeters,
+      approachMeters: connectorMeters,
       instructions: joined,
       ...(route.speedLimits === undefined ? {} : {
         speedLimits: route.speedLimits.map((span) => ({ ...span, fromIndex: span.fromIndex + offset, toIndex: span.toIndex + offset })),

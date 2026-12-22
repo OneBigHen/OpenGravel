@@ -54,7 +54,7 @@ import { createBrowserRideEnvironment } from "@/infrastructure/ride/browser-ride
 import { createBrowserLeanMotion } from "@/infrastructure/motion/browser-lean-motion";
 import { createBrowserRideSafety } from "@/infrastructure/live/browser-ride-safety";
 import { createFixturePositionSource } from "@/infrastructure/ride/fixture-position-source";
-import { consumeRideHandoff } from "@/infrastructure/storage/ride-handoff-marker";
+import { consumeRideHandoff, peekRideHandoff } from "@/infrastructure/storage/ride-handoff-marker";
 import { createMapLibreHost } from "@/infrastructure/map/maplibre/host";
 import { createHttpPlacesSource } from "@/infrastructure/places/http-places-source";
 import { createHttpMapLayersSource } from "@/infrastructure/map-layers/http-map-layers-source";
@@ -543,15 +543,14 @@ export function RideClient({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      await store.getState().start();
-      if (cancelled || typeof window === "undefined") return;
+      if (typeof window === "undefined") return;
       const parameters = new URLSearchParams(window.location.search);
-      if (parameters.get("record") !== "1") {
-        // Just handed off from Start ride: start guiding now. A reload finds no
-        // fresh mark and stays paused (8 §13).
-        if (consumeRideHandoff() && store.getState().status === "ready") await store.getState().resume();
-        return;
-      }
+      // Just handed off from Start ride: start guiding now. A reload finds no
+      // fresh mark and stays paused (8 §13).
+      await store.getState().start(parameters.get("record") !== "1" && peekRideHandoff());
+      if (cancelled) return;
+      consumeRideHandoff();
+      if (parameters.get("record") !== "1") return;
       const rideIdValue = parameters.get("rideId");
       const revisionText = parameters.get("revision");
       const revision = revisionText === null ? Number.NaN : Number(revisionText);
