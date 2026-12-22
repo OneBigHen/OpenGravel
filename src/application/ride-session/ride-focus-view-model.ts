@@ -894,17 +894,21 @@ function guidanceOf(
     // Name the real cause (UX rework phase 6): a rider who is moving but off
     // the line must not be told the ride is stopped.
     const onRouteActivity = navigation.activity === "guided" || navigation.activity === "track";
+    // A pause switches the GPS off on purpose, so its aging fix is not a fault:
+    // the card keeps saying "Ride paused", with Resume on it.
     const reason: GuidanceSuspendReason =
-      navigation.position.quality === "stale"
-        ? "gps-stale"
-        : navigation.position.quality === "unavailable"
-          ? "gps-unavailable"
-          : onRouteActivity && (navigation.offRouteState === "off-route" || navigation.offRouteState === "rejoining")
-            ? "off-route"
-            : onRouteActivity
-              // Uncertain, or a fresh route not yet matched (a reroute just landed).
-              ? "locating"
-              : "not-moving";
+      navigation.activity === "paused"
+        ? "not-moving"
+        : navigation.position.quality === "stale"
+          ? "gps-stale"
+          : navigation.position.quality === "unavailable"
+            ? "gps-unavailable"
+            : onRouteActivity && (navigation.offRouteState === "off-route" || navigation.offRouteState === "rejoining")
+              ? "off-route"
+              : onRouteActivity
+                // Uncertain, or a fresh route not yet matched (a reroute just landed).
+                ? "locating"
+                : "not-moving";
     // Stopped (not paused) with a maneuver already issued: the card shows that
     // maneuver, with its live distance, instead of an empty "Ride paused".
     if (reason === "not-moving" && navigation.activity !== "paused" && navigation.instruction !== null) {
@@ -1014,18 +1018,20 @@ function warningsOf(
   routeWarnings: readonly RouteWarning[],
   position: RideFocusPosition,
   ended: boolean,
+  paused: boolean,
 ): readonly RideFocusWarning[] {
   // RM-01: a finished ride has no GPS, screen or voice to warn about; "the
   // ride continues" under "Ride finished" contradicts it.
   if (ended) return [];
   const warnings: RideFocusWarning[] = [];
-  if (position.quality === "unavailable") {
+  // The pause itself stopped the GPS, so an old fix is expected, not weak signal.
+  if (!paused && position.quality === "unavailable") {
     warnings.push({
       id: "gps-unavailable",
       severity: "critical",
       text: "No GPS fix. Progress and ahead guidance are paused.",
     });
-  } else if (position.quality === "stale" && position.hasCoordinate) {
+  } else if (!paused && position.quality === "stale" && position.hasCoordinate) {
     warnings.push({
       id: "gps-stale",
       severity: "caution",
@@ -1285,7 +1291,7 @@ export function buildRideFocusViewModel(
       input.recordingSourceDeleted ?? false,
       input.recordingTelemetry ?? null,
     ),
-    warnings: warningsOf(environment, input.routeWarnings ?? [], position, navigation.activity === "completed"),
+    warnings: warningsOf(environment, input.routeWarnings ?? [], position, navigation.activity === "completed", navigation.activity === "paused"),
     controls: controlsOf(
       navigation,
       environment,

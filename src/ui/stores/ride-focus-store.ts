@@ -114,7 +114,7 @@ import {
   type RiderSettings,
   type RiderSettingsStoragePort,
 } from "@/application/ride-metrics/rider-settings";
-import { RIDE_METRIC_PRESETS, metricAvailable, type RideMetricId, type RideMetricPresetId } from "@/application/ride-metrics/registry";
+import { MOVING_SPEED_MPS, RIDE_METRIC_PRESETS, metricAvailable, type RideMetricId, type RideMetricPresetId } from "@/application/ride-metrics/registry";
 import { storedAfterChoice } from "@/application/ride-metrics/strip";
 import type { RideInterestFilter } from "@/application/ride-interest";
 import type { MotionPort } from "@/application/ride-session/ports/motion-port";
@@ -167,6 +167,8 @@ const EXCURSION_ARM_METERS = 80;
  * whose queue was still emptying (a busy phone, 18 mi, 2026-12-22).
  */
 const FINISH_DRAIN_STALL_MS = 5_000;
+/** A page lost mid-ride picks the ride up by itself when its last fix is this recent and was moving. */
+const LOST_WHILE_RIDING_MS = 10 * 60_000;
 const FINISH_DRAIN_CHECK_MS = 500;
 /** Longer than this and the rider is told the ride is being saved. */
 const FINISH_SAVING_NOTE_MS = 600;
@@ -2049,8 +2051,16 @@ export function createRideFocusStore(
           const routePointer = report.routePointer ?? read.pointer;
           // The rider pressed Start a moment ago: this is the start of the ride,
           // not a recovery, so it never shows as restored or paused on the way.
-          const starting = handedOff && report.pausedByRecovery && dropped === 0 && !get().recordingCleanupPending &&
+          const canGoOn = report.pausedByRecovery && dropped === 0 && !get().recordingCleanupPending &&
             (recordingMessage === null || recordingKept);
+          // The phone dropped the page while the rider was moving. Nobody should
+          // have to find Resume at speed, so the ride goes on, and says so. A
+          // rider's own pause, a parked bike or an old ride still waits.
+          const lastFix = report.state.position;
+          const sinceFixMs = lastFix === null ? Number.NaN : Date.parse(now()) - Date.parse(lastFix.observedAt);
+          const lostWhileRiding = canGoOn && !handedOff && lastFix !== null && lastFix.speedMps !== null &&
+            lastFix.speedMps > MOVING_SPEED_MPS && sinceFixMs >= 0 && sinceFixMs <= LOST_WHILE_RIDING_MS;
+          const starting = canGoOn && (handedOff || lostWhileRiding);
           set({
             ...(starting ? {} : { status: "ready" as const }),
             breadcrumbWaypoints: routePointer.breadcrumbWaypoints ?? null,
@@ -2072,7 +2082,8 @@ export function createRideFocusStore(
             if (!running) return;
             set({
               status: "ready",
-              statusMessage: controller.snapshot()?.activity === "paused" ? "The ride is paused. Resume when you're ready." : null,
+              statusMessage: controller.snapshot()?.activity === "paused" ? "The ride is paused. Resume when you're ready."
+                : lostWhileRiding ? "The app reopened. Your ride is still going." : null,
             });
           }
           return;

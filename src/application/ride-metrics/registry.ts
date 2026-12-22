@@ -697,9 +697,15 @@ const DEFINITIONS: readonly RideMetricDefinition[] = [
     category: "ride",
     source: "recording",
     resolve: (base, context) =>
-      recordingSummary(base, context, (summary) =>
-        ready(base, distanceParts(summary.distanceMeters, context.units), summary.distanceMeters),
-      ),
+      recordingSummary(base, context, (summary) => {
+        // The menu, the ride card and My rides all show the filtered distance:
+        // no straight line across a pause, a reload or a GPS jump.
+        const filtered = context.recording?.telemetry ?? null;
+        const meters = filtered !== null && (filtered.movingMs > 0 || filtered.acceptedDistanceMeters > 0)
+          ? filtered.acceptedDistanceMeters
+          : summary.distanceMeters;
+        return ready(base, distanceParts(meters, context.units), meters);
+      }),
   }),
   live({
     id: "time.recorded",

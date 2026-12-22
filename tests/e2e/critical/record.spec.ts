@@ -57,6 +57,7 @@ test.describe("recorded rides", () => {
     });
     await page.waitForTimeout(1_100);
 
+    await clickInRideSheet(page, "ride-pause", "ride-resume");
     await page.reload();
     await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
     await expect(page.getByTestId("ride-activity")).toHaveText("Paused");

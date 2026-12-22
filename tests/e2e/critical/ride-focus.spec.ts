@@ -22,7 +22,8 @@ import { clickInRideSheet, openRideSheet } from "./ride-focus-helpers";
  * The workflow this file adds is the Active Ride handoff and the surface a rider
  * actually holds: a real `Start ride` in the planner, the focus screen at its own
  * URL, the honest no-fix state, a resume, a recenter that moves the camera, a
- * two-step stop, and a reload that restores the same ride **paused** (8 §13).
+ * two-step stop, and a reload that restores a paused ride **paused** and
+ * carries a moving one on (8 §13; owner's rider round, 2026-12-22).
  *
  * It runs against the same production build, in the same fixture mode and the
  * same deterministic empty basemap as the other critical specs (see
@@ -93,7 +94,7 @@ test.describe("ride focus", () => {
     await rideMapReady(page);
   });
 
-  test("starts guiding on Start ride; after a reload it is paused with no fix and resumes on command", async ({
+  test("starts guiding on Start ride; a paused ride reloads paused with no fix and resumes on command", async ({
     page,
   }) => {
     // A reload plus letting a restored fix age past "good" is a long story.
@@ -106,12 +107,12 @@ test.describe("ride focus", () => {
     await expect(page.getByTestId("ride-pause")).toHaveCount(1);
     await expect(page.getByText("Ride restored")).toHaveCount(0);
 
-    // 8 §13: a session reconstructed in a new page context — a reload — comes
-    // back paused, and the rider's explicit Resume is what starts it moving.
+    // 8 §13: a ride the rider paused comes back paused in a new page context,
+    // and the rider's explicit Resume is what starts it moving.
+    await clickInRideSheet(page, "ride-pause", "ride-resume");
     await page.reload();
     await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
     await rideMapReady(page);
-    await expect(page.getByTestId("ride-status")).toContainText("Ride restored");
     await expect(page.getByTestId("ride-activity")).toHaveText("Paused");
     await expect(page.getByTestId("ride-resume")).toBeVisible();
     await expect(page.getByTestId("ride-pause")).toHaveCount(0);
@@ -207,12 +208,26 @@ test.describe("ride focus", () => {
     await expect(page.getByTestId("ride-recovery")).toContainText(/ready to ride\?/i);
   });
 
-  test("a reload restores the same ride, paused, with the route still drawn", async ({ page }) => {
+  test("a page lost while riding carries the same ride on, with nothing to tap", async ({ page }) => {
+    await resumeAndFix(page);
+    await expect(page.getByTestId("ride-speed")).not.toHaveText("—");
+
+    await page.reload();
+    await rideMapReady(page);
+
+    await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
+    await expect(page.getByTestId("ride-activity")).toHaveText("Guided ride");
+    await expect(page.getByTestId("ride-resume")).toHaveCount(0);
+    await expectDrawnScene(page, { routes: "1", position: "good" });
+  });
+
+  test("a reload restores a paused ride, paused, with the route still drawn", async ({ page }) => {
     // The staleness assertion below waits up to 30 s for the 20 s fresh window
     // to lapse, so the test needs a budget larger than that one wait plus setup;
     // the default 30 s made the outcome depend on how fast setup ran.
     test.setTimeout(90_000);
     await resumeAndFix(page);
+    await clickInRideSheet(page, "ride-pause", "ride-resume");
 
     await page.reload();
     await rideMapReady(page);
@@ -240,6 +255,7 @@ test.describe("ride focus", () => {
 
   test("labels a weak GPS fix without treating its accuracy as good", async ({ page, context }) => {
     // From a paused, fix-less ride (a reload), so the first fix is the weak one.
+    await clickInRideSheet(page, "ride-pause", "ride-resume");
     await page.reload();
     await rideMapReady(page);
     await context.grantPermissions(["geolocation"]);
