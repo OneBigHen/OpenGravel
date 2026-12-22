@@ -1,0 +1,164 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { turnsAlongLine, UNROUTED_ROAD } from "@/application/planner/line-turns";
+import { createStartWithTurns, fetchLineTurns } from "@/application/planner/start-with-turns";
+import type { PlanningSessionSnapshot } from "@/application/planner/planning-session";
+import type { RideHandoffRequest } from "@/application/ride-session/ride-focus-handoff";
+import type { Coordinate } from "@/domain/ride/types";
+import type { RouteInstruction } from "@/domain/route/types";
+import { lineTurns, parseLine } from "@/server/line-turns/line-turns";
+
+const METER = 1 / 111_195;
+/** Metres east and north of a corner in Pennsylvania. */
+const at = (east: number, north: number): Coordinate => ({
+  lon: -75.8 + (east * METER) / Math.cos((40.7 * Math.PI) / 180), lat: 40.7 + north * METER,
+});
+const turn = (geometryIndex: number, text: string, extra: Partial<RouteInstruction> = {}): RouteInstruction => ({
+  geometryIndex, text, distanceMeters: 100, durationSeconds: 10, type: "turn", ...extra,
+});
+const start = turn(0, "Continue onto Pine Hill Road", { type: "continue", roadName: "Pine Hill Road" });
+const finish = (geometryIndex: number): RouteInstruction => turn(geometryIndex, "Arrive", { type: "finish", distanceMeters: 0 });
+
+// 2 km north, then 2 km east: a thin GPX with no point at the junction halfway up.
+const LINE = [at(0, 0), at(0, 2000), at(2000, 2000)];
+
+describe("turns along a line that came without any", () => {
+  it("puts the router's turns on the rider's own line, each on a point of it", () => {
+    const got = turnsAlongLine(LINE, {
+      geometry: [at(3, 0), at(3, 1000), at(3, 2003), at(2000, 2003)],
+      instructions: [start, turn(1, "Keep left", { type: "keep-left" }), turn(2, "Turn right onto West Penn Pike", { maneuver: "right", roadName: "West Penn Pike" }), finish(3)],
+    })!;
+    expect(got.instructions.map((step) => step.text)).toEqual(["Continue onto Pine Hill Road", "Keep left", "Turn right onto West Penn Pike", "Arrive at destination"]);
+    // The line gained one point, at the junction it did not have; its own points are untouched.
+    expect(got.line).toHaveLength(4);
+    expect(LINE.every((point) => got.line.includes(point))).toBe(true);
+    expect(got.instructions.map((step) => step.geometryIndex)).toEqual([0, 1, 2, 3]);
+    expect(got.instructions[0]!.distanceMeters).toBeCloseTo(1000, -1);
+    expect(got.instructions.reduce((sum, step) => sum + step.distanceMeters, 0)).toBeCloseTo(4000, -1);
+  });
+
+  it("drops the turns of a side road the router dipped into and back", () => {
+    const got = turnsAlongLine(LINE, {
+      geometry: [at(0, 0), at(0, 900), at(-120, 900), at(0, 900), at(0, 2000), at(2000, 2000)],
+      instructions: [
+        start, turn(1, "Turn left onto Spur Lane", { maneuver: "left" }), turn(2, "Make a U-turn onto Spur Lane"),
+        turn(3, "Turn left onto Pine Hill Road", { maneuver: "left" }), turn(4, "Turn right onto West Penn Pike", { maneuver: "right" }), finish(5),
+      ],
+    })!;
+    expect(got.instructions.map((step) => step.text)).toEqual(["Continue onto Pine Hill Road", "Turn right onto West Penn Pike", "Arrive at destination"]);
+  });
+
+  it("says to follow the line where the router left it, and picks the turns up again after", () => {
+    const long = [at(0, 0), at(0, 10_000), at(6000, 10_000)];
+    const got = turnsAlongLine(long, {
+      // Around a closed road, a kilometre long and 300 m to the west.
+      geometry: [at(0, 0), at(0, 4000), at(-300, 4000), at(-300, 5000), at(0, 5000), at(0, 10_000), at(6000, 10_000)],
+      instructions: [start, turn(1, "Turn left onto Detour", { maneuver: "left" }), turn(5, "Turn right onto West Penn Pike", { maneuver: "right" }), finish(6)],
+    })!;
+    expect(got.instructions.map((step) => step.text)).toEqual([
+      "Continue onto Pine Hill Road", `Continue on ${UNROUTED_ROAD}`, "Turn right onto West Penn Pike", "Arrive at destination",
+    ]);
+    expect(got.instructions[0]!.distanceMeters).toBeGreaterThan(4900);
+  });
+
+  it("gives no turns when the router mostly went another way", () => {
+    expect(turnsAlongLine(LINE, { geometry: [at(0, 0), at(2000, 0), at(2000, 2000)], instructions: [start, turn(1, "Turn left"), finish(2)] })).toBeNull();
+  });
+
+  it("keeps riding order on a road ridden twice", () => {
+    // Out 2 km, back the same way, then on: the right turn belongs to the way back.
+    const outAndBack = [at(0, 0), at(0, 2000), at(0, 1000), at(1500, 1000)];
+    const got = turnsAlongLine(outAndBack, {
+      geometry: outAndBack, instructions: [start, turn(2, "Turn left onto Zions Road", { maneuver: "left" }), finish(3)],
+    })!;
+    expect(got.instructions[1]!.geometryIndex).toBe(2);
+    expect(got.instructions[0]!.distanceMeters).toBeCloseTo(3000, -1);
+  });
+});
+
+describe("asking the router", () => {
+  const path = {
+    distance: 4000, time: 200_000,
+    points: { coordinates: LINE.map(({ lon, lat }) => [lon, lat]) },
+    instructions: [
+      { sign: 0, text: "Continue onto Pine Hill Road", street_name: "Pine Hill Road", distance: 2000, time: 1000, interval: [0, 1] },
+      { sign: 2, text: "Turn right onto West Penn Pike", street_name: "West Penn Pike", distance: 2000, time: 1000, interval: [1, 2] },
+      { sign: 4, text: "Arrive at destination", distance: 0, time: 0, interval: [2, 2] },
+    ],
+  };
+
+  it("matches a line once, however many riders open it, and says so for a line it cannot follow", async () => {
+    const fetcher = vi.fn(async () => Response.json({ paths: [path] }));
+    const first = await lineTurns(LINE, { fetcher, url: "http://router" });
+    expect(first?.instructions[1]).toMatchObject({ maneuver: "right", roadName: "West Penn Pike", geometryIndex: 1 });
+    expect(await lineTurns(LINE, { fetcher, url: "http://router" })).toBe(first);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+
+    const refused = vi.fn(async () => Response.json({ message: "Sequence is broken" }, { status: 400 }));
+    const trail = [at(5000, 0), at(5000, 900)];
+    expect(await lineTurns(trail, { fetcher: refused, url: "http://router" })).toBeNull();
+    expect(await lineTurns(trail, { fetcher: refused, url: "http://router" })).toBeNull();
+    expect(refused).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again after the router was down", async () => {
+    const down = vi.fn(async () => { throw new Error("down"); });
+    const other = [at(9000, 0), at(9000, 900)];
+    expect(await lineTurns(other, { fetcher: down, url: "http://router" })).toBeNull();
+    expect(await lineTurns(other, { fetcher: down, url: "http://router" })).toBeNull();
+    expect(down).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a body that is not a line", () => {
+    expect(parseLine({ line: [[-75, 40], [-75.1, 40.1]] })).toEqual([{ lon: -75, lat: 40 }, { lon: -75.1, lat: 40.1 }]);
+    for (const line of [undefined, [], [[-75, 40]], [[-75, 40], [-75, 95]], [[-75, 40], ["<x>", 40]], [[-75, 40], null]]) {
+      expect(parseLine({ line })).toBeNull();
+    }
+  });
+});
+
+describe("Start with turns", () => {
+  const request = { rideId: "ride_1", rideRevision: 1, routeGeometryRef: "geo_1", itinerary: [], route: {} } as unknown as RideHandoffRequest;
+  const turns = { line: LINE, instructions: [start, finish(2)] };
+  const geometry = () => ({
+    get: vi.fn(async () => ({ geometryRef: "geo_1", payload: { kind: "line", coordinates: LINE } }) as never),
+    put: vi.fn(async () => ({ geometryRef: "geo_2" }) as never),
+  });
+  const onScreen = (candidate: object): PlanningSessionSnapshot => ({
+    committedBundle: { selectedRouteId: "route_1", candidates: [{ id: "route_1", geometryRef: "geo_1", ...candidate }] },
+  }) as unknown as PlanningSessionSnapshot;
+
+  it("asks once while the ride is on screen and joins the turns at Start", async () => {
+    const fetchTurns = vi.fn(async () => turns);
+    const start1 = createStartWithTurns({ geometry: geometry(), fetchTurns });
+    start1.look(onScreen({}));
+    start1.look(onScreen({}));
+    expect(await start1.join(request)).toMatchObject({ routeGeometryRef: "geo_2", instructions: turns.instructions });
+    expect(fetchTurns).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a planned ride's own turns alone", async () => {
+    const fetchTurns = vi.fn(async () => turns);
+    const own = createStartWithTurns({ geometry: geometry(), fetchTurns });
+    own.look(onScreen({ instructions: [start] }));
+    const planned = { ...request, instructions: [start] };
+    expect(await own.join(planned)).toBe(planned);
+    expect(fetchTurns).not.toHaveBeenCalled();
+  });
+
+  it("starts the ride as it was with no signal, no match or a slow router", async () => {
+    for (const fetchTurns of [
+      async () => { throw new TypeError("offline"); }, async () => null, () => new Promise<null>(() => undefined),
+    ]) {
+      expect(await createStartWithTurns({ geometry: geometry(), fetchTurns, waitMs: 20 }).join(request)).toBe(request);
+    }
+  });
+
+  it("reads only a full answer", async () => {
+    const answer = (body: unknown, status = 200) => fetchLineTurns(LINE, async () => Response.json(body, { status }));
+    expect(await answer({ instructions: null })).toBeNull();
+    expect(await answer({ error: {} }, 429)).toBeNull();
+    expect(await answer({ instructions: [start], line: [[-75, 40], ["x", 40]] })).toBeNull();
+    expect((await answer({ instructions: [start], line: LINE.map(({ lon, lat }) => [lon, lat]) }))?.line).toEqual(LINE);
+  });
+});

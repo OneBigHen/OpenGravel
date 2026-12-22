@@ -473,6 +473,8 @@ the primary button.
 - 2026-12-22 A page the phone drops while the rider is moving carries the ride on by itself; nobody hunts for Resume
   at speed. A ride the rider paused, a parked bike, or one left over 10 minutes ago still waits for Resume. A paused
   ride always says "Ride paused" with Resume, never "Waiting for a GPS fix": the pause is what stopped the GPS.
+- 2026-12-22 An imported GPX and a ready-made ride get real turns, matched to the line by the router. Where the router
+  knows no road there, the card says "Continue on the line on the map"; it never makes up a turn.
 
 ## Open proposals
 
