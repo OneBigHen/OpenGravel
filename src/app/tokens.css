@@ -18,6 +18,8 @@
   --og-primary: #803313;
   --og-on-primary: #ffffff;
   --og-primary-text: #71300e;
+  --og-turn: #17252e;
+  --og-on-turn: #fbf8f1;
   --og-route: #7b4fa0;
   --og-route-alt: #7d8a84;
   --og-record: #d65a36;
@@ -89,6 +91,8 @@
   --og-primary: #f5ad77;
   --og-on-primary: #26170e;
   --og-primary-text: #ffbd90;
+  --og-turn: #24333c;
+  --og-on-turn: #f6efe0;
   --og-route: #b48ae0;
   --og-route-alt: #7d8a84;
   --og-record: #f0805c;

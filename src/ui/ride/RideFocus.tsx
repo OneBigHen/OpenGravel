@@ -136,6 +136,8 @@ import { RideNoSignalChip, RideNoSignalRows } from "@/ui/ride/RideNoSignal";
 import { RideMetricPicker } from "@/ui/ride/RideMetricPicker";
 import { RouteOutline } from "./RouteOutline";
 import { RideMetricStrip } from "@/ui/ride/RideMetricStrip";
+import { turnSize as turnSizeFor, type TurnSize } from "@/ui/ride/turn-size";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 import { RideMusicEntry } from "@/ui/ride/RideMusicEntry";
 import { RideSafetyOverlay, RideSafetyPanel } from "@/ui/ride/RideSafetyPanel";
 import { EmergencyCard } from "@/ui/safety/EmergencyCard";
@@ -403,6 +405,9 @@ export function RideFocus({
   const [insetsReady, setInsetsReady] = useState(false);
   /** The rider opened the sheet (DV-10); some states hold it open by themselves. */
   const [sheetOpen, setSheetOpen] = useState(false);
+  /** The redesign (`/?ui=next`): a calmer top, today's ride underneath. */
+  const next = useUiLayout() === "next";
+  const [turnSize, setTurnSize] = useState<TurnSize>("large");
   /** "Add a stop" is showing its list or its picker, so the sheet must wait. */
   const [stopFinderHold, setStopFinderHold] = useState(false);
   /** The finish card's GPX download failed, said in the card rather than swallowed. */
@@ -538,10 +543,12 @@ export function RideFocus({
    * (The readout picker is never behind the sheet: it takes the sheet's place,
    * so no auto-close is running while it shows.)
    */
+  // The redesign's paused card has its own Resume, so the menu need not cover the map.
+  const pausedOnCard = next && viewModel?.guidance.kind === "suspended" && viewModel.guidance.reason === "not-moving";
   const sheetHeld =
     terminal !== null ||
     stopConfirm ||
-    navigation?.activity === "paused" ||
+    (navigation?.activity === "paused" && !pausedOnCard) ||
     stopFinderHold ||
     choosingLoop ||
     (recordingHud?.saveWarningText ?? null) !== null;
@@ -1050,7 +1057,7 @@ export function RideFocus({
     to the route, and a new route would throw away the ride just picked.
   */
   const besideStart = toRoute !== null && headBack !== null && headBack.meters <= BESIDE_ROUTE_METERS;
-  const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart;
+  const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart && !(next && farFromStart !== null);
   // Stopped at the end of the ride: the one thing left to do sits on the card.
   const arrived =
     terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.glyph === "arrive" &&
@@ -1060,6 +1067,11 @@ export function RideFocus({
   const cardNote = rerouteError ?? rerouteMessage;
   // "Head to the route · 100 ft" already says how far.
   const offRouteNote = (offRouteText: string | null): string | null => cardNote ?? (toRoute === null ? offRouteText : null);
+  // The redesign asks one thing at a time: far from the start, only the start card asks.
+  const startAlone = next && farFromStart !== null && terminal === null && position.tone === "good" &&
+    guidance.kind === "suspended" && (guidance.reason === "off-route" || guidance.reason === "locating");
+  const nextTurnSize = next && guidance.kind === "maneuver" ? turnSizeFor(guidance.maneuver.distanceMeters, navigation?.position.speedMps ?? null, turnSize) : "large";
+  if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
   const headBackRoad = navigation?.instruction?.roadName ?? null;
   const headBackText =
     headBack?.glyph === "uturn"
@@ -1089,6 +1101,7 @@ export function RideFocus({
       ref={rootRef}
       className="og-ride"
       data-testid="ride-focus"
+      data-layout={next ? "next" : undefined}
       data-status={status}
       data-activity={viewModel.activity}
       data-gps={position.quality}
@@ -1117,7 +1130,7 @@ export function RideFocus({
               {navigation?.offRouteState === "off-route" || navigation?.offRouteState === "rejoining" ? <p className="og-ride__off-route-distance" data-testid="breadcrumb-off-line">Off the line · return to the route</p> : null}
             </>}
           </div>
-        ) : (routeless && guidance.kind === "waiting" && position.tone === "good") ? null : (
+        ) : (routeless && guidance.kind === "waiting" && position.tone === "good") || startAlone ? null : (
           <div
             className="og-ride__maneuver"
             data-testid="ride-maneuver"
@@ -1126,13 +1139,14 @@ export function RideFocus({
             /* Not on the line yet is one plain column: there is no arrow to draw. */
             data-reason={guidance.kind !== "suspended" ? undefined : toRoute !== null ? "to-route" : guidance.reason}
             data-compact={guidance.kind === "suspended" ? "true" : undefined}
+            data-size={nextTurnSize === "small" ? "small" : undefined}
             /*
               The card only reserves the extra row when there really is a
               second maneuver inside a mile, so it never grows for a guess
               ("then" would otherwise be permanent clutter).
             */
             data-then={
-              guidance.kind === "maneuver" && guidance.maneuver.then !== null ? "true" : "false"
+              guidance.kind === "maneuver" && guidance.maneuver.then !== null && nextTurnSize === "large" ? "true" : "false"
             }
             /*
               12 §17: a new maneuver and a suspended-guidance transition are the
@@ -1149,7 +1163,7 @@ export function RideFocus({
                     A provider-stated roundabout exit, and only that: with no
                     number there is no badge, never a guessed "1st".
                   */}
-                  {guidance.maneuver.exitNumber === null ? null : (
+                  {guidance.maneuver.exitNumber === null || nextTurnSize === "small" ? null : (
                     <span
                       className="og-ride__maneuver-exit"
                       data-testid="ride-maneuver-exit"
@@ -1166,10 +1180,11 @@ export function RideFocus({
                     <TurnDistance text={guidance.maneuver.distanceText} />
                   </p>
                   <p className="og-ride__maneuver-action">
-                    {guidance.maneuver.actionText}
+                    {/* One line has room for the road; the arrow already shows the turn. */}
+                    <span className={nextTurnSize === "small" && guidance.maneuver.roadName !== null ? "og-visually-hidden" : undefined}>{guidance.maneuver.actionText}</span>
                     {guidance.maneuver.roadName === null ? null : (
                       <span className="og-ride__maneuver-road" data-testid="ride-maneuver-road">
-                        {guidance.maneuver.roadPreposition === "onto" ? " onto " : " on "}
+                        <span className={nextTurnSize === "small" ? "og-visually-hidden" : undefined}>{guidance.maneuver.roadPreposition === "onto" ? " onto " : " on "}</span>
                         {guidance.maneuver.roadName}
                       </span>
                     )}
@@ -1220,7 +1235,7 @@ export function RideFocus({
                   1 Hz card from reading two instructions, and the spoken
                   announcement still describes the maneuver being ridden now.
                 */}
-                {guidance.maneuver.then === null ? null : (
+                {guidance.maneuver.then === null || nextTurnSize === "small" ? null : (
                   <p
                     className="og-ride__maneuver-then"
                     data-testid="ride-maneuver-then"
@@ -1332,7 +1347,7 @@ export function RideFocus({
                 ) : null}
               </>
             )}
-            {blockedCard || position.tone === "good" || terminal !== null ? null : (
+            {blockedCard || position.tone === "good" || terminal !== null || pausedOnCard ? null : (
               <button
                 type="button"
                 className="og-ride__gps-badge"
@@ -1366,6 +1381,7 @@ export function RideFocus({
             <p className="og-ride__card-text">
               <strong>{farText(farFromStart.meters)}</strong> from the start
             </p>
+            {!startAlone || cardNote === null ? null : <p className="og-ride__card-text" data-testid="ride-card-note">{cardNote}</p>}
             <div className="og-ride__actions">
               <button
                 type="button"
