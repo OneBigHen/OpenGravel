@@ -489,8 +489,8 @@
   transition: background var(--og-dur-fast) var(--og-ease);
 }
 
-.og-explore-card__link:hover {
-  background: var(--og-glass-well);
+@media (hover: hover) {
+  .og-explore-card__link:hover { background: var(--og-glass-well); }
 }
 
 .og-explore-card__link:focus-visible {

@@ -182,8 +182,9 @@ function RouteCard({
   return (
     <li
       className="og-explore-card og-explore-card--ride"
-      onPointerEnter={onHighlight === undefined ? undefined : () => onHighlight(entry.id)}
-      onPointerLeave={onHighlight === undefined ? undefined : () => onHighlight(null)}
+      // A mouse only: iOS drops the tap when the page redraws under a finger, so the ride never opened.
+      onPointerEnter={onHighlight === undefined ? undefined : (event) => { if (event.pointerType === "mouse") onHighlight(entry.id); }}
+      onPointerLeave={onHighlight === undefined ? undefined : (event) => { if (event.pointerType === "mouse") onHighlight(null); }}
       onFocus={onHighlight === undefined ? undefined : () => onHighlight(entry.id)}
       onBlur={onHighlight === undefined ? undefined : () => onHighlight(null)}
     >

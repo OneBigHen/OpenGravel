@@ -45,6 +45,21 @@ afterEach(() => {
 });
 
 describe("Explore UI", () => {
+  it("lights a ride on the map under a mouse, and leaves the page still under a finger", async () => {
+    // QA 2026-12-22, iPhone simulator: redrawing under a finger made iOS drop the tap, so the ride never opened.
+    const hosts = createStubMapHostFactory();
+    render(<ExplorePanel entries={[entry]} map={{ hostFactory: hosts.factory, basemap: "empty", onOpen: vi.fn() }} />);
+    await waitFor(() => expect(hosts.hosts[0]?.lastScene()?.routes).toHaveLength(1));
+    const row = screen.getByRole("link", { name: /Lehigh sample route/ }).closest("li")!;
+    const lit = (): boolean => hosts.hosts[0]?.lastScene()?.routes.some((route) => route.state === "selected") === true;
+    const over = (pointerType: string): void => { const event = new MouseEvent("pointerover", { bubbles: true }); Object.defineProperty(event, "pointerType", { value: pointerType }); act(() => { row.dispatchEvent(event); }); };
+    over("touch");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(lit()).toBe(false);
+    over("mouse");
+    await waitFor(() => expect(lit()).toBe(true));
+  });
+
   it("draws all matching routes and keeps the camera steady when a card is highlighted", async () => {
     const entries = Array.from({ length: 100 }, (_, index) => ({ ...entry, id: `route-${index}`, name: `Route ${index}` }));
     const hosts = createStubMapHostFactory();
