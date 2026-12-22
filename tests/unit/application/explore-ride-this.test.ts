@@ -143,6 +143,23 @@ describe("Explore ride-this handoff", () => {
     expect(card?.truth?.[0]).toEqual({ tone: "good", text: "1.6 mi dirt" });
   });
 
+  it("says what its line measured once that is known, in the words and on the strip alike", async () => {
+    const { prepared: record, document } = await prepared({ surfaceSummary: "Mostly paved · 0.3 mi gravel", curvatureSummary: "2.1 mi of curves" });
+    const meters = { pavedMeters: 20_000, inferredPavedMeters: 0, gravelMeters: 24_140, dirtMeters: 0, unknownMeters: 0 };
+    const measured = { status: "estimated", confidence: 0.8, coverage: 1, provenance: [{ id: "osm-surface", label: "OpenStreetMap", category: "osm", authoritativeFor: ["surface"] }] } as const;
+    const session = preparedRouteSession({
+      ...record,
+      evidence: {
+        surfaceMix: { ...measured, value: { ...meters, surface: "gravel", unit: 1, unpavedShare: 0.55, runs: [[20_000, "paved"], [24_140, "gravel"]] } },
+        curvature: { ...measured, value: { curvyMeters: 8_046, totalMeters: 44_140, unit: 1 } },
+      },
+    });
+    const card = buildPlannerViewModel({ document, session }).routeCards[0];
+    expect(card?.badges).toEqual(expect.arrayContaining(["Mixed · 15 mi unpaved?", "5 mi of curves"]));
+    expect(JSON.stringify(card)).not.toContain("0.3 mi");
+    expect(card?.surfaceRuns).toHaveLength(2);
+  });
+
   it("labels a published line that comes back to its start as a loop (QA-07)", () => {
     const closed = [...LINE, LINE[0]!];
     const document = createExploreDerivative(entry({ geometry: closed }), NOW);
@@ -366,6 +383,28 @@ describe("Explore ride-this handoff", () => {
     expect(inner.begin).toHaveBeenCalledOnce();
     expect(kept.getItem(KEPT_ROUTE_STORAGE_KEY)).toBeNull();
     expect(readKeptRoute(document.rideId, { storage: kept })).toBeNull();
+  });
+
+  it("shows the surface once the line is measured, and keeps it for the next time it opens", async () => {
+    const { prepared: record } = await prepared();
+    const local = memoryStorage();
+    local.setItem(KEPT_ROUTE_STORAGE_KEY, JSON.stringify(record));
+    vi.stubGlobal("window", { localStorage: local, sessionStorage: memoryStorage() });
+    try {
+      const surfaceMix = { value: { runs: [] }, status: "estimated", confidence: 0.8, provenance: [] } as const;
+      const measure = vi.fn(async () => ({ surfaceMix }));
+      const store = createPlanningSessionStore({ service: withPreparedRoute(idleService().service, record, { measure }) });
+      const evidence = () => store.getState().snapshot.committedBundle?.candidates[0]?.evidence;
+      expect(evidence()).toEqual({});
+      await vi.waitFor(() => expect(evidence()).toEqual({ surfaceMix }));
+      const again = readKeptRoute(record.rideId, { storage: local })!;
+      expect(again.evidence).toEqual({ surfaceMix });
+      createPlanningSessionStore({ service: withPreparedRoute(idleService().service, again, { measure }) });
+      await Promise.resolve();
+      expect(measure).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps answering plainly when no route was prepared", () => {

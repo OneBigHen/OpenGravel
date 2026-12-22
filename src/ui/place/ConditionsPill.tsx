@@ -59,10 +59,21 @@ function hourLabel(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric" });
 }
 
+const HAZARDS: readonly (readonly [RegExp, string])[] = [
+  [/tornado/i, "Tornado"], [/hurricane|tropical/i, "Tropical"], [/thunderstorm/i, "Storms"], [/flood/i, "Flood"], [/\bice\b|freezing/i, "Ice"],
+  [/snow|winter|blizzard/i, "Snow"], [/wind chill|cold/i, "Cold"], [/wind/i, "Wind"], [/heat/i, "Heat"], [/fog/i, "Fog"], [/smoke|air quality/i, "Smoke"],
+  [/fire|red flag/i, "Fire"], [/frost|freeze/i, "Frost"],
+];
+
+/** An alert in the one word a phone's search bar has room for; the panel says it in full. */
+export function hazardWord(event: string): string {
+  return HAZARDS.find(([pattern]) => pattern.test(event))?.[1] ?? "Alert";
+}
+
 /** The one thing to know next, most urgent first. */
-function headsUp(snapshot: WeatherSnapshot, upcoming: readonly WeatherForecastPeriod[], sunsetMs: number | null, now: number, day: boolean): { readonly text: string; readonly tone: "alert" | "warn" | "info" } | null {
+function headsUp(snapshot: WeatherSnapshot, upcoming: readonly WeatherForecastPeriod[], sunsetMs: number | null, now: number, day: boolean): { readonly text: string; readonly short?: string; readonly tone: "alert" | "warn" | "info" } | null {
   const alert = snapshot.alerts[0];
-  if (alert !== undefined) return { text: alert.event, tone: "alert" };
+  if (alert !== undefined) return { text: alert.event, short: hazardWord(alert.event), tone: "alert" };
   const wet = upcoming.find((period) => period.precipChance !== null && period.precipChance !== undefined && period.precipChance >= 50);
   if (wet !== undefined) {
     const sky = skyOf(wet.shortForecast);
@@ -157,7 +168,7 @@ export function ConditionsPill({ at, embedded = false }: { readonly at: Coordina
       >
         <SkyGlyph sky={sky} night={!day} />
         <span className="og-conditions__temp">{formatTempF(current.temperatureF)}</span>
-        {note === null ? null : <span className="og-conditions__note">{note.text}</span>}
+        {note === null ? null : <span className="og-conditions__note">{note.short === undefined ? note.text : <><span className="og-conditions__full">{note.text}</span><span className="og-conditions__short">{note.short}</span></>}</span>}
       </button>}
       {open || embedded ? (
         <section className="og-conditions__panel" aria-label="Conditions in the next hours">

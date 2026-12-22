@@ -827,11 +827,11 @@ function routeCards(
     const surface = aggregateRouteSurface(candidate.evidence["surfaceMix"]);
     const surfaceBadge = surfaceBadgeLabel(surface, candidate.evidence["surfaceMix"]);
     const curves = curvatureLabel(candidate.evidence["curvature"]);
-    // A curated ride carries the summary it was published with. It is the
-    // ride's own fact, not a re-measurement: show it instead of "unknown", and
-    // keep its surface line in the ride's own words ("1.6 mi dirt").
-    const publishedSurface = candidate.publishedFacts?.surfaceSummary;
-    const publishedCurves = candidate.publishedFacts?.curvatureSummary;
+    // A curated ride opens with the summary it was published with, so it never
+    // starts at "unknown". Once its line is measured, that is what the strip and
+    // the map show, so the words say it too: one ride, one figure.
+    const publishedSurface = surfaceMixLabel(candidate.evidence["surfaceMix"]) === null ? candidate.publishedFacts?.surfaceSummary : undefined;
+    const publishedCurves = curves === null ? candidate.publishedFacts?.curvatureSummary : undefined;
     const ownTraffic = trafficLabelFor(candidate);
     const unverifiedMeters = unverifiedSurfaceMeters(
       candidate.evidence["surfaceMix"],

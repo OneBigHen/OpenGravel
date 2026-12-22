@@ -334,7 +334,7 @@ describe("copy and edge cases", () => {
     expect(lines).toEqual([
       { tone: "unknown", text: "Surface unknown" },
       { tone: "unknown", text: "Couldn't check rough sections for your bike" },
-      { tone: "unknown", text: "Couldn't check closures right now" },
+      { tone: "unknown", text: "Closures not checked for this ride" },
     ]);
   });
 
