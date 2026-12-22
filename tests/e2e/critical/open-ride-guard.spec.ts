@@ -43,3 +43,41 @@ test("a new ride never runs into the one still open, and one tap goes back to it
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
   expect(await pointer()).toBe(openSession);
 });
+
+test("Resume takes the ride as it was edited, so it can still reroute", async ({ page }) => {
+  // The open ride kept its old version: "Switch" to the newer one did nothing and rerouting stopped.
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await expect(plannerMap(page)).toBeVisible();
+  await settledExtent(page);
+  await placeEndpoint(page, "start", RIDE_FIXTURE_START);
+  await placeEndpoint(page, "finish", RIDE_FIXTURE_DESTINATION);
+  await pressPlan(page);
+  const start = page.getByTestId("route-summary").getByTestId("start-ride");
+  await start.click();
+  await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
+  type Plan = { rideId: string; rideRevision: number; route: { routeId: string } };
+  const open = (): Promise<{ sessionId: string; plan: Plan }[]> => page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open("opengravel-vnext");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const all = request.result.transaction("rideSessions").objectStore("rideSessions").getAll();
+      all.onsuccess = () => { request.result.close(); resolve(all.result.map((row) => row.state)); };
+      all.onerror = () => reject(all.error);
+    };
+  }));
+  await expect.poll(async () => (await open()).length).toBe(1);
+  const [before] = await open();
+
+  await page.goto("/");
+  await expect(start).toHaveText("Resume", { timeout: 20_000 });
+  await page.getByRole("button", { name: "Swap start and destination" }).click();
+  await expect(start).toBeEnabled({ timeout: 20_000 });
+  await expect(start).toHaveText("Resume");
+  await start.click();
+  await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
+  await expect.poll(async () => (await open())[0]!.plan.rideRevision).toBeGreaterThan(before!.plan.rideRevision);
+  const after = await open();
+  expect(after).toHaveLength(1);
+  expect([after[0]!.sessionId, after[0]!.plan.rideId]).toEqual([before!.sessionId, before!.plan.rideId]);
+});

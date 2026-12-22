@@ -592,6 +592,44 @@ describe("startRideFromHandoff", () => {
     expect(port.writes[0]).toMatchObject({ sessionId: existing });
   });
 
+  it.each([["still moving", false], ["paused", true]])("Resume takes the ride as it was edited on the planner, with the session %s", async (_how, paused) => {
+    // Before: the open ride kept the old version, so it never rerouted again,
+    // and "A newer version is ready: Switch" switched nothing.
+    const controller = createRideSessionController({ now: () => NOW });
+    const { sessionId } = await startRideFromHandoff({ controller, pointer: pointer(), request, now: NOW });
+    // Reopening pauses the ride a moment after Start was pressed.
+    if (paused) await controller.dispatch({ type: "session.paused", at: new Date(Date.parse(NOW) + 40).toISOString(), reason: "rider" });
+    const edited = { ...request, rideRevision: request.rideRevision + 2, routeGeometryRef: `${String(GEOMETRY_REF)}-edited` as typeof GEOMETRY_REF, itinerary: [],
+      route: { ...request.route, planningGeneration: request.route.planningGeneration + 1 } };
+    const port = pointer();
+
+    const outcome = await startRideFromHandoff({ controller, pointer: port, request: edited, now: NOW, existingSessionId: sessionId });
+
+    expect(outcome).toMatchObject({ outcome: "resumed", sessionId });
+    expect(controller.snapshot()).toMatchObject({ sessionId, plan: { rideRevision: edited.rideRevision, route: edited.route }, remainingStopIds: [] });
+    expect(controller.routePresentation()).toMatchObject({ routeGeometryRef: edited.routeGeometryRef });
+    expect(port.writes.at(-1)).toMatchObject({ sessionId, routeGeometryRef: edited.routeGeometryRef });
+  });
+
+  it("still goes back to the ride, as it was, when the edit cannot be taken", async () => {
+    const controller = createRideSessionController({ now: () => NOW });
+    const { sessionId } = await startRideFromHandoff({ controller, pointer: pointer(), request, now: NOW });
+    const port = pointer();
+    const outcome = await startRideFromHandoff({ controller, pointer: port, now: NOW, existingSessionId: sessionId,
+      request: { ...request, rideRevision: request.rideRevision + 1, route: { ...request.route, planningGeneration: -1 } } });
+    expect(outcome).toMatchObject({ outcome: "resumed", sessionId });
+    expect(controller.snapshot()?.plan.rideRevision).toBe(request.rideRevision);
+    expect(port.writes).toHaveLength(0);
+  });
+
+  it("Resume of an unchanged ride never replaces the route it is on now", async () => {
+    const controller = createRideSessionController({ now: () => NOW });
+    const { sessionId } = await startRideFromHandoff({ controller, pointer: pointer(), request, now: NOW });
+    const dispatch = vi.spyOn(controller, "dispatch");
+    await startRideFromHandoff({ controller, pointer: pointer(), request, now: NOW, existingSessionId: sessionId });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it("starts afresh when the app reopens and the session the pointer names is gone", async () => {
     // QA 2026-12-16: close the app mid-ride, reopen, press Start: the pointer
     // still named the old session, this page had never loaded it, and Start
