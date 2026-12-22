@@ -12,7 +12,7 @@
  * archive) before trying the network.
  */
 
-import { LIGHT, layers, type Flavor } from "@protomaps/basemaps";
+import { DARK, LIGHT, layers, type Flavor } from "@protomaps/basemaps";
 import { PMTiles, Protocol, type Source } from "pmtiles";
 
 import { RIDE_PACK_MAX_ZOOM, RIDE_PACK_MIN_ZOOM, rideTilePath } from "@/application/offline/ride-pack";
@@ -51,6 +51,52 @@ export const OPENGRAVEL_FLAVOR: Flavor = {
   roads_label_major: "#3b4945",
   roads_label_minor: "#5f6766",
 };
+
+/** The same map after dark: spruce land, roads lighter than the ground, the main ones amber. */
+export const OPENGRAVEL_NIGHT_FLAVOR: Flavor = {
+  ...DARK,
+  background: "#121b18",
+  earth: "#15201c",
+  park_a: "#182a21",
+  park_b: "#1a2d23",
+  wood_a: "#172820",
+  wood_b: "#192b22",
+  scrub_a: "#18261f",
+  scrub_b: "#192820",
+  water: "#1c3543",
+  buildings: "#22302b",
+  highway: "#a9793f",
+  highway_casing_early: "#0e1613",
+  highway_casing_late: "#0e1613",
+  bridges_highway: "#a9793f",
+  major: "#85775a",
+  major_casing_early: "#0e1613",
+  major_casing_late: "#0e1613",
+  bridges_major: "#85775a",
+  link: "#85775a",
+  bridges_link: "#85775a",
+  minor_a: "#56645e",
+  minor_b: "#56645e",
+  bridges_minor: "#56645e",
+  minor_service: "#43504b",
+  other: "#43504b",
+  bridges_other: "#43504b",
+  boundaries: "#5d6d64",
+  city_label: "#dbe5e0",
+  city_label_halo: "#121b18",
+  subplace_label: "#a9b7b1",
+  subplace_label_halo: "#121b18",
+  state_label: "#8b9a93",
+  state_label_halo: "#121b18",
+  roads_label_major: "#c6d1cc",
+  roads_label_major_halo: "#121b18",
+  roads_label_minor: "#a9b7b1",
+  roads_label_minor_halo: "#121b18",
+};
+
+export type OfflineLook = "map" | "night";
+
+const flavorFor = (look: OfflineLook): Flavor => (look === "night" ? OPENGRAVEL_NIGHT_FLAVOR : OPENGRAVEL_FLAVOR);
 
 export interface MapLibreProtocolHost {
   addProtocol(name: string, action: (params: { url: string }, abort: AbortController) => Promise<{ data: unknown }>): void;
@@ -105,7 +151,8 @@ function ensureProtocols(maplibre: MapLibreProtocolHost): Protocol {
 }
 
 /** The offline style drawn from kept rides' tiles alone. */
-export function keptRideBasemapStyle(): Record<string, unknown> {
+export function keptRideBasemapStyle(look: OfflineLook = "map"): Record<string, unknown> {
+  const flavor = flavorFor(look);
   const id = "ogv-kept";
   const prefix = (layer: { id: string }) => ({ ...layer, id: `${id}-${layer.id}` });
   return {
@@ -122,14 +169,15 @@ export function keptRideBasemapStyle(): Record<string, unknown> {
       },
     },
     layers: [
-      ...layers(id, OPENGRAVEL_FLAVOR, { lang: "en" }).filter((layer) => layer.type !== "symbol").map(prefix),
-      ...layers(id, OPENGRAVEL_FLAVOR, { lang: "en", labelsOnly: true }).map(prefix),
+      ...layers(id, flavor, { lang: "en" }).filter((layer) => layer.type !== "symbol").map(prefix),
+      ...layers(id, flavor, { lang: "en", labelsOnly: true }).map(prefix),
     ],
   };
 }
 
 /** The style for these archives, one vector source per region. */
-export function offlineBasemapStyle(archiveKeys: readonly string[]): Record<string, unknown> {
+export function offlineBasemapStyle(archiveKeys: readonly string[], look: OfflineLook = "map"): Record<string, unknown> {
+  const flavor = flavorFor(look);
   const sources: Record<string, unknown> = {};
   const baseLayers: unknown[] = [];
   const labelLayers: unknown[] = [];
@@ -139,9 +187,9 @@ export function offlineBasemapStyle(archiveKeys: readonly string[]): Record<stri
     const prefix = (layer: { id: string }) => ({ ...layer, id: `${id}-${layer.id}` });
     // Every region's ground first, then every region's labels, so one area's
     // fills never cover a neighbour's town names along a shared border.
-    const ground = layers(id, OPENGRAVEL_FLAVOR, { lang: "en" }).filter((layer) => layer.type !== "symbol");
+    const ground = layers(id, flavor, { lang: "en" }).filter((layer) => layer.type !== "symbol");
     baseLayers.push(...(index === 0 ? ground : ground.filter((layer) => layer.type !== "background")).map(prefix));
-    labelLayers.push(...layers(id, OPENGRAVEL_FLAVOR, { lang: "en", labelsOnly: true }).map(prefix));
+    labelLayers.push(...layers(id, flavor, { lang: "en", labelsOnly: true }).map(prefix));
   });
   return {
     version: 8,
@@ -156,7 +204,7 @@ export function offlineBasemapStyle(archiveKeys: readonly string[]): Record<stri
  * The offline style when this device holds at least one archive, with its
  * protocols registered; `null` when there is nothing downloaded to draw.
  */
-export async function prepareOfflineBasemap(maplibre: MapLibreProtocolHost): Promise<Record<string, unknown> | null> {
+export async function prepareOfflineBasemap(maplibre: MapLibreProtocolHost, look: OfflineLook = "map"): Promise<Record<string, unknown> | null> {
   let archives: { readonly regionId: string; readonly file: File }[];
   try {
     archives = await new BasemapArchiveStore().installed();
@@ -167,7 +215,7 @@ export async function prepareOfflineBasemap(maplibre: MapLibreProtocolHost): Pro
     // No downloaded area: a ride kept for no signal still draws its corridor.
     if (!(await hasKeptTiles())) return null;
     ensureProtocols(maplibre);
-    return keptRideBasemapStyle();
+    return keptRideBasemapStyle(look);
   }
   const registered = ensureProtocols(maplibre);
   const keys = archives.map((archive) => {
@@ -179,5 +227,5 @@ export async function prepareOfflineBasemap(maplibre: MapLibreProtocolHost): Pro
     }
     return key;
   });
-  return offlineBasemapStyle(keys);
+  return offlineBasemapStyle(keys, look);
 }

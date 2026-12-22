@@ -459,6 +459,9 @@ the primary button.
   place. A ride opened from My rides reads "Saved"; planning it again brings "Save" back. The
   phone's Stops button opens the sheet at the stop choices. The Emergency card's 911 button wears the
   danger fill and its ink, like the crash screen's (owner OK'd changing the frozen card).
+- 2026-12-22 No signal after dark: a kept ride or downloaded area draws in night colours (spruce land,
+  amber main roads), never the day map under a dimmer. Once a ride is saved, "Keep for no signal" sits
+  under Start, Saved and Share. A new answer takes keyboard focus when the button that asked is gone.
 
 ## Open proposals
 

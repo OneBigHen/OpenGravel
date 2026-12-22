@@ -1110,6 +1110,8 @@ export async function createMapLibreHost(
   }
   /** True when the map draws the rider's downloaded basemap (Lane A2). */
   let drawingOfflineBasemap = false;
+  /** Which colours that downloaded basemap was drawn in. */
+  let offlineLook: "map" | "night" = "map";
   /** Consecutive basemap tile failures with no tile arriving; see the limit above. */
   let offlineTileFailures = 0;
   /** The switch already in flight, so a second trigger cannot start another. */
@@ -1439,8 +1441,8 @@ export async function createMapLibreHost(
    */
   function syncNightScrim(map: MapLibreMap): void {
     // Night contrast *is* the dark map; the scrim is only for the styles that
-    // are not, and a downloaded basemap is one of them.
-    const wanted = basemapLook === "night" && style !== nightStyleSpec;
+    // are not. A downloaded basemap draws its own dark version.
+    const wanted = basemapLook === "night" && style !== nightStyleSpec && !(drawingOfflineBasemap && offlineLook === "night");
     try {
       if (map.getLayer(MAP_LAYER_IDS.nightScrim) !== undefined) map.removeLayer(MAP_LAYER_IDS.nightScrim);
       if (!wanted) return;
@@ -3229,14 +3231,16 @@ export async function createMapLibreHost(
   function switchToOfflineBasemap(): void {
     if (disposed || drawingOfflineBasemap || renderer === null || switchingToOfflineBasemap !== null) return;
     const offlineRenderer = renderer;
+    const look = basemapLook;
     switchingToOfflineBasemap = import("@/infrastructure/map/offline-basemap")
-      .then(({ prepareOfflineBasemap }) => prepareOfflineBasemap(offlineRenderer))
+      .then(({ prepareOfflineBasemap }) => prepareOfflineBasemap(offlineRenderer, look))
       .catch(() => null)
       .then((prepared) => {
         switchingToOfflineBasemap = null;
         if (prepared === null || disposed || drawingOfflineBasemap) return;
         style = prepared as unknown as MapStyleSpec;
         drawingOfflineBasemap = true;
+        offlineLook = look;
         container.setAttribute(MAP_BASEMAP_ATTRIBUTE, "offline");
         const current = attempt;
         // A map that is already drawing swaps its style in place, and the
@@ -3244,6 +3248,25 @@ export async function createMapLibreHost(
         // that far is rebuilt on the downloaded style instead.
         if (current !== null && current.styleReady) current.map.setStyle?.(style, { diff: false });
         else startAttempt();
+        // Day or Night changed while the style was being prepared.
+        if (look !== basemapLook) redrawOfflineBasemap();
+      });
+  }
+
+  /** Day/Night while the downloaded basemap is drawing: the same map in the other colours. */
+  function redrawOfflineBasemap(): void {
+    if (renderer === null) return;
+    const offlineRenderer = renderer;
+    const look = basemapLook;
+    void import("@/infrastructure/map/offline-basemap")
+      .then(({ prepareOfflineBasemap }) => prepareOfflineBasemap(offlineRenderer, look))
+      .catch(() => null)
+      .then((prepared) => {
+        // A later choice wins.
+        if (prepared === null || disposed || !drawingOfflineBasemap || basemapLook !== look) return;
+        style = prepared as unknown as MapStyleSpec;
+        offlineLook = look;
+        attempt?.map.setStyle?.(style, { diff: false });
       });
   }
 
@@ -3620,6 +3643,7 @@ export async function createMapLibreHost(
           // even though no dark style is being loaded.
           applySunLighting(map);
         }
+        if (drawingOfflineBasemap && offlineLook !== look) redrawOfflineBasemap();
         return;
       }
       void (async () => {
@@ -3800,11 +3824,12 @@ export async function createMapLibreHost(
   if (renderer !== null && deviceOffline()) {
     const offlineRenderer = renderer;
     const offlineStyle = await import("@/infrastructure/map/offline-basemap")
-      .then(({ prepareOfflineBasemap }) => prepareOfflineBasemap(offlineRenderer))
+      .then(({ prepareOfflineBasemap }) => prepareOfflineBasemap(offlineRenderer, basemapLook))
       .catch(() => null);
     if (offlineStyle !== null) {
       style = offlineStyle as unknown as MapStyleSpec;
       drawingOfflineBasemap = true;
+      offlineLook = basemapLook;
       container.setAttribute(MAP_BASEMAP_ATTRIBUTE, "offline");
     }
   }

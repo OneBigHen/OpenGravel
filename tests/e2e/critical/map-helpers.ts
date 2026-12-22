@@ -113,7 +113,7 @@ export function plannerMap(page: Page): Locator {
 }
 
 /** The extent the renderer is currently showing, or `null` before it has one. */
-async function readExtentOrNull(page: Page): Promise<Extent | null> {
+export async function readExtentOrNull(page: Page): Promise<Extent | null> {
   const raw = await plannerMap(page).getAttribute(MAP_EXTENT_ATTRIBUTE);
   if (raw === null) return null;
   const [minLon, minLat, maxLon, maxLat] = raw.split(",").map(Number);

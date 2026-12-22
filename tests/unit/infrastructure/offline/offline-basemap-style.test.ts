@@ -1,7 +1,7 @@
 import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 
-import { archiveSource, offlineBasemapStyle } from "@/infrastructure/map/offline-basemap";
+import { archiveSource, keptRideBasemapStyle, offlineBasemapStyle } from "@/infrastructure/map/offline-basemap";
 
 describe("offlineBasemapStyle", () => {
   it("is a valid MapLibre style that needs no third-party host", () => {
@@ -22,6 +22,19 @@ describe("offlineBasemapStyle", () => {
     expect(layers.slice(firstLabel).every((layer) => layer.type === "symbol")).toBe(true);
     expect(layers.filter((layer) => layer.type === "background")).toHaveLength(1);
     expect(new Set(layers.map((layer) => layer.id)).size).toBe(layers.length);
+  });
+});
+
+describe("the offline map after dark", () => {
+  const ground = (style: Record<string, unknown>) =>
+    (style["layers"] as { type: string; paint?: Record<string, unknown> }[]).find((layer) => layer.type === "background")?.paint?.["background-color"];
+
+  it("draws dark ground at night, in a valid style, for downloaded areas and kept rides", () => {
+    for (const make of [(look: "map" | "night") => offlineBasemapStyle(["a"], look), keptRideBasemapStyle]) {
+      expect(validateStyleMin(make("night") as never)).toEqual([]);
+      expect(ground(make("night"))).toBe("#121b18");
+      expect(ground(make("map"))).toBe("#f4f0e7");
+    }
   });
 });
 

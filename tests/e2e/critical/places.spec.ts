@@ -6,6 +6,7 @@ import {
   fractionOf,
   openRefine,
   plannerMap,
+  readExtentOrNull,
   settledExtent,
   type Extent,
   pressPlan,
@@ -31,8 +32,10 @@ function showsCoordinate(
 /** Zooms out through MapLibre until the fixture place is comfortably on screen. */
 async function showPlaceCoordinate(page: Page): Promise<void> {
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const extent = await settledExtent(page);
-    if (showsCoordinate(extent, SAMPLE_CAFE.coordinate)) return;
+    // The map follows the simulated rider, so it may never stand still on a slow runner
+    // (CI 2026-12-22). The place being on screen is the question, not the camera resting.
+    const extent = await readExtentOrNull(page);
+    if (extent !== null && showsCoordinate(extent, SAMPLE_CAFE.coordinate)) return;
 
     const before = await cameraGeneration(page);
     const box = await plannerMap(page).boundingBox();
@@ -42,8 +45,10 @@ async function showPlaceCoordinate(page: Page): Promise<void> {
     await expect.poll(async () => cameraGeneration(page)).toBeGreaterThan(before);
   }
 
-  const extent = await settledExtent(page);
-  expect(showsCoordinate(extent, SAMPLE_CAFE.coordinate)).toBe(true);
+  await expect.poll(async () => {
+    const extent = await readExtentOrNull(page);
+    return extent !== null && showsCoordinate(extent, SAMPLE_CAFE.coordinate);
+  }).toBe(true);
 }
 
 function waitForSamplePlaceAnswer(page: Page) {

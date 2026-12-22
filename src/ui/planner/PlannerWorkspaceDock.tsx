@@ -312,6 +312,10 @@ export function PlannerWorkspaceDock({
     if (answerKey === "") return;
     dockRef.current?.scrollTo?.({ top: 0 });
     bodyRef.current?.scrollTo?.({ top: 0 });
+    // The button that asked for this answer is gone, and focus with it: a keyboard or screen
+    // reader lands on the ride, not at the top of the page. A page that just loaded is left alone.
+    if (navigator.userActivation?.hasBeenActive === true && document.activeElement === document.body)
+      document.querySelector<HTMLElement>('[data-testid="route-summary"]')?.focus({ preventScroll: true });
   }, [answerKey, dockRef]);
   return (
     <div

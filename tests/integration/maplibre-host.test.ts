@@ -2303,6 +2303,21 @@ describe("MapLibreHost — signal lost mid-ride", () => {
     host.dispose();
   });
 
+  it("asks for the dark offline map at night, with no dimmer on top, and redraws it when Day comes", async () => {
+    offlineBasemap.prepare.mockImplementation(async () => ({ ...OFFLINE_STYLE }));
+    const host = await createMapLibreHost(container(), { ...OPTIONS, basemapLook: "night" });
+    const map = currentMap();
+    map.fire("load");
+    window.dispatchEvent(new Event("offline"));
+    await vi.waitFor(() => expect(offlineBasemap.prepare).toHaveBeenLastCalledWith(expect.anything(), "night"));
+    await vi.waitFor(() => expect(fake.state.styles).toHaveLength(1));
+    expect(map.layers.has(MAP_LAYER_IDS.nightScrim)).toBe(false);
+    host.setBasemapLook?.("map");
+    await vi.waitFor(() => expect(offlineBasemap.prepare).toHaveBeenLastCalledWith(expect.anything(), "map"));
+    await vi.waitFor(() => expect(fake.state.styles).toHaveLength(2));
+    host.dispose();
+  });
+
   it("treats repeated basemap tile failures as effectively offline when the browser still claims a network", async () => {
     offlineBasemap.prepare.mockResolvedValue(OFFLINE_STYLE);
     const element = container();
