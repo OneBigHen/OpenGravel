@@ -118,6 +118,8 @@ export function Sheet({ label, detent, onToggle, onStep, onSnap, onDismiss, focu
     onKeyDown={(event) => {
       attributes.onKeyDown?.(event);
       if (event.key !== "Escape" || event.defaultPrevented) return;
+      // A dialog opened from the sheet takes its own Escape: one press, one step back.
+      if (event.target instanceof Element && event.target.closest('[aria-modal="true"]') !== null) return;
       event.preventDefault(); event.stopPropagation();
       if (onDismiss) onDismiss(); else onStep("down");
     }}>

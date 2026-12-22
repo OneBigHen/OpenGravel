@@ -54,4 +54,13 @@ describe("Sheet", () => {
     fireEvent.pointerUp(handle, { pointerId: 2, clientY: 400 });
     expect(onStep).toHaveBeenCalledOnce();
   });
+
+  it("leaves Escape to a dialog opened from it, so one press is one step back", () => {
+    const onStep = vi.fn();
+    render(<Sheet {...props} onStep={onStep}><button>Action</button><section role="dialog" aria-modal="true" aria-label="Share"><button>Close</button></section></Sheet>);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), { key: "Escape" });
+    expect(onStep).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Action" }), { key: "Escape" });
+    expect(onStep).toHaveBeenCalledWith("down");
+  });
 });

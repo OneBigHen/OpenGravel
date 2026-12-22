@@ -8,6 +8,23 @@ function localTime(input: unknown): string | null {
   return `${date}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
+const KITCHEN = /restaurant|caf[eé]|coffee|pub|\bbar\b|bakery|diner|pizz/i;
+const ALWAYS_ON = /petrol|fuel|gas station|convenience|truck stop|hotel|motel|casino/i;
+const DAY_MS = 24 * 3_600_000;
+
+/**
+ * A small-town pizza place listed as open all week without a break is a blank
+ * form, not a schedule: the app promised one "open when you get there" at
+ * 4:38 am (QA 2026-12-22). A chain really can run all night, so a brand keeps it.
+ */
+function placeholderHours(poi: unknown, ranges: readonly (readonly [string, string])[]): boolean {
+  const { brands, categories } = (poi ?? {}) as { brands?: unknown; categories?: unknown };
+  if (Array.isArray(brands) && brands.length > 0) return false;
+  const kinds = Array.isArray(categories) ? categories.filter((kind): kind is string => typeof kind === "string") : [];
+  if (!kinds.some((kind) => KITCHEN.test(kind)) || kinds.some((kind) => ALWAYS_ON.test(kind))) return false;
+  return ranges.some(([start, end]) => Date.parse(`${end}:00Z`) - Date.parse(`${start}:00Z`) >= DAY_MS);
+}
+
 /** Keep only complete schedules with the place's own zone. */
 export function tomTomHours(poi: unknown): { hours?: OpeningHours } {
   const info = poi as { timeZone?: { ianaId?: unknown }; openingHours?: { timeRanges?: unknown } };
@@ -21,5 +38,5 @@ export function tomTomHours(poi: unknown): { hours?: OpeningHours } {
     if (!start || !end || end <= start) return {};
     ranges.push([start, end]);
   }
-  return { hours: { zone, ranges } };
+  return placeholderHours(poi, ranges) ? {} : { hours: { zone, ranges } };
 }
