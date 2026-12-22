@@ -49,6 +49,7 @@ import type { RideStyleControlsModel } from "@/ui/planner/RideStyleControls";
 import type { RouteExplanation } from "@/application/planner/route-explanation";
 import { StartError, type RideActionsProps } from "./RideActions";
 import { formatFeet } from "@/application/planner/measurements";
+import { toStartLine } from "@/application/ride-session/approach-request";
 import { arrivalClock, arrivalLabel, plannedArrivalClock } from "@/application/planner/arrival";
 import { arrivalLeadSeconds, arrivalTargetOf, departureForArrival, lingerSeconds } from "@/application/planner/arrive-by";
 import { RouteDecisionCard, RoutePlanNotices, WhyThisRide } from "./RouteDecisionCard";
@@ -255,7 +256,9 @@ export function RideSummary({
       {(["paved", "gravel", "dirt", "unknown"] as const).filter((kind) => strip[kind] > 0).map((kind) => <span key={kind} data-surface={kind}>{SURFACE_WORDS[kind]}</span>)}
     </p>
   );
-  const arrival = arrivalLine(card.durationSeconds, rideStyle?.view.shape === "loop", card.plannedAt, document.intent, geometry);
+  // Leaving now means leaving for the start: no time back, and no dark or light, is known yet.
+  const toStart = document.intent.departure.kind === "now" ? toStartLine(String(document.rideId)) : null;
+  const arrival = toStart ?? arrivalLine(card.durationSeconds, rideStyle?.view.shape === "loop", card.plannedAt, document.intent, geometry);
   const evening = eveningLine(card.durationSeconds, document.intent, geometry);
   // Three lines, always: a card that carries none (an injected view model) gets
   // the neutral answer to the same questions rather than no lines at all.
@@ -359,7 +362,7 @@ export function RideSummary({
         <div className="og-phone-summary__facts">
           <p className="og-phone-summary__arrive"><strong>{card.distanceLabel}</strong>{!hero && arrival !== null && <> <span>{arrival}</span></>}</p>
           {evening === null ? null : <p className="og-phone-summary__meta" data-testid="evening-line">{evening}</p>}
-          <p className="og-phone-summary__meta"><span className="og-phone-summary__meta-text">{meta.filter(Boolean).flatMap((fact, index, all) => [index > 0 ? " " : null, <span key={index} className="og-phone-summary__fact">{fact}{index < all.length - 1 ? "\u00a0·" : ""}</span>])}</span>{geometry.length > 1 && card.durationSeconds !== undefined ? <> <RouteContext route={{ geometry, durationSeconds: card.durationSeconds }} intent={document.intent} /></> : null}</p>
+          <p className="og-phone-summary__meta"><span className="og-phone-summary__meta-text">{meta.filter(Boolean).flatMap((fact, index, all) => [index > 0 ? " " : null, <span key={index} className="og-phone-summary__fact">{fact}{index < all.length - 1 ? "\u00a0·" : ""}</span>])}</span>{geometry.length > 1 && card.durationSeconds !== undefined && toStart === null ? <> <RouteContext route={{ geometry, durationSeconds: card.durationSeconds }} intent={document.intent} /></> : null}</p>
           {/* The peek's one line (PF-2): miles and the surface, in the surface line's own words. */}
           <p className="og-phone-summary__peek" data-testid="peek-facts">{`${card.distanceLabel} · ${surfaceFacts(strip, card.distanceMeters).line}`}</p>
         </div>

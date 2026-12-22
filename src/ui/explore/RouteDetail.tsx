@@ -75,10 +75,10 @@ export interface RouteDetailProps {
   readonly entry: CatalogEntry;
   readonly variants?: readonly CatalogVariantSummary[];
   /**
-   * Open the ride on the map to start it. `fromAfar` is true when the rider is
+   * Open the ride on the map to start it. `fromAfar` is the metres to its start when the rider is
    * far from its start: Start then routes them to the start first.
    */
-  readonly onUse: (entry: CatalogEntry, options?: { readonly fromAfar?: boolean }) => Promise<void> | void;
+  readonly onUse: (entry: CatalogEntry, options?: { readonly fromAfar?: number }) => Promise<void> | void;
   /** Open the ride and plan the way from the rider to its start first. */
   readonly onRideToStart?: (entry: CatalogEntry) => Promise<void> | void;
   /** Keep this ride in the rider's own library without leaving the page. */
@@ -488,7 +488,8 @@ export function RouteDetail({
   // and where the route came from. Everything else waits below (§7 copy).
   // A credited route names its author and source in the credit line instead.
   const provenanceSource = entry.credit === undefined ? provenanceSourceName(entry.provenance) : "";
-  const toStartLabel = riderOrigin === undefined ? null : approachLabel(distanceToStartKm(riderOrigin, entry) * 1000);
+  const toStartMeters = riderOrigin === undefined ? Number.NaN : distanceToStartKm(riderOrigin, entry) * 1000;
+  const toStartLabel = approachLabel(toStartMeters);
   const showHeaderMeta = startDistance !== null || provenanceSource !== "";
   // A library ride says whether it is worth the trip: its score in words, the
   // library's reason, and the source's claims, all from the pack.
@@ -751,7 +752,7 @@ export function RouteDetail({
     const ridable = ridesHere;
     // A followed track was never checked as a road ride: it is looked over on the home before Start.
     const startsHere = ridable && libraryRide?.kind !== "area" && entry.referenceTrack !== true && onRideToStart !== undefined;
-    const open = (): Promise<void> | void => (toStartLabel === null ? onUse(entry) : onUse(entry, { fromAfar: true }));
+    const open = (): Promise<void> | void => (toStartLabel === null ? onUse(entry) : onUse(entry, { fromAfar: toStartMeters }));
     const farStart = !startsHere || toStartLabel === null ? null : `It begins ${toStartLabel.replace(/^.* · /, "")} from here. Start guides you there first.`;
     const curves = rideFacts.find((fact) => fact.key === "curvature")?.text ?? null;
     return (
@@ -876,7 +877,7 @@ export function RouteDetail({
             aria-describedby={fullGeometry ? "route-open-hint" : undefined}
             aria-busy={busy === "use"}
             disabled={busy !== null || !fullGeometry}
-            onClick={() => void runAction("use", () => (toStartLabel === null ? onUse(entry) : onUse(entry, { fromAfar: true })))}
+            onClick={() => void runAction("use", () => (toStartLabel === null ? onUse(entry) : onUse(entry, { fromAfar: toStartMeters })))}
           >
             {busy === "use" ? "Getting this ride ready…" : entry.referenceTrack === true ? "Follow this track" : "Ride this"}
           </button>

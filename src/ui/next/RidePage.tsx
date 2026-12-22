@@ -102,7 +102,7 @@ export function RidePage({ entry, line, kind, surface, curves, away, backHref, b
   readonly share: ReactNode;
   readonly primary: ReactNode;
   readonly save: ReactNode;
-  /** What Start does first, when it is not simply this ride. */
+  /** What Start does first, when the ride begins far away. The way there takes time nobody has measured. */
   readonly note: string | null;
   readonly problem: string | null;
   readonly children: ReactNode;
@@ -155,7 +155,7 @@ export function RidePage({ entry, line, kind, surface, curves, away, backHref, b
           <div className="og-next__card og-ride-page__card">
             <div className="og-next__card-text">
               <h1>{entry.name}</h1>
-              {late === null ? null : <span data-tone="warn">{`${loop ? "Home" : "There"} ${formatDuration(late * 60)} after sunset`}</span>}
+              {late === null ? null : <span data-tone="warn">{`${loop ? "Home" : "There"} ${note === null ? `${formatDuration(late * 60)} after sunset` : "after dark"}`}</span>}
               {about.length === 0 ? null : <span>{about.join(" · ")}</span>}
               {credit}
             </div>

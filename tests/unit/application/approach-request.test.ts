@@ -13,6 +13,7 @@ import {
   peekApproach,
   requestApproach,
   takeApproach,
+  toStartLine,
   type ApproachStorage,
 } from "@/application/ride-session/approach-request";
 
@@ -32,6 +33,18 @@ describe("ride to the start", () => {
     expect(needsApproach(APPROACH_MIN_METERS + 1)).toBe(true);
     expect(needsApproach(Number.NaN)).toBe(false);
     expect(approachLabel(1_000)).toBeNull();
+  });
+
+  it("says how far this ride's start is, and keeps it when Start is refused and asked again", () => {
+    const storage = memory();
+    requestApproach("ride-1", { storage, now: 0, autoStart: false, meters: 69 * 1609.344 });
+    expect(toStartLine("ride-1", { storage, now: 1 })).toBe("70 mi to the start");
+    requestApproach("ride-1", { storage, now: 2, autoStart: false });
+    expect(toStartLine("ride-1", { storage, now: 3 })).toBe("70 mi to the start");
+    expect(toStartLine("ride-2", { storage, now: 3 })).toBeNull();
+    requestApproach("ride-2", { storage, now: 4 });
+    expect(toStartLine("ride-2", { storage, now: 5 })).toBeNull();
+    expect(toStartLine("ride-1", { storage: null })).toBeNull();
   });
 
   it("says the distance in miles a rider would say", () => {
