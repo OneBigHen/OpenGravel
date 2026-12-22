@@ -128,6 +128,10 @@ const LOOP_SCALE_MIN = 0.25;
 const LOOP_SCALE_MAX = 2;
 /** After a node-cap miss the same seed is asked again at this share of the distance. */
 const LOOP_NODE_CAP_RETRY_SCALE = 0.5;
+const isUnconnectedError = (caught: unknown): boolean =>
+  caught instanceof GraphHopperProviderError &&
+  /connection between locations not found/i.test(caught.providerDetail ?? "");
+const LOOP_UNCONNECTED_NUDGE = 0.9;
 /** What a capped search stands for when the next length is worked out. */
 const LOOP_NODE_CAP_TIME_FACTOR = 2;
 const isNodeCapError = (caught: unknown): boolean =>
@@ -600,20 +604,24 @@ export function createGraphHopperProvider(
         // The engine's loop does not grow evenly with the length asked: one
         // seed answered 47 min for 43 km and 254 min for 90 km. Once an answer
         // on each side of the ride time is known, the next ask goes between
-        // them; scaling by the miss alone jumps from one side to the other.
+        // them (the longest too-short length and the shortest too-long one);
+        // scaling by the miss alone jumps from one side to the other.
         interface Bound { readonly scale: number; readonly time: number }
         let under: Bound | undefined;
         let over: Bound | undefined;
+        // A length whose turn-around point has no road to it is asked once more, a
+        // little shorter, instead of ending this seed's corrections.
+        let nudge = 1;
         let last: Bound = { scale: firstScale, time: best.paths[0]?.time ?? 0 };
         for (let pass = 0; pass < LOOP_CALIBRATION_PASSES && Date.now() < stopAt; pass += 1) {
           if (last.time <= 0 || miss(best) <= toleranceMs) break;
           if (last.time < targetMs) {
-            if (under === undefined || last.time >= under.time) under = last;
-          } else if (over === undefined || last.time <= over.time) over = last;
+            if (under === undefined || last.scale > under.scale) under = last;
+          } else if (over === undefined || last.scale < over.scale) over = last;
           const wanted = under !== undefined && over !== undefined
             ? under.scale + ((over.scale - under.scale) * (targetMs - under.time)) / (over.time - under.time)
             : (last.scale * targetMs) / last.time;
-          const scale = Math.min(LOOP_SCALE_MAX, Math.max(LOOP_SCALE_MIN, wanted));
+          const scale = Math.min(LOOP_SCALE_MAX, Math.max(LOOP_SCALE_MIN, wanted * nudge));
           if ([under, over].some((bound) => bound !== undefined && Math.abs(scale - bound.scale) < LOOP_SCALE_STEP_MIN * bound.scale)) break;
           let next: SeedAnswer;
           try {
@@ -624,6 +632,11 @@ export function createGraphHopperProvider(
             // an answer well over the ride time and ask in between.
             if (isNodeCapError(caught)) {
               last = { scale, time: targetMs * LOOP_NODE_CAP_TIME_FACTOR };
+              continue;
+            }
+            if (nudge === 1 && isUnconnectedError(caught)) {
+              nudge = LOOP_UNCONNECTED_NUDGE;
+              pass -= 1;
               continue;
             }
             break;

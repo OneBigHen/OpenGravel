@@ -514,7 +514,7 @@ describe("GraphHopper provider", () => {
     });
 
     /** An engine whose loop time depends on the length and seed asked. */
-    const timedEngine = (minutesFor: (km: number, seed: number) => number | "capped"): { readonly asked: number[]; readonly fetcher: typeof fetch } => {
+    const timedEngine = (minutesFor: (km: number, seed: number) => number | "capped" | "unconnected"): { readonly asked: number[]; readonly fetcher: typeof fetch } => {
       const asked: number[] = [];
       return { asked, fetcher: async (_input, init) => {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -522,6 +522,7 @@ describe("GraphHopper provider", () => {
         asked.push(km);
         const minutes = minutesFor(km, Number(body["round_trip.seed"]));
         if (minutes === "capped") return jsonResponse({ message: "No path found due to maximum nodes exceeded 250000" }, 400);
+        if (minutes === "unconnected") return jsonResponse({ message: "Connection between locations not found" }, 400);
         return jsonResponse({ ...RESPONSE_FIXTURE, paths: [{ ...RESPONSE_FIXTURE.paths[0], time: minutes * 60_000 }] });
       } };
     };
@@ -536,6 +537,14 @@ describe("GraphHopper provider", () => {
       expect(asked[1]).toBeCloseTo(96, 0);
       expect(asked[2]).toBeGreaterThan(65);
       expect(asked[2]).toBeLessThan(85);
+      expect(answer.candidates[0]?.durationSeconds).toBe(118 * 60);
+    });
+
+    it("asks a slightly shorter loop once when a corrected length has no road to its turn-around", async () => {
+      // Bald Eagle, 2026-12-22: 63 km had no connection, 56 km was the 219 min dirt loop.
+      const { asked, fetcher } = timedEngine((km) => km < 65 ? 75 : km > 90 ? "unconnected" : 118);
+      const answer = await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher }).candidates(twoHours, new AbortController().signal);
+      expect(asked).toHaveLength(3);
       expect(answer.candidates[0]?.durationSeconds).toBe(118 * 60);
     });
 
