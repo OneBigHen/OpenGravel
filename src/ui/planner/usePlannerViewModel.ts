@@ -24,7 +24,7 @@ function factsOf(card: RouteCardVm): FirstLookFacts {
  * improved (next round N1).
  */
 export function usePlannerViewModel(input: PlannerProjectionInput) {
-  const { document, session, sketchDerivedEndpoints, sketchPreviewEndpoints = null, placeNameFor, routeLine, bikes } = input;
+  const { document, session, sketchDerivedEndpoints, sketchPreviewEndpoints = null, placeNameFor, routeLine, bikes, heldRouteIds } = input;
   const bikeName = bikes?.find((bike) => bike.id === document.intent.bike.bikeId)?.name;
   const [routeTraffic, setRouteTraffic] = useState<RouteTrafficLabel | null>(null);
   const [firstLook, setFirstLook] = useState<{ readonly generation: number; readonly facts: FirstLookFacts } | null>(null);
@@ -39,8 +39,9 @@ export function usePlannerViewModel(input: PlannerProjectionInput) {
         routeLine,
         routeTraffic,
         ...(bikeName === undefined ? {} : { bikeName }),
+        ...(heldRouteIds === undefined ? {} : { heldRouteIds }),
       }),
-    [document, session, sketchDerivedEndpoints, sketchPreviewEndpoints, placeNameFor, routeLine, routeTraffic, bikeName],
+    [document, session, sketchDerivedEndpoints, sketchPreviewEndpoints, placeNameFor, routeLine, routeTraffic, bikeName, heldRouteIds],
   );
   const generation = session.identity.planningGeneration;
   const lead = viewModel.routeCards[0];

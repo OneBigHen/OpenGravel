@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { placeEndpoint } from "./map-helpers";
+
 /**
  * The redesigned home (`/?ui=next`), off unless asked for: it opens with rides
  * from where the rider is, one tap from Start, on the same ride today's planner
@@ -40,6 +42,9 @@ test.describe("the redesigned home", () => {
   test("asks for location only when the rider taps", async ({ page }) => {
     await page.goto("/?ui=next");
     await expect(page.getByTestId("next-empty")).toBeVisible();
+    // Refused: say why, and offer another way to start.
+    await page.getByTestId("next-find-rides").click();
+    await expect(page.getByTestId("next-pick-start")).toBeVisible();
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation(RIDER);
     await page.getByTestId("next-find-rides").click();
@@ -86,5 +91,40 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("route-summary")).toBeVisible();
     await page.getByTestId("next-return").click();
     await expect(cards(page).first()).toBeVisible();
+  });
+
+  test("switching homes and back keeps the ride", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.goto("/?ui=classic");
+    await expect(page.getByTestId("planner-map")).toBeVisible();
+    await page.goto("/?ui=next");
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("next-ask-open")).toContainText("2 h");
+  });
+});
+
+test.describe("a rider's own ride on the redesigned home", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("a ride to a place is planned as it is, never swapped for a loop", async ({ page }) => {
+    const asked: { shape?: string; finish?: unknown }[] = [];
+    await page.route("**/api/route-plan", async (route) => {
+      asked.push(route.request().postDataJSON() as { shape?: string });
+      await route.abort();
+    });
+    await page.goto("/");
+    await placeEndpoint(page, "start", { lon: -75.4385, lat: 40.1385 });
+    await placeEndpoint(page, "finish", { lon: -75.4335, lat: 40.1325 });
+    await expect.poll(() => asked.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    await page.waitForTimeout(1_000);
+    await page.goto("/?ui=next");
+    const before = asked.length;
+    const again = page.getByTestId("next-find-rides");
+    await expect(again).toBeEnabled({ timeout: 20_000 });
+    await expect(page.getByTestId("next-ask-open")).not.toContainText("2 h");
+    await again.click();
+    await expect.poll(() => asked.length, { timeout: 20_000 }).toBeGreaterThan(before);
+    expect(JSON.stringify(asked.at(-1))).not.toContain('"discovery":{');
   });
 });

@@ -26,7 +26,7 @@ export function askOf(document: RideDocument): RideAsk {
 const NEXT_WAY: Readonly<Record<LoopHeading, LoopHeading>> = { any: "north", north: "east", east: "south", south: "west", west: "any" };
 
 /** A ride with nothing in it but, perhaps, where it starts. */
-function isBlank({ intent }: RideDocument): boolean {
+export function isBlank({ intent }: RideDocument): boolean {
   return intent.finish === null && intent.stops.length === 0 && intent.shaping.length === 0 && intent.sketch === null && intent.breadcrumb == null;
 }
 

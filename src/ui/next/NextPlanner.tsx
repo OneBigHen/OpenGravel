@@ -28,7 +28,7 @@ import { PlannerMap } from "@/ui/map/PlannerMap";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { Icon } from "@/ui/next/icons";
 import { RideCard } from "@/ui/next/RideCard";
-import { askLabel, askOf, firstAsk, useRideAsk } from "@/ui/next/useRideAsk";
+import { askLabel, askOf, firstAsk, isBlank, useRideAsk } from "@/ui/next/useRideAsk";
 import { useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import {
   usePlanCommand, usePlannerActiveRoute, usePlannerAnswerLifecycle, usePlannerGeometryCache, usePlannerPlaces,
@@ -98,7 +98,9 @@ export function NextPlanner({
   const { session, showingSketchPreview } = usePlannerVisibleSession({ document, snapshot, plannerUiStore });
   const { readGeometry } = usePlannerGeometryCache({ document, geometryStore, sessionGeometry: geometry });
   const { activeRoute, selectedCandidate } = usePlannerActiveRoute({ session, geometry });
-  const { viewModel } = usePlannerViewModel({ document, session, sketchDerivedEndpoints: null, placeNameFor, routeLine: activeRoute, bikes });
+  // The rides on the cards, in the order they stand.
+  const [order, setOrder] = useState<readonly RouteCandidateId[]>([]);
+  const { viewModel } = usePlannerViewModel({ heldRouteIds: order, document, session, sketchDerivedEndpoints: null, placeNameFor, routeLine: activeRoute, bikes });
   const { markRevisionAttempted } = usePlannerAnswerLifecycle({
     document, session: snapshot, geometry, routeCardCount: viewModel.routeCards.length,
     restored: restoreStatus.state === "restored", planningSessionStore, plannerUiStore,
@@ -112,7 +114,6 @@ export function NextPlanner({
   const loop = document.intent.shape === "loop";
   // Rides that answer an older question are not shown as the answer to this one.
   const stale = bundle !== null && bundle.rideRevision !== document.revision;
-  const [order, setOrder] = useState<readonly RouteCandidateId[]>([]);
   const nextOrder = bundle === null || stale ? [] : rideOrder({
     before: order, offered: bundle.candidates.map((candidate) => candidate.id), chosen: session.selectedRouteId,
     picked: bundle.selectionSource === "rider", most: MAX_ROUTE_CARDS,
@@ -184,7 +185,8 @@ export function NextPlanner({
   // --- swiping the cards chooses the ride -----------------------------------
   const pagerRef = useRef<HTMLDivElement | null>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Only a rider's own swipe picks a ride: a card joining the row also moves it.
+  // Only a rider's own swipe picks a ride: a card joining the row also moves it,
+  // and a tap ends any swipe still coming to rest.
   const byHand = useRef(false);
   const onPagerScroll = (): void => {
     if (settle.current !== null) clearTimeout(settle.current);
@@ -198,8 +200,6 @@ export function NextPlanner({
       if (swiped !== undefined && landed !== now) select(swiped.card.routeId);
     }, SETTLE_MS);
   };
-  /** A tap is final: a swipe still coming to rest may not choose again after it. */
-  const pick = (id: RouteCandidateId): void => { byHand.current = false; select(id); };
   useEffect(() => () => { if (settle.current !== null) clearTimeout(settle.current); }, []);
   const chosenId = ride?.card.routeId ?? null;
   useEffect(() => { byHand.current = false; }, [order]);
@@ -224,7 +224,9 @@ export function NextPlanner({
   const [asking, setAsking] = useState(false);
   const currentAsk: RideAsk = loop && document.intent.time.kind === "budget" ? askOf(document) : firstAsk(document);
   const title = loop || document.intent.start === null ? askLabel(currentAsk) : viewModel.finishLabel;
-  const waiting = restoring || locating || planning || (bundle !== null && stale && session.error === null);
+  const waiting = restoring || locating || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
+  // A ride with its own places is planned as it is, never swapped for a loop.
+  const ownRide = !isBlank(document);
   const problem = freeRideError ?? rideStart.message ?? (viewModel.failed ? viewModel.errorMessage ?? "No rides came back." : failure);
   const refusal = rideHandoff.outcome === "refused" ? rideHandoff.message : null;
 
@@ -258,7 +260,7 @@ export function NextPlanner({
               onPointerDown={() => { byHand.current = true; }} onWheel={() => { byHand.current = true; }}>
               {rides.map(({ card, line }, index) => (
                 <RideCard key={card.routeId} card={card} line={line} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
-                  onChoose={() => { if (index === chosen) step(); else pick(card.routeId); }} />
+                  onChoose={() => { byHand.current = false; if (index === chosen) step(); else select(card.routeId); }} />
               ))}
               {planning ? <div className="og-next__card og-next__card--wait" role="status">Looking for more rides…</div>
                 : loop ? <button type="button" className="og-next__card og-next__card--other" data-testid="next-other" onClick={otherWay}><Icon name="other" />Show other rides</button> : null}
@@ -266,8 +268,8 @@ export function NextPlanner({
           ) : waiting ? (
             <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating ? "Finding where you are…" : "Finding good rides…"}</strong><i /><i /></div>
           ) : (
-            <div className="og-next__blank" data-testid="next-empty"><strong>{problem === null ? "Rides from where you are" : "No rides yet"}</strong>
-              <p>{problem ?? "Up to three loops, ready to ride. We only need to know where you start."}</p></div>
+            <div className="og-next__blank" data-testid="next-empty"><strong>{problem !== null ? "No rides yet" : ownRide ? "Your ride" : "Rides from where you are"}</strong>
+              <p>{problem ?? (ownRide ? "Not planned yet." : "Up to three loops, ready to ride. We only need to know where you start.")}</p></div>
           )}
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
@@ -277,11 +279,12 @@ export function NextPlanner({
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
               <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} name={words[chosen]!.name} />
-            </> : (
+            </> : <>
               <button type="button" className="og-next__go" data-testid="next-find-rides" disabled={waiting}
-                onClick={() => { if (viewModel.failed && document.intent.start !== null) plan(); else void ask(currentAsk); }}>
-                {waiting ? "One moment…" : problem === null ? "Find rides near me" : "Try again"}</button>
-            )}
+                onClick={() => { if (ownRide && !viewModel.canPlan) onEdit(); else if (ownRide || (viewModel.failed && document.intent.start !== null)) plan(); else void ask(currentAsk); }}>
+                {waiting ? "One moment…" : problem !== null ? "Try again" : ownRide ? (viewModel.canPlan ? "Plan this ride" : "Finish setting it up") : "Find rides near me"}</button>
+              {problem !== null && start === null ? <button type="button" className="og-next__second" data-testid="next-pick-start" onClick={onEdit}>Pick a start</button> : null}
+            </>}
           </div>
         </div>
         <div className="og-next__more" inert={!open} data-testid="next-details">
