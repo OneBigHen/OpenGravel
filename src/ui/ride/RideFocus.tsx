@@ -1839,7 +1839,7 @@ export function RideFocus({
               8 §3: a blocked location keeps the session controllable. Retries
               also happen by themselves; this is the rider's "now".
             */}
-            {position.tone === "good" && !locationBlocked ? null : (
+            {(position.tone === "good" || navigation?.activity === "paused") && !locationBlocked ? null : (
               <button
                 type="button"
                 className="og-ride__sheet-row"

@@ -1537,10 +1537,48 @@ describe("device failures are visible and non-blocking (08 §3, §7, §8)", () =
 });
 
 describe("reload, resume and stop (08 §2, §13)", () => {
-  it("restores a reloaded ride paused, and requires an explicit Resume", async () => {
+  /** A ride whose page went away at `NOW` with the rider at 14.2 m/s, opened again later. */
+  async function reopened(afterMs: number, pausedFirst = false): Promise<Harness> {
+    const first = await harness({ position: "fresh" });
+    if (pausedFirst) await act(async () => { await first.store.getState().pause(); });
+    act(() => { first.store.getState().stop(); });
+    cleanup();
+    return harness({
+      databaseName: first.databaseName, sessionId: first.sessionId,
+      at: new Date(Date.parse(NOW) + afterMs).toISOString(),
+    });
+  }
+
+  it("carries on by itself when the phone dropped the page mid-ride", async () => {
+    const { controller, store } = await reopened(20_000);
+    expect(controller.snapshot()?.activity).toBe("guided");
+    expect(store.getState().statusMessage).toBe("The app reopened. Your ride is still going.");
+    expect(screen.getByTestId("ride-pause")).toBeInTheDocument();
+  });
+
+  it("waits for Resume when the ride was left long ago, or the rider had paused it", async () => {
+    expect((await reopened(11 * 60_000)).controller.snapshot()?.activity).toBe("paused");
+    cleanup();
+    expect((await reopened(20_000, true)).controller.snapshot()?.activity).toBe("paused");
+  });
+
+  it("a paused ride never blames the GPS it switched off, and keeps Resume on the card", async () => {
+    const { store } = await reopened(11 * 60_000);
+    expect(store.getState().navigation?.position.quality).toBe("stale");
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent("Ride paused");
+    expect(screen.getByTestId("ride-card-resume")).toBeEnabled();
+    expect(screen.queryByTestId("ride-warning-gps-stale")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ride-retry-location")).not.toBeInTheDocument();
+  });
+
+  it("restores a reloaded, parked ride paused, and requires an explicit Resume", async () => {
     // First visit: start a ride and leave the surface (the store's own stop).
     const first = await harness({ position: "fresh" });
+    await first.controller.dispatch(positionUpdatedEvent({
+      coordinate: { lon: -75.4385, lat: 40.1385 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: null, speedMps: 0,
+    }, NOW));
     const before = first.controller.snapshot();
+    expect(before?.position?.speedMps).toBe(0);
     expect(before?.activity).toBe("guided");
     act(() => {
       first.store.getState().stop();

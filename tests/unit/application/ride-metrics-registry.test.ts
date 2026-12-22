@@ -308,6 +308,14 @@ function recorded(telemetry: RecordingTelemetry | null, overrides: Partial<RideM
   return { mode: "recording", recording: { summary: context().recording!.summary, telemetry }, ...overrides };
 }
 
+describe("recorded distance", () => {
+  it("is the filtered distance the menu and the saved ride show, never the raw line across a pause", () => {
+    const rawAcrossAPause = { ...context().recording!.summary!, distanceMeters: 24_000 };
+    expect(read("distance.recorded", { mode: "recording", recording: { summary: rawAcrossAPause, telemetry: TELEMETRY } }))
+      .toMatchObject({ displayValue: "10", rawValue: 16_093.44 });
+  });
+});
+
 describe("moving time", () => {
   it("reads the classifier's moving time as a clock", () => {
     expect(read("time.moving", recorded(TELEMETRY))).toMatchObject({

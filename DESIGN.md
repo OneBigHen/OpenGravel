@@ -470,6 +470,9 @@ the primary button.
   length only once the rider is on it. A "Continue" with no road name is skipped when a real one follows.
 - 2026-12-22 Stopped at the end of a ride, the arrival card carries one button: "Save ride" (or "End ride" when
   nothing was recorded). It never shows while the bike is still rolling.
+- 2026-12-22 A page the phone drops while the rider is moving carries the ride on by itself; nobody hunts for Resume
+  at speed. A ride the rider paused, a parked bike, or one left over 10 minutes ago still waits for Resume. A paused
+  ride always says "Ride paused" with Resume, never "Waiting for a GPS fix": the pause is what stopped the GPS.
 
 ## Open proposals
 
