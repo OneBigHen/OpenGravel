@@ -11,6 +11,7 @@ import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import { buildCorridorPackManifest } from "@/domain/offline/capabilities";
 import { createRideDocument } from "@/domain/ride/create";
 import { asRouteCandidateId } from "@/domain/route/ids";
+import { RidePacksProvider } from "@/ui/offline/ride-packs-context";
 import { RideSummary } from "@/ui/planner/RideSummary";
 import type { RideStyleControlsModel } from "@/ui/planner/RideStyleControls";
 import { usePlannerSheetActions } from "@/ui/planner/hooks/usePlannerSheetActions";
@@ -306,6 +307,16 @@ describe("saving a ride in one tap", () => {
     });
     expect(await screen.findByTestId("summary-save")).toHaveTextContent("Saved");
     expect(screen.getByTestId("summary-save")).toBeDisabled();
+  });
+
+  it("offers Keep for no signal once the ride is saved, for that saved ride", async () => {
+    const kept = createRideDocument({ now: "2026-10-07T12:00:00.000Z" });
+    const saveNamed = vi.fn(async () => ({ document: kept, savedAt: "2026-10-07T12:00:00.000Z" }));
+    const service = { rideIsKept: vi.fn(async () => false), keptRides: vi.fn(async () => []) } as never;
+    render(<RidePacksProvider value={service}><RideSummary {...base} libraryService={{ saveNamed } as never} /></RidePacksProvider>);
+    expect(screen.queryByText("Keep for no signal")).toBeNull();
+    fireEvent.click(screen.getByTestId("summary-save"));
+    expect(await screen.findByTestId(`keep-no-signal-toggle-${kept.rideId}`)).toHaveAttribute("aria-checked", "false");
   });
 
   it("makes the saved title editable in place", async () => {

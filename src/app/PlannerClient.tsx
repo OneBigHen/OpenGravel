@@ -1,5 +1,6 @@
 "use client";
 
+import { RidePacksProvider } from "@/ui/offline/ride-packs-context";
 import { createBrowserRidePackService } from "@/app/ride-pack-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePlanningTelemetry } from "@/app/use-planning-telemetry";
@@ -426,22 +427,23 @@ export function PlannerClient({
       onApplied={planAfterAdvice}
     >
       <InstalledOfflineAreasProvider regions={offlineRegions}>
-        <PlannerWorkspace
-          {...(mapboxToken === undefined ? {} : { mapboxToken })}
-          rideDocumentStore={rideDocumentStore}
-          planningSessionStore={planningSessionStore}
-          geometryStore={geometryStore}
-          places={places}
-          preparationProviders={preparationProviders}
-          bikes={garage.bikes}
-          libraryService={libraryService}
-          ridePacks={ridePacks}
-          shareService={shareService}
-          basemap={basemap}
-          mapHostFactory={hostFactory}
-          rideActions={{ start: startRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }}
-          {...(assetBasePath === undefined ? {} : { assetBasePath })}
-        />
+        <RidePacksProvider value={ridePacks}>
+          <PlannerWorkspace
+            {...(mapboxToken === undefined ? {} : { mapboxToken })}
+            rideDocumentStore={rideDocumentStore}
+            planningSessionStore={planningSessionStore}
+            geometryStore={geometryStore}
+            places={places}
+            preparationProviders={preparationProviders}
+            bikes={garage.bikes}
+            libraryService={libraryService}
+            shareService={shareService}
+            basemap={basemap}
+            mapHostFactory={hostFactory}
+            rideActions={{ start: startRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }}
+            {...(assetBasePath === undefined ? {} : { assetBasePath })}
+          />
+        </RidePacksProvider>
       </InstalledOfflineAreasProvider>
     </RideAdvisorProvider>
   );

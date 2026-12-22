@@ -1,6 +1,5 @@
 "use client";
 
-import type { RidePackService } from "@/application/offline/ride-pack";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 
@@ -47,7 +46,6 @@ import { useOneTapSave } from "@/ui/planner/useOneTapSave";
 export interface RideActionsProps {
   readonly document: RideDocument;
   readonly libraryService: LibraryServicePort | undefined;
-  readonly ridePacks?: RidePackService | undefined;
   readonly shareService: ShareServicePort | undefined;
   /** The selected route; `null` until one exists (Share needs it). */
   readonly route: SelectedOfflineRoute | null;

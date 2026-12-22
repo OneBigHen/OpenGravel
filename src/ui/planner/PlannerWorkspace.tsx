@@ -41,7 +41,6 @@
  * above the half sheet; the desktop retains its planning rail.
  */
 
-import type { RidePackService } from "@/application/offline/ride-pack";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
@@ -138,7 +137,6 @@ export interface PlannerWorkspaceProps {
   readonly mapboxToken?: string;
   /** Named saves are deliberately separate from the autosaved active draft. */
   readonly libraryService?: LibraryServicePort;
-  readonly ridePacks?: RidePackService;
   /**
    * The share service (11.1). The UI dispatches typed share commands through
    * this port and never touches the store behind it (RULE UI-INFRA).
@@ -190,7 +188,6 @@ export function PlannerWorkspace({
   basemap = "empty",
   mapboxToken,
   libraryService,
-  ridePacks,
   assetBasePath,
   geometryStore,
   rideActions,
@@ -846,7 +843,6 @@ export function PlannerWorkspace({
             actions: {
               document,
               libraryService,
-              ridePacks,
               shareService,
               route: offlineRoute,
               rideActions,

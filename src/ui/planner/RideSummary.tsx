@@ -37,8 +37,8 @@ import { longestUnpaved, stretchExtent } from "@/application/planner/stretch-ext
 import type { MapExtent } from "@/application/map/build-map-scene";
 import type { ElevationSource } from "@/application/elevation/profile";
 import { waypointsFromIntent, type LibraryServicePort } from "@/application/library/library-service";
-import type { RidePackService } from "@/application/offline/ride-pack";
 import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
+import { useRidePacks } from "@/ui/offline/ride-packs-context";
 import type { SelectedOfflineRoute } from "@/application/offline/selected-offline-route";
 import type { ShareServicePort } from "@/application/sharing/share-commands";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
@@ -167,8 +167,6 @@ export interface RideSummaryProps {
   readonly shareService: ShareServicePort | undefined;
   /** Set while the line on screen is a ride opened from My rides, unchanged. */
   readonly savedFrom?: RideId | null;
-  /** Keeps a saved ride's map on this device; the switch shows once the ride is saved. */
-  readonly ridePacks?: RidePackService | undefined;
   /** The chosen line, saved with the ride so it reopens exactly (R3-1). */
   readonly route: SelectedOfflineRoute | null;
   readonly routeLine: { readonly routeId: string; readonly geometry: readonly Coordinate[]; readonly instructions?: readonly { readonly geometryIndex?: number }[] | undefined } | null;
@@ -209,7 +207,6 @@ export function RideSummary({
   libraryService,
   shareService,
   savedFrom = null,
-  ridePacks,
   route,
   routeLine,
   elevationSource,
@@ -269,6 +266,7 @@ export function RideSummary({
   const hero = useMemo(() => plan && card.durationSeconds !== undefined && !computing
     ? surpriseHero(plan, card.durationSeconds, roads, geometry)
     : null, [card.durationSeconds, computing, geometry, roads, plan]);
+  const ridePacks = useRidePacks();
   const saving = useOneTapSave({ document, libraryService, route, automaticName: hero?.title ?? automaticName, savedFrom });
   const saveState = saving.state;
   const [editing, setEditing] = useState(false);

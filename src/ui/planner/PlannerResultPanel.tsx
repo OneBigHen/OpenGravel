@@ -160,7 +160,6 @@ export function PlannerResultPanel({ onOpenDetails, stopTabs, halfway, showOptio
     automaticName={automaticName}
     document={actions.document}
     libraryService={actions.libraryService}
-    ridePacks={actions.ridePacks}
     savedFrom={actions.onPlanAgain != null && actions.document.provenance.type === "derived" ? (actions.document.provenance.sourceId as RideId | undefined) ?? null : null}
     shareService={actions.shareService}
     route={actions.route}
