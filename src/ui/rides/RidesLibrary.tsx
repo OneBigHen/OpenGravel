@@ -632,7 +632,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           </div>
           {/* The third way in is a plain link: a toggle that opened one link
               sat right above the import panel's own "More import options". */}
-          <Link className="og-rides__empty-link" href="/explore">Or find a ride in Explore</Link>
+          <Link className="og-rides__empty-link" href="/explore">{next ? "Or pick a ready-made ride" : "Or find a ride in Explore"}</Link>
         </section>
       ) : null}
 

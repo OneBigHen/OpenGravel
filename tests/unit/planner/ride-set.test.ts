@@ -41,6 +41,11 @@ describe("ride set words", () => {
     expect(rideSetWords(rides, false).map((ride) => ride.name)).toEqual(["Via Pine Hill Rd", "Via Fritz Valley Rd", "Way 3"]);
   });
 
+  it("keeps a ride's own name, and never numbers a route that stands alone", () => {
+    expect(rideSetWords(rides, false, "Lunch Run to Hermy's").map((ride) => ride.name)).toEqual(["Lunch Run to Hermy's", "Via Fritz Valley Rd", "Way 3"]);
+    expect(rideSetWords([rides[2]!], false).map((ride) => ride.name)).toEqual(["Your route"]);
+  });
+
   it("leaves route numbers out of road names", () => {
     expect(namedRoads([step("US 22", 30), step("Bake Oven Road (closed in winter)", 2)])).toEqual(["Bake Oven Road"]);
   });

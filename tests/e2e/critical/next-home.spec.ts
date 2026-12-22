@@ -82,6 +82,18 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
   });
 
+  test("a place is found and planned without leaving the new home", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByRole("button", { name: "Go to a place" }).click();
+    await page.getByTestId("next-place-search").fill("hawk");
+    await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    await expect(page.getByTestId("next-ask")).toHaveCount(0);
+    await expect(page.getByTestId("next-ask-open")).toContainText("Hawk Mountain", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  });
+
   test("the details open from the grip, and the same ride opens in today's planner and back", async ({ page }) => {
     await openNext(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });

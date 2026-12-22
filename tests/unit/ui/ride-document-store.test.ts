@@ -12,11 +12,11 @@ import { describe, expect, it, vi } from "vitest";
 import { createRideDocument, defaultRideIntent } from "@/domain/ride/create";
 import { newRideId, newPointId, type PointId } from "@/domain/ride/ids";
 import type { RideCommand } from "@/domain/ride/commands";
-import type { Coordinate, RidePoint } from "@/domain/ride/types";
+import type { Coordinate, RideDocument, RidePoint } from "@/domain/ride/types";
 import {
   createRideDocumentStore,
   bikeCommand,
-  surpriseLoopCommand, roadCharacterCommand, surfacePreferenceCommand,
+  directionsCommand, surpriseLoopCommand, roadCharacterCommand, surfacePreferenceCommand,
   placeFinishCommand,
   placeStartCommand,
   clearRideCommand,
@@ -329,6 +329,19 @@ describe("Clear route takes the ride's name with it", () => {
 
     store.getState().undo();
     expect(store.getState().document.title).toBeNull();
+  });
+
+  it.each([
+    ["a new loop", (ride: RideDocument) => surpriseLoopCommand(ride, { coordinate: ORIGIN, accuracyMeters: 10, observedAt: FIXED }, { heading: "north", targetMinutes: 120, toleranceMinutes: 20 })],
+    ["directions somewhere else", (ride: RideDocument) => directionsCommand(ride, { label: "Jim Thorpe", coordinate: DESTINATION, provider: "test" }, { coordinate: ORIGIN, accuracyMeters: 10, observedAt: FIXED })],
+  ])("%s does not keep the old ride's name, and Undo brings the ride back named", (_what, replace) => {
+    // QA 2026-12-22: a loop asked for over "Lunch Run to Hermy's" was still called that.
+    const store = createRideDocumentStore({ now, document: { ...createRideDocument({ now: FIXED }), title: "Lunch Run" } });
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    store.getState().dispatch(replace(store.getState().document));
+    expect(store.getState().document.title).toBeNull();
+    store.getState().undo();
+    expect(store.getState().document.title).toBe("Lunch Run");
   });
 
   it("leaves an unnamed ride unnamed", () => {

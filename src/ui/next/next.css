@@ -6,7 +6,7 @@
 .og-next :is(.og-map__cluster, .og-map__look, .og-map__bottom-left) { display: none; }
 .og-next .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .og-next :is(button, a, input):focus-visible, .og-next__choices :focus-visible + span { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
-.og-next__top button, .og-next__sheet :is(.og-next__find, .og-next__grip, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row), .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.og-next__top button, button.og-next__resume, .og-next__sheet :is(.og-next__find, .og-next__grip, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row), .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
 .og-next .og-elevation__expand { display: none; }
 .og-next .maplibregl-ctrl-bottom-right { right: auto; left: 12px; }
 
@@ -20,6 +20,8 @@
 .og-next[data-sheet="full"] .og-next__find { visibility: hidden; }
 .og-next__resume { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 72px) 14px auto; padding: 14px 18px; border-radius: var(--og-radius-card); background: var(--og-ink); color: var(--og-surface); font-weight: 700; text-decoration: none; box-shadow: var(--og-shadow-float); }
 
+button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 48px; padding: 0 18px; border-radius: var(--og-radius-pill); color: var(--og-surface); font-weight: 700; }
+.og-next__resume span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .og-next__sheet { position: absolute; z-index: var(--og-z-sheet); inset: calc(var(--og-safe-top) + 12px) 0 0; display: flex; flex-direction: column; border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0; background: var(--og-surface); box-shadow: var(--og-shadow-sheet); transform: translateY(var(--og-next-y, 60%)); transition: transform calc(var(--og-dur-base) * 1.5) var(--og-ease); }
 .og-next__sheet[data-dragging="true"] { transition: none; }
 .og-next .og-next__grip { position: relative; display: grid; place-items: center; width: 100%; height: 26px; background: none; touch-action: none; }
@@ -84,6 +86,13 @@
 .og-next__ask .og-next__go { width: 100%; margin-top: 18px; }
 .og-next__also { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--og-line); }
 .og-next__ask .og-next__also > * { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0; background: none; color: var(--og-ink); font-weight: 700; text-align: left; text-decoration: none; }
+/* Searching, the field sits at the top: a phone's keyboard covers the lower half. */
+.og-next__ask:has([data-going]) { height: calc(100dvh - var(--og-safe-top) - 20px); }
+.og-next__ask .og-place-search { margin-top: 16px; }
+.og-next__ask .og-place-search__input { min-height: 56px; font-size: var(--og-text-headline); }
+.og-next__ask .og-place-search__list { max-height: none; margin-top: 6px; padding: 0; background: none; box-shadow: none; }
+.og-next__ask .og-place-search__option { min-height: 60px; padding-inline: 4px; border-radius: 0; border-bottom: 1px solid var(--og-line); }
+.og-next__ask .og-next__back { min-height: 52px; margin-top: 8px; padding: 0 4px; background: none; font-weight: 700; }
 .og-next-return { position: fixed; z-index: var(--og-z-overlay); left: 50%; top: calc(var(--og-safe-top) + 64px); min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--og-radius-pill); background: var(--og-ink); color: var(--og-surface); font: inherit; font-weight: 700; transform: translateX(-50%); box-shadow: var(--og-shadow-float); }
 
 @media (min-width: 761px) {

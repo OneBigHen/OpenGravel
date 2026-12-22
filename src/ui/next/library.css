@@ -8,6 +8,9 @@
 .og-row-miles { flex: none; min-width: 44px; color: var(--og-ink-2); font-size: var(--og-text-caption); text-align: right; font-variant-numeric: tabular-nums; }
 .og-row-miles b { display: block; color: var(--og-ink); font-family: var(--og-face-display); font-size: var(--og-text-headline); line-height: 1.1; }
 
+/* The same bar as the home's: one look in both places. */
+[data-places="2"] .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
 /* Rows, not cards: a hairline apart, so more rides fit and the miles line up. */
 .og-explore[data-layout="next"] .og-explore__list:has(.og-explore-card--ride), .og-rides[data-layout="next"] .og-library__list { gap: 0; border-top: 1px solid var(--og-line); }
 .og-explore[data-layout="next"] .og-explore-card--ride, .og-rides[data-layout="next"] .og-library__row { padding: 0; border: 0; border-bottom: 1px solid var(--og-line); border-radius: 0; background: transparent; }
@@ -24,7 +27,9 @@
 .og-explore[data-layout="next"] .og-select > select { min-width: 112px; padding: 0 40px 0 16px; }
 
 @media (max-width: 1180px) and (min-height: 501px) {
-  .og-appbar .og-planner__nav-shell[data-places="2"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .og-appbar .og-planner__nav-shell[data-places="2"] { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); justify-content: center; padding-block: 0; background: var(--og-surface); }
+  .og-appbar [data-places="2"] .og-planner__nav a { flex-direction: row; gap: 9px; min-height: 56px; font-size: var(--og-text-body); font-weight: 700; }
+  .og-appbar [data-places="2"] .og-planner__nav a[aria-current="page"] { color: var(--og-ink); }
   .og-rides[data-layout="next"] { padding-bottom: calc(var(--og-tabbar-h) + var(--og-space-5)); }
 }
 @media (max-width: 760px) and (min-height: 501px) {

@@ -153,6 +153,9 @@ the primary button.
 - 2026-12-22 The redesigned Library, behind the same switch. Explore and My rides are one place with four tabs (Rides,
   Things, Saved, Ridden), so the bottom bar has two places. Rows are a hairline apart with the miles on the right; they keep
   their map pictures and credits. The three-place bar stays for everyone else.
+- 2026-12-22 On the redesigned home a ride keeps its own name on its card, and other rides asked for over it leave from
+  the rider. "Go back to ..." returns that exact ride, never a new plan of it. "Go to a place" searches in the same sheet.
+  The bottom bar looks the same on Ride and Library.
 - 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the
   home-indicator inset, not taller. The phone map home gets one "Rides near
   you" pill. After × an empty lowered sheet disappears and only Undo floats;

@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef } from "react";
 import Link from "next/link";
 
+import { Icon } from "@/ui/next/icons";
 import { useUiLayout } from "@/ui/stores/ui-layout";
 
 /**
@@ -146,7 +147,7 @@ export function PrimaryNav({ current: page, items: asked }: PrimaryNavProps) {
               </span>
             )}
             <Link href={item.href} prefetch={false} aria-current={item.href === current ? "page" : undefined}>
-              <NavIcon href={item.href} />
+              {next ? <Icon name={item.href === "/" ? "ride" : "library"} /> : <NavIcon href={item.href} />}
               <span className="og-nav__label">{item.label}</span>
             </Link>
           </Fragment>

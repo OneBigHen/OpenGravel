@@ -58,5 +58,41 @@ test.describe("the redesigned library", () => {
     await expect(row.getByTestId("row-miles")).toHaveText(/^2\d(\.\d)? mi$/);
     await row.click();
     await expect(page.getByTestId("next-planner")).toBeVisible();
+
+    // It keeps its name.
+    const nums = page.getByTestId("next-ride-card").first().locator(".og-next__nums");
+    const card = page.getByTestId("next-ride-card").first();
+    await expect(card).toContainText("Lehigh test ride", { timeout: 20_000 });
+
+    const before = (await nums.textContent()) ?? "";
+
+    // Other rides leave from the rider, are not called by this ride's name, and one tap brings it back.
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
+    await page.getByTestId("next-ask-open").click();
+    const asked = page.waitForRequest((request) => request.url().includes("/api/route-plan") && request.method() === "POST");
+    await page.getByTestId("next-ask-go").click();
+    expect((await asked).postData()).toContain("40.1385");
+    await expect(page.getByTestId("next-ask-open")).toContainText("2 h", { timeout: 20_000 });
+    await expect(card).not.toContainText("Lehigh test ride");
+    await page.getByTestId("next-go-back").click();
+    await expect(card).toContainText("Lehigh test ride", { timeout: 20_000 });
+    await expect(nums).toHaveText(before);
+    await expect(page.getByTestId("next-go-back")).toHaveCount(0);
+  });
+
+  test("a ride saved on the new home opens as saved, not as a second copy to save", async ({ page }) => {
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
+    await page.goto("/?ui=next");
+    const save = page.getByTestId("next-save");
+    await expect(page.getByTestId("next-other")).toBeAttached({ timeout: 20_000 });
+    const name = await page.getByTestId("next-ride-card").first().locator("strong").innerText();
+    await save.click();
+    await expect(save).toHaveAttribute("aria-pressed", "true");
+    await page.goto("/rides?tab=saved");
+    await page.getByRole("button", { name: `Open ${name}` }).click();
+    await expect(page.getByTestId("next-ride-card").first()).toContainText(name, { timeout: 20_000 });
+    await expect(save).toHaveAttribute("aria-pressed", "true");
   });
 });

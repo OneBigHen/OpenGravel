@@ -22,6 +22,8 @@ import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
 import { buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
+import { isSavedLineCandidate } from "@/application/explore/ride-this";
+import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import { PlannerMap } from "@/ui/map/PlannerMap";
@@ -53,8 +55,8 @@ type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspacePr
   readonly onEdit: () => void;
 };
 
-function SaveButton({ document, libraryService, route, name }: Pick<Parameters<typeof useOneTapSave>[0], "document" | "libraryService" | "route"> & { readonly name: string }) {
-  const saving = useOneTapSave({ document, libraryService, route, automaticName: name, savedFrom: null });
+function SaveButton({ name, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & { readonly name: string }) {
+  const saving = useOneTapSave({ ...input, automaticName: name });
   const saved = saving.state === "saved";
   return (
     <button type="button" className="og-next__square" data-testid="next-save" aria-pressed={saved} disabled={!saving.canSave && !saved}
@@ -94,7 +96,7 @@ export function NextPlanner({
   const insets = useStore(plannerUiStore, (state) => state.insets);
   const mapLoad = useStore(plannerUiStore, (state) => state.mapLoadStatus);
   const mapRetryToken = useStore(plannerUiStore, (state) => state.mapRetryToken);
-  const { placeNameFor, riderPosition, locateMe, locateStart } = usePlannerPlaces({ document, rideDocumentStore, plannerUiStore, places });
+  const { placeNameFor, riderPosition, locateMe, locateStart, composerSearch } = usePlannerPlaces({ document, rideDocumentStore, plannerUiStore, places });
   const { session, showingSketchPreview } = usePlannerVisibleSession({ document, snapshot, plannerUiStore });
   const { readGeometry } = usePlannerGeometryCache({ document, geometryStore, sessionGeometry: geometry });
   const { activeRoute, selectedCandidate } = usePlannerActiveRoute({ session, geometry });
@@ -129,11 +131,11 @@ export function NextPlanner({
       return card === undefined ? [] : [{ card, line: payload?.kind === "line" ? payload.coordinates : NO_LINE, instructions: candidate.instructions }];
     });
   }, [bundle, stale, order, viewModel.routeCards, geometry]);
-  const words = useMemo(() => rideSetWords(rides, loop), [rides, loop]);
+  const words = useMemo(() => rideSetWords(rides, loop, document.title), [rides, loop, document.title]);
   const chosen = Math.max(0, rides.findIndex((ride) => ride.card.routeId === session.selectedRouteId));
   const ride = rides[chosen];
 
-  const { ask, otherWay, locating, failure } = useRideAsk({
+  const { ask, goTo, goBack, replaced, otherWay, locating, failure } = useRideAsk({
     document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted,
     idle: !restoring && bundle === null && !planning && session.error === null,
   });
@@ -223,11 +225,14 @@ export function NextPlanner({
 
   const [asking, setAsking] = useState(false);
   const currentAsk: RideAsk = loop && document.intent.time.kind === "budget" ? askOf(document) : firstAsk(document);
-  const title = loop || document.intent.start === null ? askLabel(currentAsk) : viewModel.finishLabel;
+  // A named ride says its name on its card; the pill then only offers others.
+  const title = document.title !== null ? "Find other rides" : loop || document.intent.start === null ? askLabel(currentAsk) : viewModel.finishLabel;
   const waiting = restoring || locating || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
   const problem = freeRideError ?? rideStart.message ?? (viewModel.failed ? viewModel.errorMessage ?? "No rides came back." : failure);
+  // Opened from My rides, this line is already saved: Save must not keep a second copy.
+  const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
   const refusal = rideHandoff.outcome === "refused" ? rideHandoff.message : null;
 
   return (
@@ -243,7 +248,8 @@ export function NextPlanner({
         <button type="button" className="og-next__pill" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}><span>{title}</span><Icon name="down" /></button>
         <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
       </header>
-      {rideOpen && !rideStart.resuming ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link> : null}
+      {rideOpen && !rideStart.resuming ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
+        : replaced !== null && !waiting ? <button type="button" className="og-next__resume" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced}</span></button> : null}
 
       <section ref={sheetRef} className="og-next__sheet" aria-label="Rides"
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
@@ -278,7 +284,7 @@ export function NextPlanner({
             {ride !== undefined ? <>
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
-              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} name={words[chosen]!.name} />
+              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} />
             </> : <>
               <button type="button" className="og-next__go" data-testid="next-find-rides" disabled={waiting}
                 onClick={() => { if (ownRide && !viewModel.canPlan) onEdit(); else if (ownRide || (viewModel.failed && document.intent.start !== null)) plan(); else void ask(currentAsk); }}>
@@ -297,8 +303,9 @@ export function NextPlanner({
         <Link href="/explore"><Icon name="library" />Library</Link>
       </nav>
 
-      {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onEdit={onEdit}
+      {asking ? <AskPanel ask={currentAsk} search={composerSearch} onClose={() => setAsking(false)} onEdit={onEdit}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
+        onGo={(place) => { setAsking(false); setLevel("low"); void goTo(place); }}
         onFreeRide={freeRide === undefined ? undefined : () => {
           setAsking(false);
           void freeRide(document).then((outcome) => { if (outcome.outcome === "rejected") setFreeRideError(outcome.message); }, () => setFreeRideError("Free ride could not start. Try again."));

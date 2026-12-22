@@ -187,9 +187,13 @@ export function createRideDocumentStore(
    * that ride: QA 2026-12-15 closed NightRide 2.0, planned a 1 h loop from
    * home and the new loop was still called "NightRide 2.0". History keeps only
    * the intent, so each clear's name is held here, keyed by its own history
-   * entry, for Undo clear (and Redo) to restore.
+   * entry, for Undo clear (and Redo) to restore. A new loop or new directions
+   * replace the ride just the same (QA 2026-12-22: a loop from home was still
+   * called "Lunch Run to Hermy's").
    */
   const clearedTitles = new Map<string, string>();
+  const replacesRide = (command: RideCommand): boolean => command.type === "ride.clear" || command.type === "ride.loopFrom"
+    || (command.type === "ride.directions" && command.keepWaypoints !== true);
   const currentEntryId = (document: RideDocument): string | null =>
     document.history.entries[document.history.cursor]?.entryId ?? null;
   const withTitle = (document: RideDocument, title: string | null): RideDocument =>
@@ -269,7 +273,7 @@ export function createRideDocumentStore(
         now === undefined ? {} : { now: now() },
       );
       let result = applied;
-      if (applied.outcome === "applied" && command.type === "ride.clear" && applied.document.title !== null) {
+      if (applied.outcome === "applied" && replacesRide(command) && applied.document.title !== null) {
         const entryId = currentEntryId(applied.document);
         if (entryId !== null) clearedTitles.set(entryId, applied.document.title);
         result = { ...applied, document: withTitle(applied.document, null) };
@@ -306,7 +310,7 @@ export function createRideDocumentStore(
       const undone = undoRide(get().document, now === undefined ? {} : { now: now() });
       if (undone === null) return null;
       const restoredTitle = undoneEntry === null ? undefined : clearedTitles.get(undoneEntry);
-      const move = undone.label === CLEAR_RIDE_LABEL && restoredTitle !== undefined
+      const move = restoredTitle !== undefined
         ? { ...undone, document: withTitle(undone.document, restoredTitle) }
         : undone;
       markDraftDirty(true);
@@ -324,7 +328,7 @@ export function createRideDocumentStore(
       if (redone === null) return null;
       let move = redone;
       const redoneEntry = currentEntryId(redone.document);
-      if (redone.label === CLEAR_RIDE_LABEL && redoneEntry !== null && clearedTitles.has(redoneEntry)) {
+      if (redoneEntry !== null && clearedTitles.has(redoneEntry)) {
         move = { ...redone, document: withTitle(redone.document, null) };
       }
       markDraftDirty(true);

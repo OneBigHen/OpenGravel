@@ -84,6 +84,11 @@ export interface ClientPlanningBeginInput {
    * saved line, R3-1): a held line must not answer it.
    */
   readonly fresh?: boolean;
+  /**
+   * An undo put the ride back as it was at this earlier revision. A line held
+   * for that revision answers it again, so going back is never a different ride.
+   */
+  readonly backTo?: number;
 }
 
 /** The surface a store container consumes. */
