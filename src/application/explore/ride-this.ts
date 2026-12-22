@@ -661,6 +661,18 @@ export function readKeptRoute(
   return kept;
 }
 
+/** Keep what was measured on the line with it, so reopening the ride does not measure it again. */
+function keepMeasured(prepared: PreparedRoute): void {
+  const storage = keptStorage();
+  try {
+    const kept = parsePreparedRoute(JSON.parse(storage?.getItem(KEPT_ROUTE_STORAGE_KEY) ?? "null"));
+    if (kept?.rideId !== prepared.rideId || kept.geometryRef !== prepared.geometryRef) return;
+    storage?.setItem(KEPT_ROUTE_STORAGE_KEY, JSON.stringify(prepared));
+  } catch {
+    // Not keeping it only costs measuring the line again.
+  }
+}
+
 /** The ride was edited (or replaced): its catalog line is no longer its answer. */
 export function forgetKeptRoute(options: { readonly storage?: PreparedRouteStorage | null } = {}): void {
   const storage = options.storage === undefined ? keptStorage() : options.storage;
@@ -846,10 +858,12 @@ export function withPreparedRoute(
   options: {
     /** The ride moved on from its catalog line (an edit, or another ride). */
     readonly onDiverged?: () => void;
+    /** Measures a line that came bare (a GPX, a ready-made ride): surface, bends, busy roads. */
+    readonly measure?: (geometryRef: GeometryRef) => Promise<RouteEvidence | null>;
   } = {},
 ): ClientPlanningService {
   if (prepared === null) return service;
-  const preparedSession = preparedRouteSession(prepared);
+  let preparedSession = preparedRouteSession(prepared);
   /** A real attempt has begun: the controller owns the answer from now on. */
   let live = false;
   const listeners = new Set<() => void>();
@@ -860,6 +874,19 @@ export function withPreparedRoute(
     && inner.committedBundle === null
     && inner.lastGoodBundle === null
     && (inner.identity.rideId === null || inner.identity.rideId === prepared.rideId);
+
+  let measuring = false;
+  const measure = (): void => {
+    if (measuring || prepared.instructions !== undefined || prepared.evidence?.["surfaceMix"] !== undefined) return;
+    measuring = true;
+    void options.measure?.(prepared.geometryRef).then((measured) => {
+      if (measured === null) return;
+      const known: PreparedRoute = { ...prepared, evidence: { ...measured, ...prepared.evidence } };
+      keepMeasured(known);
+      preparedSession = preparedRouteSession(known);
+      if (!live) for (const notify of [...listeners]) notify();
+    }).catch(() => undefined);
+  };
 
   return {
     snapshot: (): PlanningSessionSnapshot => {
@@ -890,7 +917,9 @@ export function withPreparedRoute(
       // caches the prepared line through `readGeometry` and draws it before the
       // ride document restore can ask for a fresh plan.
       queueMicrotask(() => {
-        if (!live) for (const notify of [...listeners]) notify();
+        if (live) return;
+        for (const notify of [...listeners]) notify();
+        measure();
       });
       return (): void => {
         listeners.delete(listener);

@@ -1,7 +1,7 @@
-/** `/api/line-turns`: the turns along a line that came without any (`src/server/line-turns`). */
+/** `/api/line-turns`: the turns and road facts along a line that came without any (`src/server/line-turns`). */
 
 import { createApiGuard, guarded } from "@/server/api-guard";
-import { lineTurns, parseLine } from "@/server/line-turns/line-turns";
+import { lineFacts, parseLine } from "@/server/line-turns/line-turns";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,11 +16,15 @@ export async function POST(request: Request): Promise<Response> {
     if (line === null) {
       return Response.json({ error: { code: "validation", message: "This line can't be read." } }, { status: 400, headers: HEADERS });
     }
+    const facts = await lineFacts(line, { signal: request.signal });
+    if (facts === null) {
+      return Response.json({ error: { code: "provider-unavailable", message: "The router did not answer." } }, { status: 503, headers: HEADERS });
+    }
     // No turns is an answer, not a failure: the ride follows its line without them.
-    const turns = await lineTurns(line, { signal: request.signal });
-    return Response.json(
-      turns === null ? { instructions: null } : { instructions: turns.instructions, line: turns.line.map(({ lon, lat }) => [lon, lat]) },
-      { headers: HEADERS },
-    );
+    const { turns, evidence } = facts;
+    return Response.json({
+      evidence,
+      ...(turns === null ? { instructions: null } : { instructions: turns.instructions, line: turns.line.map(({ lon, lat }) => [lon, lat]) }),
+    }, { headers: HEADERS });
   });
 }

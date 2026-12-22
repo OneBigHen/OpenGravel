@@ -12,6 +12,13 @@ test("filters the catalog, opens a route, uses its community forms, exports GPX,
   await page.route("**/api/spotify/state", (route) => route.fulfill({ json: {
     connection: "disconnected", accountConnected: false, isPlaying: false, track: null, errorMessage: null,
   } }));
+  // This gate has no router. Answer as one that knows no turns on this line, and
+  // count: a ride that got its answer is never asked about twice.
+  let lineQuestions = 0;
+  await page.route("**/api/line-turns", (route) => {
+    lineQuestions += 1;
+    return route.fulfill({ json: { instructions: null, evidence: null } });
+  });
   const planRequests: string[] = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().includes("/api/route-plan")) planRequests.push(request.url());
@@ -85,5 +92,6 @@ test("filters the catalog, opens a route, uses its community forms, exports GPX,
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
   // Nothing asked the router to plan this ride again.
   expect(planRequests).toEqual([]);
+  expect(lineQuestions).toBe(1);
   expect(consoleErrors).toEqual([]);
 });

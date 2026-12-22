@@ -1,5 +1,6 @@
 /**
- * Asks the router which turns a stored line makes (`/api/line-turns`).
+ * Asks the router which turns a stored line makes, and what its roads are made of
+ * (`/api/line-turns`).
  *
  * The engine's own map matching does the work; `turnsAlongLine` decides what may
  * be shown. Anything short of a good match is `null`: the ride still starts and
@@ -8,10 +9,14 @@
 
 import { createHash } from "node:crypto";
 
-import { turnsAlongLine, type LineTurns } from "@/application/planner/line-turns";
+import { detailsAlongLine, turnsAlongLine, type LineFacts, type RoadsAlong } from "@/application/planner/line-turns";
+import { engineRoadEvidence } from "@/application/roads/engine-road-evidence";
+import { analyzeBends } from "@/domain/geometry/bends";
 import type { Coordinate } from "@/domain/ride/types";
+import type { RouteEvidence } from "@/domain/route/types";
 import { graphHopperUrlFromEnv } from "@/infrastructure/routing/graphhopper/config";
-import { parseGraphHopperPath, type GraphHopperResponse } from "@/infrastructure/routing/graphhopper/response-parser";
+import { parseGraphHopperPath, type GraphHopperPath, type GraphHopperResponse } from "@/infrastructure/routing/graphhopper/response-parser";
+import { summarizeRoadDetails } from "@/infrastructure/routing/graphhopper/road-details";
 
 /** Our longest ready-made ride has under 5,000 points. */
 export const MAX_LINE_POINTS = 12_000;
@@ -20,9 +25,12 @@ const MATCH_TIMEOUT_MS = 30_000;
 const REMEMBERED = 200;
 /** The profile that knows the most roads, dirt included. */
 const PROFILE = "motorcycle_adventure";
+/** What surface, rough track, busy road and town facts are read from. */
+const DETAILS = ["surface", "road_class", "road_class_link", "road_environment", "urban_density", "track_type", "smoothness"];
+const NOTHING: LineFacts = { turns: null, evidence: null };
 
 /** Answers by line: every rider who opens the same ready-made ride asks the same question. */
-const answers = new Map<string, LineTurns | null>();
+const answers = new Map<string, LineFacts>();
 
 export function parseLine(body: unknown): readonly Coordinate[] | null {
   const line = typeof body === "object" && body !== null ? (body as { readonly line?: unknown }).line : null;
@@ -37,34 +45,71 @@ export function parseLine(body: unknown): readonly Coordinate[] | null {
   return out;
 }
 
-export async function lineTurns(
-  line: readonly Coordinate[],
-  options: { readonly fetcher?: typeof fetch; readonly signal?: AbortSignal; readonly url?: string } = {},
-): Promise<LineTurns | null> {
-  const points = line.map(({ lon, lat }) => `<trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"/>`).join("");
-  const key = createHash("sha256").update(points).digest("base64");
+function trackPoints(line: readonly Coordinate[]): string {
+  return line.map(({ lon, lat }) => `<trkpt lat="${lat.toFixed(6)}" lon="${lon.toFixed(6)}"/>`).join("");
+}
+
+/** The router's road facts on the rider's own line; `null` when it mostly went another way. */
+export function roadsAlong(line: readonly Coordinate[], path: GraphHopperPath): RoadsAlong | null {
+  // The facts count the router's own points, repeats included.
+  const geometry = (path.points?.coordinates ?? []).map(([lon, lat]) => ({ lon, lat }));
+  return path.details === undefined ? null : detailsAlongLine(line, { geometry, details: path.details });
+}
+
+/** What a planned route is told about its roads, for a line that came bare. */
+export function roadEvidence({ geometry, details, road }: RoadsAlong): RouteEvidence {
+  const summary = summarizeRoadDetails(geometry, details);
+  if (summary === null) return {};
+  const bends = analyzeBends(road);
+  return engineRoadEvidence(
+    { ...summary, bendMeters: bends.bendMeters, longestBendRunMeters: bends.longestRunMeters, bendRunCount: bends.runCount }, "mixed",
+  );
+}
+
+function factsOf(line: readonly Coordinate[], path: GraphHopperPath): LineFacts {
+  const matched = parseGraphHopperPath(path, { providerId: "graphhopper", profile: PROFILE, index: 0, engineVersion: "unknown" });
+  const roads = roadsAlong(line, path);
+  const evidence = roads === null ? {} : roadEvidence(roads);
+  return {
+    turns: turnsAlongLine(line, { geometry: matched.geometry, instructions: matched.instructions ?? [] }),
+    evidence: evidence["surfaceMix"] === undefined ? null : evidence,
+  };
+}
+
+interface MatchOptions {
+  readonly fetcher?: typeof fetch;
+  readonly signal?: AbortSignal;
+  readonly url?: string;
+}
+
+/** The router's own path along the line, with its turns and road facts. */
+export async function matchLine(line: readonly Coordinate[], options: MatchOptions = {}): Promise<{ readonly status: number; readonly path?: GraphHopperPath }> {
+  const query = new URLSearchParams({ profile: PROFILE, type: "json", instructions: "true", points_encoded: "false", gps_accuracy: "20" });
+  for (const detail of DETAILS) query.append("details", detail);
+  const timeout = AbortSignal.timeout(MATCH_TIMEOUT_MS);
+  const response = await (options.fetcher ?? fetch)(`${(options.url ?? graphHopperUrlFromEnv()).replace(/\/$/, "")}/match?${query}`, {
+    method: "POST",
+    headers: { "content-type": "application/gpx+xml" },
+    body: `<gpx version="1.1"><trk><trkseg>${trackPoints(line)}</trkseg></trk></gpx>`,
+    signal: options.signal === undefined ? timeout : AbortSignal.any([timeout, options.signal]),
+  });
+  const path = response.ok ? ((await response.json()) as GraphHopperResponse).paths?.[0] : undefined;
+  return { status: response.status, ...(path === undefined ? {} : { path }) };
+}
+
+/** `null` when the router did not answer: worth asking again, unlike a line it cannot follow. */
+export async function lineFacts(line: readonly Coordinate[], options: MatchOptions = {}): Promise<LineFacts | null> {
+  const key = createHash("sha256").update(trackPoints(line)).digest("base64");
   const known = answers.get(key);
   if (known !== undefined) return known;
-  const query = new URLSearchParams({ profile: PROFILE, type: "json", instructions: "true", points_encoded: "false", gps_accuracy: "20" });
-  const timeout = AbortSignal.timeout(MATCH_TIMEOUT_MS);
   try {
-    const response = await (options.fetcher ?? fetch)(`${(options.url ?? graphHopperUrlFromEnv()).replace(/\/$/, "")}/match?${query}`, {
-      method: "POST",
-      headers: { "content-type": "application/gpx+xml" },
-      body: `<gpx version="1.1"><trk><trkseg>${points}</trkseg></trk></gpx>`,
-      signal: options.signal === undefined ? timeout : AbortSignal.any([timeout, options.signal]),
-    });
+    const { status, path } = await matchLine(line, options);
     // 4xx: the engine could not follow this line, and never will.
-    if (!response.ok && response.status >= 500) return null;
-    const path = response.ok ? ((await response.json()) as GraphHopperResponse).paths?.[0] : undefined;
-    let turns: LineTurns | null = null;
-    if (path !== undefined) {
-      const matched = parseGraphHopperPath(path, { providerId: "graphhopper", profile: PROFILE, index: 0, engineVersion: "unknown" });
-      turns = turnsAlongLine(line, { geometry: matched.geometry, instructions: matched.instructions ?? [] });
-    }
+    if (status >= 500) return null;
+    const facts = path === undefined ? NOTHING : factsOf(line, path);
     if (answers.size >= REMEMBERED) answers.delete(answers.keys().next().value!);
-    answers.set(key, turns);
-    return turns;
+    answers.set(key, facts);
+    return facts;
   } catch {
     // Router down, too slow, or the rider moved on: no turns this time, ask again next time.
     return null;

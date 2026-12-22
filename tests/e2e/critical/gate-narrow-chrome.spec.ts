@@ -41,7 +41,7 @@ for (const size of PHONE_SIZES) {
       // and its words wherever the bar has room for them (not at 320, where the pill is just a red temperature).
       const alertPill = page.getByTestId("top-search").locator('.og-conditions__pill[data-tone="alert"]');
       await expect(alertPill).toBeVisible({ timeout: 15_000 });
-      if (size.width > 360) await expect(alertPill.getByText(/Freeze Warning/)).toBeVisible();
+      if (size.width > 360) await expect(alertPill.getByText("Frost", { exact: true })).toBeVisible();
       await settleChrome(page);
       await expectNoSidewaysScroll(page, `home ${tag}`);
       expect(await floatingControlProblems(page), `home ${tag}`).toEqual([]);

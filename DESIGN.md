@@ -475,6 +475,12 @@ the primary button.
   ride always says "Ride paused" with Resume, never "Waiting for a GPS fix": the pause is what stopped the GPS.
 - 2026-12-22 An imported GPX and a ready-made ride get real turns, matched to the line by the router. Where the router
   knows no road there, the card says "Continue on the line on the map"; it never makes up a turn.
+- 2026-12-22 An imported GPX and a ready-made ride show the surface strip, curves and dirt miles of their own line. A
+  stretch the router cannot follow is Unknown. Once measured, the words and the strip always say the same figure.
+- 2026-12-22 On a phone the red weather pill names the hazard in one word ("Flood"), never a cut-off "Flood W…". The
+  panel it opens says the alert in full.
+- 2026-12-22 A ride whose closures were never looked up says "Closures not checked for this ride", not "Couldn't check
+  closures right now": nothing failed, nobody asked. (New laptop pictures for the three planned-ride screens.)
 
 ## Open proposals
 

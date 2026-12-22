@@ -12,7 +12,7 @@
 
 import { haversine, pointToSegmentDistanceMeters } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
-import { MAX_ROUTE_INSTRUCTIONS, type RouteInstruction } from "@/domain/route/types";
+import { MAX_ROUTE_INSTRUCTIONS, type RouteEvidence, type RouteInstruction } from "@/domain/route/types";
 
 /** How far the two lines may sit apart and still be the same road. */
 const SAME_ROAD_METERS = 25;
@@ -26,6 +26,8 @@ const STEP_REACH_METERS = 150;
 const SAID_GAP_METERS = 300;
 /** The share of the ride the router may miss before its turns are not worth showing. */
 const MAX_MISSED_SHARE = 0.15;
+/** The share it may miss before its road facts do not describe the ride. */
+const MAX_UNKNOWN_SHARE = 0.5;
 /** Said where the router knows no turns: "Continue on the line on the map". */
 export const UNROUTED_ROAD = "the line on the map";
 /** A turn this close to a corner of the line sits on it; otherwise the line gets a point there. */
@@ -115,10 +117,12 @@ interface Walk {
   readonly pairs: readonly { readonly path: number; readonly rider: number }[];
   /** Where on the rider's line each stretch the router missed ends. */
   readonly gapEnds: readonly number[];
+  /** Metres of the rider's line the router's path never ran along. */
+  readonly missed: number;
 }
 
-/** Walks the two lines together; `null` when too much of the ride is not matched. */
-function walkTogether(rider: Measured, path: Measured): Walk | null {
+/** Walks the two lines together. */
+function walkTogether(rider: Measured, path: Measured): Walk {
   const pathTotal = path.along.at(-1)!;
   const riderTotal = rider.along.at(-1)!;
   const pairs: { readonly path: number; readonly rider: number }[] = [];
@@ -138,13 +142,98 @@ function walkTogether(rider: Measured, path: Measured): Walk | null {
     pairs.push(last);
   }
   missed += riderTotal - last.rider;
-  return missed > riderTotal * MAX_MISSED_SHARE ? null : { pairs, gapEnds };
+  return { pairs, gapEnds, missed };
+}
+
+/** What the router says about its path: `[from point, to point, value]` runs under each name. */
+export type PathDetails = Readonly<Record<string, readonly (readonly [number, number, string | number | boolean | null])[] | undefined>>;
+
+/** The rider's line with the router's road facts on it. */
+export interface RoadsAlong {
+  readonly geometry: readonly Coordinate[];
+  readonly details: PathDetails;
+  /** The same ride with every bend of its roads: a thin GPX cuts the corners. */
+  readonly road: readonly Coordinate[];
+}
+
+/**
+ * The router's road facts (surface, road class) moved onto the rider's own line.
+ * A stretch the two do not share carries no fact, so it reads as unknown, never as
+ * the road the router took instead. `null` when that is most of the ride.
+ */
+export function detailsAlongLine(
+  line: readonly Coordinate[], matched: { readonly geometry: readonly Coordinate[]; readonly details: PathDetails },
+): RoadsAlong | null {
+  if (line.length < 2 || matched.geometry.length < 2) return null;
+  const rider: Measured = { line, along: cumulative(line) };
+  const path: Measured = { line: matched.geometry, along: cumulative(matched.geometry) };
+  const total = rider.along.at(-1)!;
+  if (total === 0) return null;
+  const { pairs, missed } = walkTogether(rider, path);
+  const first = pairs[0];
+  if (first === undefined || missed > total * MAX_UNKNOWN_SHARE) return null;
+
+  // The ride cut into stretches, each with the path segment it runs along.
+  const stretches: { readonly to: number; readonly segment: number | null }[] = [];
+  const add = (from: number, to: number, pathAt: number): void => {
+    if (to > from) stretches.push({ to, segment: to - from > STEP_REACH_METERS ? null : segmentAt(path.along, pathAt) });
+  };
+  add(0, first.rider, first.path);
+  pairs.forEach((pair, index) => {
+    // The middle of a step: its ends can sit on the crossing road.
+    add(pair.rider, pairs[index + 1]?.rider ?? total, Math.min(pair.path + STEP_METERS / 2, path.along.at(-1)!));
+  });
+
+  const road: Coordinate[] = [];
+  pairs.forEach((pair, index) => {
+    road.push(pointAt(path.line, path.along, pair.path));
+    const next = pairs[index + 1];
+    if (next === undefined) return;
+    // Only where the two never parted: a side road the matcher dipped into is not ridden.
+    const [own, along, from, to] = next.path - pair.path <= STEP_METERS
+      ? [path.line, path.along, pair.path, next.path] as const : [line, rider.along, pair.rider, next.rider] as const;
+    for (let at = segmentAt(along, from) + 1; at < own.length && along[at]! < to; at += 1) if (along[at]! > from) road.push(own[at]!);
+  });
+
+  const geometry: Coordinate[] = [line[0]!];
+  const segments: (number | null)[] = [];
+  let vertex = 1;
+  for (const { to, segment } of stretches) {
+    for (; vertex < line.length && rider.along[vertex]! < to; vertex += 1) {
+      geometry.push(line[vertex]!);
+      segments.push(segment);
+    }
+    geometry.push(pointAt(line, rider.along, to));
+    segments.push(segment);
+  }
+
+  const details: Record<string, [number, number, string | number | boolean | null][]> = {};
+  for (const [name, runs] of Object.entries(matched.details)) {
+    const values = new Map<number, string | number | boolean | null>();
+    for (const [from, to, value] of runs ?? []) for (let segment = from; segment < to; segment += 1) values.set(segment, value);
+    const moved: [number, number, string | number | boolean | null][] = [];
+    segments.forEach((segment, index) => {
+      const value = segment === null ? null : values.get(segment) ?? null;
+      const last = moved.at(-1);
+      if (last !== undefined && last[2] === value) last[1] = index + 1;
+      else moved.push([index, index + 1, value]);
+    });
+    details[name] = moved;
+  }
+  return { geometry, details, road };
 }
 
 /** The rider's line with a point at every turn, and the turns on those points. */
 export interface LineTurns {
   readonly line: readonly Coordinate[];
   readonly instructions: readonly RouteInstruction[];
+}
+
+/** Everything one match says about a line that came bare. */
+export interface LineFacts {
+  readonly turns: LineTurns | null;
+  /** Surface, bends and road facts, measured on the rider's own line. */
+  readonly evidence: RouteEvidence | null;
 }
 
 /** The router's turns moved onto the rider's own line, or `null` when they cannot be trusted there. */
@@ -158,7 +247,7 @@ export function turnsAlongLine(
   const total = rider.along.at(-1)!;
   if (total === 0) return null;
   const walk = walkTogether(rider, path);
-  if (walk === null) return null;
+  if (walk.missed > total * MAX_MISSED_SHARE) return null;
   const { pairs, gapEnds } = walk;
 
   const kept: { readonly at: number; readonly turn: RouteInstruction }[] = [];

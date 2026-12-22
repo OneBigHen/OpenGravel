@@ -262,7 +262,8 @@ function seasonalCopy(input: RideTruthInput): string | null {
 
 function checkedLine(input: RideTruthInput): RideTruthLine {
   const closures = input.evidence?.["closures"];
-  if (closures === undefined) return { tone: "unknown", text: "Couldn't check closures right now" };
+  // Never asked: an imported line or a ready-made ride is ridden as it is, not planned.
+  if (closures === undefined) return { tone: "unknown", text: "Closures not checked for this ride" };
   if (closures.status === "stale") return { tone: "unknown", text: "Closure check is out of date" };
   if (!isUsableEvidence(closures) || typeof closures.value !== "number" || !Number.isFinite(closures.value)) {
     // No feed for the area is not a failure: saying "did not answer" on every
