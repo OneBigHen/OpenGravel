@@ -5,6 +5,7 @@
 
 import type { LibraryService } from "@/application/library/library-service";
 import { createRidePackService, type KeepSource, type RidePackService } from "@/application/offline/ride-pack";
+import { fetchLineTurns } from "@/application/planner/start-with-turns";
 import { surfaceRunSpans } from "@/application/roads/engine-road-evidence";
 import type { RideId } from "@/domain/ride/ids";
 import {
@@ -23,7 +24,9 @@ export function createBrowserRidePackService(library?: Pick<LibraryService, "sav
         rideId,
         title: saved.title,
         line: saved.line.geometry,
-        ...(saved.line.instructions === undefined ? {} : { instructions: saved.line.instructions }),
+        ...(saved.line.instructions === undefined
+          ? { turns: fetchLineTurns(saved.line.geometry).catch(() => null) }
+          : { instructions: saved.line.instructions }),
         ...(surfaceRuns === null ? {} : { surfaceRuns }),
       };
     },

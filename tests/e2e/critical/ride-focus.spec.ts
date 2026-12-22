@@ -61,11 +61,14 @@ async function startRide(page: import("@playwright/test").Page): Promise<void> {
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
 }
 
-/** The ride surface's map, once the renderer reports it is drawing. */
+/**
+ * The ride surface's map, once the renderer reports it is drawing. Never wait for
+ * its camera to stand still: it follows a moving rider, so on a slow machine it
+ * does not, and the wait took the whole test's time (2026-12-22).
+ */
 async function rideMapReady(page: import("@playwright/test").Page): Promise<void> {
   await expect(plannerMap(page)).toBeVisible();
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
-  await settledExtent(page);
 }
 
 /** Taps Resume when the ride is paused; right after Start ride it is already running. */
@@ -218,7 +221,9 @@ test.describe("ride focus", () => {
     await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
     await expect(page.getByTestId("ride-activity")).toHaveText("Guided ride");
     await expect(page.getByTestId("ride-resume")).toHaveCount(0);
-    await expectDrawnScene(page, { routes: "1", position: "good" });
+    await expectDrawnScene(page, { position: "good" });
+    // Once some of it is ridden, the line is drawn as two: behind and ahead.
+    await expect.poll(async () => Number((await readDrawnScene(page)).routes)).toBeGreaterThanOrEqual(1);
   });
 
   test("a reload restores a paused ride, paused, with the route still drawn", async ({ page }) => {

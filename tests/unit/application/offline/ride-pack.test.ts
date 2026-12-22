@@ -14,6 +14,7 @@ import {
   type RideTileStorePort,
 } from "@/application/offline/ride-pack";
 import type { Coordinate } from "@/domain/ride/types";
+import type { LineTurns } from "@/application/planner/line-turns";
 
 /** A ~25 km wiggly line near Rothrock, with a long straight leg. */
 const LINE: readonly Coordinate[] = [
@@ -199,5 +200,33 @@ describe("keeping a ride", () => {
     expect(formatKeptSize(31_400_000)).toBe("31 MB");
     expect(formatKeptSize(812_000)).toBe("812 KB");
     expect(formatKeptSize(0)).toBe("0 MB");
+  });
+});
+
+describe("a kept GPX and its turns", () => {
+  // The line with a point added at a turn between its own second and third.
+  const TURNS: LineTurns = {
+    line: [...LINE.slice(0, 2), { lon: -77.845, lat: 40.7325 }, ...LINE.slice(2)],
+    instructions: [{ text: "Turn left", distanceMeters: 100, durationSeconds: 10, type: "turn", maneuver: "left", geometryIndex: 2 }],
+  };
+  const bare = (turns?: Promise<LineTurns | null>): KeepSource => ({ rideId: "gpx", title: "Friend", line: LINE, ...(turns === undefined ? {} : { turns }) });
+
+  it("keeps the turns, and is still the same kept ride once Start has joined them to the line", async () => {
+    const service = createRidePackService({ loadRide: async () => bare(Promise.resolve(TURNS)), tiles: fakeTiles(), packs: fakePacks() });
+    expect((await service.keepRide("gpx")).status).toBe("kept");
+    expect((await service.keptPackForLine(LINE))?.turns).toEqual(TURNS);
+    expect((await service.keptPackForLine(TURNS.line))?.rideId).toBe("gpx");
+    // Another ride, a part of this one, or this one with a detour on the end is not it.
+    expect(await service.keptPackForLine(LINE.slice(0, -1))).toBeNull();
+    expect(await service.keptPackForLine([...LINE, { lon: -77.7, lat: 40.9 }])).toBeNull();
+    expect(await service.keptPackForLine([...LINE].reverse())).toBeNull();
+  });
+
+  it("is kept without turns when they cannot be had, and takes them later", async () => {
+    const service = createRidePackService({ loadRide: async () => bare(Promise.reject(new Error("busy"))), tiles: fakeTiles(), packs: fakePacks() });
+    expect((await service.keepRide("gpx")).status).toBe("kept");
+    expect((await service.keptPackForLine(LINE))?.turns).toBeUndefined();
+    await service.keepTurns(LINE, TURNS);
+    expect((await service.keptPackForLine(LINE))?.turns).toEqual(TURNS);
   });
 });
