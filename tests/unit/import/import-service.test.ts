@@ -139,7 +139,7 @@ describe("ImportService", () => {
       { title: "corrupt", status: "skipped" },
       { title: "south-loop", status: "imported" },
     ]);
-    expect(report.files[1]?.reason).toMatch(/malformed XML/i);
+    expect(report.files[1]?.reason).toMatch(/damaged, or not a GPX/i);
     expect(report.files[0]?.warnings).toHaveLength(3);
     expect(saved).toHaveLength(2);
   });

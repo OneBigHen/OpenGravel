@@ -26,7 +26,8 @@
   margin-bottom: var(--og-space-4);
 }
 
-.og-library__header > :first-child {
+.og-library__header > :first-child,
+.og-rides__header > div:not(.og-page-menu) {
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -1040,4 +1041,4 @@
 }
 
 .og-import__more-toggle { justify-self: start; min-height: var(--og-touch); }
-.og-rides__empty-link { display: inline-flex; align-items: center; justify-self: start; min-height: var(--og-touch); }
+.og-rides__empty-link { display: inline-flex; align-items: center; justify-self: center; min-height: var(--og-touch); }

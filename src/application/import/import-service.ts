@@ -228,7 +228,9 @@ function classifyImportError(error: unknown, filename: string): ImportFlowError 
   if (/no (?:valid |usable )?(?:track|route|line|string|geometry)|contains no|fewer than two/i.test(message)) {
     return new ImportFlowError("no-usable-geometry", message);
   }
-  if (/malformed|utf-8|xml|root|coordinate/i.test(message)) return new ImportFlowError("malformed-xml", message);
+  // Said to a rider, not a programmer: "must use a GPX 1.0 or 1.1 root" is no way out.
+  if (/malformed|utf-8|xml|root/i.test(message)) return new ImportFlowError("malformed-xml", "It may be damaged, or not a GPX, KML or KMZ file. Export it again from the app it came from.");
+  if (/coordinate/i.test(message)) return new ImportFlowError("malformed-xml", message);
   return new ImportFlowError("persist-failed", message);
 }
 

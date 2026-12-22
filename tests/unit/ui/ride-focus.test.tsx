@@ -836,6 +836,23 @@ describe("starting a little way off the line", () => {
     expect(screen.queryByTestId("ride-off-route-actions")).toBeNull();
   });
 
+  it("keeps Turn around / Head back for a ride reopened off the line, long after its start", async () => {
+    const databaseName = freshDatabaseName();
+    const first = await harness({ databaseName, position: "none" });
+    const sessionId = first.controller.snapshot()!.sessionId;
+    cleanup();
+    const later = new Date(Date.parse(NOW) + 900_000).toISOString();
+    const reopened = await harness({ databaseName, sessionId, position: "none", at: later });
+    await act(async () => {
+      await reopened.store.getState().resume();
+      await reopened.controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.4385, lat: 40.1385 }, observedAt: later, accuracyMeters: 6, headingDegrees: 212, speedMps: 14.2 }, later));
+      await reopened.controller.dispatch(offRouteChangedEvent("off-route", later));
+      reopened.tick();
+    });
+    expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-reason", "off-route");
+    expect(screen.queryByText(/Head to the route/)).toBeNull();
+  });
+
   it("keeps the neutral line for a GPS wobble once the rider was on the route", async () => {
     const harnessed = await harness({ position: "fresh", instruction: "turn", telemetry: () => ({
       routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,

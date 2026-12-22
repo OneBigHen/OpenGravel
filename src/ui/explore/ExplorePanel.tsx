@@ -1015,14 +1015,14 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
       {lens === "ride" ? <>
         {/* Where to ride this weekend, above the list: three rides within reach,
             each with the day's forecast and the truth about its surface. No
-            position, no strip. */}
-        <WeekendPicks
+            position, no strip; nor over the results of a typed search. */}
+        {(query.search ?? "") !== "" ? null : <WeekendPicks
           entries={entries}
           {...(origin === undefined ? {} : { origin })}
           {...(weekendBike === undefined ? {} : { bike: weekendBike })}
           {...(hiddenIds === undefined ? {} : { hiddenIds })}
           {...(mapboxToken === undefined ? {} : { mapboxToken })}
-        />
+        />}
         {locationNote !== null ? <p className="og-explore__note" role="status">{locationNote}</p> : null}
         {noRidesAtAll ? (
           // Nothing to browse yet: say what is missing and offer the one action.
@@ -1125,7 +1125,8 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
         </>}
       </> : <ThingsFeed />}
       </div>
-      {canShowMap && phone && lens === "ride" ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
+      {/* Nothing matched: no map of nothing, and no pill over "Clear filters". */}
+      {canShowMap && phone && lens === "ride" && !noMatch ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
     </main>
   );
 }

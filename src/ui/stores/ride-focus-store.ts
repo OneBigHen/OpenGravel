@@ -43,7 +43,7 @@ import type { MapExtent } from "@/application/map/build-map-scene";
 import type { GeometryRef, RideId } from "@/domain/ride/ids";
 import { sunState, type SunState } from "@/application/long-trip";
 import { haversine } from "@/domain/geometry/analysis";
-import { autoRerouteAllowed } from "@/application/ride-session/auto-reroute";
+import { autoRerouteVerdict } from "@/application/ride-session/auto-reroute";
 import { nearestOnLine, rideCameraFor, type RideCamera } from "@/application/map/ride-camera";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteWarning } from "@/domain/route/types";
@@ -1145,12 +1145,15 @@ export function createRideFocusStore(
       if (navigation.activity !== "guided" || navigation.offRouteState !== "off-route") return;
       if (navigation.position.quality !== "fresh-good") return;
       if (Date.parse(instant) - lastRerouteAt < AUTO_REROUTE_COOLDOWN_MS) return;
-      if (position.coordinate === null || !autoRerouteAllowed({
+      if (position.coordinate === null) return;
+      const verdict = autoRerouteVerdict({
         plannedFrom: plannedFrom?.sessionId === sessionId ? plannedFrom.coordinate : null,
         position: position.coordinate,
         accuracyMeters: position.accuracyMeters,
         line: get().routeLine,
-      })) return;
+      });
+      if (verdict === "closer") plannedFrom = { sessionId, coordinate: position.coordinate };
+      if (verdict !== "plan") return;
       void get().reroute();
     }
 
