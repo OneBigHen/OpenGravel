@@ -155,6 +155,8 @@ export interface GraphHopperInstruction {
   readonly sign?: number;
   readonly text?: string;
   readonly street_name?: string;
+  /** The road's number ("PA 902"), which is all some roads have. */
+  readonly street_ref?: string;
   readonly interval?: readonly [number, number];
   /**
    * The roundabout exit GraphHopper computed for a `sign: 6` instruction. It is
@@ -216,12 +218,11 @@ const INSTRUCTION_TYPES: Readonly<Record<number, string>> = {
   4: "finish",
   5: "via",
   6: "roundabout",
-  7: "keep-left",
-  // GraphHopper 11 documents keep-right as 8; -7 is kept because earlier
-  // OpenGravel builds mapped it that way. Either sign yields one kind, so a
-  // fork can never fall through to "no instruction" on an engine difference.
-  8: "keep-right",
-  "-7": "keep-right",
+  // Right is positive, like every other GraphHopper sign (KEEP_RIGHT = 7,
+  // KEEP_LEFT = -7). Until 2026-12-22 these were swapped and every fork sent the
+  // rider the wrong way. 8 and -8 are U-turns, never a fork.
+  7: "keep-right",
+  "-7": "keep-left",
 };
 
 function instructionType(sign: number | undefined): string {
@@ -287,6 +288,7 @@ function toInstructions(path: GraphHopperPath): readonly ProviderInstruction[] {
   return (path.instructions ?? []).map((instruction) => {
     const maneuver = instructionManeuver(instruction.sign);
     const geometryIndex = instruction.interval?.[0];
+    const roadName = instruction.street_name || instruction.street_ref || instruction.street_name;
     const exitNumber =
       instruction.sign === 6 ? roundaboutExitNumber(instruction.exit_number) : undefined;
     return {
@@ -297,9 +299,7 @@ function toInstructions(path: GraphHopperPath): readonly ProviderInstruction[] {
       durationSeconds: (instruction.time ?? 0) / 1000,
       type: instructionType(instruction.sign),
       ...(maneuver === undefined ? {} : { maneuver }),
-      ...(instruction.street_name === undefined
-        ? {}
-        : { roadName: instruction.street_name }),
+      ...(roadName === undefined ? {} : { roadName }),
       ...(geometryIndex === undefined ? {} : { geometryIndex }),
       ...(exitNumber === undefined ? {} : { exitNumber }),
     };

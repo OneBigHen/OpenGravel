@@ -62,6 +62,8 @@ describe("toRouteText: starting a little way off the line", () => {
   it("keeps saying it while the rider sits off the line, however long they take", () => {
     expect(toRouteText({ ...base, locating: false, offRoute: true, secondsSinceStart: 900 })).toMatch(/^Head to the route/);
     expect(toRouteText({ ...base, locating: false, offRoute: true, matchedOnce: true })).toBeNull();
+    // Just reached the road: never a flash of "Head back" with a new-route button.
+    expect(toRouteText({ ...base, locating: false, offRoute: true, formatDistance: () => "now" })).toBe("Finding you on the route…");
     // Off the line is judged from 35 m, so 38 m must not fall back to "Head back".
     expect(toRouteText({ ...base, locating: false, offRoute: true, position: { lon: -74.99955, lat: 40.005 } })).toMatch(/^Head to the route/);
   });

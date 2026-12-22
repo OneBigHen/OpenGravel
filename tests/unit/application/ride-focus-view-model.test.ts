@@ -1311,7 +1311,9 @@ describe("the surface coming up (N2)", () => {
       { from: 0, to: 1_000, kind: "paved" as const },
       { from: 1_000, to: 3_000, kind: "unknown" as const },
     ];
-    expect(view({ telemetry: { ...TELEMETRY, routeProgress: 0 }, surfaceRuns: runs }).surfaceAhead).toEqual({
+    // Still ahead, it says how far off it is, not a length that reads as "now".
+    expect(view({ telemetry: { ...TELEMETRY, routeProgress: 0 }, surfaceRuns: runs }).surfaceAhead?.text).toBe("Unknown surface in 0.6 mi");
+    expect(view({ telemetry: { ...TELEMETRY, routeProgress: 950 / 3_000 }, surfaceRuns: runs }).surfaceAhead).toEqual({
       kind: "unknown",
       text: "Surface not known for 1.2 mi",
     });

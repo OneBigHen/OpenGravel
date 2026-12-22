@@ -19,6 +19,16 @@ function cumulativeDistances(geometry: readonly Coordinate[]): readonly number[]
   return cumulative;
 }
 
+/**
+ * Which way a fork goes. Rides saved before 2026-12-22 carry the two sides
+ * swapped, next to the engine's own correct "Keep right" text, so the text wins.
+ */
+function forkSide(instruction: ProviderInstruction): "keep-left" | "keep-right" | null {
+  if (instruction.type !== "keep-left" && instruction.type !== "keep-right") return null;
+  const said = /^keep (left|right)\b/i.exec(instruction.text)?.[1]?.toLowerCase();
+  return said === "left" ? "keep-left" : said === "right" ? "keep-right" : instruction.type;
+}
+
 function normalizedManeuver(
   instruction: ProviderInstruction,
   instructionId: ReturnType<typeof asSessionInstructionId>,
@@ -60,10 +70,11 @@ function normalizedManeuver(
         : { exitNumber: instruction.exitNumber }),
     };
   }
-  if (instruction.type === "keep-left" || instruction.type === "keep-right") {
+  const fork = forkSide(instruction);
+  if (fork !== null) {
     return {
       instructionId,
-      kind: instruction.type,
+      kind: fork,
       maneuver: null,
       roadName: instruction.roadName ?? null,
       targetStopId: null,
@@ -112,10 +123,13 @@ export function buildGuidedNavigationRoute(
     if (maneuver !== null) maneuvers.push(maneuver);
     instructionDistance += Math.max(0, instruction.distanceMeters);
   });
+  // "Continue" with no road to name says nothing, and hides the real turn after it.
+  const nameless = (maneuver: RouteManeuver): boolean => maneuver.kind === "continue" && !maneuver.roadName;
+  const lastReal = maneuvers.map((maneuver) => !nameless(maneuver)).lastIndexOf(true);
   return {
     mode: "guided",
     binding,
     geometry: geometry.map((coordinate) => ({ ...coordinate })),
-    maneuvers,
+    maneuvers: maneuvers.filter((maneuver, index) => index > lastReal || !nameless(maneuver)),
   };
 }

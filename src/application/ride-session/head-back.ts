@@ -104,5 +104,7 @@ export function toRouteText(input: {
   // Judged off the line, the matcher has settled: no minimum left to wait out.
   if (away === null || (input.offRoute !== true && !(away.meters > TO_ROUTE_MIN_METERS))) return null;
   const distance = input.formatDistance(away.meters);
-  return /\d/.test(distance) ? `Head to the route · ${distance}` : null;
+  if (/\d/.test(distance)) return `Head to the route · ${distance}`;
+  // On the line, and the matcher is about to say so: never "Head back" meanwhile.
+  return input.offRoute === true ? "Finding you on the route…" : null;
 }

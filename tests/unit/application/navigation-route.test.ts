@@ -122,6 +122,30 @@ describe("routed instruction normalization", () => {
     expect(route.maneuvers?.[2]).toMatchObject({ kind: "keep-right", maneuver: null });
   });
 
+  it("puts a fork saved with its sides swapped the right way round, and skips a nameless Continue", () => {
+    // Rides kept before 2026-12-22 say "Keep right" in words and keep-left in kind.
+    const step = (text: string, type: string, geometryIndex: number, roadName = "") =>
+      ({ text, type, geometryIndex, roadName, distanceMeters: 90, durationSeconds: 9 });
+    const route = buildGuidedNavigationRoute(
+      { planningGeneration: 2, routeId: asRouteCandidateId("route_saved_forks") },
+      [0, 1, 2, 3, 4].map((step) => ({ lon: -75.44 + step * 0.01, lat: 40.14 })),
+      [
+        step("Keep right onto Germans Road", "keep-left", 1, "Germans Road"),
+        step("Keep left", "keep-right", 2),
+        step("Continue", "continue", 3),
+        step("Continue onto Mill Road", "continue", 4, "Mill Road"),
+        // Nothing real after it: it is all there is to say.
+        step("Continue", "continue", 4),
+      ],
+    );
+    expect(route.maneuvers?.map((maneuver) => [maneuver.kind, maneuver.roadName])).toEqual([
+      ["keep-right", "Germans Road"],
+      ["keep-left", ""],
+      ["continue", "Mill Road"],
+      ["continue", ""],
+    ]);
+  });
+
   it("carries no exit number when the provider stated none", () => {
     const route = buildGuidedNavigationRoute(
       { planningGeneration: 2, routeId: asRouteCandidateId("route_roundabout") },
