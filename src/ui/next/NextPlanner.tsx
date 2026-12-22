@@ -243,7 +243,7 @@ export function NextPlanner({
         <button type="button" className="og-next__pill" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}><span>{title}</span><Icon name="down" /></button>
         <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
       </header>
-      {rideOpen ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link> : null}
+      {rideOpen && !rideStart.resuming ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link> : null}
 
       <section ref={sheetRef} className="og-next__sheet" aria-label="Rides"
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
