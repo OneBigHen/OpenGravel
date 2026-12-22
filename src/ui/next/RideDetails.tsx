@@ -3,6 +3,7 @@
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
 import { rideTruth } from "@/application/planner/ride-truth";
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
+import { toStartLine } from "@/application/ride-session/approach-request";
 import type { RideDocument } from "@/domain/ride/types";
 import { Icon } from "@/ui/next/icons";
 import { PlannerElevationProfile } from "@/ui/planner/PlannerElevationProfile";
@@ -31,7 +32,8 @@ export function RideDetails({ card, route, document, providers, onAddStop, onEdi
       )}
       <section><h3>Weather and light</h3>
         <PlannerRouteWeather route={route} departure={document.intent.departure} time={document.intent.time} ride={document.intent}
-          surfaceRuns={card.surfaceRuns} instructions={route.instructions} />
+          surfaceRuns={card.surfaceRuns} instructions={route.instructions}
+          toStart={document.intent.departure.kind === "now" ? toStartLine(String(document.rideId)) : null} />
       </section>
       <section><h3>The road</h3>
         <RideTruthLines truth={card.truth ?? rideTruth({ distanceMeters: route.distanceMeters })} testId="next-ride-truth" />

@@ -16,6 +16,8 @@ for (const ui of ["classic", "next"] as const) {
       const summary = page.getByTestId("route-summary");
       await expect(summary).toContainText(/\d+ mi to the start/, { timeout: 30_000 });
       await expect(summary).not.toContainText(/Back \d|Arrive \d/);
+      await expect(page.getByTestId("ride-daylight")).toContainText(/mi to the start first/);
+      await expect(summary).not.toContainText(/Good to go now|Starts in the dark|(before|after) sunset/);
     } else {
       await expect(page.getByTestId("ride-page")).toContainText(/begins \d+ mi from here/, { timeout: 30_000 });
       await expect(page.getByTestId("ride-page")).not.toContainText(/after sunset/);

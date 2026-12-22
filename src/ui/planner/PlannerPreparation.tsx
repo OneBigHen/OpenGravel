@@ -63,6 +63,8 @@ export interface PlannerPreparationProps {
   readonly timeTarget?: TimeIntent;
   /** The ride's points: an arrival at a stop leaves by the legs up to it. */
   readonly ride?: Pick<RideIntent, "start" | "stops" | "finish">;
+  /** The start is far away and comes first, so when the light goes is not known yet. */
+  readonly farStart?: boolean;
   readonly bike: BikeConstraintSnapshot;
   readonly bikes?: readonly BikeProfile[];
   readonly providers?: PreparationProviderRegistry;
@@ -334,6 +336,7 @@ export function PlannerPreparation({
   departure,
   timeTarget,
   ride,
+  farStart = false,
   bike,
   bikes = [],
   providers,
@@ -438,7 +441,7 @@ export function PlannerPreparation({
 
   const current = briefing !== null && briefing.key === briefingKey ? briefing : null;
   const preparation = current === null ? null : enrichPlannerPreparationForLongTrip(prepareRoute({ ...current.context, providers: providers ?? {} }), current.context, bike);
-  const glance = preparation === null || current === null ? [] : glanceParts(preparation, current.context);
+  const glance = preparation === null || current === null ? [] : glanceParts(preparation, current.context, farStart);
   const weatherShown = preparation !== null
     && preparation.items.some((item) => item.kind === "weather" && item.state !== "unavailable");
 
@@ -547,6 +550,7 @@ export function PlannerPreparation({
 function glanceParts(
   preparation: ReturnType<typeof prepareRoute>,
   context: RoutePreparationContext,
+  farStart: boolean,
 ): readonly string[] {
   const parts: string[] = [];
   // Traffic only when it is worth changing the plan for; a checked-and-quiet
@@ -563,7 +567,7 @@ function glanceParts(
     const stale = weather === undefined ? null : stalenessNote(weather);
     if (stale !== null) parts.push(stale);
   }
-  const daylight = daylightLine(context);
+  const daylight = farStart ? null : daylightLine(context);
   if (daylight !== null) parts.push(daylight);
   return parts;
 }
