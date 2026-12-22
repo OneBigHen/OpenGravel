@@ -747,6 +747,17 @@ function chooseCards(
 }
 
 /**
+ * The fastest ride *shown*. A faster one left off the list made the card named
+ * "Fastest" read "+1 min" against a ride nobody could see (QA 2026-12-22).
+ */
+export function shownFastestReference(
+  candidates: readonly RouteCandidate[],
+  selectedRouteId: RouteCandidateId | null,
+): RouteCandidate | null {
+  return fastestReference(chooseCards(candidates, selectedRouteId));
+}
+
+/**
  * The recommendation always leads the list (DESIGN.md decision log, next round
  * N4): the card the bundle names `best-ride` — or, before roles arrive, the
  * automatic pick that is presented as it — goes first; the rest keep the
@@ -799,7 +810,7 @@ function routeCards(
   bike?: RideTruthBike,
 ): readonly RouteCardVm[] {
   if (bundle === null) return [];
-  const reference = fastestReference(bundle.candidates);
+  const reference = shownFastestReference(bundle.candidates, selectedRouteId);
   return bestRideFirst(chooseCards(bundle.candidates, selectedRouteId), bundle, selectedRouteId).map((candidate) => {
     const role = roleFor(bundle.roles, candidate.id);
     // OGV-D-183 — placeholder role mirror. The client bundle's `roles` stay
