@@ -107,6 +107,7 @@ export function PlannerWorkspaceFrame({
   const phone = usePhonePlanner();
   const compact = useCompactPlanner();
   const tripMode = trip !== null && compact;
+  const tapPlacesPoint = editBar?.breadcrumb?.editing === true || armedTool === "start" || armedTool === "finish";
   const canFocus = (desktop || (phone && tripMode && hasDrawnRoute)) && !hiking && !needsPanel && armedTool === null;
   // Reopen the workspace for new decisions. Leave both panels mounted so
   // that clearing the map for a closer look never loses an edit.
@@ -239,9 +240,10 @@ export function PlannerWorkspaceFrame({
             scene={scene}
             hint={hint}
             // Editing a breadcrumb, or after "set your start / destination", a tap
-            // on a pin places the point: the rider already said what the tap is for.
-            places={places === undefined || (editBar?.breadcrumb?.editing !== true && armedTool !== "start" && armedTool !== "finish") ? places : { ...places, inert: true }}
-            layers={layers}
+            // on a pin, trail or contour line places the point: the rider already said
+            // what the tap is for.
+            places={places === undefined || !tapPlacesPoint ? places : { ...places, inert: true }}
+            layers={layers === undefined || !tapPlacesPoint ? layers : { ...layers, inert: true }}
             clusterControls={clusterControls}
           />
           {tripMode ? trip : desktop ? null : topSearch}
