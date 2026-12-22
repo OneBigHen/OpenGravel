@@ -710,6 +710,20 @@ describe("dark chrome and honest states", () => {
     expect(hosts.hosts[0]?.lastScene()?.routes[1]?.geometry).toEqual(preview);
   });
 
+  it("never puts an offer card over the open menu, where Emergency and End ride are", async () => {
+    const { store } = await harness({ position: "fresh" });
+    act(() => store.setState({
+      liveSuggestion: null,
+      rideOffer: { id: "loop:45", kind: "loop", shownAt: NOW, lifetimeMs: 30000,
+        summary: { title: "Curvy loop", kicker: "From here", minutes: 45, distanceMeters: 30000, chips: [], spoken: "Curvy loop" } },
+    }));
+    expect(screen.getByTestId("ride-offer")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show ride controls" }));
+    expect(screen.queryByTestId("ride-offer")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide ride controls" }));
+    expect(screen.getByTestId("ride-offer")).toBeInTheDocument();
+  });
+
   it("closes ride controls when the rider requests a whole-ride offer", async () => {
     const { store } = await harness({ position: "fresh" });
     const request = vi.fn();
@@ -2579,7 +2593,9 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
       }),
     });
 
-    expect(screen.getByTestId("ride-off-route-distance")).toHaveTextContent("900 ft off route");
+    // Never on the line yet: one line says where it is and how far, once.
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
+    expect(screen.queryByTestId("ride-off-route-distance")).toBeNull();
     // Not "0.0" (the finish the matcher projected) and not a dash: the route's own length.
     expect(screen.getByTestId("ride-metric-value-1").textContent).toMatch(/^\d/);
     expect(screen.getByTestId("ride-metric-value-1")).not.toHaveTextContent(/^0(\.0)?$/);

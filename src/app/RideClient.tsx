@@ -272,10 +272,12 @@ export function RideClient({
       const port = nativeShellSpeech() ?? createBrowserSpeech();
       return port === undefined ? undefined : mutableSpeech(port);
     })();
+    // A phone with no working voice stays quiet: the card still says it (QA 2026-12-22).
+    const sayAside = (text: string): void => { void Promise.resolve(opportunityVoice?.speakText?.(text)).catch(() => undefined); };
     // Live location sharing and crash detection (Follow my ride). The saved
     // link is restored after mount (the server render cannot see it).
     const safety = createBrowserRideSafety((text) => {
-      void opportunityVoice?.speakText?.(text);
+      sayAside(text);
       haptic("heavy");
     });
     const riderSettings = createLocalStorageRiderSettings();
@@ -284,7 +286,7 @@ export function RideClient({
     const glareVoiceFor = createGlareVoiceCache();
     const store = createRideFocusStore({
       controller: sessions,
-      announceOpportunity: (text) => { void opportunityVoice?.speakText?.(text); },
+      announceOpportunity: sayAside,
       feelOpportunity: (kind) => haptic(kind === "opportunity" ? "medium" : "success"),
       environment: () => createBrowserRideEnvironment({ nativeLocation: nativeShellPositionSource() !== undefined }),
       motion: () => createBrowserLeanMotion(),

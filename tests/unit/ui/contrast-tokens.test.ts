@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { tokensCss } from "../../helpers/app-css";
+import { appCss, tokensCss } from "../../helpers/app-css";
 import { contrastRatio } from "../../helpers/contrast";
 
 const CSS = tokensCss();
@@ -59,5 +59,33 @@ describe.each(["day", "night"] as const)("contrast — %s", (name) => {
 
   it("never uses pure black or pure white for a surface", () => {
     for (const surface of surfaces) expect(["#000000", "#ffffff"]).not.toContain(get(surface));
+  });
+});
+
+/**
+ * The tokens pass above, but a rule can still pair the wrong two. The crash
+ * screen's "I'm OK" shipped ink on the primary fill: 1.8:1 by day, 1.7:1 at
+ * night (rider sweep, 2026-12-22). Every rule that sets both is checked.
+ */
+describe("every rule that sets a label on a fill can be read", () => {
+  // The emergency card is frozen (docs/PLAN.md §2); its 911 button waits for the owner.
+  const FROZEN = [".og-emergency__call"];
+  const rules = [...appCss().replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap((match) => {
+    const selector = (match[1] as string).trim().replace(/\s+/g, " ");
+    const body = match[2] as string;
+    const color = /(?:^|[;\s])color:\s*var\((--og-[a-z0-9-]+)\)/.exec(body)?.[1];
+    const fill = /(?:^|[;\s])background(?:-color)?:\s*var\((--og-[a-z0-9-]+)\)\s*(?:;|$)/.exec(body)?.[1];
+    return color === undefined || fill === undefined || FROZEN.includes(selector) ? [] : [{ selector, color, fill }];
+  });
+
+  it.each(["day", "night"] as const)("clears 4.5:1 — %s", (name) => {
+    const other = name === "day" ? "night" : "day";
+    const checked = rules.flatMap(({ selector, color, fill }) => {
+      const [text, back] = [THEMES[name].get(color), THEMES[name].get(fill)];
+      if (text === undefined || back === undefined || selector.includes(`data-theme="${other}"`)) return [];
+      return [{ rule: `${selector} (${color} on ${fill})`, ratio: contrastRatio(text, back) }];
+    });
+    expect(checked.length).toBeGreaterThan(50);
+    expect(checked.filter(({ ratio }) => ratio < 4.5)).toEqual([]);
   });
 });

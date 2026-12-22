@@ -101,7 +101,8 @@ export function toRouteText(input: {
   // does not (Codex review).
   if (input.offRoute !== true && (input.secondsSinceStart === null || !(input.secondsSinceStart <= TO_ROUTE_START_WINDOW_SECONDS))) return null;
   const away = headBackDirection(input.line, input.position, null);
-  if (away === null || !(away.meters > TO_ROUTE_MIN_METERS)) return null;
+  // Judged off the line, the matcher has settled: no minimum left to wait out.
+  if (away === null || (input.offRoute !== true && !(away.meters > TO_ROUTE_MIN_METERS))) return null;
   const distance = input.formatDistance(away.meters);
   return /\d/.test(distance) ? `Head to the route · ${distance}` : null;
 }

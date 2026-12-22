@@ -77,7 +77,7 @@ import { buildRideScene } from "@/application/map/build-ride-scene";
 import type { PlaceSearchPort } from "@/application/geocoding/place-search";
 import { asRouteCandidateId } from "@/domain/route/ids";
 import { computeInsets, rideOverviewInsets, toRect, type MapInsets } from "@/application/map/insets";
-import { formatDistance } from "@/application/planner/measurements";
+import { formatDistance, formatDuration } from "@/application/planner/measurements";
 import {
   buildPlannedTrackGpx,
   downloadExport,
@@ -1043,6 +1043,8 @@ export function RideFocus({
   });
   // The reroute's own status lives inside the card as one small line (never a pill).
   const cardNote = rerouteError ?? rerouteMessage;
+  // "Head to the route · 100 ft" already says how far.
+  const offRouteNote = (offRouteText: string | null): string | null => cardNote ?? (toRoute === null ? offRouteText : null);
   const headBackRoad = navigation?.instruction?.roadName ?? null;
   const headBackText =
     headBack?.glyph === "uturn"
@@ -1255,9 +1257,9 @@ export function RideFocus({
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">
                   {toRoute ?? headBackText}
                 </p>
-                {(cardNote ?? guidance.offRouteDistanceText) === null ? null : (
+                {offRouteNote(guidance.offRouteDistanceText) === null ? null : (
                   <p className="og-ride__off-route-distance" data-testid="ride-off-route-distance">
-                    {cardNote ?? guidance.offRouteDistanceText}
+                    {offRouteNote(guidance.offRouteDistanceText)}
                   </p>
                 )}
                 {offRouteActionsShown ? (
@@ -1391,9 +1393,10 @@ export function RideFocus({
 
       {/*
         COPILOT §5: one small card, one action. Doing nothing means no, so
-        there is no "Later"; a critical alert outranks an optional road.
+        there is no "Later"; a critical alert outranks an optional road, and so
+        does the open menu: Emergency and End ride are never under a card.
       */}
-      {rideOffer === null || terminal !== null || alert !== null ? null : (
+      {rideOffer === null || sheetVisible || terminal !== null || alert !== null ? null : (
         <RideOfferCard
           key={rideOffer.id}
           summary={rideOffer.summary}
@@ -1404,7 +1407,7 @@ export function RideFocus({
         />
       )}
 
-      {liveSuggestion === null || rideOffer !== null || terminal !== null || alert !== null ? null : (
+      {liveSuggestion === null || sheetVisible || rideOffer !== null || terminal !== null || alert !== null ? null : (
         <div className="og-ride__suggestion og-ride__floating-card" data-testid="free-ride-suggestion" role="status">
           <p className="og-ride__suggestion-head">
             <strong data-testid="free-ride-suggestion-label">{liveSuggestion.label}</strong>
@@ -1417,7 +1420,7 @@ export function RideFocus({
           {(() => {
             const details = [...opportunityReasons(liveSuggestion)];
             if (liveSuggestion.durationSeconds !== undefined) {
-              details.push(`${Math.max(1, Math.round(liveSuggestion.durationSeconds / 60))} min`);
+              details.push(formatDuration(Math.max(60, liveSuggestion.durationSeconds)));
             }
             return details.length === 0 ? null : (
               <p className="og-ride__suggestion-why" data-testid="free-ride-suggestion-why">{details.join(" · ")}</p>

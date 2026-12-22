@@ -38,9 +38,9 @@
 
 /* The top search does the searching, so an empty Start / Destination row has
    no field: it names itself beside its "pick on map" pin instead. */
-.og-composer[data-top-search-idle="true"] > .og-composer__row--search:not(:has(.og-composer__place, .og-composer__value)) > .og-composer__label {
+.og-composer[data-top-search-idle="true"] > .og-composer__row--search:not(:has(.og-composer__place, .og-composer__value:not(.og-visually-hidden))) > .og-composer__label {
   position: static;
-  grid-area: value;
+  grid-area: main; align-self: center;
   width: auto;
   height: auto;
   margin: 0;

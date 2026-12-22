@@ -383,7 +383,7 @@ export const YOUR_LOCATION_LABEL = "Your location";
 export const LAST_RIDE_START_LABEL = "Last ride's start";
 /** A start's label inside a sentence ("Loop from your location"): the app's own labels are not names. */
 export function startInSentence(label: string): string {
-  return label === YOUR_LOCATION_LABEL || label === LAST_RIDE_START_LABEL ? label.charAt(0).toLowerCase() + label.slice(1) : label;
+  return label === YOUR_LOCATION_LABEL || label === LAST_RIDE_START_LABEL || label.startsWith("Near ") ? label.charAt(0).toLowerCase() + label.slice(1) : label;
 }
 
 /** What kind of authored object a list row addresses (04 §15). */

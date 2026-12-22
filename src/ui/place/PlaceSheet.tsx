@@ -60,13 +60,15 @@ export function PlaceSheet({ place, rider, busy = false, saved = false, driveTim
   // must not be followed by "Distance needs your location".
   const contextHasDistance = / mi\b/.test(place.context);
   const detail = [distance ?? (contextHasDistance ? null : "Distance needs your location"), driveTime ?? null].filter((part) => part !== null).join(" · ");
+  // With the distance on its own line, the address does not repeat it ("· 13 mi", then "13 mi away").
+  const context = distance === null ? place.context : place.context.split(" · ").filter((part) => !/^[\d.,]+ mi$/.test(part)).join(" · ");
   return <section className="og-place-sheet" data-testid="place-sheet" role="region" aria-labelledby="place-sheet-title">
     <div data-testid="place-card">
     {onBack && <button type="button" className="og-place-sheet__back" onClick={onBack}>
       <Glyph d="m14 6-6 6 6 6"/>{backLabel}
     </button>}
     <h2 id="place-sheet-title" ref={heading} tabIndex={-1}>{place.name}</h2>
-    <p className="og-place-sheet__context">{place.context || `${place.coordinate.lat.toFixed(5)}, ${place.coordinate.lon.toFixed(5)}`}</p>
+    <p className="og-place-sheet__context">{context || `${place.coordinate.lat.toFixed(5)}, ${place.coordinate.lon.toFixed(5)}`}</p>
     {detail === "" ? null : <p className="og-place-sheet__distance">{detail}</p>}
     {/* Google's place sheet: one row of pills, Directions first and filled. */}
     <div className="og-place-sheet__actions">

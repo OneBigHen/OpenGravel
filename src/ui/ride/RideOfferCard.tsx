@@ -9,8 +9,8 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
-import type { RideOfferSummary } from "@/application/free-ride/ride-offers";
-import { formatDistance } from "@/application/planner/measurements";
+import { spokenMinutes, type RideOfferSummary } from "@/application/free-ride/ride-offers";
+import { formatDistance, formatDuration } from "@/application/planner/measurements";
 
 /** How far a drag must travel to count as a swipe. */
 const SWIPE_THRESHOLD_PX = 90;
@@ -26,7 +26,7 @@ export interface RideOfferCardProps {
 export function RideOfferCard({ summary, shownAt, lifetimeMs, onTake, onSkip }: RideOfferCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ readonly pointerId: number; readonly startX: number; dx: number } | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(() => Math.ceil(lifetimeMs / 1_000));
+  const [secondsLeft, setSecondsLeft] = useState(() => Math.max(0, Math.min(Math.ceil(lifetimeMs / 1_000), Math.ceil((Date.parse(shownAt) + lifetimeMs - Date.now()) / 1_000))));
 
   useEffect(() => {
     const deadline = Date.parse(shownAt) + lifetimeMs;
@@ -38,7 +38,9 @@ export function RideOfferCard({ summary, shownAt, lifetimeMs, onTake, onSkip }: 
   useEffect(() => {
     // The ring drains over the offer's lifetime; reduced motion keeps only the seconds.
     cardRef.current?.style.setProperty("--og-offer-lifetime", `${lifetimeMs}ms`);
-  }, [lifetimeMs]);
+    // Back from under the menu, the ring picks up where the offer is, not from full.
+    cardRef.current?.style.setProperty("--og-offer-delay", `${Math.min(0, Date.parse(shownAt) - Date.now())}ms`);
+  }, [lifetimeMs, shownAt]);
 
   function setOffset(dx: number): void {
     const card = cardRef.current;
@@ -95,7 +97,7 @@ export function RideOfferCard({ summary, shownAt, lifetimeMs, onTake, onSkip }: 
       data-testid="ride-offer"
       role="group"
       aria-roledescription="ride offer"
-      aria-label={`${summary.title}: ${summary.minutes} minutes, ${formatDistance(summary.distanceMeters)}. Swipe right to take, left to skip.`}
+      aria-label={`${summary.title}: ${spokenMinutes(summary.minutes)}, ${formatDistance(summary.distanceMeters)}. Swipe right to take, left to skip.`}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
@@ -114,8 +116,11 @@ export function RideOfferCard({ summary, shownAt, lifetimeMs, onTake, onSkip }: 
         </span>
       </div>
       <p className="og-ride-offer__figures" data-testid="ride-offer-figures">
-        <strong>{summary.minutes}</strong><span> min</span>
-        <span className="og-ride-offer__dot" aria-hidden="true">·</span>
+        {/* "3 h 53 min": the numbers large, the units small. Two groups, so a small phone wraps between them. */}
+        <span className="og-ride-offer__figure">
+        {formatDuration(summary.minutes * 60).split(" ").map((part, index) =>
+          index % 2 === 0 ? <strong key={index}>{part}</strong> : <span key={index}> {part}{" "}</span>)}
+        </span>
         <strong>{formatDistance(summary.distanceMeters)}</strong>
       </p>
       <p className="og-ride-offer__title" data-testid="ride-offer-title">{summary.title}</p>

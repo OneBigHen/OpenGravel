@@ -11,6 +11,7 @@ import {
   rankRideOffers,
   recordOfferSkip,
   rideOfferTiming,
+  spokenMinutes,
   summarizeRideOffer,
   type OfferCatalogRoute,
   type RideOfferAttentionInput,
@@ -105,6 +106,10 @@ describe("ride offers: the card", () => {
       chips: ["Very curvy", "2.5 mi gravel", "Back here"],
     });
     expect(summary.spoken).toContain("45 minutes");
+  });
+
+  it("speaks a long ride in hours", () => {
+    expect([1, 45, 60, 61, 233].map(spokenMinutes)).toEqual(["1 minute", "45 minutes", "1 hour", "1 hour 1 minute", "3 hours 53 minutes"]);
   });
 });
 
