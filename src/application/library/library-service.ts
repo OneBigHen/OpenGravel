@@ -1,4 +1,4 @@
-import { RIDE_CARD_MAX_POINTS } from "@/application/ride-metrics/ride-card";
+import { RIDE_CARD_MAX_POINTS, storedRideFacts } from "@/application/ride-metrics/ride-card";
 import { deepFreeze } from "@/domain/util/freeze";
 import { newRideId, type GeometryRef, type RideId } from "@/domain/ride/ids";
 import type { RideDocument, RideIntent, RideProvenance } from "@/domain/ride/types";
@@ -317,18 +317,28 @@ function updatedTitle(document: RideDocument, title: string, now: string): RideD
   return deepFreeze<RideDocument>({ ...document, title, updatedAt: now });
 }
 
+/** A recorded ride's name and totals as its recap tells them; null for any other ride. */
+function recordedFacts(record: RideRecord): ReturnType<typeof storedRideFacts> | null {
+  return record.recordedTrack === undefined ? null : storedRideFacts({
+    title: record.document.title ?? "",
+    summary: record.recordedTrack.summary,
+    recap: record.recordedTrack.recap,
+  });
+}
+
 function summary(record: RideRecord): RideSummary {
+  const recorded = recordedFacts(record);
   return {
     rideId: record.rideId,
-    title: record.document.title ?? "Untitled ride",
+    title: (recorded?.title || record.document.title) ?? "Untitled ride",
     type: libraryTypeForRecord(record),
     provenanceType: record.document.provenance.type,
     sourceLabel: record.document.provenance.source ?? null,
     savedAt: record.savedAt ?? record.updatedAt,
     updatedAt: record.updatedAt,
     area: record.area ?? null,
-    distanceMeters: record.bundleSummary?.distanceMeters ?? null,
-    durationSeconds: record.bundleSummary?.durationSeconds ?? null,
+    distanceMeters: recorded?.summary.distanceMeters ?? record.bundleSummary?.distanceMeters ?? null,
+    durationSeconds: recorded?.summary.movingSeconds ?? record.bundleSummary?.durationSeconds ?? null,
     sourceId: record.derivedFrom?.sourceId ?? record.document.provenance.sourceId ?? null,
     ...(record.document.provenance.credit === undefined ? {} : { credit: record.document.provenance.credit }),
     offlinePack: record.offlinePack === undefined ? "not-present" : "present",
@@ -338,9 +348,7 @@ function summary(record: RideRecord): RideSummary {
     ...(record.importData?.warnings === undefined || record.importData.warnings.length === 0
       ? {}
       : { importNotes: record.importData.warnings }),
-    ...(record.recordedTrack === undefined
-      ? {}
-      : { recordedTrack: { summary: record.recordedTrack.summary, previewGeometry: [] } }),
+    ...(recorded === null ? {} : { recordedTrack: { summary: recorded.summary, previewGeometry: [] } }),
     exportCapabilities: {
       plannedRoute:
         record.plannedRoute !== undefined ||
@@ -587,7 +595,7 @@ export class LibraryService implements LibraryServicePort {
             ...item,
             mapPreview: { line: previewLine(coordinates), pins: [] },
             recordedTrack: {
-              summary: record.recordedTrack.summary,
+              summary: item.recordedTrack?.summary ?? record.recordedTrack.summary,
               previewGeometry: previewLine(coordinates, RIDE_CARD_MAX_POINTS),
               recap: record.recordedTrack.recap,
               startedAt: record.recordedTrack.timestamps[0],

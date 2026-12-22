@@ -462,6 +462,8 @@ the primary button.
 - 2026-12-22 No signal after dark: a kept ride or downloaded area draws in night colours (spruce land,
   amber main roads), never the day map under a dimmer. Once a ride is saved, "Keep for no signal" sits
   under Start, Saved and Share. A new answer takes keyboard focus when the button that asked is gone.
+- 2026-12-22 A loop whose full search is still running is titled "First look · still looking…", never a compare
+  name. The end-of-ride screen says its numbers once, in the recap; My rides uses the same numbers and town.
 
 ## Open proposals
 

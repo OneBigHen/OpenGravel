@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ElevationResult, ElevationSource } from "@/application/elevation/profile";
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
+import type { LibraryServicePort } from "@/application/library/library-service";
 import type { SurfaceRun } from "@/application/roads/engine-road-evidence";
 import { buildCorridorPackManifest } from "@/domain/offline/capabilities";
 import { createRideDocument, defaultRideIntent } from "@/domain/ride/create";
@@ -219,6 +220,33 @@ describe("PlannerResultPanel on a phone", () => {
     // Going back to the summary is not a move up.
     fireEvent.click(screen.getByRole("button", { name: "Back to ride" }));
     expect(onExpandSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it("says it is still looking while a first loop is on screen, not a finished name", () => {
+    const ride = rideWithWaypoints();
+    const onSelect = vi.fn();
+    render(
+      <PlannerResultPanel
+        inspector={null}
+        choices={{ cards: [card("route_first_a", { provisional: true }), card("route_first_b", { provisional: true, isSelected: false })], explanation: null, onSelect }}
+        actions={{ document: ride, libraryService: { saveNamed: vi.fn(async () => await new Promise<never>(() => undefined)) } as unknown as LibraryServicePort, shareService: undefined, route: null, start: null }}
+        briefing={{
+          route: null,
+          ride,
+          bikes: [],
+          providers: {},
+          offlineRoute: null,
+          actions: { setBike: vi.fn(), setDeparture: vi.fn(), setArriveBy: vi.fn() },
+          onRouteTraffic: vi.fn(),
+        }}
+      />,
+    );
+    expect(screen.getByTestId("route-summary")).toHaveTextContent("First look · still looking…");
+
+    // Saving it chooses it, so the full answer cannot swap it for another ride.
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("summary-save"));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("route_first_a");
   });
 });
 

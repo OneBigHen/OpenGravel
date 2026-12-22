@@ -357,13 +357,13 @@ describe("GraphHopper provider", () => {
   });
 
   it("caps a loop search's size and asks a smaller loop again when the cap is hit", async () => {
-    // An engine whose search runs away for any ask above 150 km.
+    // An engine whose search runs away for any ask above 100 km.
     const calls: Record<string, unknown>[] = [];
     const fetcher: typeof fetch = async (_input, init) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       calls.push(body);
-      if (Number(body["round_trip.distance"]) > 150_000) {
-        return jsonResponse({ message: "No path found due to maximum nodes exceeded 1500000" }, 400);
+      if (Number(body["round_trip.distance"]) > 100_000) {
+        return jsonResponse({ message: "No path found due to maximum nodes exceeded 480000" }, 400);
       }
       return jsonResponse(RESPONSE_FIXTURE);
     };
@@ -375,12 +375,12 @@ describe("GraphHopper provider", () => {
       discovery: { targetMinutes: 240, toleranceMinutes: 3000 },
     }, new AbortController().signal);
 
-    expect(calls.every((body) => body["max_visited_nodes"] === 1_500_000)).toBe(true);
+    expect(calls.every((body) => body["max_visited_nodes"] === 480_000)).toBe(true);
     // Each of the three seeds hit the cap once, then got a half-size ask.
     expect(answer.candidates).toHaveLength(3);
     expect(calls).toHaveLength(6);
     const first = Number(calls[0]?.["round_trip.distance"]);
-    const retry = Number(calls.find((body) => Number(body["round_trip.distance"]) <= 150_000)?.["round_trip.distance"]);
+    const retry = Number(calls.find((body) => Number(body["round_trip.distance"]) <= 100_000)?.["round_trip.distance"]);
     expect(retry / first).toBeCloseTo(0.5, 1);
   });
 
@@ -446,19 +446,19 @@ describe("GraphHopper provider", () => {
       expect(countDeadEndSpurs(answer.candidates[0]!.geometry)).toBe(1);
     });
 
-    it("re-asks a prize loop's dead end only when the loop fits the ride time", async () => {
+    it("re-asks a loop's dead end only when the loop fits the ride time", async () => {
       // An engine whose every loop rides a dead end and takes 200 minutes,
       // whatever distance is asked: the corrections cannot fit a 75-minute loop.
       const long = { ...RETRACING, paths: [{ ...RETRACING.paths[0]!, time: 200 * 60_000 }] };
       const prize = { seedHeadings: [10, 130, 250], connectedRoadsOnly: true };
       const plain = stubFetch([() => jsonResponse(long)]);
       await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: plain.fetcher }).candidates(loop, new AbortController().signal);
-      // A plain loop: three seeds, each corrected twice, then two fresh seeds corrected twice.
-      expect(plain.calls).toHaveLength(27);
+      // Three seeds, each corrected until its length stops changing. No fresh
+      // seed is asked for a loop that does not fit.
+      expect(plain.calls).toHaveLength(9);
       const prized = stubFetch([() => jsonResponse(long)]);
       const answer = await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher: prized.fetcher })
         .candidates({ ...loop, discovery: { ...loop.discovery!, prize } }, new AbortController().signal);
-      // A prize loop keeps its corrections but asks no fresh seed for a loop that does not fit.
       expect(prized.calls).toHaveLength(9);
       expect(answer.candidates).toHaveLength(3);
       // One that fits is still re-asked for its dead end.
@@ -479,7 +479,7 @@ describe("GraphHopper provider", () => {
     });
 
     it("starts a fresh seed from the distance correction the first one learned", async () => {
-      // An engine whose loops run 1.8x the distance asked for, at 48 mph. The
+      // An engine whose loops run 3.5x the distance asked for, at 48 mph. The
       // original seeds retrace; fresh seeds do not.
       const originals = new Set<number>();
       const asked: { seed: number; meters: number }[] = [];
@@ -489,7 +489,7 @@ describe("GraphHopper provider", () => {
         const meters = Number(body["round_trip.distance"]);
         if (asked.length < 3) originals.add(seed);
         asked.push({ seed, meters });
-        const real = meters * 1.8;
+        const real = meters * 3.5;
         const base = originals.has(seed) ? RETRACING : RESPONSE_FIXTURE;
         const path = { ...base.paths[0], distance: real, time: Math.round((real / 21.4579) * 1000) };
         return jsonResponse({ ...base, paths: [path] });
@@ -513,7 +513,52 @@ describe("GraphHopper provider", () => {
       }
     });
 
+    /** An engine whose loop time depends on the length and seed asked. */
+    const timedEngine = (minutesFor: (km: number, seed: number) => number | "capped"): { readonly asked: number[]; readonly fetcher: typeof fetch } => {
+      const asked: number[] = [];
+      return { asked, fetcher: async (_input, init) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        const km = Number(body["round_trip.distance"]) / 1_000;
+        asked.push(km);
+        const minutes = minutesFor(km, Number(body["round_trip.seed"]));
+        if (minutes === "capped") return jsonResponse({ message: "No path found due to maximum nodes exceeded 250000" }, 400);
+        return jsonResponse({ ...RESPONSE_FIXTURE, paths: [{ ...RESPONSE_FIXTURE.paths[0], time: minutes * 60_000 }] });
+      } };
+    };
+    const twoHours: ProviderRouteRequest = { ...loop, discovery: { targetMinutes: 120, toleranceMinutes: 18, seedCount: 1 } };
+
+    it("asks between two lengths once an answer on each side of the ride time is known", async () => {
+      // Hatboro, 2026-12-22: 43 km came back 47 min and 90 km came back 254 min
+      // for a 2 h ask, and scaling by the miss jumped between the two.
+      const { asked, fetcher } = timedEngine((km) => km < 65 ? 75 : km < 85 ? 118 : 260);
+      const answer = await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher }).candidates(twoHours, new AbortController().signal);
+      expect(asked[0]).toBeCloseTo(60, 0);
+      expect(asked[1]).toBeCloseTo(96, 0);
+      expect(asked[2]).toBeGreaterThan(65);
+      expect(asked[2]).toBeLessThan(85);
+      expect(answer.candidates[0]?.durationSeconds).toBe(118 * 60);
+    });
+
+    it("asks a shorter loop when a correction runs into the search cap", async () => {
+      const { fetcher } = timedEngine((km) => km > 85 ? "capped" : km < 65 ? 75 : 112);
+      const answer = await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher }).candidates(twoHours, new AbortController().signal);
+      expect(answer.candidates[0]?.durationSeconds).toBe(112 * 60);
+    });
+
     describe("the quick first answer", () => {
+      it("tries another direction when no length of the first one fits the ride time", async () => {
+        const seeds: number[] = [];
+        const { fetcher } = timedEngine((_km, seed) => {
+          if (!seeds.includes(seed)) seeds.push(seed);
+          return seeds.indexOf(seed) === 0 ? 47 : 115;
+        });
+        const answer = await createGraphHopperProvider({ baseUrl: "http://router.test", fetcher }).candidates({
+          ...twoHours, discovery: { ...twoHours.discovery!, firstAnswer: true },
+        }, new AbortController().signal);
+        expect(seeds).toHaveLength(2);
+        expect(answer.candidates[0]?.durationSeconds).toBe(115 * 60);
+      });
+
       const quick: ProviderRouteRequest = { ...loop, discovery: { ...loop.discovery!, seedCount: 1, firstAnswer: true } };
 
       it("still turns down a loop that rides down a dead end and back", async () => {

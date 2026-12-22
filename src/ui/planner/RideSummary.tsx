@@ -286,7 +286,10 @@ export function RideSummary({
   // Shared without a name, a ride is titled like a saved one (its automatic name),
   // never by its compare role ("Option 2", "Fastest").
   const shareTitle = saving.savedTitle ?? hero?.title ?? automaticName;
-  const save = saving.save;
+  // Saving or sharing a first look is choosing it: the full search still adds its
+  // rides to Compare, but never swaps the one the rider just kept for another.
+  const holdRide = (): void => { if (card.provisional === true) onSelect(card.routeId); };
+  const save = async (): Promise<void> => { holdRide(); await saving.save(); };
 
   const commitTitle = async (next: string): Promise<void> => {
     // Enter submits and the field's blur follows it: the name is kept once.
@@ -377,7 +380,7 @@ export function RideSummary({
       <button type="button" className="og-phone-summary__pill" data-testid="summary-save" data-state={saveState} disabled={!saving.canSave} onClick={() => void save()}>
         <Glyph d={BOOKMARK}/><span className="og-phone-summary__pill-label">{saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved" : "Save"}</span>
       </button>
-      {shareService === undefined || shareSource === null ? null : <button type="button" className="og-phone-summary__pill" data-testid="open-share" onClick={() => setShareOpen(true)}><Glyph d={SHARE}/><span className="og-phone-summary__pill-label">Share</span></button>}
+      {shareService === undefined || shareSource === null ? null : <button type="button" className="og-phone-summary__pill" data-testid="open-share" onClick={() => { holdRide(); setShareOpen(true); }}><Glyph d={SHARE}/><span className="og-phone-summary__pill-label">Share</span></button>}
     </div>
     {surprise?.locationError && <p className="og-planner__error" role="alert">{surprise.locationError}</p>}
     {start === null || start.refusal === null ? null : <p className="og-composer__reason" data-testid="start-ride-reason">{start.refusal}</p>}

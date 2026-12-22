@@ -27,6 +27,7 @@ import {
   SKETCH_BAND_AREA_ID,
   SKETCH_HEADING_PENALTY_SECONDS,
   createGraphHopperRequest,
+  LOOP_ROUND_TRIP_KM_PER_MINUTE,
   estimateRoundTripDistanceMeters,
   expandMustUseSpans,
   type GraphHopperSpanConstraint,
@@ -300,9 +301,15 @@ describe("GraphHopper request builder", () => {
       algorithm: "round_trip",
       "round_trip.distance": 122_310,
       "round_trip.seed": 17,
-      max_visited_nodes: 1_500_000,
+      max_visited_nodes: 250_000,
       headings: [80],
     });
+
+    // Our own router starts from the measured length, not the speed estimate.
+    expect(createGraphHopperRequest(request({ destination: HARRISBURG }), {
+      details: REQUESTED_DETAILS,
+      roundTrip: { targetMinutes: 120, kmPerMinute: LOOP_ROUND_TRIP_KM_PER_MINUTE },
+    })).toHaveProperty(["round_trip.distance"], 60_000);
 
     const withoutHeading = createGraphHopperRequest(
       request({ destination: HARRISBURG }),

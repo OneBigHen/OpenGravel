@@ -26,6 +26,8 @@ const RIDE_PLACES_QUERY = { kinds: ["happy_hour"] as const, window: "now" as con
 
 export interface RidePlacesMapProps {
   readonly source: PlacesSource;
+  /** False once the ride has ended: the button would sit half behind the recap. */
+  readonly controls?: boolean;
   readonly scene: MapScene;
   readonly onIntent: (intent: MapIntent) => void;
   readonly hostFactory: MapHostFactory;
@@ -48,6 +50,7 @@ export interface RidePlacesMapProps {
 
 export function RidePlacesMap({
   source,
+  controls = true,
   scene,
   onIntent,
   hostFactory,
@@ -115,7 +118,7 @@ export function RidePlacesMap({
         {...(onCamera === undefined ? {} : { onCamera })}
         {...(forcedLook === undefined ? {} : { forcedLook })}
       />
-      <div className="og-places-overlay" data-testid="places-overlay">
+      {!controls ? null : <div className="og-places-overlay" data-testid="places-overlay">
         <PlacesControl
           enabled={places.enabled}
           status={places.status}
@@ -135,7 +138,7 @@ export function RidePlacesMap({
             onClose={places.clear}
           />
         )}
-      </div>
+      </div>}
     </>
   );
 }

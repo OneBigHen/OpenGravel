@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import type { RouteExplanation } from "@/application/planner/route-explanation";
 import type { RideId } from "@/domain/ride/ids";
-import type { RouteCardVm } from "@/application/planner/planner-view-model";
+import { FIRST_LOOK_LABEL, type RouteCardVm } from "@/application/planner/planner-view-model";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { PlannerRouteBriefingProps } from "@/ui/planner/PlannerRouteBriefing";
 import { RideActions, type RideActionsProps } from "@/ui/planner/RideActions";
@@ -156,7 +156,9 @@ export function PlannerResultPanel({ onOpenDetails, stopTabs, halfway, showOptio
     cards={choices.cards}
     computing={computing}
     start={actions.start}
-    title={destinationLine ?? names[selectedCard.routeId] ?? selectedCard.roleLabel}
+    // A loop still being searched says so: its compare name ("Twistiest") read
+    // as the finished answer, and then the ride changed under the rider.
+    title={destinationLine ?? (selectedCard.provisional === true ? `${FIRST_LOOK_LABEL} · still looking…` : names[selectedCard.routeId] ?? selectedCard.roleLabel)}
     automaticName={automaticName}
     document={actions.document}
     libraryService={actions.libraryService}
