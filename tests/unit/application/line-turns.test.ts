@@ -154,6 +154,15 @@ describe("Start with turns", () => {
     }
   });
 
+  it("uses the turns kept on the phone when there is no signal, and keeps the ones it finds", async () => {
+    const kept = { keptPackForLine: vi.fn(async () => ({ turns }) as never), keepTurns: vi.fn(async () => undefined) };
+    const offline = createStartWithTurns({ geometry: geometry(), kept, fetchTurns: async () => { throw new TypeError("offline"); } });
+    expect(await offline.join(request)).toMatchObject({ routeGeometryRef: "geo_2", instructions: turns.instructions });
+    expect(kept.keepTurns).not.toHaveBeenCalled();
+    await createStartWithTurns({ geometry: geometry(), kept, fetchTurns: async () => turns }).join(request);
+    expect(kept.keepTurns).toHaveBeenCalledWith(LINE, turns);
+  });
+
   it("reads only a full answer", async () => {
     const answer = (body: unknown, status = 200) => fetchLineTurns(LINE, async () => Response.json(body, { status }));
     expect(await answer({ instructions: null })).toBeNull();

@@ -258,7 +258,7 @@ export function PlannerClient({
   // planning a different one.
   useEffect(() => planningSessionStore.subscribe((state) => keepPlannedRoute(state.snapshot)), [planningSessionStore]);
   // A GPX or a ready-made ride has a line and no turns: ask for them while it is on screen.
-  const startTurns = useMemo(() => createStartWithTurns({ geometry: geometryStore, fetchTurns: fetchLineTurns }), [geometryStore]);
+  const startTurns = useMemo(() => createStartWithTurns({ geometry: geometryStore, fetchTurns: fetchLineTurns, kept: ridePacks }), [geometryStore, ridePacks]);
   useEffect(() => {
     startTurns.look(planningSessionStore.getState().snapshot);
     return planningSessionStore.subscribe((state) => startTurns.look(state.snapshot));

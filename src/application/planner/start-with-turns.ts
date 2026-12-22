@@ -9,6 +9,7 @@
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { LineTurns } from "@/application/planner/line-turns";
 import type { PlanningSessionSnapshot } from "@/application/planner/planning-session";
+import type { RidePackService } from "@/application/offline/ride-pack";
 import type { RideHandoffRequest } from "@/application/ride-session/ride-focus-handoff";
 import type { GeometryRef } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
@@ -31,6 +32,8 @@ export interface StartWithTurns {
 export function createStartWithTurns(options: {
   readonly geometry: Pick<GeometryStore, "get" | "put">;
   readonly fetchTurns: FetchLineTurns;
+  /** Rides kept for no signal: they hold their turns, and are given any found later. */
+  readonly kept?: Pick<RidePackService, "keptPackForLine" | "keepTurns">;
   readonly now?: () => string;
   readonly waitMs?: number;
 }): StartWithTurns {
@@ -42,7 +45,11 @@ export function createStartWithTurns(options: {
     if (known !== undefined) return known;
     const answer = (async (): Promise<LineTurns | null> => {
       const payload = (await options.geometry.get(ref))?.payload;
-      return payload?.kind === "line" ? options.fetchTurns(payload.coordinates) : null;
+      if (payload?.kind !== "line") return null;
+      const line = payload.coordinates;
+      const turns = await options.fetchTurns(line).catch(() => null);
+      if (turns !== null) void options.kept?.keepTurns(line, turns).catch(() => undefined);
+      return turns;
     })().catch(() => null);
     asked.set(ref, answer);
     // A miss may only be no signal: Start, or a later look, asks again.
@@ -52,6 +59,13 @@ export function createStartWithTurns(options: {
       missedAt.set(ref, Date.now());
     });
     return answer;
+  }
+
+  /** What the phone holds for this line, when the router did not answer. */
+  async function keptTurns(ref: GeometryRef): Promise<LineTurns | null> {
+    const payload = (await options.geometry.get(ref))?.payload;
+    if (options.kept === undefined || payload?.kind !== "line") return null;
+    return (await options.kept.keptPackForLine(payload.coordinates))?.turns ?? null;
   }
 
   return {
@@ -67,7 +81,7 @@ export function createStartWithTurns(options: {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), options.waitMs ?? START_WAIT_MS); });
       try {
-        const turns = await Promise.race([ask(request.routeGeometryRef), late]);
+        const turns = await Promise.race([ask(request.routeGeometryRef), late]) ?? await keptTurns(request.routeGeometryRef);
         if (turns === null) return request;
         // The line gained a point at each turn, so it is kept as its own line.
         const stored = await options.geometry.put(

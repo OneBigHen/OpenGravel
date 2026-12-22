@@ -19,6 +19,7 @@
  * storage or loses a tile says so and leaves the ride not kept.
  */
 
+import type { LineTurns } from "@/application/planner/line-turns";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteInstruction, SpeedLimitSpan } from "@/domain/route/types";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
@@ -165,6 +166,8 @@ export interface KeepSource {
   readonly instructions?: readonly RouteInstruction[];
   readonly surfaceRuns?: readonly SurfaceRunSpan[];
   readonly speedLimits?: readonly SpeedLimitSpan[];
+  /** Turns for a line that has none of its own (a GPX), asked for while the map downloads. */
+  readonly turns?: Promise<LineTurns | null>;
 }
 
 /** One kept ride on the device. */
@@ -178,6 +181,8 @@ export interface RidePackRecord {
   readonly instructions?: readonly RouteInstruction[];
   readonly surfaceRuns?: readonly SurfaceRunSpan[];
   readonly speedLimits?: readonly SpeedLimitSpan[];
+  /** Turns found for a line that came with none, on that line with a point at each. */
+  readonly turns?: LineTurns;
   /** The tile URLs this ride needs, as `rideTilePath` gives them. */
   readonly tiles: readonly string[];
   /** Bytes of map stored for this ride (tiles shared with another ride count for both). */
@@ -270,6 +275,23 @@ export interface RidePackService {
   keptRides(): Promise<readonly KeptRideSummary[]>;
   /** The complete kept ride following exactly this line, if any. */
   keptPackForLine(line: readonly Coordinate[]): Promise<RidePackRecord | null>;
+  /** Adds turns found later to the ride kept on exactly this line, so they are there with no signal. */
+  keepTurns(line: readonly Coordinate[], turns: LineTurns): Promise<void>;
+}
+
+/**
+ * Whether `line` is `kept` with points added between its own, as a line gets when
+ * turns are joined to it (`turnsAlongLine`). It is the same ride on the same map.
+ */
+function isSameLineWithTurns(kept: readonly Coordinate[], line: readonly Coordinate[]): boolean {
+  if (line.length <= kept.length) return false;
+  let next = 0;
+  for (const point of line) {
+    const own = kept[next];
+    if (own !== undefined && point.lon === own.lon && point.lat === own.lat) next += 1;
+    else if (next === 0 || own === undefined) return false;
+  }
+  return next === kept.length;
 }
 
 export function createRidePackService(deps: RidePackServiceDeps): RidePackService {
@@ -348,6 +370,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         await deps.tiles.remove(await unsharedTiles(rideId, fetched)).catch(() => undefined);
         return failed(failure);
       }
+      const turns = await source.turns?.catch(() => null);
       const record: RidePackRecord = {
         version: 1,
         rideId,
@@ -358,6 +381,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         ...(source.instructions === undefined ? {} : { instructions: source.instructions }),
         ...(source.surfaceRuns === undefined ? {} : { surfaceRuns: source.surfaceRuns }),
         ...(source.speedLimits === undefined ? {} : { speedLimits: source.speedLimits }),
+        ...(turns == null ? {} : { turns }),
         tiles,
         bytes,
       };
@@ -402,9 +426,17 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       const key = rideLineKey(line);
       const packs = await deps.packs.list().catch(() => [] as readonly RidePackRecord[]);
       for (const pack of packs) {
-        if (pack.lineKey === key && (await complete(pack).catch(() => false))) return pack;
+        if ((pack.lineKey === key || isSameLineWithTurns(pack.line, line)) && (await complete(pack).catch(() => false))) return pack;
       }
       return null;
+    },
+
+    async keepTurns(line, turns) {
+      if (!validLine(line)) return;
+      const key = rideLineKey(line);
+      for (const pack of await deps.packs.list().catch(() => [] as readonly RidePackRecord[])) {
+        if (pack.lineKey === key && pack.instructions === undefined) await deps.packs.put({ ...pack, turns });
+      }
     },
   };
 }
