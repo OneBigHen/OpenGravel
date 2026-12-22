@@ -1,5 +1,5 @@
 {
-  "totalLines": 20444,
+  "totalLines": 20445,
   "maxFileLines": 2806,
   "backdropFilter": 82,
   "mediaQueries": 23,
@@ -39,7 +39,7 @@
     "src/ui/planner/itinerary.css": 1113,
     "src/ui/planner/map-first.css": 126,
     "src/ui/planner/peek-sheet.css": 80,
-    "src/ui/planner/plan-sheet.css": 418,
+    "src/ui/planner/plan-sheet.css": 419,
     "src/ui/planner/planner-shell.css": 198,
     "src/ui/planner/ride-prep.css": 914,
     "src/ui/planner/ride-style.css": 295,

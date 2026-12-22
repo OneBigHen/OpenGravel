@@ -35,6 +35,7 @@ test("a new ride never runs into the one still open, and one tap goes back to it
   await start.click();
   const back = page.getByTestId("open-ride-back");
   await expect(back).toBeVisible();
+  expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: "test-results/open-ride-guard.png" });
   await expect(page).toHaveURL(/\/$/);
   expect(await pointer()).toBe(openSession);

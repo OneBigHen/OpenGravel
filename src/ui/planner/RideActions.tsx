@@ -82,9 +82,9 @@ export function StartError({ start, className = "og-planner__error", testId }: {
   readonly testId?: string;
 }) {
   if (start === null || start.error === null) return null;
-  return <div className={className} role="alert" data-testid={testId}>
-    {start.error}
-    {start.blockedByOpenRide === true ? <Link href={RIDE_FOCUS_PATH} className="og-secondary og-open-ride-link" data-testid="open-ride-back">Back to your open ride</Link> : null}
+  return <div className={`og-start-error ${className}`} role="alert" data-testid={testId}>
+    <p>{start.error}</p>
+    {start.blockedByOpenRide === true ? <Link href={RIDE_FOCUS_PATH} className="og-secondary" data-testid="open-ride-back">Back to your open ride</Link> : null}
   </div>;
 }
 
