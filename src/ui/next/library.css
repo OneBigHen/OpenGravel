@@ -1,5 +1,5 @@
 /* The redesign's Library (`/?ui=next`). Only pages marked data-layout="next" match. */
-:root[data-og-next-boot] :is(.og-explore, .og-rides) { visibility: hidden; }
+:root[data-og-next-boot] :is(.og-explore, .og-rides, .og-route-detail) { visibility: hidden; }
 
 .og-library-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: var(--og-radius-card); background: var(--og-surface-2); }
 .og-library-tabs a { display: grid; place-items: center; min-height: 44px; border-radius: calc(var(--og-radius-card) - 3px); color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 700; text-decoration: none; }
@@ -37,3 +37,23 @@
   .og-rides[data-layout="next"] .og-rides__header { margin-top: calc(var(--og-safe-top) + var(--og-space-2)); }
   .og-rides[data-layout="next"] .og-library__intro { display: block; }
 }
+
+/* A Library ride's own page: the home's map and sheet, holding one ride. */
+.og-next .og-ride-page__card { margin: 3px 16px; min-height: 0; }
+.og-ride-page__card:not(:has(.og-next__shape)) .og-next__card-text { grid-column: 1 / -1; }
+.og-ride-page__card h1 { font: 700 var(--og-text-title)/1.15 var(--og-face-display); letter-spacing: -0.01em; }
+.og-ride-page__card .og-next__card-text > * { display: block; overflow: visible; }
+.og-ride-page__card .og-ride-credit { margin: 2px 0 0; }
+.og-ride-page__card .og-next__nums { margin: 6px 0 0; flex-wrap: wrap; row-gap: 4px; }
+.og-ride-page a.og-next__go { display: grid; place-items: center; padding: 0 16px; text-align: center; text-decoration: none; }
+.og-ride-page__note { margin: -4px 20px 12px; color: var(--og-ink-2); font-size: var(--og-text-meta); }
+.og-ride-page__opening { --og-next-y: calc(100% - 230px); }
+.og-ride-page .og-next__map > :not(.og-map) { width: 100%; height: 100%; object-fit: cover; }
+.og-ride-page .og-route-detail__share-note { position: absolute; top: 60px; right: 0; margin: 0; padding: 8px 14px; border-radius: var(--og-radius-pill); background: var(--og-ink); color: var(--og-surface); }
+/* One quiet page: a line between parts, no boxes in a box. */
+.og-ride-page .og-next__more > * { margin: 0; padding: 18px 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.og-ride-page .og-next__more > * + * { border-top: 1px solid var(--og-line); }
+.og-ride-page .og-next__more > :is(.og-next__row, .og-route-story--disclosure) { padding: 0; }
+.og-ride-page .og-route-story__disclosure { min-height: 56px; padding: 0; font-weight: 700; }
+.og-ride-page .og-route-story--disclosure > section { padding-inline: 0; }
+.og-ride-page .og-next__more h2 { margin: 0 0 8px; font: 700 var(--og-text-headline)/1.2 var(--og-face-display); letter-spacing: -0.01em; }

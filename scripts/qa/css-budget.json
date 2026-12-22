@@ -1,7 +1,7 @@
 {
-  "totalLines": 20420,
+  "totalLines": 20440,
   "maxFileLines": 2806,
-  "backdropFilter": 80,
+  "backdropFilter": 82,
   "mediaQueries": 23,
   "literalRadius": 17,
   "literalShadow": 2,
@@ -24,7 +24,7 @@
     "src/ui/layers/layers.css": 716,
     "src/ui/map/map.css": 614,
     "src/ui/nav/nav.css": 589,
-    "src/ui/next/library.css": 39,
+    "src/ui/next/library.css": 59,
     "src/ui/next/next.css": 116,
     "src/ui/offline/keep-for-no-signal.css": 23,
     "src/ui/passport/passport.css": 40,

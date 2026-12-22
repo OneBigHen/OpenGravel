@@ -150,6 +150,10 @@ the primary button.
 - 2026-12-22 The redesigned ride screen, behind the same switch. The turn card is slate in both themes, one line until
   500 m or 25 seconds before the turn, then large. Far from the start only the start card asks. A paused ride shows the map
   with one Resume on its card. The ride screen everyone else sees keeps the rules above.
+- 2026-12-22 A Library ride's own page, behind the same switch: the home's map and sheet holding that one ride, with
+  the same numbers and one Start that starts it (from far away it guides the rider to its start first). Everything the
+  old page held is in the sheet. Start of any kind, including one that starts by itself, stops at a ride still open.
+  In both layouts the page says "Closures not checked for this ride": it used to promise a check that never ran.
 - 2026-12-22 The redesigned Library, behind the same switch. Explore and My rides are one place with four tabs (Rides,
   Things, Saved, Ridden), so the bottom bar has two places. Rows are a hairline apart with the miles on the right; they keep
   their map pictures and credits. The three-place bar stays for everyone else.

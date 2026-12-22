@@ -1,6 +1,9 @@
 "use client";
 
 import { ExploreMap, type ExploreMapConfig } from "@/ui/explore/ExploreMap";
+import { Icon } from "@/ui/next/icons";
+import { RidePage } from "@/ui/next/RidePage";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
 import { approachLabel } from "@/application/ride-session/approach-request";
 import { exploreReturnHref, peekListPosition } from "@/ui/explore/list-position";
@@ -275,7 +278,7 @@ function RoadDetailSheet({
  * Share a route (launch kit): the phone's own share sheet where there is one,
  * otherwise the link copied. The page itself is the shared thing.
  */
-function ShareRouteButton({ name }: { readonly name: string }) {
+function ShareRouteButton({ name, round = false }: { readonly name: string; readonly round?: boolean }) {
   const [note, setNote] = useState<string | null>(null);
   const share = async (): Promise<void> => {
     const url = window.location.href;
@@ -295,12 +298,13 @@ function ShareRouteButton({ name }: { readonly name: string }) {
   };
   return (
     <>
-      <button type="button" className="og-secondary og-route-detail__share" data-testid="route-share" aria-label={`Share ${name}`} onClick={() => void share()}>
+      {round ? <button type="button" className="og-next__round" data-testid="route-share" aria-label={`Share ${name}`} onClick={() => void share()}><Icon name="share" /></button>
+      : <button type="button" className="og-secondary og-route-detail__share" data-testid="route-share" aria-label={`Share ${name}`} onClick={() => void share()}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
         </svg>
         <span className="og-route-detail__share-label">Share</span>
-      </button>
+      </button>}
       {note === null ? null : <p className="og-route-detail__share-note" role="status">{note}</p>}
     </>
   );
@@ -349,6 +353,7 @@ export function RouteDetail({
   map,
   mapboxToken,
 }: RouteDetailProps) {
+  const next = useUiLayout() === "next";
   const [busy, setBusy] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -576,6 +581,219 @@ export function RouteDetail({
     setStatus("Saved to My rides.");
   }
 
+  const visual = (
+    <>
+      {libraryPlace !== null ? (
+          <RoadLocationMap
+            anchor={[libraryPlace.lon, libraryPlace.lat]}
+            name={entry.name}
+            {...(mapboxToken === undefined ? {} : { token: mapboxToken })}
+            {...(map === undefined ? {} : { live: map })}
+          />
+        ) : map !== undefined && !(entry.referenceTrack === true && entry.bounds === null && lineHasNoPoints(entry)) ? (
+          <ExploreMap {...map} entries={[entry]} highlightedId={entry.id} onOpen={() => undefined} tools="recentre" />
+        ) : staticMapUrl !== null ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a remote static map; next/image would proxy it.
+          <img className="og-route-detail__map-image" src={staticMapUrl} alt={`${entry.name} on a map`} width={640} height={400} />
+        ) : mapLine.length >= 2 ? (
+          // No basemap on this device: the ride's own line takes the map's place
+          // rather than a sentence about a missing picture.
+          <RouteLinePreview line={mapLine} name={entry.name} />
+        ) : (
+          <div className="og-map-preview-unavailable" role="img" aria-label={`${entry.name} map preview`}>
+            <span className="og-map-preview-unavailable__glyph" aria-hidden="true">⌖</span>
+            <span>{entry.referenceTrack === true ? "No map position for this ride" : "Map preview unavailable"}</span>
+          </div>
+        )}
+    </>
+  );
+  const worthPart = (
+    <>
+      {worth === null ? null : <RideWorth worth={libraryRide?.kind === "area" ? { ...worth, truth: worth.truth.filter((line) => line.key !== "track" && line.key !== "legal") } : worth} />}
+    </>
+  );
+  const aboutPart = (
+    <>
+      {/* The group post usually opens with the same words; say them once. */}
+      {/* "104 mi route" is the catalog's filler for a ride with no blurb: the distance tile already says it. */}
+      {repeatsStory(entry.summary, entry.story?.description) || /^[\d,.]+ mi route$/.test(entry.summary.trim()) ? null : <p className="og-route-detail__summary">{entry.summary}</p>}
+
+      {/* L7: a trip's days and sections, its fuel and camps. L8: a trail area's
+          permit and season. The rest of "Good to know" is the pack's own. */}
+      {libraryRide === undefined ? null : libraryRide.kind === "trip" ? (
+        <>
+          <LibraryTripDays route={libraryRide} summary={entry.summary} />
+          <LibraryTripStops stops={libraryRide.stops} />
+          <LibraryFacts facts={libraryRide.facts} title="Good to know" />
+        </>
+      ) : libraryRide.kind === "area" ? (
+        <LibraryFacts facts={libraryRide.facts} title="Ride here" />
+      ) : null}
+      {worth === null || entry.libraryDetail === undefined ? null : <RideMore worth={moreWorth ?? worth} detail={entry.libraryDetail} heading={libraryRide === undefined ? undefined : "More from the library"} />}
+
+      {entry.story === undefined ? null : <RouteStory story={entry.story} routeName={entry.name} credit={entry.credit} />}
+    </>
+  );
+  const variantsPart = (
+    <>
+      {variants.length > 0 ? (
+        <section className="og-route-detail__variants" aria-label="Other versions of this ride">
+          <h2>Other versions</h2>
+          <ul>
+            {variants.map((variant) => (
+              <li key={variant.id}>
+                <Link href={`/explore/${encodeURIComponent(variant.id)}`}>
+                  <strong>{variant.label ? `${variant.label} · ` : ""}{variant.name}</strong>
+                  <span>{formatDistance(variant.distanceKm)} · {variant.copyCount} {variant.copyCount === 1 ? "version" : "versions"}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+  const elevationPart = (
+    <>
+      {elevation === null ? null : (
+        <section className="og-route-detail__elevation" aria-label="Elevation">
+          <h2>Elevation</h2>
+          <dl className="og-route-detail__elevation-facts">
+            <div><dt>Climb</dt><dd>{feet(elevation.climbMeters)}</dd></div>
+            <div><dt>Descent</dt><dd>{feet(elevation.descentMeters)}</dd></div>
+            <div><dt>Highest point</dt><dd>{feet(elevation.highPointMeters)}</dd></div>
+          </dl>
+        </section>
+      )}
+    </>
+  );
+  const roadsPart = (
+    <>
+      {noMatchedRoads ? null : (
+        <section className="og-route-detail__roads" aria-labelledby="roads-on-this-ride-title">
+          <div className="og-route-detail__roads-head">
+            <div>
+              <h2 id="roads-on-this-ride-title">Roads on this ride</h2>
+              {entry.roadSummary === undefined ? null : (
+                <p className="og-route-detail__coverage">{roadCoverageCopy(entry.roadSummary)}</p>
+              )}
+              <p className="og-route-detail__surface-summary">{routeSurfaceLabel(entry.roadSummary ?? {
+                roads: [],
+                totalKm: 0,
+                matchedKm: 0,
+                unmatchedKm: 0,
+                coveragePercent: 0,
+                unverifiedRoadCount: 0,
+              })}</p>
+            </div>
+          </div>
+          <ul className="og-route-detail__roads-list" aria-label="Roads on this ride">
+            {entry.roadDetails.map((road) => (
+              <li key={road.entity.id} className="og-route-detail__road-row">
+                <button
+                  type="button"
+                  className="og-route-detail__road-open"
+                  onClick={() => setSelectedRoad(road)}
+                  aria-label={`Open ${road.entity.name} road details`}
+                >
+                  <span>
+                    <strong>{road.entity.name}</strong>
+                    <span className="og-route-detail__road-meta">
+                      {formatMiles(road.summary.distanceKm * 1000)} · {road.summary.percentage.toFixed(0)}% of route
+                    </span>
+                  </span>
+                  {surfaceChip(road.summary.surfaceAssessment ?? surfaceAssessmentForRoad(road))}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+  const provenancePart = (
+    <>
+      {entry.provenanceDetail === undefined && !entry.provenance.includes(" · ") ? null : (
+          <details className="og-route-detail__provenance-detail">
+            <summary>Where this route came from</summary>
+            {entry.provenance.includes(" · ") ? <p>From the file: {entry.provenance}</p> : null}
+            {entry.provenanceDetail === undefined ? null : <p>{entry.provenanceDetail}</p>}
+          </details>
+        )}
+    </>
+  );
+  // A trail area is ridden to, and a ride with no line of ours is read at its source.
+  const ridesHere = !(libraryRide?.kind === "area" && libraryDirections !== null && libraryPlace !== null) && !(entry.referenceTrack === true && entry.geometry.length < 2);
+  const placeAction = libraryRide?.kind === "area" && libraryDirections !== null && libraryPlace !== null ? (
+          // A trail area is a place to ride to: the device's maps app takes the
+          // source's own point, because we have no checked line to it.
+          <a
+            className={next ? "og-next__go" : "og-primary"}
+            data-testid="ride-to-trailhead"
+            href={libraryDirections}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {directionsActionLabel(libraryPlace.precision)}
+            <span className="sr-only"> (opens your maps app)</span>
+          </a>
+        ) : entry.referenceTrack === true && entry.geometry.length < 2 ? (
+          // A library ride with no line of ours: the source's own page is the way on.
+          entry.credit?.sourceUrl === undefined ? null : (
+            <a className={next ? "og-next__go" : "og-primary"} data-testid="ride-source-link" href={entry.credit.sourceUrl} target="_blank" rel="noopener noreferrer">
+              See it on {entry.credit.sourceName}
+              <span className="sr-only"> (opens the original in a new tab)</span>
+            </a>
+          )) : null;
+
+  if (next) {
+    const live = map !== undefined && libraryPlace === null && !(entry.referenceTrack === true && entry.bounds === null && lineHasNoPoints(entry));
+    const ridable = ridesHere;
+    // A followed track was never checked as a road ride: it is looked over on the home before Start.
+    const startsHere = ridable && libraryRide?.kind !== "area" && entry.referenceTrack !== true && onRideToStart !== undefined;
+    const open = (): Promise<void> | void => (toStartLabel === null ? onUse(entry) : onUse(entry, { fromAfar: true }));
+    const farStart = !startsHere || toStartLabel === null ? null : `It begins ${toStartLabel.replace(/^.* · /, "")} from here. Start guides you there first.`;
+    const curves = rideFacts.find((fact) => fact.key === "curvature")?.text ?? null;
+    return (
+      <RidePage entry={entry} line={mapLine} kind={libraryEyebrow} surface={surfaceFact} curves={curves} away={farStart === null ? startDistance : null}
+        backHref={exploreReturnHref(entry.id)} backScroll={!listKnowsPosition}
+        map={live ? map : null} stillMap={visual}
+        credit={<><RideCreditLine credit={entry.credit} /><AlsoOnLine primary={entry.credit} alsoOn={entry.alsoOn} />{provenanceSource === "" ? null : <p className="og-ride-credit">{provenanceSource}</p>}</>}
+        share={<ShareRouteButton name={entry.name} round />}
+        primary={!ridable ? placeAction : (
+          <button type="button" className="og-next__go" data-testid={startsHere ? "ride-page-start" : "ride-this"} aria-busy={busy === "start"} disabled={busy !== null || !fullGeometry}
+            aria-describedby={farStart === null ? undefined : "ride-page-note"}
+            onClick={() => void runAction("start", () => (startsHere ? onRideToStart(entry) : open()))}>
+            {busy === "start" ? "Getting it ready…" : startsHere ? "Start" : entry.referenceTrack === true ? "Follow this track" : "Ride this"}
+          </button>
+        )}
+        save={canSave && ridable ? (
+          <button type="button" className="og-next__square" data-testid="ride-page-save" aria-pressed={saved} aria-label={saved ? "Saved to your library" : "Save this ride"} disabled={busy !== null}
+            onClick={() => { if (!saved) void runAction("save", saveRide); }}><Icon name="save" /></button>
+        ) : null}
+        note={farStart}
+        problem={saved ? null : status}
+        overlay={selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}
+      >
+        <RoutePreparationSection variant="brief" preparation={preparation} />
+        {libraryRide?.kind === "area" ? null : <section><h2>The road</h2><RideTruthLines truth={truth} fuel={fuel} riderReports={false} /></section>}
+        {startsHere ? <button type="button" className="og-next__row" data-testid="ride-page-open" disabled={busy !== null || !fullGeometry} onClick={() => void runAction("use", open)}>
+          <Icon name="draw" />{busy === "use" ? "Opening…" : "Change stops or see other rides"}</button> : null}
+        {canExport ? <button type="button" className="og-next__row" disabled={busy !== null} onClick={exportGpx}><Icon name="file" />Export GPX</button> : null}
+        {worthPart}
+        {aboutPart}
+        {elevationPart}
+        {roadsPart}
+        {variantsPart}
+        {entry.source === "catalog" ? <RouteCommunity routeId={entry.id} /> : null}
+        {fullGeometry && (entry.source === "personal" || entry.source === "import") ? <ShareWithEveryone name={entry.name} geometry={entry.geometry} /> : null}
+        {entry.source === "catalog" ? <RemoveRoute routeId={entry.id} name={entry.name} /> : null}
+        {entry.region.trim().length === 0 ? null : <p className="og-route-detail__region">{entry.region}</p>}
+        {provenancePart}
+      </RidePage>
+    );
+  }
+
   return (
     <main id="main" className="og-route-detail">
       <header className="og-route-detail__header">
@@ -638,29 +856,9 @@ export function RouteDetail({
       <section className="og-route-detail__map" aria-label="Map preview">
         {/* The route where it is: a live map to pan, else a map image. A trail
             area is a place, not a line, so its pin leads instead. */}
-        {libraryPlace !== null ? (
-          <RoadLocationMap
-            anchor={[libraryPlace.lon, libraryPlace.lat]}
-            name={entry.name}
-            {...(mapboxToken === undefined ? {} : { token: mapboxToken })}
-            {...(map === undefined ? {} : { live: map })}
-          />
-        ) : map !== undefined && !(entry.referenceTrack === true && entry.bounds === null && lineHasNoPoints(entry)) ? (
-          <ExploreMap {...map} entries={[entry]} highlightedId={entry.id} onOpen={() => undefined} tools="recentre" />
-        ) : staticMapUrl !== null ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a remote static map; next/image would proxy it.
-          <img className="og-route-detail__map-image" src={staticMapUrl} alt={`${entry.name} on a map`} width={640} height={400} />
-        ) : mapLine.length >= 2 ? (
-          // No basemap on this device: the ride's own line takes the map's place
-          // rather than a sentence about a missing picture.
-          <RouteLinePreview line={mapLine} name={entry.name} />
-        ) : (
-          <div className="og-map-preview-unavailable" role="img" aria-label={`${entry.name} map preview`}>
-            <span className="og-map-preview-unavailable__glyph" aria-hidden="true">⌖</span>
-            <span>{entry.referenceTrack === true ? "No map position for this ride" : "Map preview unavailable"}</span>
-          </div>
-        )}
-      </section>
+        {visual}
+
+            </section>
         </div>
         <div className="og-route-detail__content">
       {/* ONE action a rider takes on this page: it opens the ride ready to
@@ -670,28 +868,7 @@ export function RouteDetail({
         <p className="og-route-detail__action-hint" id="route-open-hint">{toStartLabel === null ? "Opens on the map. You choose when to start." : "Opens on the map. Start takes you to the start first."}</p>
       ) : null}
       <section className="og-route-detail__actions" aria-label="Route actions">
-        {libraryRide?.kind === "area" && libraryDirections !== null && libraryPlace !== null ? (
-          // A trail area is a place to ride to: the device's maps app takes the
-          // source's own point, because we have no checked line to it.
-          <a
-            className="og-primary"
-            data-testid="ride-to-trailhead"
-            href={libraryDirections}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {directionsActionLabel(libraryPlace.precision)}
-            <span className="sr-only"> (opens your maps app)</span>
-          </a>
-        ) : entry.referenceTrack === true && entry.geometry.length < 2 ? (
-          // A library ride with no line of ours: the source's own page is the way on.
-          entry.credit?.sourceUrl === undefined ? null : (
-            <a className="og-primary" data-testid="ride-source-link" href={entry.credit.sourceUrl} target="_blank" rel="noopener noreferrer">
-              See it on {entry.credit.sourceName}
-              <span className="sr-only"> (opens the original in a new tab)</span>
-            </a>
-          )
-        ) : (
+        {!ridesHere ? placeAction : (
           <button
             type="button"
             className="og-primary"
@@ -738,96 +915,17 @@ export function RouteDetail({
 
       {status !== null ? <p className="og-route-detail__status" role="status">{status}</p> : null}
 
-      {worth === null ? null : <RideWorth worth={libraryRide?.kind === "area" ? { ...worth, truth: worth.truth.filter((line) => line.key !== "track" && line.key !== "legal") } : worth} />}
+      {worthPart}
 
-      {/* The group post usually opens with the same words; say them once. */}
-      {/* "104 mi route" is the catalog's filler for a ride with no blurb: the distance tile already says it. */}
-      {repeatsStory(entry.summary, entry.story?.description) || /^[\d,.]+ mi route$/.test(entry.summary.trim()) ? null : <p className="og-route-detail__summary">{entry.summary}</p>}
+      {aboutPart}
 
-      {/* L7: a trip's days and sections, its fuel and camps. L8: a trail area's
-          permit and season. The rest of "Good to know" is the pack's own. */}
-      {libraryRide === undefined ? null : libraryRide.kind === "trip" ? (
-        <>
-          <LibraryTripDays route={libraryRide} summary={entry.summary} />
-          <LibraryTripStops stops={libraryRide.stops} />
-          <LibraryFacts facts={libraryRide.facts} title="Good to know" />
-        </>
-      ) : libraryRide.kind === "area" ? (
-        <LibraryFacts facts={libraryRide.facts} title="Ride here" />
-      ) : null}
-      {worth === null || entry.libraryDetail === undefined ? null : <RideMore worth={moreWorth ?? worth} detail={entry.libraryDetail} heading={libraryRide === undefined ? undefined : "More from the library"} />}
-
-      {entry.story === undefined ? null : <RouteStory story={entry.story} routeName={entry.name} credit={entry.credit} />}
-
-      {variants.length > 0 ? (
-        <section className="og-route-detail__variants" aria-label="Other versions of this ride">
-          <h2>Other versions</h2>
-          <ul>
-            {variants.map((variant) => (
-              <li key={variant.id}>
-                <Link href={`/explore/${encodeURIComponent(variant.id)}`}>
-                  <strong>{variant.label ? `${variant.label} · ` : ""}{variant.name}</strong>
-                  <span>{formatDistance(variant.distanceKm)} · {variant.copyCount} {variant.copyCount === 1 ? "version" : "versions"}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {variantsPart}
 
       <RoutePreparationSection variant="brief" preparation={preparation} />
 
-      {elevation === null ? null : (
-        <section className="og-route-detail__elevation" aria-label="Elevation">
-          <h2>Elevation</h2>
-          <dl className="og-route-detail__elevation-facts">
-            <div><dt>Climb</dt><dd>{feet(elevation.climbMeters)}</dd></div>
-            <div><dt>Descent</dt><dd>{feet(elevation.descentMeters)}</dd></div>
-            <div><dt>Highest point</dt><dd>{feet(elevation.highPointMeters)}</dd></div>
-          </dl>
-        </section>
-      )}
+      {elevationPart}
 
-      {noMatchedRoads ? null : (
-        <section className="og-route-detail__roads" aria-labelledby="roads-on-this-ride-title">
-          <div className="og-route-detail__roads-head">
-            <div>
-              <h2 id="roads-on-this-ride-title">Roads on this ride</h2>
-              {entry.roadSummary === undefined ? null : (
-                <p className="og-route-detail__coverage">{roadCoverageCopy(entry.roadSummary)}</p>
-              )}
-              <p className="og-route-detail__surface-summary">{routeSurfaceLabel(entry.roadSummary ?? {
-                roads: [],
-                totalKm: 0,
-                matchedKm: 0,
-                unmatchedKm: 0,
-                coveragePercent: 0,
-                unverifiedRoadCount: 0,
-              })}</p>
-            </div>
-          </div>
-          <ul className="og-route-detail__roads-list" aria-label="Roads on this ride">
-            {entry.roadDetails.map((road) => (
-              <li key={road.entity.id} className="og-route-detail__road-row">
-                <button
-                  type="button"
-                  className="og-route-detail__road-open"
-                  onClick={() => setSelectedRoad(road)}
-                  aria-label={`Open ${road.entity.name} road details`}
-                >
-                  <span>
-                    <strong>{road.entity.name}</strong>
-                    <span className="og-route-detail__road-meta">
-                      {formatMiles(road.summary.distanceKm * 1000)} · {road.summary.percentage.toFixed(0)}% of route
-                    </span>
-                  </span>
-                  {surfaceChip(road.summary.surfaceAssessment ?? surfaceAssessmentForRoad(road))}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {roadsPart}
 
       {entry.source === "catalog" ? <RouteCommunity routeId={entry.id} /> : null}
 
@@ -851,13 +949,8 @@ export function RouteDetail({
         {entry.region.trim().length === 0 ? null : (
           <p className="og-route-detail__region">{entry.region}</p>
         )}
-        {entry.provenanceDetail === undefined && !entry.provenance.includes(" · ") ? null : (
-          <details className="og-route-detail__provenance-detail">
-            <summary>Where this route came from</summary>
-            {entry.provenance.includes(" · ") ? <p>From the file: {entry.provenance}</p> : null}
-            {entry.provenanceDetail === undefined ? null : <p>{entry.provenanceDetail}</p>}
-          </details>
-        )}
+        {provenancePart}
+
       </footer>
       {selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}
     </main>

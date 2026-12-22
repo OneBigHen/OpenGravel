@@ -1016,7 +1016,7 @@ describe("Explore UI", () => {
     expect(screen.queryByText("Long-trip considerations")).toBeNull();
     const truth = screen.getByTestId("ride-truth");
     expect(truth).toHaveTextContent("Surface unknown");
-    expect(truth).toHaveTextContent("Closures are checked once it's on the map");
+    expect(truth).toHaveTextContent("Closures not checked for this ride");
     // No bike was supplied, so the bike line says so rather than guessing one.
     expect(truth).toHaveTextContent("Not checked for your bike: no bike selected");
     // Nothing knows this ride's tank and no gas answer loaded, so no fuel line

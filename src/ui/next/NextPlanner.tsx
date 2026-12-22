@@ -21,6 +21,7 @@ import { selectedOfflineRoute } from "@/application/offline/selected-offline-rou
 import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
+import { peekApproach, requestApproach } from "@/application/ride-session/approach-request";
 import { buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isSavedLineCandidate } from "@/application/explore/ride-this";
 import type { RideId } from "@/domain/ride/ids";
@@ -116,7 +117,8 @@ export function NextPlanner({
   const bundle = session.committedBundle ?? session.lastGoodBundle;
   const loop = document.intent.shape === "loop";
   // Rides that answer an older question are not shown as the answer to this one.
-  const stale = bundle !== null && bundle.rideRevision !== document.revision;
+  // Nor is the ride being opened, until its own name and places are here too.
+  const stale = bundle !== null && (restoring || bundle.rideRevision !== document.revision || bundle.rideId !== document.rideId);
   const nextOrder = bundle === null || stale ? [] : rideOrder({
     before: order, offered: bundle.candidates.map((candidate) => candidate.id), chosen: session.selectedRouteId,
     picked: bundle.selectionSource === "rider", most: MAX_ROUTE_CARDS,
@@ -215,7 +217,6 @@ export function NextPlanner({
   const rideHandoff = useMemo(() => buildRideHandoff({
     document, bundle, selectedCandidate, hasRouteLine: activeRoute !== null, sketchPreview: showingSketchPreview, sketchDerivedEndpoints: null,
   }), [document, bundle, selectedCandidate, activeRoute, showingSketchPreview]);
-  const { rideStart, handleStartPressed } = usePlannerStartRide({ rideActions, rideHandoff, sketchPanelProps: NO_SKETCH, sketchError: null, session, document });
   const offlineRoute = useMemo(() => selectedOfflineRoute(document, session, geometry), [document, session, geometry]);
   const [rideOpen, setRideOpen] = useState(false);
   useEffect(() => {
@@ -225,13 +226,19 @@ export function NextPlanner({
   }, [inProgress]);
   const [startError, setStartError] = useState<string | null>(null);
   // Starting over a ride that is still open would strand its recording.
-  const pressStart = async (): Promise<void> => {
+  const mayStart = useCallback(async (): Promise<boolean> => {
     const open = (await inProgress?.().catch(() => false)) === true;
     setRideOpen(open);
-    if (open && !(await riding())) { setStartError(OPEN_RIDE); return; }
-    setStartError(null);
-    handleStartPressed();
-  };
+    const refused = open && !(await riding());
+    setStartError(refused ? OPEN_RIDE : null);
+    if (refused) {
+      // Asked to start by itself from its own page: from here on it waits for the rider's Start.
+      const rideId = String(rideDocumentStore.getState().document.rideId);
+      if (peekApproach(rideId)) requestApproach(rideId, { autoStart: false });
+    }
+    return !refused;
+  }, [inProgress, riding, rideDocumentStore]);
+  const { rideStart, handleStartPressed } = usePlannerStartRide({ rideActions, rideHandoff, sketchPanelProps: NO_SKETCH, sketchError: null, session, document, mayStart });
   const freeRide = rideActions?.freeRide;
 
   const [asking, setAsking] = useState(false);
@@ -283,7 +290,7 @@ export function NextPlanner({
                 : loop ? <button type="button" className="og-next__card og-next__card--other" data-testid="next-other" onClick={otherWay}><Icon name="other" />Show other rides</button> : null}
             </div>
           ) : waiting ? (
-            <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating ? "Finding where you are…" : "Finding good rides…"}</strong><i /><i /></div>
+            <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : "Finding good rides…"}</strong><i /><i /></div>
           ) : (
             <div className="og-next__blank" data-testid="next-empty"><strong>{problem !== null ? "No rides yet" : ownRide ? "Your ride" : "Rides from where you are"}</strong>
               <p>{problem ?? (ownRide ? "Not planned yet." : "Up to three loops, ready to ride. We only need to know where you start.")}</p></div>
@@ -293,7 +300,7 @@ export function NextPlanner({
           {mapLoad.state === "failed" ? <button type="button" className="og-next__problem" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button> : null}
           <div className="og-next__act">
             {ride !== undefined ? <>
-              <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={() => void pressStart()}>
+              <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
               <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} />
             </> : <>

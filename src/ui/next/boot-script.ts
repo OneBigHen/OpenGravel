@@ -6,4 +6,4 @@ import { UI_LAYOUT_STORAGE_KEY } from "@/application/persistence/local-data-keys
  * (next.css and library.css hide the old page while marked); the app removes the mark as
  * soon as it has drawn the right one.
  */
-export const UI_LAYOUT_BOOT_SCRIPT = `try{var u=new URLSearchParams(location.search).get("ui")||localStorage.getItem(${JSON.stringify(UI_LAYOUT_STORAGE_KEY)});if(/^\\/(explore\\/?|rides\\/?)?$/.test(location.pathname)&&u==="next"){document.documentElement.dataset.ogNextBoot="";setTimeout(function(){delete document.documentElement.dataset.ogNextBoot},6000)}}catch(e){}`;
+export const UI_LAYOUT_BOOT_SCRIPT = `try{var u=new URLSearchParams(location.search).get("ui")||localStorage.getItem(${JSON.stringify(UI_LAYOUT_STORAGE_KEY)});if(/^\\/(explore(\\/[^\\/]+)?\\/?|rides\\/?)?$/.test(location.pathname)&&u==="next"){document.documentElement.dataset.ogNextBoot="";setTimeout(function(){delete document.documentElement.dataset.ogNextBoot},6000)}}catch(e){}`;

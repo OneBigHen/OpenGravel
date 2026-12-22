@@ -2,14 +2,9 @@ import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import { METERS_PER_MILE, formatDistance, formatDuration } from "@/application/planner/measurements";
 import type { RideSetWords } from "@/application/planner/ride-set";
 import type { Coordinate } from "@/domain/ride/types";
+import { clockLength } from "@/ui/next/clock-length";
 import { rideShape } from "@/ui/next/ride-shape";
 import { useMemo } from "react";
-
-function clockLength(seconds: number): { readonly value: string; readonly unit: string } {
-  const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? { value: String(minutes), unit: "min" }
-    : { value: `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`, unit: "h" };
-}
 
 /** Unpaved miles as the card says them. No measurement is "surface unknown", never "all paved". */
 function dirtOf(card: RouteCardVm): { readonly value: string | null; readonly unit: string } {
