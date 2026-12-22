@@ -39,6 +39,8 @@ export const HIDDEN_ROUTES_STORAGE_KEY = "opengravel.explore.hidden-routes";
  */
 export const FRONT_DOOR_ASK_STORAGE_KEY = "og-front-door-ask";
 export const FRONT_DOOR_CAMERAS_STORAGE_KEY = "og-front-door-cameras";
+/** The redesigned planner, on this device (`ui-layout.ts`). Only the "next" choice is stored. */
+export const UI_LAYOUT_STORAGE_KEY = "og-ui-layout";
 
 /** Spots the rider reported while riding: private to this device (`rider-reports.ts`). */
 export const RIDER_REPORTS_STORAGE_KEY = "og-rider-reports";

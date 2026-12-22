@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MapScene } from "@/application/map/types";
 import { asPlaceId } from "@/application/places/types";
-import { placesFeatureCollection } from "@/infrastructure/map/maplibre/geojson";
+import { placesFeatureCollection, routeFeatureCollection } from "@/infrastructure/map/maplibre/geojson";
 
 const BASE_SCENE: MapScene = {
   mode: "plan",
@@ -55,5 +55,16 @@ describe("placesFeatureCollection", () => {
         },
       ],
     });
+  });
+});
+
+describe("the rides the rider did not pick", () => {
+  const line = [{ lon: -75, lat: 40 }, { lon: -75.1, lat: 40.1 }];
+  const routes = (["selected", "alternative"] as const).map((state) => ({ id: state, role: null, geometry: line, state })) as unknown as MapScene["routes"];
+  const quiet = (scene: MapScene) => routeFeatureCollection(scene).features.map((feature) => feature.properties?.["quiet"]);
+
+  it("are marked quiet only when the scene asks, and never the chosen one", () => {
+    expect(quiet({ ...BASE_SCENE, routes })).toEqual([undefined, undefined]);
+    expect(quiet({ ...BASE_SCENE, routes, quietChoices: true })).toEqual([undefined, true]);
   });
 });

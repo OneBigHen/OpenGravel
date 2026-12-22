@@ -389,7 +389,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "line-color": palette.deepSpruce,
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 7, 12, 9, 15, 12],
         // Comparing lifts every choice to full strength (PF-8); otherwise quiet.
-        "line-opacity": ["case", ["==", ["get", "compare"], true], 0.9, 0.55],
+        "line-opacity": ["case", ["==", ["get", "quiet"], true], 0, ["==", ["get", "compare"], true], 0.9, 0.55],
       },
     },
     {
@@ -401,7 +401,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       paint: {
         // Each choice gets its own colour, matched by its label and its row in
         // Compare, so two rides can be told apart at a glance on any basemap.
-        "line-color": alternativeTintMatch(ALTERNATIVE_COLORS),
+        "line-color": ["case", ["==", ["get", "quiet"], true], palette.routeAlt, alternativeTintMatch(ALTERNATIVE_COLORS)],
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 4, 12, 5.5, 15, 8],
         "line-opacity": ["case", ["==", ["get", "compare"], true], 1, 0.95],
       },

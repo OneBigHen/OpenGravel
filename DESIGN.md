@@ -141,6 +141,12 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-22 The redesigned home, as a preview (`/?ui=next`, or Settings > More >
+  New home). It opens with up to three loops from where the rider is: one
+  question on top, one sheet, one Start, two places (Ride, Library). The locked
+  rules above still govern what everyone opens; both homes use the same tokens
+  and the same ride. While both exist the CSS budget holds both; deleting the
+  old screens brings it back down.
 - 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the
   home-indicator inset, not taller. The phone map home gets one "Rides near
   you" pill. After × an empty lowered sheet disappears and only Undo floats;

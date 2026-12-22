@@ -7,6 +7,7 @@
  * exactly where it was. Hiking and music have their own rows here.
  */
 
+import { setUiLayout, useUiLayout } from "@/ui/stores/ui-layout";
 import { setFrontDoorOption, useFrontDoorOption, type FrontDoorOption } from "@/ui/stores/front-door-options";
 
 const ROWS: readonly {
@@ -29,8 +30,23 @@ const ROWS: readonly {
   },
 ];
 
-function FrontDoorRow({ option, label, meta, testId }: (typeof ROWS)[number]) {
-  const on = useFrontDoorOption(option);
+function FrontDoorRow({ option, ...row }: (typeof ROWS)[number]) {
+  return <SwitchRow {...row} on={useFrontDoorOption(option)} onChange={(on) => setFrontDoorOption(option, on)} />;
+}
+
+/** The redesigned home, off unless the rider asks for it on this device. */
+function NextLayoutRow() {
+  return <SwitchRow label="New home (preview)" meta="Opens with rides from where you are. Your saved rides stay the same." testId="settings-next-toggle"
+    on={useUiLayout() === "next"} onChange={(on) => setUiLayout(on ? "next" : "classic")} />;
+}
+
+function SwitchRow({ label, meta, testId, on, onChange }: {
+  readonly label: string;
+  readonly meta: string;
+  readonly testId: string;
+  readonly on: boolean;
+  readonly onChange: (on: boolean) => void;
+}) {
   return (
     <label className="og-settings__row og-settings__row--switch">
       <span className="og-settings__row-text">
@@ -45,7 +61,7 @@ function FrontDoorRow({ option, label, meta, testId }: (typeof ROWS)[number]) {
           aria-label={label}
           data-testid={testId}
           checked={on}
-          onChange={(event) => setFrontDoorOption(option, event.target.checked)}
+          onChange={(event) => onChange(event.target.checked)}
         />
       </span>
     </label>
@@ -57,5 +73,5 @@ function FrontDoorRow({ option, label, meta, testId }: (typeof ROWS)[number]) {
  * closed "More" group so they share its card's hairlines.
  */
 export function FrontDoorRows() {
-  return <>{ROWS.map((row) => <FrontDoorRow key={row.option} {...row} />)}</>;
+  return <><NextLayoutRow />{ROWS.map((row) => <FrontDoorRow key={row.option} {...row} />)}</>;
 }

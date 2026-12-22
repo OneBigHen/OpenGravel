@@ -36,6 +36,7 @@ import "@/ui/planner/map-first.css";
 import "@/ui/planner/surprise.css";
 import "@/ui/planner/peek-sheet.css";
 import "@/ui/place/stop-cards.css";
+import "@/ui/next/next.css";
 import { version as appVersion } from "../../package.json";
 import { PA_NJ_ROUTE_POLICY_VNEXT_1 } from "@/domain/route/policy";
 import { resolveTelemetryConfig } from "@/infrastructure/telemetry/config";
@@ -47,6 +48,7 @@ import { OfflineNavGuard } from "@/ui/nav/OfflineNavGuard";
 import { SkipLink } from "@/ui/nav/SkipLink";
 import { AppearanceSun } from "@/ui/appearance/AppearanceSun";
 import { APPEARANCE_BOOT_SCRIPT, THEME_COLOR } from "@/ui/appearance/appearance";
+import { UI_LAYOUT_BOOT_SCRIPT } from "@/ui/next/boot-script";
 
 /** Interface text uses Plus Jakarta Sans; headings use Outfit. */
 const body = Plus_Jakarta_Sans({
@@ -163,6 +165,7 @@ export default function RootLayout({
       <head>
         {/* Day or Night before first paint, so a Day rider never sees a dark flash. */}
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: UI_LAYOUT_BOOT_SCRIPT }} />
         {/* Marks the iOS app before first paint, so its native styling never flashes in. */}
         <script
           dangerouslySetInnerHTML={{
