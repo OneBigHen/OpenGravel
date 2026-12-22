@@ -46,6 +46,12 @@ export interface MapLayersProps {
    * (first-minute wow, W5): the same handoff Explore's "Ride this" uses.
    */
   readonly onRideThisRoute?: (routeId: string) => Promise<void> | void;
+  /**
+   * Map taps are armed for placing points (Breadcrumb, start, destination): a
+   * tap on a trail or contour line is a tap on the map there, so it places the
+   * point instead of opening the line's card.
+   */
+  readonly inert?: boolean;
 }
 
 export function LayeredMap({
@@ -125,12 +131,14 @@ function LayeredMapWith({
   );
   const { interceptIntent } = view;
   const { onIntent, onViewport } = map;
+  const inert = layers.inert === true;
   const intercept = useCallback(
     (intent: MapIntent): void => {
-      const forwarded = interceptIntent(intent);
+      const tap: MapIntent = inert && intent.type === "info-feature-click" ? { type: "map-click", coordinate: intent.coordinate } : intent;
+      const forwarded = interceptIntent(tap);
       if (forwarded !== null) onIntent(forwarded);
     },
-    [interceptIntent, onIntent],
+    [inert, interceptIntent, onIntent],
   );
   const layerViewport = view.onViewport;
   const viewport = useCallback(
