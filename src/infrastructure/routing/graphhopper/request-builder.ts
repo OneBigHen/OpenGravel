@@ -65,6 +65,17 @@ import {
  */
 export const LOOP_MAX_VISITED_NODES = Number(process.env["OGV_LOOP_MAX_VISITED_NODES"] ?? 1_500_000);
 
+/**
+ * The cap for one loop: it follows the ride time asked, because a loop near the
+ * asked size needs few roads (a 2 h loop 5,000 to 160,000 a search, a runaway
+ * one 400,000 to 1.6 million). A capped search is answered by a shorter ask.
+ */
+const LOOP_VISITED_NODES_PER_MINUTE = 2_000;
+const LOOP_MIN_VISITED_NODES = 250_000;
+export function loopVisitedNodeCap(targetMinutes: number): number {
+  return Math.min(LOOP_MAX_VISITED_NODES, Math.max(LOOP_MIN_VISITED_NODES, Math.round(targetMinutes * LOOP_VISITED_NODES_PER_MINUTE)));
+}
+
 /** The custom-model area id of a sketch's corridor band. */
 export const SKETCH_BAND_AREA_ID = "opengravel_sketch";
 import { characterProfileFor } from "./profiles";
@@ -279,6 +290,8 @@ export interface GraphHopperRoundTrip {
    * answer's own duration (OGV-D-262).
    */
   readonly distanceScale?: number;
+  /** Starting length in km per minute asked; absent keeps the per-profile estimate. */
+  readonly kmPerMinute?: number;
   /** Initial heading in degrees; omitted means "let the engine choose". */
   readonly heading?: number;
 }
@@ -456,6 +469,15 @@ export const MAPPED_DIRT_SURFACE_CONDITION = ["UNPAVED", "GRAVEL", "FINE_GRAVEL"
 export function prizeRoundTripDistanceMeters(kmPerMinute: number, targetMinutes: number): number {
   return kmPerMinute * 1_000 * Math.max(ROUND_TRIP_MIN_MINUTES, Math.min(ROUND_TRIP_MAX_MINUTES, targetMinutes));
 }
+
+/**
+ * How long a loop to ask our own router for first, in km for every minute the
+ * rider asked. The per-profile speeds above overshoot: a 2 h Hatboro ask came
+ * back 3 to 6 hours long, and searching for those giant loops is what made the
+ * planner wait (10 s and 1.5 M roads a call; a loop near the asked size takes
+ * about 0.2 s). Corrections toward the ride time start from here.
+ */
+export const LOOP_ROUND_TRIP_KM_PER_MINUTE = 0.5;
 
 /** The area around a loop's start where every road stays usable. */
 export const LOOP_START_AREA_ID = "opengravel_loop_start";
@@ -855,12 +877,13 @@ export function createGraphHopperRequest(
   };
 
   if (roundTrip !== undefined) {
+    const kmPerMinute = prize?.roundTripKmPerMinute ?? roundTrip.kmPerMinute;
     return {
       ...body,
       algorithm: "round_trip",
       "round_trip.distance": Math.round(
-        (prize?.roundTripKmPerMinute !== undefined && prize.roundTripKmPerMinute > 0
-          ? prizeRoundTripDistanceMeters(prize.roundTripKmPerMinute, roundTrip.targetMinutes)
+        (kmPerMinute !== undefined && kmPerMinute > 0
+          ? prizeRoundTripDistanceMeters(kmPerMinute, roundTrip.targetMinutes)
           : estimateRoundTripDistanceMeters(body.profile, roundTrip.targetMinutes)) *
           (roundTrip.distanceScale ?? 1),
       ),
@@ -869,7 +892,7 @@ export function createGraphHopperRequest(
       // 120 km ask) searches millions of nodes and burns 10 to 30 s of a slow
       // box. Capping the search turns that into a quick "too big" the provider
       // answers by asking again for a shorter loop.
-      ...(LOOP_MAX_VISITED_NODES > 0 ? { max_visited_nodes: LOOP_MAX_VISITED_NODES } : {}),
+      ...(LOOP_MAX_VISITED_NODES > 0 ? { max_visited_nodes: loopVisitedNodeCap(roundTrip.targetMinutes) } : {}),
       ...(roundTrip.heading === undefined ? {} : { headings: [roundTrip.heading] }),
     };
   }

@@ -104,8 +104,8 @@ import {
 
 /** Character lanes at or above which a plan asks each lane for one path first. */
 const FAST_FIRST_MIN_LANES = 3;
-/** Engine seeds a loop's first answer tries (NEXT-PLAN section 6). */
-const FIRST_ANSWER_LOOP_SEEDS = 1;
+/** Engine seeds (directions) a loop's first answer tries: the whole set. */
+const FIRST_ANSWER_LOOP_SEEDS = 3;
 /**
  * The rider envelope search's own budget. It no longer borrows an experiment's
  * settings: two router calls and twelve seconds, the values the planner used.
@@ -683,9 +683,10 @@ async function candidateSource(input: {
       requestedProfile: input.request.profile,
       includeAlternatives: input.includeAlternatives,
     });
-  // The progressive first answer of a loop tries one engine seed. It already
-  // runs on the rider's own profile, which can be slower than the fastest one;
-  // the three-seed set belongs to the full plan that follows.
+  // The progressive first answer of a loop runs on the rider's own profile
+  // only. It tries the same directions as the full plan, so a closed road or a
+  // direction that cannot fit the ride time does not cost the rider the answer,
+  // and the full plan that follows shares the searches already made.
   const firstAnswerOnly = input.lanesOverride === undefined && !input.includeAlternatives;
   const request: ProviderRouteRequest =
     firstAnswerOnly && input.request.discovery !== undefined

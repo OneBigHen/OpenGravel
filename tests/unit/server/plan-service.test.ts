@@ -610,7 +610,7 @@ describe("planRide — the first answer is the rider's own kind of ride", () => 
     };
   }
 
-  it("asks one router call, on the adventure profile and one seed, for a Mixed loop", async () => {
+  it("asks one lane, on the adventure profile and three directions, for a Mixed loop", async () => {
     const provider = recorder();
 
     const result = await planRide(input({ request: loop }), { provider });
@@ -618,7 +618,9 @@ describe("planRide — the first answer is the rider's own kind of ride", () => 
     expect(result.ok).toBe(true);
     expect(provider.requests).toHaveLength(1);
     expect(provider.requests[0]?.profile).toBe("motorcycle_adventure");
-    expect(provider.requests[0]?.discovery?.seedCount).toBe(1);
+    // One direction was not enough: a closed road on it left the rider with no
+    // first answer, and one that would not fit the time gave a 47 min loop for 2 h.
+    expect(provider.requests[0]?.discovery?.seedCount).toBe(3);
     expect(provider.requests[0]?.discovery?.firstAnswer).toBe(true);
   });
 

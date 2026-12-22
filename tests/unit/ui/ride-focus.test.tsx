@@ -1280,6 +1280,8 @@ describe("the ride card (R3-2)", () => {
     const { store } = await harness({ position: "fresh" });
     finishedCard(store);
 
+    // Its numbers are said once too: no second totals strip ("Current 0 mph").
+    expect(screen.queryByTestId("recording-hud")).toBeNull();
     // "Ride finished" is said once, on the card, never again under it.
     expect(screen.getAllByText("Ride finished")).toHaveLength(1);
     const card = screen.getByTestId("ride-card");

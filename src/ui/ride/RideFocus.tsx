@@ -511,6 +511,7 @@ export function RideFocus({
   }, []);
 
   const terminal = viewModel?.terminal ?? null;
+  const recapShown = rideCard !== null && terminal?.reason === "completed";
   const recordingHud = viewModel?.recording ?? null;
   /**
    * The finish card's sketch is described with the summary's own distance, so
@@ -801,6 +802,7 @@ export function RideFocus({
         <RidePlacesMap
           {...mapProps}
           source={placesSource}
+          controls={terminal === null}
           layers={mapLayersSource === undefined ? undefined : { source: mapLayersSource }}
         />
       )}
@@ -1605,7 +1607,7 @@ export function RideFocus({
         aria-label="Ride controls"
         hidden={!sheetVisible}
       >
-        {terminal === null ? null : rideCard !== null && terminal.reason === "completed" ? (
+        {terminal === null ? null : rideCard !== null && recapShown ? (
           /*
             The ride card (R3-2): the line, the ride's name and day, and the four
             numbers. One headline, once: the card is the end of the ride, and
@@ -1931,9 +1933,11 @@ export function RideFocus({
           </ul>
         )}
 
-        {recording === null ? null : (
+        {/* The recap already says these numbers: under it, only a save that still
+            needs the rider stays. */}
+        {recording === null || (recapShown && recording.saveWarningText === null) ? null : (
           <section className="og-ride__recording" aria-label="Recording summary" data-testid="recording-hud">
-            <div>
+            {recapShown ? null : <><div>
               <span>Moving</span>
               <strong data-testid="recording-timer">{recording.movingTimeText}</strong>
             </div>
@@ -1949,7 +1953,7 @@ export function RideFocus({
               <span>Average</span>
               <strong data-testid="recording-average-speed">{recording.averageSpeedText}</strong>
             </div>
-            <p data-testid="recording-elapsed">{recording.elapsedTimeText} total</p>
+            <p data-testid="recording-elapsed">{recording.elapsedTimeText} total</p></>}
             {terminal === null ? <button type="button" className="og-ride__action" data-testid="breadcrumb-back-to-start" disabled={backtrackBusy || recordedLine.length < 2 || navigation?.activity === "paused"} onClick={() => void store.getState().backToStart()}>{backtrackBusy ? "Preparing return…" : "Back to start"}</button> : null}
             {recording.waitingForFix && terminal === null ? <p role="status">Waiting for the first GPS fix.</p> : null}
             {recording.saveWarningText === null ? null : (

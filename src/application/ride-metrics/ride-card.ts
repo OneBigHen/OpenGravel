@@ -448,6 +448,24 @@ function usableRecap(recap: BuildStoredRideCardInput["recap"]): BuildStoredRideC
   return ok ? recap : undefined;
 }
 
+/**
+ * What a list of rides says about a recording: the recap's own distance, moving
+ * time and town, so My rides and the recap never tell two stories about one ride
+ * (0.5 mi "Recorded ride" beside a 0.4 mi "Mahoning, PA"). A ride without a
+ * recap keeps its raw totals, and the rider's own name always wins.
+ */
+export function storedRideFacts(input: Pick<BuildStoredRideCardInput, "title" | "summary" | "recap">): {
+  readonly title: string;
+  readonly summary: RecordingSummary;
+} {
+  const recap = usableRecap(input.recap);
+  if (recap === undefined) return { title: input.title, summary: input.summary };
+  return {
+    title: isDefaultTitle(input.title) ? recap.town ?? input.title : input.title,
+    summary: { ...input.summary, distanceMeters: recap.distanceMeters, movingSeconds: recap.movingMs / 1_000 },
+  };
+}
+
 export function buildStoredRideCard(input: BuildStoredRideCardInput): RideCard {
   const units = input.units ?? "imperial";
   const recap = usableRecap(input.recap);

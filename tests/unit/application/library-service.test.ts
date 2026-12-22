@@ -175,6 +175,33 @@ describe("LibraryService", () => {
     });
   });
 
+  it("lists a recorded ride by its recap's distance, moving time and town until it is renamed", async () => {
+    const name = `opengravel-vnext-recorded-recap-${crypto.randomUUID()}`;
+    const repository = createRideRepository({ database: new VNextDatabase(name) });
+    const service = createLibraryService(repository, { now: () => LATER, geometryStore: createIndexedDbGeometryStore({ databaseName: name }) });
+    const { rideId } = await service.saveRecorded({
+      recordingId: asRecordingId("rec_library-recap"),
+      coordinates: [{ lon: -75.5, lat: 40 }, { lon: -75.4, lat: 40.1 }],
+      timestamps: [NOW, LATER],
+      summary: { distanceMeters: 805, elapsedSeconds: 48, movingSeconds: 48, pointCount: 2 },
+      recap: {
+        town: "Mahoning, PA", road: null, startedAt: NOW, endedAt: LATER, distanceMeters: 640, movingMs: 41_000,
+        averageSpeedMps: 15.6, climbMeters: null, surface: { dirtMeters: 0, pavedMeters: 0, unknownMeters: 640, dirtShare: null },
+      },
+    });
+
+    expect((await service.listRides())[0]).toMatchObject({
+      title: "Mahoning, PA", distanceMeters: 640, durationSeconds: 41,
+      recordedTrack: { summary: { distanceMeters: 640, movingSeconds: 41, elapsedSeconds: 48 } },
+    });
+    expect(await service.listRides({ text: "mahoning" })).toHaveLength(1);
+    // The file a rider exports keeps the raw track's own totals.
+    expect((await service.loadExportSource?.(rideId))?.recordedTrack?.summary.distanceMeters).toBe(805);
+
+    await service.renameRide(rideId, "Sunday test");
+    expect((await service.listRides())[0]?.title).toBe("Sunday test");
+  });
+
   it("reports a missing store instead of exporting geometry as if there were none", async () => {
     const repository = createRideRepository({ database: database() });
     const writer = createLibraryService(repository, { now: () => LATER });

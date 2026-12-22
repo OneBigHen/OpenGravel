@@ -48,6 +48,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import { GRAPHHOPPER_ENGINE_PROFILES } from "./profiles";
 import {
+  LOOP_ROUND_TRIP_KM_PER_MINUTE,
   REQUESTED_DETAILS,
   createGraphHopperRequest,
   requestWirePoints,
@@ -113,11 +114,26 @@ interface SeedAnswer {
 }
 
 /** Corrections a loop gets toward its ride time (OGV-D-262). */
-const LOOP_CALIBRATION_PASSES = 2;
+const LOOP_CALIBRATION_PASSES = 3;
+/**
+ * The full plan starts no further ask for one seed after this long: no
+ * correction and no dead-end re-ask. The other seeds have answered by then, a
+ * rider is waiting on the slowest, and a lane that runs into its own deadline
+ * loses the loops it already had.
+ */
+const LOOP_SEED_BUDGET_MS = 6_000;
+/** A correction this close to a length already asked would only repeat it. */
+const LOOP_SCALE_STEP_MIN = 0.03;
 const LOOP_SCALE_MIN = 0.25;
 const LOOP_SCALE_MAX = 2;
 /** After a node-cap miss the same seed is asked again at this share of the distance. */
 const LOOP_NODE_CAP_RETRY_SCALE = 0.5;
+const isUnconnectedError = (caught: unknown): boolean =>
+  caught instanceof GraphHopperProviderError &&
+  /connection between locations not found/i.test(caught.providerDetail ?? "");
+const LOOP_UNCONNECTED_NUDGE = 0.9;
+/** What a capped search stands for when the next length is worked out. */
+const LOOP_NODE_CAP_TIME_FACTOR = 2;
 const isNodeCapError = (caught: unknown): boolean =>
   caught instanceof GraphHopperProviderError &&
   /maximum nodes exceeded/i.test(caught.providerDetail ?? "");
@@ -393,6 +409,9 @@ export function createGraphHopperProvider(
                   targetMinutes: request.discovery.targetMinutes,
                   ...(roundTripSeed === undefined ? {} : { seed: roundTripSeed }),
                   ...(distanceScale === undefined ? {} : { distanceScale }),
+                  // The hosted plan serves a plain car profile and bills every
+                  // call, so it keeps its own estimate.
+                  ...(hosted === undefined ? { kmPerMinute: LOOP_ROUND_TRIP_KM_PER_MINUTE } : {}),
                   // "Which way?" at the start of the loop. The engine biases
                   // the round trip toward this bearing; the returned line is
                   // measured against it afterwards (plan-service).
@@ -582,19 +601,48 @@ export function createGraphHopperProvider(
         const toleranceMs = discovery.toleranceMinutes * 60_000;
         const miss = (answer: SeedAnswer): number =>
           Math.abs((answer.paths[0]?.time ?? Number.POSITIVE_INFINITY) - targetMs);
-        let scale = firstScale;
+        // The engine's loop does not grow evenly with the length asked: one
+        // seed answered 47 min for 43 km and 254 min for 90 km. Once an answer
+        // on each side of the ride time is known, the next ask goes between
+        // them (the longest too-short length and the shortest too-long one);
+        // scaling by the miss alone jumps from one side to the other.
+        interface Bound { readonly scale: number; readonly time: number }
+        let under: Bound | undefined;
+        let over: Bound | undefined;
+        // A length whose turn-around point has no road to it is asked once more, a
+        // little shorter, instead of ending this seed's corrections.
+        let nudge = 1;
+        let last: Bound = { scale: firstScale, time: best.paths[0]?.time ?? 0 };
         for (let pass = 0; pass < LOOP_CALIBRATION_PASSES && Date.now() < stopAt; pass += 1) {
-          const time = best.paths[0]?.time;
-          if (time === undefined || time <= 0 || miss(best) <= toleranceMs) break;
-          scale = Math.min(LOOP_SCALE_MAX, Math.max(LOOP_SCALE_MIN, (scale * targetMs) / time));
+          if (last.time <= 0 || miss(best) <= toleranceMs) break;
+          if (last.time < targetMs) {
+            if (under === undefined || last.scale > under.scale) under = last;
+          } else if (over === undefined || last.scale < over.scale) over = last;
+          const wanted = under !== undefined && over !== undefined
+            ? under.scale + ((over.scale - under.scale) * (targetMs - under.time)) / (over.time - under.time)
+            : (last.scale * targetMs) / last.time;
+          const scale = Math.min(LOOP_SCALE_MAX, Math.max(LOOP_SCALE_MIN, wanted * nudge));
+          if ([under, over].some((bound) => bound !== undefined && Math.abs(scale - bound.scale) < LOOP_SCALE_STEP_MIN * bound.scale)) break;
           let next: SeedAnswer;
           try {
             next = await answerFor(seed, scale, undefined, heading);
           } catch (caught) {
             if (signal.aborted) throw caught;
+            // A capped search says this length runs far too long: count it as
+            // an answer well over the ride time and ask in between.
+            if (isNodeCapError(caught)) {
+              last = { scale, time: targetMs * LOOP_NODE_CAP_TIME_FACTOR };
+              continue;
+            }
+            if (nudge === 1 && isUnconnectedError(caught)) {
+              nudge = LOOP_UNCONNECTED_NUDGE;
+              pass -= 1;
+              continue;
+            }
             break;
           }
           heading = next.heading ?? heading;
+          last = { scale, time: next.paths[0]?.time ?? 0 };
           if (miss(next) < miss(best)) {
             best = next;
             bestScale = scale;
@@ -607,37 +655,50 @@ export function createGraphHopperProvider(
         const coordinates = answer.paths[0]?.points?.coordinates ?? [];
         return countDeadEndSpurs(coordinates.map(([lon, lat]) => ({ lon, lat }))) > 0;
       };
-      // A loop that rides down a dead-end road and back is re-asked with
-      // another seed, and the first answer without that is kept. When every
-      // seed retraces, the first answer stands: the planner decides what to do
-      // with it, the adapter does not hide it.
+      /** How far an answer is from the ride time asked, 0 when it fits. */
+      const timeMiss = (answer: SeedAnswer): number => {
+        const discovery = request.discovery;
+        if (discovery === undefined) return 0;
+        const off = Math.abs((answer.paths[0]?.time ?? Number.POSITIVE_INFINITY) - discovery.targetMinutes * 60_000);
+        return off <= discovery.toleranceMinutes * 60_000 ? 0 : off;
+      };
+      // A loop that rides down a dead-end road and back, or that its
+      // corrections could not bring to the ride time, is re-asked with another
+      // seed while the answer is still quick. When no seed gives a clean loop
+      // of the right length, the closest one stands: the planner decides what
+      // to do with it, the adapter does not hide it.
       const quickOne = async (seed: number, heading?: number): Promise<SeedAnswer> => {
         const started = Date.now();
         // A seed the engine cannot place a loop on is replaced by the next one,
         // while there is still time, instead of costing the rider the first answer.
         let firstFailure: unknown;
         let first: Awaited<ReturnType<typeof calibrateSeed>> | undefined;
+        let kept: { readonly answer: SeedAnswer; readonly faults: number; readonly off: number } | undefined;
+        const consider = (answer: SeedAnswer): boolean => {
+          const off = timeMiss(answer);
+          const faults = (off > 0 ? 1 : 0) + (options.reseedDeadEndLoops !== false && retraces(answer) ? 1 : 0);
+          if (kept === undefined || faults < kept.faults || (faults === kept.faults && off < kept.off)) kept = { answer, faults, off };
+          return faults === 0;
+        };
         try {
           first = await calibrateSeed(seed, 1, started + FIRST_ANSWER_RESEED_BUDGET_MS, heading);
         } catch (caught) {
           if (signal.aborted || hosted !== undefined) throw caught;
           firstFailure = caught;
         }
-        if (first !== undefined && (options.reseedDeadEndLoops === false || hosted !== undefined || !retraces(first.answer))) return first.answer;
+        if (first !== undefined && (options.reseedDeadEndLoops === false || hosted !== undefined || consider(first.answer))) return first.answer;
         for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS; attempt += 1) {
           if (Date.now() - started > FIRST_ANSWER_RESEED_BUDGET_MS) break;
-          let again: SeedAnswer;
           try {
-            again = (await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first?.scale ?? 1, started + 2 * FIRST_ANSWER_RESEED_BUDGET_MS, first?.heading ?? heading)).answer;
+            const again = await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first?.scale ?? 1, started + 2 * FIRST_ANSWER_RESEED_BUDGET_MS, first?.heading ?? heading);
+            if (consider(again.answer)) return again.answer;
           } catch (caught) {
             if (signal.aborted) throw caught;
             firstFailure ??= caught;
-            continue;
           }
-          if (first === undefined || !retraces(again)) return again;
         }
-        if (first === undefined) throw firstFailure;
-        return first.answer;
+        if (kept === undefined) throw firstFailure;
+        return kept.answer;
       };
       const quick = (seed: number, heading?: number): Promise<SeedAnswer> => {
         const primary = quickOne(seed, heading);
@@ -663,29 +724,27 @@ export function createGraphHopperProvider(
       };
       const calibrated = async (seed: number | undefined, heading?: number): Promise<SeedAnswer> => {
         if (seed !== undefined && request.discovery?.firstAnswer === true) return quick(seed, heading);
-        const first = await calibrateSeed(seed, 1, Number.POSITIVE_INFINITY, heading);
+        const stopAt = Date.now() + LOOP_SEED_BUDGET_MS;
+        const first = await calibrateSeed(seed, 1, stopAt, heading);
         // The hosted free plan bills every call, so it never gets the extra asks.
         if (seed === undefined || options.reseedDeadEndLoops === false || hosted !== undefined || !retraces(first.answer)) {
           return first.answer;
         }
-        // A prize loop's way is re-asked for a dead end only when its loop fits
-        // the ride time: one its corrections could not fit is dropped anyway,
-        // and on that way the engine jumps between loop sizes (Green Buch,
-        // 2026-12-13: 53 and 155 minutes either side of 93, six more asks).
-        const discovery = request.discovery;
-        if (discovery?.prize !== undefined &&
-          !(Math.abs((first.answer.paths[0]?.time ?? Number.POSITIVE_INFINITY) - discovery.targetMinutes * 60_000) <= discovery.toleranceMinutes * 60_000)) {
-          return first.answer;
-        }
-        for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS; attempt += 1) {
+        // A loop is re-asked for a dead end only when it fits the ride time:
+        // one its corrections could not fit is passed over anyway, and around
+        // some seeds the engine jumps between loop sizes (Green Buch,
+        // 2026-12-13: 53 and 155 minutes either side of 93, six more asks;
+        // Hatboro 3 h: every ask near 5 hours, ten more seconds).
+        if (timeMiss(first.answer) > 0) return first.answer;
+        for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS && Date.now() < stopAt; attempt += 1) {
           let again: SeedAnswer;
           try {
-            again = (await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first.scale, Number.POSITIVE_INFINITY, first.heading ?? heading)).answer;
+            again = (await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first.scale, stopAt, first.heading ?? heading)).answer;
           } catch (caught) {
             if (signal.aborted) throw caught;
             continue;
           }
-          if (!retraces(again)) return again;
+          if (!retraces(again) && timeMiss(again) === 0) return again;
         }
         return first.answer;
       };
