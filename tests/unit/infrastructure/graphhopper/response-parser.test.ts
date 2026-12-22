@@ -103,18 +103,27 @@ describe("GraphHopper response parser", () => {
           ).instructions?.[0]?.type,
       );
 
-    expect(types([0, 2, -2, 4, 5, 6, 7, 8, -7, undefined])).toEqual([
+    // GraphHopper: KEEP_RIGHT = 7, KEEP_LEFT = -7, U_TURN_RIGHT = 8.
+    expect(types([0, 2, -2, 4, 5, 6, 7, -7, 8, undefined])).toEqual([
       "continue",
       "turn",
       "turn",
       "finish",
       "via",
       "roundabout",
+      "keep-right",
       "keep-left",
-      "keep-right",
-      "keep-right",
+      "turn",
       "continue",
     ]);
+  });
+
+  it("names a road by its number when that is all it has", () => {
+    const name = (instruction: { street_name?: string; street_ref?: string }) =>
+      parseGraphHopperPath({ ...PATH, instructions: [{ sign: 2, ...instruction }] }, META).instructions?.[0]?.roadName;
+    expect(name({ street_name: "", street_ref: "PA 902" })).toBe("PA 902");
+    expect(name({ street_name: "Mill Road", street_ref: "PA 902" })).toBe("Mill Road");
+    expect(name({ street_name: "" })).toBe("");
   });
 
   it("carries a roundabout exit only when the engine stated a usable one", () => {

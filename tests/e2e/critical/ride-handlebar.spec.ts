@@ -289,7 +289,7 @@ for (const theme of ["day", "night"] as const) {
 
       const line = page.getByTestId("ride-maneuver").getByTestId("ride-surface-ahead");
       await expect(line).toBeVisible({ timeout: 30_000 });
-      await expect(line).toHaveText(/^(Gravel|Pavement|Dirt) (in \d+(\.\d)? (mi|ft)|now)$|^Surface not known for /);
+      await expect(line).toHaveText(/^(Gravel|Pavement|Dirt|Unknown surface) (in \d+(\.\d)? (mi|ft)|now)$|^Surface not known for /);
       // The fixture's measured stretch is gravel, and the swatch wears the
       // surface bar's gravel colour (the same token the route card's bar uses).
       const swatch = page.getByTestId("ride-surface-swatch");

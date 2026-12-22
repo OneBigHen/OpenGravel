@@ -181,7 +181,7 @@ export interface RideFocusSpeedLimit {
  */
 export interface RideFocusSurfaceAhead {
   readonly kind: SurfaceKind;
-  /** "Gravel in 0.4 mi" | "Pavement in 2.1 mi" | "Surface not known for 1.3 mi". */
+  /** "Gravel in 0.4 mi" | "Pavement in 2.1 mi" | "Unknown surface in 2 mi" | "Surface not known for 1.3 mi". */
   readonly text: string;
 }
 
@@ -213,9 +213,9 @@ const SURFACE_NOW_METERS = 80;
  * route the progress bar names; with no progress there is no distance, and with
  * no distance there is no line (08 §4: stale or unknown is never current).
  *
- * An unknown stretch is stated as a length — "Surface not known for 1.3 mi" —
- * because telling a rider "unknown in 0.4 mi" hides the fact they need: how
- * long the unmeasured part lasts.
+ * An unknown stretch says how far off it is, like the others, and once it starts
+ * how long it lasts ("Surface not known for 1.3 mi"). The length alone, miles
+ * ahead of time, read as the road under the wheels.
  */
 function surfaceAheadOf(
   runs: readonly SurfaceRunSpan[] | null | undefined,
@@ -224,7 +224,12 @@ function surfaceAheadOf(
   const change = surfaceAheadAtProgress(runs, telemetry?.routeProgress ?? null);
   if (change === null) return null;
   if (change.kind === "unknown") {
-    return { kind: change.kind, text: `Surface not known for ${formatDistance(change.forMeters)}` };
+    return {
+      kind: change.kind,
+      text: change.inMeters < SURFACE_NOW_METERS
+        ? `Surface not known for ${formatDistance(change.forMeters)}`
+        : `Unknown surface in ${formatDistance(change.inMeters)}`,
+    };
   }
   const word = surfaceWord(change.kind);
   return {
