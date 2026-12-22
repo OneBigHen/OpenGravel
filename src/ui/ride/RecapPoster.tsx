@@ -10,20 +10,6 @@ const contours = Array.from({ length: 14 }, (_, index) => {
 });
 const bike = "M2 27a10 10 0 1 0 20 0 10 10 0 1 0-20 0M6 27a6 6 0 1 0 12 0 6 6 0 1 0-12 0M42 27a10 10 0 1 0 20 0 10 10 0 1 0-20 0M46 27a6 6 0 1 0 12 0 6 6 0 1 0-12 0M2 9l20 3q9-9 19-2l-3-6h-6V1h9l4 7h5v5h-3l7 15h-4l-8-14-4 13-6 4H22l-12-2 1-4 11-2-6-7-12-3Z";
 
-function posterLine(card: RideCard) {
-  // The thumbnail projection fills its box. Fit the box to the actual track first.
-  const lats = card.line.map(p => p.lat);
-  const lons = card.line.map(p => p.lon);
-  const w = (Math.max(...lons) - Math.min(...lons)) * Math.cos((lats[0] ?? 0) * Math.PI / 180);
-  const h = Math.max(...lats) - Math.min(...lats);
-  const scale = Math.min(324 / w, 144 / h);
-  if (!Number.isFinite(scale)) return [];
-  const size = { width: w * scale, height: h * scale, padding: 0 };
-  return projectTrackPoints(card.line, card.line, size).map(({ x, y }) => ({
-    x: x + (BOX.width - size.width) / 2, y: y + (BOX.height - size.height) / 2,
-  }));
-}
-
 function facts(card: RideCard) {
   const { dirtShare, unknownMeters } = card.surface;
   const partial = unknownMeters > 1 && dirtShare !== null;
@@ -47,7 +33,7 @@ function facts(card: RideCard) {
 
 export function RecapPoster({ card }: { card: RideCard }) {
   const { stats, date, note, road } = facts(card);
-  const points = posterLine(card);
+  const points = projectTrackPoints(card.line, card.line, BOX);
   const start = points[0];
   return <div className="og-ride-card__plate" data-testid="recap-poster">
     <header>
@@ -89,7 +75,7 @@ export async function renderCardPng(card: RideCard): Promise<Blob | null> {
   const secondary = token("ink-2");
   const surface = token("surface");
   const { date, stats, note, road } = facts(card);
-  const points = posterLine(card);
+  const points = projectTrackPoints(card.line, card.line, BOX);
   ctx.scale(3, 3);
   ctx.fillStyle = surface;
   ctx.fillRect(0, 0, 360, 450);

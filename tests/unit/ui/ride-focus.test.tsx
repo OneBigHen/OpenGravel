@@ -710,6 +710,20 @@ describe("dark chrome and honest states", () => {
     expect(hosts.hosts[0]?.lastScene()?.routes[1]?.geometry).toEqual(preview);
   });
 
+  it("never puts an offer card over the open menu, where Emergency and End ride are", async () => {
+    const { store } = await harness({ position: "fresh" });
+    act(() => store.setState({
+      liveSuggestion: null,
+      rideOffer: { id: "loop:45", kind: "loop", shownAt: NOW, lifetimeMs: 30000,
+        summary: { title: "Curvy loop", kicker: "From here", minutes: 45, distanceMeters: 30000, chips: [], spoken: "Curvy loop" } },
+    }));
+    expect(screen.getByTestId("ride-offer")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show ride controls" }));
+    expect(screen.queryByTestId("ride-offer")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide ride controls" }));
+    expect(screen.getByTestId("ride-offer")).toBeInTheDocument();
+  });
+
   it("closes ride controls when the rider requests a whole-ride offer", async () => {
     const { store } = await harness({ position: "fresh" });
     const request = vi.fn();
@@ -820,6 +834,23 @@ describe("starting a little way off the line", () => {
     expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
     expect(screen.queryByText(/Finding you on the route/)).toBeNull();
     expect(screen.queryByTestId("ride-off-route-actions")).toBeNull();
+  });
+
+  it("keeps Turn around / Head back for a ride reopened off the line, long after its start", async () => {
+    const databaseName = freshDatabaseName();
+    const first = await harness({ databaseName, position: "none" });
+    const sessionId = first.controller.snapshot()!.sessionId;
+    cleanup();
+    const later = new Date(Date.parse(NOW) + 900_000).toISOString();
+    const reopened = await harness({ databaseName, sessionId, position: "none", at: later });
+    await act(async () => {
+      await reopened.store.getState().resume();
+      await reopened.controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.4385, lat: 40.1385 }, observedAt: later, accuracyMeters: 6, headingDegrees: 212, speedMps: 14.2 }, later));
+      await reopened.controller.dispatch(offRouteChangedEvent("off-route", later));
+      reopened.tick();
+    });
+    expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-reason", "off-route");
+    expect(screen.queryByText(/Head to the route/)).toBeNull();
   });
 
   it("keeps the neutral line for a GPS wobble once the rider was on the route", async () => {
@@ -2579,7 +2610,9 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
       }),
     });
 
-    expect(screen.getByTestId("ride-off-route-distance")).toHaveTextContent("900 ft off route");
+    // Never on the line yet: one line says where it is and how far, once.
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
+    expect(screen.queryByTestId("ride-off-route-distance")).toBeNull();
     // Not "0.0" (the finish the matcher projected) and not a dash: the route's own length.
     expect(screen.getByTestId("ride-metric-value-1").textContent).toMatch(/^\d/);
     expect(screen.getByTestId("ride-metric-value-1")).not.toHaveTextContent(/^0(\.0)?$/);

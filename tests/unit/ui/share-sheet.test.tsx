@@ -132,6 +132,8 @@ describe("ShareSheet — the small sheet", () => {
   it("offers Download GPX beside the link", () => {
     render(<ShareSheet service={service()} source={source()} onClose={() => {}} />);
     expect(screen.getByTestId("share-download-gpx")).toBeInTheDocument();
+    // "Start and finish hidden" is about the link; the file must not borrow the promise.
+    expect(screen.getByTestId("share-gpx-note")).toHaveTextContent("exact start and finish");
   });
 
   it("waits for the rider to ask before showing a missing-name error", async () => {

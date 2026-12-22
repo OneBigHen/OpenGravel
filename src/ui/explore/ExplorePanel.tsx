@@ -98,13 +98,16 @@ function RoutePreview({ entry, mapboxToken }: { readonly entry: CatalogEntry; re
     ? null
     // Square maps keep the full route framed inside the compact thumbnail.
     : staticRouteMapUrl(entry.previewGeometry ?? entry.geometry, { token: mapboxToken, width: 256, height: 256, night });
-  if (mapUrl !== null) {
+  // No signal, no map image: the route's own line stands in for a broken picture.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (mapUrl !== null && mapUrl !== failedUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a remote static map, sized by CSS; next/image would proxy it.
       <img
         className="og-explore-card__preview og-explore-card__preview--map"
         src={mapUrl}
         alt={`${entry.name} on a map`}
+        onError={() => setFailedUrl(mapUrl)}
         loading="lazy"
         decoding="async"
         width={256}
@@ -1015,14 +1018,14 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
       {lens === "ride" ? <>
         {/* Where to ride this weekend, above the list: three rides within reach,
             each with the day's forecast and the truth about its surface. No
-            position, no strip. */}
-        <WeekendPicks
+            position, no strip; nor over the results of a typed search. */}
+        {(query.search ?? "") !== "" ? null : <WeekendPicks
           entries={entries}
           {...(origin === undefined ? {} : { origin })}
           {...(weekendBike === undefined ? {} : { bike: weekendBike })}
           {...(hiddenIds === undefined ? {} : { hiddenIds })}
           {...(mapboxToken === undefined ? {} : { mapboxToken })}
-        />
+        />}
         {locationNote !== null ? <p className="og-explore__note" role="status">{locationNote}</p> : null}
         {noRidesAtAll ? (
           // Nothing to browse yet: say what is missing and offer the one action.
@@ -1125,7 +1128,8 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
         </>}
       </> : <ThingsFeed />}
       </div>
-      {canShowMap && phone && lens === "ride" ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
+      {/* Nothing matched: no map of nothing, and no pill over "Clear filters". */}
+      {canShowMap && phone && lens === "ride" && !noMatch ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
     </main>
   );
 }

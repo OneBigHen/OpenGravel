@@ -7,7 +7,7 @@
  * no name box to fill first and no second save.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { LibraryServicePort } from "@/application/library/library-service";
 import type { SelectedOfflineRoute } from "@/application/offline/selected-offline-route";
@@ -40,12 +40,30 @@ export function useOneTapSave(input: {
   readonly libraryService: LibraryServicePort | undefined;
   readonly route: SelectedOfflineRoute | null;
   readonly automaticName: string;
+  /** The library ride whose own saved line is on screen: it is saved already. */
+  readonly savedFrom?: RideId | null;
 }): OneTapSave {
-  const { document, libraryService, route, automaticName } = input;
+  const { document, libraryService, route, automaticName, savedFrom = null } = input;
   const [state, setState] = useState<OneTapSaveState>("idle");
   const [savedTitle, setSavedTitle] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const savedId = useRef<RideId | null>(null);
+
+  // Opened from My rides, "Save" kept a second copy of the same ride (QA 2026-12-22).
+  // A ride deleted since is not in the list, and can be saved again.
+  useEffect(() => {
+    if (savedFrom === null || libraryService === undefined) return;
+    let live = true;
+    void libraryService.listRides().then((rides) => {
+      const kept = rides.find((ride) => ride.rideId === savedFrom);
+      if (!live || kept === undefined || savedId.current !== null) return;
+      savedId.current = savedFrom;
+      setSavedTitle(kept.title);
+      setState((current) => (current === "idle" ? "saved" : current));
+    }, () => undefined);
+    return (): void => { live = false; };
+  }, [libraryService, savedFrom]);
+
   const canSave = libraryService !== undefined && state !== "saving" && state !== "saved";
 
   const save = async (): Promise<void> => {

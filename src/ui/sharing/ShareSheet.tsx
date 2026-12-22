@@ -513,6 +513,10 @@ export function ShareSheet({ service, source, waypoints, onClose }: ShareSheetPr
             </button>
           ) : null}
         </div>
+        {/* The privacy line above is the link's; a file to ride from needs the whole route. */}
+        {privacy.hideStart || privacy.hideFinish || privacy.trimMetersFromEnds > 0 || privacy.blurCoordinates ? (
+          <p className="og-share-sheet__note" data-testid="share-gpx-note">The GPX file is the full route, with its exact start and finish.</p>
+        ) : null}
         {gpxError ? (
           <p className="og-planner__error" role="alert">
             Could not make the GPX file.

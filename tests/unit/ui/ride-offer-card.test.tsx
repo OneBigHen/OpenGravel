@@ -25,4 +25,18 @@ describe("ride offer swipe", () => {
     expect(onSkip).not.toHaveBeenCalled();
     expect(card.style.getPropertyValue("--og-offer-dx")).toBe("0px");
   });
+
+  it("keeps the offer's real countdown when the card comes back from under the menu", () => {
+    render(<RideOfferCard summary={{ title: "Curvy loop", kicker: "From here", minutes: 45, distanceMeters: 30000, chips: [], spoken: "" }}
+      shownAt={new Date(Date.now() - 18_000).toISOString()} lifetimeMs={30000} onTake={vi.fn()} onSkip={vi.fn()} />);
+    expect(screen.getByLabelText(/1[12] seconds left/)).toBeInTheDocument();
+    expect(parseInt(screen.getByTestId("ride-offer").style.getPropertyValue("--og-offer-delay"), 10)).toBeLessThanOrEqual(-18_000);
+  });
+
+  it("reads a long ride in hours, never '233 min'", () => {
+    render(<RideOfferCard summary={{ title: "Fun Ride", kicker: "Shared route", minutes: 233, distanceMeters: 180_000, chips: [], spoken: "" }}
+      shownAt={new Date().toISOString()} lifetimeMs={30000} onTake={vi.fn()} onSkip={vi.fn()} />);
+    expect(screen.getByTestId("ride-offer-figures").textContent?.replace(/\s+/g, " ")).toMatch(/^3 h 53 min ?112 mi$/);
+    expect(screen.getByTestId("ride-offer")).toHaveAccessibleName(/3 hours 53 minutes, 112 mi/);
+  });
 });

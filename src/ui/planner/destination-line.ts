@@ -35,6 +35,11 @@ function placeName(placeLabel: string): string | null {
   return label.split(",")[0]?.trim() || label;
 }
 
+/** The town in a geocoder's "Near <town>", or `null` for a place's own name. */
+function nearTown(place: string): string | null {
+  return /^Near (.+)$/.exec(place)?.[1] ?? null;
+}
+
 export function destinationLineFor(input: {
   readonly placeLabel: string;
   readonly loopRide: boolean;
@@ -44,6 +49,9 @@ export function destinationLineFor(input: {
   if (title.length > 0) return title;
   const place = placeName(input.placeLabel);
   if (place === null) return null;
+  // Out of town the geocoder says "Near <town>": it reads as a sentence, not a name.
+  const near = nearTown(place);
+  if (near !== null) return input.loopRide ? `Loop near ${near}` : `To near ${near}`;
   return `${input.loopRide ? "Loop from" : "To"} ${place}`;
 }
 
@@ -74,8 +82,8 @@ export function automaticRideName(input: {
     : place === null
       ? input.loopRide ? "My loop" : "My ride"
       : input.loopRide
-        ? /\bloop$/i.test(place) ? place : `${place} loop`
-        : `To ${place}`;
+        ? /\bloop$/i.test(place) ? place : `${nearTown(place) ?? place} loop`
+        : nearTown(place) === null ? `To ${place}` : `To near ${nearTown(place)}`;
   const length = miles(input.distanceMeters);
   return length === null ? base : `${base}, ${length} mi`;
 }

@@ -447,6 +447,18 @@ the primary button.
   (320 px phones, small landscape phones) shows numbers without units; both are still spoken,
   and the caption names the reading. In landscape the strip lines up with the card past a
   left notch. Keyboard: the End question takes the focus to Keep riding and gives it back to End.
+- 2026-12-22 Rider sweep. A label on a fill uses that fill's own ink: --og-on-primary on the
+  primary fill, --og-surface on warn and danger, never --og-ink (the crash screen's "I'm OK" was
+  1.8:1). A test checks every rule. The crash screen's Call 911 is the danger fill. No offer or
+  suggestion card sits over the open ride menu. A rider who starts off the line reads "Head to the
+  route · 100 ft" in the turn card. Offers over an hour read "3 h 53 min". On phones up to 360 px
+  the ride menu's figures are two by two.
+- 2026-12-22 A drawn route line keeps its true shape. The thumbnail, the ride's finish sketch and the
+  ride card fit the line into their box with one scale, centred, never stretched to fill it; the
+  My rides line box is square like its frame. When a map image cannot load, that line takes its
+  place. A ride opened from My rides reads "Saved"; planning it again brings "Save" back. The
+  phone's Stops button opens the sheet at the stop choices. The Emergency card's 911 button wears the
+  danger fill and its ink, like the crash screen's (owner OK'd changing the frozen card).
 
 ## Open proposals
 

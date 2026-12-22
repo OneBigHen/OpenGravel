@@ -142,6 +142,17 @@ describe("Explore across the country", () => {
     expect(screen.getByTestId("chip-twisty")).toBeInTheDocument();
   });
 
+  it("drops the Map pill when a search matches nothing, so Clear filters is free", async () => {
+    stubPhone(true);
+    window.history.replaceState({}, "", "/explore?search=zzqqxxy");
+    render(<ExplorePanel entries={[curated]} library={library(rows)} map={{ hostFactory: createStubMapHostFactory().factory, basemap: "empty", onOpen: vi.fn() }} />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzqqxxy" } });
+    await waitFor(() => expect(screen.getByTestId("explore-clear-filters")).toBeInTheDocument());
+    expect(screen.queryByTestId("routes-pill")).toBeNull();
+    fireEvent.click(screen.getByTestId("explore-clear-filters"));
+    await waitFor(() => expect(screen.getByTestId("routes-pill")).toBeInTheDocument());
+  });
+
   it("lists only what was in view when the pill says List", async () => {
     stubPhone(true);
     window.history.replaceState({}, "", "/explore?view=list&here=-84.5,35,-83,36");

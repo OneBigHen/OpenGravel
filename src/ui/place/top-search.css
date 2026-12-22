@@ -337,8 +337,8 @@
     border-top: 1px solid var(--og-line);
   }
 
-  /* Typing a search: the home pills step away, like Google's. */
-  .og-planner:has(.og-top-search input:focus, .og-top-search .og-place-search__list:not([hidden])) .og-planner__sheet[data-idle="true"] {
+  /* Typing a search: the home pills step away, like Google's. A sideways phone's rail is not over the map, so it stays. */
+  .og-planner:has(.og-top-search input:focus, .og-top-search .og-place-search__list:not([hidden])) .og-planner__sheet[data-idle="true"]:not([data-sheet-rail="true"]) {
     visibility: hidden;
   }
 

@@ -108,9 +108,19 @@ export function createPlanningSessionStore(
     };
   });
 
+  // React reads the initial state as the server's: the page's first render must
+  // match HTML made without this phone's storage. A kept route is already in
+  // `getState()` at that moment, and showing it a frame early made React throw
+  // the whole server page away on every reopen (QA 2026-12-22).
+  const created = store.getInitialState();
+  const serverState: PlanningSessionState = {
+    ...created,
+    snapshot: { ...created.snapshot, phase: "idle", committedBundle: null, lastGoodBundle: null, selectedRouteId: null },
+  };
+
   return {
     getState: store.getState,
-    getInitialState: store.getInitialState,
+    getInitialState: () => serverState,
     subscribe: store.subscribe,
   };
 }

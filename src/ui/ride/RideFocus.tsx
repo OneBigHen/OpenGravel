@@ -77,7 +77,7 @@ import { buildRideScene } from "@/application/map/build-ride-scene";
 import type { PlaceSearchPort } from "@/application/geocoding/place-search";
 import { asRouteCandidateId } from "@/domain/route/ids";
 import { computeInsets, rideOverviewInsets, toRect, type MapInsets } from "@/application/map/insets";
-import { formatDistance } from "@/application/planner/measurements";
+import { formatDistance, formatDuration } from "@/application/planner/measurements";
 import {
   buildPlannedTrackGpx,
   downloadExport,
@@ -89,7 +89,7 @@ import { RideOfferCard } from "@/ui/ride/RideOfferCard";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
 import { RideCard } from "@/ui/ride/RideCard";
 import { opportunityDirection, opportunityReasons } from "@/application/free-ride/opportunity";
-import { headBackDirection, toRouteText } from "@/application/ride-session/head-back";
+import { headBackDirection, TO_ROUTE_START_WINDOW_SECONDS, toRouteText } from "@/application/ride-session/head-back";
 import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
 import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
@@ -635,6 +635,7 @@ export function RideFocus({
   // Once the matcher has held the rider on the line, a later "locating" is a GPS
   // wobble mid-ride, never a rider still walking to the start (Codex review).
   const [matchedOnce, setMatchedOnce] = useState(false);
+  const [sawStart, setSawStart] = useState(false);
   if (onRoute && !matchedOnce) setMatchedOnce(true);
   const progressFraction = onRoute ? viewModel?.progress.fraction ?? null : null;
 
@@ -1031,17 +1032,24 @@ export function RideFocus({
   // matcher has not placed the rider yet, so say where the route is instead of
   // "Finding you on the route…" (live QA 2026-12-12). Only before the first
   // match and on a good fix: a mid-ride wobble keeps the neutral line.
+  const secondsSinceStart = navigation?.position.observedAt == null ? null : (Date.parse(navigation.position.observedAt) - Date.parse(navigation.startedAt)) / 1000;
+  // A reload forgets whether this ride was ever on its line. Only a screen that saw
+  // the start may say "Head to the route"; the rest keep "Turn around" (Codex review).
+  if (!sawStart && secondsSinceStart !== null && secondsSinceStart <= TO_ROUTE_START_WINDOW_SECONDS) setSawStart(true);
   const toRoute = toRouteText({
     locating: terminal === null && guidance.kind === "suspended" && guidance.reason === "locating",
+    offRoute: offRouteHere && sawStart,
     matchedOnce,
     fixGood: navigation?.position.quality === "fresh-good",
-    secondsSinceStart: navigation?.position.observedAt == null ? null : (Date.parse(navigation.position.observedAt) - Date.parse(navigation.startedAt)) / 1000,
+    secondsSinceStart,
     line: availableRouteLine,
     position: navigation?.position.coordinate ?? null,
     formatDistance: formatManeuverDistance,
   });
   // The reroute's own status lives inside the card as one small line (never a pill).
   const cardNote = rerouteError ?? rerouteMessage;
+  // "Head to the route · 100 ft" already says how far.
+  const offRouteNote = (offRouteText: string | null): string | null => cardNote ?? (toRoute === null ? offRouteText : null);
   const headBackRoad = navigation?.instruction?.roadName ?? null;
   const headBackText =
     headBack?.glyph === "uturn"
@@ -1105,7 +1113,8 @@ export function RideFocus({
             data-testid="ride-maneuver"
             data-blocked={blockedCard || undefined}
             data-kind={guidance.kind}
-            data-reason={guidance.kind === "suspended" ? guidance.reason : undefined}
+            /* Not on the line yet is one plain column: there is no arrow to draw. */
+            data-reason={guidance.kind !== "suspended" ? undefined : toRoute !== null ? "to-route" : guidance.reason}
             data-compact={guidance.kind === "suspended" ? "true" : undefined}
             /*
               The card only reserves the extra row when there really is a
@@ -1245,15 +1254,17 @@ export function RideFocus({
                   way the route is, and the one thing to tap if the rider would
                   rather have a new route from here.
                 */}
-                <span className="og-ride__maneuver-symbol">
-                  <ManeuverGlyph glyph={headBack?.glyph ?? "straight"} />
-                </span>
+                {toRoute === null ? (
+                  <span className="og-ride__maneuver-symbol">
+                    <ManeuverGlyph glyph={headBack?.glyph ?? "straight"} />
+                  </span>
+                ) : null}
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">
-                  {headBackText}
+                  {toRoute ?? headBackText}
                 </p>
-                {(cardNote ?? guidance.offRouteDistanceText) === null ? null : (
+                {offRouteNote(guidance.offRouteDistanceText) === null ? null : (
                   <p className="og-ride__off-route-distance" data-testid="ride-off-route-distance">
-                    {cardNote ?? guidance.offRouteDistanceText}
+                    {offRouteNote(guidance.offRouteDistanceText)}
                   </p>
                 )}
                 {offRouteActionsShown ? (
@@ -1387,9 +1398,10 @@ export function RideFocus({
 
       {/*
         COPILOT §5: one small card, one action. Doing nothing means no, so
-        there is no "Later"; a critical alert outranks an optional road.
+        there is no "Later"; a critical alert outranks an optional road, and so
+        does the open menu: Emergency and End ride are never under a card.
       */}
-      {rideOffer === null || terminal !== null || alert !== null ? null : (
+      {rideOffer === null || sheetVisible || terminal !== null || alert !== null ? null : (
         <RideOfferCard
           key={rideOffer.id}
           summary={rideOffer.summary}
@@ -1400,7 +1412,7 @@ export function RideFocus({
         />
       )}
 
-      {liveSuggestion === null || rideOffer !== null || terminal !== null || alert !== null ? null : (
+      {liveSuggestion === null || sheetVisible || rideOffer !== null || terminal !== null || alert !== null ? null : (
         <div className="og-ride__suggestion og-ride__floating-card" data-testid="free-ride-suggestion" role="status">
           <p className="og-ride__suggestion-head">
             <strong data-testid="free-ride-suggestion-label">{liveSuggestion.label}</strong>
@@ -1413,7 +1425,7 @@ export function RideFocus({
           {(() => {
             const details = [...opportunityReasons(liveSuggestion)];
             if (liveSuggestion.durationSeconds !== undefined) {
-              details.push(`${Math.max(1, Math.round(liveSuggestion.durationSeconds / 60))} min`);
+              details.push(formatDuration(Math.max(60, liveSuggestion.durationSeconds)));
             }
             return details.length === 0 ? null : (
               <p className="og-ride__suggestion-why" data-testid="free-ride-suggestion-why">{details.join(" · ")}</p>

@@ -589,9 +589,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Night's --og-on-primary is near-black, so the sign takes the light ink. */
 :root[data-theme="night"] .og-ride__limit {
-  border-color: var(--og-map-canvas);
-  color: var(--og-map-canvas);
+  background: var(--og-ink); border-color: var(--og-map-canvas); color: var(--og-map-canvas);
 }
 
 .og-ride__float-end {
@@ -1066,6 +1066,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+.og-ride__recording > .og-ride__action { grid-column: 1 / -1; }
 .og-ride__recording p {
   grid-column: 1 / -1;
   color: var(--og-ink-2);
@@ -1701,7 +1702,7 @@
   padding: 0 14px;
   border: 1px solid var(--og-line-strong);
   border-radius: var(--og-radius-pill);
-  color: var(--og-ink);
+  color: var(--og-on-primary);
   background: var(--og-primary);
   box-shadow: var(--og-shadow-float);
   font: inherit;
@@ -1716,7 +1717,7 @@
   padding: 0 5px;
   place-items: center;
   border-radius: var(--og-radius-pill);
-  color: var(--og-ink);
+  color: var(--og-surface);
   background: var(--og-warn);
   font-size: var(--og-text-caption);
   font-variant-numeric: tabular-nums;
@@ -1880,7 +1881,7 @@
   padding: 0 13px;
   border: 1px solid var(--og-line-strong);
   border-radius: var(--og-radius-control);
-  color: var(--og-ink);
+  color: var(--og-on-primary);
   background: var(--og-primary);
   font: inherit;
   font-size: var(--og-text-meta);
@@ -1960,7 +1961,7 @@
   border: 1px solid var(--og-line-strong);
   border-radius: var(--og-radius-pill);
   background: var(--og-primary);
-  color: var(--og-ink);
+  color: var(--og-on-primary);
   box-shadow: var(--og-shadow-float);
   cursor: pointer;
 }
@@ -2191,9 +2192,9 @@
   text-transform: uppercase;
 }
 .og-ride-offer__figures {
-  display: flex;
+  display: flex; flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px;
+  gap: 4px 20px;
   font-size: var(--og-text-body);
   font-variant-numeric: tabular-nums;
 }
@@ -2202,10 +2203,7 @@
   font-weight: 700;
   line-height: 1;
 }
-.og-ride-offer__dot {
-  padding: 0 6px;
-  color: var(--og-ink-2);
-}
+.og-ride-offer__figure { display: flex; align-items: baseline; gap: 4px; }
 .og-ride-offer__title {
   font-size: var(--og-text-title);
   font-weight: 700;
@@ -2262,7 +2260,7 @@
   stroke: var(--og-primary);
   stroke-dasharray: 100;
   stroke-dashoffset: 0;
-  animation: og-offer-drain var(--og-offer-lifetime, 20s) linear forwards;
+  animation: og-offer-drain var(--og-offer-lifetime, 20s) linear var(--og-offer-delay, 0ms) forwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .og-ride-offer {
@@ -2358,7 +2356,7 @@
   border: 0;
   border-radius: var(--og-radius-sheet);
   background: var(--og-primary);
-  color: var(--og-ink);
+  color: var(--og-on-primary);
   font: inherit;
   font-size: var(--og-text-title);
   font-weight: 700;
@@ -2395,8 +2393,8 @@
 
 .og-ride-crash__call {
   border: 0;
-  background: var(--og-record);
-  color: var(--og-ink);
+  background: var(--og-danger);
+  color: var(--og-surface);
 }
 
 .og-ride-crash :is(button, a):focus-visible {
@@ -2645,6 +2643,7 @@
 
 /* Keep the full glove target on narrow bars. */
 @media (max-width: 360px) {
+  .og-ride__recording { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .og-ride__strip { column-gap: 2px; padding-left: max(var(--og-space-1), var(--og-safe-left)); padding-right: max(var(--og-space-1), var(--og-safe-right)); }
 }
 

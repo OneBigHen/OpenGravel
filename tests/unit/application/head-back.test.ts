@@ -58,4 +58,11 @@ describe("toRouteText: starting a little way off the line", () => {
     expect(toRouteText({ ...base, secondsSinceStart: 900 })).toBeNull();
     expect(toRouteText({ ...base, secondsSinceStart: null })).toBeNull();
   });
+
+  it("keeps saying it while the rider sits off the line, however long they take", () => {
+    expect(toRouteText({ ...base, locating: false, offRoute: true, secondsSinceStart: 900 })).toMatch(/^Head to the route/);
+    expect(toRouteText({ ...base, locating: false, offRoute: true, matchedOnce: true })).toBeNull();
+    // Off the line is judged from 35 m, so 38 m must not fall back to "Head back".
+    expect(toRouteText({ ...base, locating: false, offRoute: true, position: { lon: -74.99955, lat: 40.005 } })).toMatch(/^Head to the route/);
+  });
 });

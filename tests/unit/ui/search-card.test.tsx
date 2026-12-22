@@ -26,6 +26,12 @@ function card(extra: Partial<Parameters<typeof PlaceSheet>[0]> = {}) {
 }
 
 describe("universal place sheet", () => {
+  it("says how far once: the address drops a distance the line below repeats", () => {
+    card({ place: { ...place, context: "1700 Hawk Mountain Rd · 0.4 mi" } });
+    expect(screen.getByTestId("place-sheet")).toHaveTextContent("1700 Hawk Mountain Rd");
+    expect(screen.getByTestId("place-sheet").textContent?.match(/ mi\b/g)).toHaveLength(1);
+  });
+
   it("leads with Directions, names the place and labels straight-line distance away", () => {
     card({ driveTime: "5 min drive" });
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(place.name);

@@ -1205,6 +1205,21 @@ describe("buildPlannerViewModel — evidence display (04 §11, 07 §5)", () => {
   });
 });
 
+describe("added time is measured against a ride the rider can see", () => {
+  it("never reads '+1 min' on the fastest card shown because a faster one was left off", () => {
+    const third = candidate("route_third", { durationSeconds: 7_000 });
+    const unseen = candidate("route_unseen", { durationSeconds: 5_700 });
+    const all = bundle([BEST, FAST, third, unseen], BEST_ID);
+    const vm = buildPlannerViewModel(input({ session: session("ready", { committedBundle: all, lastGoodBundle: all, selectedRouteId: BEST_ID }) }));
+
+    expect(vm.routeCards.map((card) => card.routeId)).not.toContain(unseen.id);
+    const fast = required(vm.routeCards.find((card) => card.routeId === FAST_ID));
+    expect(fast.addedMinutes).toBe(0);
+    expect(fast.comparisonReference).toBe(true);
+    expect(required(vm.routeCards.find((card) => card.routeId === BEST_ID)).addedMinutes).toBe(12);
+  });
+});
+
 describe("fastestReference (06 §13)", () => {
   it("is the quickest measurable candidate, and ignores an unmeasurable one", () => {
     const unmeasurable = candidate(asRouteCandidateId("route_nan"), {

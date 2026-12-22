@@ -181,7 +181,7 @@ export function summarizeRideOffer(
       minutes,
       distanceMeters: plan.distanceMeters,
       chips,
-      spoken: `New ride: ${candidate.route.name}, ${minutes} minutes${curvy === null ? "" : `, ${curvy.toLowerCase()}`}, back here. Swipe right to take it.`,
+      spoken: `New ride: ${candidate.route.name}, ${spokenMinutes(minutes)}${curvy === null ? "" : `, ${curvy.toLowerCase()}`}, back here. Swipe right to take it.`,
     };
   }
   if (candidate.kind === "loop") {
@@ -191,7 +191,7 @@ export function summarizeRideOffer(
       minutes,
       distanceMeters: plan.distanceMeters,
       chips: ["Curvy", "Back here"],
-      spoken: `New ride: a ${minutes} minute curvy loop, back here. Swipe right to take it.`,
+      spoken: `New ride: a curvy loop, ${spokenMinutes(minutes)}, back here. Swipe right to take it.`,
     };
   }
   return {
@@ -200,7 +200,7 @@ export function summarizeRideOffer(
     minutes,
     distanceMeters: plan.distanceMeters,
     chips: ["Ends at home"],
-    spoken: `Home is ${minutes} minutes away. Swipe right to head home.`,
+    spoken: `Home is ${spokenMinutes(minutes)} away. Swipe right to head home.`,
   };
 }
 
@@ -421,4 +421,13 @@ export function parseOfferCatalog(payload: unknown): readonly OfferCatalogRoute[
       ...(typeof route.surfaceSummary === "string" ? { surfaceSummary: route.surfaceSummary } : {}),
     }];
   });
+}
+
+/** `45 → "45 minutes"`, `233 → "3 hours 53 minutes"`: how a rider hears a length. */
+export function spokenMinutes(minutes: number): string {
+  const count = (value: number, unit: string): string => `${value} ${unit}${value === 1 ? "" : "s"}`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours === 0 ? null : count(hours, "hour"), rest === 0 && hours > 0 ? null : count(rest, "minute")]
+    .filter((part) => part !== null).join(" ");
 }

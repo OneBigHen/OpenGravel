@@ -33,7 +33,7 @@ export function RecordedTrackThumbnail({ coordinates, title }: RecordedTrackThum
   return (
     <svg
       className="og-library__track-thumbnail"
-      viewBox="0 0 160 52"
+      viewBox={`0 0 ${LIBRARY_TRACK_BOX.width} ${LIBRARY_TRACK_BOX.height}`}
       role="img"
       aria-label={`Recorded track preview for ${title}`}
       data-testid="recorded-track-thumbnail"

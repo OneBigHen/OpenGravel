@@ -123,13 +123,16 @@ function rideMapUrl(ride: RideSummary, token: string | undefined, night: boolean
 /** A map image when a token exists, else the ride's own line drawn in the browser. */
 function RideThumbnail({ ride, token, night }: { readonly ride: RideSummary; readonly token: string | undefined; readonly night: boolean }) {
   const mapUrl = rideMapUrl(ride, token, night);
-  if (mapUrl !== null) {
+  // No signal, no map image: the ride's own line stands in for a broken picture.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (mapUrl !== null && mapUrl !== failedUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a remote static map; next/image would proxy it.
       <img
         className="og-rides__thumb-image"
         src={mapUrl}
         alt={`${ride.title} on a map`}
+        onError={() => setFailedUrl(mapUrl)}
         loading="lazy"
         decoding="async"
         width={400}

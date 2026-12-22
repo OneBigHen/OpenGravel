@@ -437,3 +437,17 @@ describe("createPlanningSessionStore — one attempt through the real client pat
     expect(asGeometryRef("geo_x")).toBe("geo_x");
   });
 });
+
+describe("the first render of a reopened page", () => {
+  it("shows the kept route to the app but the server's empty planner to hydration", () => {
+    const service = createClientPlanningService();
+    const kept = { id: "bundle_kept", candidates: [], selectedRouteId: null } as unknown as NonNullable<ReturnType<typeof service.snapshot>["committedBundle"]>;
+    const store = createPlanningSessionStore({
+      service: { ...service, snapshot: () => ({ ...service.snapshot(), phase: "complete" as never, committedBundle: kept, lastGoodBundle: kept }) },
+    });
+    expect(store.getState().snapshot.committedBundle).toBe(kept);
+    expect(store.getInitialState().snapshot).toMatchObject({ phase: "idle", committedBundle: null, lastGoodBundle: null });
+    // React compares snapshots by identity.
+    expect(store.getInitialState()).toBe(store.getInitialState());
+  });
+});

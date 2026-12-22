@@ -1,8 +1,8 @@
 /**
  * The one pure projection behind every drawn route line in the UI: a recorded
  * track's preview in My rides, and the ride screen's finish sketch. The line's
- * own extent is stretched into a viewBox, north up, with a fixed padding. No
- * map, no tiles, no token — geography never leaves the browser to be drawn.
+ * own extent is fitted into a viewBox in its true shape, north up and centred,
+ * with a fixed padding. No map, no tiles, no token — geography never leaves the browser to be drawn.
  */
 
 import type { Coordinate } from "@/domain/ride/types";
@@ -13,8 +13,8 @@ export interface TrackProjectionBox {
   readonly padding: number;
 }
 
-/** The library thumbnail's box: 160×52 with 6 px of breathing room. */
-export const LIBRARY_TRACK_BOX: TrackProjectionBox = { width: 160, height: 52, padding: 6 };
+/** The library thumbnail's box: square like its frame, with 6 px of breathing room. */
+export const LIBRARY_TRACK_BOX: TrackProjectionBox = { width: 80, height: 80, padding: 6 };
 
 export interface ProjectedPoint {
   readonly x: number;
@@ -38,13 +38,17 @@ export function projectTrackPoints(
   const maxLon = Math.max(...longitudes);
   const minLat = Math.min(...latitudes);
   const maxLat = Math.max(...latitudes);
-  const width = maxLon - minLon || 1;
-  const height = maxLat - minLat || 1;
-  const innerWidth = box.width - box.padding * 2;
-  const innerHeight = box.height - box.padding * 2;
+  // A degree of longitude is shorter than one of latitude; one scale for both keeps the shape.
+  const lonShrink = Math.cos(((minLat + maxLat) / 2) * (Math.PI / 180));
+  const width = (maxLon - minLon) * lonShrink;
+  const height = maxLat - minLat;
+  const scale = Math.min((box.width - box.padding * 2) / width, (box.height - box.padding * 2) / height);
+  const fitted = Number.isFinite(scale) ? scale : 0;
+  const left = (box.width - width * fitted) / 2;
+  const top = (box.height - height * fitted) / 2;
   return coordinates.map((coordinate) => ({
-    x: box.padding + ((coordinate.lon - minLon) / width) * innerWidth,
-    y: box.padding + ((maxLat - coordinate.lat) / height) * innerHeight,
+    x: left + (coordinate.lon - minLon) * lonShrink * fitted,
+    y: top + (maxLat - coordinate.lat) * fitted,
   }));
 }
 

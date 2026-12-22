@@ -58,7 +58,7 @@ import type {
 import { buildSketchCorridor } from "@/application/planner/sketch-corridor";
 import type { ShareServicePort } from "@/application/sharing/share-commands";
 import {
-  fastestReference,
+  shownFastestReference,
   isPlanningInFlight, itineraryRefFor,
 } from "@/application/planner/planner-view-model";
 import { buildRouteExplanation } from "@/application/planner/route-explanation";
@@ -321,7 +321,7 @@ export function PlannerWorkspace({
       (entry) => entry.id === bundle.selectedRouteId,
     );
     if (candidate === undefined) return null;
-    const fastest = fastestReference(bundle.candidates);
+    const fastest = shownFastestReference(bundle.candidates, bundle.selectedRouteId);
     const addedMinutes =
       fastest === null ? null : addedMinutesVsFastest(candidate, fastest);
     return buildRouteExplanation({

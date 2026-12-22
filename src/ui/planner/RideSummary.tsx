@@ -40,6 +40,7 @@ import { waypointsFromIntent, type LibraryServicePort } from "@/application/libr
 import type { SelectedOfflineRoute } from "@/application/offline/selected-offline-route";
 import type { ShareServicePort } from "@/application/sharing/share-commands";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
+import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { RideStyleControlsModel } from "@/ui/planner/RideStyleControls";
@@ -131,6 +132,8 @@ function truthOf(card: RouteCardVm): RideTruth {
 /** The quick actions around the ride; each is absent when the page cannot offer it. */
 export interface RideSummaryQuickActions {
   readonly onStyle?: (() => void) | undefined;
+  /** Opens the sheet at the stop choices and focuses the first one. */
+  readonly onStops?: (() => void) | undefined;
   /** Flies the map to a stretch of the ride; absent where there is no map to move. */
   readonly onShowExtent?: ((extent: MapExtent) => void) | undefined;
 }
@@ -160,6 +163,8 @@ export interface RideSummaryProps {
   readonly document: RideDocument;
   readonly libraryService: LibraryServicePort | undefined;
   readonly shareService: ShareServicePort | undefined;
+  /** Set while the line on screen is a ride opened from My rides, unchanged. */
+  readonly savedFrom?: RideId | null;
   /** The chosen line, saved with the ride so it reopens exactly (R3-1). */
   readonly route: SelectedOfflineRoute | null;
   readonly routeLine: { readonly routeId: string; readonly geometry: readonly Coordinate[]; readonly instructions?: readonly { readonly geometryIndex?: number }[] | undefined } | null;
@@ -199,6 +204,7 @@ export function RideSummary({
   document,
   libraryService,
   shareService,
+  savedFrom = null,
   route,
   routeLine,
   elevationSource,
@@ -258,7 +264,7 @@ export function RideSummary({
   const hero = useMemo(() => plan && card.durationSeconds !== undefined && !computing
     ? surpriseHero(plan, card.durationSeconds, roads, geometry)
     : null, [card.durationSeconds, computing, geometry, roads, plan]);
-  const saving = useOneTapSave({ document, libraryService, route, automaticName: hero?.title ?? automaticName });
+  const saving = useOneTapSave({ document, libraryService, route, automaticName: hero?.title ?? automaticName, savedFrom });
   const saveState = saving.state;
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
@@ -377,7 +383,7 @@ export function RideSummary({
     {/* The comparison switch only appears when there is a second choice. */}
     {!comparing && (cards.length > 1 || (stopTabs && onOpenDetails)) ? <div className="og-ride-links">
       {cards.length > 1 && <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={false} onClick={onCompare}>{`Compare rides (${cards.length})`}</button>}
-      {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={onOpenDetails}>Stops</button>}
+      {stopTabs && onOpenDetails && <button type="button" className="og-phone-summary__compare" data-testid="show-stop-tabs" onClick={quick?.onStops ?? onOpenDetails}>Stops</button>}
     </div> : null}
     {!comparing && !computing ? <>{conditions}{halfway}{onOpenDetails ? null : stopTabs}</> : null}
     {comparing || computing ? null : <PassportRideLine line={geometry} libraryService={libraryService} />}

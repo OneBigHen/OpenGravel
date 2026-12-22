@@ -26,6 +26,13 @@ describe("destinationLineFor", () => {
     expect(destinationLineFor({ placeLabel: "Jim Thorpe, PA", loopRide: true, rideTitle: null }))
       .toBe("Loop from Jim Thorpe");
   });
+
+  it("reads the geocoder's 'Near <town>' as a sentence", () => {
+    const placeLabel = "Near Normal Square, PA";
+    expect(destinationLineFor({ placeLabel, loopRide: true, rideTitle: null })).toBe("Loop near Normal Square");
+    expect(destinationLineFor({ placeLabel, loopRide: false, rideTitle: null })).toBe("To near Normal Square");
+    expect(automaticRideName({ rideTitle: null, placeLabel, loopRide: true, distanceMeters: 53_000 })).toBe("Normal Square loop, 33 mi");
+  });
 });
 
 describe("automaticRideName", () => {
