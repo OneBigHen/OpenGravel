@@ -103,6 +103,7 @@ export function routeFeatureCollection(scene: MapScene): GeoJsonFeatureCollectio
         role: route.role,
         tint: route.tint ?? 0,
         ...(scene.comparing === true && route.state === "alternative" ? { compare: true } : {}),
+        ...(scene.quietChoices === true && route.state === "alternative" ? { quiet: true } : {}),
         selected: isSelected(scene.selectedObject, { kind: "route", routeId: route.id }),
         ...(surface === null ? {} : { surface }),
       },

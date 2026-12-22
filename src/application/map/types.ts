@@ -474,6 +474,8 @@ export interface MapScene {
    * full strength instead of their quiet look. Presentation only.
    */
   readonly comparing?: boolean;
+  /** The choices the rider did not pick are one thin grey, unlabelled: the cards name them, the map only shows where they go. */
+  readonly quietChoices?: boolean;
   readonly selectedObject: MapObjectRef | null;
   /**
    * Nearby places (happy hours, events) drawn as pills over the basemap and

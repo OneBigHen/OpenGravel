@@ -1,0 +1,130 @@
+/**
+ * Words for a set of rides shown side by side (the "next" home, `src/ui/next`).
+ *
+ * Each ride gets a name a rider can tell apart from its neighbours and one plain
+ * reason it is in the set. Both are read from the measured answer: a road the
+ * route really follows, the way it really heads. A reason is a comparison, so it
+ * is only said when every ride in the set measured that trait.
+ */
+
+import { routeChoiceWords } from "@/application/planner/route-choice-words";
+import { bearingDegrees, loopCentroid } from "@/application/planner/loop-heading";
+import type { RouteCardVm } from "@/application/planner/planner-view-model";
+import type { Coordinate, RideDocument } from "@/domain/ride/types";
+import type { RouteInstruction } from "@/domain/route/types";
+
+export type RoadTaste = "curvy" | "mixed" | "dirt";
+
+/** The three kinds of road a rider asks for, as the planner's own settings. */
+export const ROAD_TASTES: Readonly<Record<RoadTaste, {
+  readonly label: string;
+  readonly note: string;
+  readonly roadCharacter: RideDocument["intent"]["roadCharacter"];
+  readonly surface: RideDocument["intent"]["surface"]["preference"];
+}>> = {
+  curvy: { label: "Twisty pavement", note: "Bends first, gravel kept low", roadCharacter: "curvy", surface: "mostly-pavement" },
+  mixed: { label: "Some gravel", note: "Mostly paved, a taste of dirt", roadCharacter: "balanced", surface: "mixed" },
+  dirt: { label: "Most dirt", note: "As much gravel as the time allows", roadCharacter: "balanced", surface: "dirt-preferred" },
+};
+
+export const RIDE_HOURS = [60, 120, 180, 300] as const;
+
+export function tasteOf(intent: RideDocument["intent"]): RoadTaste {
+  if (intent.surface.preference === "dirt-preferred") return "dirt";
+  return intent.surface.preference === "mixed" ? "mixed" : "curvy";
+}
+
+export interface RideSetEntry {
+  readonly card: RouteCardVm;
+  readonly line: readonly Coordinate[];
+  readonly instructions?: readonly RouteInstruction[] | undefined;
+}
+
+export interface RideSetWords {
+  readonly name: string;
+  readonly reason: string;
+}
+
+const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"] as const;
+
+/** Which way a loop goes from its start, or `null` when the line does not say. */
+export function headsToward(line: readonly Coordinate[]): string | null {
+  const from = line[0];
+  const middle = loopCentroid(line);
+  if (from === undefined || middle === null || line.length < 3) return null;
+  return COMPASS[Math.round(bearingDegrees(from, middle) / 45) % 8] ?? null;
+}
+
+/** Named country roads by how far the ride follows them, longest first. Route numbers are not names. */
+export function namedRoads(instructions: readonly RouteInstruction[] | undefined): readonly string[] {
+  const meters = new Map<string, number>();
+  for (const step of instructions ?? []) {
+    const name = (step.roadName ?? "").replace(/\s*\(.*?\)/g, "").split(/[;,]/)[0]?.trim() ?? "";
+    if (name === "" || /\d/.test(name) || !(step.distanceMeters > 0)) continue;
+    meters.set(name, (meters.get(name) ?? 0) + step.distanceMeters);
+  }
+  return [...meters].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+}
+
+function shortRoad(name: string): string {
+  return name.replace(/\b(Road|Street|Avenue|Drive|Lane|Highway)$/i, (word) =>
+    ({ road: "Rd", street: "St", avenue: "Ave", drive: "Dr", lane: "Ln", highway: "Hwy" })[word.toLowerCase()] ?? word);
+}
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+const REASONS: Readonly<Record<string, string>> = {
+  Twistiest: "most bends",
+  Quickest: "home soonest",
+  "Most dirt": "most gravel",
+  "Fewest busy roads": "quietest roads",
+};
+
+export function rideSetWords(rides: readonly RideSetEntry[], loop: boolean): readonly RideSetWords[] {
+  const words = routeChoiceWords(rides.map((ride) => ride.card));
+  const roads = rides.map((ride) => namedRoads(ride.instructions));
+  const used = new Set<string>();
+  return rides.map((ride, index) => {
+    const beside = new Set(roads.flatMap((names, other) => (other === index ? [] : names.slice(0, 3))));
+    const heading = loop ? headsToward(ride.line) : null;
+    const own = roads[index] ?? [];
+    const fallback = heading === null ? (loop ? `Loop ${index + 1}` : `Way ${index + 1}`) : `${capital(heading)} loop`;
+    const road = own.find((name) => !beside.has(name) && !used.has(name)) ?? own.find((name) => !used.has(name));
+    const name = road === undefined ? fallback : loop ? `${shortRoad(road)} loop` : `Via ${shortRoad(road)}`;
+    if (road !== undefined) used.add(road);
+    const word = REASONS[words[ride.card.routeId] ?? ""];
+    const bends = ride.card.measurements?.curvyMi ?? null;
+    const parts = [
+      heading === null ? null : `Heads ${heading}`,
+      word ?? (bends !== null && bends > 0 ? `${bends} mi of bends` : null),
+    ].filter((part): part is string => part !== null);
+    return { name, reason: capital(parts.join(" · ")) };
+  });
+}
+
+/** Whole minutes a ride leaving now gets home after sunset; `null` when it is home in the light or unknown. */
+export function minutesAfterDark(sunsetIso: string | null, nowMs: number, seconds: number | undefined): number | null {
+  const sunset = sunsetIso === null ? Number.NaN : Date.parse(sunsetIso);
+  if (seconds === undefined || !Number.isFinite(sunset) || !Number.isFinite(seconds)) return null;
+  const late = Math.round((nowMs + seconds * 1000 - sunset) / 60_000);
+  return late > 0 ? late : null;
+}
+
+/**
+ * Which rides the cards show and in what order. Until the rider picks one, the
+ * recommended ride leads. After that the cards hold still: a late answer joins
+ * at the end instead of moving the card under a thumb.
+ */
+export function rideOrder<T extends string>(input: {
+  readonly before: readonly T[];
+  readonly offered: readonly T[];
+  readonly chosen: T | null;
+  readonly picked: boolean;
+  readonly most: number;
+}): readonly T[] {
+  const { before, offered, chosen, picked, most } = input;
+  const lead = picked ? before.filter((id) => offered.includes(id)) : chosen === null ? [] : [chosen];
+  const order = [...new Set([...lead, ...offered])].slice(0, most);
+  if (chosen === null || order.includes(chosen) || !offered.includes(chosen)) return order;
+  return [...order.slice(0, most - 1), chosen];
+}

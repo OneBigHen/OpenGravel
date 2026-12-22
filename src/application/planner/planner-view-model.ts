@@ -357,6 +357,12 @@ export interface PlannerViewModelInput {
    * line can say "Fine for <bike>". Absent reads "your bike".
    */
   readonly bikeName?: string;
+  /**
+   * The rides a screen is already showing, when it holds its own list still
+   * (the redesigned home). Without it the list is the first three plus the
+   * chosen one, so choosing another ride can drop the recommended one.
+   */
+  readonly heldRouteIds?: readonly RouteCandidateId[];
 }
 
 /**
@@ -737,8 +743,10 @@ export function fastestReference(
 function chooseCards(
   candidates: readonly RouteCandidate[],
   selectedRouteId: RouteCandidateId | null,
+  held: readonly RouteCandidateId[] = [],
 ): readonly RouteCandidate[] {
-  const head = candidates.slice(0, MAX_ROUTE_CARDS);
+  const kept = candidates.filter((candidate) => held.includes(candidate.id));
+  const head = [...kept, ...candidates.filter((candidate) => !kept.includes(candidate))].slice(0, MAX_ROUTE_CARDS);
   if (selectedRouteId === null) return head;
   if (head.some((candidate) => candidate.id === selectedRouteId)) return head;
   const selected = candidates.find((candidate) => candidate.id === selectedRouteId);
@@ -753,8 +761,9 @@ function chooseCards(
 export function shownFastestReference(
   candidates: readonly RouteCandidate[],
   selectedRouteId: RouteCandidateId | null,
+  held: readonly RouteCandidateId[] = [],
 ): RouteCandidate | null {
-  return fastestReference(chooseCards(candidates, selectedRouteId));
+  return fastestReference(chooseCards(candidates, selectedRouteId, held));
 }
 
 /**
@@ -808,10 +817,11 @@ function routeCards(
   routeTraffic?: { readonly routeId: string; readonly label: string } | null,
   provisional = false,
   bike?: RideTruthBike,
+  held: readonly RouteCandidateId[] = [],
 ): readonly RouteCardVm[] {
   if (bundle === null) return [];
-  const reference = shownFastestReference(bundle.candidates, selectedRouteId);
-  return bestRideFirst(chooseCards(bundle.candidates, selectedRouteId), bundle, selectedRouteId).map((candidate) => {
+  const reference = shownFastestReference(bundle.candidates, selectedRouteId, held);
+  return bestRideFirst(chooseCards(bundle.candidates, selectedRouteId, held), bundle, selectedRouteId).map((candidate) => {
     const role = roleFor(bundle.roles, candidate.id);
     // OGV-D-183 — placeholder role mirror. The client bundle's `roles` stay
     // empty until Task 3.3 (OGV-D-168), while the product's recommendation today
@@ -1257,6 +1267,7 @@ export function buildPlannerViewModel(
     input.routeTraffic,
     session.phase === "primary-ready" || session.phase === "alternatives-loading",
     truthBike(document, input.bikeName),
+    input.heldRouteIds,
   );
   const disabledReason = disabledReasonFor(document, session.phase, derived);
   const rows = pointRows(document, input.placeNameFor);

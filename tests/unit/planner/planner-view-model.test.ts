@@ -688,6 +688,19 @@ describe("buildPlannerViewModel — route cards", () => {
     expect(vm.routeCards.some((card) => card.routeId === selected)).toBe(true);
     expect(vm.routeCards.filter((card) => card.isSelected)).toHaveLength(1);
   });
+
+  it("does not drop a ride a screen is holding when another is chosen", () => {
+    const ids = ["route_1", "route_2", "route_3", "route_4"].map((id) => asRouteCandidateId(id));
+    const candidates = ids.map((id) => candidate(id, { durationSeconds: 6_000, distanceMeters: 100_000 }));
+    const [first, second, , fourth] = ids.map(required) as [typeof ids[number], typeof ids[number], typeof ids[number], typeof ids[number]];
+    const vm = buildPlannerViewModel(
+      input({
+        session: session("ready", { committedBundle: bundle(candidates, first), selectedRouteId: first }),
+        heldRouteIds: [fourth, first, second],
+      }),
+    );
+    expect(vm.routeCards.map((card) => card.routeId).sort()).toEqual([first, second, fourth].sort());
+  });
 });
 
 describe("buildPlannerViewModel — the object list (04 §15)", () => {

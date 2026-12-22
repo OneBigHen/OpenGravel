@@ -4,6 +4,7 @@ import { RidePacksProvider } from "@/ui/offline/ride-packs-context";
 import { createBrowserRidePackService } from "@/app/ride-pack-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePlanningTelemetry } from "@/app/use-planning-telemetry";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 
 // The renderer's own stylesheet (canvas positioning, attribution controls). It is
@@ -56,6 +57,8 @@ import { createShareRepository } from "@/infrastructure/storage/share-repository
 import { createPublishedShareRepository } from "@/infrastructure/storage/published-share-repository";
 import type { AdvisorProposalClient } from "@/application/advisor/ports/advisor-proposal-client";
 import { PlannerWorkspace } from "@/ui/planner/PlannerWorkspace";
+import { useActivityMode } from "@/ui/stores/activity-mode";
+import { clearUiLayoutBoot, useUiLayout } from "@/ui/stores/ui-layout";
 import { RideAdvisorProvider, type AdvisorAppliedNext } from "@/ui/planner/RideAdvisor";
 import { isPlanningInFlight, nextPlacementTarget } from "@/application/planner/planner-view-model";
 import { createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
@@ -110,6 +113,9 @@ export interface PlannerClientProps {
   /** The public Mapbox token the `mapbox` basemap draws with (OGV-D-265). */
   readonly mapboxToken?: string;
 }
+
+// Its own bundle: riders on today's planner never download it.
+const NextPlanner = dynamic(() => import("@/ui/next/NextPlanner").then((mod) => mod.NextPlanner));
 
 /**
  * The planner's local history and candidate geometry must share one store. The
@@ -424,6 +430,33 @@ export function PlannerClient({
     return outcome;
   }, [repository, geometryStore, rideSessions, router, recordingWorkflow]);
 
+  const rideActions = useMemo(
+    () => ({ start: startRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }),
+    [startRide, recordRide, startFreeRide, startBreadcrumb, rideInProgress],
+  );
+  // The redesigned home (`/?ui=next`). Hikes stay on today's planner, and so
+  // does anything the new home hands over (stops, drawing) until the rider is done.
+  const hiking = useActivityMode() === "hike";
+  const next = useUiLayout() === "next" && !hiking;
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { if (!next) clearUiLayoutBoot(); }, [next]);
+  // One set of props for both faces of the planner: they draw the same ride.
+  const planner = {
+    ...(mapboxToken === undefined ? {} : { mapboxToken }),
+    rideDocumentStore,
+    planningSessionStore,
+    geometryStore,
+    places,
+    preparationProviders,
+    bikes: garage.bikes,
+    libraryService,
+    shareService,
+    basemap,
+    mapHostFactory: hostFactory,
+    rideActions,
+    ...(assetBasePath === undefined ? {} : { assetBasePath }),
+  };
+
   return (
     <RideAdvisorProvider
       enabled={advisorEnabled}
@@ -435,21 +468,12 @@ export function PlannerClient({
     >
       <InstalledOfflineAreasProvider regions={offlineRegions}>
         <RidePacksProvider value={ridePacks}>
-          <PlannerWorkspace
-            {...(mapboxToken === undefined ? {} : { mapboxToken })}
-            rideDocumentStore={rideDocumentStore}
-            planningSessionStore={planningSessionStore}
-            geometryStore={geometryStore}
-            places={places}
-            preparationProviders={preparationProviders}
-            bikes={garage.bikes}
-            libraryService={libraryService}
-            shareService={shareService}
-            basemap={basemap}
-            mapHostFactory={hostFactory}
-            rideActions={{ start: startRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }}
-            {...(assetBasePath === undefined ? {} : { assetBasePath })}
-          />
+          {next && !editing ? (
+            <NextPlanner {...planner} onEdit={() => setEditing(true)} />
+          ) : (
+            <PlannerWorkspace {...planner} />
+          )}
+          {next && editing ? <button type="button" className="og-next-return" data-testid="next-return" onClick={() => setEditing(false)}>Done, show my ride</button> : null}
         </RidePacksProvider>
       </InstalledOfflineAreasProvider>
     </RideAdvisorProvider>
