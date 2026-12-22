@@ -27,7 +27,7 @@
 .og-next__grip i { width: 40px; height: 5px; border-radius: var(--og-radius-pill); background: var(--og-line-strong); }
 .og-next__pager { display: flex; gap: 10px; overflow-x: auto; padding: 3px 16px; scroll-padding: 0 16px; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; }
 .og-next__pager::-webkit-scrollbar { display: none; }
-.og-next .og-next__card { flex: 0 0 calc(100% - 34px); display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 4px 10px; min-height: 124px; padding: 14px; border-radius: var(--og-radius-card); background: var(--og-surface-2); text-align: left; scroll-snap-align: start; }
+.og-next .og-next__card { flex: 0 0 calc(100% - 34px); display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 4px 10px; min-height: 124px; padding: 14px; border-radius: var(--og-radius-card); background: var(--og-surface-2); text-align: left; scroll-snap-align: start; scroll-snap-stop: always; }
 .og-next .og-next__card--other, .og-next .og-next__card--wait { flex-basis: 58%; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; color: var(--og-ink-2); }
 .og-next__card-text { min-width: 0; }
 .og-next__card-text > * { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -57,6 +57,7 @@
 .og-next :is(.og-next__go, .og-next__square, .og-next__pill, .og-next__round):active { transform: scale(var(--og-press-scale)); }
 
 .og-next__more { flex: 1; min-height: 0; overflow-y: hidden; overscroll-behavior: contain; padding: 0 16px calc(var(--og-safe-bottom) + 28px); }
+.og-next[data-sheet="mid"] .og-next__more { touch-action: none; }
 .og-next[data-sheet="full"] .og-next__more { overflow-y: auto; }
 .og-next[data-sheet="low"] .og-next__more { visibility: hidden; }
 .og-next__more h3 { margin: 20px 0 6px; font: 700 var(--og-text-body)/1.2 var(--og-face-display); }

@@ -159,7 +159,7 @@ export function NextPlanner({
       ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
       : { top: 88, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 200)), left: 30 });
   }, []);
-  const { sheetRef, headRef, tabsRef, level, setLevel, step, onPointerDown, justDragged } = useRideSheet(onRest);
+  const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
   const open = (level !== "low" || wide) && ride !== undefined;
 
@@ -260,7 +260,7 @@ export function NextPlanner({
               onPointerDown={() => { byHand.current = true; }} onWheel={() => { byHand.current = true; }}>
               {rides.map(({ card, line }, index) => (
                 <RideCard key={card.routeId} card={card} line={line} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
-                  onChoose={() => { byHand.current = false; if (index === chosen) step(); else select(card.routeId); }} />
+                  onChoose={() => { byHand.current = false; if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
               ))}
               {planning ? <div className="og-next__card og-next__card--wait" role="status">Looking for more rides…</div>
                 : loop ? <button type="button" className="og-next__card og-next__card--other" data-testid="next-other" onClick={otherWay}><Icon name="other" />Show other rides</button> : null}
@@ -287,7 +287,7 @@ export function NextPlanner({
             </>}
           </div>
         </div>
-        <div className="og-next__more" inert={!open} data-testid="next-details">
+        <div ref={bodyRef} className="og-next__more" onPointerDown={onBodyPointerDown} inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} onEdit={onEdit} /> : null}
         </div>
       </section>

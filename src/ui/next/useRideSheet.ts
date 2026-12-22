@@ -4,6 +4,8 @@ export type SheetLevel = "low" | "mid" | "full";
 const LEVELS: readonly SheetLevel[] = ["low", "mid", "full"];
 const SLOP_PX = 7;
 const THROW_MS = 180;
+/** Stands in for a pointer id while a touch on the details moves the sheet. */
+const TOUCH = -1;
 
 interface Drag { readonly id: number; readonly x: number; readonly y: number; readonly from: number; live: boolean; top: number; last: number; at: number; speed: number }
 
@@ -17,6 +19,8 @@ export function useRideSheet(onRest: (coveredPx: number, level: SheetLevel, shee
   /** Everything the low sheet shows; the rest scrolls below it. */
   const headRef = useRef<HTMLDivElement | null>(null);
   const tabsRef = useRef<HTMLElement | null>(null);
+  /** The details below the head: they scroll, and at their top they pull the sheet down. */
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const [level, setLevel] = useState<SheetLevel>("low");
   const levelRef = useRef(level);
   const drag = useRef<Drag | null>(null);
@@ -47,28 +51,36 @@ export function useRideSheet(onRest: (coveredPx: number, level: SheetLevel, shee
     return () => { window.removeEventListener("resize", place); observer?.disconnect(); };
   }, [place]);
 
+  const begin = useCallback((id: number, x: number, y: number, at: number): void => {
+    drag.current = { id, x, y, from: topOf(levelRef.current), live: false, top: 0, last: y, at, speed: 0 };
+  }, [topOf]);
   const onPointerDown = useCallback((event: PointerEvent<HTMLElement>): void => {
     if (event.button > 0) return;
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, from: topOf(levelRef.current), live: false, top: 0, last: event.clientY, at: event.timeStamp, speed: 0 };
-  }, [topOf]);
+    begin(event.pointerId, event.clientX, event.clientY, event.timeStamp);
+  }, [begin]);
+  /** The details move the sheet too, until it is full: then a finger scrolls them. */
+  const onBodyPointerDown = useCallback((event: PointerEvent<HTMLElement>): void => {
+    if (levelRef.current === "mid" && event.pointerType !== "mouse") onPointerDown(event);
+  }, [onPointerDown]);
 
   useEffect(() => {
-    const move = (event: globalThis.PointerEvent): void => {
+    const follow = (id: number, x: number, y: number, at: number): void => {
       const now = drag.current;
       const element = sheetRef.current;
-      if (now === null || element === null || event.pointerId !== now.id) return;
-      const dy = event.clientY - now.y;
+      if (now === null || element === null || id !== now.id) return;
+      const dy = y - now.y;
       if (!now.live) {
-        if (Math.abs(dy) < SLOP_PX || Math.abs(dy) < Math.abs(event.clientX - now.x)) return;
+        if (Math.abs(dy) < SLOP_PX || Math.abs(dy) < Math.abs(x - now.x)) return;
         now.live = true;
         element.dataset["dragging"] = "true";
       }
-      now.speed = 0.6 * now.speed + (0.4 * (event.clientY - now.last)) / Math.max(1, event.timeStamp - now.at);
-      now.last = event.clientY;
-      now.at = event.timeStamp;
+      now.speed = 0.6 * now.speed + (0.4 * (y - now.last)) / Math.max(1, at - now.at);
+      now.last = y;
+      now.at = at;
       now.top = Math.max(0, Math.min(topOf("low") + 24, now.from + dy));
       element.style.setProperty("--og-next-y", `${now.top}px`);
     };
+    const letGo = (): void => { if (drag.current?.id !== TOUCH) end(); };
     const end = (): void => {
       const now = drag.current;
       drag.current = null;
@@ -80,18 +92,47 @@ export function useRideSheet(onRest: (coveredPx: number, level: SheetLevel, shee
       if (next === levelRef.current) place();
       else setLevel(next);
     };
+    const move = (event: globalThis.PointerEvent): void => follow(event.pointerId, event.clientX, event.clientY, event.timeStamp);
+    // Full sheet: a pull down that starts at the top of the details moves the
+    // sheet. The browser owns touch scrolling, so this has to refuse it early.
+    const body = bodyRef.current;
+    let pull: { readonly x: number; readonly y: number } | null = null;
+    const touchStart = (event: TouchEvent): void => {
+      const finger = event.touches.length === 1 && levelRef.current === "full" && (body?.scrollTop ?? 0) <= 0 ? event.touches[0] : undefined;
+      pull = finger === undefined ? null : { x: finger.clientX, y: finger.clientY };
+    };
+    const touchMove = (event: TouchEvent): void => {
+      const finger = event.touches[0];
+      if (pull === null || finger === undefined) return;
+      if (drag.current?.id !== TOUCH) {
+        const down = finger.clientY - pull.y;
+        if (down <= 0 || down < Math.abs(finger.clientX - pull.x)) { pull = null; return; }
+        begin(TOUCH, pull.x, pull.y, event.timeStamp);
+      }
+      if (event.cancelable) event.preventDefault();
+      follow(TOUCH, finger.clientX, finger.clientY, event.timeStamp);
+    };
+    const touchEnd = (): void => { pull = null; if (drag.current?.id === TOUCH) end(); };
+    body?.addEventListener("touchstart", touchStart, { passive: true });
+    body?.addEventListener("touchmove", touchMove, { passive: false });
+    body?.addEventListener("touchend", touchEnd);
+    body?.addEventListener("touchcancel", touchEnd);
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
+    window.addEventListener("pointerup", letGo);
+    window.addEventListener("pointercancel", letGo);
     return () => {
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("pointerup", letGo);
+      window.removeEventListener("pointercancel", letGo);
+      body?.removeEventListener("touchstart", touchStart);
+      body?.removeEventListener("touchmove", touchMove);
+      body?.removeEventListener("touchend", touchEnd);
+      body?.removeEventListener("touchcancel", touchEnd);
     };
-  }, [topOf, place]);
+  }, [topOf, place, begin]);
 
   /** True for the click a browser makes when a drag ends: that is not a tap. */
   const justDragged = useCallback((): boolean => performance.now() - draggedAt.current < 80, []);
   const step = useCallback((): void => setLevel((now) => (now === "low" ? "mid" : now === "mid" ? "full" : "low")), []);
-  return { sheetRef, headRef, tabsRef, level, setLevel, step, onPointerDown, justDragged };
+  return { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged };
 }
