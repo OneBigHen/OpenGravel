@@ -63,7 +63,7 @@ import { useActivityMode } from "@/ui/stores/activity-mode";
 import { clearUiLayoutBoot, useUiLayout } from "@/ui/stores/ui-layout";
 import { RideAdvisorProvider, type AdvisorAppliedNext } from "@/ui/planner/RideAdvisor";
 import { isPlanningInFlight, nextPlacementTarget } from "@/application/planner/planner-view-model";
-import { createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
+import { askOncePerLine, createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
 import { createPlanningSessionStore } from "@/ui/stores/planning-session-store";
 import { createRideDocumentStore } from "@/ui/stores/ride-document-store";
 import { activeBike, createGarage, snapshotOf } from "@/application/garage/garage-model";
@@ -115,6 +115,8 @@ export interface PlannerClientProps {
   /** The public Mapbox token the `mapbox` basemap draws with (OGV-D-265). */
   readonly mapboxToken?: string;
 }
+
+const askLineFacts = askOncePerLine((line) => fetchLineFacts(line));
 
 // Its own bundle: riders on today's planner never download it.
 const NextPlanner = dynamic(() => import("@/ui/next/NextPlanner").then((mod) => mod.NextPlanner));
@@ -247,7 +249,7 @@ export function PlannerClient({
     };
   }, []);
   // A GPX or a ready-made ride is a bare line: ask for its turns and surface while it is on screen.
-  const startTurns = useMemo(() => createStartWithTurns({ geometry: geometryStore, fetchFacts: fetchLineFacts, kept: ridePacks }), [geometryStore, ridePacks]);
+  const startTurns = useMemo(() => createStartWithTurns({ geometry: geometryStore, fetchFacts: askLineFacts, kept: ridePacks }), [geometryStore, ridePacks]);
   const planningSessionStore = useMemo(
     () => createPlanningSessionStore({
       // A route the rider just opened from Explore arrives as the answer it was

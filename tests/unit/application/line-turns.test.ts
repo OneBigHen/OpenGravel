@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { detailsAlongLine, turnsAlongLine, UNROUTED_ROAD } from "@/application/planner/line-turns";
-import { createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
+import { askOncePerLine, createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
 import { surfaceMixLabel } from "@/application/roads/engine-road-evidence";
 import type { PlanningSessionSnapshot } from "@/application/planner/planning-session";
 import type { RideHandoffRequest } from "@/application/ride-session/ride-focus-handoff";
@@ -230,5 +230,29 @@ describe("Start with turns", () => {
     expect(await answer({ error: {} }, 429)).toBeNull();
     expect((await answer({ instructions: [start], line: [[-75, 40], ["x", 40]] }))?.turns).toBeNull();
     expect((await answer({ instructions: [start], line: LINE.map(({ lon, lat }) => [lon, lat]) }))?.turns?.line).toEqual(LINE);
+  });
+});
+
+describe("one question per line", () => {
+  const line = (lat: number): Coordinate[] => [{ lon: -75, lat }, { lon: -75.1, lat }];
+
+  it("shares the answer between two planners built for the same ride", async () => {
+    const facts = { turns: null, evidence: null };
+    const ask = vi.fn(async () => facts);
+    const once = askOncePerLine(ask);
+    expect(await Promise.all([once(line(40)), once(line(40))])).toEqual([facts, facts]);
+    await once(line(40));
+    expect(ask).toHaveBeenCalledOnce();
+    await once(line(41));
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again after no answer or an error", async () => {
+    const ask = vi.fn(async (): Promise<null> => null).mockRejectedValueOnce(new Error("no signal"));
+    const once = askOncePerLine(ask);
+    await expect(once(line(40))).rejects.toThrow("no signal");
+    expect(await once(line(40))).toBeNull();
+    await once(line(40));
+    expect(ask).toHaveBeenCalledTimes(3);
   });
 });
