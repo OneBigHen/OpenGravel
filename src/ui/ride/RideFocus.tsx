@@ -280,6 +280,8 @@ const SHEET_AUTO_CLOSE_MS = 8_000;
 
 /** Why "Reroute now" is unavailable: the store's own rule, said the same way. */
 const REROUTE_FIX_REASON = "Rerouting needs a fresh, accurate GPS fix.";
+/** Not on the route yet and this close to it: the driveway or lot the ride starts from. */
+const BESIDE_ROUTE_METERS = 500;
 
 /** Phone landscape: the card and strip share a left column, the map the rest. */
 const LANDSCAPE_QUERY = "(orientation: landscape) and (max-height: 500px)";
@@ -1010,18 +1012,6 @@ export function RideFocus({
     }
   };
 
-  /*
-    DV-10: while the rider is off the line the recovery sits on the card they
-    are already looking at, so it is one thumb away without the sheet. The
-    button calls the store's own reroute — the same action the automatic
-    reroute uses, with the same freshness rule and cooldown — so it is an
-    override, never a second loop.
-  */
-  const offRouteActionsShown =
-    terminal === null &&
-    guidance.kind === "suspended" &&
-    guidance.reason === "off-route" &&
-    rerouteAvailable;
   const rerouteFixGood = position.quality === "fresh-good";
   // Which way the route is, from the rider's own heading (never guessed: with no
   // heading the card says where, not left or right).
@@ -1048,6 +1038,17 @@ export function RideFocus({
     position: navigation?.position.coordinate ?? null,
     formatDistance: formatManeuverDistance,
   });
+  /*
+    DV-10: while the rider is off the line the recovery sits on the card they
+    are already looking at, so it is one thumb away without the sheet. The
+    button calls the store's own reroute — the same action the automatic
+    reroute uses, with the same freshness rule and cooldown — so it is an
+    override, never a second loop.
+    Not before the ride begins, though: from the driveway the way is the few feet
+    to the route, and a new route would throw away the ride just picked.
+  */
+  const besideStart = toRoute !== null && headBack !== null && headBack.meters <= BESIDE_ROUTE_METERS;
+  const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart;
   // The reroute's own status lives inside the card as one small line (never a pill).
   const cardNote = rerouteError ?? rerouteMessage;
   // "Head to the route · 100 ft" already says how far.

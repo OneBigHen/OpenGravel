@@ -44,6 +44,7 @@ import type {
 } from "@/domain/ride/ids";
 import { newRideId, newStopId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
+import type { RideNavigationEngineState } from "@/application/ride-session/navigation-engine";
 import type { RideSessionId, SessionInstructionId } from "@/domain/ride-session/ids";
 import { asSessionInstructionId } from "@/domain/ride-session/ids";
 import type { SessionNavigationState } from "@/domain/ride-session/navigation";
@@ -70,7 +71,7 @@ import {
 } from "@/application/ride-session/ride-session-controller";
 import type { RideFocusPointerPort } from "@/application/persistence/ride-focus-pointer";
 import { createRideSessionRepository } from "@/infrastructure/storage/ride-session-repository";
-import { createRideFocusStore } from "@/ui/stores/ride-focus-store";
+import { createRideFocusStore, type RideFocusStoreOptions } from "@/ui/stores/ride-focus-store";
 import {
   createRiderSettings,
   type RiderSettings,
@@ -288,6 +289,12 @@ async function harness(options: {
   readonly safety?: RideSafety;
   /** Kept rides (R3-7). */
   readonly ridePacks?: RidePackLookup;
+  /** The rider pressed Start on the last screen (8 §13), and every state on the way in. */
+  readonly handedOff?: boolean;
+  readonly onState?: (state: ReturnType<ReturnType<typeof createRideFocusStore>["getState"]>) => void;
+  readonly readRouteLine?: RideFocusStoreOptions["readRouteLine"];
+  readonly createNavigationEngine?: RideFocusStoreOptions["createNavigationEngine"];
+  readonly telemetryFromEngine?: RideFocusStoreOptions["telemetryFromEngine"];
 } = {}): Promise<Harness> {
   const instant = options.at ?? NOW;
   const databaseName = options.databaseName ?? freshDatabaseName();
@@ -318,7 +325,9 @@ async function harness(options: {
     controller,
     environment: () => environment.port,
     pointer,
-    readRouteLine: async () => LINE,
+    readRouteLine: options.readRouteLine ?? (async () => LINE),
+    ...(options.createNavigationEngine === undefined ? {} : { createNavigationEngine: options.createNavigationEngine }),
+    ...(options.telemetryFromEngine === undefined ? {} : { telemetryFromEngine: options.telemetryFromEngine }),
     now: () => instant,
     ...(options.riderSettings === undefined ? {} : { riderSettings: options.riderSettings }),
     ...(options.reroutePlanner === undefined ? {} : { reroutePlanner: options.reroutePlanner }),
@@ -330,7 +339,8 @@ async function harness(options: {
     },
     clearInterval: () => undefined,
   });
-  await store.getState().start();
+  if (options.onState !== undefined) store.subscribe(options.onState);
+  await store.getState().start(options.handedOff);
   // Recovery restores a moving session paused (8 §13); on a fresh visit this is
   // the explicit Resume a rider performs, and on a reload the test performs it
   // through the surface itself.
@@ -834,6 +844,22 @@ describe("starting a little way off the line", () => {
     expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
     expect(screen.queryByText(/Finding you on the route/)).toBeNull();
     expect(screen.queryByTestId("ride-off-route-actions")).toBeNull();
+  });
+
+  it.each([
+    ["from the driveway, only says where the route is", { lon: -75.4309, lat: 40.1216 }, 0],
+    ["from miles away, still offers a new route", { lon: -75.5, lat: 40.2 }, 1],
+  ])("judged off the line before it was ever on it: %s", async (_name, coordinate, offered) => {
+    const harnessed = await harness({ position: "none", offRoute: "uncertain", instruction: "turn", telemetry: () => ({
+      routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
+    }), reroutePlanner: { plan: vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const })) } });
+    await act(async () => {
+      await harnessed.controller.dispatch(positionUpdatedEvent({ coordinate, observedAt: NOW, accuracyMeters: 6, headingDegrees: null, speedMps: 0 }, NOW));
+      await harnessed.controller.dispatch(offRouteChangedEvent("off-route", NOW));
+      harnessed.tick();
+    });
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
+    expect(screen.queryAllByTestId("ride-reroute-now")).toHaveLength(offered);
   });
 
   it("keeps Turn around / Head back for a ride reopened off the line, long after its start", async () => {
@@ -1522,6 +1548,23 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     expect(restored.controller.snapshot()?.activity).toBe("guided");
     // The rider's own first command dismisses the recovery note: it is a
     // statement about the state they just left.
+    expect(screen.queryByTestId("ride-status")).not.toBeInTheDocument();
+  });
+
+  it("a ride the rider just started never shows as restored or paused", async () => {
+    const seen: string[] = [];
+    const { controller, store } = await harness({
+      handedOff: true,
+      autoResume: false,
+      onState: (state) => {
+        if (state.status === "ready") seen.push(`${state.viewModel?.activity} ${state.statusMessage ?? ""}`.trim());
+      },
+    });
+
+    expect(controller.snapshot()?.activity).toBe("guided");
+    expect(store.getState().status).toBe("ready");
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((line) => line !== "guided")).toEqual([]);
     expect(screen.queryByTestId("ride-status")).not.toBeInTheDocument();
   });
 
@@ -3369,5 +3412,64 @@ describe("riding to the start of a ride the rider asked for from afar", () => {
       fireEvent.click(within(card).getByTestId("ride-far-dismiss"));
     });
     expect(screen.queryByTestId("ride-far-from-start")).toBeNull();
+  });
+
+  const START_REF = "geo_to_start" as GeometryRef;
+  const LONGER: readonly Coordinate[] = [{ lon: -75.6, lat: 40.13 }, ...LINE];
+  const planToStart = () => vi.fn<GuidedReroutePlanner["plan"]>(async () => ({
+    status: "planned" as const,
+    route: { planningGeneration: 40, routeId: asRouteCandidateId("route_to_start") },
+    routeGeometryRef: START_REF,
+    durationSeconds: 1_800,
+    distanceMeters: 16_400,
+    approachMeters: 13_600,
+  }));
+
+  it("while the way to the start loads, distance left never comes from the old line's engine", async () => {
+    let release: () => void = () => undefined;
+    const loading = new Promise<void>((resolve) => { release = resolve; });
+    requestApproach(String(RIDE_ID), { autoStart: false });
+    const harnessed = await harness({
+      reroutePlanner: { plan: planToStart() },
+      readRouteLine: async (ref) => {
+        if (ref !== START_REF) return LINE;
+        await loading;
+        return LONGER;
+      },
+      createNavigationEngine: () => ({
+        snapshot: () => ({ status: "active", message: null, frame: null }) as unknown as RideNavigationEngineState,
+        start: async () => true,
+        syncLifecycle: async () => undefined,
+        stop: async () => undefined,
+        flush: async () => undefined,
+      }),
+      telemetryFromEngine: () => ({ routeProgress: 0.9, remainingDistanceMeters: 123, remainingDurationSeconds: 9, etaIso: null }),
+    });
+    await beside(harnessed);
+    await waitFor(() => expect(harnessed.controller.snapshot()?.plan.route?.routeId).toBe("route_to_start"));
+    await act(async () => { harnessed.tick(); });
+    expect(harnessed.store.getState().viewModel?.secondary.remainingDistanceMeters).toBeGreaterThan(1_000);
+
+    await act(async () => { release(); });
+    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toBe("Heading to the start · 8.5 mi away"));
+  });
+
+  it("measures the whole ride again once the way to the start is drawn", async () => {
+    let tick: () => void = () => undefined;
+    requestApproach(String(RIDE_ID), { autoStart: false });
+    const harnessed = await harness({
+      reroutePlanner: { plan: planToStart() },
+      readRouteLine: async (ref) => {
+        if (ref !== START_REF) return LINE;
+        // A slow phone: the screen ticks between the new route and its line.
+        tick();
+        return LONGER;
+      },
+    });
+    tick = harnessed.tick;
+    await beside(harnessed);
+    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toMatch(/^Heading to the start/));
+    // The way there plus the ride, not the ride alone (2.8 km).
+    expect(harnessed.store.getState().viewModel?.secondary.remainingDistanceMeters).toBeGreaterThan(15_000);
   });
 });

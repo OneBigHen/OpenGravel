@@ -22,9 +22,19 @@ export function markRideHandoff(now: number = Date.now()): void {
 
 /** True once for a handoff marked in this tab within the last 30 s. */
 export function consumeRideHandoff(now: number = Date.now()): boolean {
+  const fresh = peekRideHandoff(now);
+  try {
+    window.sessionStorage.removeItem(KEY);
+  } catch {
+    // Storage off: there was no mark to clear.
+  }
+  return fresh;
+}
+
+/** The same answer without using the mark up: a page set up twice still starts. */
+export function peekRideHandoff(now: number = Date.now()): boolean {
   try {
     const value = window.sessionStorage.getItem(KEY);
-    window.sessionStorage.removeItem(KEY);
     if (value === null) return false;
     const markedAt = Number(value);
     return Number.isFinite(markedAt) && now - markedAt >= 0 && now - markedAt <= HANDOFF_MAX_AGE_MS;

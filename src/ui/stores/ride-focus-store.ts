@@ -301,8 +301,8 @@ export interface RideFocusStoreState {
 }
 
 export interface RideFocusStoreActions {
-  /** Owns the environment, recovers the pointed-at session, starts the clock. */
-  start(): Promise<void>;
+  /** Owns the environment, recovers the pointed-at session, starts the clock. `handedOff`: the rider just pressed Start, so nothing reads as restored. */
+  start(handedOff?: boolean): Promise<void>;
   /** Releases the clock, the wake lock and the environment. Re-entrant. */
   stop(): void;
   /** The rider's Retry on the recovery surface. */
@@ -575,6 +575,8 @@ export function createRideFocusStore(
   let rideActive: boolean | null = null;
   let navigationEngine: RideNavigationEngine | null = null;
   let navigationEngineKey: string | null = null;
+  /** The route the engine measures against; the session binds a new one a moment earlier. */
+  let navigationEngineRouteId: unknown = null;
   let finishingRecording = false;
   let suggestionAbort: AbortController | null = null;
   let lastSuggestionAt: string | null = null;
@@ -947,7 +949,12 @@ export function createRideFocusStore(
     }
 
     /** The last on-route distance and time left of the current route. */
-    let heldRoute: { readonly routeId: unknown; readonly telemetry: RideFocusTelemetryInput } | null = null;
+    let heldRoute: {
+      readonly routeId: unknown;
+      readonly telemetry: RideFocusTelemetryInput;
+      /** The line a whole-route answer was measured on, before the rider is matched. */
+      readonly measuredOn?: readonly Coordinate[];
+    } | null = null;
     /**
      * The plan's surface runs, kept past the pointer's clear so the finished
      * ride's card can still say which miles were dirt. The session id is part of
@@ -972,8 +979,12 @@ export function createRideFocusStore(
       if (state !== null && surfaceRuns.length > 0) cardSurfaceRuns = { sessionId: state.sessionId, runs: surfaceRuns };
       const turnIndexes =
         routePointer !== null ? turnIndexesOf(routePointer.instructions) : NO_TURN_INDEXES;
+      const heldRouteId = navigation?.plan.route?.routeId ?? null;
+      // A new route is bound while the engine still follows the old line. Its
+      // answers are about that line, so the last held numbers stay until it swaps.
+      const swappingRoute = heldRouteId !== null && navigationEngine !== null && navigationEngineRouteId !== heldRouteId;
       const routeTelemetry =
-        navigation === null
+        navigation === null || swappingRoute
           ? null
           : navigationEngine !== null && telemetryFromEngine !== undefined
             ? telemetryFromEngine(navigationEngine, instant)
@@ -981,8 +992,7 @@ export function createRideFocusStore(
       // The last distance and time left while the matcher held the rider on the
       // line, so the strip never blanks while a route exists (off route,
       // rerouting). A different route starts again from nothing.
-      const heldRouteId = navigation?.plan.route?.routeId ?? null;
-      if (heldRoute !== null && heldRoute.routeId !== heldRouteId) heldRoute = null;
+      if (heldRoute !== null && heldRoute.routeId !== heldRouteId && !swappingRoute) heldRoute = null;
       if (
         heldRouteId !== null &&
         routeTelemetry !== null &&
@@ -995,10 +1005,14 @@ export function createRideFocusStore(
       }
       // Before the rider is first matched on the line (a ride that starts off the
       // route), the whole route's distance and time are the honest numbers left.
+      // A new route is bound a moment before its line is loaded: numbers measured
+      // on the old line are measured again, or a 75 mi ride kept reading 38 mi.
+      if (heldRoute?.measuredOn !== undefined && heldRoute.measuredOn !== current.routeLine) heldRoute = null;
       if (heldRouteId !== null && heldRoute === null && current.routeLine.length >= 2) {
         const duration = routePointer?.routeDurationSeconds ?? null;
         heldRoute = {
           routeId: heldRouteId,
+          measuredOn: current.routeLine,
           telemetry: {
             routeProgress: null,
             remainingDistanceMeters: routeLengthMeters(current.routeLine),
@@ -1888,6 +1902,7 @@ export function createRideFocusStore(
         const engine = createNavigationEngine(state, line);
         navigationEngine = engine;
         navigationEngineKey = desiredKey;
+        navigationEngineRouteId = state.plan.route?.routeId ?? null;
         const started = await engine.start();
         if (!started) {
           // Keep no dead engine: the next sync retries instead of reusing a
@@ -1943,7 +1958,7 @@ export function createRideFocusStore(
     }
 
     /** Recovers the session the pointer names, or states why it cannot (8 §13). */
-    async function recover(): Promise<void> {
+    async function recover(handedOff = false): Promise<void> {
       const read = pointer.read();
       if (read.status !== "found") {
         // A pointer that exists but cannot be read is not "no ride": the rider
@@ -1961,6 +1976,7 @@ export function createRideFocusStore(
       switch (report.status) {
         case "restored": {
           let recordingMessage: string | null = null;
+          let recordingKept = false;
           // Recording is on for every ride now, so a guided ride comes back with
           // its trace too. The line still leads with what happened to the ride
           // ("Ride restored"), because that is the thing the rider asked about.
@@ -1992,6 +2008,7 @@ export function createRideFocusStore(
               recoveredRecording.report.status !== "corrupt" &&
               recoveredRecording.report.status !== "partial"
             ) {
+              recordingKept = true;
               recordingMessage = guidedRestore
                 ? `Ride restored. Recording kept, ${formatDistance(recoveredRecording.report.summary.distanceMeters)}. It is paused — resume when you're ready.`
                 : `Recovered recording, ${formatDistance(recoveredRecording.report.summary.distanceMeters)}. It is paused — resume when you're ready.`;
@@ -2021,10 +2038,14 @@ export function createRideFocusStore(
           }
           const dropped = report.droppedEvents.length;
           const routePointer = report.routePointer ?? read.pointer;
+          // The rider pressed Start a moment ago: this is the start of the ride,
+          // not a recovery, so it never shows as restored or paused on the way.
+          const starting = handedOff && report.pausedByRecovery && dropped === 0 && !get().recordingCleanupPending &&
+            (recordingMessage === null || recordingKept);
           set({
-            status: "ready",
+            ...(starting ? {} : { status: "ready" as const }),
             breadcrumbWaypoints: routePointer.breadcrumbWaypoints ?? null,
-            statusMessage: get().recordingCleanupPending
+            statusMessage: starting ? null : get().recordingCleanupPending
               ? "Recording cleanup is pending. Retry turning recording off before finishing this ride."
               : recordingMessage ?? (report.pausedByRecovery
               ? "Ride restored. It is paused — resume when you're ready."
@@ -2037,6 +2058,14 @@ export function createRideFocusStore(
           if (recorded !== undefined && recorded !== null) set({ recordedLine: recorded });
           await syncNavigationEngine(report.state);
           refresh();
+          if (starting && running) {
+            await get().resume();
+            if (!running) return;
+            set({
+              status: "ready",
+              statusMessage: controller.snapshot()?.activity === "paused" ? "The ride is paused. Resume when you're ready." : null,
+            });
+          }
           return;
         }
         case "absent": {
@@ -2140,7 +2169,7 @@ export function createRideFocusStore(
       },
       calibrateLean,
 
-      async start(): Promise<void> {
+      async start(handedOff = false): Promise<void> {
         if (running) return;
         running = true;
         rideActive = null;
@@ -2149,7 +2178,7 @@ export function createRideFocusStore(
         motion = createMotion?.() ?? null;
         attachPageListeners();
         watchRiderReports();
-        await recover();
+        await recover(handedOff);
       },
 
       async startRecording(rideId, rideRevision): Promise<void> {
@@ -2636,7 +2665,9 @@ export function createRideFocusStore(
           rerouteError: null,
           rerouteMessage: plan.rejoin !== undefined
             ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride in ${formatDistance(plan.rejoin.connectorMeters)}${plan.rejoin.closureChecked ? "" : " · closures not checked"}`
-            : `${rerouteOptions?.reason === "report" ? "Around the spot you marked" : wholeRoute ? "Heading to the start" : detour === undefined ? "New route" : `Via ${detour.label}`} · ${formatDistance(plan.distanceMeters)} to go`,
+            : `${plan.approachMeters !== undefined
+                ? `Heading to the start · ${formatDistance(plan.approachMeters)} away`
+                : `${rerouteOptions?.reason === "report" ? "Around the spot you marked" : detour === undefined ? "New route" : `Via ${detour.label}`} · ${formatDistance(plan.distanceMeters)} to go`}`,
         });
         refresh();
         // Show the rider the new line, then keep following them along it.
