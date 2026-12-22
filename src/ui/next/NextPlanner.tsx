@@ -49,6 +49,7 @@ const NO_LINE: readonly Coordinate[] = [];
 const NO_SKETCH = { onDone: (): void => undefined };
 const AT_REST = { refineEditing: false, activeTool: "pan", placementTool: "idle" } as const;
 const SETTLE_MS = 110;
+const OPEN_RIDE = "Your last ride is still open. Go back to it and end it, then start this one.";
 
 type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspaceProps, "rideDocumentStore" | "planningSessionStore">> & {
   /** Opens today's planner on this same ride. */
@@ -135,9 +136,12 @@ export function NextPlanner({
   const chosen = Math.max(0, rides.findIndex((ride) => ride.card.routeId === session.selectedRouteId));
   const ride = rides[chosen];
 
+  const inProgress = rideActions?.inProgress;
+  const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
   const { ask, goTo, goBack, replaced, otherWay, locating, failure } = useRideAsk({
-    document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted,
-    idle: !restoring && bundle === null && !planning && session.error === null,
+    document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted, riding,
+    // A ride brought back from last time is planned as it was, not asked for again.
+    idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
   });
 
   // "Home after dark" is arithmetic, so every card can say it before any forecast lands.
@@ -214,13 +218,20 @@ export function NextPlanner({
   const { rideStart, handleStartPressed } = usePlannerStartRide({ rideActions, rideHandoff, sketchPanelProps: NO_SKETCH, sketchError: null, session, document });
   const offlineRoute = useMemo(() => selectedOfflineRoute(document, session, geometry), [document, session, geometry]);
   const [rideOpen, setRideOpen] = useState(false);
-  const inProgress = rideActions?.inProgress;
   useEffect(() => {
     let live = true;
     void inProgress?.().then((yes) => { if (live) setRideOpen(yes); }, () => undefined);
     return () => { live = false; };
   }, [inProgress]);
-  const [freeRideError, setFreeRideError] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
+  // Starting over a ride that is still open would strand its recording.
+  const pressStart = async (): Promise<void> => {
+    const open = (await inProgress?.().catch(() => false)) === true;
+    setRideOpen(open);
+    if (open && !(await riding())) { setStartError(OPEN_RIDE); return; }
+    setStartError(null);
+    handleStartPressed();
+  };
   const freeRide = rideActions?.freeRide;
 
   const [asking, setAsking] = useState(false);
@@ -230,7 +241,7 @@ export function NextPlanner({
   const waiting = restoring || locating || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
-  const problem = freeRideError ?? rideStart.message ?? (viewModel.failed ? viewModel.errorMessage ?? "No rides came back." : failure);
+  const problem = startError ?? rideStart.message ?? (viewModel.failed ? viewModel.errorMessage ?? "No rides came back." : failure);
   // Opened from My rides, this line is already saved: Save must not keep a second copy.
   const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
   const refusal = rideHandoff.outcome === "refused" ? rideHandoff.message : null;
@@ -282,7 +293,7 @@ export function NextPlanner({
           {mapLoad.state === "failed" ? <button type="button" className="og-next__problem" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button> : null}
           <div className="og-next__act">
             {ride !== undefined ? <>
-              <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
+              <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={() => void pressStart()}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
               <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} />
             </> : <>
@@ -308,7 +319,7 @@ export function NextPlanner({
         onGo={(place) => { setAsking(false); setLevel("low"); void goTo(place); }}
         onFreeRide={freeRide === undefined ? undefined : () => {
           setAsking(false);
-          void freeRide(document).then((outcome) => { if (outcome.outcome === "rejected") setFreeRideError(outcome.message); }, () => setFreeRideError("Free ride could not start. Try again."));
+          void freeRide(document).then((outcome) => { if (outcome.outcome === "rejected") setStartError(outcome.message); }, () => setStartError("Free ride could not start. Try again."));
         }} /> : null}
     </main>
   );

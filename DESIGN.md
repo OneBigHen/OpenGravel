@@ -156,6 +156,7 @@ the primary button.
 - 2026-12-22 On the redesigned home a ride keeps its own name on its card, and other rides asked for over it leave from
   the rider. "Go back to ..." returns that exact ride, never a new plan of it. "Go to a place" searches in the same sheet.
   The bottom bar looks the same on Ride and Library.
+  Start never runs over a ride that is still open: it points back to that ride first.
 - 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the
   home-indicator inset, not taller. The phone map home gets one "Rides near
   you" pill. After × an empty lowered sheet disappears and only Undo floats;

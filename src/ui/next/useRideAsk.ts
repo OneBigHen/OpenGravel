@@ -58,10 +58,12 @@ export function useRideAsk(input: {
   readonly plannerUiStore: PlannerUiStore;
   readonly locateStart: () => Promise<LocateOutcome>;
   readonly markRevisionAttempted: (revision: number) => void;
+  /** Whether this ride is being ridden right now. */
+  readonly riding: () => Promise<boolean>;
   /** Startup has settled and this ride has no answer, plan or error of its own. */
   readonly idle: boolean;
 }) {
-  const { document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted, idle } = input;
+  const { document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted, riding, idle } = input;
   const [locating, setLocating] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [replaced, setReplaced] = useState<ReplacedRide | null>(null);
@@ -78,6 +80,14 @@ export function useRideAsk(input: {
     plannerUiStore.getState().setCameraUserOwned(false);
     void planningSessionStore.getState().begin({ rideId: ready.rideId, rideRevision: ready.revision, intent: ready.intent, ...(backTo === undefined ? {} : { backTo }) });
   }, [rideDocumentStore, planningSessionStore, plannerUiStore, markRevisionAttempted]);
+
+  /**
+   * A ride still being ridden stays itself: other rides go on a copy with its
+   * own id, or Start would say Resume and add the new ride to the old recording.
+   */
+  const leaveOpenRide = useCallback(async (): Promise<void> => {
+    if (await riding()) await rideDocumentStore.getState().keepMyCopy();
+  }, [riding, rideDocumentStore]);
 
   /** Runs commands as one step a rider can take back when they replace a ride of the rider's own. */
   const recorder = useCallback(() => {
@@ -98,6 +108,7 @@ export function useRideAsk(input: {
 
   const ask = useCallback(async (wanted: RideAsk, heading: LoopHeading = "any"): Promise<void> => {
     setFailure(null);
+    await leaveOpenRide();
     const toleranceMinutes = defaultLoopToleranceMinutes(wanted.minutes);
     const asked = rideDocumentStore.getState().document;
     const own = isOwn(asked);
@@ -121,11 +132,12 @@ export function useRideAsk(input: {
     run((current) => loopHeadingCommand(current, heading));
     done();
     if (rideDocumentStore.getState().document.intent.start !== null) begin();
-  }, [rideDocumentStore, locate, recorder, begin]);
+  }, [rideDocumentStore, leaveOpenRide, locate, recorder, begin]);
 
   /** "Go to a place": the way there from the rider, planned at once. */
   const goTo = useCallback(async (place: PlaceMatch): Promise<void> => {
     setFailure(null);
+    await leaveOpenRide();
     const { revision } = rideDocumentStore.getState().document;
     const fix = await locate();
     if (rideDocumentStore.getState().document.revision !== revision) return;
@@ -137,7 +149,7 @@ export function useRideAsk(input: {
     run((current) => directionsCommand(current, { ...place, placeId: place.id }, fix));
     done();
     begin();
-  }, [rideDocumentStore, locate, recorder, begin]);
+  }, [rideDocumentStore, leaveOpenRide, locate, recorder, begin]);
 
   const goBack = useCallback((): void => {
     if (replaced === null) return;
