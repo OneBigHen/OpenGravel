@@ -82,6 +82,7 @@ import type {
   RideFocusTelemetryProvider,
 } from "@/application/ride-session/ride-focus-view-model";
 import { RideFocus } from "@/ui/ride/RideFocus";
+import { setUiLayout } from "@/ui/stores/ui-layout";
 import type { RidePackLookup } from "@/ui/ride/useNoSignalRide";
 
 import { createStubMapHostFactory } from "../support/stub-map-host";
@@ -3532,5 +3533,71 @@ describe("riding to the start of a ride the rider asked for from afar", () => {
     await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toMatch(/^Heading to the start/));
     // The way there plus the ride, not the ride alone (2.8 km).
     expect(harnessed.store.getState().viewModel?.secondary.remainingDistanceMeters).toBeGreaterThan(15_000);
+  });
+});
+
+describe("the redesigned ride screen (/?ui=next)", () => {
+  afterEach(() => setUiLayout("classic"));
+
+  const turnAt = async (harnessed: Awaited<ReturnType<typeof harness>>, distanceMeters: number): Promise<void> => {
+    await act(async () => {
+      await harnessed.controller.dispatch(instructionIssuedEvent({
+        instructionId: nextInstructionId(), kind: "turn", maneuver: "left", roadName: "Bake Oven Road", distanceMeters, targetStopId: null,
+      }, NOW));
+      harnessed.tick();
+    });
+  };
+
+  it("keeps the turn card to one line far from the turn, and large near it", async () => {
+    setUiLayout("next");
+    const harnessed = await harness({ position: "fresh" });
+    await turnAt(harnessed, 3_000);
+    const card = screen.getByTestId("ride-maneuver");
+    expect(card).toHaveAttribute("data-size", "small");
+    // A screen reader still hears the whole instruction.
+    expect(card).toHaveTextContent(/Turn left onto Bake Oven Road/);
+    await turnAt(harnessed, 200);
+    expect(card).not.toHaveAttribute("data-size");
+    expect(card).toHaveTextContent(/Turn left onto Bake Oven Road/);
+  });
+
+  it("leaves today's turn card alone", async () => {
+    const harnessed = await harness({ position: "fresh" });
+    await turnAt(harnessed, 3_000);
+    expect(screen.getByTestId("ride-maneuver")).not.toHaveAttribute("data-size");
+    expect(screen.getByTestId("ride-focus")).not.toHaveAttribute("data-layout");
+  });
+
+  it("a paused ride shows Resume on the card and the map, not the menu", async () => {
+    setUiLayout("next");
+    const { store, controller } = await harness({ position: "fresh", instruction: "turn" });
+    await act(async () => { await store.getState().pause(); });
+    await waitFor(() => expect(screen.getByTestId("ride-card-resume")).toBeEnabled());
+    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
+    // Pausing switches the GPS off, so its old fix is no warning.
+    expect(screen.queryByTestId("ride-gps-alert")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByTestId("ride-card-resume")); });
+    await waitFor(() => expect(controller.snapshot()?.activity).toBe("guided"));
+  });
+
+  it.each([["next", 0, 0], ["classic", 1, 1]] as const)("far from the start, %s asks with %i more cards and %i more main buttons", async (layout, cards, buttons) => {
+    setUiLayout(layout);
+    const plan = vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
+    const harnessed = await harness({ position: "none", instruction: "turn", reroutePlanner: { plan }, telemetry: () => ({
+      routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
+    }) });
+    await act(async () => {
+      await harnessed.controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.5, lat: 40.2 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: null, speedMps: 0 }, NOW));
+      await harnessed.controller.dispatch(offRouteChangedEvent("off-route", NOW));
+      harnessed.tick();
+    });
+    const start = await screen.findByTestId("ride-far-from-start");
+    expect(within(start).getByTestId("ride-head-to-start")).toBeEnabled();
+    expect(screen.queryAllByTestId("ride-maneuver")).toHaveLength(cards);
+    expect(screen.queryAllByTestId("ride-reroute-now")).toHaveLength(buttons);
+    // "I'll find it" brings the way back, and its New route from here, in both.
+    await act(async () => { fireEvent.click(within(start).getByTestId("ride-far-dismiss")); });
+    expect(screen.getByTestId("ride-maneuver")).toBeInTheDocument();
+    expect(screen.getByTestId("ride-reroute-now")).toBeInTheDocument();
   });
 });

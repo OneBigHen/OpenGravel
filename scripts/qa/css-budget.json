@@ -1,5 +1,5 @@
 {
-  "totalLines": 20350,
+  "totalLines": 20372,
   "maxFileLines": 2806,
   "backdropFilter": 80,
   "mediaQueries": 23,
@@ -10,7 +10,7 @@
     "src/app/app.css": 697,
     "src/app/controls.css": 153,
     "src/app/share/[token]/share.module.css": 6,
-    "src/app/tokens.css": 259,
+    "src/app/tokens.css": 263,
     "src/ui/credit/ride-credit.css": 23,
     "src/ui/explore/explore.css": 979,
     "src/ui/explore/hike-explore.css": 84,
@@ -49,6 +49,7 @@
     "src/ui/ride/ride-curve.css": 25,
     "src/ui/ride/ride-fuel.css": 86,
     "src/ui/ride/ride-music.css": 117,
+    "src/ui/ride/ride-next.css": 18,
     "src/ui/ride/ride-no-signal.css": 28,
     "src/ui/ride/ride-stop-search.css": 153,
     "src/ui/ride/ride.css": 2806,

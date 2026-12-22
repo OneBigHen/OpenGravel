@@ -147,6 +147,9 @@ the primary button.
   rules above still govern what everyone opens; both homes use the same tokens
   and the same ride. While both exist the CSS budget holds both; deleting the
   old screens brings it back down.
+- 2026-12-22 The redesigned ride screen, behind the same switch. The turn card is slate in both themes, one line until
+  500 m or 25 seconds before the turn, then large. Far from the start only the start card asks. A paused ride shows the map
+  with one Resume on its card. The ride screen everyone else sees keeps the rules above.
 - 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the
   home-indicator inset, not taller. The phone map home gets one "Rides near
   you" pill. After × an empty lowered sheet disappears and only Undo floats;
