@@ -846,6 +846,22 @@ describe("starting a little way off the line", () => {
     expect(screen.queryByTestId("ride-off-route-actions")).toBeNull();
   });
 
+  it.each([
+    ["from the driveway, only says where the route is", { lon: -75.4309, lat: 40.1216 }, 0],
+    ["from miles away, still offers a new route", { lon: -75.5, lat: 40.2 }, 1],
+  ])("judged off the line before it was ever on it: %s", async (_name, coordinate, offered) => {
+    const harnessed = await harness({ position: "none", offRoute: "uncertain", instruction: "turn", telemetry: () => ({
+      routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
+    }), reroutePlanner: { plan: vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const })) } });
+    await act(async () => {
+      await harnessed.controller.dispatch(positionUpdatedEvent({ coordinate, observedAt: NOW, accuracyMeters: 6, headingDegrees: null, speedMps: 0 }, NOW));
+      await harnessed.controller.dispatch(offRouteChangedEvent("off-route", NOW));
+      harnessed.tick();
+    });
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
+    expect(screen.queryAllByTestId("ride-reroute-now")).toHaveLength(offered);
+  });
+
   it("keeps Turn around / Head back for a ride reopened off the line, long after its start", async () => {
     const databaseName = freshDatabaseName();
     const first = await harness({ databaseName, position: "none" });

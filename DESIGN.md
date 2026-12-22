@@ -464,6 +464,8 @@ the primary button.
   under Start, Saved and Share. A new answer takes keyboard focus when the button that asked is gone.
 - 2026-12-22 A loop whose full search is still running is titled "First look · still looking…", never a compare
   name. The end-of-ride screen says its numbers once, in the recap; My rides uses the same numbers and town.
+- 2026-12-22 A ride just started from beside its route shows only "Head to the route · 200 ft". "New route from
+  here" waits until the rider has been on the route, or is more than 500 m from it.
 
 ## Open proposals
 
