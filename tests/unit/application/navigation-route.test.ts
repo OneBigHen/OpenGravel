@@ -134,6 +134,7 @@ describe("routed instruction normalization", () => {
         step("Keep left", "keep-right", 2),
         step("Continue", "continue", 3),
         step("Continue onto Mill Road", "continue", 4, "Mill Road"),
+        step("Make a U-turn onto Trio Circle", "turn", 4, "Trio Circle"),
         // Nothing real after it: it is all there is to say.
         step("Continue", "continue", 4),
       ],
@@ -142,8 +143,10 @@ describe("routed instruction normalization", () => {
       ["keep-right", "Germans Road"],
       ["keep-left", ""],
       ["continue", "Mill Road"],
+      ["turn", "Trio Circle"],
       ["continue", ""],
     ]);
+    expect(route.maneuvers?.at(-2)?.maneuver).toBe("uturn");
   });
 
   it("carries no exit number when the provider stated none", () => {

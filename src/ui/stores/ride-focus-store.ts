@@ -161,7 +161,16 @@ const REROUTE_MESSAGE_MS = 10_000;
 const EXCURSION_END_METERS = 40;
 /** …having first been at least this far from it. */
 const EXCURSION_ARM_METERS = 80;
-const FINISH_DRAIN_TIMEOUT_MS = 5_000;
+/**
+ * Finish waits for the points still queued for storage, and gives up only when
+ * none has been stored for this long. A fixed wait refused to save a whole ride
+ * whose queue was still emptying (a busy phone, 18 mi, 2026-12-22).
+ */
+const FINISH_DRAIN_STALL_MS = 5_000;
+const FINISH_DRAIN_CHECK_MS = 500;
+/** Longer than this and the rider is told the ride is being saved. */
+const FINISH_SAVING_NOTE_MS = 600;
+const FINISH_SAVING_NOTE = "Saving your ride…";
 
 export type RideFocusStoreStatus =
   | "loading"
@@ -2896,18 +2905,26 @@ export function createRideFocusStore(
           const engine = navigationEngine;
           finishingRecording = true;
           set({ stopConfirm: false, recordingToggleBusy: true });
+          const note = setTimeout(() => set({ statusMessage: FINISH_SAVING_NOTE }), FINISH_SAVING_NOTE_MS);
           try {
             if (engine?.drainRecording !== undefined) {
-              let timer: ReturnType<typeof setTimeout> | undefined;
+              let timer: ReturnType<typeof setInterval> | undefined;
               try {
                 await Promise.race([
                   engine.drainRecording(),
                   new Promise<never>((_, reject) => {
-                    timer = setTimeout(() => reject(new Error("Recording drain timed out")), FINISH_DRAIN_TIMEOUT_MS);
+                    let stored = recording.snapshot()?.summary.pointCount;
+                    let stalledMs = 0;
+                    timer = setInterval(() => {
+                      const latest = recording.snapshot()?.summary.pointCount;
+                      stalledMs = latest === stored ? stalledMs + FINISH_DRAIN_CHECK_MS : 0;
+                      stored = latest;
+                      if (stalledMs >= FINISH_DRAIN_STALL_MS) reject(new Error("Recording drain stalled"));
+                    }, FINISH_DRAIN_CHECK_MS);
                   }),
                 ]);
               } finally {
-                clearTimeout(timer);
+                clearInterval(timer);
               }
             }
             const finished = await recording.finish(now());
@@ -2924,6 +2941,8 @@ export function createRideFocusStore(
             const message = "Your ride could not be saved. Try again.";
             set({ lastError: message, statusMessage: message });
           } finally {
+            clearTimeout(note);
+            if (get().statusMessage === FINISH_SAVING_NOTE) set({ statusMessage: null });
             engine?.endRecordingDrain?.(recording.snapshot()?.status === "open");
             finishingRecording = false;
             set({ recordingToggleBusy: false });
