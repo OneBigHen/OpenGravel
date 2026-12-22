@@ -3,10 +3,13 @@
 import { creditText } from "@/domain/ride/credit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { PA_RIDING_AREAS, parsePaRidingArea } from "@/application/explore/riding-areas";
 import { staticRouteMapUrl } from "@/application/map/static-map";
 
 import { AppBar } from "@/ui/nav/AppBar";
+import { LibraryTabs, RowMiles } from "@/ui/next/LibraryTabs";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 import { AppMenu } from "@/ui/nav/AppMenu";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
 import { ExploreMap, type ExploreMapConfig } from "@/ui/explore/ExploreMap";
@@ -161,6 +164,7 @@ function RouteCard({
   // The surface evidence arrives as "Mostly paved · 2.1 mi gravel". On the card
   // the middot is the line's own separator, so that fact keeps its two halves
   // as a comma rather than introducing another separator.
+  const next = useUiLayout() === "next";
   const teaser = entry.storyTeaser;
   // Who shared it is the one thing a rider needs from the story on a card; the
   // comment and photo counts are on the ride page, where the story itself is.
@@ -201,6 +205,7 @@ function RouteCard({
             className="og-explore-card__facts"
             factClassName="og-explore-card__fact"
             durationClassName="og-explore-card__duration"
+            skipDistance={next}
           />
           <span className="og-explore-card__credit">
             {away === null ? null : <span data-testid="explore-card-away">{away}</span>}
@@ -209,6 +214,7 @@ function RouteCard({
             {versions === null ? null : <span className="og-explore-card__versions">{versions}</span>}
           </span>
         </span>
+        {next ? <RowMiles meters={(entry.distanceKm ?? 0) * 1000} /> : null}
       </Link>
     </li>
   );
@@ -396,7 +402,10 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
   const filtersToggleRef = useRef<HTMLButtonElement | null>(null);
   const lengthRef = useRef<HTMLSelectElement | null>(null);
   const surfaceRef = useRef<HTMLSelectElement | null>(null);
-  const [lens, setLens] = useState<"ride" | "things">("ride");
+  // `/explore?lens=things` is how the redesign's Library links to Things from the other page.
+  const askedThings = useSearchParams()?.get("lens") === "things";
+  const [lens, setLens] = useState<"ride" | "things">(askedThings ? "things" : "ride");
+  const next = useUiLayout() === "next";
   const [timeLens, setTimeLens] = useState<TimeLens>("now");
   const [rideDate, setRideDate] = useState(() => localDateValue(new Date()));
   const [query, setQuery] = useState<ExploreQuery>(initialQuery ?? { sort: "recommended" });
@@ -821,17 +830,17 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
   }
 
   return (
-    <main id="main" className="og-explore">
+    <main id="main" className="og-explore" data-layout={next ? "next" : undefined}>
       <AppBar current="/explore" />
       <header className="og-explore__header">
         <div className="og-explore__heading-row">
         <div className="og-explore__heading">
-          <h1>Explore</h1>
+          <h1>{next ? "Library" : "Explore"}</h1>
         </div>
         <AppMenu className="og-page-menu" />
         {/* AQ-06, AQ-07: a real tab list — arrow keys move, one tab stop, and
             each tab owns the panel below. */}
-        <div
+        {next ? null : <div
           className="og-explore__lens"
           role="tablist"
           aria-label="Explore lens"
@@ -866,8 +875,9 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
               {id === "ride" ? "Ride" : "Things"}
             </button>
           ))}
+        </div>}
         </div>
-        </div>
+        {next ? <LibraryTabs current={lens} here={["ride", "things"]} onSelect={(tab) => setLens(tab === "things" ? "things" : "ride")} /> : null}
       {lens === "ride" ? <div className="og-explore__toolbar">
         <label className="og-explore__search">
           <span className="og-visually-hidden">Search</span>
@@ -1014,7 +1024,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
       </div> : null}
       </header>
 
-      <div role="tabpanel" id="og-explore-panel" aria-labelledby={`og-explore-tab-${lens}`}>
+      <div role={next ? undefined : "tabpanel"} id="og-explore-panel" aria-labelledby={next ? undefined : `og-explore-tab-${lens}`}>
       {lens === "ride" ? <>
         {/* Where to ride this weekend, above the list: three rides within reach,
             each with the day's forecast and the truth about its surface. No

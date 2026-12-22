@@ -1,0 +1,34 @@
+/* The redesign's Library (`/?ui=next`). Only pages marked data-layout="next" match. */
+:root[data-og-next-boot] :is(.og-explore, .og-rides) { visibility: hidden; }
+
+.og-library-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: var(--og-radius-card); background: var(--og-surface-2); }
+.og-library-tabs a { display: grid; place-items: center; min-height: 44px; border-radius: calc(var(--og-radius-card) - 3px); color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 700; text-decoration: none; }
+.og-library-tabs a[aria-current] { background: var(--og-surface); color: var(--og-ink); box-shadow: 0 0 0 1.5px var(--og-ink); }
+
+.og-row-miles { flex: none; min-width: 44px; color: var(--og-ink-2); font-size: var(--og-text-caption); text-align: right; font-variant-numeric: tabular-nums; }
+.og-row-miles b { display: block; color: var(--og-ink); font-family: var(--og-face-display); font-size: var(--og-text-headline); line-height: 1.1; }
+
+/* Rows, not cards: a hairline apart, so more rides fit and the miles line up. */
+.og-explore[data-layout="next"] .og-explore__list:has(.og-explore-card--ride), .og-rides[data-layout="next"] .og-library__list { gap: 0; border-top: 1px solid var(--og-line); }
+.og-explore[data-layout="next"] .og-explore-card--ride, .og-rides[data-layout="next"] .og-library__row { padding: 0; border: 0; border-bottom: 1px solid var(--og-line); border-radius: 0; background: transparent; }
+.og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__link { grid-template-columns: 64px minmax(0, 1fr) auto; min-height: 80px; padding: var(--og-space-2) 0; border-radius: var(--og-radius-control); }
+.og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__preview, .og-rides[data-layout="next"] .og-rides__thumb { width: 64px; height: 64px; }
+.og-explore[data-layout="next"] .og-routes__shape { background: transparent; color: var(--og-route); }
+.og-rides[data-layout="next"] .og-rides__row-body { gap: 0; padding: var(--og-space-2) 0; }
+.og-rides[data-layout="next"] .og-rides__to-start { margin: 0 0 var(--og-space-3) calc(64px + var(--og-space-3)); }
+
+/* Saved and Ridden sit under the same head as Rides and Things, so the tabs hold still between them. */
+.og-rides[data-layout="next"] .og-rides__header { display: flex; flex-wrap: nowrap; gap: var(--og-space-2); min-height: 48px; margin-bottom: var(--og-space-2); }
+.og-rides[data-layout="next"] .og-library-tabs { margin-bottom: var(--og-space-4); }
+.og-rides[data-layout="next"] .og-library__intro { max-width: none; margin-top: var(--og-space-4); }
+.og-explore[data-layout="next"] .og-select > select { min-width: 112px; padding: 0 40px 0 16px; }
+
+@media (max-width: 1180px) and (min-height: 501px) {
+  .og-appbar .og-planner__nav-shell[data-places="2"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .og-rides[data-layout="next"] { padding-bottom: calc(var(--og-tabbar-h) + var(--og-space-5)); }
+}
+@media (max-width: 760px) and (min-height: 501px) {
+  .og-rides[data-layout="next"] .og-planner__nav-shell { display: grid; }
+  .og-rides[data-layout="next"] .og-rides__header { margin-top: calc(var(--og-safe-top) + var(--og-space-2)); }
+  .og-rides[data-layout="next"] .og-library__intro { display: block; }
+}

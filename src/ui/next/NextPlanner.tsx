@@ -294,7 +294,7 @@ export function NextPlanner({
 
       <nav ref={tabsRef} className="og-next__tabs" aria-label="Main">
         <Link href="/" aria-current="page" onClick={() => setLevel("low")}><Icon name="ride" />Ride</Link>
-        <Link href="/rides"><Icon name="library" />Library</Link>
+        <Link href="/explore"><Icon name="library" />Library</Link>
       </nav>
 
       {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onEdit={onEdit}

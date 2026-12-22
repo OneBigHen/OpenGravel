@@ -40,13 +40,16 @@ export function cardFacts(entry: CatalogEntry): readonly CardFact[] {
   ];
 }
 
-export function RideCardFacts({ entry, className, factClassName, durationClassName }: {
+export function RideCardFacts({ entry, className, factClassName, durationClassName, skipDistance = false }: {
   readonly entry: CatalogEntry;
   readonly className: string;
   readonly factClassName?: string;
   readonly durationClassName?: string;
+  /** The row says the miles on its own (the redesign's Library). */
+  readonly skipDistance?: boolean;
 }) {
-  const facts = cardFacts(entry).map((fact) => {
+  const all = cardFacts(entry);
+  const facts = (skipDistance && (entry.distanceKm ?? 0) > 0 ? all.slice(1) : all).map((fact) => {
     const itemClass = fact.isTime ? durationClassName : factClassName;
     return { text: fact.text, ...(fact.note === undefined ? {} : { note: fact.note }), ...(itemClass === undefined ? {} : { className: itemClass }) };
   });

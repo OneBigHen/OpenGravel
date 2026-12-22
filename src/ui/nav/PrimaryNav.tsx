@@ -3,6 +3,8 @@
 import { Fragment, useEffect, useRef } from "react";
 import Link from "next/link";
 
+import { useUiLayout } from "@/ui/stores/ui-layout";
+
 /**
  * The primary navigation, shared by the planner header and the Explore header
  * (04-PLANNER-AND-WORKSPACE-UX §2).
@@ -30,6 +32,12 @@ export const PRIMARY_NAV_ITEMS: readonly PrimaryNavItem[] = [
   { href: "/", label: "Map" },
   { href: "/explore", label: "Explore" },
   { href: "/rides", label: "My rides" },
+];
+
+/** The redesign (`/?ui=next`) has two: Explore and My rides are one Library. */
+const NEXT_NAV_ITEMS: readonly PrimaryNavItem[] = [
+  { href: "/", label: "Ride" },
+  { href: "/explore", label: "Library" },
 ];
 
 export interface PrimaryNavProps {
@@ -90,7 +98,10 @@ function NavIcon({ href }: { readonly href: string }) {
   }
 }
 
-export function PrimaryNav({ current, items = PRIMARY_NAV_ITEMS }: PrimaryNavProps) {
+export function PrimaryNav({ current: page, items: asked }: PrimaryNavProps) {
+  const next = useUiLayout() === "next" && asked === undefined;
+  const items = asked ?? (next ? NEXT_NAV_ITEMS : PRIMARY_NAV_ITEMS);
+  const current = next && page === "/rides" ? "/explore" : page;
   const shellRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const shell = shellRef.current;
@@ -125,7 +136,7 @@ export function PrimaryNav({ current, items = PRIMARY_NAV_ITEMS }: PrimaryNavPro
     };
   }, []);
   return (
-    <div className="og-planner__nav-shell" data-testid="primary-nav" ref={shellRef}>
+    <div className="og-planner__nav-shell" data-testid="primary-nav" data-places={next ? 2 : undefined} ref={shellRef}>
       <nav className="og-planner__nav" aria-label="Primary">
         {items.map((item, index) => (
           <Fragment key={item.href}>
