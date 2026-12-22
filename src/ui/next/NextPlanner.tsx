@@ -22,7 +22,7 @@ import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
 import { peekApproach, requestApproach } from "@/application/ride-session/approach-request";
-import { buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
+import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isSavedLineCandidate } from "@/application/explore/ride-this";
 import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
@@ -50,7 +50,6 @@ const NO_LINE: readonly Coordinate[] = [];
 const NO_SKETCH = { onDone: (): void => undefined };
 const AT_REST = { refineEditing: false, activeTool: "pan", placementTool: "idle" } as const;
 const SETTLE_MS = 110;
-const OPEN_RIDE = "Your last ride is still open. Go back to it and end it, then start this one.";
 
 type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspaceProps, "rideDocumentStore" | "planningSessionStore">> & {
   /** Opens today's planner on this same ride. */
@@ -230,7 +229,7 @@ export function NextPlanner({
     const open = (await inProgress?.().catch(() => false)) === true;
     setRideOpen(open);
     const refused = open && !(await riding());
-    setStartError(refused ? OPEN_RIDE : null);
+    setStartError(refused ? ANOTHER_RIDE_OPEN : null);
     if (refused) {
       // Asked to start by itself from its own page: from here on it waits for the rider's Start.
       const rideId = String(rideDocumentStore.getState().document.rideId);

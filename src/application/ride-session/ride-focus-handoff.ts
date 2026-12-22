@@ -199,6 +199,9 @@ export type RideStartOutcome =
       readonly message: string;
     };
 
+/** Start never runs over another ride that is still open: it would strand that ride's recording. */
+export const ANOTHER_RIDE_OPEN = "Your last ride is still open. Go back to it and end it, then start this one.";
+
 export interface StartRideFromHandoffInput {
   readonly controller: RideSessionController;
   readonly pointer: RideFocusPointerPort;

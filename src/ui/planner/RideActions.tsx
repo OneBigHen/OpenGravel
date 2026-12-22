@@ -58,6 +58,8 @@ export interface RideActionsProps {
     /** This ride is already being ridden: the button goes back to it. */
     readonly resuming?: boolean;
     readonly error: string | null;
+    /** `error` is about another ride that is still open: a link leads back to it. */
+    readonly blockedByOpenRide?: boolean;
     readonly onStart: () => void;
   } | null;
   /**
@@ -71,6 +73,19 @@ export interface RideActionsProps {
     readonly onEdit?: (() => void) | undefined;
   };
   readonly onPlanAgain?: (() => void) | null;
+}
+
+/** Why Start did not start, with the way back when another ride is still open. */
+export function StartError({ start, className = "og-planner__error", testId }: {
+  readonly start: RideActionsProps["start"];
+  readonly className?: string;
+  readonly testId?: string;
+}) {
+  if (start === null || start.error === null) return null;
+  return <div className={className} role="alert" data-testid={testId}>
+    {start.error}
+    {start.blockedByOpenRide === true ? <Link href={RIDE_FOCUS_PATH} className="og-secondary og-open-ride-link" data-testid="open-ride-back">Back to your open ride</Link> : null}
+  </div>;
 }
 
 export function RideActions({
@@ -217,11 +232,7 @@ export function RideActions({
               {start.starting ? "Starting…" : start.resuming === true ? "Back to your ride" : "Start ride"}
             </button>
           )}
-          {start.error === null ? null : (
-            <p className="og-planner__error" data-testid="start-ride-error" role="alert">
-              {start.error}
-            </p>
-          )}
+          <StartError start={start} testId="start-ride-error" />
         </div>
       )}
 

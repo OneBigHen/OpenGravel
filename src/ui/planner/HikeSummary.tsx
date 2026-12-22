@@ -9,7 +9,7 @@
 
 import type { RouteCandidate } from "@/domain/route/types";
 import { formatDistance, formatFeet, formatLongDuration } from "@/application/planner/measurements";
-import type { RideActionsProps } from "./RideActions";
+import { StartError, type RideActionsProps } from "./RideActions";
 
 export interface HikeSummaryModel {
   readonly candidate: RouteCandidate;
@@ -43,7 +43,7 @@ export function HikeSummary({ hike, start }: { readonly hike: HikeSummaryModel; 
     {start === null ? null : <div className="og-hike-summary__start">
       <button type="button" className="og-primary" data-testid="start-hike" aria-label={start.starting ? undefined : "Start hike"} disabled={start.starting || start.refusal !== null} onClick={start.onStart}><Glyph d={NAV} />{start.starting ? "Starting…" : "Start hike"}</button>
       {start.refusal === null ? null : <p className="og-hike-summary__warn" data-testid="start-ride-reason">{start.refusal}</p>}
-      {start.error === null ? null : <p className="og-hike-summary__warn" role="alert">{start.error}</p>}
+      <StartError start={start} className="og-hike-summary__warn" />
     </div>}
     {candidate.warnings.length === 0 ? null : <ul className="og-hike-summary__warnings" aria-label="Heads up">
       {candidate.warnings.map((warning) => <li key={warning.id}>{warning.message}</li>)}

@@ -50,6 +50,8 @@
   line-height: 1.35;
 }
 
+.og-open-ride-link { display: flex; width: fit-content; min-height: 44px; margin-top: 8px; align-items: center; }
+
 /* --------------------------------------------------------------------------
    Phones and tablets.
    -------------------------------------------------------------------------- */

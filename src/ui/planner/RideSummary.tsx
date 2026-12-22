@@ -47,7 +47,7 @@ import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { RideStyleControlsModel } from "@/ui/planner/RideStyleControls";
 import type { RouteExplanation } from "@/application/planner/route-explanation";
-import type { RideActionsProps } from "./RideActions";
+import { StartError, type RideActionsProps } from "./RideActions";
 import { formatFeet } from "@/application/planner/measurements";
 import { arrivalClock, arrivalLabel, plannedArrivalClock } from "@/application/planner/arrival";
 import { arrivalLeadSeconds, arrivalTargetOf, departureForArrival, lingerSeconds } from "@/application/planner/arrive-by";
@@ -384,7 +384,7 @@ export function RideSummary({
     </div>
     {surprise?.locationError && <p className="og-planner__error" role="alert">{surprise.locationError}</p>}
     {start === null || start.refusal === null ? null : <p className="og-composer__reason" data-testid="start-ride-reason">{start.refusal}</p>}
-    {start === null || start.error === null ? null : <p className="og-planner__error" role="alert">{start.error}</p>}
+    <StartError start={start} />
     {saving.error === null ? null : <p className="og-planner__error" role="alert" data-testid="ride-save-error">{saving.error}</p>}
     {/* Saved is the moment to keep the map too: out here the signal goes first. */}
     {comparing || ridePacks === undefined || saving.savedRideId === null || (route === null && savedFrom === null) ? null : <div className="og-ride-keep"><KeepForNoSignal rideId={saving.savedRideId} service={ridePacks} /></div>}
