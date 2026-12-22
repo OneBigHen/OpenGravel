@@ -2,7 +2,7 @@ import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import { METERS_PER_MILE, formatDistance, formatDuration } from "@/application/planner/measurements";
 import type { RideSetWords } from "@/application/planner/ride-set";
 import type { Coordinate } from "@/domain/ride/types";
-import { clockLength, measuredSurface } from "@/ui/next/ride-numbers";
+import { clockLength, measuredSurface, storedSurface } from "@/ui/next/ride-numbers";
 import { rideShape } from "@/ui/next/ride-shape";
 import { useMemo } from "react";
 
@@ -26,7 +26,9 @@ export function RideCard({ card, line, words, warning, chosen, onChoose }: {
 }) {
   const time = clockLength(card.durationSeconds ?? 0);
   const miles = (card.distanceMeters ?? 0) / METERS_PER_MILE;
-  const dirt = measuredSurface(card.measurements?.unpavedMi ?? null, card.unknownSurfaceMi);
+  // A Library ride keeps the figure its own page showed; nothing measured it again on the way here.
+  const dirt = card.publishedSurface === undefined
+    ? measuredSurface(card.measurements?.unpavedMi ?? null, card.unknownSurfaceMi) : storedSurface(card.publishedSurface);
   const label = [words.name, formatDuration(card.durationSeconds ?? Number.NaN), formatDistance(card.distanceMeters ?? Number.NaN),
     dirt.value === null ? dirt.unit : `${dirt.value} ${dirt.unit}`, warning ?? words.reason].filter(Boolean).join(", ");
   return (

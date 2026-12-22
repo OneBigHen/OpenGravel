@@ -54,6 +54,7 @@ test.describe("a library ride's page in the redesign", () => {
   test("the ride opens on the home as itself, never as a nameless one first", async ({ page }) => {
     await openRide(page);
     const name = await page.getByRole("heading", { level: 1 }).innerText();
+    const ground = (await page.getByTestId("ride-page-numbers").locator("> span").last().innerText()).trim();
     await page.getByTestId("ride-page-grip").click();
     await expect(page.getByTestId("ride-page-details")).toContainText("Closures not checked for this ride");
     await page.evaluate(() => {
@@ -63,6 +64,7 @@ test.describe("a library ride's page in the redesign", () => {
     });
     await page.getByTestId("ride-page-open").click();
     await expect(page.getByTestId("next-ride-card").first()).toContainText(name, { timeout: 20_000 });
+    await expect(page.getByTestId("next-ride-card").first()).toContainText(ground);
     await expect(page.getByTestId("start-ride")).toBeEnabled();
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([name]);
   });

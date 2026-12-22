@@ -141,6 +141,8 @@ describe("Explore ride-this handoff", () => {
     ]));
     // The truth line speaks the ride's own mileage, never "unknown".
     expect(card?.truth?.[0]).toEqual({ tone: "good", text: "1.6 mi dirt" });
+    // The redesigned home's card reads this one; it said "surface unknown" for the ride its own page had measured.
+    expect(card?.publishedSurface).toBe("Mostly paved · 1.6 mi dirt");
   });
 
   it("says what its line measured once that is known, in the words and on the strip alike", async () => {
