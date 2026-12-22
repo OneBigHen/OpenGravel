@@ -453,6 +453,10 @@ the primary button.
   suggestion card sits over the open ride menu. A rider who starts off the line reads "Head to the
   route · 100 ft" in the turn card. Offers over an hour read "3 h 53 min". On phones up to 360 px
   the ride menu's figures are two by two.
+- 2026-12-22 A drawn route line keeps its true shape. The thumbnail, the ride's finish sketch and the
+  ride card fit the line into their box with one scale, centred, never stretched to fill it; the
+  My rides line box is square like its frame. When a map image cannot load, that line takes its
+  place. A ride opened from My rides reads "Saved"; planning it again brings "Save" back.
 
 ## Open proposals
 

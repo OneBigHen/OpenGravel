@@ -63,13 +63,16 @@ function PickPreview({ entry, mapboxToken, night }: {
     : // The card shows the image at about 2.15:1 (full width × 104 px): ask for that shape so the
     // route's fit is not cropped off the top and bottom.
     staticRouteMapUrl(entry.previewGeometry ?? entry.geometry, { token: mapboxToken, width: 336, height: 156, night });
-  if (mapUrl !== null) {
+  // No signal, no map image: the route's own line stands in for a broken picture.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (mapUrl !== null && mapUrl !== failedUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a remote static map, sized by CSS; next/image would proxy it.
       <img
         className="og-weekend-card__map"
         src={mapUrl}
         alt={`${entry.name} on a map`}
+        onError={() => setFailedUrl(mapUrl)}
         loading="lazy"
         decoding="async"
         width={336}

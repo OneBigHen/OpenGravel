@@ -225,6 +225,22 @@ describe("saving a planned ride keeps its route line", () => {
     });
   });
 
+  it("knows a ride opened from My rides is saved already, and never keeps a second copy", async () => {
+    const saveNamed = vi.fn();
+    const listRides = vi.fn(async () => [{ rideId: "ride_kept", title: "Rothrock loop" }]);
+    const document = createRideDocument({ now: "2026-12-22T12:00:00.000Z" });
+    const libraryService = { saveNamed, listRides } as never;
+    const { result } = renderHook(() => useOneTapSave({ document, libraryService, route, automaticName: "Other", savedFrom: "ride_kept" as never }));
+    await waitFor(() => expect(result.current.state).toBe("saved"));
+    expect(result.current.savedTitle).toBe("Rothrock loop");
+    await act(async () => { await result.current.save(); });
+    expect(saveNamed).not.toHaveBeenCalled();
+    // Deleted since: it can be saved again.
+    const gone = renderHook(() => useOneTapSave({ document, libraryService, route, automaticName: "Other", savedFrom: "ride_gone" as never }));
+    await act(async () => { await Promise.resolve(); });
+    expect(gone.result.current.canSave).toBe(true);
+  });
+
   it("offers \"Plan it again\" only while the answer is a saved line", () => {
     const onPlanAgain = vi.fn();
     const document = createRideDocument({ now: "2026-10-07T12:00:00.000Z" });

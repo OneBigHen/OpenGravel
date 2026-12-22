@@ -40,6 +40,7 @@ import { waypointsFromIntent, type LibraryServicePort } from "@/application/libr
 import type { SelectedOfflineRoute } from "@/application/offline/selected-offline-route";
 import type { ShareServicePort } from "@/application/sharing/share-commands";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
+import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { RideStyleControlsModel } from "@/ui/planner/RideStyleControls";
@@ -160,6 +161,8 @@ export interface RideSummaryProps {
   readonly document: RideDocument;
   readonly libraryService: LibraryServicePort | undefined;
   readonly shareService: ShareServicePort | undefined;
+  /** Set while the line on screen is a ride opened from My rides, unchanged. */
+  readonly savedFrom?: RideId | null;
   /** The chosen line, saved with the ride so it reopens exactly (R3-1). */
   readonly route: SelectedOfflineRoute | null;
   readonly routeLine: { readonly routeId: string; readonly geometry: readonly Coordinate[]; readonly instructions?: readonly { readonly geometryIndex?: number }[] | undefined } | null;
@@ -199,6 +202,7 @@ export function RideSummary({
   document,
   libraryService,
   shareService,
+  savedFrom = null,
   route,
   routeLine,
   elevationSource,
@@ -258,7 +262,7 @@ export function RideSummary({
   const hero = useMemo(() => plan && card.durationSeconds !== undefined && !computing
     ? surpriseHero(plan, card.durationSeconds, roads, geometry)
     : null, [card.durationSeconds, computing, geometry, roads, plan]);
-  const saving = useOneTapSave({ document, libraryService, route, automaticName: hero?.title ?? automaticName });
+  const saving = useOneTapSave({ document, libraryService, route, automaticName: hero?.title ?? automaticName, savedFrom });
   const saveState = saving.state;
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);

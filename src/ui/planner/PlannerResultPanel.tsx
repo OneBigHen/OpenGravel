@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import type { RouteExplanation } from "@/application/planner/route-explanation";
+import type { RideId } from "@/domain/ride/ids";
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { PlannerRouteBriefingProps } from "@/ui/planner/PlannerRouteBriefing";
@@ -159,6 +160,7 @@ export function PlannerResultPanel({ onOpenDetails, stopTabs, halfway, showOptio
     automaticName={automaticName}
     document={actions.document}
     libraryService={actions.libraryService}
+    savedFrom={actions.onPlanAgain != null && actions.document.provenance.type === "derived" ? (actions.document.provenance.sourceId as RideId | undefined) ?? null : null}
     shareService={actions.shareService}
     route={actions.route}
     routeLine={briefing.route}

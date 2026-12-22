@@ -366,6 +366,15 @@ describe("Explore UI", () => {
     expect(image?.src).toContain("/styles/v1/mapbox/dark-v11/static/");
   });
 
+  it("draws the route's own line when the map image cannot load, never a broken picture", () => {
+    render(<ExplorePanel entries={[entry]} mapboxToken="pk.test-token-123" />);
+    const broken = document.querySelectorAll(".og-explore-card__preview--map");
+    expect(broken.length).toBeGreaterThan(0);
+    broken.forEach((image) => fireEvent.error(image));
+    expect(document.querySelector(".og-explore-card__preview--map")).toBeNull();
+    expect(document.querySelector(".og-explore-card__preview")).not.toBeNull();
+  });
+
   it("draws a ride card as its map, the name and one line of plain facts", () => {
     // Design system v2 §4: a phone card is the route on its map, the name over
     // two lines at most, then ONE line of facts. The old card's pill badges are

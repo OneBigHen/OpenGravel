@@ -98,13 +98,16 @@ function RoutePreview({ entry, mapboxToken }: { readonly entry: CatalogEntry; re
     ? null
     // Square maps keep the full route framed inside the compact thumbnail.
     : staticRouteMapUrl(entry.previewGeometry ?? entry.geometry, { token: mapboxToken, width: 256, height: 256, night });
-  if (mapUrl !== null) {
+  // No signal, no map image: the route's own line stands in for a broken picture.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (mapUrl !== null && mapUrl !== failedUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a remote static map, sized by CSS; next/image would proxy it.
       <img
         className="og-explore-card__preview og-explore-card__preview--map"
         src={mapUrl}
         alt={`${entry.name} on a map`}
+        onError={() => setFailedUrl(mapUrl)}
         loading="lazy"
         decoding="async"
         width={256}
