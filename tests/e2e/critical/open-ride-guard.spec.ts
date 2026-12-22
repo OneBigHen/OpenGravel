@@ -26,7 +26,7 @@ test("a new ride never runs into the one still open, and one tap goes back to it
 
   await page.goto("/");
   await expect(start).toHaveText("Resume", { timeout: 20_000 });
-  await page.getByRole("button", { name: "Clear route" }).first().click();
+  await page.getByRole("button", { name: "Close route" }).click();
   await settledExtent(page);
   await placeEndpoint(page, "start", RIDE_FIXTURE_DESTINATION);
   await placeEndpoint(page, "finish", RIDE_FIXTURE_START);
