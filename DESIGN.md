@@ -150,6 +150,11 @@ the primary button.
 - 2026-12-22 The redesigned ride screen, behind the same switch. The turn card is slate in both themes, one line until
   500 m or 25 seconds before the turn, then large. Far from the start only the start card asks. A paused ride shows the map
   with one Resume on its card. The ride screen everyone else sees keeps the rules above.
+- 2026-12-22 Day map, behind the same switch: OpenGravel's own "Day terrain" (`day-terrain-style.ts`), the partner of
+  Night terrain: warm paper land, sage woods, brown hill shade, pale gold main roads, recorded gravel in tan `#b07a35`.
+  An unrecorded surface keeps the plain road colour. Mapbox Outdoors and OpenFreeMap get the same colours.
+- 2026-12-22 Both layouts: the after-sunset stretch of the picked ride is a solid, deeper version of the line, under its
+  gravel band. It was a see-through veil that showed every overlap. A ride dark from start to finish is not dimmed.
 - 2026-12-22 A Library ride's own page, behind the same switch: the home's map and sheet holding that one ride, with
   the same numbers and one Start that starts it (from far away it guides the rider to its start first). Everything the
   old page held is in the sheet. Start of any kind, including one that starts by itself, stops at a ride still open.

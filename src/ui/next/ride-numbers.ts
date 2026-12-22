@@ -11,7 +11,7 @@ export interface SurfaceWords {
   readonly unit: string;
 }
 
-const withUnknown = (unit: string, unknown: string | null): string => (unknown === null ? unit : `${unit}, ${unknown} mi unknown`);
+const withUnknown = (unit: string, unknown: string | null): string => (unknown === null ? unit : `${unit}, ${unknown}\u00a0unknown`);
 
 /** A measured ride. Miles nobody measured are always said beside the ones somebody did. */
 export function measuredSurface(unpavedMi: number | null, unknownMi: number | null | undefined): SurfaceWords {
