@@ -122,6 +122,8 @@ const LOOP_CALIBRATION_PASSES = 3;
  * loses the loops it already had.
  */
 const LOOP_SEED_BUDGET_MS = 6_000;
+/** The same, once another seed of this request already fits the ride time. */
+const LOOP_SEED_BUDGET_FITTED_MS = 3_000;
 /** A correction this close to a length already asked would only repeat it. */
 const LOOP_SCALE_STEP_MIN = 0.03;
 const LOOP_SCALE_MIN = 0.25;
@@ -572,7 +574,7 @@ export function createGraphHopperProvider(
       const calibrateSeed = async (
         seed: number | undefined,
         startScale = 1,
-        stopAt = Number.POSITIVE_INFINITY,
+        stopAt: () => number = () => Number.POSITIVE_INFINITY,
         startHeading?: number,
       ): Promise<{ readonly answer: SeedAnswer; readonly scale: number; readonly heading?: number }> => {
         const discovery = request.discovery;
@@ -613,7 +615,7 @@ export function createGraphHopperProvider(
         // little shorter, instead of ending this seed's corrections.
         let nudge = 1;
         let last: Bound = { scale: firstScale, time: best.paths[0]?.time ?? 0 };
-        for (let pass = 0; pass < LOOP_CALIBRATION_PASSES && Date.now() < stopAt; pass += 1) {
+        for (let pass = 0; pass < LOOP_CALIBRATION_PASSES && Date.now() < stopAt(); pass += 1) {
           if (last.time <= 0 || miss(best) <= toleranceMs) break;
           if (last.time < targetMs) {
             if (under === undefined || last.scale > under.scale) under = last;
@@ -681,7 +683,7 @@ export function createGraphHopperProvider(
           return faults === 0;
         };
         try {
-          first = await calibrateSeed(seed, 1, started + FIRST_ANSWER_RESEED_BUDGET_MS, heading);
+          first = await calibrateSeed(seed, 1, () => started + FIRST_ANSWER_RESEED_BUDGET_MS, heading);
         } catch (caught) {
           if (signal.aborted || hosted !== undefined) throw caught;
           firstFailure = caught;
@@ -690,7 +692,7 @@ export function createGraphHopperProvider(
         for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS; attempt += 1) {
           if (Date.now() - started > FIRST_ANSWER_RESEED_BUDGET_MS) break;
           try {
-            const again = await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first?.scale ?? 1, started + 2 * FIRST_ANSWER_RESEED_BUDGET_MS, first?.heading ?? heading);
+            const again = await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first?.scale ?? 1, () => started + 2 * FIRST_ANSWER_RESEED_BUDGET_MS, first?.heading ?? heading);
             if (consider(again.answer)) return again.answer;
           } catch (caught) {
             if (signal.aborted) throw caught;
@@ -722,10 +724,14 @@ export function createGraphHopperProvider(
           primary.then(clear, () => undefined);
         });
       };
+      // Set once any seed of this request has a loop of the asked length.
+      let fitted = false;
       const calibrated = async (seed: number | undefined, heading?: number): Promise<SeedAnswer> => {
         if (seed !== undefined && request.discovery?.firstAnswer === true) return quick(seed, heading);
-        const stopAt = Date.now() + LOOP_SEED_BUDGET_MS;
+        const started = Date.now();
+        const stopAt = (): number => started + (fitted ? LOOP_SEED_BUDGET_FITTED_MS : LOOP_SEED_BUDGET_MS);
         const first = await calibrateSeed(seed, 1, stopAt, heading);
+        if (request.discovery !== undefined && timeMiss(first.answer) === 0) fitted = true;
         // The hosted free plan bills every call, so it never gets the extra asks.
         if (seed === undefined || options.reseedDeadEndLoops === false || hosted !== undefined || !retraces(first.answer)) {
           return first.answer;
@@ -736,7 +742,7 @@ export function createGraphHopperProvider(
         // 2026-12-13: 53 and 155 minutes either side of 93, six more asks;
         // Hatboro 3 h: every ask near 5 hours, ten more seconds).
         if (timeMiss(first.answer) > 0) return first.answer;
-        for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS && Date.now() < stopAt; attempt += 1) {
+        for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS && Date.now() < stopAt(); attempt += 1) {
           let again: SeedAnswer;
           try {
             again = (await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first.scale, stopAt, first.heading ?? heading)).answer;

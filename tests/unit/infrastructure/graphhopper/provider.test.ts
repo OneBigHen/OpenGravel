@@ -554,6 +554,37 @@ describe("GraphHopper provider", () => {
       expect(answer.candidates[0]?.durationSeconds).toBe(112 * 60);
     });
 
+    it("gives up sooner on a stubborn seed once another one fits the ride time", async () => {
+      // Hatboro 4 h, 2026-12-22: ten more seconds of asks after a good loop was in.
+      const callsWhen = async (fits: boolean): Promise<number> => {
+        vi.useFakeTimers();
+        try {
+          let stubborn: number | undefined;
+          let calls = 0;
+          const fetcher: typeof fetch = async (_input, init) => {
+            const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+            const seed = Number(body["round_trip.seed"]);
+            stubborn ??= seed;
+            const mine = seed === stubborn;
+            // Two seconds an ask, and never near two hours whatever the length.
+            if (mine) { calls += 1; await new Promise((resolve) => { setTimeout(resolve, 2_000); }); }
+            const short = Number(body["round_trip.distance"]) < 75_000;
+            const minutes = !mine && fits ? 118 : short ? 60 : 300;
+            return jsonResponse({ ...RESPONSE_FIXTURE, paths: [{ ...RESPONSE_FIXTURE.paths[0], time: minutes * 60_000 }] });
+          };
+          const pending = createGraphHopperProvider({ baseUrl: "http://router.test", fetcher })
+            .candidates({ ...twoHours, discovery: { targetMinutes: 120, toleranceMinutes: 18, seedCount: 2 } }, new AbortController().signal);
+          await vi.advanceTimersByTimeAsync(20_000);
+          expect((await pending).candidates).toHaveLength(2);
+          return calls;
+        } finally {
+          vi.useRealTimers();
+        }
+      };
+      expect(await callsWhen(false)).toBe(3);
+      expect(await callsWhen(true)).toBe(2);
+    });
+
     describe("the quick first answer", () => {
       it("tries another direction when no length of the first one fits the ride time", async () => {
         const seeds: number[] = [];
