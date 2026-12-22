@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 
 import type { RideSessionRepositoryPort } from "@/application/persistence/ride-session-repository";
 import { createRideSessionController } from "@/application/ride-session/ride-session-controller";
-import { newRideId } from "@/domain/ride/ids";
-import { positionUpdatedEvent, sessionPausedEvent, sessionResumedEvent } from "@/domain/ride-session/create";
+import { newRideId, type GeometryRef } from "@/domain/ride/ids";
+import { modeChangedEvent, positionUpdatedEvent, sessionPausedEvent, sessionResumedEvent } from "@/domain/ride-session/create";
 import type { RideSessionState } from "@/domain/ride-session/types";
+import { asRouteCandidateId } from "@/domain/route/ids";
 import { createRideSessionRepository } from "@/infrastructure/storage/ride-session-repository";
 
 /** Small seeded generator: a failing seed replays exactly. */
@@ -55,6 +56,7 @@ describe("a ride through a storage outage (#375)", () => {
     const started = await live.start({ activity: "free", rideId: newRideId(), rideRevision: 1, at: at(0) });
     const sessionId = started.state!.sessionId;
 
+    let reroutes = 0;
     const pending: Promise<unknown>[] = [];
     for (clock = 1; clock <= 70; clock += 1) {
       if (clock % 10 === 1) rate.value = next() < 0.5 ? 0 : next();
@@ -62,6 +64,14 @@ describe("a ride through a storage outage (#375)", () => {
       const event = roll < 0.12
         ? live.snapshot()!.activity === "paused" ? sessionResumedEvent(at(clock)) : sessionPausedEvent(at(clock), "rider")
         : positionUpdatedEvent({ coordinate: { lon: -75.8 + clock / 10_000, lat: 40.7 }, observedAt: at(clock), accuracyMeters: 6, headingDegrees: 90, speedMps: 12 }, at(clock));
+      // A re-route: the new route and its line's reference travel as one write.
+      if (roll > 0.92 && live.snapshot()!.activity !== "paused") {
+        pending.push(live.dispatch(
+          modeChangedEvent("guided", at(clock), { planningGeneration: clock, routeId: asRouteCandidateId(`route-${clock}`) }),
+          { version: 1, sessionId, rideId: started.state!.plan.rideId, updatedAt: at(clock), routeGeometryRef: `line-route-${clock}` as GeometryRef },
+        ));
+        reroutes += 1;
+      }
       // Commands and flushes overlap, as they do on a phone.
       pending.push(live.dispatch(event));
       if (next() < 0.15) pending.push(live.flush());
@@ -81,6 +91,11 @@ describe("a ride through a storage outage (#375)", () => {
     expect(report.status).toBe("restored");
     if (report.status !== "restored") return;
     expect(report.droppedEvents).toEqual([]);
+    // The route being ridden and the line drawn for it never come back mismatched.
+    const routeId = report.state.plan.route?.routeId;
+    expect(routeId).toBe(final.plan.route?.routeId);
+    expect(reopened.routePresentation()?.routeGeometryRef).toBe(routeId === undefined ? undefined : `line-${routeId}`);
+    if (reroutes > 0 && final.activity === "guided") expect(routeId).toBeDefined();
     if (final.activity === "paused") expect(report.state).toEqual(final);
     else {
       expect(report.pausedByRecovery).toBe(true);

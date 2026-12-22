@@ -37,6 +37,8 @@ import { longestUnpaved, stretchExtent } from "@/application/planner/stretch-ext
 import type { MapExtent } from "@/application/map/build-map-scene";
 import type { ElevationSource } from "@/application/elevation/profile";
 import { waypointsFromIntent, type LibraryServicePort } from "@/application/library/library-service";
+import type { RidePackService } from "@/application/offline/ride-pack";
+import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
 import type { SelectedOfflineRoute } from "@/application/offline/selected-offline-route";
 import type { ShareServicePort } from "@/application/sharing/share-commands";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
@@ -165,6 +167,8 @@ export interface RideSummaryProps {
   readonly shareService: ShareServicePort | undefined;
   /** Set while the line on screen is a ride opened from My rides, unchanged. */
   readonly savedFrom?: RideId | null;
+  /** Keeps a saved ride's map on this device; the switch shows once the ride is saved. */
+  readonly ridePacks?: RidePackService | undefined;
   /** The chosen line, saved with the ride so it reopens exactly (R3-1). */
   readonly route: SelectedOfflineRoute | null;
   readonly routeLine: { readonly routeId: string; readonly geometry: readonly Coordinate[]; readonly instructions?: readonly { readonly geometryIndex?: number }[] | undefined } | null;
@@ -205,6 +209,7 @@ export function RideSummary({
   libraryService,
   shareService,
   savedFrom = null,
+  ridePacks,
   route,
   routeLine,
   elevationSource,
@@ -298,7 +303,7 @@ export function RideSummary({
     void commitTitle(draftTitle);
   };
 
-  return <section className="og-phone-summary" data-testid="route-summary" data-comparing={comparing ? "true" : "false"} aria-label="Your ride">
+  return <section className="og-phone-summary" tabIndex={-1} data-testid="route-summary" data-comparing={comparing ? "true" : "false"} aria-label="Your ride">
     {/* The way back leads the comparison, so the sticky ride style under the
         list can never cover it (the old link sat under it and was clipped). */}
     {comparing ? <div className="og-compare-heading">
@@ -380,6 +385,8 @@ export function RideSummary({
     {start === null || start.refusal === null ? null : <p className="og-composer__reason" data-testid="start-ride-reason">{start.refusal}</p>}
     {start === null || start.error === null ? null : <p className="og-planner__error" role="alert">{start.error}</p>}
     {saving.error === null ? null : <p className="og-planner__error" role="alert" data-testid="ride-save-error">{saving.error}</p>}
+    {/* Saved is the moment to keep the map too: out here the signal goes first. */}
+    {comparing || ridePacks === undefined || saving.savedRideId === null || (route === null && savedFrom === null) ? null : <div className="og-ride-keep"><KeepForNoSignal rideId={saving.savedRideId} service={ridePacks} /></div>}
     {/* The comparison switch only appears when there is a second choice. */}
     {!comparing && (cards.length > 1 || (stopTabs && onOpenDetails)) ? <div className="og-ride-links">
       {cards.length > 1 && <button type="button" className="og-phone-summary__compare" data-testid="compare-rides" aria-expanded={false} onClick={onCompare}>{`Compare rides (${cards.length})`}</button>}

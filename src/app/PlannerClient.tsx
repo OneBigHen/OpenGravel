@@ -1,5 +1,6 @@
 "use client";
 
+import { createBrowserRidePackService } from "@/app/ride-pack-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePlanningTelemetry } from "@/app/use-planning-telemetry";
 import { useRouter } from "next/navigation";
@@ -181,6 +182,7 @@ export function PlannerClient({
     () => createPlannerLibraryService(repository, geometryStore),
     [repository, geometryStore],
   );
+  const ridePacks = useMemo(() => createBrowserRidePackService(libraryService), [libraryService]);
   // Weather (NWS), live traffic and local recorded-road layers for the route briefing.
   const preparationProviders = useMemo(
     () => createAppPreparationProviders(assetBasePath, {
@@ -433,6 +435,7 @@ export function PlannerClient({
           preparationProviders={preparationProviders}
           bikes={garage.bikes}
           libraryService={libraryService}
+          ridePacks={ridePacks}
           shareService={shareService}
           basemap={basemap}
           mapHostFactory={hostFactory}

@@ -29,6 +29,8 @@ export interface OneTapSave {
   readonly state: OneTapSaveState;
   /** The name the ride was saved or renamed under, or `null` before a save. */
   readonly savedTitle: string | null;
+  /** The library ride on screen once it is saved, else `null`. */
+  readonly savedRideId: RideId | null;
   readonly error: string | null;
   readonly canSave: boolean;
   readonly save: () => Promise<void>;
@@ -48,6 +50,7 @@ export function useOneTapSave(input: {
   const [savedTitle, setSavedTitle] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const savedId = useRef<RideId | null>(null);
+  const [savedRideId, setSavedRideId] = useState<RideId | null>(null);
 
   // Opened from My rides, "Save" kept a second copy of the same ride (QA 2026-12-22).
   // A ride deleted since is not in the list, and can be saved again.
@@ -58,6 +61,7 @@ export function useOneTapSave(input: {
       const kept = rides.find((ride) => ride.rideId === savedFrom);
       if (!live || kept === undefined || savedId.current !== null) return;
       savedId.current = savedFrom;
+      setSavedRideId(savedFrom);
       setSavedTitle(kept.title);
       setState((current) => (current === "idle" ? "saved" : current));
     }, () => undefined);
@@ -89,6 +93,7 @@ export function useOneTapSave(input: {
             }),
       });
       savedId.current = saved.document.rideId;
+      setSavedRideId(saved.document.rideId);
       setSavedTitle(automaticName);
       setState("saved");
     } catch {
@@ -110,5 +115,5 @@ export function useOneTapSave(input: {
     }
   };
 
-  return { state, savedTitle, error, canSave, save, rename };
+  return { state, savedTitle, savedRideId, error, canSave, save, rename };
 }

@@ -841,7 +841,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                 ) : null}
 
                 {isExpanded ? (
-                  <div className="og-library__details og-rides__details">
+                  <div className="og-library__details">
                     <p>{sourceText(ride)}</p>
                     <RideCreditLine credit={ride.credit} />
                     <p>Saved {formatRideDate(ride.savedAt)}</p>
