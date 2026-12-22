@@ -43,6 +43,7 @@ import type { MapExtent } from "@/application/map/build-map-scene";
 import type { GeometryRef, RideId } from "@/domain/ride/ids";
 import { sunState, type SunState } from "@/application/long-trip";
 import { haversine } from "@/domain/geometry/analysis";
+import { autoRerouteAllowed } from "@/application/ride-session/auto-reroute";
 import { nearestOnLine, rideCameraFor, type RideCamera } from "@/application/map/ride-camera";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteWarning } from "@/domain/route/types";
@@ -607,6 +608,10 @@ export function createRideFocusStore(
   } | null = null;
   let rerouteAbort: AbortController | null = null;
   let lastRerouteAt = Number.NEGATIVE_INFINITY;
+  /** The spot the current plan was made from, until the rider is on the line (auto-reroute.ts). */
+  let plannedFrom: { readonly sessionId: string; readonly coordinate: Coordinate } | null = null;
+  /** The session whose rider has been on the line, so its start is no longer the spot. */
+  let onLineSession: string | null = null;
   /**
    * A guided ride's recovery return (Turn around, Easier way back) in force.
    * While set, reroutes re-plan this return instead of the authored ride, so a
@@ -1123,12 +1128,29 @@ export function createRideFocusStore(
      * replanned on every fix.
      */
     function maybeAutoReroute(navigation: SessionNavigationState, instant: string): void {
+      const { sessionId, position } = navigation;
+      if (navigation.offRouteState === "on-route") {
+        plannedFrom = null;
+        onLineSession = sessionId;
+      } else if (
+        plannedFrom?.sessionId !== sessionId && onLineSession !== sessionId &&
+        navigation.activity === "guided" && position.quality === "fresh-good" && position.coordinate !== null
+      ) {
+        // The ride's own first spot: its plan was just made from here.
+        plannedFrom = { sessionId, coordinate: position.coordinate };
+      }
       if (!autoReroute || reroutePlanner === undefined || get().rerouteBusy || get().noSignal) return;
       // DV-07: far from the start, the rider decides; nothing re-plans silently.
       if (!farFromStartSettled || get().farFromStart !== null) return;
       if (navigation.activity !== "guided" || navigation.offRouteState !== "off-route") return;
       if (navigation.position.quality !== "fresh-good") return;
       if (Date.parse(instant) - lastRerouteAt < AUTO_REROUTE_COOLDOWN_MS) return;
+      if (position.coordinate === null || !autoRerouteAllowed({
+        plannedFrom: plannedFrom?.sessionId === sessionId ? plannedFrom.coordinate : null,
+        position: position.coordinate,
+        accuracyMeters: position.accuracyMeters,
+        line: get().routeLine,
+      })) return;
       void get().reroute();
     }
 
@@ -1792,6 +1814,9 @@ export function createRideFocusStore(
             ? `Easier route · ${formatDistance(plan.distanceMeters)} to go`
             : `Turned around · ${formatDistance(plan.distanceMeters)} to go`;
       activeReturn = { sessionId: applied.state.sessionId, mode, target };
+      if (navigation.position.coordinate !== null) {
+        plannedFrom = { sessionId: applied.state.sessionId, coordinate: navigation.position.coordinate };
+      }
       // A way back replaces any taken opportunity; its end no longer applies.
       excursion = null;
       if (guided) {
@@ -2598,6 +2623,7 @@ export function createRideFocusStore(
           });
           return;
         }
+        plannedFrom = { sessionId: state.sessionId, coordinate: navigation.position.coordinate };
         const routeLine = await loadRouteLine(plan.routeGeometryRef);
         await syncNavigationEngine(applied.state);
         const boundNavigation = controller.navigationState() ?? deriveSessionNavigation(applied.state, { now: now() });

@@ -797,6 +797,8 @@ describe("Ride Focus reroute", () => {
   it("replans by itself once the rider is off the route, then waits out a cooldown", async () => {
     const plan = vi.fn<GuidedReroutePlanner["plan"]>(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
     const ride = await guidedRide({ plan });
+    await ride.controller.dispatch({ type: "off-route.changed", at: new Date(BASE + 7_000).toISOString(), state: "on-route" } as never);
+    ride.tick();
 
     await ride.controller.dispatch({ type: "off-route.changed", at: new Date(BASE + 8_000).toISOString(), state: "off-route" } as never);
     ride.tick();
@@ -806,6 +808,27 @@ describe("Ride Focus reroute", () => {
     ride.tick();
     expect(plan).toHaveBeenCalledOnce();
 
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+
+  it("never replans a rider parked off the line, and does once they ride away from the spot", async () => {
+    const plan = vi.fn<GuidedReroutePlanner["plan"]>(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
+    const ride = await guidedRide({ plan });
+    const here = ride.store.getState().navigation?.position.coordinate as { lon: number; lat: number };
+    await ride.controller.dispatch({ type: "off-route.changed", at: new Date(BASE + 8_000).toISOString(), state: "off-route" } as never);
+    // Two minutes of helmet, gloves and GPS drift: the plan was made from here already.
+    for (let step = 0; step < 8; step += 1) {
+      ride.advance(15_000);
+      await ride.moveTo({ lon: here.lon + (step % 2) * 0.0001, lat: here.lat });
+      ride.tick();
+    }
+    expect(plan).not.toHaveBeenCalled();
+
+    ride.advance(15_000);
+    await ride.moveTo({ lon: here.lon, lat: here.lat - 0.002 });
+    ride.tick();
+    await vi.waitFor(() => expect(plan).toHaveBeenCalledOnce());
     ride.store.getState().stop();
     ride.database.close();
   });

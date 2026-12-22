@@ -86,6 +86,8 @@ export const TO_ROUTE_START_WINDOW_SECONDS = 180;
  */
 export function toRouteText(input: {
   readonly locating: boolean;
+  /** Already judged off the line: no start window, the rider may sit there a while. */
+  readonly offRoute?: boolean;
   readonly matchedOnce: boolean;
   readonly fixGood: boolean;
   /** Seconds from the ride's start to this fix; null when either time is unknown. */
@@ -94,10 +96,10 @@ export function toRouteText(input: {
   readonly position: Coordinate | null;
   readonly formatDistance: (meters: number) => string;
 }): string | null {
-  if (!input.locating || input.matchedOnce || !input.fixGood || input.position === null) return null;
+  if ((!input.locating && input.offRoute !== true) || input.matchedOnce || !input.fixGood || input.position === null) return null;
   // The flag lives in the screen, so a reload forgets it; the ride's own clock
   // does not (Codex review).
-  if (input.secondsSinceStart === null || !(input.secondsSinceStart <= TO_ROUTE_START_WINDOW_SECONDS)) return null;
+  if (input.offRoute !== true && (input.secondsSinceStart === null || !(input.secondsSinceStart <= TO_ROUTE_START_WINDOW_SECONDS))) return null;
   const away = headBackDirection(input.line, input.position, null);
   if (away === null || !(away.meters > TO_ROUTE_MIN_METERS)) return null;
   const distance = input.formatDistance(away.meters);

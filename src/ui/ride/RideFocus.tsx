@@ -1033,6 +1033,7 @@ export function RideFocus({
   // match and on a good fix: a mid-ride wobble keeps the neutral line.
   const toRoute = toRouteText({
     locating: terminal === null && guidance.kind === "suspended" && guidance.reason === "locating",
+    offRoute: offRouteHere,
     matchedOnce,
     fixGood: navigation?.position.quality === "fresh-good",
     secondsSinceStart: navigation?.position.observedAt == null ? null : (Date.parse(navigation.position.observedAt) - Date.parse(navigation.startedAt)) / 1000,
@@ -1105,7 +1106,8 @@ export function RideFocus({
             data-testid="ride-maneuver"
             data-blocked={blockedCard || undefined}
             data-kind={guidance.kind}
-            data-reason={guidance.kind === "suspended" ? guidance.reason : undefined}
+            /* Not on the line yet is one plain column: there is no arrow to draw. */
+            data-reason={guidance.kind !== "suspended" ? undefined : toRoute !== null ? "to-route" : guidance.reason}
             data-compact={guidance.kind === "suspended" ? "true" : undefined}
             /*
               The card only reserves the extra row when there really is a
@@ -1245,11 +1247,13 @@ export function RideFocus({
                   way the route is, and the one thing to tap if the rider would
                   rather have a new route from here.
                 */}
-                <span className="og-ride__maneuver-symbol">
-                  <ManeuverGlyph glyph={headBack?.glyph ?? "straight"} />
-                </span>
+                {toRoute === null ? (
+                  <span className="og-ride__maneuver-symbol">
+                    <ManeuverGlyph glyph={headBack?.glyph ?? "straight"} />
+                  </span>
+                ) : null}
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">
-                  {headBackText}
+                  {toRoute ?? headBackText}
                 </p>
                 {(cardNote ?? guidance.offRouteDistanceText) === null ? null : (
                   <p className="og-ride__off-route-distance" data-testid="ride-off-route-distance">
