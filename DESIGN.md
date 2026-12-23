@@ -556,6 +556,10 @@ the primary button.
 - 2026-12-23 The redesigned ride's turn card names the road alone near a plain turn too: the arrow already says left or
   right, and "Turn left onto" pushed long names to four lines. A roundabout exit and a U-turn keep their words, and
   screen readers and the voice still get the whole instruction.
+- 2026-12-23: finding a stop mid-ride starts with the search box, then one row (Gas, Food, Coffee, Lodging), then one list:
+  gas until the rider asks for something else. The box used to sit under six stations, with its answers off the screen.
+- 2026-12-23: the redesigned turn card writes road names as signs do ("South Delaware Dr"), and names the next surface
+  only within 5 miles.
 
 ## Open proposals
 

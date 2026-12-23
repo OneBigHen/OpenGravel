@@ -2,8 +2,8 @@
  * The ride's place-search ordering: where an answer sits on the line the rider
  * is following, and what stopping there costs.
  *
- * Pins the four rules: ahead first and nearest first, anything behind the rider
- * last (never dressed up as "ahead"), free-ride answers ordered by distance from
+ * Pins the rules: on the way first in riding order, the rest by how near it is
+ * (what is behind is never dressed up as "ahead"), free-ride answers ordered by distance from
  * the rider, and no number at all when the ride has not measured the line or its
  * own pace.
  */
@@ -17,6 +17,8 @@ import {
   alongRidePlaces,
   ALONG_RIDE_RESULT_LIMIT,
   detourMinutes,
+  mergeOutcomes,
+  searchSpots,
   remainingPaceMetersPerSecond,
 } from "@/ui/ride/along-ride-places";
 
@@ -54,7 +56,30 @@ describe("alongRidePlaces", () => {
     expect(rows[0]?.aheadMeters).toBeLessThan(rows[1]?.aheadMeters ?? 0);
     expect(rows[2]?.aheadMeters).toBeLessThan(0);
     expect(alongRideDistanceLabel(rows[0]!)).toMatch(/ mi ahead$/);
-    expect(alongRideDistanceLabel(rows[2]!)).toBe("Behind you");
+    expect(alongRideDistanceLabel(rows[2]!)).toBe("2.8 mi back");
+  });
+
+  it("puts what is on the way before a nearer place off the route, and the place asked for by name before both", () => {
+    const input = {
+      places: [place("off", "Wawa West", 40.06, -75.12), place("on", "Wawa Market", 40.45), place("town", "Wawa", 40.02, -75.3)],
+      line: LINE, position: RIDER, remainingMeters: 50_000, remainingSeconds: 3_000,
+    };
+    expect(alongRidePlaces(input).map((row) => row.place.id)).toEqual(["on", "off", "town"]);
+    expect(alongRidePlaces({ ...input, query: "wawa" }).map((row) => row.place.id)).toEqual(["town", "on", "off"]);
+  });
+
+  it("asks around the rider and down the road, never past its end", () => {
+    expect(searchSpots(LINE, RIDER, null).map((spot) => spot?.lat.toFixed(2))).toEqual(["40.05", "40.27"]);
+    expect(searchSpots(LINE, { lon: -75.0, lat: 40.45 }, null)).toHaveLength(1);
+    expect(searchSpots([], RIDER, null)).toEqual([RIDER]);
+    expect(searchSpots(LINE, null, null)).toEqual([null]);
+  });
+
+  it("merges the spots' answers once each, and is unavailable only when every spot is", () => {
+    const a = place("a", "Near Coffee", 40.1);
+    const down = { status: "unavailable", reason: "down" } as const;
+    expect(mergeOutcomes([{ status: "ok", places: [a] }, down, { status: "ok", places: [a, place("b", "Far Diner", 40.4)] }])).toMatchObject({ status: "ok", places: [{ id: "a" }, { id: "b" }] });
+    expect(mergeOutcomes([down, down])).toEqual(down);
   });
 
   it("measures a detour at the ride's own remaining pace, and says nothing without one", () => {

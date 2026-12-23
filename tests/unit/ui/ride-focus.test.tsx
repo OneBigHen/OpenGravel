@@ -1913,11 +1913,11 @@ describe("the surface coming up, on the maneuver card", () => {
 
   function withSurface(
     store: Awaited<ReturnType<typeof harness>>["store"],
-    surfaceAhead: { readonly kind: "paved" | "gravel" | "dirt" | "unknown"; readonly text: string } | null,
+    surfaceAhead: { readonly kind: "paved" | "gravel" | "dirt" | "unknown"; readonly text: string; readonly inMeters?: number } | null,
   ): void {
     const viewModel = store.getState().viewModel;
     if (viewModel === null) throw new Error("no view model");
-    act(() => store.setState({ viewModel: { ...viewModel, surfaceAhead } }));
+    act(() => store.setState({ viewModel: { ...viewModel, surfaceAhead: surfaceAhead === null ? null : { inMeters: 640, ...surfaceAhead } } }));
   }
 
   it("shows one line and a swatch inside the card when the plan measured the surface", async () => {
@@ -1931,6 +1931,19 @@ describe("the surface coming up, on the maneuver card", () => {
     expect(screen.getByTestId("ride-surface-swatch")).toHaveAttribute("data-surface", "gravel");
     // Under the turn, never ahead of it.
     expect(screen.getByTestId("ride-maneuver-distance").compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("names a surface miles off only when it is near, on the redesigned card", async () => {
+    setUiLayout("next");
+    try {
+      const { store } = await ridingATurn();
+      withSurface(store, { kind: "unknown", text: "Unknown surface in 13 mi", inMeters: 20_900 });
+      expect(screen.queryByTestId("ride-surface-ahead")).toBeNull();
+      withSurface(store, { kind: "unknown", text: "Unknown surface in 4.9 mi", inMeters: 7_900 });
+      expect(screen.getByTestId("ride-surface-ahead")).toHaveTextContent("Unknown surface in 4.9 mi");
+    } finally {
+      setUiLayout("classic");
+    }
   });
 
   it("says an unmeasured stretch as unknown, never as paved", async () => {
@@ -3561,10 +3574,10 @@ describe("the redesigned ride screen (/?ui=next)", () => {
     const card = screen.getByTestId("ride-maneuver");
     expect(card).toHaveAttribute("data-size", "small");
     // A screen reader still hears the whole instruction.
-    expect(card).toHaveTextContent(/Turn left onto Bake Oven Road/);
+    expect(card).toHaveTextContent(/Turn left onto Bake Oven Rd/);
     await turnAt(harnessed, 200);
     expect(card).not.toHaveAttribute("data-size");
-    expect(card).toHaveTextContent(/Turn left onto Bake Oven Road/);
+    expect(card).toHaveTextContent(/Turn left onto Bake Oven Rd/);
   });
 
   /** What the eye reads off the card's instruction line: the words a screen reader alone gets are left out. */
@@ -3586,9 +3599,9 @@ describe("the redesigned ride screen (/?ui=next)", () => {
       });
       return wordsSeen();
     };
-    expect(await near({ kind: "turn", maneuver: "left" })).toBe("Bake Oven Road");
-    expect(await near({ kind: "roundabout", maneuver: null, exitNumber: 2 })).toBe("Take the 2nd exit onto Bake Oven Road");
-    expect(await near({ kind: "turn", maneuver: "uturn" })).toBe("Make a U-turn onto Bake Oven Road");
+    expect(await near({ kind: "turn", maneuver: "left" })).toBe("Bake Oven Rd");
+    expect(await near({ kind: "roundabout", maneuver: null, exitNumber: 2 })).toBe("Take the 2nd exit onto Bake Oven Rd");
+    expect(await near({ kind: "turn", maneuver: "uturn" })).toBe("Make a U-turn onto Bake Oven Rd");
   });
 
   it("leaves today's turn card alone", async () => {

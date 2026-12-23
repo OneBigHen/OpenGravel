@@ -181,6 +181,8 @@ export interface RideFocusSpeedLimit {
  */
 export interface RideFocusSurfaceAhead {
   readonly kind: SurfaceKind;
+  /** Metres until it starts, along the line. */
+  readonly inMeters: number;
   /** "Gravel in 0.4 mi" | "Pavement in 2.1 mi" | "Unknown surface in 2 mi" | "Surface not known for 1.3 mi". */
   readonly text: string;
 }
@@ -226,6 +228,7 @@ function surfaceAheadOf(
   if (change.kind === "unknown") {
     return {
       kind: change.kind,
+      inMeters: change.inMeters,
       text: change.inMeters < SURFACE_NOW_METERS
         ? `Surface not known for ${formatDistance(change.forMeters)}`
         : `Unknown surface in ${formatDistance(change.inMeters)}`,
@@ -234,6 +237,7 @@ function surfaceAheadOf(
   const word = surfaceWord(change.kind);
   return {
     kind: change.kind,
+    inMeters: change.inMeters,
     text: change.inMeters < SURFACE_NOW_METERS ? `${word} now` : `${word} in ${formatDistance(change.inMeters)}`,
   };
 }

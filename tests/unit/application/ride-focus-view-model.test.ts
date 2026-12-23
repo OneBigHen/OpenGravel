@@ -1288,7 +1288,7 @@ describe("the surface coming up (N2)", () => {
   };
 
   it("prints the next change with its distance and its kind", () => {
-    expect(view({ telemetry: TELEMETRY, surfaceRuns: RUNS }).surfaceAhead).toEqual({
+    expect(view({ telemetry: TELEMETRY, surfaceRuns: RUNS }).surfaceAhead).toMatchObject({
       kind: "gravel",
       text: "Gravel in 0.4 mi",
     });
@@ -1313,7 +1313,7 @@ describe("the surface coming up (N2)", () => {
     ];
     // Still ahead, it says how far off it is, not a length that reads as "now".
     expect(view({ telemetry: { ...TELEMETRY, routeProgress: 0 }, surfaceRuns: runs }).surfaceAhead?.text).toBe("Unknown surface in 0.6 mi");
-    expect(view({ telemetry: { ...TELEMETRY, routeProgress: 950 / 3_000 }, surfaceRuns: runs }).surfaceAhead).toEqual({
+    expect(view({ telemetry: { ...TELEMETRY, routeProgress: 950 / 3_000 }, surfaceRuns: runs }).surfaceAhead).toMatchObject({
       kind: "unknown",
       text: "Surface not known for 1.2 mi",
     });

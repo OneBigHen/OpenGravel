@@ -49,9 +49,8 @@
   gap: 8px;
 }
 
-.og-ride-search__chips .og-ride-search__chip {
-  flex: 1 1 120px;
-}
+/* Four choices stay on one row down to the smallest phone. */
+.og-ride-search__chips .og-ride-search__chip { flex: 1 1 60px; padding-inline: 4px; }
 :is(.og-ride-search__chip, .og-ride__detour-actions .og-ride__action)[aria-pressed="true"] {
   background: var(--og-selected);
   border-color: var(--og-primary);

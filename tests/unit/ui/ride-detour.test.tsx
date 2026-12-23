@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PlaceMatch, PlaceSearchPort } from "@/application/geocoding/place-search";
@@ -221,6 +221,30 @@ describe("RideDetour", () => {
     expect(search.search).toHaveBeenCalledWith("coffee shop", expect.objectContaining({ bias: { lon: -75.0, lat: 40.05 } }));
   });
 
+  it("puts the search box first, and one list under it: gas, until the rider asks for something else", async () => {
+    const search = placeSearch({ status: "ok", places: [searchedPlace("near", "Near Wawa", 40.1)] });
+    render(
+      <RideDetour offRoute={false} busy={false} message={null} error={null} routeLine={LINE} position={{ lon: -75.0, lat: 40.05 }} fixGood source={source()} search={search} onCloseFinder={vi.fn()} onReroute={vi.fn()} onEasierWayBack={vi.fn()} onTurnAround={vi.fn()} />,
+    );
+    const field = screen.getByTestId("ride-stop-search-field");
+    const gas = await screen.findByTestId("ride-fuel-list");
+    expect(field.compareDocumentPosition(gas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "Quick places" })).getAllByRole("button").map((button) => button.textContent)).toEqual(["Gas", "Food", "Coffee", "Lodging"]);
+    expect(screen.getByTestId("ride-fuel-ahead")).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(field, { target: { value: "wawa" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await screen.findByTestId("ride-stop-results")).toHaveTextContent("Near Wawa");
+    expect(screen.queryByTestId("ride-fuel-list")).toBeNull();
+    expect(screen.getByTestId("ride-fuel-ahead")).toHaveAttribute("aria-pressed", "false");
+
+    // Back to gas is one tap, and takes the typed words with it.
+    fireEvent.click(screen.getByTestId("ride-fuel-ahead"));
+    expect(await screen.findByTestId("ride-fuel-list")).toBeInTheDocument();
+    expect(field).toHaveValue("");
+    expect(screen.queryByTestId("ride-stop-results")).toBeNull();
+  });
+
   it("orders searched places along the part of the ride ahead and adds one as the next stop", async () => {
     const onReroute = vi.fn();
     const search = placeSearch({
@@ -246,7 +270,7 @@ describe("RideDetour", () => {
     expect(rows[0]?.textContent).toContain("Near Coffee");
     expect(rows[1]?.textContent).toContain("Far Diner");
     expect(rows[2]?.textContent).toContain("Passed Cafe");
-    expect(rows[2]?.textContent).toContain("Behind you");
+    expect(rows[2]?.textContent).toContain("2.8 mi back");
 
     // A tap only selects; the stop is added by the confirm button.
     fireEvent.click(rows[0]!.querySelector("button")!);
@@ -295,7 +319,8 @@ describe("RideDetour", () => {
       fireEvent.change(field, { target: { value: "hawk" } });
       expect(search.search).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(ALONG_RIDE_SEARCH_DEBOUNCE_MS);
-      expect(search.search).toHaveBeenCalledOnce();
+      // Once around the rider and once 15 miles on: one question, asked where the ride goes.
+      expect(search.search).toHaveBeenCalledTimes(2);
       expect(search.search).toHaveBeenCalledWith("hawk", expect.anything());
     } finally {
       vi.useRealTimers();

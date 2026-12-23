@@ -66,9 +66,13 @@ export function namedRoads(instructions: readonly RouteInstruction[] | undefined
   return [...meters].sort((a, b) => b[1] - a[1]).map(([name]) => name);
 }
 
-function shortRoad(name: string): string {
-  return name.replace(/\b(Road|Street|Avenue|Drive|Lane|Highway)$/i, (word) =>
-    ({ road: "Rd", street: "St", avenue: "Ave", drive: "Dr", lane: "Ln", highway: "Hwy" })[word.toLowerCase()] ?? word);
+const SHORT_WORD: Readonly<Record<string, string>> = {
+  road: "Rd", street: "St", avenue: "Ave", drive: "Dr", lane: "Ln", highway: "Hwy", boulevard: "Blvd", parkway: "Pkwy", turnpike: "Tpke",
+};
+
+/** The name as a road sign writes it. Only the last word is shortened: "West Chester Pike" starts with a town. */
+export function shortRoad(name: string): string {
+  return name.replace(/\b(Road|Street|Avenue|Drive|Lane|Highway|Boulevard|Parkway|Turnpike)$/i, (word) => SHORT_WORD[word.toLowerCase()] ?? word);
 }
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);

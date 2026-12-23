@@ -14,9 +14,9 @@
  * - **It is the app's own place search.** The same `PlaceSearchPort` the planner
  *   calls, biased to where the rider is now, so one geocoder answers both
  *   surfaces and an unavailable provider is one quiet line here too.
- * - **Results are ordered by the ride, not by relevance.** Distance ahead along
- *   the line the rider is following, nearest first, and what the stop adds in
- *   time when the ride itself has measured pace left to judge it with
+ * - **Results are ordered by the ride, not by relevance.** It asks around the
+ *   rider and down the road, puts what is on the way first, in riding order, and
+ *   says what the stop adds in time when the ride itself has measured pace left to judge it with
  *   (`along-ride-places.ts`).
  * - **Free Ride has no line**, so the same list orders by distance from the
  *   rider, says "away" instead of "ahead", and its one action is "Go": it starts
@@ -30,7 +30,7 @@
  *   space.
  */
 
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { PLACE_CATEGORIES, type PlaceCategory } from "@/application/geocoding/place-query";
 import {
@@ -45,6 +45,8 @@ import {
   alongRideDistanceLabel,
   alongRideExtraLabel,
   alongRidePlaces,
+  mergeOutcomes,
+  searchSpots,
   type AlongRidePlace,
 } from "./along-ride-places";
 import "./ride-stop-search.css";
@@ -108,6 +110,10 @@ export interface RideStopSearchProps {
   readonly fixGood: boolean;
   /** Routes via the chosen place through the caller's own command. */
   readonly onGo: (place: PlaceMatch) => void;
+  /** Quick answers the caller has itself (gas and food along the line), first in the one row of choices. */
+  readonly lead?: readonly { readonly id: string; readonly label: string; readonly pressed: boolean; readonly onPress: () => void }[];
+  /** What the caller's choice found. It gives way the moment the rider searches for something else. */
+  readonly leadAnswer?: ReactNode;
 }
 
 export function RideStopSearch({
@@ -121,6 +127,8 @@ export function RideStopSearch({
   busy,
   fixGood,
   onGo,
+  lead = [],
+  leadAnswer = null,
 }: RideStopSearchProps) {
   // Inside "Add a stop" the rider has already opened the panel; the Free Ride's
   // row is its own toggle.
@@ -150,11 +158,9 @@ export function RideStopSearch({
       const controller = new AbortController();
       inFlight.current = controller;
       setAnswer({ status: "searching", query: trimmed });
-      void search
-        .search(trimmed, {
-          ...(position === null ? {} : { bias: position }),
-          signal: controller.signal,
-        })
+      void Promise.all(searchSpots(routeLine, position, alongMeters).map((bias) =>
+        search.search(trimmed, { ...(bias === null ? {} : { bias }), signal: controller.signal })))
+        .then(mergeOutcomes)
         .then(
           (outcome) => {
             if (controller.signal.aborted) return;
@@ -174,7 +180,7 @@ export function RideStopSearch({
           if (!controller.signal.aborted) setChip(chipId);
         });
     },
-    [position, search],
+    [position, search, routeLine, alongMeters],
   );
 
   // Typing asks once the rider stops: a search per keystroke is a rate-limit slot
@@ -207,6 +213,7 @@ export function RideStopSearch({
     answer.status === "ok"
       ? alongRidePlaces({
           places: answer.places,
+          ...(chip === null ? { query: answer.query } : {}),
           line: routeLine,
           position,
           alongMeters,
@@ -231,6 +238,17 @@ export function RideStopSearch({
     issued.current = typed;
     setChip(null);
     runQuery(typed, null);
+  };
+
+  /** Back to the caller's own answer: whatever was typed or found here goes. */
+  const pressLead = (press: () => void): void => {
+    inFlight.current?.abort();
+    issued.current = null;
+    setChip(null);
+    setChosen(null);
+    setQuery("");
+    setAnswer({ status: "idle" });
+    press();
   };
 
   /** The second line of the confirm: how far, and what it costs. */
@@ -298,8 +316,21 @@ export function RideStopSearch({
               runNow();
             }}
           />
-          {/* Two rider words, asked with the category table's own lookup. */}
+          {/* The rest are rider words, asked with the category table's own lookup. */}
           <div className="og-ride-search__chips" role="group" aria-label="Quick places">
+            {lead.map((choice) => (
+              <button
+                key={choice.id}
+                type="button"
+                className="og-ride__action og-ride-search__chip"
+                data-testid={choice.id}
+                aria-pressed={choice.pressed && answer.status === "idle"}
+                disabled={busy}
+                onClick={(): void => pressLead(choice.onPress)}
+              >
+                {choice.label}
+              </button>
+            ))}
             {STOP_CHIPS.map((stopChip) =>
               stopChip.category === null ? null : (
                 <button
@@ -326,7 +357,7 @@ export function RideStopSearch({
                   ? "No places found."
                   : `${rows.length} ${rows.length === 1 ? "place" : "places"} found.`}
             </p>
-            {chosen !== null ? (
+            {answer.status === "idle" ? leadAnswer : chosen !== null ? (
               <div className="og-ride-search__confirm" data-testid="ride-stop-confirm">
                 <p className="og-ride-search__confirm-text">
                   <strong>{chosen.place.name}</strong>
@@ -358,6 +389,7 @@ export function RideStopSearch({
                     Cancel
                   </button>
                 </div>
+                {fixGood ? null : <p className="og-ride-search__note" role="status">Waiting for a fresh GPS fix…</p>}
               </div>
             ) : answer.status === "searching" ? (
               <p className="og-ride-search__note" role="status">
