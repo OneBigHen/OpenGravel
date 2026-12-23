@@ -182,7 +182,7 @@ test.describe("the redesigned home", () => {
 
   test("a road typed in the search finds the ready-made ride on it, above the places", async ({ page }) => {
     await page.route("**/api/route-library/manifest", (route) => route.fulfill({ json: { version: "t1" } }));
-    await page.route("**/api/route-library/t1/index.json*", (route) => route.fulfill({ json: encodeIndex({ version: "t1", sources: ["BestBikingRoads"], stateCounts: { PA: 1 },
+    await page.route("**/api/route-library/t1/index.json*", (route) => route.fulfill({ json: encodeIndex({ version: "t1", precision: 5, sources: ["BestBikingRoads"], stateCounts: { PA: 1 },
       rows: [{ id: "pa-611", n: "Route 611 North", k: "road", t: "twisty", q: 5, mi: 38, st: ["PA"], p: [40.69, -75.21], pp: "start", bb: null, f: 0, s: 0, c: null, sf: null }] }) }));
     await openNext(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
