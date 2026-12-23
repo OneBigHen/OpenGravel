@@ -437,6 +437,22 @@ describe("Explore ride-this handoff", () => {
     }
   });
 
+  it("plans the ride again when its line is no longer on the phone, once, and stops keeping it", async () => {
+    const { prepared: record } = await prepared();
+    const inner = idleService();
+    const diverged = vi.fn();
+    const service = withPreparedRoute({ ...inner.service, readGeometry: async () => null }, record, { onDiverged: diverged });
+    const attempt = { rideId: record.rideId, rideRevision: record.rideRevision, intent: createExploreDerivative(entry(), NOW).intent };
+    await service.begin(attempt);
+    expect(inner.begin).not.toHaveBeenCalled();
+
+    expect(await service.readGeometry(record.geometryRef)).toBeNull();
+    expect(await service.readGeometry(record.geometryRef)).toBeNull();
+    expect(inner.begin).toHaveBeenCalledExactlyOnceWith(attempt);
+    expect(diverged).toHaveBeenCalledOnce();
+    expectedEmpty(service.snapshot());
+  });
+
   it("keeps answering plainly when no route was prepared", () => {
     const inner = idleService();
     expect(withPreparedRoute(inner.service, null)).toBe(inner.service);

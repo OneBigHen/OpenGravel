@@ -81,7 +81,13 @@ export function usePlannerStartRide(input: {
   }, [rideActions, rideHandoff, mayStart]);
 
   const [startAfterDrawing, setStartAfterDrawing] = useState(false);
+  const resuming = useRideResuming(rideActions?.inProgress, String(document.rideId));
   const handleStartPressed = useCallback((): void => {
+    // The open ride has its own line and turns: a map that cannot plan right now is no reason to keep the rider from it.
+    if (resuming && rideHandoff.outcome === "refused" && rideHandoff.code !== "sketch-preview" && rideActions?.backToRide !== undefined) {
+      rideActions.backToRide();
+      return;
+    }
     if (rideHandoff.outcome === "refused" && rideHandoff.code === "sketch-preview") {
       setRideStart({ state: "idle", message: null });
       setStartAfterDrawing(true);
@@ -90,7 +96,7 @@ export function usePlannerStartRide(input: {
     }
     setStartAfterDrawing(false);
     void handleStartRide();
-  }, [rideHandoff, sketchPanelProps, handleStartRide]);
+  }, [resuming, rideActions, rideHandoff, sketchPanelProps, handleStartRide]);
   // The kept drawing could not be planned: say so beside Start instead of waiting.
   const drawingStartFailed =
     startAfterDrawing && (sketchError !== null || session.phase === "failed" || session.phase === "cancelled");
@@ -111,8 +117,6 @@ export function usePlannerStartRide(input: {
   }, [drawingStartReady, handleStartRide]);
 
   useAutoStartApproach(String(document.rideId), rideActions !== undefined && rideHandoff.outcome === "ready", handleStartRide);
-
-  const resuming = useRideResuming(rideActions?.inProgress, String(document.rideId));
 
   return { rideStart: { ...rideStart, resuming }, handleStartPressed, startAfterDrawing, drawingStartFailed };
 }

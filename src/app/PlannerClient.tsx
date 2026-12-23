@@ -50,10 +50,9 @@ import { createIndexedDbGeometryStore } from "@/infrastructure/storage/indexeddb
 import { createRideRepository } from "@/infrastructure/storage/ride-repository";
 import { createRideSessionRepository } from "@/infrastructure/storage/ride-session-repository";
 import { createLocalStorageRideFocusPointer } from "@/infrastructure/storage/ride-focus-pointer";
-import { rideFocusGeometryRefs } from "@/application/persistence/ride-focus-pointer";
 import { createLibraryService } from "@/application/library/library-service";
 import type { BootstrapPointerPort } from "@/application/persistence/ride-repository";
-import { forgetKeptRoute, keepPlannedRoute, preparedRouteGeometryRefs, takePreparedRouteOnce, takeRideToRestoreRequestOnce, withPreparedRoute } from "@/application/explore/ride-this";
+import { forgetKeptRoute, keepPlannedRoute, takePreparedRouteOnce, takeRideToRestoreRequestOnce, withPreparedRoute } from "@/application/explore/ride-this";
 import { createShareService } from "@/application/sharing/share-commands";
 import { createShareRepository } from "@/infrastructure/storage/share-repository";
 import { createPublishedShareRepository } from "@/infrastructure/storage/published-share-repository";
@@ -177,17 +176,8 @@ export function PlannerClient({
   // The repository owns the hint cache too, so deleting a ride drops a hint that
   // names it and a deleted ride cannot be recovered on the next boot.
   const repository = useMemo(
-    () => createRideRepository({
-      bootstrapPointer,
-      // A ride opened from Explore holds its line through the ride session, not
-      // through a library row, so the sweep is told about it here.
-      protectedGeometryRefs: () => {
-        const rideFocusRefs = rideFocusGeometryRefs(rideFocusPointer);
-        if (rideFocusRefs === null) return null;
-        return [...rideFocusRefs, ...preparedRouteGeometryRefs()];
-      },
-    }),
-    [bootstrapPointer, rideFocusPointer],
+    () => createRideRepository({ bootstrapPointer }),
+    [bootstrapPointer],
   );
   const geometryStore = useMemo(() => createIndexedDbGeometryStore(), []);
   const libraryService = useMemo(
@@ -442,9 +432,15 @@ export function PlannerClient({
     return outcome;
   }, [repository, geometryStore, rideSessions, router, recordingWorkflow]);
 
+  const backToRide = useCallback((): void => {
+    blurFocusedField();
+    markRideHandoff();
+    router.push(RIDE_FOCUS_PATH);
+  }, [router]);
+
   const rideActions = useMemo(
-    () => ({ start: startRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }),
-    [startRide, recordRide, startFreeRide, startBreadcrumb, rideInProgress],
+    () => ({ start: startRide, backToRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }),
+    [startRide, backToRide, recordRide, startFreeRide, startBreadcrumb, rideInProgress],
   );
   // The redesigned home (`/?ui=next`). Hikes stay on today's planner, and so
   // does anything the new home hands over (stops, drawing) until the rider is done.

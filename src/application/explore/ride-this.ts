@@ -910,6 +910,19 @@ export function withPreparedRoute(
     && inner.lastGoodBundle === null
     && (inner.identity.rideId === null || inner.identity.rideId === prepared.rideId);
 
+  /** The attempt this line answered, asked for real if the line turns out to be gone. */
+  let answered: Parameters<ClientPlanningService["begin"]>[0] | null = null;
+  // The line is not on this phone any more. Without it nothing can be drawn,
+  // started or saved, so the ride is planned again like any other.
+  const lineGone = (): void => {
+    if (live && !returned) return;
+    options.onDiverged?.();
+    live = true;
+    returned = false;
+    for (const notify of [...listeners]) notify();
+    if (answered !== null) void service.begin(answered);
+  };
+
   let measuring = false;
   const measure = (): void => {
     if (measuring || prepared.instructions !== undefined || prepared.evidence?.["surfaceMix"] !== undefined) return;
@@ -942,6 +955,7 @@ export function withPreparedRoute(
       // restore after a reload asks for it again, and re-planning it would
       // replace the published line with a different one. Keep the line.
       if ((returned || !live) && input.fresh !== true && input.rideId === prepared.rideId && input.rideRevision === prepared.rideRevision) {
+        answered = input;
         return Promise.resolve();
       }
       // An edit, another ride, or the rider's own "Plan it again" owns the answer from now on.
@@ -971,7 +985,11 @@ export function withPreparedRoute(
         unsubscribe();
       };
     },
-    readGeometry: (ref): Promise<GeometryPayload | null> => service.readGeometry(ref),
+    readGeometry: async (ref): Promise<GeometryPayload | null> => {
+      const line = await service.readGeometry(ref);
+      if (line === null && ref === prepared.geometryRef) lineGone();
+      return line;
+    },
   };
 }
 

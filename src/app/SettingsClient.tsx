@@ -13,9 +13,7 @@ import { createLocalStorageRiderSettings } from "@/infrastructure/storage/rider-
 import { createHttpPlaceSearch, type PlaceMatch } from "@/application/geocoding/place-search";
 import { createBrowserCurrentLocationSource } from "@/infrastructure/ride/browser-current-location";
 import { createLocalStorageBootstrapPointer } from "@/infrastructure/storage/bootstrap-pointer";
-import { createLocalStorageRideFocusPointer } from "@/infrastructure/storage/ride-focus-pointer";
 import { createRideRepository } from "@/infrastructure/storage/ride-repository";
-import { rideFocusGeometryRefs } from "@/application/persistence/ride-focus-pointer";
 import { clearAllLocalData } from "@/infrastructure/storage/clear-all-local-data";
 import type { OfflineRegionsPort } from "@/application/offline/offline-regions";
 import { OfflineAreaStore } from "@/infrastructure/offline/offline-area-store";
@@ -55,15 +53,11 @@ export function SettingsClient() {
   const homeStorage = useMemo(() => createHomeLocationStorage(), []);
   const currentLocation = useMemo(() => createBrowserCurrentLocationSource(), []);
   const consentStore = useMemo(() => createLocalStorageTelemetryConsentStore(), []);
-  const rideFocusPointer = useMemo(() => createLocalStorageRideFocusPointer(), []);
   // Rides kept for no signal (R3-7), listed with a Remove each.
   const ridePacks = useMemo(() => createBrowserRidePackService(), []);
   const repository = useMemo(
-    () => createRideRepository({
-      bootstrapPointer: createLocalStorageBootstrapPointer(),
-      protectedGeometryRefs: () => rideFocusGeometryRefs(rideFocusPointer),
-    }),
-    [rideFocusPointer],
+    () => createRideRepository({ bootstrapPointer: createLocalStorageBootstrapPointer() }),
+    [],
   );
   const library = useMemo(() => createSettingsLibraryService(repository), [repository]);
   const [settingsReady, setSettingsReady] = useState(false);
