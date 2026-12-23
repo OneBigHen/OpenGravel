@@ -144,4 +144,16 @@ describe("Explore Ride and Things", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Ride there/ }));
     expect(onRideThere).toHaveBeenCalledWith(expect.objectContaining({ name: "Fall Car Show" }), expect.objectContaining({ kind: "plan" }));
   });
+  it("never says there is nothing when a source could not be asked", async () => {
+    location();
+    const fetcher = vi.fn(async () => Response.json({ opportunities: [], sources: [{ id: "wikimedia", status: "unavailable", reason: "No answer." }] }));
+    vi.stubGlobal("fetch", fetcher);
+    render(<ExplorePanel entries={[]} things={{ readPlanStart: async () => ({ lat: 40.2, lon: -75.1 }) }} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Things" }));
+    expect(await screen.findByText("Places could not be checked right now.")).toBeInTheDocument();
+    expect(screen.queryByText(/No places found|No rider events/)).toBeNull();
+    const asked = fetcher.mock.calls.length;
+    fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]!);
+    await waitFor(() => expect(fetcher.mock.calls.length).toBeGreaterThan(asked));
+  });
 });

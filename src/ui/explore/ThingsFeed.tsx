@@ -128,6 +128,8 @@ export function ThingsFeed({ readPlanStart, onRideThere, search = defaultSearch 
   // Over since the list was fetched or saved.
   const upcoming = (events.part?.items ?? []).filter((item) => item.endsAt === null || Date.parse(item.endsAt) > now.getTime());
   const unchecked = events.part !== null && upcoming.length === 0 && events.part.sources.some((source) => source.status === "unavailable");
+  // A source that did not answer found nothing out: that is not "no places".
+  const placesUnchecked = places.part !== null && places.part.sources.some((source) => source.status === "unavailable");
   const failed = events.failed || places.failed;
   const loading = events.loading || places.loading;
 
@@ -193,6 +195,7 @@ export function ThingsFeed({ readPlanStart, onRideThere, search = defaultSearch 
                 {unchecked
                   ? "Events could not be checked right now."
                   : `No rider events ${day === "today" ? "left today" : day === "weekend" ? "this weekend" : "next weekend"} within ${things.radius} miles.`}
+                {unchecked ? <button type="button" className="og-secondary" onClick={things.retry}>Try again</button> : null}
                 {day === "today" && !unchecked ? <button type="button" className="og-secondary" onClick={() => setDay("weekend")}>See this weekend</button> : null}
               </p>
             ) : (
@@ -209,7 +212,10 @@ export function ThingsFeed({ readPlanStart, onRideThere, search = defaultSearch 
           <div>
             <h3>Good any day</h3>
             {places.part === null ? (places.loading ? <Skeleton /> : null) : places.part.items.length === 0 ? (
-              <p className="og-things__empty" role="status">No places found within {things.radius} miles.</p>
+              <p className="og-things__empty" role="status">
+                {placesUnchecked ? "Places could not be checked right now." : `No places found within ${things.radius} miles.`}
+                {placesUnchecked ? <button type="button" className="og-secondary" onClick={things.retry}>Try again</button> : null}
+              </p>
             ) : (
               <ul className="og-things__list">
                 {places.part.items.map((item) => <ThingsRow key={item.id} item={item} from={spot.coordinate} onRideThere={rideThere} />)}
