@@ -327,6 +327,87 @@ describe("createGuidedReroutePlanner: add a stop and keep the ride", () => {
     expect(port.requests[0]?.stops).toEqual([stops[0]!.coordinate, stops[1]!.coordinate, at(26_000, 300), stops[2]!.coordinate]);
   });
 
+  it("a checkpoint just ahead is still ridden through, not skipped on the way to the stop", async () => {
+    const { port, planner } = setup();
+    await planner.plan({
+      navigation: rider(9_900), detour: { coordinate: at(10_500, 100), label: "Sheetz" },
+      route: { line, alongMeters: 9_900, instructions }, signal,
+    });
+    const there = port.requests.filter((request) => request.destination.lat !== LAT);
+    expect(there.length).toBeGreaterThan(0);
+    expect(there.every((request) => nearestAlong(line, chain, request.origin) >= 9_999)).toBe(true);
+  });
+
+  it("keeps avoided roads avoided on the way there and back, and says the new road's surface is unknown", async () => {
+    const geometry = createMemoryGeometryStore();
+    const span = [at(26_000, 50), at(26_000, 150)];
+    const stored = await geometry.put({ kind: "line", coordinates: span }, { kind: "route", now: "2026-09-25T12:00:00.000Z" });
+    const roadSpan = (mode: "avoid" | "prefer") => ({
+      id: `span_${mode}`, mode, direction: "either", anchorRefs: span, geometryRef: stored.geometryRef,
+    });
+    const withSpans = { ...ride, intent: { ...ride.intent, roadSpans: [roadSpan("avoid"), roadSpan("prefer")] as never } };
+    const port = createFakeConnectorProvider({ line, instructions });
+    const planner = createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: withSpans })) } as never, geometry, provider: port });
+    const result = await planner.plan({
+      navigation: rider(1_000), detour: { coordinate: at(26_000, 300), label: "Wawa" },
+      route: { line, alongMeters: 1_000, instructions, surfaceRuns: [{ from: 0, to: total, kind: "paved" }] }, signal,
+    });
+    if (result.status !== "planned" || result.stop === undefined) throw new Error("no stop");
+    expect(port.requests.every((request) => request.roadSpans?.length === 1 && request.roadSpans[0]?.mode === "avoid")).toBe(true);
+    expect(result.surfaceRuns!.map((run) => run.kind)).toEqual(["paved", "unknown", "unknown", "paved"]);
+    result.surfaceRuns!.slice(1).forEach((run, index) => expect(run.from).toBeCloseTo(result.surfaceRuns![index]!.to, 0));
+  });
+
+  it("never keeps a stretch through a spot to avoid", async () => {
+    const { planner, port } = setup();
+    const store = createMemoryGeometryStore();
+    const ring = [at(15_000, -200), at(15_300, -200), at(15_300, 200), at(15_000, 200), at(15_000, -200)];
+    const stored = await store.put({ kind: "polygon", rings: [ring] } as never, { kind: "route", now: "2026-09-25T12:00:00.000Z" });
+    const avoiding = { ...ride, intent: { ...ride.intent, avoidAreas: [{ id: "avoid_1", enabled: true, geometryRef: stored.geometryRef, label: "Closed" }] as never } };
+    const careful = createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: avoiding })) } as never, geometry: store, provider: port });
+    const input = {
+      navigation: rider(1_000), detour: { coordinate: at(26_000, 300), label: "Wawa" },
+      route: { line, alongMeters: 1_000, instructions }, aheadLine: line.slice(4), signal,
+    };
+    const result = await careful.plan(input);
+    expect(result.status === "planned" && result.stop).toBeFalsy();
+    expect(port.requests.at(-1)?.avoidPolygons).toHaveLength(1);
+    expect((await planner.plan(input)).status === "planned").toBe(true);
+  });
+
+  it("a full replan names the stop too, so the next missed turn still goes there", async () => {
+    const wawa = at(26_000, 300);
+    const answer = {
+      providerId: "api", profile: "motorcycle", geometry: [at(1_000), wawa, line[160]!], distanceMeters: 40_000, durationSeconds: 3_000,
+      instructions: [
+        { text: "Head out", type: "depart", geometryIndex: 0, distanceMeters: 25_000, durationSeconds: 1_600 },
+        { text: "Waypoint 3", type: "via", geometryIndex: 1, distanceMeters: 15_000, durationSeconds: 1_400 },
+        { text: "Arrive", type: "finish", geometryIndex: 2, distanceMeters: 0, durationSeconds: 0 },
+      ],
+    };
+    const planner = createGuidedReroutePlanner({
+      rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: ride })) } as never, geometry: createMemoryGeometryStore(),
+      provider: { beginAttempt: vi.fn(), candidates: vi.fn(async () => ({ candidates: [answer] })) },
+    });
+    const result = await planner.plan({ navigation: rider(1_000), detour: { coordinate: wawa, label: "Wawa" }, aheadLine: line.slice(4), signal });
+    expect(result.status === "planned" && result.instructions?.[1]).toMatchObject({ text: "Arrive at Wawa", type: "via", roadName: "Wawa", distanceMeters: 15_000 });
+  });
+
+  it("without a turn list a loop keeps its own road up to the stop, within the stops one request may carry", async () => {
+    const port = createFakeConnectorProvider({ line, instructions });
+    const loop = { ...ride, intent: { ...ride.intent, shape: "loop" as const, stops: [] } };
+    const planner = createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: loop })) } as never, geometry: createMemoryGeometryStore(), provider: port });
+    await planner.plan({
+      navigation: rider(1_000, 0, { remainingStopIds: [] }), detour: { coordinate: at(36_000, 300), label: "Wawa" }, aheadLine: line.slice(4), signal,
+    });
+    const asked = port.requests[0]!.stops;
+    expect(asked.length).toBeGreaterThan(3);
+    expect(asked.length).toBeLessThanOrEqual(8);
+    expect(asked.at(-1)).toEqual(at(36_000, 300));
+    const alongs = asked.map((point) => nearestAlong(line, chain, point));
+    expect([...alongs].sort((a, b) => a - b)).toEqual(alongs);
+  });
+
   it("a wrong turn on the way to the stop never rides past it, and one after it does not go back", async () => {
     const { geometry, planner } = setup();
     const added = await planner.plan({

@@ -34,6 +34,7 @@ import type {
   StopPoint,
 } from "@/domain/ride/types";
 import { validateCoordinate } from "@/domain/ride/validate";
+import { haversine } from "@/domain/geometry/analysis";
 import { modeChangedEvent } from "@/domain/ride-session/create";
 import { deriveSessionNavigation } from "@/domain/ride-session/navigation";
 import type {
@@ -53,6 +54,9 @@ const REROUTE_START_ID = "pt_reroute_current" as PointId;
 const REROUTE_FINISH_ID = "pt_reroute_return" as PointId;
 /** A mid-ride detour (fuel, food): planning-only, never an authored stop. */
 const detourId = (index: number): StopId => (index === 0 ? "stop_reroute_detour" : `stop_reroute_detour_${index}`) as StopId;
+
+/** The route service takes this many stops in one request (`MAX_STOPS` in its validation). */
+const MAX_REQUEST_STOPS = 8;
 
 export type RerouteRequestFailure =
   | {
@@ -208,6 +212,46 @@ function inRidingOrder(
   return placed.map((entry) => entry.stop);
 }
 
+/**
+ * The provider rides stops before shaping points, so a place chosen late in a
+ * loop would be ridden to the quickest way, dropping the loop before it. Points
+ * on that stretch become stops of their own, silent ones, ahead of the place.
+ */
+function withLineHeldBeforeDetours(
+  ordered: readonly StopPoint[],
+  detours: readonly StopPoint[],
+  aheadLine: readonly Coordinate[] | undefined,
+): readonly StopPoint[] {
+  const last = ordered.at(-1);
+  if (last === undefined || aheadLine === undefined || !detours.includes(last)) return ordered;
+  const along = nextPassAlong(aheadLine.map((point) => [point.lon, point.lat] as const), [last.coordinate.lon, last.coordinate.lat], 0).alongMeters;
+  const before = lineUpTo(aheadLine, along);
+  const earlier = ordered.slice(0, -1);
+  const anchors = loopRejoinAnchors(before, earlier.map((stop) => stop.coordinate));
+  const room = Math.max(0, MAX_REQUEST_STOPS - ordered.length);
+  // More points than the request may carry: keep them spread over the whole stretch.
+  const spread = anchors.length <= room ? anchors : anchors.filter((_, index) =>
+    Math.floor(((index + 1) * room) / anchors.length) > Math.floor((index * room) / anchors.length));
+  const held = spread.map((coordinate, index): StopPoint => ({
+    id: `stop_reroute_hold_${index}` as StopId,
+    kind: "stop",
+    coordinate: copyCoordinate(coordinate),
+    provenance: { type: "derived", reason: "the ride's own line before the chosen place" },
+  }));
+  return [...earlier, ...held, last];
+}
+
+function lineUpTo(line: readonly Coordinate[], alongMeters: number): readonly Coordinate[] {
+  let walked = 0;
+  const kept: Coordinate[] = [];
+  for (const [index, point] of line.entries()) {
+    if (index > 0) walked += haversine(line[index - 1] as Coordinate, point);
+    if (walked > alongMeters) break;
+    kept.push(point);
+  }
+  return kept;
+}
+
 function isFailure(
   value: readonly StopPoint[] | RerouteRequestFailure,
 ): value is RerouteRequestFailure {
@@ -271,9 +315,9 @@ export async function buildRerouteRequest(
       provenance: { type: "derived", reason: "rider-chosen detour" },
     });
   }
-  const allStops = inRidingOrder(detours, stops, input.aheadLine);
-
-  const shaping = loopShaping(input, allStops);
+  const ordered = inRidingOrder(detours, stops, input.aheadLine);
+  const shaping = loopShaping(input, ordered);
+  const allStops = shaping === null ? ordered : withLineHeldBeforeDetours(ordered, detours, input.aheadLine);
   const rerouteIntent = deepFreeze<RideIntent>({
     ...input.authoredIntent,
     shape: "destination",

@@ -778,12 +778,14 @@ export function stopWindow(line: readonly Coordinate[], options: StopWindowOptio
 
   const exits: (LinePoint | null)[] = [];
   for (const meters of leads) {
+    // A stop still to visit is never skipped: with one ahead, leave the line after it, not from here.
     let along = Math.max(floor, at - meters);
     for (const turn of [...turns].reverse()) {
       if (Math.abs(along - turn) < REJOIN_TURN_CLEARANCE_METERS) along = turn - REJOIN_TURN_CLEARANCE_METERS;
     }
-    const point = along < from + STOP_MIN_HEAD_METERS ? null : pointAlong(line, chain, along);
-    if (point !== null && (along < floor || blocked(point))) continue;
+    const fromHere = floor === from && along < from + STOP_MIN_HEAD_METERS;
+    const point = fromHere ? null : pointAlong(line, chain, Math.max(floor, along));
+    if (point !== null && blocked(point)) continue;
     if (exits.some((existing) => (existing?.alongMeters ?? from) - (point?.alongMeters ?? from) < 200)) continue;
     exits.push(point);
   }

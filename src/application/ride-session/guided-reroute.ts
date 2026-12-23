@@ -42,6 +42,7 @@ import {
   pointAlong,
   pointInRing,
   rejoinTargets,
+  ringSpanAlong,
   sliceRoute,
   splice,
   stopInstruction,
@@ -145,8 +146,10 @@ const LINE_FALLBACK_SPEED_MPS = 18;
 const ON_LINE_METERS = 60;
 /** Riding further on the planned line's own terms is worth this much: a wider way round must save more. */
 const WIDER_MUST_SAVE_SECONDS = 60;
-/** This close to a stop the rider added, they have been there. */
-const STOP_REACHED_METERS = 300;
+/** This close to a stop the rider added, they are there: a forecourt's width, not the road beside it. */
+const STOP_REACHED_METERS = 75;
+/** The router's own marker for a chosen place sits at most this far from it (road snapping). */
+const STOP_MARKER_METERS = 400;
 /** Ignored reroutes in a row before the targets start further on. */
 const IGNORED_BEFORE_FAR = 2;
 
@@ -190,6 +193,47 @@ function plannedRouteOf(route: RerouteBoundRoute): PlannedRoute | null {
     ...(route.speedLimits === undefined ? {} : { speedLimits: route.speedLimits }),
     ...(route.surfaceRuns === undefined ? {} : { surfaceRuns: route.surfaceRuns }),
   };
+}
+
+/** A new way whose surface nobody measured says so, instead of borrowing the planned road's on either side. */
+function surfaceUnknown(leg: ConnectorRoute): ConnectorRoute {
+  return { ...leg, surfaceRuns: [{ from: 0, to: chainage(leg.geometry).at(-1) ?? 0, kind: "unknown" }] };
+}
+
+/** Whether the line between two points enters or touches a spot to avoid. */
+function crossesRing(line: readonly Coordinate[], chain: readonly number[], rings: readonly (readonly Coordinate[])[], from: number, to: number): boolean {
+  return rings.some((ring) => {
+    const span = ringSpanAlong(line, chain, ring, from);
+    return span !== null && span.firstMeters < to;
+  });
+}
+
+/**
+ * The router marks a chosen place as "Waypoint 1". Said by its name, the rider
+ * hears where to pull in and a later reroute still knows the stop is wanted.
+ */
+function withStopNames(
+  instructions: readonly RouteInstruction[],
+  line: readonly Coordinate[],
+  stops: readonly RerouteDetour[],
+): readonly RouteInstruction[] {
+  const named = [...instructions];
+  for (const stop of stops) {
+    let best = -1;
+    let bestMeters = STOP_MARKER_METERS;
+    named.forEach((instruction, index) => {
+      const at = instruction.geometryIndex === undefined ? undefined : line[instruction.geometryIndex];
+      if (instruction.type !== "via" || at === undefined || addedStopLabel(instruction) !== null) return;
+      const meters = haversine(at, stop.coordinate);
+      if (meters < bestMeters) {
+        best = index;
+        bestMeters = meters;
+      }
+    });
+    const marker = named[best];
+    if (marker !== undefined) named[best] = { ...marker, text: stopInstruction(stop.label, 0).text, roadName: stop.label };
+  }
+  return named;
 }
 
 /** Every planned turn, in metres along the line: nothing joins or leaves the line on one. */
@@ -291,8 +335,8 @@ export function createGuidedReroutePlanner(deps: {
 
   /**
    * One short way between two points. The ride's profile, options (bike limits
-   * included) and avoided spots; no sketch, discovery, stops or road spans: the
-   * planned line already rides the chosen roads, and this needs none of them.
+   * included), avoided spots and avoided roads; no sketch, discovery, stops or
+   * roads to ride: the planned line already rides the chosen roads.
    */
   function wayBetween(request: ProviderRouteRequest, name: string, origin: Coordinate, destination: Coordinate): ProviderRouteRequest {
     return {
@@ -303,7 +347,7 @@ export function createGuidedReroutePlanner(deps: {
       shaping: [],
       profile: request.profile,
       avoidPolygons: request.avoidPolygons,
-      roadSpans: [],
+      roadSpans: (request.roadSpans ?? []).filter((span) => span.mode === "avoid"),
       options: { ...request.options, includeAlternatives: false },
     };
   }
@@ -572,6 +616,8 @@ export function createGuidedReroutePlanner(deps: {
     });
     const lineEnd = line[line.length - 1] as Coordinate;
     const bearingAt = (point: LinePoint): number => bearingOf(line[point.segmentIndex] as Coordinate, line[point.segmentIndex + 1] as Coordinate);
+    const wayOf = (candidate: ProviderCandidate): ConnectorRoute =>
+      planned.surfaceRuns === undefined ? legOf(candidate) : surfaceUnknown(legOf(candidate));
     const ask = async (wanted: ProviderRouteRequest): Promise<ProviderCandidate | null> => {
       try {
         return pickOf(await deps.provider.candidates(wanted, signal)) ?? null;
@@ -594,8 +640,9 @@ export function createGuidedReroutePlanner(deps: {
       legs.reduce<T | null>((best, next) => best === null || next.seconds < best.seconds - WIDER_MUST_SAVE_SECONDS ? next : best, null);
     const out = quickest(there.flatMap((candidate, index) => {
       if (candidate === null) return [];
-      const leg = legOf(candidate);
+      const leg = wayOf(candidate);
       const exit = exits[index] ?? null;
+      if (exit !== null && crossesRing(line, chain, request.avoidPolygons, fromAlong, exit.alongMeters)) return [];
       const first = leg.geometry[0];
       if (first === undefined || leg.geometry.length < 2 || haversine(first, exit?.coordinate ?? position) > START_JUMP_METERS || legTurnsBack(leg)) return [];
       const head = exit === null ? null : sliceRoute(planned, here, exit);
@@ -604,8 +651,9 @@ export function createGuidedReroutePlanner(deps: {
     }));
     const on = quickest(back.flatMap((candidate, index) => {
       if (candidate === null) return [];
-      const leg = legOf(candidate);
+      const leg = wayOf(candidate);
       const rejoin = rejoins[index] ?? null;
+      if (rejoin !== null && crossesRing(line, chain, request.avoidPolygons, rejoin.alongMeters, total)) return [];
       if (leg.geometry.length < 2) return [];
       if (rejoin === null ? haversine(leg.geometry[leg.geometry.length - 1] as Coordinate, lineEnd) > START_JUMP_METERS : connectorProblem(leg, line, rejoin) !== null) return [];
       return [{ leg, candidate, rejoin, seconds: leg.durationSeconds + (rejoin === null ? 0 : plannedSeconds(rejoin.alongMeters, total)) }];
@@ -709,13 +757,14 @@ export function createGuidedReroutePlanner(deps: {
       }
 
       if (addedStops.length > 0) lastRejoin = { planningGeneration, connectorStart: position };
+      const detours: readonly RerouteDetour[] = input.followLine === true ? [] : [...addedStops, ...(input.detour === undefined ? [] : [input.detour])];
       const built = await buildRerouteRequest(
         {
           currentPosition: navigation.position.coordinate,
           authoredIntent: loaded.document.intent,
           remainingStopIds: navigation.remainingStopIds,
           completedStopIds: navigation.completedStopIds,
-          detours: input.followLine === true ? [] : [...addedStops, ...(input.detour === undefined ? [] : [input.detour])],
+          detours,
           aheadLine: input.aheadLine,
           followLine: input.followLine,
         },
@@ -760,7 +809,7 @@ export function createGuidedReroutePlanner(deps: {
         routeGeometryRef: stored.geometryRef,
         durationSeconds: chosen.durationSeconds,
         distanceMeters: chosen.distanceMeters,
-        ...(chosen.instructions === undefined ? {} : { instructions: chosen.instructions }),
+        ...(chosen.instructions === undefined ? {} : { instructions: withStopNames(chosen.instructions, chosen.geometry, detours) }),
       });
     },
   };
