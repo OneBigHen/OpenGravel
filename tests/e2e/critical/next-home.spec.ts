@@ -390,4 +390,36 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await expect.poll(() => asked.length, { timeout: 20_000 }).toBeGreaterThan(before);
     expect(JSON.stringify(asked.at(-1))).not.toContain('"discovery":{');
   });
+
+  test("a great road on the map becomes part of the loops", async ({ page }) => {
+    let road: { lon: number; lat: number } | null = null;
+    await page.route("**/api/map-layers?*", async (route) => {
+      const [west, south, east, north] = new URL(route.request().url()).searchParams.get("bbox")!.split(",").map(Number) as [number, number, number, number];
+      road ??= { lon: west + (east - west) * 0.75, lat: south + (north - south) * 0.7 };
+      const reach = (east - west) * 0.03;
+      await route.fulfill({ json: { features: [{
+        id: "twisty:swamp-creek", layerId: "great-roads", name: "Swamp Creek Road", detail: "Twisty · 4.1 mi", weight: 1000,
+        geometry: { type: "LineString", coordinates: [[road.lon - reach, road.lat], [road.lon, road.lat], [road.lon + reach, road.lat]] },
+      }], unavailable: [] } });
+    });
+    const asked: RoutePlanRequestBody["request"][] = [];
+    page.on("request", (request) => { if (request.url().includes("/api/route-plan") && request.method() === "POST") asked.push((request.postDataJSON() as RoutePlanRequestBody).request); });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("map-layers").getByRole("button", { name: /Layers/ }).first().click();
+    await page.getByRole("button", { name: /Fun roads/ }).first().click();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => road, { timeout: 20_000 }).not.toBeNull();
+    const ride = page.getByTestId("info-feature-ride-road");
+    await expect(async () => {
+      await clickMapAtCoordinate(page, road!);
+      await expect(ride).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
+    // A real click: it fails while the ride panel lies over the road's card.
+    await ride.click({ timeout: 3_000 });
+    await expect(page.getByTestId("next-ask-open")).toContainText("Via Swamp Creek Road");
+    // In at one end and out at the other, and still a loop of the time asked.
+    await expect.poll(() => asked.at(-1)?.stops.length).toBe(2);
+    expect(asked.at(-1)!.discovery).toBeDefined();
+  });
 });

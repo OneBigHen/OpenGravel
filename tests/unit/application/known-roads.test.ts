@@ -131,4 +131,17 @@ describe("known-roads SQLite adapter", () => {
     expect(missing.curvyRoadsNear(bounds)).toEqual([]);
     expect(missing.gravelCorridorsNear(bounds)).toEqual([]);
   });
+
+  it("finds a long road whose middle is off the map, best first, once the file has bounds", () => {
+    const file = path.join(directory, "twisty.sqlite");
+    const made = new DatabaseSync(file);
+    made.exec("create table segments (id text primary key, name text, score real, geometry text, west real, south real, east real, north real)");
+    const add = made.prepare("insert into segments values (?, ?, ?, ?, ?, ?, ?, ?)");
+    add.run("a", "Hill Road", 700, JSON.stringify([[-75.0, 40.5], [-74.98, 40.5]]), -75.0, 40.5, -74.98, 40.5);
+    add.run("b", "Swamp Creek Road", 1000, JSON.stringify([[-75.0, 40.55], [-75.4, 40.9]]), -75.4, 40.55, -75.0, 40.9);
+    add.run("c", "Far Road", 1400, JSON.stringify([[-74.0, 42.0], [-73.9, 42.0]]), -74.0, 42.0, -73.9, 42.0);
+    made.close();
+    const roads = createKnownRoadsDb({ curvatureDbPath: file }).curvyRoadsNear({ west: -75.1, south: 40.4, east: -74.9, north: 40.6 });
+    expect(roads.map((road) => road.name)).toEqual(["Swamp Creek Road", "Hill Road"]);
+  });
 });

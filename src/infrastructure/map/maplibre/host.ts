@@ -57,7 +57,7 @@ import { getActivityMode, subscribeActivityMode } from "@/application/map/activi
 import { solarPositionAt, type SolarPosition } from "@/application/map/solar-position";
 import type { Coordinate } from "@/domain/ride/types";
 import { FLYOVER_PITCH, FLYOVER_ZOOM, flyoverDurationMs, flyoverFrame, flyoverPath, turnToward } from "@/application/map/flyover";
-import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection, twistyHeatFeatureCollection } from "./info-layers";
+import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection } from "./info-layers";
 import {
   LONG_PRESS_MS,
   TAP_MAX_MS,
@@ -680,13 +680,12 @@ function sourceData(sourceId: string, scene: MapScene): unknown {
       return placesFeatureCollection(scene);
     case MAP_SOURCE_IDS.infoLayers:
       return infoFeatureCollection(scene);
-    case MAP_SOURCE_IDS.twistyHeat:
-      return twistyHeatFeatureCollection(scene);
     default:
       return { type: "FeatureCollection", features: [] };
   }
 }
 
+const INFO_LABEL_LAYER_IDS: ReadonlySet<string> = new Set([INFO_LAYER_IDS.label, INFO_LAYER_IDS.roadName]);
 const PLACE_SYMBOL_LAYERS = [MAP_LAYER_IDS.placePill, MAP_LAYER_IDS.placeSelected] as const;
 const PLACE_HIT_LAYERS = [
   MAP_LAYER_IDS.searchLabel,
@@ -1648,12 +1647,12 @@ export async function createMapLibreHost(
       if (layer.id === INFO_LAYER_IDS.windArrow && !windArrowsReady) continue;
       if (layer.id === MAP_LAYER_IDS.riderHeading && !puckReady) continue;
       // Info labels need the basemap's glyphs; without them the dots still draw.
-      if ((layer.id === INFO_LAYER_IDS.label || layer.id === MAP_LAYER_IDS.routeLabel) && otherLabelFonts === null) continue;
+      if ((INFO_LABEL_LAYER_IDS.has(layer.id) || layer.id === MAP_LAYER_IDS.routeLabel) && otherLabelFonts === null) continue;
       if (map.getLayer(layer.id) !== undefined) continue;
       try {
         // Appending puts our cartography above every basemap layer: a hosted style
         // has its own layer stack, and the ride must never be drawn under it.
-        const styledLayer = (isPlaceSymbolLayer(layer.id) || layer.id === INFO_LAYER_IDS.label || layer.id === MAP_LAYER_IDS.routeLabel) && fonts !== null
+        const styledLayer = (isPlaceSymbolLayer(layer.id) || INFO_LABEL_LAYER_IDS.has(layer.id) || layer.id === MAP_LAYER_IDS.routeLabel) && fonts !== null
           ? { ...layer, layout: { ...layer.layout, "text-font": fonts } }
           : layer;
         // No arrow image: the dot stands in for the arrow, so it drops its filter.
@@ -1667,11 +1666,9 @@ export async function createMapLibreHost(
           added["layout"] = layout;
         }
         if (layer.id === MAP_LAYER_IDS.riderPosition && !puckReady) delete added["filter"];
-        if (ROUTE_LINE_LAYER_IDS.has(layer.id)) {
+        // The twisty roads come first, so the ride's own lines land on top of them.
+        if (ROUTE_LINE_LAYER_IDS.has(layer.id) || layer.id === INFO_LAYER_IDS.twisty || layer.id === INFO_LAYER_IDS.twistyCasing) {
           map.addLayer(added as unknown as MapLibreLayerSpec, routeLineAnchor(map));
-        } else if (layer.id === INFO_LAYER_IDS.twistyHeat || layer.id === INFO_LAYER_IDS.twistyGlow) {
-          // The best-roads heat and glow are ground: under the ride's line and the labels.
-          map.addLayer(added as unknown as MapLibreLayerSpec, scrimBeforeId(map));
         } else {
           map.addLayer(added as unknown as MapLibreLayerSpec);
         }
@@ -2212,7 +2209,6 @@ export async function createMapLibreHost(
       [MAP_SOURCE_IDS.riderPosition, plan.riderPosition],
       [MAP_SOURCE_IDS.places, plan.places],
       [MAP_SOURCE_IDS.infoLayers, plan.infoLayers],
-      [MAP_SOURCE_IDS.twistyHeat, plan.infoLayers],
       [MAP_SOURCE_IDS.scrubMarker, plan.scrubMarker],
     ];
     for (const [sourceId, changed] of parts) {

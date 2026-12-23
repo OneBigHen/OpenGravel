@@ -1,0 +1,17 @@
+# Twisty-road catalogue
+
+`build-twisty-roads.py` makes the file behind the "Twisty roads" map layer and the road names in a ride's
+details (`CURVATURE_DB_PATH`). It needs Python with `osmium` and about 8 GB of memory for four states.
+
+```
+curl -O https://download.geofabrik.de/north-america/us/pennsylvania-latest.osm.pbf   # and new-jersey, maryland, delaware
+python3 -m venv venv && venv/bin/pip install osmium
+venv/bin/python build-twisty-roads.py twisty-roads-v1.sqlite *.osm.pbf               # about 6 minutes
+```
+
+Install: copy the file to `/var/lib/opengravel/`, point `CURVATURE_DB_PATH` in `/etc/opengravel/ogv.env` at it and
+restart `ogv.service`. The app opens it read-only and only once, so give a new build a new file name. Going back is
+pointing the variable at the file before.
+
+Data © OpenStreetMap contributors, ODbL. How a road is judged is written at the top of the script. The ratings say
+what the shape of the road is, nothing about its surface today, its traffic or whether it is open.

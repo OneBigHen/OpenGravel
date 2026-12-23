@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UI_LAYOUT_STORAGE_KEY } from "@/application/persistence/local-data-keys";
 import { UI_LAYOUT_BOOT_SCRIPT } from "@/ui/next/boot-script";
+import type { StopId } from "@/domain/ride/ids";
+import type { StopPoint } from "@/domain/ride/types";
 import { rideShape } from "@/ui/next/ride-shape";
+import { leavingWith } from "@/ui/next/useRideAsk";
 
 const SQUARE = [{ lon: 0, lat: 0 }, { lon: 1, lat: 0 }, { lon: 1, lat: 1 }, { lon: 0, lat: 1 }, { lon: 0, lat: 0 }];
 
@@ -18,6 +21,17 @@ describe("ride outline", () => {
   });
   it("draws nothing for a line that is not there yet", () => {
     expect(rideShape([], undefined)).toEqual([]);
+  });
+});
+
+describe("taking a stop out", () => {
+  const stops = ["Coffee", "Swamp Creek Road", "End of Swamp Creek Road", "Lunch"].map((label) => ({ id: label, label }) as unknown as StopPoint);
+  it("takes a road out with both its ends, whichever end is removed", () => {
+    for (const end of stops.slice(1, 3)) expect(leavingWith(stops, end.id)).toEqual([stops[1]!.id, stops[2]!.id]);
+  });
+  it("takes any other stop out alone", () => {
+    expect(leavingWith(stops, stops[0]!.id)).toEqual([stops[0]!.id]);
+    expect(leavingWith(stops, "gone" as StopId)).toEqual(["gone"]);
   });
 });
 

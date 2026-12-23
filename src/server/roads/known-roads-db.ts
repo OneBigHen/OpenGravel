@@ -2,8 +2,10 @@
  * The known-roads catalogues on disk (M3, OGV-D-264), read with Node 24's
  * built-in `node:sqlite`, read-only.
  *
- * - `CURVATURE_DB_PATH` — the rated curvy-road catalogue (`segments`: name,
- *   score, midpoint, GeoJSON-style `[[lon, lat], …]` line), ~7,800 PA/NJ/NY roads;
+ * - `CURVATURE_DB_PATH` — the rated twisty-road catalogue (`segments`: name,
+ *   score, bounds, GeoJSON-style `[[lon, lat], …]` line), built from
+ *   OpenStreetMap by `infra/roads/build-twisty-roads.py`. A file from before
+ *   that builder has midpoints only, and is still read by them;
  * - `GRAVEL_ATLAS_DB_PATH` — SwitchBack's Gravel Atlas (`gravel_atlas_corridors`,
  *   verified `routable` corridors with their own bounds).
  *
@@ -59,6 +61,7 @@ export interface KnownRoadsDbOptions {
 export function createKnownRoadsDb(options: KnownRoadsDbOptions): KnownRoadsPort {
   let curvature: DatabaseSync | null | undefined;
   let atlas: DatabaseSync | null | undefined;
+  let hasBounds: boolean | undefined;
   const lines = new Map<string, readonly Coordinate[] | null>();
 
   const cachedLine = (id: string, text: unknown): readonly Coordinate[] | null => {
@@ -81,12 +84,17 @@ export function createKnownRoadsDb(options: KnownRoadsDbOptions): KnownRoadsPort
       if (curvature === undefined) curvature = open(options.curvatureDbPath);
       if (curvature === null) return [];
       try {
+        hasBounds ??= curvature.prepare("select 1 from pragma_table_info('segments') where name = 'west'").get() !== undefined;
         const rows = curvature
           .prepare(
-            `select id, name, score, geometry from segments
-             where mid_lat between ? and ? and mid_lon between ? and ? limit ${MAX_ROWS}`,
+            // Bounds, so a long road shows while its middle is off the screen.
+            hasBounds
+              ? `select id, name, score, geometry from segments
+                 where east >= ? and west <= ? and north >= ? and south <= ? order by score desc limit ${MAX_ROWS}`
+              : `select id, name, score, geometry from segments
+                 where mid_lon >= ? and mid_lon <= ? and mid_lat >= ? and mid_lat <= ? limit ${MAX_ROWS}`,
           )
-          .all(bounds.south, bounds.north, bounds.west, bounds.east) as Record<string, unknown>[];
+          .all(bounds.west, bounds.east, bounds.south, bounds.north) as Record<string, unknown>[];
         return rows.flatMap((row) => {
           const id = String(row["id"]);
           const line = cachedLine(`c:${id}`, row["geometry"]);

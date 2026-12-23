@@ -3,8 +3,8 @@
  * style it is given, written as pure plans so they can be tested without a map.
  *
  * - While a ride is on the map (planning or riding), the discovery layers
- *   (twisty roads, gravel, road history) step back to a third of their
- *   strength, rider-picked ride lines leave, and warnings keep full strength, so the ride and its choices are
+ *   (gravel, road history) step back to a third of their strength, twisty
+ *   roads a little, rider-picked ride lines leave, and warnings keep full strength, so the ride and its choices are
  *   what the eye finds. They return in full when the ride is cleared.
  * - Over satellite imagery, the basemap's street lines step back: the imagery
  *   already shows the roads, and white streets made every ride look the same.
@@ -17,6 +17,8 @@ import type { HostedStyleLayer } from "./visual-detail";
 
 /** How strong the discovery layers stay while a ride is on the map. */
 export const RIDE_FOCUS_DIM = 0.35;
+/** A twisty road beside the ride is a reason to change it, so it only steps back a little. */
+export const TWISTY_FOCUS_DIM = 0.75;
 /** How strong the basemap streets stay over satellite imagery. */
 export const SATELLITE_ROAD_OPACITY = 0.4;
 
@@ -54,11 +56,8 @@ export const RIDE_FOCUS_POINT_DIM: readonly unknown[] = [
 export const RIDE_FOCUS_DIM_LAYERS: readonly (readonly [string, string, number | readonly unknown[]])[] = [
   ["ogv-info-line", "line-opacity", RIDE_FOCUS_LINE_DIM],
   ["ogv-info-line-casing", "line-opacity", RIDE_FOCUS_LINE_DIM],
-  ["ogv-info-line-minor", "line-opacity", RIDE_FOCUS_LINE_DIM],
-  ["ogv-info-line-casing-minor", "line-opacity", RIDE_FOCUS_LINE_DIM],
+  ["ogv-info-twisty", "line-opacity", TWISTY_FOCUS_DIM],
   ["ogv-info-surface", "line-opacity", RIDE_FOCUS_DIM],
-  ["ogv-info-twisty-glow", "line-opacity", RIDE_FOCUS_DIM],
-  ["ogv-info-twisty-heat", "heatmap-opacity", RIDE_FOCUS_DIM],
   ["ogv-info-point", "circle-opacity", RIDE_FOCUS_POINT_DIM],
   ["ogv-info-point", "circle-stroke-opacity", RIDE_FOCUS_POINT_DIM],
 ];

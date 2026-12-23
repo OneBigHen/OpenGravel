@@ -147,7 +147,7 @@ export function NextPlanner({
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
-  const { ask, goTo, addStop, removeStop, leaveAt, goBack, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
+  const { ask, goTo, addStop, rideRoad, removeStop, leaveAt, goBack, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
     document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
@@ -237,9 +237,12 @@ export function NextPlanner({
   const joinStop = useCallback((at: Coordinate, name?: string): void => { setLevel("low"); void addStop(at, chosenLine, name); }, [addStop, chosenLine, setLevel]);
   const layers = useMemo(() => (mapLayers === undefined ? undefined : {
     source: mapLayers,
-    ...(ride === undefined ? {} : { onAddStop: joinStop }),
+    ...(ride === undefined ? {} : {
+      onAddStop: joinStop, rideRoadReference: start,
+      onRideRoad: (entry: Coordinate, exit: Coordinate, name: string): void => { setLevel("low"); void rideRoad(entry, exit, name, chosenLine); },
+    }),
     onRideThisRoute: (id: string) => { router.push(`/explore/${encodeURIComponent(id)}`); },
-  }), [mapLayers, ride, joinStop, router]);
+  }), [mapLayers, ride, joinStop, rideRoad, chosenLine, start, setLevel, router]);
   const onHold = useCallback((action: MapPointAction, at: Coordinate): void => {
     setLevel("low");
     if (action === "finish") void goTo(at);
