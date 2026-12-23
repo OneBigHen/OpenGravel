@@ -42,6 +42,8 @@ export interface PlaceMatch {
   readonly provider: string;
   /** The chain brand the provider named (TomTom `poi.brands`); absent means none known. */
   readonly brand?: string;
+  /** What kind of place it is ("gas", "town", "view"), when our own index answered. */
+  readonly kind?: string;
 }
 
 export type PlaceSearchOutcome =
@@ -122,6 +124,7 @@ export function isPlaceMatch(value: unknown): value is PlaceMatch {
   const coordinate = place.coordinate as Partial<Coordinate> | undefined;
   return (
     (place.openNow === undefined || typeof place.openNow === "boolean") &&
+    (place.kind === undefined || typeof place.kind === "string") &&
     typeof place.id === "string" &&
     typeof place.label === "string" &&
     place.label.length > 0 &&

@@ -1,5 +1,6 @@
 import type { GeocodeDependencies } from "@/server/geocoding/handler";
 import { createDeploymentGeocoder } from "@/server/geocoding/fallback-geocoder";
+import { placeIndexFromEnv } from "@/server/geocoding/place-index";
 import { createPlaceSearchEngine } from "@/server/geocoding/place-search";
 import { createTomTomPlaceSearch } from "@/infrastructure/geocoding";
 
@@ -40,6 +41,15 @@ export const geocodeDependencies: GeocodeDependencies = {
     photon,
     ...(tomtom === undefined ? {} : { tomtom }),
   }),
-  reverse: (coordinate, signal) => photon.reverse(coordinate, { signal }),
+  index: () => placeIndexFromEnv(),
+  reverse: async (coordinate, signal) => {
+    try {
+      return await photon.reverse(coordinate, { signal });
+    } catch (error) {
+      const town = signal.aborted ? null : placeIndexFromEnv()?.townAt(coordinate) ?? null;
+      if (town === null) throw error;
+      return town;
+    }
+  },
   ...(bias === undefined ? {} : { defaultBias: bias }),
 };

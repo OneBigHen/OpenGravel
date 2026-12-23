@@ -1,0 +1,17 @@
+# Place search index
+
+"Where to?" is answered from one read-only SQLite file built here from Overture Maps
+(businesses, towns, roads and the outdoors; OpenStreetMap contributors for much of it).
+
+```
+python3 -m venv v && v/bin/pip install duckdb
+v/bin/python fetch-overture.py work                      # about 15 minutes, 300 MB
+v/bin/python build-place-index.py work places-v1.sqlite  # about 4 minutes, 460 MB
+```
+
+Copy the file to `/var/lib/opengravel/places-v1.sqlite.part` on the server, then `mv` it into place
+(`OGV_PLACE_INDEX_PATH` names another path). The server looks for a missing file once a minute, but keeps an
+open one: restart `ogv.service` after replacing it. Without the file, search asks Photon and TomTom as before.
+
+House numbers and businesses outside the riding area are not in it; those questions still go to them.
+Rebuild every few months: businesses open and close. The release is pinned in `fetch-overture.py`.

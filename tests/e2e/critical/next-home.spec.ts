@@ -180,13 +180,16 @@ test.describe("the redesigned home", () => {
   test("a place is found and planned without leaving the new home", async ({ page }) => {
     await openNext(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
-    await page.getByTestId("next-ask-open").click();
-    await page.getByRole("button", { name: "Go to a place" }).click();
+    await page.getByTestId("next-where-open").click();
+    await expect(page.getByTestId("next-place-search")).toBeFocused();
     await page.getByTestId("next-place-search").fill("hawk");
     await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
-    await expect(page.getByTestId("next-ask")).toHaveCount(0);
+    await expect(page.getByTestId("next-where")).toHaveCount(0);
     await expect(page.getByTestId("next-ask-open")).toContainText("Hawk Mountain", { timeout: 20_000 });
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    // Next time it is one tap away.
+    await page.getByTestId("next-where-open").click();
+    await expect(page.getByTestId("place-option-recent")).toContainText("Hawk Mountain");
   });
 
   test("another ride never runs into the one still open", async ({ page }) => {

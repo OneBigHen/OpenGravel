@@ -1,0 +1,327 @@
+/**
+ * Our own place search: every town in the country, and the businesses, parks,
+ * overlooks and roads of the riding area, in one read-only SQLite file built by
+ * `infra/places` from Overture Maps.
+ *
+ * It answers in milliseconds, so it can answer while the rider types, and it
+ * keeps answering when an outside provider is down or out of credits (both
+ * were on 2026-12-23, and search went dark). It knows no house numbers and no
+ * businesses outside its area: those questions go on to the outside providers.
+ *
+ * A missing or unreadable file is no index at all, never a failure.
+ */
+
+import { existsSync } from "node:fs";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
+
+import { dedupePlaces, type PlaceMatch } from "@/application/geocoding/place-search";
+import { PLACE_CATEGORIES } from "@/application/geocoding/place-query";
+import { US_STATE_CODES, withoutTrailingUsState } from "@/application/geocoding/us-states";
+import { haversine } from "@/domain/geometry/analysis";
+import type { Coordinate } from "@/domain/ride/types";
+
+export const PLACE_INDEX_VERSION = "1";
+const DEFAULT_PATH = "/var/lib/opengravel/places-v1.sqlite";
+const METERS_PER_MILE = 1609.344;
+
+export interface PlaceIndexAnswer {
+  readonly places: readonly PlaceMatch[];
+  /** False when an outside provider may know better: a house number, or nothing that fits. */
+  readonly sure: boolean;
+}
+
+export interface PlaceIndex {
+  search(query: string, bias?: Coordinate): PlaceIndexAnswer;
+  /** The town a point is in or near, or `null` far from any. */
+  townAt(coordinate: Coordinate): PlaceMatch | null;
+}
+
+interface Row {
+  readonly id: number;
+  readonly name: string;
+  readonly what: string;
+  readonly kind: string;
+  readonly town: string;
+  readonly region: string;
+  readonly street: string;
+  readonly brand: string;
+  readonly lat: number;
+  readonly lon: number;
+  readonly weight: number;
+}
+
+interface Scored { readonly row: Row; readonly fit: number; readonly miles: number | null; readonly score: number }
+
+/** Rider words for a kind of place, beyond the ones the typed categories already know. */
+const KIND_WORDS: ReadonlyMap<string, string> = new Map(Object.entries({
+  brewery: "beer", breweries: "beer", winery: "beer", bar: "bar", bars: "bar", pub: "bar",
+  "ice cream": "treat", bakery: "treat", donuts: "treat", hospital: "hospital", "emergency room": "hospital",
+  overlook: "view", overlooks: "view", viewpoint: "view", views: "view", vista: "view",
+ 
+  "ev charging": "charge", "charging station": "charge",
+}));
+const CATEGORY_KINDS: ReadonlyMap<string, string> = new Map(Object.entries({
+  "gas station": "gas", "coffee shop": "coffee", restaurant: "food", "motorcycle shop": "moto", campground: "camp", hotel: "lodging",
+}));
+
+export function plainWords(text: string): string {
+  return text.normalize("NFKD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function kindOf(term: string): string | null {
+  const category = PLACE_CATEGORIES.get(term);
+  return (category === undefined ? undefined : CATEGORY_KINDS.get(category.query)) ?? KIND_WORDS.get(term) ?? null;
+}
+
+const cell = (letter: "f" | "g", size: number, lat: number, lon: number, reach: number): string => {
+  const row = Math.floor(lat * size);
+  const column = Math.floor(-lon * size);
+  const names: string[] = [];
+  for (let dy = -reach; dy <= reach; dy += 1) for (let dx = -reach; dx <= reach; dx += 1) names.push(`${letter}${row + dy}x${column + dx}`);
+  return `cells:(${names.join(" OR ")})`;
+};
+/** Rings around a point, tightest first: about 5, 25 and 60 miles. */
+const RINGS = [
+  (at: Coordinate) => cell("f", 20, at.lat, at.lon, 1),
+  (at: Coordinate) => cell("g", 4, at.lat, at.lon, 1),
+  (at: Coordinate) => cell("g", 4, at.lat, at.lon, 3),
+] as const;
+
+/** One edit apart: a letter wrong, missing, extra, or two swapped. */
+export function oneEditApart(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1; }
+  const left = a.slice(start, endA);
+  const right = b.slice(start, endB);
+  return left.length + right.length <= 1 || (left.length === 1 && right.length === 1)
+    || (left.length === 2 && left[0] === right[1] && left[1] === right[0]);
+}
+
+/** How well a name answers the typed words: 1 is the name itself. */
+function fitOf(typed: string, row: Row): number {
+  const name = plainWords(row.name);
+  if (name === typed || (row.brand !== "" && plainWords(row.brand) === typed)) return 1;
+  // "Blue Mountain ski" is the Blue Mountain that is a ski area.
+  const parts = `${name} ${plainWords(row.what)}`.split(" ");
+  const wanted = typed.split(" ");
+  if (name.startsWith(`${typed} `)) return 0.88;
+  if (name.startsWith(typed)) return 0.8;
+  const found = wanted.filter((word) => parts.some((part) => part.startsWith(word))).length;
+  if (found === wanted.length) return 0.7;
+  return 0.25 + 0.35 * (found / wanted.length);
+}
+
+/** Kinds where every branch is as good as another, so the nearest one wins. */
+const INTERCHANGEABLE = new Set(["gas", "food", "coffee", "treat", "shop", "bar", "charge", "place", "lodging", "road"]);
+const SAID_BY_ITS_MARK = new Set(["gas", "coffee", "road"]);
+/** A park, lake or campground is listed at its gate, its office and its middle: one row, the best one. */
+const SPREAD_OUT = new Set(["park", "camp", "view", "peak", "sight"]);
+const SPREAD_METERS = 13_000;
+/** Farther than this a small town is somebody else's namesake. */
+const NAMESAKE_MILES = 150;
+
+/** One pump island listed twice, under its brand and its owner, is one stop. */
+function oneListingEach(rows: readonly Scored[]): Scored[] {
+  const kept: Scored[] = [];
+  for (const entry of rows) {
+    const { row } = entry;
+    const name = plainWords(row.name);
+    if (kept.some(({ row: other }) => (SPREAD_OUT.has(row.kind) || row.kind === "place") && SPREAD_OUT.has(other.kind)
+      && plainWords(other.name) === name && haversine(other, row) <= SPREAD_METERS)) continue;
+    const twin = kept.findIndex(({ row: other }) => other.kind === row.kind && haversine(other, row) <= (row.kind === "gas" ? 90 : 40)
+      && (row.kind === "gas" || plainWords(other.name).split(" ")[0] === name.split(" ")[0]));
+    if (twin < 0) kept.push(entry);
+    // Riders look for the sign out front, not the owner's name.
+    else if (row.kind === "gas" && row.brand !== "" && kept[twin]!.row.brand === "") kept[twin] = entry;
+  }
+  return kept;
+}
+
+export function openPlaceIndex(path: string): PlaceIndex | null {
+  if (!existsSync(path)) return null;
+  let db: DatabaseSync;
+  let match: StatementSync;
+  let spelled: StatementSync;
+  try {
+    db = new DatabaseSync(path, { readOnly: true });
+    const version = db.prepare("select value from meta where key='version'").get() as { value: string } | undefined;
+    if (version?.value !== PLACE_INDEX_VERSION) { db.close(); return null; }
+    match = db.prepare("select p.* from place p where p.id in (select rowid from place_text where place_text match ? limit ?)");
+    spelled = db.prepare("select word, uses from word where first=? and length(word) between ? and ?");
+  } catch {
+    return null;
+  }
+  const rowsFor = (expression: string, limit: number): Row[] => match.all(expression, limit) as unknown as Row[];
+
+  /** Every typed word must appear; the last one may still be half typed. */
+  const wordsOf = (typed: string): string => {
+    const parts = typed.split(" ");
+    return parts.map((part, index) => (index === parts.length - 1 && !/^\d+$/.test(part) ? `"${part}"*` : `"${part}"`)).join(" AND ");
+  };
+
+  const score = (typed: string, row: Row, center: Coordinate | undefined): Scored => {
+    const fit = fitOf(typed, row);
+    const miles = center === undefined ? null : haversine(center, row) / METERS_PER_MILE;
+    const near = miles === null ? 0 : 1 / (1 + miles / 18);
+    const known = INTERCHANGEABLE.has(row.kind) ? 0.15 : row.weight;
+    const namesake = row.kind === "town" && row.weight < 0.8 && miles !== null && miles > NAMESAKE_MILES ? 0.4 : 0;
+    return { row, fit, miles, score: fit + 0.55 * near + 0.6 * known - namesake };
+  };
+
+  /** Rows fitting the words, looked for around the point first and then everywhere. */
+  const named = (typed: string, center: Coordinate | undefined): Scored[] => {
+    const text = `{name more area}:(${wordsOf(typed)})`;
+    const found = new Map<number, Row>();
+    const add = (rows: readonly Row[]): void => { for (const row of rows) found.set(row.id, row); };
+    if (center !== undefined) {
+      add(rowsFor(`${text} AND ${RINGS[0](center)}`, 120));
+      add(rowsFor(`${text} AND ${RINGS[1](center)}`, 200));
+      if (found.size < 60) add(rowsFor(`${text} AND ${RINGS[2](center)}`, 200));
+    }
+    add(rowsFor(text, 120));
+    // "wawa" is the store before it is the town of Wawa.
+    const isBrand = [...found.values()].filter((row) => row.brand !== "" && plainWords(row.brand) === typed).length >= 3;
+    return [...found.values()].map((row) => score(typed, row, center))
+      .map((entry) => (isBrand && entry.row.kind === "town" ? { ...entry, score: entry.score - 0.5 } : entry))
+      .sort((a, b) => b.score - a.score);
+  };
+
+  /** Every place of one kind, nearest first, from the tightest ring that has enough. */
+  const nearest = (kind: string, center: Coordinate): Scored[] => {
+    for (const ring of RINGS) {
+      const rows = rowsFor(`more:"k${kind}" AND ${ring(center)}`, 600);
+      if (rows.length < 8 && ring !== RINGS[2]) continue;
+      return rows.map((row) => ({ row, fit: 1, miles: haversine(center, row) / METERS_PER_MILE, score: 0 })).sort((a, b) => a.miles - b.miles);
+    }
+    return [];
+  };
+
+  /** The town these words name, the closest and best known of its namesakes. */
+  const townNamed = (typed: string, bias: Coordinate | undefined, half: boolean): Row | null => {
+    const state = typed.split(" ").at(-1)!.toUpperCase();
+    const bare = plainWords(withoutTrailingUsState(typed));
+    if (bare === "") return null;
+    const rows = rowsFor(`name:(${half ? wordsOf(bare) : bare.split(" ").map((word) => `"${word}"`).join(" AND ")}) AND more:"ktown"`, 80)
+      .filter((row) => (half ? plainWords(row.name).startsWith(bare) : plainWords(row.name) === bare))
+      .filter((row) => bare === typed || !US_STATE_CODES.has(state) || row.region === state)
+      .filter((row) => row.what !== "County");
+    return rows.map((row) => score(bare, row, bias)).sort((a, b) => b.score - a.score)[0]?.row ?? null;
+  };
+
+  /** Words nobody uses, or nearly nobody, each replaced by the commonest word one letter away. */
+  const corrected = (typed: string): string | null => {
+    let changed = false;
+    const parts = typed.split(" ").map((part) => {
+      if (part.length < 4 || /\d/.test(part)) return part;
+      const uses = rowsFor(`{name more area}:"${part}"*`, 4).length;
+      if (uses > 3) return part;
+      const near = (spelled.all(part[0]!, part.length - 1, part.length + 1) as unknown as { word: string; uses: number }[])
+        .filter((entry) => oneEditApart(part, entry.word)).sort((a, b) => b.uses - a.uses)[0];
+      if (near === undefined || near.uses < uses * 5) return part;
+      changed = true;
+      return near.word;
+    });
+    return changed ? parts.join(" ") : null;
+  };
+
+  const placeOf = ({ row }: Pick<Scored, "row">): PlaceMatch => {
+    const where = row.kind === "town" || row.town === row.name ? [row.town === row.name ? "" : row.town, row.region] : [row.town, row.region];
+    const area = where.filter((part) => part !== "").join(", ");
+    // The pump or the cup beside the row says what it is, and the town matters more than the street.
+    const what = row.what === "Town" || SAID_BY_ITS_MARK.has(row.kind) ? "" : row.what;
+    return {
+      id: `og:${row.id}`,
+      label: [row.name, row.kind === "town" ? row.region : area].filter((part) => part !== "").join(", "),
+      name: row.name,
+      context: [what, area, row.street].filter((part) => part !== "").join(" · "),
+      coordinate: { lat: row.lat, lon: row.lon },
+      provider: "opengravel",
+      kind: row.kind,
+      ...(row.brand === "" ? {} : { brand: row.brand }),
+    };
+  };
+  const answer = (rows: readonly Scored[], sure: boolean): PlaceIndexAnswer => ({ places: dedupePlaces(oneListingEach(rows.slice(0, 40)).map(placeOf)).slice(0, 8), sure });
+
+  const lookUp = (typed: string, bias: Coordinate | undefined): PlaceIndexAnswer => {
+    // "gas near me", "closest coffee": the rider is the place.
+    const here = typed.replace(/^(?:nearest|closest)\s+/, "").replace(/\s+(?:near me|nearby|close by|around me|around here|near here)$/, "");
+    const split = /^(.+?)\s+(?:near|around|in|at|by)\s+(.+)$/.exec(here);
+    const kind = kindOf(here);
+    if (kind !== null && bias !== undefined) {
+      const rows = nearest(kind, bias);
+      if (rows.length > 0) return answer(rows, true);
+    }
+
+    // "wawa lehighton", "gas near jim thorpe", "campground hyner pa": what, and the town to look around.
+    const parts = here.split(" ");
+    const splits = split !== null ? [{ term: split[1]!, place: split[2]! }]
+      : parts.slice(1).map((_, index) => ({ term: parts.slice(0, index + 1).join(" "), place: parts.slice(index + 1).join(" ") }));
+    const around: Scored[] = [];
+    for (const { term, place } of splits) {
+      const town = place.length < 3 ? null : townNamed(place, bias, split !== null);
+      if (town === null || (US_STATE_CODES.has(place.toUpperCase()) && split === null)) continue;
+      const wanted = kindOf(term);
+      const rows = (wanted === null ? named(term, town).filter((entry) => entry.fit >= 0.7 && entry.miles! <= 25 && entry.row.kind !== "road") : nearest(wanted, town).filter((entry) => entry.miles! <= 25))
+        .sort((a, b) => (wanted === null ? Number(b.fit >= 0.96) - Number(a.fit >= 0.96) : 0) || a.miles! - b.miles!).slice(0, 12);
+      if (rows.length === 0) continue;
+      around.push(...rows, { row: town, fit: 1, miles: 0, score: 0 });
+      break;
+    }
+    if (split !== null && around.length > 0) return answer(around, true);
+
+    const state = parts.length > 1 && US_STATE_CODES.has(parts.at(-1)!.toUpperCase()) ? parts.at(-1)!.toUpperCase() : null;
+    const bare = state === null ? here : parts.slice(0, -1).join(" ");
+    const whole = named(bare, bias).filter((entry) => state === null || entry.row.region === state);
+    const best = whole[0];
+    if (around.length > 0 && (best === undefined || best.fit < 0.8)) {
+      const ids = new Set(around.map((entry) => entry.row.id));
+      return answer([...around, ...whole.filter((entry) => entry.fit >= 0.7 && !ids.has(entry.row.id))], true);
+    }
+    // A house number is a question for an address lookup.
+    const address = /^\d+[a-z]?\s+[a-z]/.test(here) && (best === undefined || best.fit < 0.88);
+    return answer(whole, !address && best !== undefined && best.fit >= 0.7);
+  };
+
+  return {
+    search(query, bias) {
+      const typed = plainWords(query);
+      if (typed.length < 2) return { places: [], sure: true };
+      try {
+        const first = lookUp(typed, bias);
+        if (/^\d/.test(typed) || (first.sure && first.places.length > 3)) return first;
+        const fixed = corrected(typed);
+        const second = fixed === null ? null : lookUp(fixed, bias);
+        if (second === null || !second.sure) return first;
+        return { places: dedupePlaces([...second.places, ...first.places]).slice(0, 8), sure: true };
+      } catch {
+        return { places: [], sure: false };
+      }
+    },
+    townAt(coordinate) {
+      try {
+        const rows = rowsFor(`more:"ktown" AND ${RINGS[1](coordinate)}`, 400).filter((row) => row.what !== "County" && row.what !== "Neighborhood");
+        const near = rows.map((row) => ({ row, miles: haversine(coordinate, row) / METERS_PER_MILE })).sort((a, b) => a.miles - b.miles)[0];
+        if (near === undefined) return null;
+        const place = placeOf(near);
+        return near.miles <= 2 ? place : { ...place, name: `Near ${place.name}`, label: `Near ${place.label}` };
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+/** How long a missing index is believed before the file is looked for again. */
+const RECHECK_MS = 60_000;
+let shared: { readonly path: string; readonly index: PlaceIndex | null; readonly at: number } | null = null;
+
+/** The index at `OGV_PLACE_INDEX_PATH`; a file copied over after the start is picked up within a minute. */
+export function placeIndexFromEnv(env: Readonly<Record<string, string | undefined>> = process.env, now: () => number = Date.now): PlaceIndex | null {
+  const path = env["OGV_PLACE_INDEX_PATH"]?.trim() || DEFAULT_PATH;
+  if (shared?.path !== path || (shared.index === null && now() - shared.at >= RECHECK_MS)) shared = { path, index: openPlaceIndex(path), at: now() };
+  return shared.index;
+}

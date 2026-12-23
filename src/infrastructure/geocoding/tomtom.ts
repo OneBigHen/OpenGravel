@@ -237,7 +237,7 @@ export function placeFromTomTom(result: TomTomResult, index: number): PlaceMatch
   const name =
     text(result.poi?.name) ??
     text(address.streetNameAndNumber) ??
-    text(address.streetName) ??
+    (text(address.streetName) === null ? null : [text(address.streetNumber), text(address.streetName)].filter((part) => part !== null).join(" ")) ??
     town ??
     text(address.freeformAddress);
   if (name === null || name.trim() === "") return null;
