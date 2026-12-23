@@ -28,6 +28,7 @@
  * reads it, and it expires if it is never read.
  */
 
+import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { CatalogEntry } from "@/application/explore/catalog";
 import { createExploreDerivative, parseCatalogEntry, sourceKindForEntry } from "@/application/explore/catalog";
@@ -115,6 +116,14 @@ export interface PreparedRoute {
   readonly warnings?: readonly RouteWarning[];
   /** False for a first look: rides were still being found and road work still checked. */
   readonly settled?: false;
+  /** The spots the rider had reported when this was planned; absent for none. */
+  readonly avoiding?: string;
+}
+
+/** The rider's own closed gates and rough spots, as one comparable value. */
+function reportedSpots(): string {
+  const rings = currentRiderReportRings();
+  return rings.length === 0 ? "" : JSON.stringify(rings);
 }
 
 /** A kept plan is reused for this long; after that its road facts are planned again. */
@@ -589,6 +598,7 @@ function parsePreparedRoute(value: unknown): PreparedRoute | null {
     ...(instructions === undefined ? {} : { instructions: instructions as readonly RouteInstruction[] }),
     ...(warnings === undefined ? {} : { warnings: warnings as readonly RouteWarning[] }),
     ...(record["settled"] === false ? { settled: false as const } : {}),
+    ...(typeof record["avoiding"] === "string" ? { avoiding: record["avoiding"] } : {}),
   };
 }
 
@@ -663,6 +673,8 @@ export function readKeptRoute(
   // A kept plan's closures and access were checked when it was planned: past a
   // few hours the ride is planned again instead of reopening on old road facts.
   if (kept.origin === "planned" && !(Date.now() - Date.parse(kept.preparedAt) <= (kept.settled === false ? FIRST_LOOK_REUSE_MS : PLANNED_ROUTE_REUSE_MS))) return null;
+  // A gate marked closed since (or a mark taken off) changes the ride: never reopen on the old line.
+  if (kept.origin === "planned" && (kept.avoiding ?? "") !== reportedSpots()) return null;
   return kept;
 }
 
@@ -762,6 +774,7 @@ export function keepPlannedRoute(
   if (Object.values(PREPARED_PROVIDER).includes(chosen.provider.providerId)) return;
   const storage = options.storage === undefined ? keptStorage() : options.storage;
   if (storage === null) return;
+  const avoiding = reportedSpots();
   const record: PreparedRoute = {
     version: 1,
     rideId: bundle.rideId,
@@ -775,11 +788,12 @@ export function keepPlannedRoute(
     ...(chosen.instructions === undefined ? {} : { instructions: chosen.instructions }),
     ...(chosen.warnings.length === 0 ? {} : { warnings: chosen.warnings }),
     ...(settled ? {} : { settled: false as const }),
+    ...(avoiding === "" ? {} : { avoiding }),
   };
   try {
     const current = parsePreparedRoute(JSON.parse(storage.getItem(KEPT_ROUTE_STORAGE_KEY) ?? "null"));
     if (current !== null && current.rideId === record.rideId && current.rideRevision === record.rideRevision && current.origin === "planned"
-      && current.geometryRef === record.geometryRef && (current.settled === record.settled || !settled)) return;
+      && current.geometryRef === record.geometryRef && current.avoiding === record.avoiding && (current.settled === record.settled || !settled)) return;
     storage.setItem(KEPT_ROUTE_STORAGE_KEY, JSON.stringify(record));
   } catch {
     // Not keeping it only costs a replan after a reload, as before.
