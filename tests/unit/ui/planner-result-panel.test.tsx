@@ -118,10 +118,10 @@ describe("PlannerResultPanel's deferred elevation chart", () => {
     expect(chart).toHaveAttribute("data-density", "expanded");
     // The selected card's colour slot tints the chart's container.
     expect(chart.closest(".og-elevation-slot")).toHaveAttribute("data-tint", "2");
-    // The authored points are notched in order: start, the stop, the finish.
+    // Only the stops are notched, with the numbers the map gives them.
     const notches = within(screen.getByTestId("elevation-waypoints")).getAllByTestId("elevation-waypoint");
-    expect(notches.map((notch) => notch.getAttribute("data-position"))).toEqual(["1", "2", "3"]);
-    expect(notches.map((notch) => notch.getAttribute("title"))).toEqual(["Start", "Stop 1", "Finish"]);
+    expect(notches.map((notch) => notch.getAttribute("data-position"))).toEqual(["1"]);
+    expect(notches.map((notch) => notch.getAttribute("title"))).toEqual(["Stop 1"]);
     // The card's surface runs still reach the strip under the profile.
     expect(screen.getByTestId("elevation-surface")).toBeInTheDocument();
   });

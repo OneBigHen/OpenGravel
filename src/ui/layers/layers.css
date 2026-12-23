@@ -556,8 +556,8 @@
 
   .og-layers__badge {
     position: absolute;
-    top: 0;
-    right: 0;
+    top: 3px;
+    right: 3px;
   }
 
   .og-layers__panel {

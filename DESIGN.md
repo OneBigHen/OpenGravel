@@ -153,6 +153,10 @@ the primary button.
 - 2026-12-22 Day map, behind the same switch: OpenGravel's own "Day terrain" (`day-terrain-style.ts`), the partner of
   Night terrain: warm paper land, sage woods, brown hill shade, pale gold main roads, recorded gravel in tan `#b07a35`.
   An unrecorded surface keeps the plain road colour. Mapbox Outdoors and OpenFreeMap get the same colours.
+- 2026-12-22 Leaving later, behind the same switch: the question also asks when (Now, Tomorrow 9 AM, a time of the rider's
+  own) and the pill leads with the day. The rides are planned, and their light judged, for that time; once it has gone by
+  the ride leaves now. A Library, saved or imported ride asks in its sheet and keeps its exact line. A saved ride offers
+  "Keep for no signal" under Start.
 - 2026-12-22 Sharing, behind the same switch: Share stands beside Start and Save, and one panel holds the name, two
   privacy switches (both on), one Share button, and copy, GPX and remove below it. A friend's link opens on the ride page.
   In both layouts the link unfurls in a message as the ride: name, miles, time and its line on a map, never more than
@@ -565,6 +569,10 @@ the primary button.
   the ride over it wears the ride screen's opening, not its own card.
 - 2026-12-23: **One message on the way to a far start, and one Resume.** While the way to the start is found the ride card says only that, and distance left and arrival show a dash: the ride's own length and finish time are not true from 40 mi away. After that the note reads "48 mi to the start", which no longer argues with "Head to the route · 150 ft". Resume on the home carries the ride on; the ride screen does not ask for it again.
 - 2026-12-23: **The sheet answers the finger like Google Maps, on both homes.** A tap that slips up to 12px is still a tap. A tap on bare map lowers the sheet, from half and from full. Pulling down from the top of the full sheet brings it down; anywhere else in it scrolls. Below full the details always start from their top, so Start and the numbers are never scrolled away. The lowered sheet stands its 96px above the iPhone's home bar: before, the bar ate a third of it and cut the ride time and Start in half.
+- 2026-12-23: the redesigned home does everything the old one's map did. A finger held on the map offers "Ride here", "Add as a
+  stop" and "Loops from here"; a stop joins the ride where it falls along the line. On a phone Layers stands under the thumb, over
+  Locate, and the compass shows only while the map is turned; a laptop also gets zoom, 3D and the flyover. Ramps are never a
+  ride's name.
 
 ## Open proposals
 

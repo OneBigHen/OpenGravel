@@ -48,6 +48,7 @@ describe("ride set words", () => {
 
   it("leaves route numbers out of road names", () => {
     expect(namedRoads([step("US 22", 30), step("Bake Oven Road (closed in winter)", 2)])).toEqual(["Bake Oven Road"]);
+    expect(namedRoads([step("Ramp C", 9), step("PA 309 Ramp", 8), step("Exit 31", 7), step("Rampart Road", 2)])).toEqual(["Rampart Road"]);
   });
 
   it("reads which way a loop heads, or nothing", () => {
