@@ -379,10 +379,10 @@ describe("GraphHopper request builder", () => {
       GraphHopperProviderError,
     );
 
-    // The legacy invariant was "a round trip has exactly one start point"; a
-    // loop that returns to its origin has no other waypoint to visit.
+    // A loop may pass the rider's stops (`loop-through-stops`), but a line the
+    // rider shaped by hand is not a loop the engine may make up.
     expect(() =>
-      createGraphHopperRequest(request({ destination: HARRISBURG, stops: [READING] }), {
+      createGraphHopperRequest(request({ destination: HARRISBURG, shaping: [READING] }), {
         details: REQUESTED_DETAILS,
         roundTrip: { targetMinutes: 120 },
       }),

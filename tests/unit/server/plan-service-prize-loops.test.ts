@@ -97,6 +97,36 @@ function countingAtlas() {
   return { atlas, lookups: () => lookups };
 }
 
+describe("a timed loop through a stop", () => {
+  const stop = { lat: fixture.start.lat + 0.05, lon: fixture.start.lon };
+  const request: ProviderRouteRequest = { ...loopRequest("curvy"), stops: [stop] };
+
+  it("keeps the ride time, goes where the stop is and not where the prizes are, and takes no atlas tours", async () => {
+    const atlas = countingAtlas();
+    const { seen, graphReads } = await asks(request, { gravelAtlas: atlas.atlas, env: { ...env, OGV_DIRT_LOOP_GENERATORS: "on" } });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(asked => asked.stops.length === 1 && asked.discovery?.targetMinutes === 120 && asked.discovery.prize === undefined)).toBe(true);
+    expect(graphReads).toBeGreaterThan(0);
+    expect(atlas.lookups()).toBe(0);
+  });
+
+  it("rides the stop as placed when no loop of that length passes it", async () => {
+    const seen: ProviderRouteRequest[] = [];
+    const provider: RouteCandidateProvider = {
+      id: "test",
+      capabilities: () => ({ profiles: ALL_PROFILES, supportsAlternatives: true, supportsAvoidPolygons: true }),
+      candidates: async (asked) => { seen.push(asked); return { candidates: asked.discovery === undefined ? [farms] : [] }; },
+    };
+    const result = await planRide(
+      { identity: { rideId: "ride_stop", rideRevision: 1, planningGeneration: 1 }, request },
+      { provider, gravelAtlas: noAtlas, prizeIndex: northernIndex(), env, roadAuthority: null },
+    );
+    expect(result.ok).toBe(true);
+    expect(seen.every(asked => asked.stops.length === 1)).toBe(true);
+    expect(seen.some(asked => asked.discovery === undefined)).toBe(true);
+  });
+});
+
 describe("prize loops", () => {
   it("sends a Curvy loop's three engine seeds north, where the bends are", async () => {
     const { seen, graphReads } = await asks(loopRequest("curvy"));

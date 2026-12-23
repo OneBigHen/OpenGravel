@@ -250,7 +250,7 @@ function detailFrom(error: unknown): string {
 }
 
 /** The engine could not place a loop's turn-around point on the map (it ran off the graph). */
-const LOOP_POINT_MISS = /could not find a valid point/i;
+const LOOP_POINT_MISS = /could not find a valid point|cannot find point|point \d+ is out of bounds/i;
 
 /** The seeds a loop tries when the caller does not narrow them. */
 const DISCOVERY_SEED_COUNT = 3;
@@ -272,6 +272,7 @@ function discoveryKey(request: ProviderRouteRequest): string {
     "loop",
     request.origin.lat.toFixed(4),
     request.origin.lon.toFixed(4),
+    ...request.stops.map((stop) => `${stop.lat.toFixed(4)},${stop.lon.toFixed(4)}`),
     discovery?.targetMinutes ?? "",
     discovery?.headingDegrees ?? "",
     discovery?.variation ?? 0,

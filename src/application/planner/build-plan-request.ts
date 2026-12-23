@@ -262,8 +262,8 @@ function loopDiscovery(intent: RideIntent, variation = 0): {
  * Whether the *resolved* request is a closed loop a provider may timebox.
  *
  * The server requires all three conditions (validation.ts, `discoveryIssues`):
- * one endpoint repeated as origin and destination, with no stops or shaping
- * points to visit. Reading them from the authored shape alone sent discovery on
+ * one endpoint repeated as origin and destination, with no shaping points to
+ * visit. Reading them from the authored shape alone sent discovery on
  * requests the server rejects — most visibly a drawn Loop with a ride time,
  * whose `derive` endpoints are the trace's own start and finish, so the request
  * was point-to-point and every attempt came back "no legal route". Under
@@ -278,7 +278,9 @@ function wantsLoopDiscovery(
 ): boolean {
   return (
     intent.shape === "loop" &&
-    intent.stops.length === 0 &&
+    // Stops the rider put on a loop without a ride time are ridden as they are;
+    // with one, the loop is made that long around them.
+    (intent.stops.length === 0 || intent.time.kind === "budget") &&
     intent.shaping.length === 0 &&
     origin.lon === destination.lon &&
     origin.lat === destination.lat

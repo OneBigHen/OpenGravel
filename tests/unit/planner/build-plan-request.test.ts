@@ -420,6 +420,20 @@ describe("buildProviderRequest — trip shape (03-DOMAIN-MODEL §3)", () => {
     expect(result.request.discovery).toBeUndefined();
   });
 
+  it("keeps the ride time asked for when the rider puts a stop on a loop", async () => {
+    const base = fullIntent();
+    const withTime = (time: RideIntent["time"]): RideIntent => ({ ...base, shape: "loop", finish: null, shaping: [], roadSpans: [], sketch: null, time });
+
+    const timed = expectOk(await buildProviderRequest(withTime({ kind: "budget", targetMinutes: 120, toleranceMinutes: 18 }), contextWith(resolverSpy(new Map()))));
+    expect(timed.request.stops).toHaveLength(base.stops.length);
+    expect(timed.request.discovery).toMatchObject({ targetMinutes: 120, toleranceMinutes: 18 });
+    expect(parsedBody(timed.request).ok).toBe(true);
+
+    // No time was asked: the stops are ridden as they were placed.
+    const untimed = expectOk(await buildProviderRequest(withTime({ kind: "none" }), contextWith(resolverSpy(new Map()))));
+    expect(untimed.request.discovery).toBeUndefined();
+  });
+
   it("does not ask for loop discovery when a drawn loop ends where the pen stopped", async () => {
     const base = fullIntent();
     const sketch = base.sketch;

@@ -752,7 +752,8 @@ function prizeLoopFor(
 ): { readonly kind: PrizeKind; readonly prize: NonNullable<NonNullable<ProviderRouteRequest["discovery"]>["prize"]> } | null {
   const discovery = request.discovery;
   // A rider who chose "Which way?" gets exactly that way, as before.
-  if (discovery === undefined || (discovery.variation ?? 0) > 0 || discovery.headingDegrees !== undefined) return null;
+  // A loop through the rider's stops goes where the stops are.
+  if (discovery === undefined || request.stops.length > 0 || (discovery.variation ?? 0) > 0 || discovery.headingDegrees !== undefined) return null;
   // Fast stays the plain fastest loop, whatever the bike or surface.
   if (request.options.roadCharacter === "efficient") return null;
   // A rider who chose pavement is never pulled onto dirt, even on a dual-sport bike.
@@ -915,7 +916,8 @@ async function planRideAttempt(
     source = { ok: true, candidates: all.map(entry => entry.candidate), lanes };
   } else {
     const prizeLoop = fullPlan && riderEnabled ? prizeLoopFor(parsed.value.request, deps.prizeIndex ?? prizeIndexFromEnv(riderEnv)) : null;
-    if (prizeLoop !== null && provider.graph !== undefined) {
+    const throughStops = parsed.value.request.discovery !== undefined && parsed.value.request.stops.length > 0;
+    if ((prizeLoop !== null || throughStops) && provider.graph !== undefined) {
       // The connected-road rule is only sent to a graph known to carry
       // `og_through`: read what the graph carries first (once per provider).
       await provider.graph(signal);
@@ -955,6 +957,12 @@ async function planRideAttempt(
       prizeLoopPlanned = false;
       source = await plainSource();
     }
+    // No loop of that length passes the stops: the stops matter more, so they are ridden as they are.
+    if (throughStops && !signal.aborted && (source.ok ? source.candidates.length === 0 : !ROUTER_DOWN_CODES.has(source.error.code))) {
+      const asPlaced: ProviderRouteRequest = { ...loopRequest, options: { ...loopRequest.options, includeAlternatives } };
+      delete (asPlaced as { discovery?: unknown }).discovery;
+      source = await candidateSource({ fixture, provider, request: asPlaced, intent, includeAlternatives, signal });
+    }
   }
   if (!source.ok) return { ok: false, error: source.error };
   let candidates = source.candidates;
@@ -966,7 +974,7 @@ async function planRideAttempt(
   // A prize loop goes without: on the 18 bench loops (2026-12-13) no atlas
   // tour was ever picked or won (every one retraced a dead end or ran long),
   // and each cost two router calls.
-  const atlasEnabled = riderEnv["OGV_DIRT_LOOP_GENERATORS"] === "on" && loopDirtTarget(parsed.value.request) > 0 && !prizeLoopPlanned;
+  const atlasEnabled = riderEnv["OGV_DIRT_LOOP_GENERATORS"] === "on" && loopDirtTarget(parsed.value.request) > 0 && !prizeLoopPlanned && parsed.value.request.stops.length === 0;
   // Atlas probes have their own router-call budget (default 2, at most 4) so
   // they never starve the phase 1 knee search.
   const atlasCallBudget = Math.max(0, Math.min(4, Number.isSafeInteger(Number(riderEnv["OGV_ATLAS_CALLS"])) && (riderEnv["OGV_ATLAS_CALLS"] ?? "").trim() !== "" ? Number(riderEnv["OGV_ATLAS_CALLS"]) : 2));

@@ -78,6 +78,7 @@ export function loopVisitedNodeCap(targetMinutes: number): number {
 
 /** The custom-model area id of a sketch's corridor band. */
 export const SKETCH_BAND_AREA_ID = "opengravel_sketch";
+import { loopThroughStops } from "./loop-through-stops";
 import { characterProfileFor } from "./profiles";
 import { riderModeRules } from "./rider-modes";
 import { GraphHopperProviderError } from "./response-parser";
@@ -694,18 +695,25 @@ function sketchViaPoints(request: ProviderRouteRequest): GraphHopperWirePoint[] 
   });
 }
 
+/** How long a loop to ask for, before the engine's answer corrects it. */
+function roundTripMeters(roundTrip: GraphHopperRoundTrip, request: ProviderRouteRequest, profile: string): number {
+  const kmPerMinute = request.discovery?.prize?.roundTripKmPerMinute ?? roundTrip.kmPerMinute;
+  return (kmPerMinute !== undefined && kmPerMinute > 0
+    ? prizeRoundTripDistanceMeters(kmPerMinute, roundTrip.targetMinutes)
+    : estimateRoundTripDistanceMeters(profile, roundTrip.targetMinutes)) * (roundTrip.distanceScale ?? 1);
+}
+
 /** The legacy round-trip preconditions, now expressed against the port. */
-function roundTripPoints(request: ProviderRouteRequest): GraphHopperWirePoint[] {
+function roundTripPoints(request: ProviderRouteRequest, roundTrip: GraphHopperRoundTrip, meters: number): GraphHopperWirePoint[] {
   // A sketch is a drawn path, and the engine's round trip carries no via points:
   // the two are contradictory instructions, so the conflict is reported rather
   // than silently dropping the rider's drawing (06 §18).
   if (
-    request.stops.length > 0 ||
     request.shaping.length > 0 ||
     (request.sketch?.anchors.length ?? 0) > 0
   ) {
     throw new GraphHopperProviderError(
-      "A round trip rides back to its origin and cannot carry stops, shaping points or a sketch.",
+      "A round trip rides back to its origin and cannot carry shaping points or a sketch.",
       "validation",
     );
   }
@@ -717,6 +725,10 @@ function roundTripPoints(request: ProviderRouteRequest): GraphHopperWirePoint[] 
       "A round trip must start and finish at the same point.",
       "validation",
     );
+  }
+  // The engine's round trip visits nothing on the way, so a loop with stops is drawn here.
+  if (request.stops.length > 0) {
+    return loopThroughStops(request, { meters, seed: roundTrip.seed ?? 0, ...(roundTrip.heading === undefined ? {} : { heading: roundTrip.heading }) });
   }
   return [{ lon: request.origin.lon, lat: request.origin.lat }];
 }
@@ -734,6 +746,9 @@ export function createGraphHopperRequest(
   options: GraphHopperRequestOptions,
 ): GraphHopperRequestBody {
   const roundTrip = options.roundTrip;
+  const profile = options.riderModesEnabled === false && request.options.bike?.category === "dual-sport" && request.options.surfacePreference === "mixed" && request.profile === "motorcycle_adventure"
+    ? characterProfileFor(request.options.roadCharacter ?? "balanced")
+    : request.profile;
   let points: readonly GraphHopperWirePoint[];
   if (options.points !== undefined) {
     points = options.points;
@@ -744,7 +759,7 @@ export function createGraphHopperRequest(
       ? expansion.points
       : base;
   } else {
-    points = roundTripPoints(request);
+    points = roundTripPoints(request, roundTrip, roundTripMeters(roundTrip, request, profile));
   }
 
   const spans = (options.spans ?? []).filter(isResolvedSpan);
@@ -783,10 +798,13 @@ export function createGraphHopperRequest(
   // beyond its start, and a dirt one leans on mapped dirt (bench 2026-12-13:
   // 11 of 14 tuning loops won, from 7, at fewer engine calls).
   const prize = roundTrip === undefined ? undefined : request.discovery?.prize;
-  const connectedOnly = prize?.connectedRoadsOnly === true && options.encodedValues?.has("og_through") === true;
-  const loopStartFeatures = connectedOnly ? [areaFeature(LOOP_START_AREA_ID, circleRing(request.origin, LOOP_START_RADIUS_METERS))] : [];
+  const connectedOnly = (prize?.connectedRoadsOnly === true || (roundTrip !== undefined && request.stops.length > 0)) && options.encodedValues?.has("og_through") === true;
+  // The rider's own street, and the lane a stop is on, may be off that network.
+  const loopStartFeatures = connectedOnly
+    ? [request.origin, ...request.stops].map((at, index) => areaFeature(index === 0 ? LOOP_START_AREA_ID : `${LOOP_START_AREA_ID}_${index}`, circleRing(at, LOOP_START_RADIUS_METERS)))
+    : [];
   const prizeRules: GraphHopperCustomModelRule[] = [
-    ...(connectedOnly ? [{ if: `!og_through && !in_${LOOP_START_AREA_ID}`, multiply_by: "0" }] : []),
+    ...(connectedOnly ? [{ if: `!og_through${loopStartFeatures.map((feature) => ` && !in_${feature.id}`).join("")}`, multiply_by: "0" }] : []),
     ...(prize?.unmappedDirtFactor === undefined || !(prize.unmappedDirtFactor >= 0 && prize.unmappedDirtFactor < 1)
       ? []
       : [{ if: `!(${MAPPED_DIRT_SURFACE_CONDITION})`, multiply_by: String(prize.unmappedDirtFactor) }]),
@@ -854,9 +872,7 @@ export function createGraphHopperRequest(
     : undefined;
 
   const body: GraphHopperRequestBody = {
-    profile: options.riderModesEnabled === false && request.options.bike?.category === "dual-sport" && request.options.surfacePreference === "mixed" && request.profile === "motorcycle_adventure"
-      ? characterProfileFor(request.options.roadCharacter ?? "balanced")
-      : request.profile,
+    profile,
     points: points.map(({ lon, lat }) => [lon, lat] as const),
     points_encoded: false,
     instructions: true,
@@ -876,17 +892,13 @@ export function createGraphHopperRequest(
       : {}),
   };
 
+  // A loop through stops rides on past each point; only the engine's own loop is a round trip to it.
+  if (roundTrip !== undefined && request.stops.length > 0) return { ...body, pass_through: true };
   if (roundTrip !== undefined) {
-    const kmPerMinute = prize?.roundTripKmPerMinute ?? roundTrip.kmPerMinute;
     return {
       ...body,
       algorithm: "round_trip",
-      "round_trip.distance": Math.round(
-        (kmPerMinute !== undefined && kmPerMinute > 0
-          ? prizeRoundTripDistanceMeters(kmPerMinute, roundTrip.targetMinutes)
-          : estimateRoundTripDistanceMeters(body.profile, roundTrip.targetMinutes)) *
-          (roundTrip.distanceScale ?? 1),
-      ),
+      "round_trip.distance": Math.round(roundTripMeters(roundTrip, request, profile)),
       "round_trip.seed": roundTrip.seed ?? 0,
       // A round trip that wanders (some seeds find a 300 km answer to a
       // 120 km ask) searches millions of nodes and burns 10 to 30 s of a slow
