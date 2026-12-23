@@ -51,6 +51,17 @@ describe("which events are worth a ride", () => {
   });
 });
 
+describe("the order on the list", () => {
+  it("runs by the clock, however good each one is", () => {
+    const names = rankThingEvents([
+      event("Winery Festival", { startUtc: "2026-10-04T15:00:00.000Z" }),
+      event("Ambler Farmers Market", { startUtc: "2026-10-03T13:00:00.000Z" }),
+      event("Bike Night", { startUtc: "2026-10-03T22:00:00.000Z" }),
+    ], CONTEXT).map((item) => item.name);
+    expect(names).toEqual(["Ambler Farmers Market", "Bike Night", "Winery Festival"]);
+  });
+});
+
 describe("one happening listed several times", () => {
   it("shows it once, and keeps two different things on the same street", () => {
     const names = rankThingEvents([

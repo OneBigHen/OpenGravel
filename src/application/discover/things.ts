@@ -200,7 +200,9 @@ export function rankThingEvents(places: readonly NearbyPlace[], context: ThingsC
     const same = { day, at: place.coordinate, words: ownWords(place.name, place.city) };
     return [{ item, score, theme: theme.theme, venue: (place.venue || place.name).toLowerCase(), same }];
   });
-  return varied(candidates, THING_EVENT_LIMIT, 4);
+  // Picked by worth, shown by the clock: a list that jumps Sunday, Saturday, Friday cannot be planned from.
+  return [...varied(candidates, THING_EVENT_LIMIT, 4)].sort((left, right) =>
+    Date.parse(left.startsAt ?? "") - Date.parse(right.startsAt ?? ""));
 }
 
 interface PlaceTheme {
