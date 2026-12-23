@@ -170,6 +170,15 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
   });
 
+  test("a trip is named after the place it goes to", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    await page.getByRole("combobox").fill("Jim Thorpe");
+    await page.getByTestId("place-option").first().click();
+    await expect(page.getByTestId("next-ride-lead").locator("strong")).toHaveText("Jim Thorpe", { timeout: 20_000 });
+  });
+
   test("choosing another card chooses that ride", async ({ page }) => {
     await openNext(page);
     await expect(cards(page).nth(1)).toBeVisible({ timeout: 20_000 });
@@ -328,6 +337,7 @@ test.describe("the redesigned home", () => {
       // The opening fit has to come to rest before a deliberate hold.
       await page.waitForTimeout(750);
       await page.getByTestId("planner-map").click({ button: "right", position: { x: 120, y: 330 } });
+      await expect(page.getByTestId("map-point-spot")).toBeVisible();
       await page.getByTestId("map-point-menu").getByRole("button", { name: row }).click();
       await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     };

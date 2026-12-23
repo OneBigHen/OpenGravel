@@ -670,14 +670,17 @@ async function candidateSource(input: {
     // discovery request the fixture must satisfy the same closed-loop shape
     // contract as GraphHopper, or the production eligibility pipeline correctly
     // discards every candidate before the browser can exercise Loop planning.
+    // Real loops leave in different directions: every other one goes out south
+    // where the file goes north, or the two would be one ride offered twice.
+    const { origin } = input.request;
     const candidates = input.request.discovery === undefined
       ? loaded.candidates
-      : loaded.candidates.map((candidate) => ({
+      : loaded.candidates.map((candidate, index) => ({
           ...candidate,
           geometry: [
-            input.request.origin,
-            ...candidate.geometry.slice(1, -1),
-            input.request.origin,
+            origin,
+            ...candidate.geometry.slice(1, -1).map((point) => (index % 2 === 0 ? point : { ...point, lat: 2 * origin.lat - point.lat })),
+            origin,
           ],
         }));
     return { ok: true, candidates, lanes: [] };

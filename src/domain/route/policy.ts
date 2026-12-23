@@ -23,7 +23,7 @@
  * (`06 §11`); the scalar policy values (`preferredDetourPct`, `diversityLambda`,
  * `maxAlternatives`) are the legacy ones. `duplicateSimilarityThreshold` was
  * 0.85 until VNEXT_3: trips to New Hope and Lambertville then offered two rides
- * 85 % the same, with the same time and miles. Real alternatives measure 0.70
+ * 85 % the same, with the same time and miles. Real alternatives measure 0.65
  * or less, so 0.75 drops the twin and keeps them.
  */
 

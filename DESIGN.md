@@ -587,6 +587,8 @@ the primary button.
 - 2026-12-23: **"Where to?" answers a rider with no place in mind.** Under the kinds of stop, up to four good roads the ride has the time
   to reach, each drawn as it bends, with its miles and how far off it is; one tap puts it in the ride. Gone at the first letter typed.
   A road in the ride is one pin and one row, not a pin at each end.
+- 2026-12-23: a trip to a place is titled by the place ("New Hope"), and the road that sets each way apart comes first in the line under it ("Via River Rd"). A held spot on the map is
+  marked while its menu is open, so "Ride here" has a here.
 
 ## Open proposals
 

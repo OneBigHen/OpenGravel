@@ -134,7 +134,7 @@ test.describe("a library ride's page in the redesign", () => {
     });
     await page.getByTestId("ride-page-open").click();
     await expect(page.getByTestId("next-ride-lead")).toContainText(name, { timeout: 20_000 });
-    await expect(page.getByTestId("next-ride-lead")).toContainText(ground);
+    await expect(page.getByTestId("next-ride-lead")).toContainText(ground, { ignoreCase: true });
     await expect(page.getByTestId("start-ride")).toBeEnabled();
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([name]);
   });

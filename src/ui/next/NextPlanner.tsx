@@ -22,7 +22,7 @@ import { selectedOfflineRoute } from "@/application/offline/selected-offline-rou
 import { leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
-import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
+import { fullName, minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
 import { waypointsFromIntent } from "@/application/library/library-service";
 import { settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
@@ -144,7 +144,7 @@ export function NextPlanner({
   const farEnds = useMemo(() => roadEnds(document.intent.stops), [document.intent.stops]);
   const words = useMemo(() => {
     const { stops } = document.intent;
-    return rideSetWords(rides, loop, document.title, stops[stops.findIndex((stop) => farEnds.has(stop.id)) - 1]?.label ?? null);
+    return rideSetWords(rides, loop, document.title, stops[stops.findIndex((stop) => farEnds.has(stop.id)) - 1]?.label ?? null, loop ? null : document.intent.finish?.label ?? null);
   }, [rides, loop, document.title, document.intent, farEnds]);
   const chosen = Math.max(0, rides.findIndex((ride) => ride.card.routeId === session.selectedRouteId));
   const ride = rides[chosen];
@@ -296,7 +296,7 @@ export function NextPlanner({
   const [finding, setFinding] = useState(false);
   const inRide = useMemo(() => document.intent.stops.flatMap(({ label }) => label ?? []), [document.intent.stops]);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
-  const shareName = words[chosen]?.name ?? "";
+  const shareName = fullName(words[chosen]);
   const shareSource = useMemo(() => (activeRoute === null || shareName === "" ? null : {
     ...shareSourceFromRide(document, { segments: [activeRoute.geometry] }, { distanceMeters: activeRoute.distanceMeters, durationSeconds: activeRoute.durationSeconds }, null),
     title: shareName,
@@ -361,6 +361,7 @@ export function NextPlanner({
                 <strong>{words[chosen]!.name}</strong>
                 <span className="og-next__facts">
                   {leaveLine === null ? null : <span>{leaveLine}</span>}
+                  {words[chosen]!.via === null ? null : <span>{words[chosen]!.via}</span>}
                   <span>{surfaceLine(ride.card).replace(/^[a-z]/, (letter) => letter.toUpperCase())}</span>
                   {warningFor(ride.card.durationSeconds) === null ? words[chosen]!.reason === "" ? null : <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
                   {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
@@ -390,7 +391,7 @@ export function NextPlanner({
             {ride !== undefined ? <>
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
-              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
+              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={shareName} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
             </> : outside ? <Link className="og-next__go" data-testid="next-library-near" href="/explore">More in the Library</Link> : <>
