@@ -72,8 +72,10 @@ jobs:
       - name: Install
         run: npm ci
 
+      # No --with-deps: the runner already has what Chrome needs, and the CJK and Thai fonts
+      # it adds once took 16 minutes to arrive (2026-12-23), longer than the tests.
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Build
         run: npm run build

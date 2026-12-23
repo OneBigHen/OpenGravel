@@ -583,6 +583,9 @@ the primary button.
 - 2026-12-23: **Twisty roads are lines with names, not heat.** The old catalogue rated any curved line, so housing estates glowed red.
   The new one keeps paved through roads whose bends keep coming, drawn under the ride, thicker for more bends, each named once at its
   middle. A tap opens its card, beside the ride panel on wide screens, and "Ride this road" plans the same loops through it.
+- 2026-12-23: **"Where to?" answers a rider with no place in mind.** Under the kinds of stop, up to four good roads the ride has the time
+  to reach, each drawn as it bends, with its miles and how far off it is; one tap puts it in the ride. Gone at the first letter typed.
+  A road in the ride is one pin and one row, not a pin at each end.
 
 ## Open proposals
 

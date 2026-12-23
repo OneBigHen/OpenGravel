@@ -62,7 +62,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__blank p { margin: 4px 0 0; color: var(--og-ink-2); }
 .og-next__near { margin: 8px 0 -10px; padding: 0; list-style: none; }
 .og-next__near li + li { border-top: 1px solid var(--og-line); }
-.og-next__near a { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 60px; color: inherit; text-decoration: none; }
+.og-next__near :is(a, button) { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 60px; color: inherit; text-decoration: none; }
 .og-next__near-line, .og-next__near-line svg { width: 44px; height: 44px; color: var(--og-route); }
 .og-next__near :is(strong, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .og-next .og-next__near strong { font: 600 var(--og-text-body)/1.3 var(--og-face-body); }
@@ -142,6 +142,12 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__stops { grid-column: 1 / -1; grid-row: 2; display: flex; gap: 8px; margin: 10px -12px 4px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
 .og-next__ask .og-next__stops button { display: flex; align-items: center; gap: 6px; flex: none; min-height: 44px; padding: 0 14px 0 10px; border-radius: var(--og-radius-pill); background: var(--og-surface-2); font-size: var(--og-text-meta); font-weight: 700; text-align: left; line-height: 1.2; }
 .og-next__stops .og-next__icon { width: 20px; height: 20px; }
+/* For a rider with no place in mind: gone at the first letter. */
+.og-next__roads { grid-column: 1 / -1; grid-row: 5; margin-top: 22px; }
+.og-next__where-body:has(input:not(:placeholder-shown)) .og-next__roads { display: none; }
+.og-next__roads h2 { font-size: var(--og-text-headline); }
+.og-next__where .og-next__roads .og-place-search__miles { grid-area: auto; }
+.og-next__ask .og-next__roads button { width: 100%; padding: 0 4px 0 0; background: none; text-align: left; }
 /* Nothing typed and nothing remembered yet: the stops are the screen. */
 .og-next__where-body:not(:has([role="option"])) .og-next__stops { display: grid; grid-template-columns: 1fr 1fr; margin: 14px 0 4px; padding: 0; }
 .og-next__where-body:not(:has([role="option"])) .og-next__stops button { min-height: 60px; padding-left: 16px; gap: 12px; border-radius: var(--og-radius-control); font-size: var(--og-text-body); }

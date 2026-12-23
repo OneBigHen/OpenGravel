@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import type { Coordinate } from "@/domain/ride/types";
+import { GoodRoads, type GoodRoadsAsk } from "@/ui/next/GoodRoads";
 import { Icon } from "@/ui/next/icons";
 import { PlaceSearchField } from "@/ui/planner/PlaceSearchField";
 import type { ComposerPlaceSearch } from "@/ui/planner/usePlannerPlaces";
@@ -25,10 +26,12 @@ const STOPS = [
 ] as const satisfies readonly { readonly label: string; readonly words: string; readonly mark: Mark }[];
 
 /** "Where to?": type a place or tap a kind of stop, pick one, and the ride there is planned. */
-export function WhereTo({ search, from, onGo, onClose }: {
+export function WhereTo({ search, from, roads, onGo, onClose }: {
   readonly search: ComposerPlaceSearch;
   /** Where the rider is, or where the ride starts. */
   readonly from: Coordinate | undefined;
+  /** Set while there is a ride for a road to go in. */
+  readonly roads?: GoodRoadsAsk | undefined;
   readonly onGo: (place: PlaceMatch) => void;
   readonly onClose: () => void;
 }) {
@@ -58,6 +61,7 @@ export function WhereTo({ search, from, onGo, onClose }: {
             <button key={label} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setStop({ text: words })}><Icon name={mark} />{label}</button>
           ))}
         </div>
+        {roads === undefined ? null : <GoodRoads {...roads} />}
       </div>
     </dialog>
   );

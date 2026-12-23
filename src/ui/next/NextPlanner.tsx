@@ -38,7 +38,7 @@ import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { Icon } from "@/ui/next/icons";
 import { RideCard, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
-import { askAgain, askLabel, askOf, firstAsk, isBlank, useRideAsk } from "@/ui/next/useRideAsk";
+import { askAgain, askLabel, askOf, firstAsk, isBlank, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
 import { OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { RideOpening } from "@/ui/ride/RideOpening";
@@ -141,7 +141,11 @@ export function NextPlanner({
       return card === undefined ? [] : [{ card, line: payload?.kind === "line" ? payload.coordinates : NO_LINE, instructions: candidate.instructions }];
     });
   }, [bundle, stale, order, viewModel.routeCards, geometry]);
-  const words = useMemo(() => rideSetWords(rides, loop, document.title), [rides, loop, document.title]);
+  const farEnds = useMemo(() => roadEnds(document.intent.stops), [document.intent.stops]);
+  const words = useMemo(() => {
+    const { stops } = document.intent;
+    return rideSetWords(rides, loop, document.title, stops[stops.findIndex((stop) => farEnds.has(stop.id)) - 1]?.label ?? null);
+  }, [rides, loop, document.title, document.intent, farEnds]);
   const chosen = Math.max(0, rides.findIndex((ride) => ride.card.routeId === session.selectedRouteId));
   const ride = rides[chosen];
 
@@ -202,7 +206,7 @@ export function NextPlanner({
   // Low: the set the cards show. Pulled up: only the one being read about.
   const only = level !== "low" && ride !== undefined ? ride.card.routeId : null;
   const drawn = useMemo(() => ({
-    ...scene, quietChoices: true,
+    ...scene, quietChoices: true, points: scene.points.filter((point) => !farEnds.has(point.id)),
     routes: scene.routes.filter((route) => (only === null ? order.length === 0 || (order as readonly string[]).includes(route.id) : route.id === only))
       // Each line wears its own time, the same figure its choice below shows.
       .map((route) => {
@@ -210,7 +214,7 @@ export function NextPlanner({
         const time = seconds === undefined ? null : clockLength(seconds);
         return { ...route, label: only !== null || rides.length < 2 || route.label === undefined || time === null ? undefined : { ...route.label, text: `${time.value} ${time.unit}` } };
       }),
-  }), [scene, only, order, rides]);
+  }), [scene, only, order, rides, farEnds]);
   // Nothing of the rider's own yet: the region's best rides stand on the map, each one a tap from its page.
   const openingRides = useOpeningRides(start === null && order.length === 0 && !restoring && isBlank(document));
   const shown = useMemo(() => (openingRides.length === 0 ? drawn : { ...drawn, showcase: true, routes: openingRides }), [drawn, openingRides]);
@@ -235,14 +239,15 @@ export function NextPlanner({
   const chosenLine = ride?.line ?? NO_LINE;
   const air = start ?? riderPosition?.coordinate ?? null;
   const joinStop = useCallback((at: Coordinate, name?: string): void => { setLevel("low"); void addStop(at, chosenLine, name); }, [addStop, chosenLine, setLevel]);
+  const joinRoad = useCallback((entry: Coordinate, exit: Coordinate, name: string): void => { setLevel("low"); void rideRoad(entry, exit, name, chosenLine); }, [rideRoad, chosenLine, setLevel]);
   const layers = useMemo(() => (mapLayers === undefined ? undefined : {
     source: mapLayers,
     ...(ride === undefined ? {} : {
       onAddStop: joinStop, rideRoadReference: start,
-      onRideRoad: (entry: Coordinate, exit: Coordinate, name: string): void => { setLevel("low"); void rideRoad(entry, exit, name, chosenLine); },
+      onRideRoad: joinRoad,
     }),
     onRideThisRoute: (id: string) => { router.push(`/explore/${encodeURIComponent(id)}`); },
-  }), [mapLayers, ride, joinStop, rideRoad, chosenLine, start, setLevel, router]);
+  }), [mapLayers, ride, joinStop, joinRoad, start, router]);
   const onHold = useCallback((action: MapPointAction, at: Coordinate): void => {
     setLevel("low");
     if (action === "finish") void goTo(at);
@@ -289,6 +294,7 @@ export function NextPlanner({
 
   const [asking, setAsking] = useState(false);
   const [finding, setFinding] = useState(false);
+  const inRide = useMemo(() => document.intent.stops.flatMap(({ label }) => label ?? []), [document.intent.stops]);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
   const shareName = words[chosen]?.name ?? "";
   const shareSource = useMemo(() => (activeRoute === null || shareName === "" ? null : {
@@ -399,7 +405,7 @@ export function NextPlanner({
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
             onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine); }} onEdit={onEdit}
-            onAddStop={joinStop} stops={viewModel.itinerary} onRemoveStop={(id) => { setLevel("low"); void removeStop(id); }} /> : null}
+            onAddStop={joinStop} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id); }} /> : null}
         </div>
       </section>
 
@@ -407,6 +413,7 @@ export function NextPlanner({
         ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
       {finding && composerSearch !== undefined ? <WhereTo search={composerSearch} from={riderPosition?.coordinate ?? start ?? undefined} onClose={() => setFinding(false)}
+        roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(false); joinRoad(entry, exit, name); } }}
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(false); setLevel("low"); void goTo(place); }} /> : null}
       {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onEdit={onEdit}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}

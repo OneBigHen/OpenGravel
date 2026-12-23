@@ -422,4 +422,27 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await expect.poll(() => asked.at(-1)?.stops.length).toBe(2);
     expect(asked.at(-1)!.discovery).toBeDefined();
   });
+
+  test("Where to? offers the good roads near the rider, and one tap rides one", async ({ page }) => {
+    await page.route("**/api/map-layers?*", async (route) => {
+      const [west, south, east, north] = new URL(route.request().url()).searchParams.get("bbox")!.split(",").map(Number) as [number, number, number, number];
+      const [lon, lat, reach] = [west + (east - west) * 0.7, south + (north - south) * 0.6, (east - west) * 0.03];
+      const road = (id: string, name: string, dy: number) => ({
+        id, layerId: "great-roads", name, detail: "Twisty · 4.1 mi", weight: 1000,
+        geometry: { type: "LineString", coordinates: [[lon - reach, lat + dy], [lon, lat + dy + reach / 3], [lon + reach, lat + dy]] },
+      });
+      await route.fulfill({ json: { features: [road("a", "Swamp Creek Road", 0), road("b", "Twisty road", 0.02)], unavailable: [] } });
+    });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    const roads = page.getByTestId("next-good-roads");
+    // One it can name; a road with no name is nothing to choose by.
+    await expect(roads.getByRole("listitem")).toHaveCount(1);
+    await page.getByTestId("next-where").getByRole("combobox").fill("gas");
+    await expect(roads).toBeHidden();
+    await page.getByTestId("next-where").getByRole("combobox").fill("");
+    await roads.getByRole("button", { name: /Ride Swamp Creek Road/ }).click();
+    await expect(page.getByTestId("next-ask-open")).toContainText("Via Swamp Creek Road");
+  });
 });
