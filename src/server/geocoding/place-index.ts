@@ -160,6 +160,9 @@ const BESIDE_DEGREES = 0.025;
 /** Farther than this a small town is somebody else's namesake. */
 const NAMESAKE_MILES = 150;
 
+/** How far apart two sources may pin the same street number. */
+const SAME_DOOR_METERS = 5_000;
+
 /** The square a place sits in and the eight around it, each at least 90 m across: where its twin could be. */
 function* twinSquares(row: Row): Generator<string> {
   for (let y = -1; y <= 1; y += 1) for (let x = -1; x <= 1; x += 1) yield `${Math.floor(row.lat * 1_000) + y},${Math.floor(row.lon * 700) + x}`;
@@ -173,10 +176,18 @@ function oneListingEach(rows: readonly Scored[]): Scored[] {
   const kept: Scored[] = [];
   const spread = new Map<string, Row[]>();
   const squares = new Map<string, number[]>();
+  const doors = new Map<string, number>();
   for (const entry of rows) {
     const { row } = entry;
     const name = plainWords(row.name);
     if ((SPREAD_OUT.has(row.kind) || row.kind === "place") && spread.get(name)?.some((other) => haversine(other, row) <= SPREAD_METERS) === true) continue;
+    // One shop at one street number, pinned a mile apart by two sources, is one shop: the pin of its own chain's list is right.
+    const door = /^\d/.test(row.street) ? `${name.split(" ")[0]}|${plainWords(row.street)}|${plainWords(row.town)}|${row.region}` : null;
+    const sameDoor = door === null ? undefined : doors.get(door);
+    if (sameDoor !== undefined && haversine(kept[sameDoor]!.row, row) <= SAME_DOOR_METERS) {
+      if (row.brand !== "" && kept[sameDoor]!.row.brand === "") kept[sameDoor] = entry;
+      continue;
+    }
     let twin = -1;
     for (const square of twinSquares(row)) {
       for (const at of squares.get(square) ?? []) {
@@ -189,6 +200,7 @@ function oneListingEach(rows: readonly Scored[]): Scored[] {
       const home = `${Math.floor(row.lat * 1_000)},${Math.floor(row.lon * 700)}`;
       squares.set(home, [...(squares.get(home) ?? []), kept.length]);
       if (SPREAD_OUT.has(row.kind)) spread.set(name, [...(spread.get(name) ?? []), row]);
+      if (door !== null) doors.set(door, kept.length);
       kept.push(entry);
     }
     // Riders look for the sign out front, not the owner's name.

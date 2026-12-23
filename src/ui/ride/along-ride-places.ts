@@ -5,10 +5,11 @@
  * asks a narrower question — *where is it relative to me?* — so every answer is
  * measured on the ride's own line:
  *
- * - **On a guided ride** a place is placed by the distance along the line ahead
- *   of the rider (`nextPassAlong`), so the list reads in riding order, and the
- *   estimate of what stopping there costs is derived from the line's own
- *   remaining distance and time, not from a guess about road speed.
+ * - **On a guided ride** it is asked around the rider and at a few spots down the
+ *   road (`searchSpots`). Places on the way come first, in riding order
+ *   (`nextPassAlong`); the rest, off the route or behind, by how near they are.
+ *   What stopping costs is derived from the line's own remaining distance and
+ *   time, not from a guess about road speed.
  * - **In Free Ride there is no line**, so distance from the rider is the only
  *   honest order, and it is stated as "away" rather than "ahead".
  * - **Unknown stays unknown.** Without a fix, or with a line too short to
@@ -19,8 +20,9 @@
  * reorders what the geocoder already returned.
  */
 
-import { METERS_PER_MILE, haversineMeters, nextPassAlong, riderAlong as alongOfRider, type LngLat } from "@/application/map-layers";
-import type { PlaceMatch } from "@/application/geocoding/place-search";
+import { METERS_PER_MILE, haversineMeters, lineLengthMeters, nextPassAlong, riderAlong as alongOfRider, type LngLat } from "@/application/map-layers";
+import { dedupePlaces, normalizedPlaceName, type PlaceMatch, type PlaceSearchOutcome } from "@/application/geocoding/place-search";
+import { pointAtMeters } from "@/application/planner/road-looks";
 import type { Coordinate } from "@/domain/ride/types";
 
 /** How many answers the ride's search list shows: enough to choose, not a page. */
@@ -28,6 +30,31 @@ export const ALONG_RIDE_RESULT_LIMIT = 6;
 
 /** A place one of these is behind the rider; closer than this is "here". */
 const BESIDE_METERS = 150;
+
+/** A stop that adds no more than this is on the way, not a trip of its own. */
+const ON_THE_WAY_MINUTES = 5;
+/** The same, for a ride with no measured pace. */
+const ON_THE_WAY_METERS = METERS_PER_MILE;
+
+/** How far down the road a search looks as well: a coffee, a tank, the far end of the day. */
+const LOOK_DOWN_THE_ROAD_METERS = [15, 35, 60].map((miles) => miles * METERS_PER_MILE);
+
+/** Where to ask from: the rider first, then the road ahead. A geocoder only knows what is near the spot it is given. */
+export function searchSpots(line: readonly Coordinate[], position: Coordinate | null, alongMeters: number | null | undefined): readonly (Coordinate | null)[] {
+  if (position === null || line.length < 2) return [position];
+  const points = line.map(lngLat);
+  const here = alongOfRider(points, lngLat(position), alongMeters);
+  const end = lineLengthMeters(points);
+  return [position, ...LOOK_DOWN_THE_ROAD_METERS.flatMap((ahead) => (here + ahead < end ? pointAtMeters(line, here + ahead) ?? [] : []))];
+}
+
+/** One answer from several spots: a spot that could not be asked costs only its own places. */
+export function mergeOutcomes(outcomes: readonly PlaceSearchOutcome[]): PlaceSearchOutcome {
+  const answered = outcomes.flatMap((outcome) => (outcome.status === "ok" ? [outcome.places] : []));
+  if (answered.length === 0) return outcomes[0] ?? { status: "unavailable", reason: "nothing asked" };
+  const byId = new Map(answered.flat().map((place) => [place.id, place]));
+  return { status: "ok", places: dedupePlaces([...byId.values()]) };
+}
 
 /** One search answer, measured against the ride. */
 export interface AlongRidePlace {
@@ -39,7 +66,7 @@ export interface AlongRidePlace {
   readonly aheadMeters: number | null;
   /** How far off the line the place is, in metres; `null` without a line. */
   readonly offMeters: number | null;
-  /** Straight-line metres from the rider, for a ride with no line; else `null`. */
+  /** Straight-line metres from the rider; `null` without a fix. */
   readonly awayMeters: number | null;
   /**
    * Estimated extra minutes the stop adds, at the ride's own remaining pace, or
@@ -50,6 +77,8 @@ export interface AlongRidePlace {
 }
 
 export interface AlongRidePlaceInput {
+  /** The rider's own words. The place they name exactly comes before ones that only sound like it. */
+  readonly query?: string;
   readonly places: readonly PlaceMatch[];
   /** The line the rider is following; empty (or one point) in Free Ride. */
   readonly line: readonly Coordinate[];
@@ -100,8 +129,9 @@ export function detourMinutes(
 }
 
 /**
- * The answers in the order a rider meets them: ahead first, nearest first, and
- * anything behind the rider last. With no line, nearest to the rider first.
+ * The answers in the order that helps a rider: the ones on the way first, as the
+ * road passes them, then everything off the route or behind by how near it is.
+ * With no line, nearest to the rider first.
  * With no fix either, the geocoder's own ranking is kept untouched.
  */
 export function alongRidePlaces(input: AlongRidePlaceInput): readonly AlongRidePlace[] {
@@ -122,7 +152,7 @@ export function alongRidePlaces(input: AlongRidePlaceInput): readonly AlongRideP
         place,
         aheadMeters,
         offMeters: projected.offMeters,
-        awayMeters: null,
+        awayMeters: haversineMeters(lngLat(position!), lngLat(place.coordinate)),
         // A stop behind the rider is a different question (a U-turn, or a new
         // route), so no detour estimate is claimed for it.
         extraMinutes: aheadMeters < 0 ? null : detourMinutes(projected.offMeters, pace),
@@ -137,35 +167,25 @@ export function alongRidePlaces(input: AlongRidePlaceInput): readonly AlongRideP
     };
   });
 
-  const rank = (row: AlongRidePlace): number => {
-    if (row.aheadMeters !== null) return row.aheadMeters;
-    if (row.awayMeters !== null) return row.awayMeters;
-    return Number.POSITIVE_INFINITY;
-  };
-  // A stable sort keeps the geocoder's own order between equally ranked rows.
+  const wanted = input.query === undefined ? "" : normalizedPlaceName(input.query);
+  const named = (row: AlongRidePlace): number => (wanted !== "" && normalizedPlaceName(row.place.name) === wanted ? 0 : 1);
+  const onTheWay = (row: AlongRidePlace): boolean => row.aheadMeters !== null && row.aheadMeters >= 0 &&
+    (row.extraMinutes === null ? (row.offMeters ?? Number.POSITIVE_INFINITY) <= ON_THE_WAY_METERS : row.extraMinutes <= ON_THE_WAY_MINUTES);
+  const rank = (row: AlongRidePlace): readonly number[] => (onTheWay(row)
+    ? [named(row), 0, row.aheadMeters ?? 0]
+    : [named(row), 1, row.awayMeters ?? Number.MAX_VALUE]);
+  // The index keeps the geocoder's own order between equally ranked rows.
   return rows
-    .map((row, index) => ({ row, index }))
-    .sort((left, right) => {
-      const leftAhead = left.row.aheadMeters;
-      const rightAhead = right.row.aheadMeters;
-      if (leftAhead !== null && rightAhead !== null) {
-        const leftBehind = leftAhead < 0;
-        const rightBehind = rightAhead < 0;
-        // Behind the rider: the least far back is the first one passed again.
-        if (leftBehind !== rightBehind) return leftBehind ? 1 : -1;
-        if (leftBehind) return rightAhead - leftAhead || left.index - right.index;
-        return leftAhead - rightAhead || left.index - right.index;
-      }
-      return rank(left.row) - rank(right.row) || left.index - right.index;
-    })
+    .map((row, index) => ({ row, by: [...rank(row), index] }))
+    .sort((left, right) => left.by.reduce((order, value, at) => order || value - right.by[at]!, 0))
     .map((entry) => entry.row)
     .slice(0, ALONG_RIDE_RESULT_LIMIT);
 }
 
-/** "6.2 mi ahead" / "Behind you" / "4.1 mi away"; `null` when unmeasured. */
+/** "6.2 mi ahead" / "1.2 mi back" / "4.1 mi away"; `null` when unmeasured. */
 export function alongRideDistanceLabel(row: AlongRidePlace): string | null {
   if (row.aheadMeters !== null) {
-    if (row.aheadMeters < -BESIDE_METERS) return "Behind you";
+    if (row.aheadMeters < -BESIDE_METERS) return row.awayMeters === null ? "Behind you" : `${milesLabel(row.awayMeters)} back`;
     return row.aheadMeters < BESIDE_METERS ? "Nearby" : `${milesLabel(row.aheadMeters)} ahead`;
   }
   if (row.awayMeters !== null) {

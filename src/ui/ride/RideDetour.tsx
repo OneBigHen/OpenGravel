@@ -190,6 +190,10 @@ export function RideDetour({ offRoute, busy, message, error, routeLine, position
         </ul>
       );
 
+  const quick = (["fuel", "food"] as const).map((id) => ({
+    id: `ride-${id}-ahead`, label: STOP_COPY[id].noun, pressed: kind === id, onPress: (): void => findStops(id),
+  }));
+
   return (
     <section className="og-ride__detour" aria-label="Route changes" data-testid="ride-detour" data-off-route={offRoute ? "true" : "false"}>
       {/* Off the line with nothing in flight, the top card already says so. */}
@@ -234,36 +238,28 @@ export function RideDetour({ offRoute, busy, message, error, routeLine, position
       )}
       {!adding || !canAddStop ? null : (
         <>
-          {!canFindStops ? null : (
-            <div className="og-ride__detour-actions" role="group" aria-label="Add a stop">
-              <button
-                type="button"
-                className="og-ride__action"
-                data-testid="ride-fuel-ahead"
-                aria-pressed={kind === "fuel"}
-                disabled={busy}
-                onClick={(): void => findStops("fuel")}
-              >
-                Gas
-              </button>
-              <button
-                type="button"
-                className="og-ride__action"
-                data-testid="ride-food-ahead"
-                aria-pressed={kind === "food"}
-                disabled={busy}
-                onClick={(): void => findStops("food")}
-              >
-                Food
-              </button>
-            </div>
+          {/* Without a place search, gas and food still stand on their own. */}
+          {search !== undefined ? null : (
+            <>
+              {!canFindStops ? null : (
+                <div className="og-ride__detour-actions" role="group" aria-label="Add a stop">
+                  {quick.map((choice) => (
+                    <button key={choice.id} type="button" className="og-ride__action" data-testid={choice.id} aria-pressed={choice.pressed} disabled={busy} onClick={choice.onPress}>
+                      {choice.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {answer}
+            </>
           )}
-          {answer}
-          {/* Coffee, lodging and anything the rider can name, searched along
-              the rest of the line and added through the same reroute. */}
+          {/* The search box first, one row of quick choices, then one list:
+              gas until the rider asks for something else. */}
           <RideStopSearch
             mode="along"
             search={search}
+            lead={canFindStops ? quick : []}
+            leadAnswer={answer}
             alongMeters={alongMeters}
             position={position}
             routeLine={routeLine}

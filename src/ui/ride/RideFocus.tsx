@@ -112,6 +112,7 @@ import type {
   RideFocusStoreStatus,
 } from "@/ui/stores/ride-focus-store";
 import { METERS_PER_MILE, lineLengthMeters, type MapLayersSource } from "@/application/map-layers";
+import { shortRoad } from "@/application/planner/ride-set";
 import type { RideInterestDiscoverSource } from "@/application/ride-interest";
 import { AppBar } from "@/ui/nav/AppBar";
 import { LayeredMap } from "@/ui/layers/LayeredMap";
@@ -293,6 +294,9 @@ const LANDSCAPE_QUERY = "(orientation: landscape) and (max-height: 500px)";
 function isLandscapePhone(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia(LANDSCAPE_QUERY).matches;
 }
+
+/** A new surface farther off than this is not news yet on the redesigned turn card. */
+const SURFACE_SOON_METERS = 5 * METERS_PER_MILE;
 
 function TurnDistance({ text }: { readonly text: string }) {
   const parts = /^(.*) (mi|ft|km|m)$/.exec(text);
@@ -884,7 +888,7 @@ export function RideFocus({
   */
   if (status === "loading" || (status === "ready" && viewModel === null)) {
     return (
-      <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading">
+      <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-layout={next ? "next" : undefined}>
         <div className="og-ride__map" data-testid="ride-map-slot" />
         <header className="og-ride__top">
           <div className="og-ride__maneuver" data-testid="ride-maneuver" role="status" aria-live="polite">
@@ -1002,6 +1006,8 @@ export function RideFocus({
   };
   const closeFinder = (): void => {
     setFinding(false);
+    // Done with the finder, the rider wants the map: ending its hold must not bring the menu up.
+    touchedInHold.current = false;
     setSheetOpen(false);
   };
   const toggleSheet = (): void => {
@@ -1076,7 +1082,7 @@ export function RideFocus({
   const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart && !(next && farFromStart !== null);
   // Stopped at the end of the ride: the one thing left to do sits on the card.
   const arrived =
-    terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.glyph === "arrive" &&
+    terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.glyph === "arrive" && guidance.maneuver.atStop !== true &&
     guidance.maneuver.distanceText === "Now" && navigation?.activity === "guided" &&
     (navigation.position.speedMps ?? 0) < ARRIVED_SPEED_MPS;
   // The reroute's own status lives inside the card as one small line (never a pill).
@@ -1132,7 +1138,7 @@ export function RideFocus({
       data-recording={recordingIndicator === null ? undefined : "true"}
       onPointerDown={noteTouch}
       onKeyDown={noteTouch}
-      onClick={noteTouch}
+      onClickCapture={noteTouch}
     >
       {map}
 
@@ -1204,7 +1210,7 @@ export function RideFocus({
                     {guidance.maneuver.roadName === null ? null : (
                       <span className="og-ride__maneuver-road" data-testid="ride-maneuver-road">
                         <span className={turnWordsHidden ? "og-visually-hidden" : undefined}>{guidance.maneuver.roadPreposition === "onto" ? " onto " : " on "}</span>
-                        {guidance.maneuver.roadName}
+                        {next ? shortRoad(guidance.maneuver.roadName) : guidance.maneuver.roadName}
                       </span>
                     )}
                   </p>
@@ -1217,7 +1223,7 @@ export function RideFocus({
                   like the "then" line, so the 1 Hz card does not read it out.
                 */}
                 <div className="og-ride__maneuver-road-ahead" aria-hidden="true">
-                  {surfaceAhead === null ? null : (
+                  {surfaceAhead === null || (next && surfaceAhead.inMeters > SURFACE_SOON_METERS) ? null : (
                     <p
                       className="og-ride__maneuver-surface"
                       data-testid="ride-surface-ahead"
@@ -1267,7 +1273,7 @@ export function RideFocus({
                       {guidance.maneuver.then.roadName === null ? null : (
                         <span className="og-ride__maneuver-then-road">
                           {guidance.maneuver.then.roadPreposition === "on" ? " on " : " onto "}
-                          {guidance.maneuver.then.roadName}
+                          {next ? shortRoad(guidance.maneuver.then.roadName) : guidance.maneuver.then.roadName}
                         </span>
                       )}
                     </span>
@@ -2086,6 +2092,7 @@ export function RideFocus({
             remainingMeters={remainingMeters}
             remainingSeconds={viewModel?.secondary.remainingDurationSeconds ?? null}
             onReroute={(detour): void => {
+              if (detour !== undefined) closeFinder();
               void store.getState().reroute(detour);
             }}
             onEasierWayBack={(): void => {

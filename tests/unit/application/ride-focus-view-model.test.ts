@@ -319,6 +319,20 @@ describe("maneuver copy (08 §2, §6)", () => {
     expect(guidance.maneuver.glyph).toBe("left");
   });
 
+  it("names a stop on the way, and only the finish is the destination", () => {
+    const arrive = (over: Partial<SessionInstruction>) => {
+      const { guidance } = view({ navigation: navigation({ instruction: instruction({ kind: "arrive", maneuver: null, roadName: null, ...over }) }) });
+      if (guidance.kind !== "maneuver") throw new Error("expected a maneuver");
+      return guidance.maneuver;
+    };
+    const stop = arrive({ targetStopId: "stop_added" as SessionInstruction["targetStopId"], roadName: "Wawa" });
+    expect(stop).toMatchObject({ actionText: "Arrive at Wawa", roadName: null, label: "Arrive at Wawa in 400 ft", atStop: true });
+    expect(arrive({}).actionText).toBe("Arrive at your destination");
+    expect(arrive({}).atStop).toBeUndefined();
+    expect(spokenManeuver(instruction({ kind: "arrive", maneuver: null, roadName: "Wawa", targetStopId: "stop_added" as SessionInstruction["targetStopId"] }), 5))
+      .toBe("Arrive at Wawa now.");
+  });
+
   it("maps every normalized maneuver to its HUD glyph", () => {
     const maneuvers: Array<[SessionInstruction, string]> = [
       [instruction({ maneuver: "right" }), "right"],
@@ -1288,7 +1302,7 @@ describe("the surface coming up (N2)", () => {
   };
 
   it("prints the next change with its distance and its kind", () => {
-    expect(view({ telemetry: TELEMETRY, surfaceRuns: RUNS }).surfaceAhead).toEqual({
+    expect(view({ telemetry: TELEMETRY, surfaceRuns: RUNS }).surfaceAhead).toMatchObject({
       kind: "gravel",
       text: "Gravel in 0.4 mi",
     });
@@ -1313,7 +1327,7 @@ describe("the surface coming up (N2)", () => {
     ];
     // Still ahead, it says how far off it is, not a length that reads as "now".
     expect(view({ telemetry: { ...TELEMETRY, routeProgress: 0 }, surfaceRuns: runs }).surfaceAhead?.text).toBe("Unknown surface in 0.6 mi");
-    expect(view({ telemetry: { ...TELEMETRY, routeProgress: 950 / 3_000 }, surfaceRuns: runs }).surfaceAhead).toEqual({
+    expect(view({ telemetry: { ...TELEMETRY, routeProgress: 950 / 3_000 }, surfaceRuns: runs }).surfaceAhead).toMatchObject({
       kind: "unknown",
       text: "Surface not known for 1.2 mi",
     });

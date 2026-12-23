@@ -32,6 +32,7 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Mary Ann Donut Kitchen", "Donut shop", "treat", "Allentown", "PA", "2 Main St", "", 40.6, -75.47, 0.3],
   ["Wawa", "Convenience store", "shop", "Hamburg", "PA", "515 Lowland Rd", "Wawa", 40.55, -75.99, 0.3],
   ["Wawa", "Convenience store", "shop", "Whitehall", "PA", "2985 MacArthur Rd", "Wawa", 40.65, -75.49, 0.3],
+  ["Wawa", "Convenience store", "shop", "Whitehall", "PA", "2985 MacArthur RD", "", 40.655, -75.505, 0.3],
   ["Wawa", "Convenience store", "shop", "East Side", "PA", "481 PA-940", "Wawa", 41.05, -75.75, 0.3],
 ];
 
@@ -75,6 +76,11 @@ describe("our own place index", () => {
     expect(names("gas")).toEqual(["Shell, Slatington, PA · 6391 Route 309", "Sunoco, Lehighton, PA · 105 Iron St"]);
     expect(names("gas near me")).toEqual(names("gas"));
     expect(index.search("gas near lehighton", HOME).places[0]?.name).toBe("Sunoco");
+  });
+
+  it("lists a shop pinned twice at one street number once, where its own chain says it is", () => {
+    const whitehall = index.search("wawa", HOME).places.filter((place) => place.context?.includes("Whitehall"));
+    expect(whitehall.map((place) => place.coordinate)).toEqual([{ lat: 40.65, lon: -75.49 }]);
   });
 
   it("looks for a brand around the rider, or around the town they name", () => {
