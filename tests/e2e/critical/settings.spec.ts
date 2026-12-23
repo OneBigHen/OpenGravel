@@ -8,7 +8,7 @@ test("planner content is server-rendered before browser hydration", async ({ req
   expect(response.ok()).toBeTruthy();
   const html = await response.text();
 
-  expect(html).toContain('class="og-planner"');
+  expect(html).toContain("og-next--home");
   expect(html).not.toContain("Loading planner…");
 });
 
@@ -123,8 +123,8 @@ test("active bike carries into a new ride and local data can be exported or dele
   await page.getByRole("button", { name: "Confirm delete" }).click();
   await expect(page.getByRole("status")).toContainText("Deleted this device's OpenGravel data");
   await expect(page.getByRole("status")).toContainText("rides, route geometry, sessions, recordings, imports, road and share records, bikes, Home, map and telemetry preferences, saved place names, and ride pointers");
-  await page.getByRole("link", { name: "My rides" }).click();
-  await expect(page).toHaveURL(/\/rides$/);
+  // The chosen look went with the rest, so this device is back on the look everyone gets.
+  await page.goto("/rides");
   await expect(page.getByRole("heading", { name: "No saved rides yet" })).toBeVisible();
   expect(pageErrors).toEqual([]);
 });

@@ -81,6 +81,20 @@ describe("a fresh ride opens on the rider", () => {
     expect(position.watch).toHaveBeenCalledTimes(1);
   });
 
+  it("still shows the rider when the start was placed before this planner opened, without asking again", async () => {
+    const rideDocumentStore = createRideDocumentStore({ document: createRideDocument() });
+    const plannerUiStore = createPlannerUiStore();
+    const position = source("granted");
+    const places = { search: { search: vi.fn(), reverse: vi.fn() }, names: { request: vi.fn(), nameFor: vi.fn(() => null), subscribe: () => () => undefined, version: () => 0 }, position } as never;
+    const planner = () => renderHook(() => usePlannerPlaces({ document: useStore(rideDocumentStore, (state) => state.document), rideDocumentStore, plannerUiStore, places }));
+    const first = planner();
+    await waitFor(() => expect(rideDocumentStore.getState().document.intent.start?.coordinate).toEqual(HERE));
+    first.unmount();
+    const second = planner();
+    await waitFor(() => expect(second.result.current.riderPosition).not.toBeNull());
+    expect(position.watch).toHaveBeenCalledTimes(1);
+  });
+
   it("stops saying it is looking when it may not ask", async () => {
     const rideDocumentStore = createRideDocumentStore({ document: createRideDocument() });
     const places = { search: { search: vi.fn(), reverse: vi.fn() }, names: { request: vi.fn(), nameFor: vi.fn(() => null), subscribe: () => () => undefined, version: () => 0 }, position: source("prompt") } as never;
