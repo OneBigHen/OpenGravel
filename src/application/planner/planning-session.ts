@@ -94,12 +94,13 @@ export interface ProviderDiagnostic {
  * `recoverable` says whether asking again could change the answer:
  * `provider-unavailable` is transient infrastructure (`true`),
  * `constraint-conflict` is relaxable by the rider (`true`), and `no-route`
- * is a durable answer for this question (`false`).
+ * and `outside-coverage` are durable answers for this question (`false`).
  */
 export type PlanningErrorCode =
   | "hike-routing-unavailable"
   | "no-trail-route"
   | "no-route"
+  | "outside-coverage"
   | "provider-unavailable"
   | "constraint-conflict";
 

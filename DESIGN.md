@@ -539,6 +539,8 @@ the primary button.
   that hours were not checked. It never says "you're fine". Facts that wrap carry no dot at the end of a line.
 - 2026-12-23: the ride map's search button opens "Stops ahead" alone, already answered with gas, and Close goes back
   to the map. It used to open the whole ride menu with the answer below the fold.
+- 2026-12-23: where we make no loops, the home says "No loops here yet" and lists the best three library day rides
+  within 40 miles (else the nearest), with "More in the Library". It never offers "Try again" there.
 
 ## Open proposals
 
