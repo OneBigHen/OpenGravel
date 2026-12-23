@@ -300,6 +300,14 @@ describe("the host seam", () => {
     expect(factory.hosts[0]?.fits[0]?.extent).toEqual(sceneExtent(scene()));
   });
 
+  it("opens on the area the page asked for, not on the lone start inside it", async () => {
+    // A start found before the map had loaded opened the planner on its street.
+    const town = { minLat: 40.78, maxLat: 40.94, minLon: -75.82, maxLon: -75.66 };
+    const { factory } = await renderMap({ fitExtent: town });
+    expect(factory.options[0]?.initialExtent).toEqual(town);
+    expect(factory.hosts[0]?.fits[0]?.extent).toEqual(town);
+  });
+
   it("opens on the baseline region while the scene is empty", async () => {
     const { factory } = await renderMap({ scene: scene(false) });
     expect(factory.options[0]?.initialExtent).toEqual(DEFAULT_MAP_EXTENT);

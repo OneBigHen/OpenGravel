@@ -349,12 +349,12 @@ function sameCameraView(previous: CameraView | null, next: CameraView): boolean 
 }
 
 /**
- * Where the map first looks: the scene, or, when the scene draws nothing, the
- * extent the page asked for (a ride that links out has an area but no line).
+ * Where the map first looks: the extent the page asked for, else the scene, as
+ * for every later fit. A start known before the map has loaded is one point:
+ * framing the scene then opened the planner on its street, not its town.
  */
 function mountExtent(scene: MapScene, requested: MapExtent | null): MapExtent {
-  const framed = sceneExtent(scene);
-  return framed === DEFAULT_MAP_EXTENT && requested !== null ? requested : framed;
+  return requested ?? sceneExtent(scene);
 }
 
 /** `prefers-reduced-motion` (12 §13), read once per host creation. */
