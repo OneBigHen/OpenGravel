@@ -23,8 +23,8 @@ import type { Coordinate } from "@/domain/ride/types";
 export const PRIZE_CELL_LAT_DEGREES = 0.01;
 export const PRIZE_CELL_LON_DEGREES = 0.013;
 
-/** What a loop is out to collect. */
-export type PrizeKind = "dirt" | "curvy";
+/** What a loop is out to collect; `mixed` is bends first, with dirt where it lies on the way. */
+export type PrizeKind = "dirt" | "curvy" | "mixed";
 
 export interface PrizeCell {
   /** Every routable road in the cell. */

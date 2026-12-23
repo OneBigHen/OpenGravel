@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { prizeLoopHeadings, angleBetween, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
+import { prizeLoopHeadings, angleBetween, roundTripOpenness, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
 import {
   PRIZE_INDEX_COLUMNS,
   parsePrizeIndex,
@@ -131,5 +131,26 @@ describe("prize loop headings", () => {
     const two = spreadHeadings([344, 48], 3);
     expect(Math.min(angleBetween(two[2]!, 344), angleBetween(two[2]!, 48))).toBeGreaterThanOrEqual(140);
     expect(spreadHeadings([], 3)).toEqual([]);
+  });
+
+  it("does not fill the gap with the city", () => {
+    const city = (bearing: number): number => (angleBetween(bearing, 180) < 60 ? 0.1 : 1);
+    for (const heading of spreadHeadings([0], 3, undefined, city)) expect(angleBetween(heading, 180)).toBeGreaterThanOrEqual(60);
+  });
+
+  it("leaves the streets of a town for the country, where the bends count the same", () => {
+    const start: Coordinate = { lat: 40.2, lon: -75.1 };
+    const [row, column] = prizeCellOf(start);
+    const cells = new Map<number, PrizeCell>();
+    for (let i = row - 60; i <= row + 60; i += 1) {
+      for (let j = column - 60; j <= column + 60; j += 1) {
+        const centre = { lat: (i + 0.5) * 0.01, lon: (j + 0.5) * 0.013 };
+        cells.set(prizeCellKey(i, j), { roadMeters: centre.lat < start.lat ? 20_000 : 4_000, dirtMeters: 0, bendMeters: 200, busyMeters: 0, throughMeters: 4_000, curvyAnchor: centre });
+      }
+    }
+    const index = prizeIndexFromCells(cells);
+    expect(roundTripOpenness(index, start, 0, 60)).toBeGreaterThan(roundTripOpenness(index, start, 180, 60) * 3);
+    const [best] = prizeLoopHeadings({ index, origin: start, targetMinutes: 120, kind: "mixed", avoidTowns: true, count: 1 });
+    expect(angleBetween(best!, 0)).toBeLessThan(60);
   });
 });
