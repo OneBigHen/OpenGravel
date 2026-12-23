@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { isPlanningInFlight } from "@/application/planner/planner-view-model";
 import type { PlanningSessionSnapshot } from "@/application/planner/planning-session";
 import {
+  ANOTHER_RIDE_OPEN,
   type PlannerRideActions,
   type RideHandoffOutcome,
 } from "@/application/ride-session/ride-focus-handoff";
@@ -23,6 +24,8 @@ import { useRideResuming } from "./useRideResuming";
 export interface PlannerRideStart {
   readonly state: "idle" | "starting";
   readonly message: string | null;
+  /** Start was refused because another ride is still open: offer the way back to it. */
+  readonly blockedByOpenRide?: boolean;
   /** This ride is already being ridden: Start takes the rider back to it. */
   readonly resuming: boolean;
 }
@@ -60,7 +63,7 @@ export function usePlannerStartRide(input: {
       }
       const outcome = await rideActions.start(rideHandoff.request);
       if (outcome.outcome === "rejected") {
-        setRideStart({ state: "idle", message: outcome.message });
+        setRideStart({ state: "idle", message: outcome.message, blockedByOpenRide: outcome.message === ANOTHER_RIDE_OPEN });
         return;
       }
       // A successful start navigates away; the surface must not flash an idle

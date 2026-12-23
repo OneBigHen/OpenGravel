@@ -118,6 +118,12 @@ export interface RideDocumentStoreOptions {
    * never called a restored draft.
    */
   readonly restoreMessage?: string | null;
+  /**
+   * The ride whose recording may still be open. A new ride planned over it gets
+   * its own identity, so the open one keeps its document: its recording, name
+   * and reroutes must not follow a ride the rider has not started.
+   */
+  readonly openRideId?: () => RideId | null;
 }
 
 const CHECKPOINT_DEBOUNCE_MS = 250;
@@ -194,6 +200,14 @@ export function createRideDocumentStore(
   const clearedTitles = new Map<string, string>();
   const replacesRide = (command: RideCommand): boolean => command.type === "ride.clear" || command.type === "ride.loopFrom"
     || (command.type === "ride.directions" && command.keepWaypoints !== true);
+  /** Which ride stood on each side of a replacement, for Undo and Redo to cross. */
+  const swappedRides = new Map<string, { readonly before: RideDocument; readonly after: RideDocument }>();
+  /** The ride's own identity on `side` of the entry crossed; nothing authored moves. */
+  const withIdentity = (document: RideDocument, entryId: string | null, side: "before" | "after"): RideDocument => {
+    const ride = entryId === null ? undefined : swappedRides.get(entryId)?.[side];
+    return ride === undefined ? document
+      : Object.freeze<RideDocument>({ ...document, rideId: ride.rideId, createdAt: ride.createdAt, provenance: ride.provenance });
+  };
   const currentEntryId = (document: RideDocument): string | null =>
     document.history.entries[document.history.cursor]?.entryId ?? null;
   const withTitle = (document: RideDocument, title: string | null): RideDocument =>
@@ -278,6 +292,13 @@ export function createRideDocumentStore(
         if (entryId !== null) clearedTitles.set(entryId, applied.document.title);
         result = { ...applied, document: withTitle(applied.document, null) };
       }
+      if (result.outcome === "applied" && replacesRide(command) && options.openRideId?.() === result.document.rideId) {
+        const before = result.document;
+        const after = forkRideDocument(before, before.updatedAt);
+        const entryId = currentEntryId(after);
+        if (entryId !== null) swappedRides.set(entryId, { before, after });
+        result = { ...result, document: after };
+      }
       switch (result.outcome) {
         case "applied":
           markDraftDirty(true);
@@ -310,9 +331,8 @@ export function createRideDocumentStore(
       const undone = undoRide(get().document, now === undefined ? {} : { now: now() });
       if (undone === null) return null;
       const restoredTitle = undoneEntry === null ? undefined : clearedTitles.get(undoneEntry);
-      const move = restoredTitle !== undefined
-        ? { ...undone, document: withTitle(undone.document, restoredTitle) }
-        : undone;
+      const undoneRide = withIdentity(undone.document, undoneEntry, "before");
+      const move = { ...undone, document: restoredTitle !== undefined ? withTitle(undoneRide, restoredTitle) : undoneRide };
       markDraftDirty(true);
       set({
         document: move.document,
@@ -326,11 +346,9 @@ export function createRideDocumentStore(
     redo(): HistoryMoveResult {
       const redone = redoRide(get().document, now === undefined ? {} : { now: now() });
       if (redone === null) return null;
-      let move = redone;
       const redoneEntry = currentEntryId(redone.document);
-      if (redoneEntry !== null && clearedTitles.has(redoneEntry)) {
-        move = { ...redone, document: withTitle(redone.document, null) };
-      }
+      const redoneRide = withIdentity(redone.document, redoneEntry, "after");
+      const move = { ...redone, document: redoneEntry !== null && clearedTitles.has(redoneEntry) ? withTitle(redoneRide, null) : redoneRide };
       markDraftDirty(true);
       set({
         document: move.document,

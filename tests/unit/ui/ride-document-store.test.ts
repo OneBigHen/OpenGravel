@@ -344,6 +344,38 @@ describe("Clear route takes the ride's name with it", () => {
     expect(store.getState().document.title).toBe("Lunch Run");
   });
 
+  it("a new ride planned over one that is still open is its own ride, and Undo and Redo cross between the two", () => {
+    // QA 2026-12-22: the new loop said Resume and was added to the open ride's recording.
+    const open = { ...createRideDocument({ now: FIXED }), title: "Lunch Run" };
+    const store = createRideDocumentStore({ now, document: open, openRideId: () => open.rideId });
+    const loop = (minutes: number): void => { store.getState().dispatch(surpriseLoopCommand(store.getState().document, { coordinate: ORIGIN, accuracyMeters: 10, observedAt: FIXED }, { heading: "north", targetMinutes: minutes, toleranceMinutes: 20 })); };
+    // An edit is still the same ride.
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    expect(store.getState().document.rideId).toBe(open.rideId);
+
+    loop(120);
+    const first = store.getState().document.rideId;
+    expect(first).not.toBe(open.rideId);
+    // The new ride is not the open one, so replacing it again keeps its id.
+    loop(180);
+    expect(store.getState().document.rideId).toBe(first);
+
+    store.getState().undo();
+    expect(store.getState().document.rideId).toBe(first);
+    store.getState().undo();
+    expect([store.getState().document.rideId, store.getState().document.title]).toEqual([open.rideId, "Lunch Run"]);
+    store.getState().redo();
+    expect([store.getState().document.rideId, store.getState().document.title]).toEqual([first, null]);
+  });
+
+  it("keeps a ride's identity when nothing is open", () => {
+    const store = createRideDocumentStore({ now, openRideId: () => null });
+    const { rideId } = store.getState().document;
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    store.getState().dispatch(clearRideCommand(store.getState().document));
+    expect(store.getState().document.rideId).toBe(rideId);
+  });
+
   it("leaves an unnamed ride unnamed", () => {
     const store = createRideDocumentStore({ now });
     store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));

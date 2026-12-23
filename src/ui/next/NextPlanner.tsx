@@ -21,8 +21,8 @@ import { selectedOfflineRoute } from "@/application/offline/selected-offline-rou
 import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
-import { peekApproach, requestApproach } from "@/application/ride-session/approach-request";
-import { buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
+import { peekApproach, requestApproach, toStartLine } from "@/application/ride-session/approach-request";
+import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isSavedLineCandidate } from "@/application/explore/ride-this";
 import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
@@ -50,7 +50,6 @@ const NO_LINE: readonly Coordinate[] = [];
 const NO_SKETCH = { onDone: (): void => undefined };
 const AT_REST = { refineEditing: false, activeTool: "pan", placementTool: "idle" } as const;
 const SETTLE_MS = 110;
-const OPEN_RIDE = "Your last ride is still open. Go back to it and end it, then start this one.";
 
 type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspaceProps, "rideDocumentStore" | "planningSessionStore">> & {
   /** Opens today's planner on this same ride. */
@@ -150,9 +149,16 @@ export function NextPlanner({
   const minute = useMinuteClock(rides.length > 0);
   const start = document.intent.start?.coordinate ?? null;
   const sunset = useMemo(() => (minute === null || start === null ? null : sunsetOnDepartureDay(start, minute)?.sunset ?? null), [minute, start]);
+  // A ride that starts far away has its own clock, from its start.
+  const { rideId } = document;
+  const leavesNow = document.intent.departure.kind === "now";
+  const toStart = useMemo(() => (leavesNow ? toStartLine(String(rideId)) : null), [leavesNow, rideId]);
   const warningFor = (seconds: number | undefined): string | null => {
     const late = minute === null || document.intent.departure.kind !== "now" ? null : minutesAfterDark(sunset, Date.parse(minute), seconds);
-    return late === null ? null : `${loop ? "Home" : "There"} ${formatDuration(late * 60)} after sunset`;
+    const end = loop ? "Home" : "There";
+    // How late is not known when getting to the start comes first, only that it is.
+    if (toStart !== null) return late === null ? toStart : `${toStart} · ${end} after dark`;
+    return late === null ? null : `${end} ${formatDuration(late * 60)} after sunset`;
   };
 
   const select = useCallback((id: RouteCandidateId): void => planningSessionStore.getState().selectRoute(id), [planningSessionStore]);
@@ -230,7 +236,7 @@ export function NextPlanner({
     const open = (await inProgress?.().catch(() => false)) === true;
     setRideOpen(open);
     const refused = open && !(await riding());
-    setStartError(refused ? OPEN_RIDE : null);
+    setStartError(refused ? ANOTHER_RIDE_OPEN : null);
     if (refused) {
       // Asked to start by itself from its own page: from here on it waits for the rider's Start.
       const rideId = String(rideDocumentStore.getState().document.rideId);

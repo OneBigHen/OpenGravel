@@ -124,3 +124,25 @@ export async function fetchLineFacts(line: readonly Coordinate[], fetcher: typeo
     evidence: typeof body.evidence === "object" && body.evidence !== null && !Array.isArray(body.evidence) ? (body.evidence as RouteEvidence) : null,
   };
 }
+
+const REMEMBERED_LINES = 4;
+
+/**
+ * One question per line for the whole page. A page that opens slowly can build
+ * the planner twice, and each one asked about the same ride. A miss is not
+ * remembered: it may only be no signal.
+ */
+export function askOncePerLine(fetchFacts: FetchLineFacts): FetchLineFacts {
+  const answers = new Map<string, Promise<LineFacts | null>>();
+  return (line) => {
+    const key = JSON.stringify(line.map(({ lon, lat }) => [lon, lat]));
+    const known = answers.get(key);
+    if (known !== undefined) return known;
+    const answer = fetchFacts(line);
+    const forget = (): void => { if (answers.get(key) === answer) answers.delete(key); };
+    answers.set(key, answer);
+    for (const oldest of [...answers.keys()].slice(0, -REMEMBERED_LINES)) answers.delete(oldest);
+    answer.then((facts) => { if (facts === null) forget(); }, forget);
+    return answer;
+  };
+}

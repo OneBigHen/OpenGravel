@@ -166,6 +166,8 @@ the primary button.
   the rider. "Go back to ..." returns that exact ride, never a new plan of it. "Go to a place" searches in the same sheet.
   The bottom bar looks the same on Ride and Library.
   Start never runs over a ride that is still open: it points back to that ride first.
+  Since the same day this holds in both layouts, and a new ride planned over an open one is its own ride.
+- 2026-12-22 A ride that starts far away never shows a time back from here: it shows how far its start is.
 - 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the
   home-indicator inset, not taller. The phone map home gets one "Rides near
   you" pill. After × an empty lowered sheet disappears and only Undo floats;

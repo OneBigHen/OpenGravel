@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from 
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { clearApproach, requestApproach } from "@/application/ride-session/approach-request";
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import { buildCorridorPackManifest } from "@/domain/offline/capabilities";
 import { createRideDocument } from "@/domain/ride/create";
@@ -116,6 +117,19 @@ describe("RideSummary", () => {
     render(<RideSummary {...base} />);
     expect(screen.getByTestId("phone-surface-line")).toHaveTextContent("Surface unknown");
     expect(screen.getByTestId("ride-truth").querySelectorAll(".og-truth__line")).toHaveLength(3);
+  });
+
+  it("promises no time back for a ride that starts far away (QA 2026-12-22)", () => {
+    // Loyalsock, 70 mi from the rider, said "Back 9:46 PM" as if they were already there.
+    const planned = { ...cards[0]!, durationSeconds: 3_600, plannedAt: new Date().toISOString() };
+    requestApproach(String(base.document.rideId), { autoStart: false, meters: 70 * 1609.344 });
+    try {
+      render(<RideSummary {...base} card={planned} />);
+      expect(screen.getByTestId("route-summary")).toHaveTextContent("70 mi to the start");
+      expect(screen.getByTestId("route-summary")).not.toHaveTextContent(/Arrive|Back \d/);
+    } finally {
+      clearApproach();
+    }
   });
 
   it("keeps the arrival time steady when the page is reopened with no new input (QA-25)", () => {
