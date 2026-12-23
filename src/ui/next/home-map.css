@@ -15,6 +15,7 @@
 .og-next__air .og-conditions__panel { top: auto; right: auto; bottom: calc(100% + 10px); left: 0; max-height: calc(100dvh - var(--og-next-covered, 40%) - var(--og-safe-top) - 84px); overflow-y: auto; }
 @media (min-width: 761px) {
   .og-next--home .og-layers { top: 16px; right: 16px; }
+  .og-next--home .og-info-card { left: 448px; bottom: 40px; }
   .og-next--home .og-layers__panel { right: 0; left: auto; }
   .og-next--home .og-next__air { position: fixed; top: auto; right: 232px; bottom: 40px; left: auto; }
   .og-next__air .og-conditions__panel { right: 0; left: auto; }

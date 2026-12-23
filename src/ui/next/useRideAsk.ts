@@ -9,7 +9,7 @@ import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertio
 import { haversine } from "@/domain/geometry/analysis";
 import type { RideCommand } from "@/domain/ride/commands";
 import type { StopId } from "@/domain/ride/ids";
-import type { Coordinate, DepartureIntent, LoopHeading, RideDocument } from "@/domain/ride/types";
+import type { Coordinate, DepartureIntent, LoopHeading, RideDocument, StopPoint } from "@/domain/ride/types";
 import type { RideAsk } from "@/ui/next/AskPanel";
 import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
 import type { PlanningSessionStore } from "@/ui/stores/planning-session-store";
@@ -53,6 +53,18 @@ type Fix = Extract<LocateOutcome, { status: "located" }>;
 const MOVED_METERS = 5_000;
 /** A start this fresh is where the rider is. */
 const FRESH_START_MS = 10 * 60_000;
+/** How the far end of a road that is part of the ride is called. */
+const ROAD_END = "End of ";
+/** The stops that go when this one does: a road leaves the ride with both its ends. */
+export function leavingWith(stops: readonly StopPoint[], stopId: StopId): readonly StopId[] {
+  const at = stops.findIndex((stop) => stop.id === stopId);
+  const [before, stop, after] = [stops[at - 1], stops[at], stops[at + 1]];
+  if (stop?.label === undefined) return [stopId];
+  if (after?.label === `${ROAD_END}${stop.label}`) return [stopId, after.id];
+  return before?.label !== undefined && stop.label === `${ROAD_END}${before.label}` ? [before.id, stopId] : [stopId];
+}
+/** Two stops this close are one place. */
+const SAME_SPOT_METERS = 30;
 /** Opening on rides does not wait longer than this to hear whether the rider has moved. */
 const MOVED_WAIT_MS = 3_000;
 
@@ -199,14 +211,34 @@ export function useRideAsk(input: {
     begin();
   }, [leaveOpenRide, recorder, begin]);
 
+  /** A road becomes part of the ride as it stands: in at one end and out at the other, where it falls along `line`. */
+  const rideRoad = useCallback(async (entry: Coordinate, exit: Coordinate, name: string, line: readonly Coordinate[]): Promise<void> => {
+    setFailure(null);
+    await leaveOpenRide();
+    const { run, done } = recorder();
+    const { stops } = rideDocumentStore.getState().document.intent;
+    // Both ends go before the same stop, so nothing comes between them. Tapped twice, it is still ridden once.
+    const before = routeOrderInsertionBeforeId(stops, line, entry);
+    const ends: readonly (readonly [Coordinate, string])[] = stops.some((stop) => haversine(stop.coordinate, entry) < SAME_SPOT_METERS || haversine(stop.coordinate, exit) < SAME_SPOT_METERS)
+      ? [] : [[entry, name], [exit, `${ROAD_END}${name}`]];
+    for (const [coordinate, label] of ends) {
+      run((current) => {
+        const command = insertStopCommand(current, coordinate, before);
+        return { ...command, stop: { ...command.stop, label } };
+      });
+    }
+    done();
+    if (ends.length > 0) begin();
+  }, [leaveOpenRide, recorder, begin, rideDocumentStore]);
+
   const removeStop = useCallback(async (stopId: StopId): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { run, done } = recorder();
-    run((current) => removeStopCommand(current, stopId));
+    for (const id of leavingWith(rideDocumentStore.getState().document.intent.stops, stopId)) run((current) => removeStopCommand(current, id));
     done();
     begin();
-  }, [leaveOpenRide, recorder, begin]);
+  }, [leaveOpenRide, recorder, begin, rideDocumentStore]);
 
   /** The same ride at another time. `sameLine`: its line is one someone made, so it stays; any other is planned for that time. */
   const leaveAt = useCallback(async (at: string | null, sameLine: boolean): Promise<void> => {
@@ -268,7 +300,7 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, removeStop, leaveAt, goBack, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, asking, failure };
+  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, goBack, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, asking, failure };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {

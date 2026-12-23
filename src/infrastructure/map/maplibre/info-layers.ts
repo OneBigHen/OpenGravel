@@ -15,9 +15,9 @@ import type { MapLayerSpec, MapPalette } from "./style";
 
 /** Dirt evidence draws dashed, like a dirt road on a paper map. */
 const DASHED_LINE_LAYERS = ["gravel", "rough-tracks"];
+/** Points that are not dots: wind draws arrows, and a twisty road's point is where its name goes. */
+const OWN_POINT_LAYERS = ["wind", "great-roads"];
 export const INFO_SOURCE_ID = "ogv-info";
-/** Points sampled along the rated twisty roads, for the zoomed-out heat map. */
-export const TWISTY_HEAT_SOURCE_ID = "ogv-twisty-heat";
 export const TRAFFIC_FLOW_SOURCE_ID = "ogv-traffic-flow";
 export const USGS_TOPO_SOURCE_ID = "ogv-usgs-topo";
 
@@ -27,15 +27,16 @@ export const INFO_LAYER_IDS = {
   outline: "ogv-info-outline",
   line: "ogv-info-line",
   lineCasing: "ogv-info-line-casing",
-  /** A soft glow under every rated twisty road: the area reads as a heat map of good riding. */
-  twistyGlow: "ogv-info-twisty-glow",
-  /** Warm clouds where twisty roads cluster, zoomed out; fades out as the roads themselves draw. */
-  twistyHeat: "ogv-info-twisty-heat",
   point: "ogv-info-point",
   pointSelected: "ogv-info-point-selected",
   /** The wind layer's arrows (map-experience wave 3, item 13). */
   windArrow: "ogv-info-wind-arrow",
   label: "ogv-info-label",
+  /** Twisty roads have their own line, under the ride: the info lines above it carry warnings. */
+  twisty: "ogv-info-twisty",
+  twistyCasing: "ogv-info-twisty-casing",
+  /** The names of the twisty roads, upright at their middles: no label can follow bends like these. */
+  roadName: "ogv-info-road-name",
 } as const;
 
 /** Layers a tap can land on, top first. */
@@ -44,7 +45,8 @@ export const INFO_HIT_LAYERS = [
   INFO_LAYER_IDS.point,
   INFO_LAYER_IDS.windArrow,
   INFO_LAYER_IDS.line,
-  `${INFO_LAYER_IDS.line}-minor`,
+  INFO_LAYER_IDS.twisty,
+  INFO_LAYER_IDS.roadName,
   "ogv-info-surface",
   INFO_LAYER_IDS.slope,
   INFO_LAYER_IDS.fill,
@@ -59,89 +61,24 @@ function colourByLayer(palette: MapPalette): unknown {
   return ["match", ["get", "layerId"], ...MAP_LAYERS.flatMap((layer) => [layer.id, themed[layer.id] ?? layer.color]), palette.slate];
 }
 
-/**
- * Phone first PF-6: the twisty roads are calm until the rider zooms in. Below
- * zoom 11 only the best segments (weight 1050 and up (about 37% of the segments around Langhorne)) draw, 2px wide at 75%;
- * from zoom 11 every segment draws as before. The lesser segments live on
- * their own "-minor" layers that start at zoom 11, so they are not even
- * rendered (or queryable) on the overview.
- */
-export const TWISTY_CALM_ZOOM = 11;
-export const TWISTY_BEST_WEIGHT = 1050;
-const isTwisty = ["==", ["get", "layerId"], "great-roads"];
-const twistyWeight = ["coalesce", ["get", "weight"], 0];
-const twistyIsBest = [">=", twistyWeight, TWISTY_BEST_WEIGHT];
-
-function transparent(hex: string): string {
-  const value = Number.parseInt(String(hex ?? "").replace("#", "").slice(0, 6), 16);
-  return Number.isFinite(value) ? `rgba(${(value >> 16) & 255},${(value >> 8) & 255},${value & 255},0)` : "rgba(0,0,0,0)";
-}
-
-/** Zoomed out, the rated twisty roads read as warm areas: where the good riding is. */
-function twistyHeatSpec(palette: MapPalette): MapLayerSpec {
-  return {
-    id: INFO_LAYER_IDS.twistyHeat,
-    type: "heatmap",
-    source: TWISTY_HEAT_SOURCE_ID,
-    maxzoom: 13,
-    paint: {
-      "heatmap-weight": ["coalesce", ["get", "heat"], 0],
-      "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 8, 0.7, 12, 1.3],
-      "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 8, 12, 12, 34],
-      "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, transparent(palette.goldenHour), 0.15, palette.goldenHour, 0.55, palette.ember, 1, palette.emberStrong],
-      "heatmap-opacity": ["interpolate", ["linear"], ["zoom"], 8, 0.55, 11, 0.45, 13, 0],
-    },
-  };
-}
+/** Dots wait for this zoom, so the overview stays roads and places. */
+const DOTS_ZOOM = 11;
 
 export function infoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
-  const out: MapLayerSpec[] = [twistyHeatSpec(palette)];
-  for (const spec of baseInfoLayerSpecs(palette)) {
-    if (spec.id !== INFO_LAYER_IDS.lineCasing && spec.id !== INFO_LAYER_IDS.line) {
-      out.push(spec.id === INFO_LAYER_IDS.point ? calmPoints(spec) : spec);
-      continue;
-    }
-    const casing = spec.id === INFO_LAYER_IDS.lineCasing;
-    const paint = spec.paint as Record<string, unknown>;
-    const filter = spec.filter as unknown[];
-    const width = paint["line-width"] as unknown[];
-    const at8 = width[4];
-    const at14 = width[6];
-    const at11 = ["/", ["+", at8, at14], 2];
-    const calmWidth = casing ? 3 : 2;
-    const opacity = paint["line-opacity"];
-    const best: MapLayerSpec = {
-      ...spec,
-      filter: ["all", filter, ["any", ["!", isTwisty], twistyIsBest]],
-      paint: {
-        ...paint,
-        "line-width": [
-          "interpolate", ["linear"], ["zoom"],
-          8, ["case", isTwisty, calmWidth, at8],
-          TWISTY_CALM_ZOOM - 0.01, ["case", isTwisty, calmWidth, at11],
-          TWISTY_CALM_ZOOM, at11,
-          14, at14,
-        ],
-        "line-opacity": ["step", ["zoom"], ["case", isTwisty, 0.75, opacity], TWISTY_CALM_ZOOM, opacity],
-      },
-    };
-    const rest: MapLayerSpec = {
-      ...spec,
-      id: `${spec.id}-minor`,
-      minzoom: TWISTY_CALM_ZOOM,
-      filter: ["all", filter, isTwisty, ["!", twistyIsBest]],
-    };
-    out.push(best, rest);
-  }
-  return out;
+  return baseInfoLayerSpecs(palette).map((spec) => (spec.id === INFO_LAYER_IDS.point ? calmPoints(spec) : spec));
+}
+
+/** A value from 600 (worth showing) to 1200 (very twisty): the twistier the road, the bolder. */
+function byTwistiness(least: unknown, most: unknown): unknown {
+  return ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, least, 1200, most];
 }
 
 /** Orange and red dots wait for zoom 11, then grow from 3px to 5px at zoom 14. */
 function calmPoints(spec: MapLayerSpec): MapLayerSpec {
   return {
     ...spec,
-    minzoom: TWISTY_CALM_ZOOM,
-    paint: { ...(spec.paint as Record<string, unknown>), "circle-radius": ["interpolate", ["linear"], ["zoom"], TWISTY_CALM_ZOOM, 3, 14, 5] },
+    minzoom: DOTS_ZOOM,
+    paint: { ...(spec.paint as Record<string, unknown>), "circle-radius": ["interpolate", ["linear"], ["zoom"], DOTS_ZOOM, 3, 14, 5] },
   };
 }
 
@@ -149,6 +86,7 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
   const isPolygon = ["==", ["geometry-type"], "Polygon"];
   const isLine = ["==", ["geometry-type"], "LineString"];
   const isPoint = ["==", ["geometry-type"], "Point"];
+  const isTwisty = ["all", isLine, ["==", ["get", "layerId"], "great-roads"]];
   return [
     {
       id: INFO_LAYER_IDS.fill,
@@ -187,34 +125,26 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       },
     },
     {
-      // Owner 2026-12-13: "show me the best riding roads before I plan". The
-      // crisp twisty lines stay calm below zoom 11 (PF-6); this glow shows
-      // every rated road at every zoom, warmer and wider as it gets twistier.
-      id: INFO_LAYER_IDS.twistyGlow,
+      id: INFO_LAYER_IDS.twistyCasing,
       type: "line",
       source: INFO_SOURCE_ID,
-      filter: ["all", isLine, ["==", ["get", "layerId"], "great-roads"]],
+      filter: isTwisty,
       layout: { "line-join": "round", "line-cap": "round" },
-      paint: {
-        "line-color": ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, palette.goldenHour, 1000, palette.ember, 1500, palette.emberStrong],
-        "line-width": [
-          "interpolate", ["linear"], ["zoom"],
-          7, ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 3, 1500, 7],
-          14, ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 10, 1500, 18],
-        ],
-        "line-blur": [
-          "interpolate", ["linear"], ["zoom"],
-          7, ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 2, 1500, 4],
-          14, ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 6, 1500, 10],
-        ],
-        "line-opacity": ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 0.28, 1500, 0.5],
-      },
+      paint: { "line-color": palette.paper, "line-opacity": 0.85, "line-width": ["interpolate", ["linear"], ["zoom"], 8, byTwistiness(3.2, 5.4), 14, byTwistiness(6, 10)] },
+    },
+    {
+      id: INFO_LAYER_IDS.twisty,
+      type: "line",
+      source: INFO_SOURCE_ID,
+      filter: isTwisty,
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": byTwistiness(palette.ember, palette.emberStrong), "line-opacity": 1, "line-width": ["interpolate", ["linear"], ["zoom"], 8, byTwistiness(1.6, 3.4), 14, byTwistiness(3.5, 7)] },
     },
     {
       id: INFO_LAYER_IDS.lineCasing,
       type: "line",
       source: INFO_SOURCE_ID,
-      filter: ["all", isLine, ["in", ["get", "layerId"], ["literal", ["great-roads", "road-history", "live-traffic", "trails"]]]],
+      filter: ["all", isLine, ["in", ["get", "layerId"], ["literal", ["road-history", "live-traffic", "trails"]]]],
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
         "line-color": ["case", ["==", ["get", "layerId"], "trails"], ["coalesce", ["get", "color"], "#b54e36"], palette.paper],
@@ -234,7 +164,7 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       id: INFO_LAYER_IDS.line,
       type: "line",
       source: INFO_SOURCE_ID,
-      filter: ["all", isLine, ["!", ["in", ["get", "layerId"], ["literal", DASHED_LINE_LAYERS]]]],
+      filter: ["all", isLine, ["!", ["in", ["get", "layerId"], ["literal", [...DASHED_LINE_LAYERS, "great-roads"]]]]],
       layout: { "line-join": "round", "line-cap": "round" },
       paint: {
         // Terrain and access use the active Day/Night palette.
@@ -243,8 +173,6 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
           ["==", ["get", "layerId"], "trails"], palette.paper,
           ["==", ["get", "layerId"], "mvum"],
           ["step", ["get", "weight"], palette.ember, 0.25, palette.goldenHour, 0.75, palette.deepSpruce],
-          ["==", ["get", "layerId"], "great-roads"],
-          ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, palette.goldenHour, 1000, palette.ember, 1500, palette.emberStrong],
           colourByLayer(palette),
         ],
         "line-width": [
@@ -252,13 +180,13 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
           ["linear"],
           ["zoom"],
           8,
-          ["match", ["get", "layerId"], "great-roads", ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 1.5, 1500, 3], "rider-picked", 1, "road-history", 1.2, "contours", ["get", "weight"], "live-traffic", 2.5, "trails", 1.4, 1.5],
+          ["match", ["get", "layerId"], "rider-picked", 1, "road-history", 1.2, "contours", ["get", "weight"], "live-traffic", 2.5, "trails", 1.4, 1.5],
           14,
-          ["match", ["get", "layerId"], "great-roads", ["interpolate", ["linear"], ["coalesce", ["get", "weight"], 0], 600, 3.5, 1500, 7], "rider-picked", 2.2, "road-history", 3, "contours", ["get", "weight"], "live-traffic", 6, "trails", 3, 3.5],
+          ["match", ["get", "layerId"], "rider-picked", 2.2, "road-history", 3, "contours", ["get", "weight"], "live-traffic", 6, "trails", 3, 3.5],
         ],
         // Rider-picked outlines recede: in a dense library (south-east PA) a
         // hundred plum loops at zoom 10 buried the map (QA 2026-12-15).
-        "line-opacity": ["match", ["get", "layerId"], "great-roads", 0.9, "rider-picked", 0.45, "road-history", 0.42, 0.85],
+        "line-opacity": ["match", ["get", "layerId"], "rider-picked", 0.45, "road-history", 0.42, 0.85],
       },
     },
     {
@@ -272,7 +200,7 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       type: "circle",
       source: INFO_SOURCE_ID,
       // Wind points are arrows, not dots: they must never be drawn twice.
-      filter: ["all", isPoint, ["!=", ["get", "layerId"], "wind"], ["!=", ["get", "selected"], true]],
+      filter: ["all", isPoint, ["!", ["in", ["get", "layerId"], ["literal", OWN_POINT_LAYERS]]], ["!=", ["get", "selected"], true]],
       paint: {
         // Small at overview zooms so a busy layer never buries the ride.
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 2.5, 11, 4, 14, 7],
@@ -285,7 +213,7 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       id: INFO_LAYER_IDS.pointSelected,
       type: "circle",
       source: INFO_SOURCE_ID,
-      filter: ["all", ["==", ["get", "selected"], true], ["!=", ["get", "layerId"], "wind"]],
+      filter: ["all", ["==", ["get", "selected"], true], ["!", ["in", ["get", "layerId"], ["literal", OWN_POINT_LAYERS]]]],
       paint: {
         "circle-radius": 10,
         "circle-color": colourByLayer(palette),
@@ -326,10 +254,29 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       paint: { "icon-opacity": 0.92, "text-color": palette.ink, "text-halo-color": palette.paper, "text-halo-width": 1.5 },
     },
     {
+      id: INFO_LAYER_IDS.roadName,
+      type: "symbol",
+      source: INFO_SOURCE_ID,
+      filter: ["all", isPoint, ["==", ["get", "layerId"], "great-roads"]],
+      minzoom: 10,
+      layout: {
+        // The twistier road keeps its name where two would touch.
+        "symbol-sort-key": ["-", 0, ["coalesce", ["get", "weight"], 0]],
+        "text-field": ["get", "name"],
+        "text-font": ["Open Sans Bold"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 10, 11, 14, 13],
+        "text-variable-anchor": ["left", "right", "bottom", "top"],
+        "text-radial-offset": 0.8,
+        "text-justify": "auto",
+        "text-max-width": 8,
+      },
+      paint: { "text-color": palette.emberStrong, "text-halo-color": palette.paper, "text-halo-width": 1.8 },
+    },
+    {
       id: INFO_LAYER_IDS.label,
       type: "symbol",
       source: INFO_SOURCE_ID,
-      filter: ["all", isPoint, ["!=", ["get", "layerId"], "wind"]],
+      filter: ["all", isPoint, ["!", ["in", ["get", "layerId"], ["literal", OWN_POINT_LAYERS]]]],
       minzoom: 13,
       layout: {
         "text-field": ["get", "name"],
@@ -349,52 +296,6 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
   ];
 }
 
-const HEAT_STEP_METERS = 400;
-
-function metersBetween(a: readonly [number, number], b: readonly [number, number]): number {
-  const toRad = Math.PI / 180;
-  const x = (b[0] - a[0]) * toRad * Math.cos(((a[1] + b[1]) / 2) * toRad);
-  const y = (b[1] - a[1]) * toRad;
-  return Math.hypot(x, y) * 6_371_000;
-}
-
-/**
- * Points every 400 m along each rated twisty road, weighted by its rating
- * (600 counts a little, 1500 counts fully), so a longer, twistier road and a
- * cluster of them glow warmer. Only while the twisty-roads layer is shown.
- */
-export function twistyHeatFeatureCollection(scene: MapScene): {
-  readonly type: "FeatureCollection";
-  readonly features: readonly unknown[];
-} {
-  const features: unknown[] = [];
-  for (const feature of scene.infoLayers?.features ?? []) {
-    if (feature.layerId !== "great-roads" || feature.geometry.type !== "LineString") continue;
-    const heat = Math.max(0.15, Math.min(1, ((feature.weight ?? 600) - 450) / 1050));
-    const line = feature.geometry.coordinates as readonly (readonly [number, number])[];
-    let carried = HEAT_STEP_METERS / 2;
-    let total = 0;
-    const before = features.length;
-    for (let index = 1; index < line.length; index += 1) {
-      const a = line[index - 1]!, b = line[index]!;
-      const length = metersBetween(a, b);
-      while (carried <= length && length > 0) {
-        const t = carried / length;
-        features.push({ type: "Feature", properties: { heat }, geometry: { type: "Point", coordinates: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] } });
-        carried += HEAT_STEP_METERS;
-      }
-      carried -= length;
-      total += length;
-    }
-    // A road shorter than one step still counts, in proportion to its length.
-    if (features.length === before && line.length >= 2 && total > 0) {
-      const a = line[0]!, b = line.at(-1)!;
-      features.push({ type: "Feature", properties: { heat: heat * Math.min(1, total / HEAT_STEP_METERS) }, geometry: { type: "Point", coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] } });
-    }
-  }
-  return { type: "FeatureCollection", features };
-}
-
 /** GeoJSON for the info source: each feature carries its layer and selection. */
 export function infoFeatureCollection(scene: MapScene): {
   readonly type: "FeatureCollection";
@@ -404,10 +305,8 @@ export function infoFeatureCollection(scene: MapScene): {
   if (layers === null) return { type: "FeatureCollection", features: [] };
   return {
     type: "FeatureCollection",
-    features: layers.features.map((feature: InfoFeature) => ({
-      type: "Feature",
-      id: undefined,
-      properties: {
+    features: layers.features.flatMap((feature: InfoFeature) => {
+      const properties = {
         id: feature.id,
         layerId: feature.layerId,
         name: feature.name,
@@ -416,8 +315,12 @@ export function infoFeatureCollection(scene: MapScene): {
         ...(feature.overlay === undefined ? {} : { overlay: feature.overlay }),
         ...windArrowProperties(feature.wind),
         selected: feature.id === layers.selectedId,
-      },
-      geometry: feature.geometry,
-    })),
+      };
+      const drawn = { type: "Feature", id: undefined, properties, geometry: feature.geometry };
+      // A twisty road also has a point at its middle, for its name. A road without one says nothing.
+      if (feature.layerId !== "great-roads" || feature.geometry.type !== "LineString" || feature.name === "Twisty road") return [drawn];
+      const line = feature.geometry.coordinates;
+      return [drawn, { ...drawn, geometry: { type: "Point", coordinates: line[Math.floor(line.length / 2)] } }];
+    }),
   };
 }

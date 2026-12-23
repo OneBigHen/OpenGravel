@@ -580,6 +580,9 @@ the primary button.
   over it. Layers a rider turned on stay on.
 - 2026-12-23: the home shows the weather where the ride starts, beside "Where to?": temperature and the next thing to know, red when
   there is an official warning. A tap opens the next hours. It was only in the details before.
+- 2026-12-23: **Twisty roads are lines with names, not heat.** The old catalogue rated any curved line, so housing estates glowed red.
+  The new one keeps paved through roads whose bends keep coming, drawn under the ride, thicker for more bends, each named once at its
+  middle. A tap opens its card, beside the ride panel on wide screens, and "Ride this road" plans the same loops through it.
 
 ## Open proposals
 
