@@ -563,6 +563,7 @@ the primary button.
 - 2026-12-23: a followed track starts from its own page with one tap, like every other ride. Its age and "not checked
   against today's roads" stand right under Start; the stop on the home in between never said so. While the home hands
   the ride over it wears the ride screen's opening, not its own card.
+- 2026-12-23: **One message on the way to a far start, and one Resume.** While the way to the start is found the ride card says only that, and distance left and arrival show a dash: the ride's own length and finish time are not true from 40 mi away. After that the note reads "48 mi to the start", which no longer argues with "Head to the route · 150 ft". Resume on the home carries the ride on; the ride screen does not ask for it again.
 
 ## Open proposals
 

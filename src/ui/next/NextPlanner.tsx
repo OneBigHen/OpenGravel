@@ -23,7 +23,7 @@ import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
 import { waypointsFromIntent } from "@/application/library/library-service";
-import { peekApproach, requestApproach, startingFor, toStartLine } from "@/application/ride-session/approach-request";
+import { settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isSavedLineCandidate } from "@/application/explore/ride-this";
 import type { RideId } from "@/domain/ride/ids";
@@ -229,8 +229,7 @@ export function NextPlanner({
     setStartError(refused ? ANOTHER_RIDE_OPEN : null);
     if (refused) {
       // Asked to start by itself from its own page: from here on it waits for the rider's Start.
-      const rideId = String(rideDocumentStore.getState().document.rideId);
-      if (peekApproach(rideId)) requestApproach(rideId, { autoStart: false });
+      settleAutoStart(String(rideDocumentStore.getState().document.rideId));
     }
     return !refused;
   }, [inProgress, riding, rideDocumentStore]);

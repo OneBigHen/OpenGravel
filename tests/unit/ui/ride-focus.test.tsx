@@ -3539,10 +3539,14 @@ describe("riding to the start of a ride the rider asked for from afar", () => {
     await beside(harnessed);
     await waitFor(() => expect(harnessed.controller.snapshot()?.plan.route?.routeId).toBe("route_to_start"));
     await act(async () => { harnessed.tick(); });
-    expect(harnessed.store.getState().viewModel?.secondary.remainingDistanceMeters).toBeGreaterThan(1_000);
+    // Nor the ride's own length or arrival time: neither is true from miles away.
+    expect(harnessed.store.getState().viewModel?.secondary.remainingDistanceMeters).toBeNull();
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Finding the way to the start…$/);
+    expect(screen.queryByTestId("ride-reroute-now")).toBeNull();
 
     await act(async () => { release(); });
-    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toBe("Heading to the start · 8.5 mi away"));
+    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toBe("8.5 mi to the start"));
+    expect(harnessed.store.getState().findingStart).toBe(false);
   });
 
   it("measures the whole ride again once the way to the start is drawn", async () => {
@@ -3559,7 +3563,7 @@ describe("riding to the start of a ride the rider asked for from afar", () => {
     });
     tick = harnessed.tick;
     await beside(harnessed);
-    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toMatch(/^Heading to the start/));
+    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toMatch(/ to the start$/));
     // The way there plus the ride, not the ride alone (2.8 km).
     expect(harnessed.store.getState().viewModel?.secondary.remainingDistanceMeters).toBeGreaterThan(15_000);
   });

@@ -34,7 +34,7 @@ import {
   type RideHandoffRequest,
   type RideStartOutcome,
 } from "@/application/ride-session/ride-focus-handoff";
-import { peekApproach, requestApproach } from "@/application/ride-session/approach-request";
+import { settleAutoStart } from "@/application/ride-session/approach-request";
 import { createRideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
 import { createRecordingRepository } from "@/infrastructure/storage/recording-repository";
 import { createRideSessionController } from "@/application/ride-session/ride-session-controller";
@@ -350,7 +350,7 @@ export function PlannerClient({
       const read = rideSessions.pointer.read();
       if (read.status === "found" && read.pointer.rideId !== request.rideId && (await rideInProgress())) {
         // Asked to start by itself: from here on it waits for the rider's Start.
-        if (peekApproach(String(request.rideId))) requestApproach(String(request.rideId), { autoStart: false });
+        settleAutoStart(String(request.rideId));
         return { outcome: "rejected", sessionId: read.pointer.sessionId, message: ANOTHER_RIDE_OPEN };
       }
       const existingSessionId =
@@ -368,6 +368,7 @@ export function PlannerClient({
       if (outcome.outcome !== "rejected") {
         // The rider's own Start: the ride page resumes it instead of opening
         // paused as it does after a reload (ride-handoff-marker.ts).
+        settleAutoStart(String(request.rideId));
         blurFocusedField();
         markRideHandoff();
         publishTelemetryIntent(existingSessionId === null ? "ride_started" : "ride_resumed", existingSessionId === null ? { source: "rider" } : {});

@@ -99,13 +99,17 @@ test.describe("a library ride's page in the redesign", () => {
     await expect(page).toHaveURL(/\/ride$/);
   });
 
-  test("Resume on the home is the only Resume: the ride goes on, it does not ask again", async ({ page }) => {
+  test("back on the map before the first GPS fix the ride waits, and its Resume is the only one", async ({ page }) => {
     await openRide(page);
+    // No fix ever comes (a garage): the ride screen never gets to use up the "start by itself" note.
+    await page.context().setGeolocation(null);
     await page.getByTestId("ride-page-start").click();
     await expect(page.getByTestId("ride-focus")).toBeVisible({ timeout: 60_000 });
     await page.goto("/");
     await expect(page.getByTestId("start-ride")).toHaveText("Resume", { timeout: 20_000 });
     await expect(page.getByTestId("start-ride")).toBeEnabled();
+    await page.waitForTimeout(2_000);
+    await expect(page, "it does not start itself again").toHaveURL(/\/$/);
     await page.getByTestId("start-ride").click();
     await expect(page).toHaveURL(/\/ride$/);
     await expect(page.getByTestId("ride-focus")).toBeVisible({ timeout: 20_000 });

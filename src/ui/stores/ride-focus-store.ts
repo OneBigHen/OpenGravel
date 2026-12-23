@@ -221,6 +221,8 @@ export interface RideFocusStoreState {
   readonly noSignal: boolean;
   /** `true` while a new route from here (off-route or a detour) is being planned. */
   readonly rerouteBusy: boolean;
+  /** `true` while the way to a far-off start is being planned: how far and when are not known yet. */
+  readonly findingStart: boolean;
   /** What the last reroute did or is doing, in rider copy; clears itself. */
   readonly rerouteMessage: string | null;
   /** Why the last reroute failed, in rider copy. */
@@ -1068,8 +1070,9 @@ export function createRideFocusStore(
           : buildRideFocusViewModel({
               navigation,
               environment: snapshot,
-              telemetry: routeTelemetry,
-              heldRouteTelemetry: heldRoute?.telemetry ?? null,
+              // The ride alone (38 mi, 9:54) is not how far it is, or when it ends, from 40 mi away.
+              telemetry: current.findingStart ? null : routeTelemetry,
+              heldRouteTelemetry: current.findingStart ? null : heldRoute?.telemetry ?? null,
               recordingSummary: recordingSnapshot?.summary ?? null,
               recordingTelemetry: recordingSnapshot?.telemetry ?? null,
               liveTelemetry,
@@ -1740,7 +1743,7 @@ export function createRideFocusStore(
               ? "Finding an easier way back…"
               : "Planning a legal route back to your ride start…";
       if (guided) {
-        set({ rerouteBusy: true, rerouteError: null, rerouteMessage: planningCopy });
+        set({ rerouteBusy: true, findingStart: false, rerouteError: null, rerouteMessage: planningCopy });
       } else {
         set({ returnBusy: true, freeRideError: null, freeRideStatusMessage: planningCopy });
       }
@@ -2137,6 +2140,7 @@ export function createRideFocusStore(
       noSignal: false,
       rideOffersAvailable: rideOffers && returnPlanner !== undefined,
       rerouteBusy: false,
+      findingStart: false,
       rerouteMessage: null,
       rerouteError: null,
       newerVersionReady: false,
@@ -2602,12 +2606,14 @@ export function createRideFocusStore(
         lastRerouteAt = Date.parse(now());
         set({
           rerouteBusy: true,
+          findingStart: wholeRoute,
           rerouteError: null,
           rerouteMessage: wholeRoute
             ? "Finding the way to the start…"
             : rerouteOptions?.reason === "report" ? "Finding a way around the spot you reported…"
             : detour === undefined ? "Finding a new route from here…" : `Finding a route via ${detour.label}…`,
         });
+        if (wholeRoute) refresh();
         let plan: Awaited<ReturnType<GuidedReroutePlanner["plan"]>>;
         try {
           // Where the rider last matched the route: a loop rejoins the rest of
@@ -2649,7 +2655,7 @@ export function createRideFocusStore(
           current.plan.route?.planningGeneration !== state.plan.route.planningGeneration ||
           current.plan.route?.routeId !== state.plan.route.routeId
         ) {
-          set({ rerouteBusy: false, rerouteMessage: null });
+          set({ rerouteBusy: false, findingStart: false, rerouteMessage: null });
           return;
         }
         if (plan.status !== "planned") {
@@ -2661,7 +2667,7 @@ export function createRideFocusStore(
               ? "A new route couldn't be found right now. Keep riding toward the line."
               : `A route via ${detour.label} couldn't be found right now.`;
           set({
-            rerouteBusy: false,
+            rerouteBusy: false, findingStart: false,
             rerouteMessage: null,
             rerouteError: message,
             // Edited elsewhere: keep riding this version, offer the newer one in the sheet.
@@ -2672,7 +2678,7 @@ export function createRideFocusStore(
         const applied = await bindGuidedRoute(state, plan);
         if (applied.outcome !== "applied" || applied.state === null) {
           set({
-            rerouteBusy: false,
+            rerouteBusy: false, findingStart: false,
             rerouteMessage: null,
             rerouteError: applied.message ?? "The new route could not be saved to this ride.",
           });
@@ -2684,14 +2690,14 @@ export function createRideFocusStore(
         const boundNavigation = controller.navigationState() ?? deriveSessionNavigation(applied.state, { now: now() });
         rerouteMessageAt = Date.parse(now());
         set({
-          rerouteBusy: false,
+          rerouteBusy: false, findingStart: false,
           rerouteError: null,
           rerouteMessage: plan.stop !== undefined
             ? `${plan.stop.label} added · ${plan.stop.addedSeconds < 60 ? "no extra time" : `${Math.round(plan.stop.addedSeconds / 60)} min longer`}${plan.stop.closureChecked ? "" : " · closures not checked"}`
             : plan.rejoin !== undefined
             ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride in ${formatDistance(plan.rejoin.connectorMeters)}${plan.rejoin.closureChecked ? "" : " · closures not checked"}`
             : `${plan.approachMeters !== undefined
-                ? `Heading to the start · ${formatDistance(plan.approachMeters)} away`
+                ? `${formatDistance(plan.approachMeters)} to the start`
                 : `${rerouteOptions?.reason === "report" ? "Around the spot you marked" : detour === undefined ? "New route" : `Via ${detour.label}`} · ${formatDistance(plan.distanceMeters)} to go`}`,
         });
         refresh();
