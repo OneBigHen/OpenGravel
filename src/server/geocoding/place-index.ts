@@ -19,6 +19,7 @@ import { PLACE_CATEGORIES } from "@/application/geocoding/place-query";
 import { US_STATE_CODES, US_STATE_NAMES, withoutTrailingUsState } from "@/application/geocoding/us-states";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
+import { isGasPump } from "@/server/geocoding/gas-pump";
 
 export const PLACE_INDEX_VERSION = "1";
 const DEFAULT_PATH = "/var/lib/opengravel/places-v1.sqlite";
@@ -211,6 +212,8 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     return null;
   }
   const rowsFor = (expression: string, limit: number): Row[] => match.all(expression, limit) as unknown as Row[];
+  /** Whether a row really is the kind it is filed under. */
+  const isReal = (row: Row): boolean => row.kind !== "gas" || isGasPump(row);
 
   /** Every typed word must appear; the last one may still be half typed. */
   const wordsOf = (typed: string): string => {
@@ -248,7 +251,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   /** Every place of one kind, nearest first, from the tightest ring that has enough. */
   const nearest = (kind: string, center: Coordinate): Scored[] => {
     for (const ring of RINGS) {
-      const rows = rowsFor(`more:"k${kind}" AND ${ring(center)}`, 600);
+      const rows = rowsFor(`more:"k${kind}" AND ${ring(center)}`, 600).filter(isReal);
       if (rows.length < 8 && ring !== RINGS[2]) continue;
       return rows.map((row) => ({ row, fit: 1, miles: haversine(center, row) / METERS_PER_MILE, score: 0 })).sort((a, b) => a.miles - b.miles);
     }
@@ -305,7 +308,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   });
   /** The rows of a kind in a set of squares, one row for a pump listed twice. */
   const inCells = (names: readonly string[], kind: StopKind, limit: number, keep: (row: Row) => boolean = () => true, anyWord: readonly string[] = []): IndexedPlace[] =>
-    oneListingEach(rowsFor(`more:"k${kind}"${anyWord.length === 0 ? "" : ` AND {name more}:(${anyWord.map((word) => `"${word}"`).join(" OR ")})`} AND cells:(${names.join(" OR ")})`, limit).filter(keep).map((row) => ({ row, fit: 1, miles: null, score: 0 }))).map(indexed);
+    oneListingEach(rowsFor(`more:"k${kind}"${anyWord.length === 0 ? "" : ` AND {name more}:(${anyWord.map((word) => `"${word}"`).join(" OR ")})`} AND cells:(${names.join(" OR ")})`, limit).filter((row) => isReal(row) && keep(row)).map((row) => ({ row, fit: 1, miles: null, score: 0 }))).map(indexed);
 
   const answer = (rows: readonly Scored[], sure: boolean): PlaceIndexAnswer => ({ places: dedupePlaces(oneListingEach(rows.slice(0, 40)).map(placeOf)).slice(0, 8), sure });
 

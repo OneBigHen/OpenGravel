@@ -24,6 +24,8 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Bake Oven Road", "Road", "road", "Germansville", "PA", "", "", 40.74, -75.73, 0.15],
   ["Sunoco", "Gas station", "gas", "Lehighton", "PA", "105 Iron St", "Sunoco", 40.8335, -75.7145, 0.3, "gas fuel station"],
   ["Carbon Mini Mart", "Gas station", "gas", "Lehighton", "PA", "105 Iron St", "", 40.83352, -75.71452, 0.29, "gas fuel station"],
+  ["Lehighton Oil & Heat", "Gas station", "gas", "Lehighton", "PA", "2 Main St", "", 40.8301, -75.7101, 0.3, "gas fuel station"],
+  ["CAT Scale", "Truck gas station", "gas", "Lehighton", "PA", "9 Main St", "CAT Scale", 40.8311, -75.7161, 0.3, "gas fuel station"],
   ["Shell", "Gas station", "gas", "Slatington", "PA", "6391 Route 309", "Shell", 40.71, -75.79, 0.3, "gas fuel station"],
   ["Heisler's Dairy Bar", "Ice cream shop", "treat", "Tamaqua", "PA", "743 Catawissa Rd", "", 40.84, -76.01, 0.3],
   ["Dairy Queen", "Ice cream shop", "treat", "Lehighton", "PA", "1 Main St", "Dairy Queen", 40.83, -75.71, 0.4],
