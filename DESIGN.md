@@ -553,6 +553,9 @@ the primary button.
 - 2026-12-23: the home's loops leave from where the rider is now. Last time's loops show at once, and if the phone is more than
   3 miles from where they start (and may already say so), new ones replace them. A start the rider picked is never moved.
 - 2026-12-23: a discarded ride ends on one "Done", back to the map, and never says a recording was kept.
+- 2026-12-23 The redesigned ride's turn card names the road alone near a plain turn too: the arrow already says left or
+  right, and "Turn left onto" pushed long names to four lines. A roundabout exit and a U-turn keep their words, and
+  screen readers and the voice still get the whole instruction.
 
 ## Open proposals
 
