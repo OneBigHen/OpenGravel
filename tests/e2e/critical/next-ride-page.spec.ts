@@ -99,6 +99,21 @@ test.describe("a library ride's page in the redesign", () => {
     await expect(page).toHaveURL(/\/ride$/);
   });
 
+  test("Resume on the home is the only Resume: the ride goes on, it does not ask again", async ({ page }) => {
+    await openRide(page);
+    await page.getByTestId("ride-page-start").click();
+    await expect(page.getByTestId("ride-focus")).toBeVisible({ timeout: 60_000 });
+    await page.goto("/");
+    await expect(page.getByTestId("start-ride")).toHaveText("Resume", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled();
+    await page.getByTestId("start-ride").click();
+    await expect(page).toHaveURL(/\/ride$/);
+    await expect(page.getByTestId("ride-focus")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("ride-metric-strip").or(page.getByTestId("ride-maneuver")).first()).toBeVisible();
+    await page.waitForTimeout(1_500);
+    await expect(page.getByTestId("ride-card-resume")).toHaveCount(0);
+  });
+
   test("the ride opens on the home as itself, never as a nameless one first", async ({ page }) => {
     await openRide(page);
     const name = await page.getByRole("heading", { level: 1 }).innerText();

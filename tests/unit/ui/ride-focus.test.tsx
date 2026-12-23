@@ -1539,7 +1539,7 @@ describe("device failures are visible and non-blocking (08 §3, §7, §8)", () =
 
 describe("reload, resume and stop (08 §2, §13)", () => {
   /** A ride whose page went away at `NOW` with the rider at 14.2 m/s, opened again later. */
-  async function reopened(afterMs: number, pausedFirst = false): Promise<Harness> {
+  async function reopened(afterMs: number, pausedFirst = false, handedOff = false): Promise<Harness> {
     const first = await harness({ position: "fresh" });
     if (pausedFirst) await act(async () => { await first.store.getState().pause(); });
     act(() => { first.store.getState().stop(); });
@@ -1547,8 +1547,16 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     return harness({
       databaseName: first.databaseName, sessionId: first.sessionId,
       at: new Date(Date.parse(NOW) + afterMs).toISOString(),
+      handedOff,
     });
   }
+
+  it("asks for Resume once: tapped on the home, the ride goes on even from the rider's own pause", async () => {
+    const { controller, store } = await reopened(11 * 60_000, true, true);
+    expect(controller.snapshot()?.activity).toBe("guided");
+    expect(store.getState().statusMessage).toBeNull();
+    expect(screen.getByTestId("ride-pause")).toBeInTheDocument();
+  });
 
   it("carries on by itself when the phone dropped the page mid-ride", async () => {
     const { controller, store } = await reopened(20_000);

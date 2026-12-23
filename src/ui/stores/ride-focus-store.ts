@@ -2051,16 +2051,19 @@ export function createRideFocusStore(
           const routePointer = report.routePointer ?? read.pointer;
           // The rider pressed Start a moment ago: this is the start of the ride,
           // not a recovery, so it never shows as restored or paused on the way.
-          const canGoOn = report.pausedByRecovery && dropped === 0 && !get().recordingCleanupPending &&
+          const canGoOn = dropped === 0 && !get().recordingCleanupPending &&
             (recordingMessage === null || recordingKept);
           // The phone dropped the page while the rider was moving. Nobody should
           // have to find Resume at speed, so the ride goes on, and says so. A
           // rider's own pause, a parked bike or an old ride still waits.
           const lastFix = report.state.position;
           const sinceFixMs = lastFix === null ? Number.NaN : Date.parse(now()) - Date.parse(lastFix.observedAt);
-          const lostWhileRiding = canGoOn && !handedOff && lastFix !== null && lastFix.speedMps !== null &&
+          const lostWhileRiding = canGoOn && report.pausedByRecovery && !handedOff && lastFix !== null && lastFix.speedMps !== null &&
             lastFix.speedMps > MOVING_SPEED_MPS && sinceFixMs >= 0 && sinceFixMs <= LOST_WHILE_RIDING_MS;
-          const starting = canGoOn && (handedOff || lostWhileRiding);
+          // Start or Resume was tapped a moment ago, so any pause is over, the rider's own
+          // included. (Loading the ride before opening it here had already saved it as paused,
+          // and the rider was asked for Resume twice.)
+          const starting = canGoOn && ((handedOff && report.state.activity === "paused") || lostWhileRiding);
           set({
             ...(starting ? {} : { status: "ready" as const }),
             breadcrumbWaypoints: routePointer.breadcrumbWaypoints ?? null,
