@@ -60,7 +60,7 @@ describe("Explore across the country", () => {
     const first = within(section).getAllByTestId("library-row")[0]!;
     expect(first).toHaveTextContent("Cherohala Skyway");
     expect(first).toHaveTextContent("Standout · Scenic");
-    expect(first).toHaveTextContent("Route from BestBikingRoads");
+    expect(first).toHaveTextContent("via BestBikingRoads");
     expect(first).toHaveTextContent("about");
     // A ride with no place says so, and no row draws stars.
     expect(within(section).getByText("Not on the map yet")).toBeInTheDocument();

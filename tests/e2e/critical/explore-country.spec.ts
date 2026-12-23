@@ -72,7 +72,7 @@ test("opens on a bubble per state, zooms in to a line, shows the card, opens the
   const card = page.getByTestId("routes-map-card");
   await expect(card).toBeVisible();
   await expect(card).toContainText("Standout");
-  await expect(card).toContainText("Route from");
+  await expect(card).toContainText("via ");
   const cardName = (await card.locator(".og-routes__card-name").innerText()).trim();
   expect(cardName.length).toBeGreaterThan(3);
   const zoomBefore = await zoomOf(page);

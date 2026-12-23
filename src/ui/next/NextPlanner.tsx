@@ -361,7 +361,7 @@ export function NextPlanner({
                 <strong>{words[chosen]!.name}</strong>
                 <span className="og-next__facts">
                   {leaveLine === null ? null : <span>{leaveLine}</span>}
-                  <span>{surfaceLine(ride.card)}</span>
+                  <span>{surfaceLine(ride.card).replace(/^[a-z]/, (letter) => letter.toUpperCase())}</span>
                   {warningFor(ride.card.durationSeconds) === null ? words[chosen]!.reason === "" ? null : <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
                   {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
                 </span>

@@ -31,7 +31,7 @@ export function statesWord(states: readonly string[]): string {
 /** The source's name as the index carries it: only the site, so no author is claimed. */
 export function creditWord(row: Pick<IndexRow, "s">, sources: readonly string[]): string | null {
   const name = sources[row.s];
-  return name === undefined || name === "" ? null : `Route from ${name}`;
+  return name === undefined || name === "" ? null : `via ${name}`;
 }
 
 export function milesLabelInput(row: Pick<IndexRow, "mi">): number | null {
