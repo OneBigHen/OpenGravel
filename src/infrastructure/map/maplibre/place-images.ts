@@ -22,6 +22,9 @@ export const ROUTE_LABEL_IMAGE_IDS = [
   "ogv-route-label-3",
 ] as const;
 
+/** The new home's time tags: no dot, the picked ride's filled in its own colour. */
+export const ROUTE_TIME_IMAGE_IDS = { picked: "ogv-route-time-picked", other: "ogv-route-time-other" } as const;
+
 export interface PlaceImageData {
   readonly width: number;
   readonly height: number;
@@ -126,6 +129,7 @@ export function createPlacePillImages(palette: MapPalette): readonly PlacePillIm
     stretchY: [[12, 28]] as const,
     content: [23, 6, 67, 34] as const,
   };
+  const timeOptions = { ...options, content: [5, 6, 67, 34] as const };
   return [
     { id: PLACE_IMAGE_IDS.live, data: image(liveFill, goldenHour), options },
     { id: PLACE_IMAGE_IDS.soon, data: image(paper), options },
@@ -139,5 +143,7 @@ export function createPlacePillImages(palette: MapPalette): readonly PlacePillIm
       data: image(paper, parseColor(color, [22, 29, 28])),
       options,
     })),
+    { id: ROUTE_TIME_IMAGE_IDS.picked, data: image(parseColor(palette.routePlum, [123, 79, 160])), options: timeOptions },
+    { id: ROUTE_TIME_IMAGE_IDS.other, data: image(paper), options: timeOptions },
   ];
 }

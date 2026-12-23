@@ -171,6 +171,11 @@ the primary button.
   The bottom bar looks the same on Ride and Library.
   Start never runs over a ride that is still open: it points back to that ride first.
   Since the same day this holds in both layouts, and a new ride planned over an open one is its own ride.
+- 2026-12-22 The redesigned home, made compact (owner: "not space compact for small screens"; a cream-and-serif restyle
+  was tried and refused as AI-looking, so the look here stays the app's own). The rides stand side by side, each with
+  its time, miles and a strip of its road from start to finish: green paved, gold gravel, dotted where nobody recorded
+  it. Each line on the map wears the same time. No swiping. The panel is 218 px on a 390 by 844 phone (it was 308),
+  the bottom bar is gone and Library sits at the top. Pulled up, the map belongs to the one ride.
 - 2026-12-22 The map opens on roads. Happy hours and events are off until the rider turns Places on under Layers.
 - 2026-12-22 A ride that starts far away never shows a time back from here: it shows how far its start is.
 - 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the

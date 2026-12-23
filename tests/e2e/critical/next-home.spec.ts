@@ -95,15 +95,18 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).nth(1)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId("next-other")).toBeAttached({ timeout: 20_000 });
     await expect(cards(page).first()).toHaveAttribute("aria-pressed", "true");
-    await page.getByTestId("next-rides").hover();
-    await page.mouse.wheel(380, 0);
+    // Every ride is on screen to be compared: nothing to swipe for, and a tap is the choice.
+    const before = await page.getByTestId("next-ride-lead").locator("strong").innerText();
+    const width = page.viewportSize()!.width;
+    for (const card of await cards(page).all()) {
+      const box = (await card.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    await cards(page).nth(1).click();
     await expect(cards(page).nth(1)).toHaveAttribute("aria-pressed", "true");
     await expect(cards(page).first()).toHaveAttribute("aria-pressed", "false");
-    // A tap straight after a swipe is final: the swipe's own settling may not undo it.
-    await page.mouse.wheel(-380, 0);
-    await cards(page).nth(1).click({ position: { x: 6, y: 40 } });
-    await page.waitForTimeout(900);
-    await expect(cards(page).nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("next-ride-lead").locator("strong")).not.toHaveText(before);
   });
 
   for (const act of ["reading about", "saving"] as const) {

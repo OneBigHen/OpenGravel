@@ -28,7 +28,7 @@
 import { INFO_SOURCE_ID, TWISTY_HEAT_SOURCE_ID, infoLayerSpecs } from "./info-layers";
 import { alternativeTintMatch } from "@/application/map/route-colors";
 import { assetUrl } from "@/application/map/asset-path";
-import { ALTERNATIVE_COLORS, PLACE_IMAGE_IDS, ROUTE_LABEL_IMAGE_IDS } from "./place-images";
+import { ALTERNATIVE_COLORS, PLACE_IMAGE_IDS, ROUTE_LABEL_IMAGE_IDS, ROUTE_TIME_IMAGE_IDS } from "./place-images";
 
 export { ALTERNATIVE_COLORS };
 import { PUCK_IMAGE_ID } from "./puck-image";
@@ -600,7 +600,10 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "text-allow-overlap": false,
         "text-padding": 4,
         // The chosen ride's tag carries a plum dot, the others a grey one.
-        "icon-image": ["case", equals("state", "selected"), ROUTE_LABEL_IMAGE_IDS[0],
+        // Where the lines carry no colours of their own, neither do the tags.
+        "icon-image": ["case",
+          ["==", ["get", "quiet"], true], ["case", equals("state", "selected"), ROUTE_TIME_IMAGE_IDS.picked, ROUTE_TIME_IMAGE_IDS.other],
+          equals("state", "selected"), ROUTE_LABEL_IMAGE_IDS[0],
           alternativeTintMatch([ROUTE_LABEL_IMAGE_IDS[1], ROUTE_LABEL_IMAGE_IDS[2], ROUTE_LABEL_IMAGE_IDS[3]])],
         "icon-text-fit": "both",
         "icon-text-fit-padding": [3, 8, 3, 8],
@@ -608,7 +611,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "symbol-sort-key": ["case", equals("state", "selected"), 0, 1],
       },
       paint: {
-        "text-color": palette.ink,
+        "text-color": ["case", ["all", ["==", ["get", "quiet"], true], equals("state", "selected")], palette.paper, palette.ink],
         // Alternatives' names recede a step, as their lines do.
         "icon-opacity": ["case", equals("state", "selected"), 1, 0.92],
         "text-opacity": ["case", equals("state", "selected"), 1, 0.82],
