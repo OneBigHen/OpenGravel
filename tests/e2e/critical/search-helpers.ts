@@ -58,6 +58,8 @@ export async function openManualPlanner(page: Page): Promise<void> {
 async function discloseMapSearch(page: Page, action: string): Promise<void> {
   await searchHydrated(page);
   const mapFirst = page.locator("[data-testid='top-search'][data-map-first]");
+  // Which of the two this screen has is only known a moment after the page is up.
+  await mapFirst.or(page.getByTestId(action)).first().waitFor({ timeout: 5_000 }).catch(() => undefined);
   if (await mapFirst.isVisible() &&
       !(await page.getByTestId(action).isVisible())) await openMapSearch(page);
 }
