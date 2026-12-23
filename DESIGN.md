@@ -8,6 +8,7 @@ Read with it (still binding, this file wins on conflict):
 - `docs/vnext/design/small-screen-v2.md` — phone layout, type scale, spacing, touch sizes.
 - `docs/vnext/design/maps-for-riders.md` — what taps, holds and drags do on the map.
 - `docs/vnext/design/token-inventory-2026-10-26.md` — what the stylesheets held before v3.
+- `.fable/…` papers named below left the repository on 2026-12-23; read them with `git show 357128fa:.fable/NAME`.
 
 ## 1. Who and where
 
