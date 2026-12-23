@@ -3,7 +3,8 @@
  * food run (see `application/places/food-runs.ts`). The browser ranks them; the
  * server only asks the providers, so the keys stay here.
  *
- * - POI kinds ask TomTom around eight points on a ring about 22 mi out, each
+ * - POI kinds are answered by our own place file (`./indexed-stops.ts`) inside
+ *   its area. Elsewhere they ask TomTom around eight points on a ring about 22 mi out, each
  *   with a 16 mi radius and up to 25 answers, so the answer covers the 8–40 mi
  *   a run means (the whole band out to ~34 mi, and on the spokes to 40) instead
  *   of the nearest ten places in town. TomTom answers about five searches a
@@ -38,6 +39,9 @@ import type { HourlyForecastSource } from "@/server/weather/forecast-source";
 
 import { upcomingNights } from "@/application/sky/night-sky";
 
+import type { PlaceIndex } from "@/server/geocoding/place-index";
+
+import { indexedRun } from "./indexed-stops";
 import { darkSkyCandidates, nightFacts, type TownLights } from "./dark-sky";
 import { skyOutlook, sunriseCandidates, sunsetCandidates, upcomingSunMoments, type OverlookSpots } from "./sunset-overlooks";
 
@@ -66,6 +70,8 @@ const HAPPY_BOX_HALF_LAT = 0.55;
 const HAPPY_BOX_HALF_LON = 0.74;
 
 export interface FoodRunDeps {
+  /** Our own place file, asked before any provider. */
+  readonly index?: () => PlaceIndex | null;
   readonly tomtom?: TomTomPlaceSearch | undefined;
   readonly places?: PlacesSource | null | undefined;
   readonly now?: () => number;
@@ -264,7 +270,9 @@ export async function handleFoodRunRequest(url: URL, deps: FoodRunDeps, signal?:
       ? await fromFeed(deps.places, feed, at, signal).catch(() => ({ status: "unavailable", kind: kind.id, reason: `${what} are unavailable right now.` } as const))
       : { status: "unavailable", kind: kind.id, reason: `${what} aren't set up on this server.` };
   } else {
-    answer = deps.tomtom
+    const index = deps.index?.() ?? null;
+    const ours = index === null ? null : indexedRun(index, kind.id, at);
+    answer = ours !== null ? { status: "ok", kind: kind.id, places: ours.map((place) => ({ place })) } : deps.tomtom
       ? await ringSearch(deps.tomtom, kind.id, kind.query, at, deps.pause ?? sleep, signal)
       : { status: "unavailable", kind: kind.id, reason: "Place search isn't set up on this server." };
   }

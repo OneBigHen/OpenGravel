@@ -65,7 +65,7 @@ export interface InfoFeature {
 }
 
 /** Which providers could not answer; an empty list with no features is a real "nothing here". */
-export type InfoProvider = "osm" | "osm-hiking-routes" | "pa-game-lands" | "tomtom" | "nws" | "roads" | "road-history" | "traffic-cameras" | "terrain" | "hillshade" | "radar" | "firms" | "padus" | "authority" | "wind" | "catalog";
+export type InfoProvider = "osm" | "osm-hiking-routes" | "pa-game-lands" | "stops" | "tomtom" | "nws" | "roads" | "road-history" | "traffic-cameras" | "terrain" | "hillshade" | "radar" | "firms" | "padus" | "authority" | "wind" | "catalog";
 
 export interface LayerFreshness {
   readonly layerId: MapLayerId;

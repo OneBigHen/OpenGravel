@@ -7,6 +7,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { oneEditApart, openPlaceIndex, plainWords, type PlaceIndex } from "@/server/geocoding/place-index";
 import { handleGeocodeSearch } from "@/server/geocoding/handler";
+import { handleStopsAlong } from "@/server/map-layers/along";
+import { stopsProvider } from "@/server/map-layers/providers";
+import { clearFoodRunCache, handleFoodRunRequest } from "@/server/places/food-runs";
 
 /** The same tables `infra/places/build-place-index.py` writes, with a handful of places. */
 const PLACES: readonly (readonly [name: string, what: string, kind: string, town: string, region: string, street: string, brand: string, lat: number, lon: number, weight: number, more?: string])[] = [
@@ -21,7 +24,12 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Bake Oven Road", "Road", "road", "Germansville", "PA", "", "", 40.74, -75.73, 0.15],
   ["Sunoco", "Gas station", "gas", "Lehighton", "PA", "105 Iron St", "Sunoco", 40.8335, -75.7145, 0.3, "gas fuel station"],
   ["Carbon Mini Mart", "Gas station", "gas", "Lehighton", "PA", "105 Iron St", "", 40.83352, -75.71452, 0.29, "gas fuel station"],
+  ["Lehighton Oil & Heat", "Gas station", "gas", "Lehighton", "PA", "2 Main St", "", 40.8301, -75.7101, 0.3, "gas fuel station"],
+  ["CAT Scale", "Truck gas station", "gas", "Lehighton", "PA", "9 Main St", "CAT Scale", 40.8311, -75.7161, 0.3, "gas fuel station"],
   ["Shell", "Gas station", "gas", "Slatington", "PA", "6391 Route 309", "Shell", 40.71, -75.79, 0.3, "gas fuel station"],
+  ["Heisler's Dairy Bar", "Ice cream shop", "treat", "Tamaqua", "PA", "743 Catawissa Rd", "", 40.84, -76.01, 0.3],
+  ["Dairy Queen", "Ice cream shop", "treat", "Lehighton", "PA", "1 Main St", "Dairy Queen", 40.83, -75.71, 0.4],
+  ["Mary Ann Donut Kitchen", "Donut shop", "treat", "Allentown", "PA", "2 Main St", "", 40.6, -75.47, 0.3],
   ["Wawa", "Convenience store", "shop", "Hamburg", "PA", "515 Lowland Rd", "Wawa", 40.55, -75.99, 0.3],
   ["Wawa", "Convenience store", "shop", "Whitehall", "PA", "2985 MacArthur Rd", "Wawa", 40.65, -75.49, 0.3],
   ["Wawa", "Convenience store", "shop", "East Side", "PA", "481 PA-940", "Wawa", 41.05, -75.75, 0.3],
@@ -110,5 +118,43 @@ describe("our own place index", () => {
     expect(asked).toBe(0);
     expect((await ask("99 nowhere lane")).status).toBe(503);
     expect(asked).toBe(1);
+  });
+});
+
+describe("stops from our own place index", () => {
+  // The one place the env is read, so the whole path is the one the server runs.
+  const env = () => ({ OGV_PLACE_INDEX_PATH: join(folder, "places.sqlite") });
+  const refuse = (async () => { throw new Error("no provider may be asked"); }) as unknown as typeof fetch;
+
+  it("finds fuel along a ride in ride order, one row for a pump listed twice, and leaves out what is off the road", async () => {
+    const line = [[-75.8, 40.7], [-75.785, 40.712], [-75.7145, 40.834]];
+    const { body } = await handleStopsAlong({ layer: "fuel", line }, { env: env(), fetch: refuse });
+    expect(body).toMatchObject({ available: true, stops: [{ feature: { name: "Shell", detail: "6391 Route 309, Slatington" } }, { feature: { name: "Sunoco", layerId: "fuel" } }] });
+    expect((await handleStopsAlong({ layer: "fuel", line: [[-76.4, 40.9], [-76.3, 41]] }, { env: env(), fetch: refuse })).body).toEqual({ available: true, stops: [] });
+  });
+
+  it("never says there is no fuel on ground the file doesn't cover", async () => {
+    const west = { layer: "fuel", line: [[-105, 39.7], [-105.2, 39.8]] };
+    expect((await handleStopsAlong(west, { env: env(), fetch: refuse })).body).toEqual({ stops: [], available: false });
+    expect(index.stopsBeside([[-81.2, 40], [-81.4, 40]], "gas")).toBeNull();
+    await expect(stopsProvider.load({ west: -105.2, south: 39.6, east: -105, north: 39.8 }, ["fuel"], { env: env(), fetch: refuse })).rejects.toThrow();
+  });
+
+  it("draws a map view's stops without asking a provider", async () => {
+    const found = await stopsProvider.load({ west: -75.9, south: 40.6, east: -75.6, north: 40.9 }, ["fuel", "viewpoints"], { env: env(), fetch: refuse });
+    expect(found.map((stop) => stop.name).sort()).toEqual(["Shell", "Sunoco"]);
+  });
+
+  it("answers an ice cream run with the stands worth riding to, never a chain or a donut shop", async () => {
+    clearFoodRunCache();
+    const { body } = await handleFoodRunRequest(new URL("http://localhost/api/places/runs?kind=ice-cream&lat=40.7&lon=-75.8"), { index: () => index });
+    expect(body).toMatchObject({ status: "ok", places: [{ place: { name: "Heisler's Dairy Bar", context: "Ice cream shop · Tamaqua, PA · 743 Catawissa Rd" } }] });
+    expect((body as unknown as { places: unknown[] }).places).toHaveLength(1);
+    // Every run's words are ones the file can be asked for.
+    for (const kind of ["diner", "coffee", "bakery", "bbq", "brewery"]) {
+      expect((await handleFoodRunRequest(new URL(`http://localhost/api/places/runs?kind=${kind}&lat=40.7&lon=-75.8`), { index: () => index })).body).toMatchObject({ status: "ok" });
+    }
+    const far = await handleFoodRunRequest(new URL("http://localhost/api/places/runs?kind=ice-cream&lat=39.7&lon=-105"), { index: () => index });
+    expect(far.body).toMatchObject({ status: "unavailable" });
   });
 });

@@ -45,7 +45,7 @@ function source(stops: ReturnType<typeof station>[], available = true): MapLayer
 afterEach(cleanup);
 
 describe("PlannerFuelAlong", () => {
-  it("is one line in range, with no station list and no provider footer", async () => {
+  it("says the longest dry stretch and the first pump in range, with no station list and no provider footer", async () => {
     render(
       <PlannerFuelAlong
         route={ROUTE}
@@ -61,7 +61,8 @@ describe("PlannerFuelAlong", () => {
       />,
     );
 
-    expect(await screen.findByTestId("fuel-line")).toHaveTextContent("Gas every ~14 mi — you're fine");
+    expect(await screen.findByTestId("fuel-line")).toHaveTextContent("At most 14 mi without gas, range 60 mi");
+    expect(screen.getByText(/First pump at mile 11/)).toHaveTextContent("First pump at mile 11: First Gas · hours not checked");
     expect(screen.queryByTestId("fuel-along")).not.toBeInTheDocument();
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
     expect(screen.queryByText(/TomTom/)).not.toBeInTheDocument();
@@ -94,11 +95,11 @@ describe("PlannerFuelAlong", () => {
   it("does not judge the spacing when the bike's usable range is unknown", async () => {
     render(<PlannerFuelAlong route={ROUTE} source={source([station("only", "Only Gas", 20)])} usableRangeMiles={null} />);
 
-    expect(await screen.findByTestId("fuel-line")).toHaveTextContent("Gas every ~49 mi");
-    expect(screen.queryByText(/you're fine/)).not.toBeInTheDocument();
+    expect(await screen.findByTestId("fuel-line")).toHaveTextContent("At most 49 mi without gas");
+    expect(screen.queryByText(/range/)).not.toBeInTheDocument();
   });
 
-  it("says a route has no gas near it instead of claiming a fine spacing", async () => {
+  it("says a route has no gas near it instead of claiming a spacing", async () => {
     render(<PlannerFuelAlong route={ROUTE} source={source([])} usableRangeMiles={120} />);
 
     expect(await screen.findByTestId("fuel-line")).toHaveTextContent(

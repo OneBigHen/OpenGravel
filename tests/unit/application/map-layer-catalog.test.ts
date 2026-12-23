@@ -17,7 +17,7 @@ describe("map layer catalogue provenance", () => {
     const definitions = new Map(MAP_LAYERS.map((layer) => [layer.id, layer]));
 
     for (const id of TOMTOM_STOP_LAYERS) {
-      expect(definitions.get(id)?.source).toBe("TomTom Search");
+      expect(definitions.get(id)?.source).toContain("Overture Maps");
       expect(definitions.get(id)?.caveat).toMatch(/not (checked|shown|verified)|out of date/);
     }
   });

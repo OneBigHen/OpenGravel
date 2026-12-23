@@ -42,7 +42,7 @@ import {
   knownRoadsProvider,
   nwsAlertsProvider,
   tomtomIncidentsProvider,
-  tomtomStopsProvider,
+  stopsProvider,
   type LayerProvider,
   type LayerSnapshot,
 } from "./providers";
@@ -176,7 +176,7 @@ export function defaultProviders(env: Readonly<Record<string, string | undefined
     hikingRoutesProvider,
     overpassProvider,
     authorityProvider,
-    tomtomStopsProvider,
+    stopsProvider,
     tomtomIncidentsProvider,
     trafficCamerasProvider,
     nwsAlertsProvider,

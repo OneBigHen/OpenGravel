@@ -19,6 +19,7 @@ import { PLACE_CATEGORIES } from "@/application/geocoding/place-query";
 import { US_STATE_CODES, US_STATE_NAMES, withoutTrailingUsState } from "@/application/geocoding/us-states";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
+import { isGasPump } from "@/server/geocoding/gas-pump";
 
 export const PLACE_INDEX_VERSION = "1";
 const DEFAULT_PATH = "/var/lib/opengravel/places-v1.sqlite";
@@ -30,8 +31,41 @@ export interface PlaceIndexAnswer {
   readonly sure: boolean;
 }
 
+/** A place as the file has it, for a map layer or a list of stops. */
+export interface IndexedPlace {
+  readonly id: string;
+  readonly name: string;
+  /** What it is, in words: "Gas station", "Ice cream shop". */
+  readonly what: string;
+  readonly town: string;
+  readonly region: string;
+  readonly street: string;
+  /** The chain it belongs to, or "". */
+  readonly brand: string;
+  readonly coordinate: Coordinate;
+  /** 0–1: how sure the file is that riders mean this one. */
+  readonly weight: number;
+}
+
+export interface PlaceArea { readonly west: number; readonly south: number; readonly east: number; readonly north: number }
+
+/** Where the file knows the businesses, not only the towns: the box `infra/places/fetch-overture.py` asks for. */
+export const STOCKED: PlaceArea = { west: -81.3, south: 38.5, east: -73.6, north: 42.7 };
+const stocked = (lat: number, lon: number): boolean => lat >= STOCKED.south && lat <= STOCKED.north && lon >= STOCKED.west && lon <= STOCKED.east;
+
+/** The kinds of stop a rider can ask the file for. */
+export type StopKind = "gas" | "food" | "coffee" | "treat" | "beer" | "lodging" | "camp" | "moto" | "view";
+
 export interface PlaceIndex {
   search(query: string, bias?: Coordinate): PlaceIndexAnswer;
+  /**
+   * Stops of one kind, best known first. Each answers `null`, never an empty
+   * list, for ground the file doesn't stock: nobody looked there. With
+   * `anyWord`, only places whose name or type holds one of those words.
+   */
+  stopsWithin(area: PlaceArea, kind: StopKind, limit: number, anyWord?: readonly string[]): readonly IndexedPlace[] | null;
+  /** Stops in the squares a line passes through or beside; the caller measures how far off it each one is. */
+  stopsBeside(line: readonly (readonly [lon: number, lat: number])[], kind: StopKind): readonly IndexedPlace[] | null;
   /** The town a point is in or near, or `null` far from any. */
   townAt(coordinate: Coordinate): PlaceMatch | null;
 }
@@ -121,20 +155,42 @@ const SAID_BY_ITS_MARK = new Set(["gas", "coffee", "road"]);
 /** A park, lake or campground is listed at its gate, its office and its middle: one row, the best one. */
 const SPREAD_OUT = new Set(["park", "camp", "view", "peak", "sight"]);
 const SPREAD_METERS = 13_000;
+/** About 1.3 miles: the squares a stop beside the road can sit in. */
+const BESIDE_DEGREES = 0.025;
 /** Farther than this a small town is somebody else's namesake. */
 const NAMESAKE_MILES = 150;
 
-/** One pump island listed twice, under its brand and its owner, is one stop. */
+/** The square a place sits in and the eight around it, each at least 90 m across: where its twin could be. */
+function* twinSquares(row: Row): Generator<string> {
+  for (let y = -1; y <= 1; y += 1) for (let x = -1; x <= 1; x += 1) yield `${Math.floor(row.lat * 1_000) + y},${Math.floor(row.lon * 700) + x}`;
+}
+
+/**
+ * One pump island listed twice, under its brand and its owner, is one stop.
+ * Each row is compared with its neighbours only: a city holds thousands.
+ */
 function oneListingEach(rows: readonly Scored[]): Scored[] {
   const kept: Scored[] = [];
+  const spread = new Map<string, Row[]>();
+  const squares = new Map<string, number[]>();
   for (const entry of rows) {
     const { row } = entry;
     const name = plainWords(row.name);
-    if (kept.some(({ row: other }) => (SPREAD_OUT.has(row.kind) || row.kind === "place") && SPREAD_OUT.has(other.kind)
-      && plainWords(other.name) === name && haversine(other, row) <= SPREAD_METERS)) continue;
-    const twin = kept.findIndex(({ row: other }) => other.kind === row.kind && haversine(other, row) <= (row.kind === "gas" ? 90 : 40)
-      && (row.kind === "gas" || plainWords(other.name).split(" ")[0] === name.split(" ")[0]));
-    if (twin < 0) kept.push(entry);
+    if ((SPREAD_OUT.has(row.kind) || row.kind === "place") && spread.get(name)?.some((other) => haversine(other, row) <= SPREAD_METERS) === true) continue;
+    let twin = -1;
+    for (const square of twinSquares(row)) {
+      for (const at of squares.get(square) ?? []) {
+        const other = kept[at]!.row;
+        if ((twin < 0 || at < twin) && other.kind === row.kind && haversine(other, row) <= (row.kind === "gas" ? 90 : 40)
+          && (row.kind === "gas" || plainWords(other.name).split(" ")[0] === name.split(" ")[0])) twin = at;
+      }
+    }
+    if (twin < 0) {
+      const home = `${Math.floor(row.lat * 1_000)},${Math.floor(row.lon * 700)}`;
+      squares.set(home, [...(squares.get(home) ?? []), kept.length]);
+      if (SPREAD_OUT.has(row.kind)) spread.set(name, [...(spread.get(name) ?? []), row]);
+      kept.push(entry);
+    }
     // Riders look for the sign out front, not the owner's name.
     else if (row.kind === "gas" && row.brand !== "" && kept[twin]!.row.brand === "") kept[twin] = entry;
   }
@@ -156,6 +212,8 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     return null;
   }
   const rowsFor = (expression: string, limit: number): Row[] => match.all(expression, limit) as unknown as Row[];
+  /** Whether a row really is the kind it is filed under. */
+  const isReal = (row: Row): boolean => row.kind !== "gas" || isGasPump(row);
 
   /** Every typed word must appear; the last one may still be half typed. */
   const wordsOf = (typed: string): string => {
@@ -193,7 +251,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   /** Every place of one kind, nearest first, from the tightest ring that has enough. */
   const nearest = (kind: string, center: Coordinate): Scored[] => {
     for (const ring of RINGS) {
-      const rows = rowsFor(`more:"k${kind}" AND ${ring(center)}`, 600);
+      const rows = rowsFor(`more:"k${kind}" AND ${ring(center)}`, 600).filter(isReal);
       if (rows.length < 8 && ring !== RINGS[2]) continue;
       return rows.map((row) => ({ row, fit: 1, miles: haversine(center, row) / METERS_PER_MILE, score: 0 })).sort((a, b) => a.miles - b.miles);
     }
@@ -244,6 +302,14 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       ...(row.brand === "" ? {} : { brand: row.brand }),
     };
   };
+  const indexed = ({ row }: Scored): IndexedPlace => ({
+    id: `og:${row.id}`, name: row.name, what: row.what, town: row.town, region: row.region, street: row.street, brand: row.brand,
+    coordinate: { lat: row.lat, lon: row.lon }, weight: row.weight,
+  });
+  /** The rows of a kind in a set of squares, one row for a pump listed twice. */
+  const inCells = (names: readonly string[], kind: StopKind, limit: number, keep: (row: Row) => boolean = () => true, anyWord: readonly string[] = []): IndexedPlace[] =>
+    oneListingEach(rowsFor(`more:"k${kind}"${anyWord.length === 0 ? "" : ` AND {name more}:(${anyWord.map((word) => `"${word}"`).join(" OR ")})`} AND cells:(${names.join(" OR ")})`, limit).filter((row) => isReal(row) && keep(row)).map((row) => ({ row, fit: 1, miles: null, score: 0 }))).map(indexed);
+
   const answer = (rows: readonly Scored[], sure: boolean): PlaceIndexAnswer => ({ places: dedupePlaces(oneListingEach(rows.slice(0, 40)).map(placeOf)).slice(0, 8), sure });
 
   const lookUp = (typed: string, bias: Coordinate | undefined): PlaceIndexAnswer => {
@@ -305,6 +371,45 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
         return { places: dedupePlaces([...second.places, ...first.places]).slice(0, 8), sure: true };
       } catch {
         return { places: [], sure: false };
+      }
+    },
+    stopsWithin(area, kind, limit, anyWord) {
+      if (!stocked(area.south, area.west) || !stocked(area.north, area.east)) return null;
+      const [letter, size] = area.north - area.south < 0.4 && area.east - area.west < 0.6 ? ["f", 20] as const : ["g", 4] as const;
+      const names: string[] = [];
+      for (let y = Math.floor(area.south * size); y <= Math.floor(area.north * size); y += 1) {
+        for (let x = Math.floor(-area.east * size); x <= Math.floor(-area.west * size); x += 1) names.push(`${letter}${y}x${x}`);
+      }
+      try {
+        return inCells(names, kind, limit, (row) => row.lat >= area.south && row.lat <= area.north && row.lon >= area.west && row.lon <= area.east, anyWord);
+      } catch {
+        return null;
+      }
+    },
+    stopsBeside(line, kind) {
+      const names = new Set<string>();
+      let from: readonly [number, number] | undefined;
+      for (const point of line) {
+        if (!stocked(point[1], point[0])) return null;
+        const start = from ?? point;
+        from = point;
+        // A step is a third of a square, so a long straight leg skips none.
+        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(point[0] - start[0]), Math.abs(point[1] - start[1])) * 60));
+        for (let step = 0; step <= steps; step += 1) {
+          const lon = start[0] + (point[0] - start[0]) * step / steps;
+          const lat = start[1] + (point[1] - start[1]) * step / steps;
+          for (const y of [lat - BESIDE_DEGREES, lat, lat + BESIDE_DEGREES]) for (const x of [lon - BESIDE_DEGREES, lon, lon + BESIDE_DEGREES]) {
+            names.add(`f${Math.floor(y * 20)}x${Math.floor(-x * 20)}`);
+          }
+        }
+      }
+      try {
+        const all = [...names];
+        const found: IndexedPlace[] = [];
+        for (let at = 0; at < all.length; at += 120) found.push(...inCells(all.slice(at, at + 120), kind, 1_200));
+        return found;
+      } catch {
+        return null;
       }
     },
     townAt(coordinate) {

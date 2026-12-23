@@ -4,8 +4,8 @@
  * cannot answer, so the handler can report it as unavailable instead of
  * pretending the view is empty.
  *
- * - TomTom Search (nearbySearch by category) for stops: fuel, food, coffee,
- *   lodging, camping, motorcycle dealers and viewpoints.
+ * - Our own place file for stops (fuel, food, coffee, lodging, camping,
+ *   motorcycle shops and viewpoints), and TomTom Search outside its area.
  * - TomTom Traffic Incidents v5 for live incidents and closures.
  * - The National Weather Service for active alerts.
  * - The local curvature and Gravel Atlas catalogues for great roads and gravel.
@@ -33,6 +33,8 @@ import {
 } from "@/application/map-layers";
 import type { GravelAtlasCorridor, GravelAtlasPort } from "@/application/roads/gravel-atlas";
 import { MIN_GREAT_ROAD_RATING, type KnownRoadsPort } from "@/application/roads/known-roads";
+import { placeIndexFromEnv } from "@/server/geocoding/place-index";
+import { indexedStopsInView } from "@/server/places/indexed-stops";
 import { nwsUserAgentFromEnv } from "@/infrastructure/weather/config";
 
 export interface ProviderContext {
@@ -194,11 +196,15 @@ export function parseTomTomStops(payload: unknown, layerId: MapLayerId, bounds: 
   });
 }
 
-export const tomtomStopsProvider: LayerProvider = {
-  id: "tomtom",
+/** Fuel, food, beds and views: from our own place file where it has the ground, from TomTom elsewhere. */
+export const stopsProvider: LayerProvider = {
+  id: "stops",
   layers: Object.keys(TOMTOM_STOP_CATEGORIES) as MapLayerId[],
   ttlMs: 30 * 60_000,
   async load(bounds, layers, context) {
+    const index = placeIndexFromEnv(context.env);
+    const ours = index === null ? [] : layers.map((layerId) => indexedStopsInView(index, bounds, layerId));
+    if (index !== null && ours.every((stops) => stops !== null)) return ours.flat();
     const key = tomtomKey(context.env);
     if (key === null) throw new Error("No TomTom key");
     const lat = ((bounds.south + bounds.north) / 2).toFixed(5);

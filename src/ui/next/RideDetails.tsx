@@ -40,7 +40,7 @@ export function RideDetails({ card, route, document, providers, onAddStop, onEdi
       </section>
       {providers?.mapLayers === undefined ? null : (
         <section>
-          <PlannerFuelAlong route={route} source={providers.mapLayers} onAddStop={onAddStop}
+          <PlannerFuelAlong title="Gas" route={route} source={providers.mapLayers} onAddStop={onAddStop}
             usableRangeMiles={range !== undefined && Number.isFinite(range) ? Math.max(0, range - (bike.reserveMiles ?? 0)) : null} />
         </section>
       )}
