@@ -12,11 +12,11 @@ import { describe, expect, it, vi } from "vitest";
 import { createRideDocument, defaultRideIntent } from "@/domain/ride/create";
 import { newRideId, newPointId, type PointId } from "@/domain/ride/ids";
 import type { RideCommand } from "@/domain/ride/commands";
-import type { Coordinate, RidePoint } from "@/domain/ride/types";
+import type { Coordinate, RideDocument, RidePoint } from "@/domain/ride/types";
 import {
   createRideDocumentStore,
   bikeCommand,
-  surpriseLoopCommand, roadCharacterCommand, surfacePreferenceCommand,
+  directionsCommand, surpriseLoopCommand, roadCharacterCommand, surfacePreferenceCommand,
   placeFinishCommand,
   placeStartCommand,
   clearRideCommand,
@@ -329,6 +329,51 @@ describe("Clear route takes the ride's name with it", () => {
 
     store.getState().undo();
     expect(store.getState().document.title).toBeNull();
+  });
+
+  it.each([
+    ["a new loop", (ride: RideDocument) => surpriseLoopCommand(ride, { coordinate: ORIGIN, accuracyMeters: 10, observedAt: FIXED }, { heading: "north", targetMinutes: 120, toleranceMinutes: 20 })],
+    ["directions somewhere else", (ride: RideDocument) => directionsCommand(ride, { label: "Jim Thorpe", coordinate: DESTINATION, provider: "test" }, { coordinate: ORIGIN, accuracyMeters: 10, observedAt: FIXED })],
+  ])("%s does not keep the old ride's name, and Undo brings the ride back named", (_what, replace) => {
+    // QA 2026-12-22: a loop asked for over "Lunch Run to Hermy's" was still called that.
+    const store = createRideDocumentStore({ now, document: { ...createRideDocument({ now: FIXED }), title: "Lunch Run" } });
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    store.getState().dispatch(replace(store.getState().document));
+    expect(store.getState().document.title).toBeNull();
+    store.getState().undo();
+    expect(store.getState().document.title).toBe("Lunch Run");
+  });
+
+  it("a new ride planned over one that is still open is its own ride, and Undo and Redo cross between the two", () => {
+    // QA 2026-12-22: the new loop said Resume and was added to the open ride's recording.
+    const open = { ...createRideDocument({ now: FIXED }), title: "Lunch Run" };
+    const store = createRideDocumentStore({ now, document: open, openRideId: () => open.rideId });
+    const loop = (minutes: number): void => { store.getState().dispatch(surpriseLoopCommand(store.getState().document, { coordinate: ORIGIN, accuracyMeters: 10, observedAt: FIXED }, { heading: "north", targetMinutes: minutes, toleranceMinutes: 20 })); };
+    // An edit is still the same ride.
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    expect(store.getState().document.rideId).toBe(open.rideId);
+
+    loop(120);
+    const first = store.getState().document.rideId;
+    expect(first).not.toBe(open.rideId);
+    // The new ride is not the open one, so replacing it again keeps its id.
+    loop(180);
+    expect(store.getState().document.rideId).toBe(first);
+
+    store.getState().undo();
+    expect(store.getState().document.rideId).toBe(first);
+    store.getState().undo();
+    expect([store.getState().document.rideId, store.getState().document.title]).toEqual([open.rideId, "Lunch Run"]);
+    store.getState().redo();
+    expect([store.getState().document.rideId, store.getState().document.title]).toEqual([first, null]);
+  });
+
+  it("keeps a ride's identity when nothing is open", () => {
+    const store = createRideDocumentStore({ now, openRideId: () => null });
+    const { rideId } = store.getState().document;
+    store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+    store.getState().dispatch(clearRideCommand(store.getState().document));
+    expect(store.getState().document.rideId).toBe(rideId);
   });
 
   it("leaves an unnamed ride unnamed", () => {

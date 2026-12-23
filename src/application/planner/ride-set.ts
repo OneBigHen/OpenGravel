@@ -80,7 +80,8 @@ const REASONS: Readonly<Record<string, string>> = {
   "Fewest busy roads": "quietest roads",
 };
 
-export function rideSetWords(rides: readonly RideSetEntry[], loop: boolean): readonly RideSetWords[] {
+/** `title` is the ride's own name (a Library ride, a saved one); it leads the set and is never swapped for a road. */
+export function rideSetWords(rides: readonly RideSetEntry[], loop: boolean, title: string | null = null): readonly RideSetWords[] {
   const words = routeChoiceWords(rides.map((ride) => ride.card));
   const roads = rides.map((ride) => namedRoads(ride.instructions));
   const used = new Set<string>();
@@ -88,10 +89,11 @@ export function rideSetWords(rides: readonly RideSetEntry[], loop: boolean): rea
     const beside = new Set(roads.flatMap((names, other) => (other === index ? [] : names.slice(0, 3))));
     const heading = loop ? headsToward(ride.line) : null;
     const own = roads[index] ?? [];
-    const fallback = heading === null ? (loop ? `Loop ${index + 1}` : `Way ${index + 1}`) : `${capital(heading)} loop`;
+    const fallback = heading === null ? (loop ? `Loop ${index + 1}` : rides.length === 1 ? "Your route" : `Way ${index + 1}`) : `${capital(heading)} loop`;
     const road = own.find((name) => !beside.has(name) && !used.has(name)) ?? own.find((name) => !used.has(name));
-    const name = road === undefined ? fallback : loop ? `${shortRoad(road)} loop` : `Via ${shortRoad(road)}`;
-    if (road !== undefined) used.add(road);
+    const named = index === 0 ? title?.trim() || null : null;
+    const name = named !== null ? named : road === undefined ? fallback : loop ? `${shortRoad(road)} loop` : `Via ${shortRoad(road)}`;
+    if (road !== undefined && named === null) used.add(road);
     const word = REASONS[words[ride.card.routeId] ?? ""];
     const bends = ride.card.measurements?.curvyMi ?? null;
     const parts = [

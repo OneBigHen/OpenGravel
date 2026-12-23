@@ -51,8 +51,11 @@ describe("which home this device shows", () => {
     expect(boot()).toBe(true);
     window.history.replaceState(null, "", "/?ui=classic");
     expect(boot()).toBe(false);
-    window.history.replaceState(null, "", "/rides");
-    expect(boot()).toBe(false);
+    // The Library's pages and a ride's own page change too; every other page looks the same in both.
+    for (const [path, hidden] of [["/rides", true], ["/explore?lens=things", true], ["/explore/some-ride", true], ["/explore/hikes/a-trail", false], ["/rides/passport", false], ["/settings", false], ["/ride", false]] as const) {
+      window.history.replaceState(null, "", path);
+      expect([path, boot()]).toEqual([path, hidden]);
+    }
     (await load()).clearUiLayoutBoot();
   });
 });

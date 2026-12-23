@@ -673,6 +673,15 @@ function keepMeasured(prepared: PreparedRoute): void {
   }
 }
 
+/** The rider went back to this line: a reload opens on it again too. */
+function keepAgain(prepared: PreparedRoute): void {
+  try {
+    keptStorage()?.setItem(KEPT_ROUTE_STORAGE_KEY, JSON.stringify(prepared));
+  } catch {
+    // Not keeping it only costs a replan after a reload, as before.
+  }
+}
+
 /** The ride was edited (or replaced): its catalog line is no longer its answer. */
 export function forgetKeptRoute(options: { readonly storage?: PreparedRouteStorage | null } = {}): void {
   const storage = options.storage === undefined ? keptStorage() : options.storage;
@@ -854,7 +863,7 @@ export function preparedRouteSession(prepared: PreparedRoute): PlanningSessionSn
  */
 export function withPreparedRoute(
   service: ClientPlanningService,
-  prepared: PreparedRoute | null,
+  handed: PreparedRoute | null,
   options: {
     /** The ride moved on from its catalog line (an edit, or another ride). */
     readonly onDiverged?: () => void;
@@ -862,14 +871,17 @@ export function withPreparedRoute(
     readonly measure?: (geometryRef: GeometryRef) => Promise<RouteEvidence | null>;
   } = {},
 ): ClientPlanningService {
-  if (prepared === null) return service;
+  if (handed === null) return service;
+  let prepared = handed;
   let preparedSession = preparedRouteSession(prepared);
   /** A real attempt has begun: the controller owns the answer from now on. */
   let live = false;
+  /** The rider went back to this ride after others were planned: its line answers again. */
+  let returned = false;
   const listeners = new Set<() => void>();
 
   const ownsAnswer = (inner: PlanningSessionSnapshot): boolean =>
-    !live
+    returned || !live
     && inner.phase === "idle"
     && inner.committedBundle === null
     && inner.lastGoodBundle === null
@@ -881,10 +893,10 @@ export function withPreparedRoute(
     measuring = true;
     void options.measure?.(prepared.geometryRef).then((measured) => {
       if (measured === null) return;
-      const known: PreparedRoute = { ...prepared, evidence: { ...measured, ...prepared.evidence } };
-      keepMeasured(known);
-      preparedSession = preparedRouteSession(known);
-      if (!live) for (const notify of [...listeners]) notify();
+      prepared = { ...prepared, evidence: { ...measured, ...prepared.evidence } };
+      keepMeasured(prepared);
+      preparedSession = preparedRouteSession(prepared);
+      if (returned || !live) for (const notify of [...listeners]) notify();
     }).catch(() => undefined);
   };
 
@@ -894,10 +906,19 @@ export function withPreparedRoute(
       return ownsAnswer(inner) ? preparedSession : inner;
     },
     begin: (input): Promise<void> => {
+      if (live && !returned && input.backTo === prepared.rideRevision && input.rideId === prepared.rideId) {
+        prepared = { ...prepared, rideRevision: input.rideRevision };
+        preparedSession = preparedRouteSession(prepared);
+        returned = true;
+        service.cancel();
+        keepAgain(prepared);
+        for (const notify of [...listeners]) notify();
+        return Promise.resolve();
+      }
       // The same ride at the same revision is the catalog ride, unchanged: a
       // restore after a reload asks for it again, and re-planning it would
       // replace the published line with a different one. Keep the line.
-      if (!live && input.fresh !== true && input.rideId === prepared.rideId && input.rideRevision === prepared.rideRevision) {
+      if ((returned || !live) && input.fresh !== true && input.rideId === prepared.rideId && input.rideRevision === prepared.rideRevision) {
         return Promise.resolve();
       }
       // An edit, another ride, or the rider's own "Plan it again" owns the answer from now on.
@@ -905,6 +926,7 @@ export function withPreparedRoute(
         options.onDiverged?.();
       }
       live = true;
+      returned = false;
       return service.begin(input);
     },
     cancel: (): void => service.cancel(),

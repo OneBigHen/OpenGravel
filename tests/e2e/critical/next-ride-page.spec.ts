@@ -1,0 +1,107 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * The redesign's page for one Library ride (`/?ui=next`): the home's map and
+ * sheet, and one Start that starts the ride. Off unless asked for.
+ */
+const NEAR = { longitude: -75.1, latitude: 40.18, accuracy: 10 };
+
+async function openRide(page: Page): Promise<void> {
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation(NEAR);
+  await page.goto("/explore/sample-ridge-loop?ui=next");
+  await expect(page.getByTestId("ride-page")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("ride-page-start")).toBeEnabled();
+}
+
+test.describe("a library ride's page in the redesign", () => {
+  test.use({ viewport: { width: 440, height: 956 }, hasTouch: true });
+
+  test("everyone else keeps today's page", async ({ page }) => {
+    await page.goto("/explore/sample-ridge-loop");
+    await expect(page.getByTestId("ride-this")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("ride-page")).toHaveCount(0);
+  });
+
+  test("one Start starts the ride, with no second screen to press Start on", async ({ page }) => {
+    await openRide(page);
+    const name = await page.getByRole("heading", { level: 1 }).innerText();
+    await expect(page.getByTestId("ride-page-numbers")).toContainText(/\d+(\.\d)? mi/);
+    // The whole answer is on the first screen: name, numbers, Start and the way back.
+    for (const part of [page.getByRole("heading", { level: 1 }), page.getByTestId("ride-page-numbers"), page.getByTestId("ride-page-start"), page.getByRole("link", { name: "Back to the Library" })]) await expect(part).toBeInViewport({ ratio: 1 });
+    await page.getByTestId("ride-page-start").click();
+    await expect(page).toHaveURL(/\/ride$/, { timeout: 60_000 });
+    await expect(page.getByTestId("ride-focus")).toBeVisible();
+    await page.goto("/");
+    await expect(page.getByTestId("next-ride-card").first()).toContainText(name, { timeout: 20_000 });
+  });
+
+  test("Start never runs over a ride that is still open", async ({ page }) => {
+    await openRide(page);
+    await page.getByTestId("ride-page-start").click();
+    await expect(page.getByTestId("ride-focus")).toBeVisible({ timeout: 60_000 });
+    await openRide(page);
+    await page.getByTestId("ride-page-start").click();
+    await expect(page.getByRole("alert").filter({ hasText: "still open" })).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/$/);
+    // It stays put: the refused start does not try again by itself.
+    await page.reload();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.waitForTimeout(1_500);
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("the ride opens on the home as itself, never as a nameless one first", async ({ page }) => {
+    await openRide(page);
+    const name = await page.getByRole("heading", { level: 1 }).innerText();
+    const ground = (await page.getByTestId("ride-page-numbers").locator("> span").last().innerText()).trim();
+    await page.getByTestId("ride-page-grip").click();
+    await expect(page.getByTestId("ride-page-details")).toContainText("Closures not checked for this ride");
+    await page.evaluate(() => {
+      const seen: string[] = []; Object.assign(window, { seen });
+      new MutationObserver(() => document.querySelectorAll('[data-testid="next-ride-card"] strong, .og-next__problem').forEach((element) => { const text = element.textContent ?? ""; if (!seen.includes(text)) seen.push(text); }))
+        .observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
+    await page.getByTestId("ride-page-open").click();
+    await expect(page.getByTestId("next-ride-card").first()).toContainText(name, { timeout: 20_000 });
+    await expect(page.getByTestId("next-ride-card").first()).toContainText(ground);
+    await expect(page.getByTestId("start-ride")).toBeEnabled();
+    expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([name]);
+  });
+
+  test("a finger on the card or on Start pulls the sheet up, not only the handle", async ({ page }) => {
+    // QA 2026-12-22, iPhone simulator: the phone kept the swipe for scrolling and the sheet stayed down.
+    const cdp = await page.context().newCDPSession(page);
+    const pullUp = async (testId: string): Promise<void> => {
+      const box = (await page.getByTestId(testId).first().boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 12; step += 1) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - step * 22 }] }); await page.waitForTimeout(16); }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    for (const part of ["ride-page-numbers", "ride-page-start"]) {
+      await openRide(page);
+      await expect(page.getByTestId("ride-page")).toHaveAttribute("data-sheet", "low");
+      await pullUp(part);
+      await expect(page.getByTestId("ride-page")).not.toHaveAttribute("data-sheet", "low");
+    }
+    await expect(page).toHaveURL(/explore/);
+    await page.goto("/");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await pullUp("start-ride");
+    await expect(page.getByTestId("next-planner")).not.toHaveAttribute("data-sheet", "low");
+  });
+
+  test("it fits the smallest phone, and Save keeps the ride", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openRide(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.getByTestId("ride-page-start")).toBeInViewport({ ratio: 1 });
+    const save = page.getByTestId("ride-page-save");
+    await save.click();
+    await expect(save).toHaveAttribute("aria-pressed", "true");
+    const name = await page.getByRole("heading", { level: 1 }).innerText();
+    await page.goto("/rides?tab=saved");
+    await expect(page.getByRole("button", { name: `Open ${name}` })).toBeVisible();
+  });
+});

@@ -141,6 +141,8 @@ describe("Explore ride-this handoff", () => {
     ]));
     // The truth line speaks the ride's own mileage, never "unknown".
     expect(card?.truth?.[0]).toEqual({ tone: "good", text: "1.6 mi dirt" });
+    // The redesigned home's card reads this one; it said "surface unknown" for the ride its own page had measured.
+    expect(card?.publishedSurface).toBe("Mostly paved · 1.6 mi dirt");
   });
 
   it("says what its line measured once that is known, in the words and on the strip alike", async () => {
@@ -383,6 +385,32 @@ describe("Explore ride-this handoff", () => {
     expect(inner.begin).toHaveBeenCalledOnce();
     expect(kept.getItem(KEPT_ROUTE_STORAGE_KEY)).toBeNull();
     expect(readKeptRoute(document.rideId, { storage: kept })).toBeNull();
+  });
+
+  it("shows the ride's own line again when the rider goes back to it, never a new plan of it", async () => {
+    // QA 2026-12-22: back to "Lunch Run to Hermy's" gave 62 mi / 2 h 40 under that name, not its 63 mi / 2 h 15.
+    const { prepared: record } = await prepared();
+    const intent = createExploreDerivative(entry(), NOW).intent;
+    const inner = idleService();
+    const service = withPreparedRoute(inner.service, record);
+    const ask = (rideRevision: number, backTo?: number) => service.begin({ rideId: record.rideId, rideRevision, intent, ...(backTo === undefined ? {} : { backTo }) });
+    const heard = vi.fn();
+    service.subscribe(heard);
+    const { rideRevision: opened } = record;
+    await ask(opened + 6);
+    expect(service.snapshot().committedBundle).toBeNull();
+
+    await ask(opened + 12, opened);
+    expect(inner.begin).toHaveBeenCalledOnce();
+    expect(heard).toHaveBeenCalled();
+    const back = service.snapshot().committedBundle!;
+    expect([back.candidates[0]!.geometryRef, back.rideRevision]).toEqual([record.geometryRef, opened + 12]);
+
+    // Going back to anything else, or a later edit, is planned as always.
+    await ask(opened + 13);
+    await ask(opened + 14, opened + 6);
+    expect(inner.begin).toHaveBeenCalledTimes(3);
+    expect(service.snapshot().committedBundle).toBeNull();
   });
 
   it("shows the surface once the line is measured, and keeps it for the next time it opens", async () => {

@@ -274,7 +274,7 @@ test("shows rides near the rider this weekend, opens one, and tells the truth ab
   await expect(truth).toBeVisible();
   await expect(truth.locator(".og-truth__line")).toHaveCount(3);
   await expect(truth).toContainText(/Surface unknown|\d+(?:\.\d+)? mi (?:gravel|dirt|unpaved)|all paved/);
-  await expect(truth).toContainText("Closures are checked once it's on the map");
+  await expect(truth).toContainText("Closures not checked for this ride");
   await expect(page.getByRole("group", { name: "Long-trip considerations" })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Long-trip consideration list" })).toHaveCount(0);
   // Share and GPX live under "Take it with you"; the bar is the two commitments.

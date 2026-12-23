@@ -29,10 +29,12 @@ import {
   RIDE_FOCUS_PATH,
   startFreeRideFromPlanner,
   startBreadcrumbFromPlanner,
+  ANOTHER_RIDE_OPEN,
   startRideFromHandoff,
   type RideHandoffRequest,
   type RideStartOutcome,
 } from "@/application/ride-session/ride-focus-handoff";
+import { peekApproach, requestApproach } from "@/application/ride-session/approach-request";
 import { createRideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
 import { createRecordingRepository } from "@/infrastructure/storage/recording-repository";
 import { createRideSessionController } from "@/application/ride-session/ride-session-controller";
@@ -61,7 +63,7 @@ import { useActivityMode } from "@/ui/stores/activity-mode";
 import { clearUiLayoutBoot, useUiLayout } from "@/ui/stores/ui-layout";
 import { RideAdvisorProvider, type AdvisorAppliedNext } from "@/ui/planner/RideAdvisor";
 import { isPlanningInFlight, nextPlacementTarget } from "@/application/planner/planner-view-model";
-import { createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
+import { askOncePerLine, createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
 import { createPlanningSessionStore } from "@/ui/stores/planning-session-store";
 import { createRideDocumentStore } from "@/ui/stores/ride-document-store";
 import { activeBike, createGarage, snapshotOf } from "@/application/garage/garage-model";
@@ -113,6 +115,8 @@ export interface PlannerClientProps {
   /** The public Mapbox token the `mapbox` basemap draws with (OGV-D-265). */
   readonly mapboxToken?: string;
 }
+
+const askLineFacts = askOncePerLine((line) => fetchLineFacts(line));
 
 // Its own bundle: riders on today's planner never download it.
 const NextPlanner = dynamic(() => import("@/ui/next/NextPlanner").then((mod) => mod.NextPlanner));
@@ -245,7 +249,7 @@ export function PlannerClient({
     };
   }, []);
   // A GPX or a ready-made ride is a bare line: ask for its turns and surface while it is on screen.
-  const startTurns = useMemo(() => createStartWithTurns({ geometry: geometryStore, fetchFacts: fetchLineFacts, kept: ridePacks }), [geometryStore, ridePacks]);
+  const startTurns = useMemo(() => createStartWithTurns({ geometry: geometryStore, fetchFacts: askLineFacts, kept: ridePacks }), [geometryStore, ridePacks]);
   const planningSessionStore = useMemo(
     () => createPlanningSessionStore({
       // A route the rider just opened from Explore arrives as the answer it was
@@ -279,9 +283,10 @@ export function PlannerClient({
         bootstrapPointer,
         restoreRideId: restoreRequest?.rideId ?? null,
         restoreMessage: restoreRequest?.message ?? null,
+        openRideId: () => { const read = rideFocusPointer.read(); return read.status === "found" ? read.pointer.rideId : null; },
         newRideBike: () => snapshotOf(activeBike(garageStorage.read())),
       }),
-    [repository, bootstrapPointer, restoreRequest, garageStorage],
+    [repository, bootstrapPointer, restoreRequest, garageStorage, rideFocusPointer],
   );
 
   /**
@@ -329,6 +334,19 @@ export function PlannerClient({
     return { kind: "planning" };
   }, [rideDocumentStore, planningSessionStore]);
 
+  // The pointer can outlive a finished ride; the journal's own end time decides.
+  const rideInProgress = useCallback(async (rideId?: string): Promise<boolean> => {
+    const read = rideSessions.pointer.read();
+    if (read.status !== "found") return false;
+    if (rideId !== undefined && String(read.pointer.rideId) !== rideId) return false;
+    try {
+      const open = (await rideSessions.sessions.listSessions()).find((row) => row.sessionId === read.pointer.sessionId);
+      return open !== undefined && open.endedAt === null;
+    } catch {
+      return false;
+    }
+  }, [rideSessions]);
+
   const startRide = useCallback(
     async (request: RideHandoffRequest): Promise<RideStartOutcome> => {
       // The route being ridden is the one on screen: a better one that is still
@@ -336,9 +354,14 @@ export function PlannerClient({
       const shownRoute = planningSessionStore.getState().snapshot.selectedRouteId;
       if (shownRoute !== null) planningSessionStore.getState().selectRoute(shownRoute);
       // A session for *this* ride is resumed rather than duplicated (8 §1: one
-      // physical activity). A session for another ride is left in its own
-      // journal; picking between two active sessions is not this wave's.
+      // physical activity). Another ride that is still open comes first: the
+      // pointer holds one ride, so starting over it would strand its recording.
       const read = rideSessions.pointer.read();
+      if (read.status === "found" && read.pointer.rideId !== request.rideId && (await rideInProgress())) {
+        // Asked to start by itself: from here on it waits for the rider's Start.
+        if (peekApproach(String(request.rideId))) requestApproach(String(request.rideId), { autoStart: false });
+        return { outcome: "rejected", sessionId: read.pointer.sessionId, message: ANOTHER_RIDE_OPEN };
+      }
       const existingSessionId =
         read.status === "found" && read.pointer.rideId === request.rideId
           ? read.pointer.sessionId
@@ -361,7 +384,7 @@ export function PlannerClient({
       }
       return outcome;
     },
-    [planningSessionStore, recordingWorkflow, rideSessions, router, startTurns],
+    [planningSessionStore, recordingWorkflow, rideInProgress, rideSessions, router, startTurns],
   );
   const recordRide = useCallback(
     async (document: RideDocument) => {
@@ -380,18 +403,6 @@ export function PlannerClient({
     },
     [repository, router],
   );
-  // The pointer can outlive a finished ride; the journal's own end time decides.
-  const rideInProgress = useCallback(async (rideId?: string): Promise<boolean> => {
-    const read = rideSessions.pointer.read();
-    if (read.status !== "found") return false;
-    if (rideId !== undefined && String(read.pointer.rideId) !== rideId) return false;
-    try {
-      const open = (await rideSessions.sessions.listSessions()).find((row) => row.sessionId === read.pointer.sessionId);
-      return open !== undefined && open.endedAt === null;
-    } catch {
-      return false;
-    }
-  }, [rideSessions]);
   const startFreeRide = useCallback(
     async (document: RideDocument): Promise<RideStartOutcome> => {
       const outcome = await startFreeRideFromPlanner({

@@ -82,6 +82,41 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
   });
 
+  test("a place is found and planned without leaving the new home", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByRole("button", { name: "Go to a place" }).click();
+    await page.getByTestId("next-place-search").fill("hawk");
+    await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    await expect(page.getByTestId("next-ask")).toHaveCount(0);
+    await expect(page.getByTestId("next-ask-open")).toContainText("Hawk Mountain", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  });
+
+  test("another ride never runs into the one still open", async ({ page }) => {
+    // QA 2026-12-22, iPhone simulator: Start said Resume on a new ride to Jim Thorpe, and would have added it to the old recording.
+    await openNext(page);
+    const start = page.getByTestId("start-ride");
+    await expect(start).toBeEnabled({ timeout: 20_000 });
+    await start.click();
+    await expect(page).toHaveURL(/\/ride$/);
+    await expect(page.getByTestId("ride-focus")).toBeVisible();
+    await page.goto("/");
+    await expect(start).toHaveText("Resume", { timeout: 20_000 });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByRole("radio", { name: "3 h" }).check();
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-ask-open")).toContainText("3 h");
+    await expect(start).toHaveText("Start", { timeout: 20_000 });
+    await expect(start).toBeEnabled();
+    await start.click();
+    await expect(page.getByRole("alert").filter({ hasText: "still open" })).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    await page.getByTestId("next-resume").click();
+    await expect(page.getByTestId("ride-focus")).toBeVisible();
+  });
+
   test("the details open from the grip, and the same ride opens in today's planner and back", async ({ page }) => {
     await openNext(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });

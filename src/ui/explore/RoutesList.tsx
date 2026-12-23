@@ -11,6 +11,8 @@ import { FLAG, type IndexRow } from "@/application/route-library/types";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
 import { rowLengthText } from "@/ui/explore/RoutesMapCard";
 import { rememberListPosition } from "@/ui/explore/list-position";
+import { RowMiles } from "@/ui/next/LibraryTabs";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 
 /** Rides shown before "Show more". */
 export const LIBRARY_PAGE = 30;
@@ -52,7 +54,10 @@ export function ShapeThumb({ card, name, className }: { readonly card: string | 
 }
 
 function LibraryRow({ row, sources, origin }: { readonly row: IndexRow; readonly sources: readonly string[]; readonly origin: readonly [number, number] | undefined }) {
-  const length = rowLengthText(row);
+  const next = useUiLayout() === "next";
+  const text = rowLengthText(row);
+  // The redesign lines the miles up on the right; the row then says only the time.
+  const length = next && text !== null ? (text.split(" · ")[1] ?? null) : text;
   const credit = creditWord(row, sources);
   const away = awayWords(row, origin);
   return (
@@ -80,6 +85,7 @@ function LibraryRow({ row, sources, origin }: { readonly row: IndexRow; readonly
             {credit === null ? null : <span className="og-explore-card__byline">{credit}</span>}
           </span>
         </span>
+        {next ? <RowMiles meters={row.mi === null ? null : row.mi * 1609.344} /> : null}
       </Link>
     </li>
   );

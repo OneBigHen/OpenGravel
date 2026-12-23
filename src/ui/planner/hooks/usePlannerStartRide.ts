@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { isPlanningInFlight } from "@/application/planner/planner-view-model";
 import type { PlanningSessionSnapshot } from "@/application/planner/planning-session";
 import {
+  ANOTHER_RIDE_OPEN,
   type PlannerRideActions,
   type RideHandoffOutcome,
 } from "@/application/ride-session/ride-focus-handoff";
@@ -23,6 +24,8 @@ import { useRideResuming } from "./useRideResuming";
 export interface PlannerRideStart {
   readonly state: "idle" | "starting";
   readonly message: string | null;
+  /** Start was refused because another ride is still open: offer the way back to it. */
+  readonly blockedByOpenRide?: boolean;
   /** This ride is already being ridden: Start takes the rider back to it. */
   readonly resuming: boolean;
 }
@@ -34,13 +37,15 @@ export function usePlannerStartRide(input: {
   readonly sketchError: string | null;
   readonly session: PlanningSessionSnapshot;
   readonly document: RideDocument;
+  /** Asked before every start, by hand or by itself. False: not now, and the caller says why. */
+  readonly mayStart?: () => Promise<boolean>;
 }): {
   readonly rideStart: PlannerRideStart;
   readonly handleStartPressed: () => void;
   readonly startAfterDrawing: boolean;
   readonly drawingStartFailed: boolean;
 } {
-  const { rideActions, rideHandoff, sketchPanelProps, sketchError, session, document } = input;
+  const { rideActions, rideHandoff, sketchPanelProps, sketchError, session, document, mayStart } = input;
   const [rideStart, setRideStart] = useState<Omit<PlannerRideStart, "resuming">>({ state: "idle", message: null });
 
   /**
@@ -52,9 +57,13 @@ export function usePlannerStartRide(input: {
     if (rideActions === undefined || rideHandoff.outcome !== "ready") return;
     setRideStart({ state: "starting", message: null });
     try {
+      if (mayStart !== undefined && !(await mayStart())) {
+        setRideStart({ state: "idle", message: null });
+        return;
+      }
       const outcome = await rideActions.start(rideHandoff.request);
       if (outcome.outcome === "rejected") {
-        setRideStart({ state: "idle", message: outcome.message });
+        setRideStart({ state: "idle", message: outcome.message, blockedByOpenRide: outcome.message === ANOTHER_RIDE_OPEN });
         return;
       }
       // A successful start navigates away; the surface must not flash an idle
@@ -69,7 +78,7 @@ export function usePlannerStartRide(input: {
             : "The ride could not be started.",
       });
     }
-  }, [rideActions, rideHandoff]);
+  }, [rideActions, rideHandoff, mayStart]);
 
   const [startAfterDrawing, setStartAfterDrawing] = useState(false);
   const handleStartPressed = useCallback((): void => {

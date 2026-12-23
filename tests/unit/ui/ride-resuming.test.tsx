@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRideDocument } from "@/domain/ride/create";
 
 import { useRideResuming } from "@/ui/planner/hooks/useRideResuming";
-import { RideActions } from "@/ui/planner/RideActions";
+import { RideActions, StartError } from "@/ui/planner/RideActions";
 
 afterEach(() => cleanup());
 
@@ -36,6 +36,15 @@ describe("the planner's Start when this ride is already being ridden", () => {
     const { result } = renderHook(() => useRideResuming(failing, "ride-a"));
     await waitFor(() => expect(failing).toHaveBeenCalled());
     expect(result.current).toBe(false);
+  });
+
+  it("offers the way back when Start was refused for another open ride", () => {
+    const start = { refusal: null, starting: false, error: "Your last ride is still open.", onStart: vi.fn() };
+    const { rerender } = render(<StartError start={start} />);
+    expect(screen.queryByRole("link")).toBeNull();
+    rerender(<StartError start={{ ...start, blockedByOpenRide: true }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Your last ride is still open.");
+    expect(screen.getByRole("link", { name: "Back to your open ride" })).toHaveAttribute("href", "/ride");
   });
 
   it("the Start button says Back to your ride", () => {

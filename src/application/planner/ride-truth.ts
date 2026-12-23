@@ -388,16 +388,20 @@ function storedBikeLine(summary: string | undefined, bike: RideTruthBike | undef
   }
   // The stored catalog line carries no rough-track measurement, so the rest of
   // the bike's fit is unchecked. A ride the bike is set up for is not "fine".
-  // Said as when it will be known, not as a failure (QA 2026-12-15: riders read
+  // Said as not done yet, not as a failure (QA 2026-12-15: riders read
   // "check did not run" as a broken app).
-  return { tone: "unknown", text: "Rough sections are checked for your bike once it's on the map" };
+  return { tone: "unknown", text: "Rough sections not checked for your bike yet" };
 }
 
-/** The three lines a curated ride page shows, in the same order as a plan. */
+/**
+ * The three lines a curated ride page shows, in the same order as a plan. A
+ * ready-made line is ridden as it is, never planned, so no closure check runs on
+ * it later either: the page must not promise one.
+ */
 export function storedRideTruth(input: StoredRideTruthInput): RideTruth {
   const checked: RideTruthLine = input.closuresCheckedToday === true
     ? { tone: "good", text: "Checked today" }
-    : { tone: "unknown", text: "Closures are checked once it's on the map" };
+    : { tone: "unknown", text: "Closures not checked for this ride" };
   return [
     storedSurfaceLine(input.surfaceSummary),
     storedBikeLine(input.surfaceSummary, input.bike),

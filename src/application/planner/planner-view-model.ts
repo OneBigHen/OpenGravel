@@ -225,6 +225,8 @@ export interface RouteCardVm {
    * never `0` by implication (`OGV-D-251`).
    */
   readonly unknownSurfaceMi: number | null;
+  /** The surface a ready-made ride was published with, until its own line is measured. */
+  readonly publishedSurface?: string;
   /**
    * The numbers the one-word option comparison reads. Optional for injected
    * view models; absent is unmeasured, so no word is claimed from it.
@@ -899,6 +901,7 @@ function routeCards(
         unpavedMi: milesToTenth(unpaved),
         busyShare: busyRoadShare(candidate.evidence["busyRoads"]),
       },
+      ...(publishedSurface === undefined ? {} : { publishedSurface }),
       whyKey: `why-${candidate.id}`,
       trafficLabel:
         ownTraffic === "Traffic unknown" && routeTraffic?.routeId === candidate.id

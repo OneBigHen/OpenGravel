@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { CommunityRouteError, removeCommunityRoute } from "@/application/community/route-sharing-client";
 import { ownerTokenFor } from "@/ui/community/community-owner-token";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 import { hiddenRouteIds, setRouteHidden } from "@/ui/explore/hidden-routes";
 export { ShareWithEveryone } from "@/ui/community/GroupRouteShare";
 
@@ -84,27 +85,27 @@ function OwnerRemoval({ routeId, name, ownerToken }: {
 }
 
 function HideOnThisDevice({ routeId }: { readonly routeId: string }) {
+  const next = useUiLayout() === "next";
   const [hidden, setHidden] = useState(() => hiddenRouteIds().has(routeId));
   const [error, setError] = useState<string | null>(null);
   return (
     <section className="og-community-action" aria-label="Hide this route on this device">
       <p>
-        This route stays on Explore for everyone. Hiding it only changes what you see on this device.
+        This route stays {next ? "in the Library" : "on Explore"} for everyone. Hiding it only changes what you see on this device.
       </p>
       <button
         type="button"
         className="og-secondary"
         onClick={() => {
-          const next = !hidden;
-          if (setRouteHidden(routeId, next)) {
-            setHidden(next);
+          if (setRouteHidden(routeId, !hidden)) {
+            setHidden(!hidden);
             setError(null);
           } else {
             setError("Your browser did not keep that setting.");
           }
         }}
       >
-        {hidden ? "Show on my Explore" : "Hide from my Explore"}
+        {next ? (hidden ? "Show in my Library" : "Hide from my Library") : hidden ? "Show on my Explore" : "Hide from my Explore"}
       </button>
       {error !== null ? <p role="alert" className="og-community-action__error">{error}</p> : null}
       {error === null && hidden ? <p role="status">Hidden on this device.</p> : null}

@@ -1,4 +1,10 @@
+"use client";
+
+import { useEffect } from "react";
 import Link from "next/link";
+
+import { Icon } from "@/ui/next/icons";
+import { clearUiLayoutBoot, useUiLayout } from "@/ui/stores/ui-layout";
 
 /**
  * The route page's first paint: the same frame the real page opens with — the
@@ -7,6 +13,17 @@ import Link from "next/link";
  * sees the page they asked for, not a sentence about loading.
  */
 export function RouteDetailSkeleton() {
+  const next = useUiLayout() === "next";
+  useEffect(clearUiLayoutBoot, [next]);
+  if (next) {
+    return (
+      <main id="main" className="og-next og-ride-page" data-layout="next" data-sheet="low" aria-busy="true">
+        <header className="og-next__top"><Link className="og-next__round" href="/explore" aria-label="Back to the Library"><Icon name="back" /></Link></header>
+        <section className="og-next__sheet og-ride-page__opening"><div className="og-next__grip"><i /></div>
+          <div className="og-next__blank" role="status"><strong>Opening the ride…</strong><i /><i /></div></section>
+      </main>
+    );
+  }
   return (
     <main id="main" className="og-route-detail og-route-detail--loading" aria-busy="true">
       <header className="og-route-detail__header">

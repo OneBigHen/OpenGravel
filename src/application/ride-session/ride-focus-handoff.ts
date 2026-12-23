@@ -31,11 +31,11 @@ import type { RouteBundle, RouteCandidate, RouteInstruction, SpeedLimitSpan } fr
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { RideSessionId } from "@/domain/ride-session/ids";
 import type { SessionRouteBinding } from "@/domain/ride-session/types";
-import { sessionAbandonedEvent } from "@/domain/ride-session/create";
+import { rideRevisedEvent, sessionAbandonedEvent } from "@/domain/ride-session/create";
 
 import type { RideRecordingWorkflow } from "./recording-workflow";
 import type { RideSessionCommandResult, RideSessionController } from "./ride-session-controller";
-import type { RideFocusPointerPort } from "@/application/persistence/ride-focus-pointer";
+import type { RideFocusPointer, RideFocusPointerPort } from "@/application/persistence/ride-focus-pointer";
 import type { RideRepositoryPort } from "@/application/persistence/ride-repository";
 import { SKETCH_PREVIEW_RIDE_REFUSAL } from "@/application/planner/sketch-preview";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
@@ -199,6 +199,9 @@ export type RideStartOutcome =
       readonly message: string;
     };
 
+/** Start never runs over another ride that is still open: it would strand that ride's recording. */
+export const ANOTHER_RIDE_OPEN = "Your last ride is still open. Go back to it and end it, then start this one.";
+
 export interface StartRideFromHandoffInput {
   readonly controller: RideSessionController;
   readonly pointer: RideFocusPointerPort;
@@ -236,6 +239,21 @@ async function ensureRecording(
   return started.outcome === "started";
 }
 
+/** What the ride screen needs to draw the requested route on `sessionId`. */
+function pointerFor({ request, now }: StartRideFromHandoffInput, sessionId: RideSessionId): RideFocusPointer {
+  return {
+    version: 1,
+    sessionId,
+    rideId: request.rideId,
+    routeGeometryRef: request.routeGeometryRef,
+    ...(request.routeDurationSeconds === undefined ? {} : { routeDurationSeconds: request.routeDurationSeconds }),
+    ...(request.instructions === undefined ? {} : { instructions: request.instructions }),
+    ...(request.speedLimits === undefined ? {} : { speedLimits: request.speedLimits }),
+    ...(request.surfaceRuns === undefined ? {} : { surfaceRuns: request.surfaceRuns }),
+    updatedAt: now,
+  };
+}
+
 /**
  * Starts (or hands off to) the session and records the bootstrap pointer.
  *
@@ -257,24 +275,24 @@ export async function startRideFromHandoff(
     if (recovered === null || recovered.status !== "restored" || recovered.state.activity === "completed") existing = null;
   }
   if (existing !== null) {
-    input.pointer.write({
-      sessionId: existing,
-      rideId: input.request.rideId,
-      routeGeometryRef: input.request.routeGeometryRef,
-      ...(input.request.routeDurationSeconds === undefined
-        ? {}
-        : { routeDurationSeconds: input.request.routeDurationSeconds }),
-      ...(input.request.instructions === undefined
-        ? {}
-        : { instructions: input.request.instructions }),
-      ...(input.request.speedLimits === undefined
-        ? {}
-        : { speedLimits: input.request.speedLimits }),
-      ...(input.request.surfaceRuns === undefined
-        ? {}
-        : { surfaceRuns: input.request.surfaceRuns }),
-      updatedAt: input.now,
-    });
+    const resumed = pointerFor(input, existing);
+    let taken = true;
+    // Edited on the planner since it was opened: the open ride takes the new
+    // version, or it would keep the old route and refuse to reroute.
+    const open = input.controller.snapshot();
+    const guided = open !== null && (open.activity === "guided" || (open.activity === "paused" && open.resumeActivity === "guided"));
+    if (guided && open.sessionId === existing && input.request.rideRevision > open.plan.rideRevision) {
+      // Loading the ride may have paused it a moment after Start was pressed.
+      const at = Date.parse(open.updatedAt) > Date.parse(input.now) ? open.updatedAt : input.now;
+      const revised = await input.controller.dispatch(rideRevisedEvent({
+        rideRevision: input.request.rideRevision,
+        route: input.request.route,
+        remainingStopIds: input.request.itinerary.filter((stop) => !open.completedStopIds.includes(stop)),
+      }, at), resumed);
+      // Never in the way of getting back to the ride: it goes on as it was.
+      taken = revised.outcome !== "rejected";
+    }
+    if (taken) input.pointer.write(resumed);
     if (!(await ensureRecording(input, input.request.rideId, input.request.rideRevision))) {
       return {
         outcome: "rejected",
@@ -300,24 +318,7 @@ export async function startRideFromHandoff(
       message: started.message ?? "The ride could not be started.",
     };
   }
-  input.pointer.write({
-    sessionId: started.state.sessionId,
-    rideId: input.request.rideId,
-    routeGeometryRef: input.request.routeGeometryRef,
-    ...(input.request.routeDurationSeconds === undefined
-      ? {}
-      : { routeDurationSeconds: input.request.routeDurationSeconds }),
-    ...(input.request.instructions === undefined
-      ? {}
-      : { instructions: input.request.instructions }),
-    ...(input.request.speedLimits === undefined
-      ? {}
-      : { speedLimits: input.request.speedLimits }),
-    ...(input.request.surfaceRuns === undefined
-      ? {}
-      : { surfaceRuns: input.request.surfaceRuns }),
-    updatedAt: input.now,
-  });
+  input.pointer.write(pointerFor(input, started.state.sessionId));
   if (!(await ensureRecording(input, input.request.rideId, input.request.rideRevision))) {
     return {
       outcome: "rejected",

@@ -252,7 +252,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
 
   // A route page renders from its own fetch; only the list waits on the catalog.
   const routePageReady = detailId !== undefined && libraryRides !== null;
-  if ((status === "loading" || (status === "ready" && !libraryWaited && detailId === undefined)) && !routePageReady) return <ExploreLoading />;
+  if ((status === "loading" || (status === "ready" && !libraryWaited && detailId === undefined)) && !routePageReady) return detailId === undefined ? <ExploreLoading /> : <RouteDetailSkeleton />;
   if (status === "error" && !routePageReady) {
     return (
       <main id="main" className="og-explore">

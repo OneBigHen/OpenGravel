@@ -1,0 +1,178 @@
+"use client";
+
+/**
+ * A Library ride's own page in the redesign (`/?ui=next`): the home's map and
+ * the home's one sheet, holding this one ride. RouteDetail works out the facts
+ * and hands over the parts; this file only frames them.
+ */
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+
+import type { CatalogEntry } from "@/application/explore/catalog";
+import { estimatedRideMinutes } from "@/application/explore/ride-time-estimate";
+import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
+import { sceneExtent } from "@/application/map/build-map-scene";
+import type { MapInsets } from "@/application/map/insets";
+import type { MapIntent, MapScene, PointScene } from "@/application/map/types";
+import { METERS_PER_MILE, formatDuration } from "@/application/planner/measurements";
+import { minutesAfterDark } from "@/application/planner/ride-set";
+import { haversine } from "@/domain/geometry/analysis";
+import type { PointId } from "@/domain/ride/ids";
+import type { Coordinate } from "@/domain/ride/types";
+import type { RouteCandidateId } from "@/domain/route/ids";
+import type { ExploreMapConfig } from "@/ui/explore/ExploreMap";
+import { PlannerMap } from "@/ui/map/PlannerMap";
+import { Icon } from "@/ui/next/icons";
+import { clockLength, storedSurface } from "@/ui/next/ride-numbers";
+import { rideShape } from "@/ui/next/ride-shape";
+import { useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
+import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
+import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
+import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
+
+const REST: MapInsets = { top: 88, right: 30, bottom: 320, left: 30 };
+
+/** The ride's line with its two ends, on the same map the home draws. */
+function RidePageMap({ entry, line, map, insets, moved, onMoved }: {
+  readonly entry: CatalogEntry;
+  readonly line: readonly Coordinate[];
+  readonly map: ExploreMapConfig;
+  readonly insets: MapInsets;
+  readonly moved: boolean;
+  readonly onMoved: () => void;
+}) {
+  const scene = useMemo<MapScene>(() => {
+    const [first, last] = [line[0], line.at(-1)];
+    const loop = first !== undefined && last !== undefined && haversine(first, last) < 400;
+    const points: PointScene[] = [];
+    if (first !== undefined) points.push({ id: "ride-page-start" as PointId, kind: "start", coordinate: first, label: null });
+    if (last !== undefined && !loop) points.push({ id: "ride-page-finish" as PointId, kind: "finish", coordinate: last, label: null });
+    const id = entry.id as RouteCandidateId;
+    return {
+      mode: "explore", routes: line.length < 2 ? [] : [{ id, role: null, geometry: line, state: "selected", tint: 0 }], selectedRouteId: id, points,
+      preview: null, avoidAreas: [], roadSpans: [], sketch: null, avoidHandles: [], previewArea: null, selectedObject: null,
+    };
+  }, [entry.id, line]);
+  // A ride with no line of ours still has an area to frame.
+  const extent = useMemo(() => sceneExtent(scene) ?? (entry.bounds === null ? null
+    : { minLon: entry.bounds.west, minLat: entry.bounds.south, maxLon: entry.bounds.east, maxLat: entry.bounds.north }), [scene, entry.bounds]);
+  const onIntent = useCallback((intent: MapIntent): void => { if (intent.type === "camera-changed") onMoved(); }, [onMoved]);
+  return (
+    <PlannerMap scene={scene} label={`Map of ${entry.name}`} onIntent={onIntent} hostFactory={map.hostFactory} basemap={map.basemap} activeTool="pan"
+      longPressEnabled={false} insets={insets} fitKey={moved ? null : `${entry.id}|${insets.bottom}|${insets.left}`} fitExtent={extent}
+      {...(map.assetBasePath === undefined ? {} : { assetBasePath: map.assetBasePath })} />
+  );
+}
+
+/** Time, miles and what is under the wheels, as the home's cards say them. Nothing unknown is guessed. */
+function RideNumbers({ entry, surface }: { readonly entry: CatalogEntry; readonly surface: string | null }) {
+  const stated = entry.estimatedTimeMinutes;
+  const known = stated !== undefined && Number.isFinite(stated);
+  const minutes = known ? stated : estimatedRideMinutes(entry.distanceKm);
+  const time = minutes === null ? null : clockLength(minutes * 60);
+  const miles = entry.distanceKm === null ? null : (entry.distanceKm * 1000) / METERS_PER_MILE;
+  const ground = storedSurface(surface);
+  // Nothing measured at all: the details say so in words, not a lone "unknown" where the numbers go.
+  if (time === null && miles === null && !surface) return null;
+  return (
+    <p className="og-next__nums" data-testid="ride-page-numbers">
+      {time === null ? null : <span><b>{known ? "" : "~"}{time.value}</b> {time.unit}</span>}
+      {miles === null ? null : <span><b>{miles >= 10 ? Math.round(miles) : miles.toFixed(1)}</b> mi</span>}
+      <span>{ground.value === null ? null : <b>{ground.value}</b>} {ground.unit}</span>
+    </p>
+  );
+}
+
+export function RidePage({ entry, line, kind, surface, curves, away, backHref, backScroll, map, stillMap, credit, share, primary, save, note, problem, children, overlay }: {
+  readonly entry: CatalogEntry;
+  readonly line: readonly Coordinate[];
+  /** "Standout · Twisty" or "Trail area", in the library's own words. */
+  readonly kind: string | null;
+  readonly surface: string | null;
+  readonly curves: string | null;
+  /** "Starts 40 mi from you", only when this phone already shares where it is. */
+  readonly away: string | null;
+  readonly backHref: string;
+  readonly backScroll: boolean;
+  readonly map: ExploreMapConfig | null;
+  /** Stands in for the live map: a place with no line, or a device with no map. */
+  readonly stillMap: ReactNode;
+  readonly credit: ReactNode;
+  readonly share: ReactNode;
+  readonly primary: ReactNode;
+  readonly save: ReactNode;
+  /** What Start does first, when it is not simply this ride. */
+  readonly note: string | null;
+  readonly problem: string | null;
+  readonly children: ReactNode;
+  readonly overlay: ReactNode;
+}) {
+  useEffect(clearUiLayoutBoot, []);
+  const [insets, setInsets] = useState(REST);
+  const [moved, setMoved] = useState(false);
+  const onMoved = useCallback((): void => setMoved(true), []);
+  const onRest = useCallback((covered: number, at: SheetLevel, element: HTMLElement): void => {
+    const wide = !isPhoneViewport();
+    if (at === "full" && !wide) return;
+    // A short phone has no room below the two round buttons: the ride goes between them.
+    const short = window.innerHeight < 640;
+    const next = wide ? { top: 32, right: 72, bottom: 40, left: Math.round(element.getBoundingClientRect().right + 28) }
+      : short ? { top: 18, right: 76, bottom: Math.round(covered + 14), left: 76 }
+      : { top: 88, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 200)), left: 30 };
+    setInsets((now) => (now.bottom === next.bottom && now.left === next.left && now.right === next.right ? now : next));
+  }, []);
+  const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
+  const wide = !usePhonePlanner();
+  const open = level !== "low" || wide;
+  const about = [kind, away, curves].filter((part) => part !== null && part !== "");
+  const shape = useMemo(() => rideShape(line, undefined), [line]);
+
+  // The same arithmetic as the home's cards, so a ride never loses its warning on the way in.
+  const minute = useMinuteClock(line.length > 1);
+  const start = line[0];
+  const minutes = entry.estimatedTimeMinutes ?? estimatedRideMinutes(entry.distanceKm);
+  const sunset = useMemo(() => (minute === null || start === undefined ? null : sunsetOnDepartureDay(start, minute)?.sunset ?? null), [minute, start]);
+  const late = minute === null || minutes === null ? null : minutesAfterDark(sunset, Date.parse(minute), minutes * 60);
+  const end = line.at(-1);
+  const loop = start !== undefined && end !== undefined && haversine(start, end) < 400;
+
+  return (
+    <main id="main" className="og-next og-ride-page" data-layout="next" data-testid="ride-page" data-sheet={level}>
+      <div className="og-next__map">
+        {map === null ? stillMap : <RidePageMap entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} />}
+      </div>
+      <header className="og-next__top">
+        <Link className="og-next__round" href={backHref} scroll={backScroll} aria-label="Back to the Library"><Icon name="back" /></Link>
+        {share}
+      </header>
+      <section ref={sheetRef} className="og-next__sheet" aria-label="This ride"
+        onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
+        {map !== null && moved ? <button type="button" className="og-next__round og-next__find" aria-label="Show the whole ride" onClick={() => setMoved(false)}><Icon name="frame" /></button> : null}
+        <div ref={headRef} onPointerDown={onPointerDown}>
+          <button type="button" className="og-next__grip" data-testid="ride-page-grip" aria-expanded={level !== "low"} onClick={step}
+            aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
+          <div className="og-next__card og-ride-page__card">
+            <div className="og-next__card-text">
+              <h1>{entry.name}</h1>
+              {late === null ? null : <span data-tone="warn">{`${loop ? "Home" : "There"} ${formatDuration(late * 60)} after sunset`}</span>}
+              {about.length === 0 ? null : <span>{about.join(" · ")}</span>}
+              {credit}
+            </div>
+            {shape.length === 0 ? null : <svg className="og-next__shape" viewBox="0 0 100 100" aria-hidden="true">{shape.map((piece, index) => <path key={index} d={piece.path} />)}</svg>}
+            <RideNumbers entry={entry} surface={surface} />
+          </div>
+          {problem === null ? null : <p className="og-next__problem" role="alert">{problem}</p>}
+          {primary === null && save === null ? null : <div className="og-next__act">{primary}{save}</div>}
+          {note === null ? null : <p className="og-ride-page__note" id="ride-page-note">{note}</p>}
+        </div>
+        <div ref={bodyRef} className="og-next__more" onPointerDown={onBodyPointerDown} inert={!open} data-testid="ride-page-details">{children}</div>
+      </section>
+      <nav ref={tabsRef} className="og-next__tabs" aria-label="Main">
+        <Link href="/"><Icon name="ride" />Ride</Link>
+        <Link href="/explore" aria-current="page" onClick={() => setLevel("low")}><Icon name="library" />Library</Link>
+      </nav>
+      {overlay}
+    </main>
+  );
+}
