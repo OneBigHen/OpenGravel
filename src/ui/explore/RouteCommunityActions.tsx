@@ -39,7 +39,7 @@ function OwnerRemoval({ routeId, name, ownerToken }: {
   if (removed) {
     return (
       <p className="og-community-action" role="status">
-        Removed from Explore for everyone. <Link href="/explore">Back to Explore</Link>
+        Removed for everyone. <Link href="/explore">Back to the rides</Link>
       </p>
     );
   }

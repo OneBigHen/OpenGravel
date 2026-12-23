@@ -98,7 +98,7 @@ describe("Explore route page", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not be loaded/i);
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Back to Explore" })).toHaveAttribute("href", "/explore");
+    expect(screen.getByRole("link", { name: "Back to the rides" })).toHaveAttribute("href", "/explore");
     expect(screen.queryByRole("button", { name: "Ride this" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Export GPX" })).toBeNull();
   });
@@ -127,9 +127,9 @@ describe("Explore route page", () => {
     vi.stubGlobal("fetch", catalogFetch(() => Response.json({ error: "not found" }, { status: 404 })));
     render(<ExploreClient detailId="sample-ridge-loop" />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/not on Explore/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/not in the library any more/i);
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Back to Explore" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Find another ride" })).toBeInTheDocument();
   });
 
   it("opens the route the rider was reading as the ride, ready to start", async () => {
