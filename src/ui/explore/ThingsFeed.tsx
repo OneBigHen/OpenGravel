@@ -191,7 +191,7 @@ export function ThingsFeed({ readPlanStart, onRideThere, search = defaultSearch 
             {events.part === null ? (events.loading ? <Skeleton /> : null) : upcoming.length === 0 ? (
               <p className="og-things__empty" role="status">
                 {unchecked
-                  ? "Events could not be checked. That is not the same as nothing on."
+                  ? "Events could not be checked right now."
                   : `No rider events ${day === "today" ? "left today" : day === "weekend" ? "this weekend" : "next weekend"} within ${things.radius} miles.`}
                 {day === "today" && !unchecked ? <button type="button" className="og-secondary" onClick={() => setDay("weekend")}>See this weekend</button> : null}
               </p>

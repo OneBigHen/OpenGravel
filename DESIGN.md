@@ -176,6 +176,9 @@ the primary button.
   its time, miles and a strip of its road from start to finish: green paved, gold gravel, dotted where nobody recorded
   it. Each line on the map wears the same time. No swiping. The panel is 218 px on a 390 by 844 phone (it was 308),
   the bottom bar is gone and Library sits at the top. Pulled up, the map belongs to the one ride.
+- 2026-12-22 Explore > Things is a list, not cards: one row of about 66 px each with day and time, name, one true fact
+  and a small picture; nine or more fit a phone. Events run by the clock, places that are good any day sit below. It
+  opens by itself when location is already allowed and never asks on its own. One row of choices: day and distance.
 - 2026-12-22 The map opens on roads. Happy hours and events are off until the rider turns Places on under Layers.
 - 2026-12-22 The ride map shows the side roads. "Dark roads, one bright line" holds while planning; on the handlebar
   screen roads keep full strength and lift from zoom 13 to 15 while contours sink. Direction arrows point the way you
