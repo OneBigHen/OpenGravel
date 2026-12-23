@@ -257,6 +257,7 @@ export function PlannerClient({
       service: withPreparedRoute(
         createClientPlanningService({
           geometryStore,
+          reuseRecentAnswers: true,
           localHistoryReader: () => libraryService.listExploreRides(),
         }),
         takePreparedRouteOnce(activeRideHint(bootstrapPointer)),

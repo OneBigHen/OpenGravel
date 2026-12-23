@@ -33,6 +33,7 @@ import type {
   RouteCandidateProvider,
 } from "@/application/planner/route-provider";
 import type { Coordinate } from "@/domain/ride/types";
+import type { RecentAnswers } from "@/infrastructure/routing/recent-answers";
 import { isRouteInstruction, isSpeedLimitSpans, MAX_ROUTE_INSTRUCTIONS } from "@/domain/route/types";
 
 /** The provider id recorded for this transport (diagnostics only). */
@@ -101,6 +102,8 @@ export interface ApiRouteProviderOptions {
    * It needs its own id because the planner tracks answers per provider.
    */
   readonly firstRouteOnly?: boolean;
+  /** Answers an earlier planner on this page life was given; absent asks every time. */
+  readonly recent?: RecentAnswers | undefined;
 }
 
 /**
@@ -209,6 +212,9 @@ export function createApiRouteProvider(
   const fetcher = options.fetcher ?? fetch;
   const path = options.path ?? ROUTE_PLAN_PATH;
   const firstRouteOnly = options.firstRouteOnly === true;
+  const { recent } = options;
+  /** This planner, so it never answers itself from memory. */
+  const asker = {};
   let attempt: RoutePlanIdentityWire | null = null;
 
   const attemptOnce = async (
@@ -222,15 +228,16 @@ export function createApiRouteProvider(
         });
       }
 
+      const asked: ProviderRouteRequest = firstRouteOnly ? { ...request, options: { ...request.options, includeAlternatives: false } } : request;
+      const known = recent?.read(asker, identity, asked) ?? null;
+      if (known !== null) return known;
+
       let response: Response;
       try {
         response = await fetcher(path, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            identity,
-            request: firstRouteOnly ? { ...request, options: { ...request.options, includeAlternatives: false } } : request,
-          }),
+          body: JSON.stringify({ identity, request: asked }),
           signal,
         });
       } catch {
@@ -284,10 +291,12 @@ export function createApiRouteProvider(
       }
       const reading = parseRoutePlanFunCharacter(success.diagnostics?.funCharacter);
       const matching = reading !== null && success.bundle.candidates.some((candidate) => candidate.fingerprint === reading.fingerprint);
-      return {
+      const answer: ProviderCandidateSet = {
         candidates: success.bundle.candidates.map((candidate) => toProviderCandidate(candidate, success.bundle.roles)),
         ...(matching ? { funCharacter: reading } : {}),
       };
+      if (answer.candidates.length > 0) recent?.keep(asker, identity, asked, answer);
+      return answer;
   };
 
   return {
