@@ -1,5 +1,6 @@
 import { createTomTomPlaceSearch } from "@/infrastructure/geocoding";
 import { createApiGuard, guarded } from "@/server/api-guard";
+import { placeIndexFromEnv } from "@/server/geocoding/place-index";
 import { handleFoodRunRequest } from "@/server/places/food-runs";
 import { defaultPlacesSource } from "@/server/places/handler";
 import { loadTownLights } from "@/server/places/dark-sky";
@@ -27,6 +28,7 @@ export async function GET(request: Request): Promise<Response> {
     }
     const kind = url.searchParams.get("kind");
     const result = await handleFoodRunRequest(url, {
+      index: () => placeIndexFromEnv(),
       tomtom: tomtom(),
       places: await defaultPlacesSource(),
       overlooks: () => loadOverlookSpots(),

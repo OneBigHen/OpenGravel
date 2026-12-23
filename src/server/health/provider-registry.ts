@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { isPublicMapboxToken } from "@/infrastructure/map/basemap";
 import { advisorTransportSettingsFromEnv } from "@/infrastructure/advisor/config";
 import { offlineRegionRoot, readActiveManifest, isSafeRegionId } from "@/server/offline/region-files";
-import { nwsAlertsProvider, overpassProvider, tomtomIncidentsProvider, tomtomStopsProvider } from "@/server/map-layers/providers";
+import { nwsAlertsProvider, overpassProvider, tomtomIncidentsProvider, stopsProvider } from "@/server/map-layers/providers";
 import { windProvider } from "@/server/map-layers/wind";
 import { trafficCamerasProvider, relevantTrafficCameraAdapters } from "@/server/map-layers/traffic-cameras";
 import { roadAuthoritySourcesFromEnv } from "@/server/planning/road-authority";
@@ -103,7 +103,7 @@ export const PROVIDER_REGISTRY: readonly ProviderDescriptor[] = [
   descriptor("graphhopper-hosted", "GraphHopper hosted fallback", "operational", ["bounded routing fallback"], ["GRAPHHOPPER_API_KEY", "GRAPHHOPPER_HOSTED_DAILY_BUDGET"], "Supported hosted requests", { canHardGateRouting: true }),
   descriptor("photon", "Photon", "enrichment", ["location search"], ["PHOTON_URL"], "Configured Photon index or public endpoint"),
   descriptor("valhalla", "Valhalla basic routes", "operational", ["basic motorcycle routes outside the routing graph", "basic routes while the main router is down"], ["STADIA_API_KEY"], "Worldwide OpenStreetMap roads; no surface, closure or access checks"),
-  descriptor("tomtom", "TomTom", "operational", ["traffic", "incidents", "map stops", "place search POIs"], ["TOMTOM_API_KEY", "TOMTOM_TRAFFIC_API_KEY"], "Provider coverage; minor roads may be absent", { visibleOnMap: true, cacheTtls: { "map-stops": tomtomStopsProvider.ttlMs, "map-incidents": tomtomIncidentsProvider.ttlMs } }),
+  descriptor("tomtom", "TomTom", "operational", ["traffic", "incidents", "map stops", "place search POIs"], ["TOMTOM_API_KEY", "TOMTOM_TRAFFIC_API_KEY"], "Provider coverage; minor roads may be absent", { visibleOnMap: true, cacheTtls: { "map-stops": stopsProvider.ttlMs, "map-incidents": tomtomIncidentsProvider.ttlMs } }),
   descriptor("nws", "National Weather Service", "operational", ["ride weather", "weather alerts", "wind arrows"], ["NWS_USER_AGENT"], "US; map alerts check the viewport center", { visibleOnMap: true, cacheTtls: { "map-alerts": nwsAlertsProvider.ttlMs, "map-wind": windProvider.ttlMs } }),
   descriptor("curvature-db", "Curvature catalogue", "derived", ["known curvy roads", "Great Roads layer"], ["CURVATURE_DB_PATH"], "Installed regional catalogue", { artifact: "sqlite", visibleOnMap: true }),
   descriptor("gravel-atlas", "Gravel Atlas", "community", ["known gravel corridors", "gravel layer"], ["GRAVEL_ATLAS_DB_PATH"], "Installed verified corridor catalogue", { artifact: "sqlite", visibleOnMap: true }),

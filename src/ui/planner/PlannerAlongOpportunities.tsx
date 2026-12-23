@@ -367,7 +367,7 @@ export function PlannerAlongOpportunities({
                 (suggestion) => suggestion.kind === "along-stop",
               ) ? (
                 <p className="og-along__note">
-                  Stops from TomTom. Hours and access are not checked.
+                  Stops from Overture Maps, OpenStreetMap and TomTom. Hours and access are not checked.
                 </p>
               ) : null}
               {actionError?.key === key ? (

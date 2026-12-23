@@ -369,7 +369,7 @@ describe("Along this ride stops", () => {
     ]);
     expect(within(list).getByText("Mile 14")).toBeInTheDocument();
     expect(within(list).getByText("0.3 mi off route · Gas · Main St, Lehighton")).toBeInTheDocument();
-    expect(screen.getByText(/Stops from TomTom/)).toBeInTheDocument();
+    expect(screen.getByText(/Stops from Overture Maps/)).toBeInTheDocument();
     const sheetz = within(list).getByText("Sheetz").closest("li");
     fireEvent.click(within(sheetz!).getByRole("button", { name: "Add Sheetz as a stop" }));
     expect(onAddStop).toHaveBeenCalledWith(
@@ -398,6 +398,6 @@ describe("Along this ride stops", () => {
     expect(
       screen.getByText("Gas, food and overlooks could not be checked."),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Stops from TomTom/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Stops from Overture Maps/)).not.toBeInTheDocument();
   });
 });
