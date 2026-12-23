@@ -1,10 +1,10 @@
 /* Explore > Things: a dense list, one line of choices above it. */
-.og-things { display: grid; align-content: start; gap: var(--og-space-2); min-width: 0; padding-bottom: var(--og-space-5); }
+.og-things { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--og-space-2); min-width: 0; padding-bottom: var(--og-space-5); }
 .og-things :is(h3, p, ul) { margin: 0; }
 .og-things__bar { display: flex; gap: var(--og-space-1); }
 .og-things__bar button { flex: 1 1 auto; min-width: 0; min-height: var(--og-touch); padding: 0 var(--og-space-2); border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-control); background: var(--og-surface); color: var(--og-ink); font: inherit; font-size: var(--og-text-meta); white-space: nowrap; cursor: pointer; }
 .og-things__bar button:is([aria-pressed="true"], [aria-expanded="true"]) { border-color: var(--og-selected-ring); background: var(--og-selected); box-shadow: inset 0 0 0 1px var(--og-selected-ring); font-weight: 700; }
-.og-things__panel, .og-things__town { display: grid; gap: var(--og-space-2); }
+.og-things__panel, .og-things__town { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--og-space-2); }
 .og-things__panel > button { min-height: var(--og-touch); }
 .og-things__town form { display: flex; gap: var(--og-space-2); }
 .og-things__town input { flex: 1; min-width: 0; min-height: var(--og-touch); padding: 0 var(--og-space-3); border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-control); background: var(--og-surface); color: var(--og-ink); font: inherit; font-size: var(--og-text-body); }
