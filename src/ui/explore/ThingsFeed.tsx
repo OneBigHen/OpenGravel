@@ -5,7 +5,7 @@ import type { RiderOpportunity } from "@/application/discover/rider-opportunitie
 import { createHttpPlaceSearch, type PlaceMatch, type PlaceSearchPort } from "@/application/geocoding/place-search";
 import type { ThingsSpot } from "@/application/explore/ride-there";
 import type { Coordinate } from "@/domain/ride/types";
-import { OpportunityCard } from "@/ui/explore/OpportunityCard";
+import { ThingsRow } from "@/ui/explore/ThingsRow";
 import "@/ui/explore/things.css";
 import { dayWindow, THINGS_DAYS, useThings, type Lookup, type ThingsDay } from "@/ui/explore/use-things";
 
@@ -48,7 +48,7 @@ function Gaps({ lookup }: { readonly lookup: Lookup }) {
 function Skeleton() {
   return (
     <ul className="og-things__list og-things__list--waiting" aria-hidden="true">
-      {[0, 1, 2].map((row) => <li key={row}><i /><span><b /><b /><b /></span></li>)}
+      {[0, 1, 2, 3, 4, 5].map((row) => <li key={row} />)}
     </ul>
   );
 }
@@ -131,8 +131,19 @@ export function ThingsFeed({ readPlanStart, onRideThere, search = defaultSearch 
   const failed = events.failed || places.failed;
   const loading = events.loading || places.loading;
 
-  const controls = (
-    <div className="og-things__from">
+  // Visible words are short enough for one line on a small phone.
+  const chip: Readonly<Record<ThingsDay, string>> = { today: "Today", weekend: "Weekend", "next-weekend": "Next wknd" };
+  const panel = (
+    <div className="og-things__panel">
+      {spot === null ? null : (
+        <span className="og-select">
+          <select aria-label="Riding radius" value={things.radius} onChange={(event) => things.setRadius(event.target.value)}>
+            <option value="50">Within 50 miles</option>
+            <option value="100">Within 100 miles</option>
+            <option value="125">Within 125 miles</option>
+          </select>
+        </span>
+      )}
       <button type="button" className={spot === null ? "og-primary" : "og-secondary"} disabled={things.locating} onClick={() => { setChanging(false); void things.locate(); }}>
         {things.locating ? "Finding you…" : "Use my location"}
       </button>
@@ -149,40 +160,22 @@ export function ThingsFeed({ readPlanStart, onRideThere, search = defaultSearch 
 
   return (
     <section className="og-things" aria-label="Things worth riding to" aria-busy={loading || things.starting}>
-      <header className="og-things__head">
-        <h2>Things worth riding to</h2>
-        {spot === null ? null : (
-          <p>
-            <span>Near <strong>{spotName(spot)}</strong></span>
-            <span className="og-select">
-              <select aria-label="Riding radius" value={things.radius} onChange={(event) => things.setRadius(event.target.value)}>
-                <option value="50">50 mi</option>
-                <option value="100">100 mi</option>
-                <option value="125">125 mi</option>
-              </select>
-            </span>
-            <button type="button" className="og-things__change" aria-expanded={changing} onClick={() => setChanging((value) => !value)}>Change</button>
-          </p>
-        )}
-      </header>
-      {spot !== null ? (changing ? controls : null) : things.starting ? <Skeleton /> : (
+      <h2 className="sr-only">Things worth riding to</h2>
+      {spot === null ? (things.starting ? <Skeleton /> : panel) : (
         <>
-          <p className="og-things__ask">Car shows, markets, brewery nights, covered bridges and overlooks within a ride of you.</p>
-          {controls}
-        </>
-      )}
-      {spot === null ? null : (
-        <>
-          <div className="og-things__days" role="group" aria-label="Things time">
+          <div className="og-things__bar" role="group" aria-label="Things time">
             {THINGS_DAYS.map((value) => (
-              <button type="button" key={value} aria-pressed={day === value} onClick={() => setDay(value)}>
-                <strong>{DAY_NAME[value]}</strong>
-                <span>{dates(value, now)}</span>
+              <button type="button" key={value} aria-label={DAY_NAME[value]} aria-pressed={day === value} onClick={() => setDay(value)}>
+                {chip[value]}
               </button>
             ))}
+            <button type="button" aria-label={`Where and how far: within ${things.radius} miles of ${spotName(spot)}`} aria-expanded={changing} onClick={() => setChanging((value) => !value)}>
+              {things.radius} mi
+            </button>
           </div>
+          {changing ? panel : null}
           <p className="og-things__progress" role="status" data-on={loading ? "true" : "false"}>
-            {!loading ? "" : held !== null ? `Finding ${DAY_NAME[day].toLowerCase()}. Showing ${held.toLowerCase()} for now.` : events.loading ? "Checking events…" : "Looking for places…"}
+            <span className="sr-only">{!loading ? "" : events.loading ? "Checking events…" : "Looking for places…"}</span>
           </p>
           {rideProblem === "" ? null : <p role="alert">{rideProblem}</p>}
           {failed ? (
@@ -191,8 +184,10 @@ export function ThingsFeed({ readPlanStart, onRideThere, search = defaultSearch 
             </p>
           ) : null}
 
-          <div className="og-things__block" data-held={held === null ? "false" : "true"}>
-            <h3>{held ?? DAY_NAME[day]}</h3>
+          <div data-held={held === null ? "false" : "true"}>
+            <h3>
+              {held === null ? `${DAY_NAME[day]}, ${dates(day, now)}` : `${held} (finding ${DAY_NAME[day].toLowerCase()}…)`} · near {spotName(spot)}
+            </h3>
             {events.part === null ? (events.loading ? <Skeleton /> : null) : upcoming.length === 0 ? (
               <p className="og-things__empty" role="status">
                 {unchecked
@@ -202,7 +197,7 @@ export function ThingsFeed({ readPlanStart, onRideThere, search = defaultSearch 
               </p>
             ) : (
               <ul className="og-things__list">
-                {upcoming.map((item) => <OpportunityCard key={item.id} item={item} from={spot.coordinate} onRideThere={rideThere} />)}
+                {upcoming.map((item) => <ThingsRow key={item.id} item={item} from={spot.coordinate} onRideThere={rideThere} />)}
               </ul>
             )}
             {events.part?.savedAt === undefined ? null : (
@@ -211,13 +206,13 @@ export function ThingsFeed({ readPlanStart, onRideThere, search = defaultSearch 
             <Gaps lookup={events} />
           </div>
 
-          <div className="og-things__block">
+          <div>
             <h3>Good any day</h3>
             {places.part === null ? (places.loading ? <Skeleton /> : null) : places.part.items.length === 0 ? (
               <p className="og-things__empty" role="status">No places found within {things.radius} miles.</p>
             ) : (
               <ul className="og-things__list">
-                {places.part.items.map((item) => <OpportunityCard key={item.id} item={item} from={spot.coordinate} onRideThere={rideThere} />)}
+                {places.part.items.map((item) => <ThingsRow key={item.id} item={item} from={spot.coordinate} onRideThere={rideThere} />)}
               </ul>
             )}
             <Gaps lookup={places} />

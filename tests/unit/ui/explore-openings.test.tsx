@@ -124,7 +124,7 @@ describe("Explore Ride and Things", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Things" }));
     expect(await screen.findByText("Fall Car Show")).toBeInTheDocument();
     expect(await screen.findByText("Loux Covered Bridge")).toBeInTheDocument();
-    expect(screen.getByText("your ride’s start")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /your ride’s start/ })).toBeInTheDocument();
     expect(fetcher.mock.calls.map(([url]) => new URL(String(url), "http://x").searchParams.get("part"))).toEqual(
       expect.arrayContaining(["events", "places"]),
     );
@@ -138,6 +138,7 @@ describe("Explore Ride and Things", () => {
     await screen.findByText("Fall Car Show");
     expect(onRideThere).not.toHaveBeenCalled();
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+    fireEvent.click(screen.getByRole("button", { name: /^Where and how far/ }));
     fireEvent.change(screen.getByLabelText("Riding radius"), { target: { value: "125" } });
     expect(screen.getByText("Fall Car Show")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Ride there/ }));
