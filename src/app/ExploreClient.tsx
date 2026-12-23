@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -22,6 +22,8 @@ import { activeBike as activeGarageBike, snapshotOf, type BikeProfile } from "@/
 import { createIndexedDbGeometryStore } from "@/infrastructure/storage/indexeddb-geometry-store";
 import { createIndexedDbImportBlobStore } from "@/infrastructure/storage/indexeddb-import-blob-store";
 import { createRideRepository } from "@/infrastructure/storage/ride-repository";
+import { rideThereDocument, type ThingsSpot } from "@/application/explore/ride-there";
+import type { RiderOpportunity } from "@/application/discover/rider-opportunities";
 import { createLocalStorageRideFocusPointer } from "@/infrastructure/storage/ride-focus-pointer";
 import { rideFocusGeometryRefs } from "@/application/persistence/ride-focus-pointer";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
@@ -244,6 +246,20 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
     router.push("/");
   }
 
+  /** The start of the ride already being planned, for Things when location is off. */
+  const readPlanStart = useCallback(async () => {
+    const pointer = await repository.loadDraftPointer();
+    const loaded = pointer === null ? null : await repository.loadRide(pointer.rideId);
+    return loaded?.ok === true ? loaded.document.intent.start?.coordinate ?? null : null;
+  }, [repository]);
+
+  /** "Ride there" from Things: a new ride to that stop, opened in the planner. */
+  async function rideThere(item: RiderOpportunity, spot: ThingsSpot): Promise<void> {
+    const document = rideThereDocument(spot, item, new Date().toISOString());
+    await library.createDerivative("ride", item.id, document, { title: item.name });
+    router.push("/");
+  }
+
   /** Keep a catalog ride in My rides without leaving the page it was read on. */
   async function saveRide(entry: CatalogEntry): Promise<void> {
     const garage = garageStorage.read();
@@ -290,6 +306,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   }
   return (
     <ExplorePanel
+      things={{ readPlanStart, onRideThere: rideThere }}
       entries={entries}
       roadCandidates={roadCandidates}
       hiddenIds={hiddenIds}

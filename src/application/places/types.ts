@@ -69,6 +69,14 @@ export interface NearbyPlace {
    * These are additive contract fields: older providers may omit them.
    */
   readonly sourceId?: string | null;
+  /** The source's word on whether it is still happening ("cancelled", "sold_out"). */
+  readonly eventStatus?: string | null;
+  /** Only an explicit `true` is a claim. */
+  readonly free?: boolean | null;
+  /** The source gave a day but no clock time. */
+  readonly allDay?: boolean;
+  /** The pin is the middle of the town, not the venue. */
+  readonly approximatePin?: boolean;
   /** The event's own photo (an https URL from the provider), when it has one. */
   readonly imageUrl?: string | null;
   /** Where an event happens, e.g. "Hellerick's Adventure Farm". */
@@ -102,6 +110,8 @@ export interface PlaceQuery {
   readonly categories?: readonly PlaceCategory[];
   /** Optional rider-supplied town or vicinity phrase. */
   readonly vicinity?: string | null;
+  /** Events only: which local days at the source (`YYYY-MM-DD`, then how many). */
+  readonly dates?: { readonly from: string; readonly days: number };
 }
 
 export const DEFAULT_PLACE_QUERY: PlaceQuery = {
@@ -127,6 +137,8 @@ export type PlacesResult =
       readonly places: readonly NearbyPlace[];
       readonly fetchedAt: string;
       readonly attribution: string;
+      /** Echo of the asked dates; absent when the provider ignored them. */
+      readonly datesFrom?: string;
     }
   | {
       readonly availability: "unavailable";

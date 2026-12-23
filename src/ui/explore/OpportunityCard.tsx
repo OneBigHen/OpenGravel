@@ -66,7 +66,7 @@ function facts(item: RiderOpportunity): string {
 }
 
 /** "events.henning.rodeo" out of "Things to do — Philly suburbs (events.henning.rodeo)". */
-function sourceName(label: string): string {
+export function sourceName(label: string): string {
   const inParens = /\(([^)]+)\)\s*$/.exec(label);
   return inParens?.[1] ?? label;
 }
@@ -138,7 +138,7 @@ export function OpportunityCard({
         ) : null}
         <div className="og-opp__foot">
           <span className="og-opp__source" title={item.sourceLabel}>
-            {sourceName(item.sourceLabel)}
+            {sourceName(item.sourceLabel)}{item.imageCredit == null ? "" : ` · Photo: ${item.imageCredit}`}
           </span>
           <span className="og-opp__actions">
             {item.url !== null ? (

@@ -23,6 +23,7 @@ export interface ParsedPlacesCollection {
   readonly dropped: number;
   readonly fetchedAt: string;
   readonly attribution: string;
+  readonly datesFrom?: string;
 }
 
 type Json = Record<string, unknown>;
@@ -107,6 +108,10 @@ export function parsePlaceFeature(feature: unknown): NearbyPlace | null {
     dogFriendly: flag(props["dog"]),
     patio: flag(props["patio"]),
     ...(optionalText(props["source_id"]) === null ? {} : { sourceId: optionalText(props["source_id"]) }),
+    ...(optionalText(props["event_status"]) === null ? {} : { eventStatus: optionalText(props["event_status"]) }),
+    ...(flag(props["is_free"]) === null ? {} : { free: flag(props["is_free"]) }),
+    ...(props["all_day"] === true ? { allDay: true } : {}),
+    ...(props["geo_precision"] === "town" ? { approximatePin: true } : {}),
     ...(httpsUrl(props["image"]) === null ? {} : { imageUrl: httpsUrl(props["image"]) }),
     ...(optionalText(props["venue"]) === null ? {} : { venue: optionalText(props["venue"]) }),
     ...(optionalText(props["source_label"]) === null ? {} : { sourceLabel: optionalText(props["source_label"]) }),
@@ -147,5 +152,6 @@ export function parsePlacesCollection(body: unknown): ParsedPlacesCollection {
     dropped,
     fetchedAt: text(meta["generated_at"]) || new Date(0).toISOString(),
     attribution: text(meta["attribution"], "sample places provider"),
+    ...(optionalText(meta["from"]) === null ? {} : { datesFrom: text(meta["from"]) }),
   };
 }

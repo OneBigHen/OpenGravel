@@ -78,6 +78,7 @@ export function createPlacesApiSource(config: PlacesApiConfig): PlacesSource {
         places: parsed.places,
         fetchedAt: parsed.fetchedAt,
         attribution: parsed.attribution,
+        ...(parsed.datesFrom === undefined ? {} : { datesFrom: parsed.datesFrom }),
       };
     } catch (error) {
       return unavailable(UNAVAILABLE, !(error instanceof PlacesContractError));
@@ -92,6 +93,8 @@ export function createPlacesApiSource(config: PlacesApiConfig): PlacesSource {
         ...(query.kinds.length === 0 ? {} : { kinds: query.kinds.join(","), when: query.window }),
         ...(query.categories === undefined ? {} : { categories: query.categories.join(",") }),
         ...(query.vicinity === undefined || query.vicinity === null ? {} : { vicinity: query.vicinity }),
+        // A few local days of a whole metro area can pass the provider's default of 300.
+        ...(query.dates === undefined ? {} : { from: query.dates.from, days: String(query.dates.days), limit: "1000" }),
       });
       return call(`/places?${params.toString()}`, { method: "GET" }, signal);
     },

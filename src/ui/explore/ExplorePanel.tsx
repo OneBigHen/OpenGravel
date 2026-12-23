@@ -25,7 +25,7 @@ import { awayLabel } from "@/ui/explore/rider-distance";
 import { rememberListPosition, takeListPosition } from "@/ui/explore/list-position";
 import { RideRoadOpenings } from "@/ui/explore/RideRoadOpenings";
 import { RideTimeLens } from "@/ui/explore/RideTimeLens";
-import { ThingsFeed } from "@/ui/explore/ThingsFeed";
+import { ThingsFeed, type ThingsFeedProps } from "@/ui/explore/ThingsFeed";
 import { RoadLocationMap } from "@/ui/explore/RoadLocationMap";
 import { WeekendPicks } from "@/ui/explore/WeekendPicks";
 import { localDateValue, type RideTimeLens as TimeLens } from "@/application/explore/time-lens";
@@ -56,6 +56,8 @@ import {
 } from "@/application/explore/query";
 
 export interface ExplorePanelProps {
+  /** How Things learns the planned start and starts a ride there. */
+  readonly things?: ThingsFeedProps;
   readonly entries: readonly CatalogEntry[];
   readonly roadCandidates?: readonly RoadCandidate[];
   readonly initialQuery?: ExploreQuery;
@@ -395,7 +397,7 @@ function anyFilterOn(query: ExploreQuery): boolean {
     || (query.types?.length ?? 0) > 0;
 }
 
-export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, mapboxToken, weekendBike, hiddenIds, library }: ExplorePanelProps) {
+export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, mapboxToken, weekendBike, hiddenIds, library, things }: ExplorePanelProps) {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // Search, the distance chips and one Filters button; every other filter is
   // one press away in the sheet (phone) or popover (desktop).
@@ -1137,7 +1139,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
         )}
         {selectedRoad !== null ? <RoadDiscoveryDetailSheet candidate={selectedRoad} map={map} onClose={() => setSelectedRoad(null)} /> : null}
         </>}
-      </> : <ThingsFeed />}
+      </> : <ThingsFeed {...things} />}
       </div>
       {/* Nothing matched: no map of nothing, and no pill over "Clear filters". */}
       {canShowMap && phone && lens === "ride" && !noMatch ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}

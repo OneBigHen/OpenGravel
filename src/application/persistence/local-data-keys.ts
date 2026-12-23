@@ -44,3 +44,6 @@ export const UI_LAYOUT_STORAGE_KEY = "og-ui-layout";
 
 /** Spots the rider reported while riding: private to this device (`rider-reports.ts`). */
 export const RIDER_REPORTS_STORAGE_KEY = "og-rider-reports";
+
+/** The last Things list and the rough spot it was for, so reopening is instant (`use-things.ts`). */
+export const THINGS_STORAGE_KEY = "og-things";

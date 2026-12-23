@@ -5,6 +5,10 @@ import {
   type RiderOpportunity,
 } from "@/application/discover/rider-opportunities";
 import type { RiderOpportunitiesBody } from "@/application/discover/rider-opportunities-contract";
+import { rankThingEvents, rankThingPlaces } from "@/application/discover/things";
+import type { PlaceEnricher } from "@/application/discover/interesting-place-source";
+import type { NearbyPlace } from "@/application/places/types";
+import { createSavedCopies, type SavedCopy } from "@/server/rider-opportunities/saved-copy";
 import type { DiscoverCoordinator, InterestingPlace, InterestingPlaceSource } from "@/application/discover";
 import { dedupePlaces } from "@/application/discover/dedupe";
 import { haversine } from "@/domain/geometry/analysis";
@@ -29,6 +33,8 @@ export interface RiderOpportunitiesDependencies {
   /** Test/composition seam for corridor discovery; production uses env wiring. */
   readonly discoverCoordinator?: DiscoverCoordinator;
   readonly wikimediaSource?: InterestingPlaceSource | null;
+  /** How long a near-me answer waits for Wikimedia. */
+  readonly slowSourceMs?: number;
 }
 
 function finite(value: string | null): number | null {
@@ -88,22 +94,206 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-async function broadOsm(
-  env: Env,
-  center: Coordinate,
-  radiusMeters: number,
-  signal: AbortSignal,
-): Promise<{ readonly places: readonly InterestingPlace[]; readonly status: "ok" | "unavailable"; readonly reason: string | null }> {
-  const source: InterestingPlaceSource | undefined = discoverSourcesFromEnv(env).find((candidate) => candidate.id === "osm");
-  if (source === undefined) {
-    return { places: [], status: "unavailable", reason: "The regional places index is not configured." };
-  }
-  const result = await source.search({ samples: [{ center, radiusMeters }] }, signal);
+const MINUTE_MS = 60_000;
+/** The provider's clock: its `from` and `days` are local days there. */
+const EVENTS_TIME_ZONE = "America/New_York";
+/** A search is made from a rounded point (~5 km) so nearby asks share a saved copy. */
+const CELL_DEGREES = 0.05;
+const CELL_PADDING_MILES = 3;
+/** How long an answer waits for Wikimedia before going without and filling in later. */
+const DEFAULT_SLOW_MS = 900;
+const ENRICH_BUDGET_MS = 6_000;
+const ENRICH_CANDIDATES = 16;
+const MAX_WINDOW_DAYS = 14;
+
+interface EventsCopy {
+  readonly places: readonly NearbyPlace[];
+  readonly attribution: string;
+  /** Every tile answered. */
+  readonly complete: boolean;
+  /** The provider honoured the dates asked, or none were asked. */
+  readonly dated: boolean;
+}
+
+const eventCopies = createSavedCopies<EventsCopy>({ freshMs: 5 * MINUTE_MS, staleMs: 6 * 60 * MINUTE_MS, maxEntries: 200 });
+
+export function clearRiderOpportunitiesCache(): void {
+  eventCopies.clear();
+}
+
+type SourceReport = RiderOpportunitiesBody["sources"][number];
+
+interface Part {
+  readonly opportunities: readonly RiderOpportunity[];
+  readonly sources: readonly SourceReport[];
+  readonly pending?: boolean;
+  readonly savedAt?: string;
+}
+
+interface Ask {
+  readonly env: Env;
+  readonly center: Coordinate;
+  readonly radiusMiles: number;
+  readonly window: { readonly from: string; readonly to: string } | null;
+  readonly now: () => number;
+  readonly signal: AbortSignal;
+}
+
+function localDay(at: number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: EVENTS_TIME_ZONE }).format(at);
+}
+
+function providerDates(window: Ask["window"]): { readonly from: string; readonly days: number } | null {
+  if (window === null) return null;
+  const from = localDay(Date.parse(window.from));
+  const last = localDay(Date.parse(window.to) - 1);
+  return { from, days: Math.round((Date.parse(last) - Date.parse(from)) / 86_400_000) + 1 };
+}
+
+async function loadEvents(env: Env, center: Coordinate, radiusMiles: number, dates: ReturnType<typeof providerDates>): Promise<EventsCopy> {
+  const source = await defaultPlacesSource(env);
+  if (source === null) throw new Error("unconfigured");
+  // Its own deadline, not the asker's: the answer is saved for the next rider.
+  const answers = await mapWithConcurrency(tilesFor(center, radiusMiles), 4, (extent) =>
+    source.inExtent(extent, { kinds: ["event"], window: "week", ...(dates === null ? {} : { dates }) }));
+  const available = answers.flatMap((answer) => (answer.availability === "available" ? [answer] : []));
+  if (available.length === 0) throw new Error("unavailable");
   return {
-    places: result.places,
-    status: result.status === "unavailable" ? "unavailable" : "ok",
-    reason: result.reason,
+    places: uniquePlaces(available.flatMap((answer) => answer.places)),
+    attribution: available[0]!.attribution,
+    complete: available.length === answers.length,
+    dated: dates === null || env["OGV_PLACES_FIXTURE"] === "1" || available.every((answer) => answer.datesFrom === dates.from),
   };
+}
+
+async function eventsPart(ask: Ask): Promise<Part> {
+  const report = (status: SourceReport["status"], reason: string | null): readonly SourceReport[] =>
+    [{ id: "events.henning.rodeo", status, reason }];
+  const cell = {
+    lat: Math.round(ask.center.lat / CELL_DEGREES) * CELL_DEGREES,
+    lon: Math.round(ask.center.lon / CELL_DEGREES) * CELL_DEGREES,
+  };
+  const radius = ask.radiusMiles + CELL_PADDING_MILES;
+  if (tilesFor(cell, radius).length === 0) return { opportunities: [], sources: report("unavailable", "That area is too large to check for events.") };
+  const dates = providerDates(ask.window);
+  const key = [cell.lat.toFixed(2), cell.lon.toFixed(2), radius, dates?.from ?? "", dates?.days ?? "", ask.env["OGV_PLACES_FIXTURE"] ?? ""].join("|");
+  let copy: SavedCopy<EventsCopy>;
+  try {
+    copy = await eventCopies.get(
+      key,
+      ask.now,
+      () => loadEvents(ask.env, cell, radius, dates),
+      (value) => (value.complete ? 5 * MINUTE_MS : MINUTE_MS),
+    );
+  } catch (error) {
+    const unconfigured = error instanceof Error && error.message === "unconfigured";
+    return {
+      opportunities: [],
+      sources: report("unavailable", unconfigured ? "Events are not set up on this server." : "Events could not be checked right now."),
+    };
+  }
+  const radiusMeters = ask.radiusMiles * MILES_TO_METERS;
+  const opportunities = rankThingEvents(
+    copy.value.places.filter((place) => haversine(ask.center, place.coordinate) <= radiusMeters),
+    { now: new Date(ask.now()).toISOString(), center: ask.center, window: ask.window, sourceLabel: copy.value.attribution },
+  );
+  const farAhead = ask.window !== null && Date.parse(ask.window.from) - ask.now() > 3 * 86_400_000;
+  const gap = !copy.value.complete
+    ? "Only part of the riding radius could be checked."
+    : !copy.value.dated && farAhead ? "Events that far ahead are not available yet." : null;
+  return {
+    opportunities,
+    sources: report(gap === null ? "ok" : "partial", gap),
+    ...(copy.fresh ? {} : { savedAt: new Date(copy.savedAt).toISOString() }),
+  };
+}
+
+/** Resolves `late` when `work` has not settled in time; `work` carries on. */
+function within<T>(work: Promise<T>, ms: number): Promise<{ readonly value: T } | "late"> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve("late"), ms);
+    work.then(
+      (value) => { clearTimeout(timer); resolve({ value }); },
+      (error: unknown) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
+function canEnrich(source: InterestingPlaceSource): source is InterestingPlaceSource & PlaceEnricher {
+  return "enrich" in source && typeof source.enrich === "function";
+}
+
+async function placesPart(ask: Ask, wikimediaSource: InterestingPlaceSource | null | undefined, slowMs: number): Promise<Part> {
+  const radiusMeters = ask.radiusMiles * MILES_TO_METERS;
+  const sources = discoverSourcesFromEnv(ask.env);
+  const osm = sources.find((candidate) => candidate.id === "osm");
+  const found = osm === undefined
+    ? null
+    : await osm.search({ samples: [{ center: ask.center, radiusMeters }] }, ask.signal)
+      .catch(() => ({ status: "unavailable" as const, places: [], reason: "The regional places index could not be read." }));
+  const mapped = found?.places ?? [];
+  const reports: SourceReport[] = [{
+    id: "osm-rider-places",
+    status: found === null || found.status === "unavailable" ? "unavailable" : "ok",
+    reason: found === null ? "The regional places index is not configured." : found.reason,
+  }];
+  const wiki = wikimediaSource !== undefined
+    ? wikimediaSource
+    : ask.env["OGV_PLACES_FIXTURE"] === "1" ? null : sources.find((source) => source.id === "wikimedia") ?? null;
+  const context = { now: new Date(ask.now()).toISOString(), center: ask.center };
+  const inRadius = (places: readonly InterestingPlace[]) =>
+    dedupePlaces(places, (id) => (id === "osm" ? 0 : 1)).filter((place) => haversine(ask.center, place.coordinate) <= radiusMeters);
+  let places = inRadius(mapped);
+  let pending = false;
+
+  if (wiki !== null && places.length === 0) {
+    // Outside the regional index: Wikimedia searches a few circles instead.
+    const tiles = tilesFor(ask.center, ask.radiusMiles);
+    const centers = [ask.center, ...tiles.map((tile) => ({ lon: (tile.west + tile.east) / 2, lat: (tile.south + tile.north) / 2 }))]
+      .filter((point) => haversine(ask.center, point) <= radiusMeters).slice(0, 12);
+    const search = wiki.search(
+      { samples: centers.map((center) => ({ center, radiusMeters: Math.min(10_000, radiusMeters) })) },
+      AbortSignal.timeout(ENRICH_BUDGET_MS),
+    ).catch(() => ({ status: "unavailable" as const, places: [], reason: "Wikimedia destinations could not be checked." }));
+    const answered = await within(search, Math.max(slowMs, 1_500));
+    if (answered === "late") {
+      pending = true;
+      reports.push({ id: "wikimedia", status: "partial", reason: "Still looking for places." });
+    } else {
+      const answer = answered.value;
+      places = inRadius(answer.places);
+      const wide = radiusMeters > 10_000;
+      reports.push({
+        id: "wikimedia",
+        status: answer.status === "unavailable" ? "unavailable" : wide || answer.status === "stale" ? "partial" : "ok",
+        reason: answer.reason ?? (wide ? "Selected destination areas were checked; Wikimedia coverage is incomplete across this riding radius." : null),
+      });
+    }
+  }
+
+  let opportunities = rankThingPlaces(places, context);
+  if (wiki !== null && canEnrich(wiki) && mapped.length > 0) {
+    // Photos and history for the leading few only; the list does not wait long.
+    const leading = new Set(rankThingPlaces(places, context, ENRICH_CANDIDATES).map((item) => item.id));
+    const candidates = places.filter((place) => leading.has(`discover:${place.id}`));
+    const enriched = await within(
+      wiki.enrich(candidates, AbortSignal.timeout(ENRICH_BUDGET_MS), ENRICH_BUDGET_MS).catch(() => candidates),
+      slowMs,
+    );
+    if (enriched === "late") pending = true;
+    else opportunities = rankThingPlaces(enriched.value, context);
+  }
+  return { opportunities, sources: reports, ...(pending ? { pending } : {}) };
+}
+
+function instant(value: string | null): number | null {
+  if (value === null || value === "") return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function invalid(message: string): Response {
+  return Response.json({ error: { code: "validation", message } }, { status: 400 });
 }
 
 export async function handleRiderOpportunitiesNear(
@@ -114,91 +304,52 @@ export async function handleRiderOpportunitiesNear(
   try {
     url = new URL(request.url);
   } catch {
-    return Response.json({ error: { code: "validation", message: "Malformed opportunity query." } }, { status: 400 });
+    return invalid("Malformed opportunity query.");
   }
   const lat = finite(url.searchParams.get("lat"));
   const lon = finite(url.searchParams.get("lon"));
   const radiusMiles = finite(url.searchParams.get("radiusMiles")) ?? DEFAULT_RADIUS_MILES;
   if (lat === null || lon === null || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-    return Response.json({ error: { code: "validation", message: "A valid latitude and longitude are required." } }, { status: 400 });
+    return invalid("A valid latitude and longitude are required.");
   }
   if (!(radiusMiles > 0) || radiusMiles > MAX_RADIUS_MILES) {
-    return Response.json({ error: { code: "validation", message: `radiusMiles must be greater than 0 and at most ${MAX_RADIUS_MILES}.` } }, { status: 400 });
+    return invalid(`radiusMiles must be greater than 0 and at most ${MAX_RADIUS_MILES}.`);
   }
-
-  const env = dependencies.env ?? process.env;
-  const nowMs = (dependencies.now ?? Date.now)();
-  const now = new Date(nowMs).toISOString();
+  // `events` and `places` are asked apart so neither waits for the other.
+  const part = url.searchParams.get("part");
+  if (part !== null && part !== "events" && part !== "places") return invalid("part must be events or places.");
+  const from = instant(url.searchParams.get("from"));
+  const to = instant(url.searchParams.get("to"));
+  const now = dependencies.now ?? Date.now;
+  if (url.searchParams.has("from") || url.searchParams.has("to")) {
+    if (from === null || to === null || to <= from || to - from > MAX_WINDOW_DAYS * 86_400_000 || Math.abs(from - now()) > 60 * 86_400_000) {
+      return invalid("from and to must be ISO instants spanning at most two weeks, near today.");
+    }
+  }
   const center = { lon, lat };
-  const tiles = tilesFor(center, radiusMiles);
-  if (tiles.length === 0) {
-    return Response.json({ error: { code: "validation", message: "The requested rider-opportunity area is too large." } }, { status: 400 });
-  }
+  if (tilesFor(center, radiusMiles).length === 0) return invalid("The requested rider-opportunity area is too large.");
 
-  const placesSource = await defaultPlacesSource(env);
-  const [placesResults, osm] = await Promise.all([
-    placesSource === null
-      ? Promise.resolve([])
-      : mapWithConcurrency(tiles, 3, (extent) =>
-          placesSource.inExtent(extent, { kinds: ["happy_hour", "event"], window: "week" }, request.signal)),
-    broadOsm(env, center, radiusMiles * MILES_TO_METERS, request.signal),
+  const ask: Ask = {
+    env: dependencies.env ?? process.env,
+    center,
+    radiusMiles,
+    window: from === null || to === null ? null : { from: new Date(from).toISOString(), to: new Date(to).toISOString() },
+    now,
+    signal: request.signal,
+  };
+  const parts = await Promise.all([
+    ...(part === "places" ? [] : [eventsPart(ask)]),
+    ...(part === "events" ? [] : [placesPart(ask, dependencies.wikimediaSource, dependencies.slowSourceMs ?? DEFAULT_SLOW_MS)]),
   ]);
-
-  // Wikimedia searches bounded circles rather than pretending to index the whole
-  // riding radius. The response explicitly reports that partial coverage.
-  const wikiSource = dependencies.wikimediaSource !== undefined
-    ? dependencies.wikimediaSource
-    : env["OGV_PLACES_FIXTURE"] === "1" ? null : discoverSourcesFromEnv(env).find((source) => source.id === "wikimedia") ?? null;
-  const wikiCenters = [center, ...tiles.map((tile) => ({ lon: (tile.west + tile.east) / 2, lat: (tile.south + tile.north) / 2 }))]
-    .filter((point) => haversine(center, point) <= radiusMiles * MILES_TO_METERS).slice(0, 12);
-  const wiki = wikiSource === null ? null : await wikiSource.search({ samples: wikiCenters.map((point) => ({ center: point, radiusMeters: Math.min(10000, radiusMiles * MILES_TO_METERS) })) }, request.signal)
-    .catch(() => ({ status: "unavailable" as const, places: [], reason: "Wikimedia destinations could not be checked." }));
-
-  const radiusMeters = radiusMiles * MILES_TO_METERS;
-  const nearbyPlaces = placesResults.flatMap((answer) =>
-    answer.availability === "available" ? answer.places : []);
-  const withinRadius = uniquePlaces(nearbyPlaces).filter((place) => haversine(center, place.coordinate) <= radiusMeters);
-  const staticPlaces = dedupePlaces([...osm.places, ...(wiki?.places ?? [])], (id) => id === "osm" ? 0 : 1).filter((place) => haversine(center, place.coordinate) <= radiusMeters);
-
-  const firstPlacesResult = placesResults.find((answer) => answer.availability === "available");
-  const placesAttribution = firstPlacesResult?.availability === "available"
-    ? firstPlacesResult.attribution
-    : "events.henning.rodeo";
-  const context = { now, center, routeAware: false, placesSourceLabel: placesAttribution } as const;
-  const ranked = rankRiderOpportunities([
-    ...withinRadius.map((place) => opportunityFromNearbyPlace(place, context)),
-    ...staticPlaces.map((place) => opportunityFromInterestingPlace(place, context)),
-  ], 8);
-
-  const placesUnavailable = placesSource === null || placesResults.every((result) => result.availability !== "available");
+  const savedAt = parts.find((answer) => answer.savedAt !== undefined)?.savedAt;
   const body: RiderOpportunitiesBody = {
-    generatedAt: now,
+    generatedAt: new Date(now()).toISOString(),
     mode: "near",
-    opportunities: ranked,
+    opportunities: parts.flatMap((answer) => answer.opportunities),
     searchedRadiusMiles: radiusMiles,
-    sources: [
-      {
-        id: "events.henning.rodeo",
-        status: placesUnavailable ? "unavailable" : placesResults.some((result) => result.availability !== "available") ? "partial" : "ok",
-        reason: placesSource === null
-          ? "The events and places provider is not configured."
-          : placesUnavailable
-            ? "Events and places are unavailable right now."
-            : placesResults.some((result) => result.availability !== "available")
-              ? "Only part of the rider radius could be checked."
-              : null,
-      },
-      {
-        id: "osm-rider-places",
-        status: osm.status,
-        reason: osm.reason,
-      },
-      ...(wiki === null ? [] : [{
-        id: "wikimedia",
-        status: wiki.status === "unavailable" ? "unavailable" as const : radiusMiles * MILES_TO_METERS > 10000 || wiki.status === "stale" ? "partial" as const : "ok" as const,
-        reason: wiki.reason ?? (radiusMiles * MILES_TO_METERS > 10000 ? "Selected destination areas were checked; Wikimedia coverage is incomplete across this riding radius." : null),
-      }]),
-    ],
+    sources: parts.flatMap((answer) => answer.sources),
+    ...(parts.some((answer) => answer.pending === true) ? { pending: true } : {}),
+    ...(savedAt === undefined ? {} : { savedAt }),
   };
   return Response.json(body, { headers: { "cache-control": "private, no-store" } });
 }

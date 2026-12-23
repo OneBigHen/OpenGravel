@@ -18,6 +18,16 @@ export interface RiderOpportunity {
   readonly sourceLabel: string;
   /** A provider photo of the event or place, when there is one. */
   readonly imageUrl?: string | null;
+  /** Author and licence, when the photo's licence asks for them. */
+  readonly imageCredit?: string | null;
+  /** The source says it is free to get in. */
+  readonly free?: boolean;
+  /** A day with no clock time. */
+  readonly allDay?: boolean;
+  /** The pin is only the middle of the town. */
+  readonly approximatePin?: boolean;
+  /** "Sold out" or "Not confirmed", in the source's words. */
+  readonly note?: string | null;
   readonly motorcycleSpecific: boolean;
   readonly popular: boolean;
   readonly rating: number | null;
@@ -154,9 +164,7 @@ function destinationDistanceTerm(distanceMeters: number | null): number {
 }
 
 function reasonFor(input: {
-  readonly kind: RiderOpportunityKind;
   readonly motorcycleSpecific: boolean;
-  readonly popular: boolean;
   readonly routeAware: boolean;
   readonly detourMinutes: number | null;
   readonly startsAt: string | null;
@@ -171,9 +179,8 @@ function reasonFor(input: {
     const hours = (Date.parse(input.startsAt) - input.now) / 3_600_000;
     if (Number.isFinite(hours) && hours >= 0 && hours <= 48) return "Happening soon";
   }
-  if (input.popular) return "Popular stop";
-  if (input.kind === "place") return "Worth the ride";
-  return "Good rider stop";
+  // Nothing true and specific to add: the card says nothing rather than filler.
+  return "";
 }
 
 function scoreOf(
@@ -256,9 +263,7 @@ export function opportunityFromNearbyPlace(
     ...base,
     score,
     reason: reasonFor({
-      kind: base.kind,
       motorcycleSpecific: base.motorcycleSpecific,
-      popular: base.popular,
       routeAware: context.routeAware,
       detourMinutes,
       startsAt: base.startsAt,
@@ -280,6 +285,10 @@ export function opportunityFromInterestingPlace(
     category: place.category,
     coordinate: place.coordinate,
     description: place.description,
+    ...(place.image == null ? {} : {
+      imageUrl: place.image.url,
+      ...(place.image.attributionRequired ? { imageCredit: [place.image.author, place.image.license].filter(Boolean).join(", ") } : {}),
+    }),
     startsAt: null,
     endsAt: place.validUntil ?? null,
     url: place.provenance[0]?.url ?? null,
@@ -299,9 +308,7 @@ export function opportunityFromInterestingPlace(
     ...base,
     score,
     reason: reasonFor({
-      kind: base.kind,
       motorcycleSpecific: base.motorcycleSpecific,
-      popular: base.popular,
       routeAware: context.routeAware,
       detourMinutes: base.detourMinutes,
       startsAt: null,
