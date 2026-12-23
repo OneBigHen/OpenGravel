@@ -39,6 +39,31 @@ test.describe("the redesigned home", () => {
     await expect(page).toHaveURL(/\/ride$/);
   });
 
+  test("the Library and back shows the same rides without planning them again", async ({ page }) => {
+    // QA 2026-12-22: coming back took 5.6 s, for the rides that had just been on screen.
+    let asked = 0;
+    let answered = 0;
+    const plans = (url: string): boolean => url.endsWith("/api/route-plan");
+    page.on("request", (request) => { if (plans(request.url())) asked += 1; });
+    page.on("requestfinished", (request) => { if (plans(request.url())) answered += 1; });
+    await openNext(page);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    // The first ride, then the rest of the set.
+    await expect.poll(() => answered).toBe(2);
+    // The sunset line counts minutes from now, so it may tick over in between.
+    const shown = async (): Promise<string[]> => (await cards(page).allInnerTexts()).map((text) => text.replace(/.* after sunset\n?/, ""));
+    const before = await shown();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Library" }).click();
+    await expect(page).toHaveURL(/\/explore/);
+    await page.getByRole("link", { name: "Ride", exact: true }).click();
+    await expect(cards(page).first()).toBeVisible();
+    await expect.poll(shown).toEqual(before);
+    expect(asked).toBe(2);
+    // "Show other rides" is still a new plan.
+    await page.getByTestId("next-other").click();
+    await expect.poll(() => asked).toBeGreaterThan(2);
+  });
+
   test("asks for location only when the rider taps", async ({ page }) => {
     await page.goto("/?ui=next");
     await expect(page.getByTestId("next-empty")).toBeVisible();

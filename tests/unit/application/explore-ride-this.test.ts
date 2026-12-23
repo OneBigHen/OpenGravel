@@ -37,6 +37,8 @@ import {
 } from "@/application/explore/ride-this";
 import { createExploreDerivative, type CatalogEntry } from "@/application/explore/catalog";
 import { buildPlannerViewModel } from "@/application/planner/planner-view-model";
+import { deleteRiderReport, saveRiderReport } from "@/application/persistence/rider-report-repository";
+import { RIDER_REPORT_LIFETIME_MS, type RiderReport } from "@/application/roads/rider-reports";
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
 import { validateSessionRouteBinding } from "@/domain/ride-session/validate";
 import type { ClientPlanningService } from "@/application/planner/client-planning-service";
@@ -589,10 +591,44 @@ describe("keepPlannedRoute (reopening the app keeps the ride)", () => {
     expect(hikes.keys()).toHaveLength(0);
   });
 
-  it("keeps nothing while the plan is still being worked out", () => {
+  it("keeps the first ride shown for a quick reopen only, until the plan settles", () => {
     const kept = memoryStorage();
-    keepPlannedRoute(planned({ phase: "alternatives-loading" }), { storage: kept });
+    keepPlannedRoute(planned({ phase: "routing-primary" }), { storage: kept });
     expect(kept.keys()).toHaveLength(0);
+
+    const at = (minutes: number, phase: PlanningSessionSnapshot["phase"]): PlanningSessionSnapshot => {
+      const session = planned({ phase });
+      const bundle = { ...session.committedBundle!, createdAt: new Date(Date.now() - minutes * 60_000).toISOString() };
+      return { ...session, committedBundle: bundle, lastGoodBundle: bundle };
+    };
+    keepPlannedRoute(at(2, "alternatives-loading"), { storage: kept });
+    expect(readKeptRoute("ride-loop", { storage: kept })?.geometryRef).toBe("geo-planned");
+
+    const older = memoryStorage();
+    keepPlannedRoute(at(20, "alternatives-loading"), { storage: older });
+    expect(readKeptRoute("ride-loop", { storage: older })).toBeNull();
+    keepPlannedRoute(at(20, "ready"), { storage: older });
+    expect(readKeptRoute("ride-loop", { storage: older })?.settled).toBeUndefined();
+    expect(readKeptRoute("ride-loop", { storage: older })?.geometryRef).toBe("geo-planned");
+  });
+
+  it("never reopens on the old line once a gate is marked closed, or the mark is taken off", () => {
+    const device = memoryStorage();
+    vi.stubGlobal("window", { localStorage: device, sessionStorage: memoryStorage() });
+    try {
+      const report: RiderReport = {
+        id: "gate", point: { lon: -75.35, lat: 40.6 }, headingDegrees: null, kind: "gate-closed",
+        reportedAtMs: Date.now(), expiresAtMs: Date.now() + RIDER_REPORT_LIFETIME_MS,
+      };
+      keepPlannedRoute(planned());
+      expect(readKeptRoute("ride-loop")).not.toBeNull();
+      saveRiderReport(report, Date.now());
+      expect(readKeptRoute("ride-loop")).toBeNull();
+      keepPlannedRoute(planned());
+      expect(readKeptRoute("ride-loop")).not.toBeNull();
+      deleteRiderReport("gate", Date.now());
+      expect(readKeptRoute("ride-loop")).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("does not overwrite an Explore line with itself", () => {

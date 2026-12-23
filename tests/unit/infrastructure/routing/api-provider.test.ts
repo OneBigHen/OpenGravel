@@ -24,6 +24,7 @@ import {
   createApiRouteProvider,
   PLAN_REQUEST_CEILING_MS,
 } from "@/infrastructure/routing/api-provider";
+import { createRecentAnswers, RECENT_ANSWER_MS } from "@/infrastructure/routing/recent-answers";
 
 const IDENTITY = {
   rideId: "ride_test",
@@ -556,5 +557,45 @@ describe("createApiRouteProvider — a request that never settles", () => {
     const reason = new Error("superseded");
     controller.abort(reason);
     await expect(result).rejects.toBe(reason);
+  });
+});
+
+describe("createApiRouteProvider — coming back to the same ride", () => {
+  const ask = (provider: ReturnType<typeof createApiRouteProvider>, request = REQUEST, identity: Parameters<typeof provider.beginAttempt>[0] = IDENTITY) => {
+    provider.beginAttempt(identity);
+    return provider.candidates(request, new AbortController().signal);
+  };
+  const setup = () => {
+    let now = 0;
+    const calls: RoutePlanRequestBody[] = [];
+    const fetcher = (async (_url: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const body = JSON.parse(String(init?.body)) as RoutePlanRequestBody;
+      calls.push(body);
+      return response(true, 200, { ...successBody(), identity: body.identity });
+    }) as typeof fetch;
+    const recent = createRecentAnswers(() => now);
+    return { calls, planner: () => createApiRouteProvider({ fetcher, recent }), wait: (ms: number) => { now += ms; } };
+  };
+
+  it("shows the next planner the rides it had, without asking again", async () => {
+    const { calls, planner } = setup();
+    const first = await ask(planner());
+    const back = await ask(planner(), { ...REQUEST, requestId: "another" } as ProviderRouteRequest, { ...IDENTITY, planningGeneration: 1 });
+    expect(back).toEqual(first);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("asks again on the same screen, for a changed ride, and after five minutes", async () => {
+    const { calls, planner, wait } = setup();
+    const same = planner();
+    await ask(same);
+    await ask(same);
+    expect(calls).toHaveLength(2);
+    await ask(planner(), REQUEST, { ...IDENTITY, rideRevision: 13 });
+    await ask(planner(), { ...REQUEST, destination: { lon: -74.7, lat: 40.2 } });
+    expect(calls).toHaveLength(4);
+    wait(RECENT_ANSWER_MS + 1);
+    await ask(planner());
+    expect(calls).toHaveLength(5);
   });
 });
