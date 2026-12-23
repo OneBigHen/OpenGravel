@@ -38,6 +38,7 @@ import "@/ui/planner/surprise.css";
 import "@/ui/planner/peek-sheet.css";
 import "@/ui/place/stop-cards.css";
 import "@/ui/next/next.css";
+import "@/ui/next/home-map.css";
 import "@/ui/next/library.css";
 import { version as appVersion } from "../../package.json";
 import { PA_NJ_ROUTE_POLICY_VNEXT_1 } from "@/domain/route/policy";
@@ -51,6 +52,7 @@ import { SkipLink } from "@/ui/nav/SkipLink";
 import { AppearanceSun } from "@/ui/appearance/AppearanceSun";
 import { APPEARANCE_BOOT_SCRIPT, THEME_COLOR } from "@/ui/appearance/appearance";
 import { UI_LAYOUT_BOOT_SCRIPT } from "@/ui/next/boot-script";
+import { UiLayoutReady } from "@/ui/next/UiLayoutReady";
 
 /** Interface text uses Plus Jakarta Sans; headings use Outfit. */
 const body = Plus_Jakarta_Sans({
@@ -195,6 +197,7 @@ export default function RootLayout({
         <NativeShell />
         <OfflineShell assetBasePath={assetBasePath} />
         {children}
+        <UiLayoutReady />
         <OfflineNavGuard assetBasePath={assetBasePath} />
       </body>
     </html>

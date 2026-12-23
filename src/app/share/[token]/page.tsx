@@ -15,7 +15,7 @@ import { RideCreditLine } from "@/ui/credit/RideCreditLine";
 import { AppBar } from "@/ui/nav/AppBar";
 import { OwnerRevoke } from "./OwnerRevoke";
 import { RideThisButton } from "./RideThisButton";
-import { PageDrawn, SharedRide } from "./SharedRide";
+import { SharedRide } from "./SharedRide";
 import { ShareRouteMap } from "./ShareRouteMap";
 
 export const runtime = "nodejs";
@@ -46,7 +46,6 @@ export default async function SharedRidePage({ params }: { params: Promise<{ tok
   if (result.state === "not-found") notFound();
   if (result.state === "revoked") return (
     <>
-      <PageDrawn />
       <AppBar current="" />
       <main className="og-route-detail">
         <header className="og-route-detail__header">

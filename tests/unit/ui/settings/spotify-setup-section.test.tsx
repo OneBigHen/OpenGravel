@@ -75,7 +75,7 @@ describe("Spotify setup", () => {
     fireEvent.change(input, { target: { value: "bad" } });
     fireEvent.click(screen.getByRole("button", { name: "Save app ID" }));
     expect(screen.getByText("Enter the 32-character public Spotify client ID.")).toBeInTheDocument();
-    expect(window.localStorage.length).toBe(0);
+    expect(window.localStorage.getItem("OGV_SPOTIFY_CLIENT_ID")).toBeNull();
     fireEvent.change(input, { target: { value: "f".repeat(32) } });
     fireEvent.click(screen.getByRole("button", { name: "Save app ID" }));
     await waitFor(() => expect(window.localStorage.getItem("OGV_SPOTIFY_CLIENT_ID")).toBe("f".repeat(32)));

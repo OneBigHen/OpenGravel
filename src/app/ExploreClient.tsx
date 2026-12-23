@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import {
   loadCatalog,
@@ -36,6 +36,8 @@ import { createMapLibreHost } from "@/infrastructure/map/maplibre/host";
 import { useActivityMode } from "@/ui/stores/activity-mode";
 import { HikeExplore } from "@/app/HikeExplore";
 import { hiddenRouteIds } from "@/ui/explore/hidden-routes";
+import { LibraryTabs } from "@/ui/next/LibraryTabs";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 
 // The detail page owns the heavy detail-only modules (map host, preparation
 // providers). Importing it through the wrapper keeps them out of the Explore
@@ -362,13 +364,14 @@ function RouteLoadFailure({ kind, backHref, onRetry }: {
  * text on a blank page. The status line stays for assistive tech.
  */
 function ExploreLoading() {
+  const next = useUiLayout() === "next";
+  const things = useSearchParams().get("lens") === "things";
   return (
-    <main id="main" className="og-explore" aria-busy="true">
+    <main id="main" className="og-explore" data-layout={next ? "next" : undefined} aria-busy="true">
       <AppBar current="/explore" />
       <header className="og-explore__header">
-        <div className="og-explore__heading">
-          <h1>Explore</h1>
-        </div>
+        {next ? <div className="og-explore__heading-row"><h1 className="og-visually-hidden">Library</h1><LibraryTabs current={things ? "things" : "ride"} here={[]} onSelect={() => undefined} /></div>
+          : <div className="og-explore__heading"><h1>Explore</h1></div>}
       </header>
       <p className="og-visually-hidden" role="status">Loading Explore…</p>
       <ul className="og-explore__list og-explore__list--skeleton" aria-hidden="true">

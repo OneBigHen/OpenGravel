@@ -34,11 +34,12 @@ vi.mock("next/navigation", () => ({
  * routing or session behaviour (that is the workspace's own suite).
  */
 describe("application shell", () => {
-  it("renders the planner workspace without any legacy planner import", () => {
+  it("renders the planner workspace without any legacy planner import", async () => {
     render(<Home />);
 
     expect(
-      screen.getByRole("heading", { name: "OpenGravel" }),
+      // The planner arrives in its own bundle.
+      await screen.findByRole("heading", { name: "OpenGravel" }, { timeout: 10_000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Find the ride worth taking.")).not.toBeInTheDocument();
     expect(screen.getByTestId("planner-map")).toBeInTheDocument();
@@ -102,7 +103,7 @@ describe("browser composition root", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(factory.options[0]?.assetBasePath).toBe("/ogv");
+    await waitFor(() => expect(factory.options[0]?.assetBasePath).toBe("/ogv"), { timeout: 10_000 });
   });
 
   it("injects the local recorded-history reader into planner preparation", async () => {

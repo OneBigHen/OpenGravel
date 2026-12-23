@@ -35,7 +35,7 @@ export const PRIMARY_NAV_ITEMS: readonly PrimaryNavItem[] = [
   { href: "/rides", label: "My rides" },
 ];
 
-/** The redesign (`/?ui=next`) has two: Explore and My rides are one Library. */
+/** The redesign has two: Explore and My rides are one Library. */
 const NEXT_NAV_ITEMS: readonly PrimaryNavItem[] = [
   { href: "/", label: "Ride" },
   { href: "/explore", label: "Library" },

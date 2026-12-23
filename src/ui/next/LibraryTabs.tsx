@@ -1,15 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
 
 import { estimatedRideMinutes } from "@/application/explore/ride-time-estimate";
 import { formatDistance } from "@/application/planner/measurements";
 import { clockLength } from "@/ui/next/ride-numbers";
-import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
 
 /**
- * The redesign's Library (`/?ui=next`): every ride in one place, in four tabs.
+ * The redesign's Library: every ride in one place, in four tabs.
  * Rides and Things are today's Explore, Saved and Ridden are today's My rides;
  * the pages behind them are the same, so nothing they can do is lost.
  */
@@ -28,7 +26,6 @@ export function LibraryTabs({ current, here, onSelect }: {
   readonly here: readonly LibraryTab[];
   readonly onSelect: (tab: LibraryTab) => void;
 }) {
-  useEffect(clearUiLayoutBoot, []);
   return (
     <nav className="og-library-tabs" aria-label="Library" data-testid="library-tabs">
       {TABS.map((tab) => (

@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
 
 import { Icon } from "@/ui/next/icons";
-import { clearUiLayoutBoot, clearUiLayoutBootIfClassic, useUiLayout } from "@/ui/stores/ui-layout";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 
 /**
  * The route page's first paint: the same frame the real page opens with — the
@@ -14,7 +13,6 @@ import { clearUiLayoutBoot, clearUiLayoutBootIfClassic, useUiLayout } from "@/ui
  */
 export function RouteDetailSkeleton() {
   const next = useUiLayout() === "next";
-  useEffect(() => { if (next) clearUiLayoutBoot(); else clearUiLayoutBootIfClassic(); }, [next]);
   if (next) {
     return (
       <main id="main" className="og-next og-ride-page" data-layout="next" data-sheet="low" aria-busy="true">

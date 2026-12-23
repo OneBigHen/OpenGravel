@@ -34,9 +34,9 @@ function FrontDoorRow({ option, ...row }: (typeof ROWS)[number]) {
   return <SwitchRow {...row} on={useFrontDoorOption(option)} onChange={(on) => setFrontDoorOption(option, on)} />;
 }
 
-/** The redesigned home, off unless the rider asks for it on this device. */
+/** The redesign, on unless the rider keeps the look before it on this device. */
 function NextLayoutRow() {
-  return <SwitchRow label="New home (preview)" meta="Opens with rides from where you are. Your saved rides stay the same." testId="settings-next-toggle"
+  return <SwitchRow label="New look" meta="Off brings back the old planner, Library and ride screen. Your rides stay the same." testId="settings-next-toggle"
     on={useUiLayout() === "next"} onChange={(on) => setUiLayout(on ? "next" : "classic")} />;
 }
 

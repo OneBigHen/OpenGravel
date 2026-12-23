@@ -11,6 +11,7 @@ import { createRideRepository } from "@/infrastructure/storage/ride-repository";
 const push = vi.fn();
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push }),
 }));
 

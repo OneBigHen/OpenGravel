@@ -6,7 +6,7 @@ import { encodeLine } from "@/application/route-library/geometry";
 import { clickMapAtCoordinate, placeEndpoint } from "./map-helpers";
 
 /**
- * The redesigned home (`/?ui=next`), off unless asked for: it opens with rides
+ * The home: it opens with rides
  * from where the rider is, one tap from Start, on the same ride today's planner
  * holds. Runs on the labelled route-plan fixture and the empty basemap.
  */
@@ -25,10 +25,13 @@ const cards = (page: Page) => page.getByTestId("next-ride-card");
 test.describe("the redesigned home", () => {
   test.use({ viewport: { width: 440, height: 956 }, hasTouch: true });
 
-  test("today's planner is what everyone else opens", async ({ page }) => {
-    await page.goto("/");
+  test("is what a new rider opens, and the look before it is still there to keep", async ({ page }) => {
+    await page.goto("/?ui=classic");
     await expect(page.getByTestId("planner-map")).toBeVisible();
     await expect(page.getByTestId("next-planner")).toHaveCount(0);
+    await page.evaluate(() => localStorage.removeItem("og-ui-layout"));
+    await page.goto("/");
+    await expect(page.getByTestId("next-planner")).toBeVisible();
   });
 
   test("opens with rides, and Start is one tap", async ({ page }) => {
@@ -347,6 +350,8 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     await page.getByTestId("map-layers").getByRole("button", { name: /Layers/ }).first().click();
     await expect(page.getByRole("heading", { name: "Layers" })).toBeVisible();
+    // Nothing is on until the rider turns it on: the rides are the map.
+    await expect(page.getByText("0 active")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("start-ride")).toBeVisible();
   });

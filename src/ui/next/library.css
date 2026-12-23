@@ -1,5 +1,4 @@
-/* The redesign's Library (`/?ui=next`). Only pages marked data-layout="next" match. */
-:root[data-og-next-boot] :is(.og-explore, .og-rides, .og-route-detail) { visibility: hidden; }
+/* The redesign's Library. Only pages marked data-layout="next" match. */
 
 .og-library-tabs { flex: 1; display: grid; max-width: 480px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: var(--og-radius-card); background: var(--og-surface-2); }
 .og-library-tabs a { display: grid; place-items: center; min-height: 44px; border-radius: calc(var(--og-radius-card) - 3px); color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 700; text-decoration: none; }
