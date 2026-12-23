@@ -90,6 +90,24 @@ interface Scored {
   readonly score: number;
   readonly theme: string;
   readonly venue: string;
+  /** Events only: enough to spot one happening listed several times. */
+  readonly same?: { readonly day: string; readonly at: Coordinate; readonly words: ReadonlySet<string> };
+}
+
+const COMMON_WORDS = new Set("the and for with from annual day festival fest fair market farmers farm show parade tickets ticket live music holiday christmas winter lights light tour tours night weekend presented event new year years".split(" "));
+
+/** The words that name this happening, not its kind or its town. */
+function ownWords(name: string, city: string): ReadonlySet<string> {
+  const town = new Set(city.toLowerCase().split(/[^a-z]+/));
+  return new Set(name.toLowerCase().split(/[^a-z]+/).filter((word) => word.length > 2 && !COMMON_WORDS.has(word) && !town.has(word)));
+}
+
+/** Same day, same spot, and one title's own words are all in the other's. */
+function sameHappening(left: Scored["same"], right: Scored["same"]): boolean {
+  if (left === undefined || right === undefined || left.day !== right.day) return false;
+  if (Math.abs(left.at.lat - right.at.lat) > 0.03 || Math.abs(left.at.lon - right.at.lon) > 0.04) return false;
+  const [fewer, more] = left.words.size <= right.words.size ? [left.words, right.words] : [right.words, left.words];
+  return fewer.size > 0 && [...fewer].every((word) => more.has(word));
 }
 
 /** Best first, but each repeat of a theme or a venue counts against the next. */
@@ -99,12 +117,14 @@ function varied(candidates: readonly Scored[], limit: number, perTheme: number):
   const themes = new Map<string, number>();
   const venues = new Map<string, number>();
   const names = new Set<string>();
+  const happenings: Scored["same"][] = [];
   while (picked.length < limit) {
     let best = -1;
     let bestScore = Number.NEGATIVE_INFINITY;
     remaining.forEach((entry, index) => {
       const sameTheme = themes.get(entry.theme) ?? 0;
       if (sameTheme >= perTheme || names.has(entry.item.name.toLowerCase())) return;
+      if (happenings.some((seen) => sameHappening(seen, entry.same))) return;
       const adjusted = entry.score - sameTheme * 0.45 - (venues.get(entry.venue) ?? 0) * 0.8;
       if (adjusted > bestScore) {
         best = index;
@@ -118,6 +138,7 @@ function varied(candidates: readonly Scored[], limit: number, perTheme: number):
     themes.set(chosen.theme, (themes.get(chosen.theme) ?? 0) + 1);
     venues.set(chosen.venue, (venues.get(chosen.venue) ?? 0) + 1);
     names.add(chosen.item.name.toLowerCase());
+    happenings.push(chosen.same);
   }
   return picked;
 }
@@ -174,7 +195,10 @@ export function rankThingEvents(places: readonly NearbyPlace[], context: ThingsC
       - (place.approximatePin === true ? 0.35 : 0)
       - (note === null ? 0 : 0.9)
       - (days > 10 ? 0.8 : 0);
-    return [{ item, score, theme: theme.theme, venue: (place.venue || place.name).toLowerCase() }];
+    // Local calendar day, near enough on either side of daylight saving.
+    const day = new Date(Date.parse(place.startUtc ?? "") - 5 * HOUR_MS).toISOString().slice(0, 10);
+    const same = { day, at: place.coordinate, words: ownWords(place.name, place.city) };
+    return [{ item, score, theme: theme.theme, venue: (place.venue || place.name).toLowerCase(), same }];
   });
   return varied(candidates, THING_EVENT_LIMIT, 4);
 }

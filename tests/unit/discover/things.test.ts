@@ -51,6 +51,20 @@ describe("which events are worth a ride", () => {
   });
 });
 
+describe("one happening listed several times", () => {
+  it("shows it once, and keeps two different things on the same street", () => {
+    const names = rankThingEvents([
+      event("Mummers Day Parade", { city: "Philadelphia" }),
+      event("2027 Mummers Parade Philadelphia", { city: "Philadelphia" }),
+      event("2027 Mummers Parade & Fancy Brigade Finale Tickets", { city: "Philadelphia" }),
+      event("Ambler Farmers Market"),
+      event("Ambler Tree Lighting"),
+    ], CONTEXT).map((item) => item.name);
+    expect(names.filter((name) => /Mummers/.test(name))).toHaveLength(1);
+    expect(names).toEqual(expect.arrayContaining(["Ambler Farmers Market", "Ambler Tree Lighting"]));
+  });
+});
+
 describe("places worth a ride", () => {
   it("states only facts as the reason and puts a covered bridge above a park", () => {
     const ranked = rankThingPlaces([
