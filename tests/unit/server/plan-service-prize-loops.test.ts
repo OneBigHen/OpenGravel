@@ -160,8 +160,42 @@ describe("prize loops", () => {
     expect(await profiles(loopRequest("curvy"))).toEqual(new Set(["motorcycle_adventure", "motorcycle_scenic"]));
     expect(await profiles(loopRequest("curvy", { surfacePreference: "pavement" }))).toEqual(new Set(["motorcycle_scenic", "motorcycle_twisty"]));
     // Other loops keep every lane.
-    const balanced = (await asks(loopRequest("balanced"), { profiles: ALL_PROFILES })).seen;
-    expect(new Set(balanced.map(asked => asked.profile)).size).toBeGreaterThan(2);
+    const backroads = (await asks(loopRequest("backroads"), { profiles: ALL_PROFILES })).seen;
+    expect(new Set(backroads.map(asked => asked.profile)).size).toBeGreaterThan(2);
+  });
+
+  it("sends the home's own question north too, and asks one lane for the taste of dirt", async () => {
+    // Hatboro, 2026-12-23: with no direction its loops spent over half the ride in town.
+    const prized = (await asks(loopRequest("balanced"), { profiles: ALL_PROFILES })).seen.filter(asked => asked.discovery?.prize !== undefined);
+    expect(new Set(prized.map(asked => asked.profile))).toEqual(new Set(["motorcycle_adventure", "motorcycle_scenic"]));
+    for (const asked of prized) {
+      for (const heading of asked.discovery!.prize!.seedHeadings) expect(Math.min(heading, 360 - heading)).toBeLessThan(90);
+      expect(asked.options.curvePressure).toBe("strong");
+      expect(asked.options.targetUnpavedShare).toBe(asked.profile === "motorcycle_adventure" ? 0.4 : undefined);
+    }
+  });
+
+  it("looks the same ways for the quick first answer", async () => {
+    const { seen } = await asks(loopRequest("balanced", { includeAlternatives: false }));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.discovery).toMatchObject({ firstAnswer: true, prize: { connectedRoadsOnly: true } });
+    // A Curvy rider's quick answer stays the engine's own: it is the faster one.
+    const curvy = (await asks(loopRequest("curvy", { includeAlternatives: false }))).seen;
+    expect(curvy[0]!.discovery?.prize).toBeUndefined();
+  });
+
+  it("never offers a ride far from the time asked beside one that fits", async () => {
+    const short = { ...farms, durationSeconds: 36 * 60, distanceMeters: farms.distanceMeters / 3, geometry: farms.geometry.map(({ lon, lat }) => ({ lon: lon + 0.05, lat })) };
+    const provider = (candidates: readonly ProviderCandidate[]): RouteCandidateProvider => ({
+      id: "test", capabilities: () => ({ profiles: ["motorcycle_scenic"], supportsAlternatives: true, supportsAvoidPolygons: true }),
+      graph: async () => ({ encodedValues: ["og_through", "og_curve"] }), candidates: async () => ({ candidates }),
+    });
+    const minutes = async (candidates: readonly ProviderCandidate[]) => {
+      const result = await planRide({ identity: { rideId: "ride_time", rideRevision: 1, planningGeneration: 1 }, request: loopRequest("balanced") }, { provider: provider(candidates), prizeIndex: northernIndex(), gravelAtlas: noAtlas, roadAuthority: null, env });
+      return result.ok ? result.bundle.candidates.map(candidate => Math.round(candidate.durationSeconds / 60)) : result.error.code;
+    };
+    expect(await minutes([farms, short])).toEqual([Math.round(farms.durationSeconds / 60)]);
+    expect(await minutes([short])).toEqual([36]);
   });
 
   it("sends no atlas tours with a prize loop; other dirt loops keep them", async () => {
@@ -171,7 +205,7 @@ describe("prize loops", () => {
     expect(prize.lookups()).toBe(0);
     // Backroads with some dirt is no prize loop: its atlas tours stay.
     const plain = countingAtlas();
-    await asks(loopRequest("balanced"), { gravelAtlas: plain.atlas, env: atlasOn });
+    await asks(loopRequest("backroads"), { gravelAtlas: plain.atlas, env: atlasOn });
     expect(plain.lookups()).toBeGreaterThan(0);
   });
 
@@ -193,7 +227,8 @@ describe("prize loops", () => {
     expect(prize).toBeDefined();
     expect(prize?.unmappedDirtFactor).toBeUndefined();
     const balancedPaved = (await asks(loopRequest("balanced", { surfacePreference: "mostly-pavement", bike: dualSport }))).seen;
-    expect(balancedPaved.every(asked => asked.discovery?.prize === undefined)).toBe(true);
+    expect(balancedPaved.some(asked => asked.discovery?.prize !== undefined)).toBe(true);
+    expect(balancedPaved.every(asked => asked.discovery?.prize?.unmappedDirtFactor === undefined && asked.options.targetUnpavedShare === undefined)).toBe(true);
   });
 
   it("falls back to the plain search when the connected-road rule finds no loop", async () => {

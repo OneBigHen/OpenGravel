@@ -6,7 +6,7 @@ import { corridorsInReachableEllipse, type GravelAtlasPort } from "@/application
 import { gravelAtlasFromEnv } from "@/server/roads/gravel-atlas";
 import type { PrizeIndexPort, PrizeKind } from "@/application/roads/prize-index";
 import { prizeIndexFromEnv } from "@/server/roads/prize-index";
-import { prizeLoopHeadings, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
+import { prizeLoopHeadings, roundTripOpenness, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
 import { prizeRoundTripDistanceMeters } from "@/infrastructure/routing/graphhopper/request-builder";
 import type { LoopHeadingPreference } from "@/application/planner/loop-heading";
 import { riderRoadEligibility } from "@/application/planner/rider-road-eligibility";
@@ -651,6 +651,8 @@ async function candidateSource(input: {
   readonly signal: AbortSignal;
   /** The alternatives pass after a fast-first attempt: exactly these lanes. */
   readonly lanesOverride?: readonly CandidateLane[];
+  /** Asked of the dirt-seeking profile's lane only; the others look for good roads of any surface. */
+  readonly dirtShare?: number;
 }): Promise<
   | {
       readonly ok: true;
@@ -710,7 +712,7 @@ async function candidateSource(input: {
       requestFor: (profile) =>
         fastFirst
           ? { ...request, profile, options: { ...request.options, includeAlternatives: false } }
-          : { ...request, profile },
+          : { ...request, profile, ...(profile === DIRT_PROFILE && input.dirtShare !== undefined ? { options: { ...request.options, targetUnpavedShare: input.dirtShare } } : {}) },
       provider: input.provider,
       signal: input.signal,
       ...(fastFirst ? { concurrency: lanes.length } : {}),
@@ -738,18 +740,28 @@ const PRIZE_UNMAPPED_DIRT_FACTOR = 0.4;
  */
 const PRIZE_ROUND_TRIP_KM_PER_MINUTE = 0.5;
 
+/** The one lane of a mixed loop that is asked for dirt, and how much of it (bench of 12 towns, 2026-12-23). */
+const DIRT_PROFILE = "motorcycle_adventure";
+const MIXED_LOOP_DIRT_SHARE = 0.4;
+
 /**
- * The prize search for a Curvy or Dirt loop's full plan (bench 2026-12-13):
+ * The prize search for a Curvy, Dirt or mixed loop's full plan (bench 2026-12-13):
  * each engine seed heads one of the three ways the prize index rates best,
  * instead of a random way, and the loop keeps to the connected road network
  * beyond its start. It changes where the engine looks, never what the planner
  * accepts: every returned loop is measured and ranked as before. "Try another
- * loop" (a variation) and other ride styles let the engine choose, as before.
+ * loop" (a variation) and a Fast ride let the engine choose, as before.
+ *
+ * A Balanced loop (`country`) also keeps out of the towns, and its quick first
+ * answer looks the same ways, so that is not a ride through streets the full
+ * plan then takes away again. A Curvy or Dirt rider gets the most bends or dirt
+ * wherever they are, and the engine's own quick answer first (scorecard
+ * 2026-12-23: steering that one made it 4 s instead of 1).
  */
 function prizeLoopFor(
   request: ProviderRouteRequest,
   index: PrizeIndexPort,
-): { readonly kind: PrizeKind; readonly prize: NonNullable<NonNullable<ProviderRouteRequest["discovery"]>["prize"]> } | null {
+): { readonly kind: PrizeKind; readonly country: boolean; readonly prize: NonNullable<NonNullable<ProviderRouteRequest["discovery"]>["prize"]> } | null {
   const discovery = request.discovery;
   // A rider who chose "Which way?" gets exactly that way, as before.
   // A loop through the rider's stops goes where the stops are.
@@ -759,20 +771,25 @@ function prizeLoopFor(
   // A rider who chose pavement is never pulled onto dirt, even on a dual-sport bike.
   const surface = request.options.surfacePreference;
   const keepsPaved = surface === "pavement" || surface === "mostly-pavement";
-  const kind: PrizeKind | null = seeksDirt(request.options) && !keepsPaved ? "dirt" : request.options.roadCharacter === "curvy" ? "curvy" : null;
+  const { roadCharacter } = request.options;
+  const kind: PrizeKind | null = seeksDirt(request.options) && !keepsPaved ? "dirt"
+    : roadCharacter === "balanced" && surface === "mixed" && request.options.bike?.maintainedGravel !== "avoid" ? "mixed"
+    : roadCharacter === "curvy" || roadCharacter === "balanced" ? "curvy" : null;
   if (kind === null) return null;
+  const country = kind !== "dirt" && roadCharacter === "balanced";
   // The engine's first ask of each seed is this long; a way whose loop points
   // would land off the connected roads (off the map's edge) is not tried.
   const roundTripKm = prizeRoundTripDistanceMeters(PRIZE_ROUND_TRIP_KM_PER_MINUTE, discovery.targetMinutes) / 1_000;
   const reaches = (bearing: number): boolean => roundTripReaches(index, request.origin, bearing, roundTripKm);
-  const best = prizeLoopHeadings({ index, origin: request.origin, targetMinutes: discovery.targetMinutes, kind, count: PRIZE_LOOP_SEEDS, reaches });
+  const best = prizeLoopHeadings({ index, origin: request.origin, targetMinutes: discovery.targetMinutes, kind, avoidTowns: country, count: PRIZE_LOOP_SEEDS, reaches });
   if (best.length === 0) return null;
   return {
     kind,
+    country,
     prize: {
       // Every seed keeps a bearing: where the index found fewer good ways
       // than seeds, the rest split the widest gap left between them.
-      seedHeadings: spreadHeadings(best, PRIZE_LOOP_SEEDS, reaches),
+      seedHeadings: spreadHeadings(best, PRIZE_LOOP_SEEDS, reaches, country ? (bearing) => roundTripOpenness(index, request.origin, bearing, roundTripKm) : undefined),
       connectedRoadsOnly: true,
       roundTripKmPerMinute: PRIZE_ROUND_TRIP_KM_PER_MINUTE,
       ...(kind === "dirt" ? { unmappedDirtFactor: PRIZE_UNMAPPED_DIRT_FACTOR } : {}),
@@ -780,16 +797,22 @@ function prizeLoopFor(
   };
 }
 
-/**
- * Plans one request. Validates first (so a bad body never reaches the router),
- * then asks the provider, then maps what came back. Never throws: every failure
- * is a `PlanServiceResult`.
- */
+/** A 36 minute ride is no answer to "2 hours", nor is a 4 hour one, while another ride is near it. The leader is never dropped. */
+function nearTheTimeAsked(from: readonly ProviderCandidate[], targetMinutes: number, leadFirst: boolean): readonly ProviderCandidate[] {
+  const near = ({ durationSeconds }: ProviderCandidate): boolean => durationSeconds >= targetMinutes * 60 * 0.65 && durationSeconds <= targetMinutes * 60 * 1.5;
+  return from.some(near) ? from.filter((candidate, at) => near(candidate) || (leadFirst && at === 0)) : from;
+}
+
 /** Two lines are the same route when every coordinate matches (the pipeline copies geometry). */
 function sameLine(a: readonly Coordinate[], b: readonly Coordinate[]): boolean {
   return a.length === b.length && a.every((point, at) => point.lat === b[at]!.lat && point.lon === b[at]!.lon);
 }
 
+/**
+ * Plans one request. Validates first (so a bad body never reaches the router),
+ * then asks the provider, then maps what came back. Never throws: every failure
+ * is a `PlanServiceResult`.
+ */
 export async function planRide(input: PlanRideInput, deps: PlanServiceDeps = {}): Promise<PlanServiceResult> {
   const signal = deps.signal ?? new AbortController().signal;
   const env = deps.env ?? process.env;
@@ -915,7 +938,8 @@ async function planRideAttempt(
     });
     source = { ok: true, candidates: all.map(entry => entry.candidate), lanes };
   } else {
-    const prizeLoop = fullPlan && riderEnabled ? prizeLoopFor(parsed.value.request, deps.prizeIndex ?? prizeIndexFromEnv(riderEnv)) : null;
+    const foundLoop = riderEnabled ? prizeLoopFor(parsed.value.request, deps.prizeIndex ?? prizeIndexFromEnv(riderEnv)) : null;
+    const prizeLoop = fullPlan || foundLoop?.country === true ? foundLoop : null;
     const throughStops = parsed.value.request.discovery !== undefined && parsed.value.request.stops.length > 0;
     if ((prizeLoop !== null || throughStops) && provider.graph !== undefined) {
       // The connected-road rule is only sent to a graph known to carry
@@ -934,7 +958,8 @@ async function planRideAttempt(
       fixture,
       provider,
       // A prize loop runs the two lanes that held every bench win (`prizeLoopLanes`).
-      ...(prizeLoopPlanned ? {
+      ...(prizeLoopPlanned && fullPlan ? {
+        ...(prizeLoop?.kind === "mixed" ? { dirtShare: MIXED_LOOP_DIRT_SHARE } : {}),
         lanesOverride: prizeLoopLanes(resolveLanes({ capabilities: provider.capabilities(), intent, requestedProfile: loopRequest.profile, includeAlternatives })),
       } : {}),
       request: prizeLoop === null || loopRequest.discovery === undefined
@@ -942,8 +967,8 @@ async function planRideAttempt(
         : {
             ...loopRequest,
             discovery: { ...loopRequest.discovery, prize: prizeLoop.prize },
-            // A Curvy prize loop asks for the bends the way the bench did.
-            options: { ...loopRequest.options, includeAlternatives, ...(prizeLoop.kind === "curvy" ? { curvePressure: "strong" as const } : {}) },
+            // Every prize loop but a dirt one asks for the bends the way the bench did.
+            options: { ...loopRequest.options, includeAlternatives, ...(prizeLoop.kind !== "dirt" ? { curvePressure: "strong" as const } : {}) },
           },
       intent,
       // An explicit request-level option wins; the provider-level flag is the
@@ -1035,7 +1060,7 @@ async function planRideAttempt(
     verdictFor: (candidate: ProviderCandidate) => RoadAuthorityVerdict | null = roadVerdict,
     leadFirst = false,
   ) => runCandidatePipeline({
-    candidates: from,
+    candidates: loopDiscovery === undefined ? from : nearTheTimeAsked(from, loopDiscovery.targetMinutes, leadFirst),
     ...(leadFirst ? { leadCandidate: 0 } : {}),
     intent,
     policy: ROUTE_POLICY,
