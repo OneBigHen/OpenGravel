@@ -64,6 +64,20 @@ test.describe("the redesigned home", () => {
     await expect.poll(() => asked).toBeGreaterThan(2);
   });
 
+  test("opens on rides without offering a button in between", async ({ page }) => {
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      Object.assign(window, { __seen: seen });
+      new MutationObserver(() => {
+        const button = document.querySelector<HTMLButtonElement>("[data-testid=next-find-rides]:not([disabled])");
+        if (button !== null) seen.push(button.innerText);
+      }).observe(document, { childList: true, subtree: true, attributes: true });
+    });
+    await openNext(page);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen)).toEqual([]);
+  });
+
   test("asks for location only when the rider taps", async ({ page }) => {
     await page.goto("/?ui=next");
     await expect(page.getByTestId("next-empty")).toBeVisible();

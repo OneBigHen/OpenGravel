@@ -97,7 +97,7 @@ export function NextPlanner({
   const insets = useStore(plannerUiStore, (state) => state.insets);
   const mapLoad = useStore(plannerUiStore, (state) => state.mapLoadStatus);
   const mapRetryToken = useStore(plannerUiStore, (state) => state.mapRetryToken);
-  const { placeNameFor, riderPosition, locateMe, locateStart, composerSearch } = usePlannerPlaces({ document, rideDocumentStore, plannerUiStore, places });
+  const { placeNameFor, riderPosition, locateMe, locateStart, opening, composerSearch } = usePlannerPlaces({ document, rideDocumentStore, plannerUiStore, places });
   const { session, showingSketchPreview } = usePlannerVisibleSession({ document, snapshot, plannerUiStore });
   const { readGeometry } = usePlannerGeometryCache({ document, geometryStore, sessionGeometry: geometry });
   const { activeRoute, selectedCandidate } = usePlannerActiveRoute({ session, geometry });
@@ -139,7 +139,7 @@ export function NextPlanner({
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
-  const { ask, goTo, goBack, replaced, otherWay, locating, failure } = useRideAsk({
+  const { ask, goTo, goBack, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
     document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted, riding,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
@@ -251,7 +251,7 @@ export function NextPlanner({
   const currentAsk: RideAsk = loop && document.intent.time.kind === "budget" ? askOf(document) : firstAsk(document);
   // A named ride says its name on its card; the pill then only offers others.
   const title = document.title !== null ? "Find other rides" : loop || document.intent.start === null ? askLabel(currentAsk) : viewModel.finishLabel;
-  const waiting = restoring || locating || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
+  const waiting = restoring || opening || locating || setting || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
   const problem = startError ?? rideStart.message ?? (viewModel.failed ? viewModel.errorMessage ?? "No rides came back." : failure);
@@ -296,7 +296,7 @@ export function NextPlanner({
                 : loop ? <button type="button" className="og-next__card og-next__card--other" data-testid="next-other" onClick={otherWay}><Icon name="other" />Show other rides</button> : null}
             </div>
           ) : waiting ? (
-            <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : "Finding good rides…"}</strong><i /><i /></div>
+            <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating || (opening && !restoring) ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : "Finding good rides…"}</strong><i /><i /></div>
           ) : (
             <div className="og-next__blank" data-testid="next-empty"><strong>{problem !== null ? "No rides yet" : ownRide ? "Your ride" : "Rides from where you are"}</strong>
               <p>{problem ?? (ownRide ? "Not planned yet." : "Up to three loops, ready to ride. We only need to know where you start.")}</p></div>

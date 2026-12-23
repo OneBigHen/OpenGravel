@@ -225,6 +225,30 @@ describe("WZDx registry (every keyless state feed)", () => {
     expect(snapshot.records).toEqual([]);
   });
 
+  it("a dead feed is waited for once, stays unknown, and speaks again when it answers", async () => {
+    const newYork = { west: -77.65, south: 43.1, east: -77.55, north: 43.2 };
+    let clock = Date.parse("2026-12-22T20:00:00.000Z");
+    let answer: () => Promise<Response> = async () => { throw new Error("timed out"); };
+    let asks = 0;
+    const source = createWzdxRegistrySource({
+      registryUrl: "https://datahub.test/registry", now: () => clock,
+      fetch: (async (url: string) => { if (url.includes("datahub")) return json(registry); asks += 1; return answer(); }) as unknown as typeof fetch,
+    });
+    expect((await source.snapshot(newYork, signal)).status).toBe("unavailable");
+    const once = asks;
+    // The next plan is told at once, and asks nobody.
+    expect(await source.snapshot(newYork, signal)).toMatchObject({ status: "unavailable", covered: [] });
+    expect(asks).toBe(once);
+    // A minute later the feed is tried again, without holding this plan up.
+    clock += 61_000;
+    let respond: (response: Response) => void = () => undefined;
+    answer = () => new Promise((resolve) => { respond = resolve; });
+    expect((await source.snapshot(newYork, signal)).status).toBe("unavailable");
+    await vi.waitFor(() => expect(asks).toBeGreaterThan(once));
+    respond(json({ type: "FeatureCollection", features: [] }));
+    await vi.waitFor(async () => expect((await source.snapshot(newYork, signal)).status).toBe("fresh"));
+  });
+
   it("a view whose own state has no keyless feed is not failed by a neighbour", async () => {
     // New York's coarse box reaches across Pennsylvania; the keyed Turnpike
     // feed is the only Pennsylvania one, so nothing configured failed here.

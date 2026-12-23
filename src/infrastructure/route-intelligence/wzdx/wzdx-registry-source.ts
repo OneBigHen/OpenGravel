@@ -61,6 +61,9 @@ export interface WzdxRegistryListing {
   readonly feeds: readonly RegistryFeed[];
 }
 
+/** How long after a failed try a feed is asked again, without a rider waiting on it. */
+const DOWN_RETRY_MS = 60_000;
+
 export interface WzdxRegistryStore {
   readRegistry(): Promise<WzdxRegistryListing | null>;
   writeRegistry(value: WzdxRegistryListing): Promise<void>;
@@ -144,6 +147,8 @@ export function createWzdxRegistrySource(options: WzdxRegistrySourceOptions = {}
   };
   const registry = createTtlCache<"registry", WzdxRegistryListing>({ ttlMs: REGISTRY_TTL_MS, serveStaleMs: REGISTRY_STALE_MS, now });
   const feeds = createTtlCache<string, AuthorityFeedSnapshot>({ ttlMs: BUDGET.cacheTtlMs, serveStaleMs: BUDGET.serveStaleMs, maxEntries: 64, now });
+  /** Feeds whose last try failed, and when it ended. */
+  const down = new Map<string, number>();
   const headers = { accept: "application/geo+json, application/json", ...(options.userAgent === undefined ? {} : { "user-agent": options.userAgent }) };
 
   async function getJson(url: string): Promise<unknown> {
@@ -202,6 +207,24 @@ export function createWzdxRegistrySource(options: WzdxRegistrySourceOptions = {}
     return value;
   }
 
+  /**
+   * A feed that failed stays failed for the plans that follow, at once: a rider
+   * waits for a dead feed one time, not on every plan (New Jersey's, down on
+   * 2026-12-22, held each first answer for five seconds). It is asked again
+   * behind them, and speaks as soon as it answers. Its area stays unknown until
+   * then, never clear.
+   */
+  function currentFeed(feed: RegistryFeed): Promise<AuthorityFeedSnapshot> {
+    const load = (): Promise<AuthorityFeedSnapshot> => feeds.load(feed.id, () => loadFeed(feed)).then(
+      (value) => { down.delete(feed.id); return value; },
+      (error: unknown) => { down.set(feed.id, now()); throw error; },
+    );
+    const failedAt = down.get(feed.id);
+    if (failedAt === undefined) return load();
+    if (now() - failedAt >= DOWN_RETRY_MS) void load().catch(() => undefined);
+    return Promise.reject(new Error("The feed did not answer a moment ago."));
+  }
+
   return {
     info,
     budget: BUDGET,
@@ -237,7 +260,7 @@ export function createWzdxRegistrySource(options: WzdxRegistrySourceOptions = {}
         const cached = feeds.read(feed.id);
         if (cached.state === "fresh") return { feed, value: cached.value, stale: false };
         try {
-          return { feed, value: await feeds.load(feed.id, () => loadFeed(feed)), stale: false };
+          return { feed, value: await currentFeed(feed), stale: false };
         } catch {
           return cached.state === "stale" ? { feed, value: cached.value, stale: true } : null;
         }

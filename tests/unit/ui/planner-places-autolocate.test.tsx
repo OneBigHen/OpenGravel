@@ -1,5 +1,6 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { useStore } from "zustand";
 
 import type { PositionSource } from "@/application/ride-session/position-pipeline";
 import { createGarage, snapshotOf } from "@/application/garage/garage-model";
@@ -62,6 +63,29 @@ describe("a fresh ride opens on the rider", () => {
     await new Promise((resolve) => setTimeout(resolve, 350));
     expect(rideDocumentStore.getState().document.intent.start).toBeNull();
     expect(rideDocumentStore.getState().document.revision).toBe(0);
+  });
+
+  it("asks once when the new home takes over from today's planner, and says it is looking", async () => {
+    const rideDocumentStore = createRideDocumentStore({ document: createRideDocument() });
+    const plannerUiStore = createPlannerUiStore();
+    const position = source("granted", 60);
+    const places = { search: { search: vi.fn(), reverse: vi.fn() }, names: { request: vi.fn(), nameFor: vi.fn(() => null), subscribe: () => () => undefined, version: () => 0 }, position } as never;
+    const planner = () => renderHook(() => usePlannerPlaces({ document: useStore(rideDocumentStore, (state) => state.document), rideDocumentStore, plannerUiStore, places }));
+    const today = planner();
+    await waitFor(() => expect(position.watch).toHaveBeenCalled());
+    today.unmount();
+    const next = planner();
+    expect(next.result.current.opening).toBe(true);
+    await waitFor(() => expect(rideDocumentStore.getState().document.intent.start?.coordinate).toEqual(HERE));
+    await waitFor(() => expect(next.result.current.opening).toBe(false));
+    expect(position.watch).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops saying it is looking when it may not ask", async () => {
+    const rideDocumentStore = createRideDocumentStore({ document: createRideDocument() });
+    const places = { search: { search: vi.fn(), reverse: vi.fn() }, names: { request: vi.fn(), nameFor: vi.fn(() => null), subscribe: () => () => undefined, version: () => 0 }, position: source("prompt") } as never;
+    const hook = renderHook(() => usePlannerPlaces({ document: rideDocumentStore.getState().document, rideDocumentStore, plannerUiStore: createPlannerUiStore(), places }));
+    await waitFor(() => expect(hook.result.current.opening).toBe(false));
   });
 
   it("in the installed app, asks on first open: the Permissions API cannot see the app's grant", async () => {
