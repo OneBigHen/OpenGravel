@@ -552,6 +552,12 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   // A short segment needs no search box; a long one earns it.
   const showSearch = status === "ready" && !libraryIsEmpty && (segmentRides.length > 8 || search !== "");
 
+  const importButton = (
+    <button type="button" className="og-secondary og-rides__import" onClick={() => importFileInput.current?.click()}>
+      Import GPX
+    </button>
+  );
+
   return (
     <main id="main" className="og-library og-rides" data-layout={next ? "next" : undefined}>
       <AppBar current="/rides" />
@@ -560,19 +566,12 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
           Map
         </Link>}
-        <div>
-          <h1>{next ? "Library" : "My rides"}</h1>
-          {next ? null : <p className="og-library__intro">Saved rides stay in this browser until you share them.</p>}
-        </div>
-        {libraryIsEmpty ? null : (
-          <button
-            type="button"
-            className="og-secondary og-rides__import"
-            onClick={() => importFileInput.current?.click()}
-          >
-            Import GPX
-          </button>
-        )}
+        {next ? <><h1 className="og-visually-hidden">Library</h1>
+          <LibraryTabs current={segment} here={["planned", "recorded"]} onSelect={(tab) => { segmentChosen.current = true; setSegment(tab === "recorded" ? "recorded" : "planned"); setCardRide(null); setSearch(""); }} /></> : <div>
+          <h1>My rides</h1>
+          <p className="og-library__intro">Saved rides stay in this browser until you share them.</p>
+        </div>}
+        {libraryIsEmpty || next ? null : importButton}
         <AppMenu className="og-page-menu" />
         <input
           ref={importFileInput}
@@ -587,8 +586,6 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           }}
         />
       </header>
-
-      {next ? <LibraryTabs current={segment} here={["planned", "recorded"]} onSelect={(tab) => { segmentChosen.current = true; setSegment(tab === "recorded" ? "recorded" : "planned"); setCardRide(null); setSearch(""); }} /> : null}
 
       {/* The passport is about roads already ridden, so the redesign keeps it with them. */}
       {next && segment !== "recorded" ? null : <Link className="og-passport-link" href="/rides/passport" data-testid="passport-link">
@@ -654,6 +651,13 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           >
             Ridden
           </button>
+        </div>
+      ) : null}
+
+      {next && status === "ready" && !libraryIsEmpty && segment === "planned" ? (
+        <div className="og-library-count">
+          <span>{segmentRides.length} saved {segmentRides.length === 1 ? "ride" : "rides"}</span>
+          {importButton}
         </div>
       ) : null}
 

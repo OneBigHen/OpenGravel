@@ -1,6 +1,7 @@
 import { RideFactLine } from "@/ui/ride/RideFactLine";
 import type { CatalogEntry } from "@/application/explore/catalog";
 import { formatDistance } from "@/application/planner/measurements";
+import { storedSurface } from "@/ui/next/ride-numbers";
 import { routeFacts } from "@/ui/explore/route-facts";
 
 /**
@@ -40,16 +41,28 @@ export function cardFacts(entry: CatalogEntry): readonly CardFact[] {
   ];
 }
 
-export function RideCardFacts({ entry, className, factClassName, durationClassName, skipDistance = false }: {
+/** A row in the redesign's Library: gravel first, since it decides the bike, then curves. The numbers on the right say how far and how long. */
+function rowFacts(entry: CatalogEntry, away: string | null): readonly CardFact[] {
+  const surface = entry.surfaceSummary === undefined || entry.surfaceSummary.trim() === "" ? null : storedSurface(entry.surfaceSummary);
+  const loose = surface?.value ?? null;
+  return [
+    away,
+    surface === null ? null : loose === null ? entry.surfaceSummary!.split(" · ").join(", ") : `${loose} ${surface.unit}`,
+    entry.curvatureSummary?.trim() || null,
+  ].filter((text) => text !== null).map((text) => ({ text, isTime: false }));
+}
+
+export function RideCardFacts({ entry, className, factClassName, durationClassName, row = false, away = null }: {
   readonly entry: CatalogEntry;
   readonly className: string;
   readonly factClassName?: string;
   readonly durationClassName?: string;
-  /** The row says the miles on its own (the redesign's Library). */
-  readonly skipDistance?: boolean;
+  /** The redesign's Library, whose rows say miles and time on their own. */
+  readonly row?: boolean;
+  /** For a row: how far from the rider it starts, said first. */
+  readonly away?: string | null;
 }) {
-  const all = cardFacts(entry);
-  const facts = (skipDistance && (entry.distanceKm ?? 0) > 0 ? all.slice(1) : all).map((fact) => {
+  const facts = (row ? rowFacts(entry, away) : cardFacts(entry)).map((fact) => {
     const itemClass = fact.isTime ? durationClassName : factClassName;
     return { text: fact.text, ...(fact.note === undefined ? {} : { note: fact.note }), ...(itemClass === undefined ? {} : { className: itemClass }) };
   });

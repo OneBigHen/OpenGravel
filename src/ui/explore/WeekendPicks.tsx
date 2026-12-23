@@ -11,7 +11,7 @@
  */
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import { staticRouteMapUrl } from "@/application/map/static-map";
 import type { CatalogEntry } from "@/application/explore/catalog";
@@ -30,6 +30,8 @@ import { rememberListPosition } from "@/ui/explore/list-position";
 import { awayLabel } from "@/ui/explore/rider-distance";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
 import { RideCardFacts } from "@/ui/explore/RideCardFacts";
+import { RowMiles } from "@/ui/next/LibraryTabs";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 
 import "./weekend-picks.css";
 
@@ -91,6 +93,33 @@ function PickPreview({ entry, mapboxToken, night }: {
   );
 }
 
+/** The redesign's Library: a weekend ride is a row like every other, plus the two days' weather. */
+function PickRow({ pick }: { readonly pick: WeekendPick }) {
+  const { entry } = pick;
+  const away = awayLabel(pick.distanceKm);
+  return (
+    <li className="og-explore-card og-explore-card--ride" data-testid="weekend-pick">
+      <Link className="og-explore-card__link" href={`/explore/${encodeURIComponent(entry.id)}`} onClick={(event) => rememberRow(event, entry.id)}>
+        <RouteLinePreview line={entry.previewGeometry ?? entry.geometry} name={entry.name} className="og-explore-card__preview og-routes__shape" square />
+        <span className="og-explore-card__body">
+          <strong className="og-explore-card__title">{entry.name}</strong>
+          <span className="og-weekend-row__weather" data-testid="weekend-pick-weather">
+            {pick.weather.map((phrase, index) => <span key={`${index}-${phrase}`}>{phrase.replace(": ", " ")}</span>)}
+          </span>
+          <RideCardFacts entry={entry} className="og-explore-card__facts" row away={away} />
+        </span>
+        <RowMiles meters={(entry.distanceKm ?? 0) * 1000} minutes={entry.estimatedTimeMinutes} timed />
+      </Link>
+    </li>
+  );
+}
+
+/** Remembers the rider's place in the list, unless the tap opens its own tab. */
+function rememberRow(event: MouseEvent, routeId: string): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  rememberListPosition(window.scrollY, Date.now(), { routeId, search: window.location.search });
+}
+
 function PickCard({ pick, mapboxToken, night }: {
   readonly pick: WeekendPick;
   readonly mapboxToken?: string | undefined;
@@ -102,10 +131,7 @@ function PickCard({ pick, mapboxToken, night }: {
       <Link
         className="og-weekend-card"
         href={`/explore/${encodeURIComponent(pick.entry.id)}`}
-        onClick={(event) => {
-          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          rememberListPosition(window.scrollY, Date.now(), { routeId: pick.entry.id, search: window.location.search });
-        }}
+        onClick={(event) => rememberRow(event, pick.entry.id)}
       >
         <PickPreview entry={pick.entry} mapboxToken={mapboxToken} night={night} />
         <span className="og-weekend-card__body">
@@ -124,6 +150,7 @@ function PickCard({ pick, mapboxToken, night }: {
 export function WeekendPicks({ entries, origin, bike, hiddenIds, mapboxToken }: WeekendPicksProps) {
   const [now] = useState(() => new Date());
   const night = useResolvedTheme() === "night";
+  const next = useUiLayout() === "next";
   const plan = useMemo(() => weekendDayPlan(now), [now]);
   const title = useMemo(() => weekendStripTitle(now), [now]);
   const dayLabels = useMemo(() => plan.map((day) => day.label), [plan]);
@@ -211,17 +238,18 @@ export function WeekendPicks({ entries, origin, bike, hiddenIds, mapboxToken }: 
   if (picks === null || picks.length === 0) return null;
 
   return (
-    <section className="og-weekend" data-testid="weekend-picks" aria-labelledby="weekend-picks-title">
+    <section className="og-weekend" data-rows={next ? "" : undefined} data-testid="weekend-picks" aria-labelledby="weekend-picks-title">
       <div className="og-weekend__head">
         <h2 id="weekend-picks-title">{title}</h2>
-        <span className="og-weekend__count">{picks.length} {picks.length === 1 ? "ride" : "rides"}</span>
+        {next ? (readAt === "" ? null : <span className="og-weekend__count" data-testid="weekend-forecast-read">Forecast {readAt}</span>)
+          : <span className="og-weekend__count">{picks.length} {picks.length === 1 ? "ride" : "rides"}</span>}
       </div>
-      <ul className="og-weekend__row" aria-label={title}>
-        {picks.map((pick) => (
-          <PickCard key={pick.entry.id} pick={pick} mapboxToken={mapboxToken} night={night} />
-        ))}
+      <ul className={next ? "og-explore__list" : "og-weekend__row"} aria-label={title}>
+        {picks.map((pick) => next
+          ? <PickRow key={pick.entry.id} pick={pick} />
+          : <PickCard key={pick.entry.id} pick={pick} mapboxToken={mapboxToken} night={night} />)}
       </ul>
-      {readAt === "" ? null : <p className="og-weekend__read" data-testid="weekend-forecast-read">Forecast read at {readAt}</p>}
+      {next || readAt === "" ? null : <p className="og-weekend__read" data-testid="weekend-forecast-read">Forecast read at {readAt}</p>}
     </section>
   );
 }

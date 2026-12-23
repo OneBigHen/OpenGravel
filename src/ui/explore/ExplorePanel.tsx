@@ -99,7 +99,9 @@ function RoutePreview({ entry, mapboxToken }: { readonly entry: CatalogEntry; re
   // The route on a real map, so a rider sees where it is: towns, roads, terrain.
   // A night list gets the dark image, never a daylight one under dark chrome.
   const night = useResolvedTheme() === "night";
-  const mapUrl = mapboxToken === undefined
+  // A map this small is mud; the redesign's rows show the ride's own line instead, as large as it fits.
+  const next = useUiLayout() === "next";
+  const mapUrl = mapboxToken === undefined || next
     ? null
     // Square maps keep the full route framed inside the compact thumbnail.
     : staticRouteMapUrl(entry.previewGeometry ?? entry.geometry, { token: mapboxToken, width: 256, height: 256, night });
@@ -124,7 +126,7 @@ function RoutePreview({ entry, mapboxToken }: { readonly entry: CatalogEntry; re
   // same compact thumbnail a map image fills. The shape is the route, not a map.
   const line = entry.previewGeometry ?? entry.geometry;
   if (line.length >= 2) {
-    return <RouteLinePreview line={line} name={entry.name} className="og-explore-card__preview" />;
+    return <RouteLinePreview line={line} name={entry.name} className="og-explore-card__preview og-routes__shape" square={next} />;
   }
   return (
     <div
@@ -208,7 +210,7 @@ function RouteCard({
             className="og-explore-card__facts"
             factClassName="og-explore-card__fact"
             durationClassName="og-explore-card__duration"
-            skipDistance={next}
+            row={next}
           />
           <span className="og-explore-card__credit">
             {away === null ? null : <span data-testid="explore-card-away">{away}</span>}
@@ -217,7 +219,7 @@ function RouteCard({
             {versions === null ? null : <span className="og-explore-card__versions">{versions}</span>}
           </span>
         </span>
-        {next ? <RowMiles meters={(entry.distanceKm ?? 0) * 1000} /> : null}
+        {next ? <RowMiles meters={(entry.distanceKm ?? 0) * 1000} minutes={entry.estimatedTimeMinutes} timed /> : null}
       </Link>
     </li>
   );
@@ -837,9 +839,10 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
       <AppBar current="/explore" />
       <header className="og-explore__header">
         <div className="og-explore__heading-row">
-        <div className="og-explore__heading">
-          <h1>{next ? "Library" : "Explore"}</h1>
-        </div>
+        {/* The bar at the bottom already says Library: on screen the tabs are the title. */}
+        {next ? <><h1 className="og-visually-hidden">Library</h1>
+          <LibraryTabs current={lens} here={["ride", "things"]} onSelect={(tab) => setLens(tab === "things" ? "things" : "ride")} /></>
+          : <div className="og-explore__heading"><h1>Explore</h1></div>}
         <AppMenu className="og-page-menu" />
         {/* AQ-06, AQ-07: a real tab list — arrow keys move, one tab stop, and
             each tab owns the panel below. */}
@@ -880,7 +883,6 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
           ))}
         </div>}
         </div>
-        {next ? <LibraryTabs current={lens} here={["ride", "things"]} onSelect={(tab) => setLens(tab === "things" ? "things" : "ride")} /> : null}
       {lens === "ride" ? <div className="og-explore__toolbar">
         <label className="og-explore__search">
           <span className="og-visually-hidden">Search</span>

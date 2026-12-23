@@ -34,14 +34,15 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__pager { display: flex; gap: 6px; padding: 10px 16px 0; }
 .og-next .og-next__card { flex: 0 0 calc(100% - 34px); display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 4px 10px; min-height: 124px; padding: 14px; border-radius: var(--og-radius-card); background: var(--og-surface-2); text-align: left; scroll-snap-align: start; scroll-snap-stop: always; }
 /* The home's rides, side by side: the picked one is outlined, and the strip under each says where its gravel is. */
-.og-next .og-next__lead { display: flex; flex-wrap: wrap; column-gap: 8px; width: 100%; padding: 0 16px; background: none; text-align: left; font-size: var(--og-text-meta); line-height: 1.3; color: var(--og-ink-2); }
-.og-next__lead strong { flex: 0 0 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 var(--og-text-headline)/1.25 var(--og-face-display); letter-spacing: -0.01em; color: var(--og-ink); }
+.og-next .og-next__lead { display: block; width: 100%; text-wrap: balance; padding: 0 16px; background: none; text-align: left; font-size: var(--og-text-meta); line-height: 1.3; color: var(--og-ink-2); }
+.og-next__lead strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 var(--og-text-headline)/1.25 var(--og-face-display); letter-spacing: -0.01em; color: var(--og-ink); }
+.og-next__lead span + span:not(:empty)::before { content: "\00a0· "; }
 .og-next__lead [data-tone="warn"] { color: var(--og-warn); font-weight: 700; }
 .og-next .og-next__pager .og-next__card { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; min-height: 54px; padding: 7px 10px 8px; border-radius: var(--og-radius-control); }
 .og-next .og-next__pager .og-next__card[aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 2px var(--og-selected-ring); }
 .og-next .og-next__pager .og-next__card--wait { animation: og-next-wait 1.4s ease-in-out infinite alternate; }
 .og-next .og-next__pager .og-next__card--other { flex: 0 0 48px; place-items: center; padding: 0; }
-.og-next__pager .og-next__nums { gap: 2px 8px; flex-wrap: wrap; }
+.og-next__pager .og-next__nums { flex-direction: column; align-items: start; gap: 2px; }
 .og-next__pager .og-next__nums b { font-size: var(--og-text-headline); }
 .og-next__strip { width: 100%; height: 5px; }
 .og-next__strip path { fill: none; stroke: var(--og-surface-paved); stroke-width: 5; vector-effect: non-scaling-stroke; }

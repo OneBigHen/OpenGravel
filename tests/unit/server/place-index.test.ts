@@ -59,6 +59,8 @@ describe("our own place index", () => {
     expect(names("jim thrope")[0]).toBe("Jim Thorpe, Carbon County, PA");
     expect(names("lehighton pa")[0]).toBe("Lehighton, Carbon County, PA");
     expect(names("denver")[0]).toBe("Denver, City · CO");
+    expect(names("denver colorado")[0]).toBe("Denver, City · CO");
+    expect(index.search("fort washington", HOME).places).toEqual([]);
   });
 
   it("answers a kind of stop with the nearest ones, one row for each", () => {
