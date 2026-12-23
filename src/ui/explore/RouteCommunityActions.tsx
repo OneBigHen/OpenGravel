@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { CommunityRouteError, removeCommunityRoute } from "@/application/community/route-sharing-client";
 import { ownerTokenFor } from "@/ui/community/community-owner-token";
+import { Icon } from "@/ui/next/icons";
 import { useUiLayout } from "@/ui/stores/ui-layout";
 import { hiddenRouteIds, setRouteHidden } from "@/ui/explore/hidden-routes";
 export { ShareWithEveryone } from "@/ui/community/GroupRouteShare";
@@ -88,24 +89,26 @@ function HideOnThisDevice({ routeId }: { readonly routeId: string }) {
   const next = useUiLayout() === "next";
   const [hidden, setHidden] = useState(() => hiddenRouteIds().has(routeId));
   const [error, setError] = useState<string | null>(null);
+  const toggle = (): void => {
+    if (setRouteHidden(routeId, !hidden)) {
+      setHidden(!hidden);
+      setError(null);
+    } else {
+      setError("Your browser did not keep that setting.");
+    }
+  };
+  if (next) return <button type="button" className="og-next__row" onClick={toggle}><Icon name="remove" />{error ?? (hidden ? "Hidden on this phone. Show it again" : "Hide it on this phone")}</button>;
   return (
     <section className="og-community-action" aria-label="Hide this route on this device">
       <p>
-        This route stays {next ? "in the Library" : "on Explore"} for everyone. Hiding it only changes what you see on this device.
+        This route stays on Explore for everyone. Hiding it only changes what you see on this device.
       </p>
       <button
         type="button"
         className="og-secondary"
-        onClick={() => {
-          if (setRouteHidden(routeId, !hidden)) {
-            setHidden(!hidden);
-            setError(null);
-          } else {
-            setError("Your browser did not keep that setting.");
-          }
-        }}
+        onClick={toggle}
       >
-        {next ? (hidden ? "Show in my Library" : "Hide from my Library") : hidden ? "Show on my Explore" : "Hide from my Explore"}
+        {hidden ? "Show on my Explore" : "Hide from my Explore"}
       </button>
       {error !== null ? <p role="alert" className="og-community-action__error">{error}</p> : null}
       {error === null && hidden ? <p role="status">Hidden on this device.</p> : null}

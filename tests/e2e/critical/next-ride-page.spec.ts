@@ -56,7 +56,10 @@ test.describe("a library ride's page in the redesign", () => {
     const name = await page.getByRole("heading", { level: 1 }).innerText();
     const ground = (await page.getByTestId("ride-page-numbers").locator("> span").last().innerText()).trim();
     await page.getByTestId("ride-page-grip").click();
-    await expect(page.getByTestId("ride-page-details")).toContainText("Closures not checked for this ride");
+    const details = page.getByTestId("ride-page-details");
+    await expect(details).toContainText("Closures not checked for this ride");
+    // Climbs come first, as they do for a ride the home planned.
+    await expect(details.getByTestId("elevation-profile")).toBeVisible();
     await page.evaluate(() => {
       const seen: string[] = []; Object.assign(window, { seen });
       new MutationObserver(() => document.querySelectorAll('[data-testid="next-ride-lead"] strong, .og-next__problem').forEach((element) => { const text = element.textContent ?? ""; if (!seen.includes(text)) seen.push(text); }))

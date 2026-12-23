@@ -3,6 +3,8 @@
 import { ExploreMap, type ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { Icon } from "@/ui/next/icons";
 import { RidePage } from "@/ui/next/RidePage";
+import { RideClimbs, RideGas, RideRoad } from "@/ui/next/RidePageDetails";
+import { rideWords } from "@/application/route-library/ride-words";
 import { useUiLayout } from "@/ui/stores/ui-layout";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
 import { approachLabel } from "@/application/ride-session/approach-request";
@@ -318,6 +320,11 @@ function repeatsStory(summary: string, story: string | undefined): boolean {
   return head.length > 0 && words(story).startsWith(head);
 }
 
+/** A library ride's surface class when no miles of it were measured. */
+function unmeasuredSurface(value: "paved" | "unpaved" | "mixed" | null | undefined): string | null {
+  return value === "unpaved" ? "Unpaved" : value === "mixed" ? "Paved and unpaved" : null;
+}
+
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -396,9 +403,8 @@ export function RouteDetail({
     ? registeredProviders.find((provider) => provider.kind === "traffic")
     : (registeredProviders as PreparationProviderRegistry).traffic;
   const trafficProvider = trafficCandidate?.kind === "traffic" ? trafficCandidate : undefined;
-  const mapLayersSource = Array.isArray(registeredProviders)
-    ? undefined
-    : (registeredProviders as PreparationProviderRegistry).mapLayers;
+  const registry = Array.isArray(registeredProviders) ? {} : (registeredProviders as PreparationProviderRegistry);
+  const mapLayersSource = registry.mapLayers;
   const plannedDeparture = entry.sourceDocument?.intent.departure.kind === "future"
     ? entry.sourceDocument.intent.departure.at
     : null;
@@ -458,7 +464,7 @@ export function RouteDetail({
   // Fuel is only worth checking when the ride is longer than the tank can take
   // after its reserve. The line itself is decided in the pure module; this keeps
   // the one network answer the page needs, once per ride.
-  const fuelSource = mapLayersSource;
+  const fuelSource = next ? undefined : mapLayersSource;
   const fuelUsableMiles = usableRangeMiles(activeBike?.fuelRangeMiles, activeBike?.reserveMiles);
   const rideDistanceMiles = entry.distanceKm === null ? null : entry.distanceKm / 1.609344;
   const rideNeedsFuel = fuelUsableMiles !== null && rideDistanceMiles !== null && rideDistanceMiles > fuelUsableMiles;
@@ -613,11 +619,16 @@ export function RouteDetail({
       {worth === null ? null : <RideWorth worth={libraryRide?.kind === "area" ? { ...worth, truth: worth.truth.filter((line) => line.key !== "track" && line.key !== "legal") } : worth} />}
     </>
   );
+  const words = next && entry.libraryDetail !== undefined ? rideWords(entry.libraryDetail) : null;
+  /* The group post usually opens with the same words; say them once.
+     "104 mi route" is the catalog's filler for a ride with no blurb: the distance already says it. */
+  const summary = words !== null ? words.about : repeatsStory(entry.summary, entry.story?.description) || /^[\d,.]+ mi route$/.test(entry.summary.trim()) ? null : entry.summary;
+  // The rating already names the source in the heading, so who made the ride is said with the rest about it.
+  const creditBelow = words !== null && words.rating !== null;
+  const credits = <><RideCreditLine credit={entry.credit} /><AlsoOnLine primary={entry.credit} alsoOn={entry.alsoOn} />{provenanceSource === "" ? null : <p className="og-ride-credit">{provenanceSource}</p>}</>;
   const aboutPart = (
     <>
-      {/* The group post usually opens with the same words; say them once. */}
-      {/* "104 mi route" is the catalog's filler for a ride with no blurb: the distance tile already says it. */}
-      {repeatsStory(entry.summary, entry.story?.description) || /^[\d,.]+ mi route$/.test(entry.summary.trim()) ? null : <p className="og-route-detail__summary">{entry.summary}</p>}
+      {next ? (summary === null && !creditBelow ? null : <section><h2>About this ride</h2>{summary === null ? null : <p>{summary}</p>}{creditBelow ? credits : null}</section>) : summary === null ? null : <p className="og-route-detail__summary">{summary}</p>}
 
       {/* L7: a trip's days and sections, its fuel and camps. L8: a trail area's
           permit and season. The rest of "Good to know" is the pack's own. */}
@@ -714,11 +725,12 @@ export function RouteDetail({
   );
   const provenancePart = (
     <>
-      {entry.provenanceDetail === undefined && !entry.provenance.includes(" · ") ? null : (
+      {entry.provenanceDetail === undefined && !entry.provenance.includes(" · ") && !(next && worth?.quality) ? null : (
           <details className="og-route-detail__provenance-detail">
             <summary>Where this route came from</summary>
             {entry.provenance.includes(" · ") ? <p>From the file: {entry.provenance}</p> : null}
             {entry.provenanceDetail === undefined ? null : <p>{entry.provenanceDetail}</p>}
+            {next && worth?.quality ? <p>“{worth.quality}” is the library’s own score, from its sources. Not a rider vote.</p> : null}
           </details>
         )}
     </>
@@ -742,7 +754,7 @@ export function RouteDetail({
           // A library ride with no line of ours: the source's own page is the way on.
           entry.credit?.sourceUrl === undefined ? null : (
             <a className={next ? "og-next__go" : "og-primary"} data-testid="ride-source-link" href={entry.credit.sourceUrl} target="_blank" rel="noopener noreferrer">
-              See it on {entry.credit.sourceName}
+              See it on {entry.credit.sourceName.split(" — ")[0]}
               <span className="sr-only"> (opens the original in a new tab)</span>
             </a>
           )) : null;
@@ -756,10 +768,10 @@ export function RouteDetail({
     const farStart = !startsHere || toStartLabel === null ? null : `It begins ${toStartLabel.replace(/^.* · /, "")} from here. Start guides you there first.`;
     const curves = rideFacts.find((fact) => fact.key === "curvature")?.text ?? null;
     return (
-      <RidePage entry={entry} line={mapLine} kind={libraryEyebrow} surface={surfaceFact} curves={curves} away={farStart === null ? startDistance : null}
+      <RidePage entry={entry} line={mapLine} rating={words?.rating ?? null} kind={[libraryEyebrow, words?.setting ?? ""].filter((part) => part !== "").join(" · ")} surface={surfaceFact ?? unmeasuredSurface(entry.libraryDetail?.facts.surface.value)} curves={curves} away={farStart === null ? startDistance : null}
         back={{ href: exploreReturnHref(entry.id), label: "Back to the Library" }} backScroll={!listKnowsPosition}
         map={live ? map : null} stillMap={visual}
-        credit={<><RideCreditLine credit={entry.credit} /><AlsoOnLine primary={entry.credit} alsoOn={entry.alsoOn} />{provenanceSource === "" ? null : <p className="og-ride-credit">{provenanceSource}</p>}</>}
+        credit={creditBelow ? null : credits}
         share={<ShareRouteButton name={entry.name} round />}
         primary={!ridable ? placeAction : (
           <button type="button" className="og-next__go" data-testid={startsHere ? "ride-page-start" : "ride-this"} aria-busy={busy === "start"} disabled={busy !== null || !fullGeometry}
@@ -776,17 +788,17 @@ export function RouteDetail({
         problem={saved ? null : status}
         overlay={selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}
       >
+        {fullGeometry ? <RideClimbs entry={entry} source={registry.elevationProfile} /> : null}
         <RoutePreparationSection variant="brief" preparation={preparation} />
-        {libraryRide?.kind === "area" ? null : <section><h2>The road</h2><RideTruthLines truth={truth} fuel={fuel} riderReports={false} /></section>}
-        {startsHere ? <button type="button" className="og-next__row" data-testid="ride-page-open" disabled={busy !== null || !fullGeometry} onClick={() => void runAction("use", open)}>
-          <Icon name="draw" />{busy === "use" ? "Opening…" : "Change stops or see other rides"}</button> : null}
-        {canExport ? <button type="button" className="og-next__row" disabled={busy !== null} onClick={exportGpx}><Icon name="file" />Export GPX</button> : null}
-        {worthPart}
+        {libraryRide?.kind === "area" ? null : <RideRoad truth={truth} worth={worth} />}
+        {fullGeometry ? <RideGas entry={entry} source={mapLayersSource} usableRangeMiles={fuelUsableMiles} /> : null}
         {aboutPart}
-        {elevationPart}
         {roadsPart}
         {variantsPart}
         {entry.source === "catalog" ? <RouteCommunity routeId={entry.id} /> : null}
+        {startsHere ? <button type="button" className="og-next__row" data-testid="ride-page-open" disabled={busy !== null || !fullGeometry} onClick={() => void runAction("use", open)}>
+          <Icon name="draw" />{busy === "use" ? "Opening…" : "Change stops or see other rides"}</button> : null}
+        {canExport ? <button type="button" className="og-next__row" disabled={busy !== null} onClick={exportGpx}><Icon name="file" />Export GPX</button> : null}
         {fullGeometry && (entry.source === "personal" || entry.source === "import") ? <ShareWithEveryone name={entry.name} geometry={entry.geometry} /> : null}
         {entry.source === "catalog" ? <RemoveRoute routeId={entry.id} name={entry.name} /> : null}
         {entry.region.trim().length === 0 ? null : <p className="og-route-detail__region">{entry.region}</p>}

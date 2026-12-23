@@ -11,8 +11,8 @@ import { useElevationProfile } from "./useElevationProfile";
 export interface PlannerElevationProfileProps {
   readonly route: PlannerPreparationRoute & { readonly routeId: string };
   readonly source: ElevationSource;
-  /** The ride the route was planned from, for the chart's numbered notches. */
-  readonly intent: RideDocument["intent"];
+  /** The ride the route was planned from, for the chart's numbered notches; a ready-made line has none. */
+  readonly intent?: RideDocument["intent"];
   readonly tint: number;
   readonly surface: ComponentProps<typeof ElevationProfileChart>["surface"];
   /** The sheet is at its expanded detent: the chart opens expanded too. */
@@ -40,6 +40,7 @@ export function PlannerElevationProfile({
   // The authored points in ride order: the start, the stops, then the finish.
   // Shaping anchors stay off the list (04 §15).
   const waypoints = useMemo((): readonly ElevationWaypoint[] => {
+    if (intent === undefined) return [];
     const { start, stops, finish } = intent;
     const points: ElevationWaypoint[] = [];
     if (start !== null) points.push({ coordinate: start.coordinate, label: "Start" });

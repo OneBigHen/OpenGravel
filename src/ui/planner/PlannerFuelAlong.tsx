@@ -29,6 +29,7 @@ export interface PlannerFuelAlongProps {
   readonly onAddStop?: ((coordinate: Coordinate, name: string) => void) | undefined;
   /** A heading over the answer, which goes away with it. */
   readonly title?: string;
+  readonly headingLevel?: "h2" | "h3";
 }
 
 type FuelState =
@@ -48,7 +49,7 @@ function offRouteLabel(offMeters: number): string {
   return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi off`;
 }
 
-export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, title }: PlannerFuelAlongProps) {
+export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, title, headingLevel: Heading = "h3" }: PlannerFuelAlongProps) {
   const routeId = route?.routeId ?? null;
   const line = useMemo<readonly LngLat[]>(
     () => (route === null ? [] : route.geometry.map((point) => [point.lon, point.lat] as const)),
@@ -78,6 +79,9 @@ export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, t
   // nothing a rider can act on, and never reads as "you are fine".
   if (route === null || source?.along === undefined) return null;
   const current = state?.routeId === routeId ? state : null;
+  const heading = title === undefined ? null : <Heading>{title}</Heading>;
+  // Under its own heading the gas answer is expected, so a failed one is said.
+  if (heading !== null && current?.status === "unavailable") return <>{heading}<p className="og-fuel__line" data-testid="fuel-line">Gas stops not checked: no answer right now</p></>;
   if (current === null || current.status !== "ready") return null;
 
   const totalMeters = lineLengthMeters(line);
@@ -88,7 +92,6 @@ export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, t
   const summary = gapSummary(current.stops, totalMeters, rangeMiles === null ? null : rangeMiles * METERS_PER_MILE);
   const overRange = rangeMiles !== null && summary.gapsOverRange > 0;
 
-  const heading = title === undefined ? null : <h3>{title}</h3>;
   const first = current.stops[0];
 
   if (first === undefined) {

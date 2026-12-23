@@ -542,6 +542,10 @@ the primary button.
 - 2026-12-23: where we make no loops, the home says "No loops here yet" and lists the best three library day rides
   within 40 miles (else the nearest), with "More in the Library". It never offers "Try again" there.
 
+- 2026-12-23: a Library ride's page is the home's panel, not a card in a panel. The outline goes (the map beside it draws the
+  line); the heading is the name, the source's rating, the kind of ride and the numbers. Under it, in the home's order: climbs,
+  weather, the road, gas, then what the ride is like. Bookkeeping text ("BBR 4.5/5; 38 mi measured from the track") is read as facts.
+
 ## Open proposals
 
 (none)
