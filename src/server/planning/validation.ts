@@ -624,14 +624,13 @@ function discoveryIssues(
     origin["lat"] === destination["lat"];
   if (
     !sameOrigin ||
-    (Array.isArray(request["stops"]) && request["stops"].length > 0) ||
     (Array.isArray(request["shaping"]) && request["shaping"].length > 0)
   ) {
     issues.push(
       issue(
         "invalid-value",
         "request.discovery",
-        "loop discovery requires a round trip without stops or shaping points",
+        "loop discovery requires a round trip without shaping points",
       ),
     );
   }

@@ -85,7 +85,7 @@ export async function planBasicRide(
   options: { readonly signal: AbortSignal; readonly graphVersion: string },
 ): Promise<PlanServiceResult> {
   const request = input.request;
-  if (request.discovery !== undefined) {
+  if (request.discovery !== undefined && request.stops.length === 0) {
     return { ok: false, error: { code: "outside-coverage", message: BASIC_LOOP_COPY, recoverable: false } };
   }
   if ((request.roadSpans?.length ?? 0) > 0) {
