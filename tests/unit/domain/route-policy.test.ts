@@ -36,7 +36,7 @@ const ROLES: readonly RouteRole[] = [
 describe("PA_NJ_ROUTE_POLICY_VNEXT_1", () => {
   it("is a valid, versioned frozen policy", () => {
     expect(isRoutePolicy(PA_NJ_ROUTE_POLICY_VNEXT_1)).toBe(true);
-    expect(PA_NJ_ROUTE_POLICY_VNEXT_1.version).toBe("PA_NJ_ROUTE_POLICY_VNEXT_2");
+    expect(PA_NJ_ROUTE_POLICY_VNEXT_1.version).toBe("PA_NJ_ROUTE_POLICY_VNEXT_3");
     expect(Object.isFrozen(PA_NJ_ROUTE_POLICY_VNEXT_1)).toBe(true);
     expect(PA_NJ_ROUTE_POLICY_VNEXT_1.territory).toBe("pa-nj");
   });
@@ -44,7 +44,7 @@ describe("PA_NJ_ROUTE_POLICY_VNEXT_1", () => {
   it("keeps the legacy scalar policy values", () => {
     expect(PA_NJ_ROUTE_POLICY_VNEXT_1.preferredDetourPct).toBe(0.08);
     expect(PA_NJ_ROUTE_POLICY_VNEXT_1.diversityLambda).toBe(0.35);
-    expect(PA_NJ_ROUTE_POLICY_VNEXT_1.duplicateSimilarityThreshold).toBe(0.85);
+    expect(PA_NJ_ROUTE_POLICY_VNEXT_1.duplicateSimilarityThreshold).toBe(0.75);
     expect(PA_NJ_ROUTE_POLICY_VNEXT_1.maxAlternatives).toBe(2);
     expect(PA_NJ_ROUTE_POLICY_VNEXT_1.timebox.roundTripDurationTolerance).toBe(0.15);
   });

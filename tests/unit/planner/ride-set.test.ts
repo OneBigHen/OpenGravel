@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
-import { headsToward, minutesAfterDark, namedRoads, rideOrder, rideSetWords, type RideSetEntry } from "@/application/planner/ride-set";
+import { fullName, headsToward, minutesAfterDark, namedRoads, rideOrder, rideSetWords, type RideSetEntry } from "@/application/planner/ride-set";
 import type { RouteInstruction } from "@/domain/route/types";
 
 const START = { lon: -75.8, lat: 40.7 };
@@ -39,6 +39,16 @@ describe("ride set words", () => {
 
   it("does not call a way to a place a loop", () => {
     expect(rideSetWords(rides, false).map((ride) => ride.name)).toEqual(["Via Pine Hill Rd", "Via Fritz Valley Rd", "Way 3"]);
+  });
+
+  it("names every way to a place after the place, and says the road that is its own", () => {
+    const words = rideSetWords(rides, false, null, null, "New Hope, PA");
+    expect(words.map((ride) => ride.name)).toEqual(["New Hope", "New Hope", "New Hope"]);
+    expect(words.map((ride) => ride.via)).toEqual(["Via Pine Hill Rd", "Via Fritz Valley Rd", null]);
+    expect(words.map(fullName)).toEqual(["New Hope via Pine Hill Rd", "New Hope via Fritz Valley Rd", "New Hope"]);
+    // A bare pin is no name, and a loop goes nowhere.
+    expect(rideSetWords(rides, false, null, null, "40.1234, -75.5678")[0]).toMatchObject({ name: "Via Pine Hill Rd", via: null });
+    expect(rideSetWords(rides, true, null, null, "New Hope, PA")[0]!.via).toBeNull();
   });
 
   it("keeps a ride's own name, and never numbers a route that stands alone", () => {

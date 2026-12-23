@@ -42,7 +42,14 @@ export interface RideSetEntry {
 
 export interface RideSetWords {
   readonly name: string;
+  /** "Via River Rd", when the name is the place the ride goes to. */
+  readonly via: string | null;
   readonly reason: string;
+}
+
+/** The name a ride is saved and shared under: "New Hope via River Rd". */
+export function fullName(words: RideSetWords | undefined): string {
+  return words === undefined ? "" : words.via === null ? words.name : `${words.name} ${words.via.replace(/^V/, "v")}`;
 }
 
 const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"] as const;
@@ -87,8 +94,9 @@ const REASONS: Readonly<Record<string, string>> = {
 /**
  * `title` is the ride's own name (a Library ride, a saved one); it leads the set and is never swapped for a road.
  * `asked` is a road the rider put in the ride: every ride has it, so each is named after it and the road that is its own.
+ * `to` is the place a one-way trip ends at: it names every way there, and the road is what tells them apart.
  */
-export function rideSetWords(rides: readonly RideSetEntry[], loop: boolean, title: string | null = null, asked: string | null = null): readonly RideSetWords[] {
+export function rideSetWords(rides: readonly RideSetEntry[], loop: boolean, title: string | null = null, asked: string | null = null, to: string | null = null): readonly RideSetWords[] {
   const words = routeChoiceWords(rides.map((ride) => ride.card));
   const roads = rides.map((ride) => namedRoads(ride.instructions).filter((name) => asked === null || shortRoad(name) !== shortRoad(asked)));
   const used = new Set<string>();
@@ -101,14 +109,21 @@ export function rideSetWords(rides: readonly RideSetEntry[], loop: boolean, titl
     const named = index === 0 ? title?.trim() || null : null;
     const name = named !== null ? named : asked !== null ? [asked, ...(road === undefined ? [] : [road])].map(shortRoad).join(" and ") : road === undefined ? fallback : loop ? `${shortRoad(road)} loop` : `Via ${shortRoad(road)}`;
     if (road !== undefined && named === null) used.add(road);
+    const place = named === null && !loop && asked === null ? placeName(to) : null;
     const word = REASONS[words[ride.card.routeId] ?? ""];
     const bends = ride.card.measurements?.curvyMi ?? null;
     const parts = [
       heading === null ? null : `Heads ${heading}`,
       word ?? (bends !== null && bends > 0 ? `${bends} mi of bends` : null),
     ].filter((part): part is string => part !== null);
-    return { name, reason: capital(parts.join(" · ")) };
+    return { name: place ?? name, via: place === null || road === undefined ? null : name, reason: capital(parts.join(" · ")) };
   });
+}
+
+/** "New Hope" of "New Hope, PA"; nothing for a bare pin, whose numbers name no place. */
+function placeName(label: string | null): string | null {
+  const name = label?.split(",")[0]?.trim() ?? "";
+  return name === "" || /^-?\d+\.\d+/.test(name) ? null : name;
 }
 
 /** Whole minutes a ride leaving now gets home after sunset; `null` when it is home in the light or unknown. */

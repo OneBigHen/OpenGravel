@@ -8,6 +8,7 @@ Read with it (still binding, this file wins on conflict):
 - `docs/vnext/design/small-screen-v2.md` — phone layout, type scale, spacing, touch sizes.
 - `docs/vnext/design/maps-for-riders.md` — what taps, holds and drags do on the map.
 - `docs/vnext/design/token-inventory-2026-10-26.md` — what the stylesheets held before v3.
+- `.fable/…` papers named below left the repository on 2026-12-23; read them with `git show 357128fa:.fable/NAME`.
 
 ## 1. Who and where
 
@@ -586,6 +587,9 @@ the primary button.
 - 2026-12-23: **"Where to?" answers a rider with no place in mind.** Under the kinds of stop, up to four good roads the ride has the time
   to reach, each drawn as it bends, with its miles and how far off it is; one tap puts it in the ride. Gone at the first letter typed.
   A road in the ride is one pin and one row, not a pin at each end.
+  Typed words also find ready-made rides by that name: under the places, or over them when the words name a road ("rt 611").
+- 2026-12-23: a trip to a place is titled by the place ("New Hope"), and the road that sets each way apart comes first in the line under it ("Via River Rd"). A held spot on the map is
+  marked while its menu is open, so "Ride here" has a here.
 
 ## Open proposals
 

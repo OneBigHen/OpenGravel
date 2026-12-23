@@ -32,14 +32,18 @@ export function NearbyRides({ from }: { readonly from: Coordinate }) {
     }, () => undefined);
     return () => { live = false; };
   }, [lat, lon]);
-  if (rows.length === 0) return null;
+  return rows.length === 0 ? null : <RideRows rows={rows} from={from} label="Rides near you" testId="next-nearby" />;
+}
+
+/** Library rides as rows with their line, how far off they start and how long they are; a tap opens the ride. */
+export function RideRows({ rows, from, label, testId }: { readonly rows: readonly IndexRow[]; readonly from: Coordinate | undefined; readonly label: string; readonly testId: string }) {
   return (
-    <ul className="og-next__near" aria-label="Rides near you" data-testid="next-nearby">
+    <ul className="og-next__near" aria-label={label} data-testid={testId}>
       {rows.map((row) => (
         <li key={row.id}>
           <Link href={`/explore/${encodeURIComponent(row.id)}`}>
             <ShapeThumb card={row.c} name={row.n} className="og-next__near-line" square />
-            <span><strong>{row.n}</strong><small>{[awayWords(row, [lat, lon]), typeWord(row)].filter(Boolean).join(" · ")}</small></span>
+            <span><strong>{row.n}</strong><small>{[awayWords(row, from === undefined ? undefined : [from.lat, from.lon]), typeWord(row)].filter(Boolean).join(" · ")}</small></span>
             <RowMiles meters={row.mi === null ? null : row.mi * 1609.344} timed />
           </Link>
         </li>

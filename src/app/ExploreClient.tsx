@@ -344,12 +344,12 @@ function RouteLoadFailure({ kind, backHref, onRetry }: {
             <h1 id="route-missing-title">{kind === "missing" ? "This ride has moved on." : "This ride didn’t load."}</h1>
             <p role="alert">
               {kind === "missing"
-                ? "That route is not on Explore. It may have been removed."
+                ? "It is not in the library any more. There are plenty of others."
                 : "That route could not be loaded. Check your connection and try again."}
             </p>
             <div className="og-not-found__actions">
               {kind === "unreachable" ? <button type="button" className="og-primary" onClick={onRetry}>Try again</button> : null}
-              <Link className={kind === "missing" ? "og-primary" : "og-secondary"} href={backHref} scroll={false}>Back to Explore</Link>
+              <Link className={kind === "missing" ? "og-primary" : "og-secondary"} href={backHref} scroll={false}>{kind === "missing" ? "Find another ride" : "Back to the rides"}</Link>
             </div>
           </div>
         </section>

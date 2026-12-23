@@ -9,6 +9,8 @@
  * Read from the shipped stylesheets so it cannot drift from what renders.
  */
 
+import { readdirSync, readFileSync } from "node:fs";
+
 import { appCss } from "../helpers/app-css";
 import { describe, expect, it } from "vitest";
 
@@ -85,5 +87,17 @@ describe("typography — no stragglers", () => {
     expect(rulesFor("p").join("\n")).toContain("text-wrap: pretty");
     const headings = rulesFor("h1,\nh2,\nh3");
     expect(headings.some((body) => body.includes("text-wrap: balance"))).toBe(true);
+  });
+});
+
+describe("design tells — no button in the browser's own grey", () => {
+  it("gives every button's class a rule in the shipped stylesheets", () => {
+    // Share's "Close" and the camera's "Play" lost their rules and showed as raw browser buttons.
+    const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".tsx"));
+    const bare = files.flatMap((file) => [...readFileSync(`src/${file}`, "utf8").matchAll(/<(?:button|Link|summary)\b[^>]*?\sclassName="([^"]+)"/g)]
+      .map((match) => match[1]!)
+      .filter((names) => !names.split(/\s+/).some((name) => new RegExp(`\\.${name}(?![\\w-])`).test(CSS)))
+      .map((names) => `${file}: ${names}`));
+    expect(bare).toEqual([]);
   });
 });

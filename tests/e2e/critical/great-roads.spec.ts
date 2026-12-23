@@ -126,7 +126,7 @@ for (const size of [
     await expect(section).toContainText(`${RIDE_NAME}`);
     await expect(section).toContainText("Great ride · Twisty");
     await expect(section).toContainText("On route");
-    await expect(section).toContainText("Route from");
+    await expect(section).toContainText("via ");
     await expect(section.getByRole("link", { name: "Open" })).toHaveAttribute("href", `/explore/${RIDE_ID}`);
 
     // The same ride's own line is on the map: the overlay reports what it drew.

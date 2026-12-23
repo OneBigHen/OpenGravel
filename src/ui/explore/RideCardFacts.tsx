@@ -48,7 +48,7 @@ function rowFacts(entry: CatalogEntry, away: string | null): readonly CardFact[]
   return [
     away,
     surface === null ? null : loose === null ? entry.surfaceSummary!.split(" · ").join(", ") : `${loose} ${surface.unit}`,
-    entry.curvatureSummary?.trim() || null,
+    entry.curvatureSummary?.trim().replace(/ of curves$/, " curves") || null,
   ].filter((text) => text !== null).map((text) => ({ text, isTime: false }));
 }
 

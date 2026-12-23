@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { RoutePlanRequestBody } from "../../../src/application/planner/ports/route-plan-contract";
 import { encodeLine } from "@/application/route-library/geometry";
+import { encodeIndex } from "@/application/route-library/index-codec";
 
 import { clickMapAtCoordinate, placeEndpoint } from "./map-helpers";
 
@@ -170,6 +171,28 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
   });
 
+  test("a trip is named after the place it goes to", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    await page.getByRole("combobox").fill("Jim Thorpe");
+    await page.getByTestId("place-option").first().click();
+    await expect(page.getByTestId("next-ride-lead").locator("strong")).toHaveText("Jim Thorpe", { timeout: 20_000 });
+  });
+
+  test("a road typed in the search finds the ready-made ride on it, above the places", async ({ page }) => {
+    await page.route("**/api/route-library/manifest", (route) => route.fulfill({ json: { version: "t1" } }));
+    await page.route("**/api/route-library/t1/index.json*", (route) => route.fulfill({ json: encodeIndex({ version: "t1", precision: 5, sources: ["BestBikingRoads"], stateCounts: { PA: 1 },
+      rows: [{ id: "pa-611", n: "Route 611 North", k: "road", t: "twisty", q: 5, mi: 38, st: ["PA"], p: [40.69, -75.21], pp: "start", bb: null, f: 0, s: 0, c: null, sf: null }] }) }));
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    await page.getByRole("combobox").fill("rt 611");
+    await expect(page.getByTestId("next-rides-named").getByRole("link")).toHaveAttribute("href", "/explore/pa-611");
+    await page.getByRole("combobox").fill("gas");
+    await expect(page.getByTestId("next-rides-named")).toHaveCount(0);
+  });
+
   test("choosing another card chooses that ride", async ({ page }) => {
     await openNext(page);
     await expect(cards(page).nth(1)).toBeVisible({ timeout: 20_000 });
@@ -328,6 +351,7 @@ test.describe("the redesigned home", () => {
       // The opening fit has to come to rest before a deliberate hold.
       await page.waitForTimeout(750);
       await page.getByTestId("planner-map").click({ button: "right", position: { x: 120, y: 330 } });
+      await expect(page.getByTestId("map-point-spot")).toBeVisible();
       await page.getByTestId("map-point-menu").getByRole("button", { name: row }).click();
       await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     };

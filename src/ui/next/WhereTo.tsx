@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import type { Coordinate } from "@/domain/ride/types";
 import { GoodRoads, type GoodRoadsAsk } from "@/ui/next/GoodRoads";
 import { Icon } from "@/ui/next/icons";
+import { RidesNamed } from "@/ui/next/RidesNamed";
 import { PlaceSearchField } from "@/ui/planner/PlaceSearchField";
 import type { ComposerPlaceSearch } from "@/ui/planner/usePlannerPlaces";
 
@@ -46,12 +47,15 @@ export function WhereTo({ search, from, roads, onGo, onClose }: {
     dialog.querySelector("input")?.focus({ preventScroll: true });
   }, []);
   const near = from ?? search.bias;
+  // What the field is asking about: the rides by that name are looked up beside the places.
+  const [asked, setAsked] = useState("");
+  const port = useMemo<typeof search.port>(() => ({ search: (query, options) => { setAsked(query); return search.port.search(query, options); }, reverse: (at, options) => search.port.reverse(at, options) }), [search.port]);
   return (
     <dialog ref={ref} className="og-next__ask og-next__where" aria-label="Where to?" data-testid="next-where"
       onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="og-next__where-body">
         <button type="button" className="og-next__where-back" aria-label="Back to the map" onClick={onClose}><Icon name="back" /></button>
-        <PlaceSearchField slot="finish" testIdPrefix="next-place" placeholder="Where to?" autoFocus search={search.port} onPick={onGo}
+        <PlaceSearchField slot="finish" testIdPrefix="next-place" placeholder="Where to?" autoFocus search={port} onPick={onGo}
           mark={(kind) => <Icon name={MARKS[kind] ?? "pin"} />}
           {...(stop === undefined ? {} : { restoredQuery: stop })} {...(from === undefined ? {} : { from })}
           {...(near === undefined ? {} : { bias: near })} {...(search.remembered === undefined ? {} : { remembered: search.remembered })} />
@@ -61,6 +65,7 @@ export function WhereTo({ search, from, roads, onGo, onClose }: {
             <button key={label} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setStop({ text: words })}><Icon name={mark} />{label}</button>
           ))}
         </div>
+        {asked === "" ? null : <RidesNamed query={asked} from={near} />}
         {roads === undefined ? null : <GoodRoads {...roads} />}
       </div>
     </dialog>

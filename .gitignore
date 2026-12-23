@@ -76,3 +76,6 @@ infra/maps/data/
 # Local route scorecard reports and authority snapshots
 /scorecard-out/
 /data/scorecard/
+
+# Agents' working papers.
+.fable/

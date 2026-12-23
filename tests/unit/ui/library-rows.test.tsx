@@ -15,11 +15,11 @@ const entry = (surfaceSummary: string | undefined, curvatureSummary = "6.8 mi of
 
 describe("a row in the redesign's Library", () => {
   it.each([
-    ["Mostly paved · 1 mi gravel", "3 mi away · 1 mi gravel · 6.8 mi of curves"],
-    ["Mixed · 14 mi unpaved · 2 mi unknown", "3 mi away · 14 mi unpaved, 2 unknown · 6.8 mi of curves"],
-    ["Paved", "3 mi away · Paved · 6.8 mi of curves"],
-    ["Surface mostly unknown", "3 mi away · Surface mostly unknown · 6.8 mi of curves"],
-    [undefined, "3 mi away · 6.8 mi of curves"],
+    ["Mostly paved · 1 mi gravel", "3 mi away · 1 mi gravel · 6.8 mi curves"],
+    ["Mixed · 14 mi unpaved · 2 mi unknown", "3 mi away · 14 mi unpaved, 2 unknown · 6.8 mi curves"],
+    ["Paved", "3 mi away · Paved · 6.8 mi curves"],
+    ["Surface mostly unknown", "3 mi away · Surface mostly unknown · 6.8 mi curves"],
+    [undefined, "3 mi away · 6.8 mi curves"],
   ])("says gravel before curves and never drops what is unknown: %s", (surface, words) => {
     render(<RideCardFacts entry={entry(surface)} className="x" row away="3 mi away" />);
     expect(screen.getByTestId("ride-card-facts").textContent?.replaceAll("\u00a0", " ")).toBe(words);

@@ -111,7 +111,7 @@ function LiveCamera({ url, preview, name, sourceHref }: {
     <video ref={videoRef} className="og-info-card__media" controls={requested}
       playsInline preload="none" poster={preview ?? undefined}
       aria-label={`Live traffic camera: ${name}`} />
-    {!requested && <button type="button" className="og-button" onClick={() => setRequested(true)}>Play live camera</button>}
+    {!requested && <button type="button" className="og-info-card__add" onClick={() => setRequested(true)}>Play live camera</button>}
     {error !== null && <p role="status">{error}</p>}
     {sourceHref !== null && <a href={sourceHref} target="_blank" rel="noopener noreferrer">Open live camera</a>}
   </>;

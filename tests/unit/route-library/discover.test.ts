@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { awayWords, bestNear, narrowed, resultsTitle, ridesNear, searchRows, stateFromText, stateTiles } from "@/application/route-library/discover";
+import { awayWords, bestNear, namesARoad, narrowed, resultsTitle, ridesNamed, ridesNear, searchRows, stateFromText, stateTiles } from "@/application/route-library/discover";
 import { FLAG, type IndexRow } from "@/application/route-library/types";
 
 function row(id: string, patch: Partial<IndexRow> = {}): IndexRow {
@@ -131,5 +131,28 @@ describe("narrowed and resultsTitle", () => {
     expect(resultsTitle({ ...none, near: true })).toBe("Rides near you");
     expect(resultsTitle({ ...none, types: ["trips"] })).toBe("Big trips");
     expect(resultsTitle({ ...none, search: "dragon" })).toBe("Rides matching “dragon”");
+  });
+});
+
+describe("rides by the name typed in Where to?", () => {
+  const ride = (id: string, n: string, p: readonly [number, number], q = 4): IndexRow => ({ id, n, k: "road", t: "twisty", q, mi: 30, st: ["PA"], p, pp: "start", bb: null, f: 1, s: 0, c: null, sf: null });
+  const HOME = [40.18, -75.1] as const;
+  const rides = [
+    ride("a", "Route 611 North, Easton to Bushkill", [40.69, -75.21]), ride("b", "River Road Rt 32", [40.36, -74.95]), ride("c", "Hawk Mountain Road", [40.63, -75.99]),
+    ride("d", "Rt 6119 Ramble", [40.3, -75.2]), ride("e", "Route 611 of the West", [34.1, -118.2], 5), ride("f", "Lunch at Hawk Point", [40.9, -75.0], 5),
+  ];
+  const ids = (text: string): string[] => ridesNamed(rides, text, HOME).map((row) => row.id);
+
+  it("finds a road however it is written, and never another number", () => {
+    for (const text of ["route 611", "rt 611", "Rte 611", "pa 611", "611"]) expect(ids(text)).toEqual(["a"]);
+    expect(ids("river rd")).toEqual(["b"]);
+    expect(ids("hawk m")).toEqual(["c"]);
+    expect(ids("hawk")).toEqual(["c", "f"]);
+    expect(ids("ri")).toEqual([]);
+  });
+
+  it("knows a road from a town or a shop", () => {
+    for (const text of ["route 32", "pa 125", "River Rd", "Old York Road"]) expect(namesARoad(text)).toBe(true);
+    for (const text of ["new hope", "wawa", "25 W State St Doylestown", "18938"]) expect(namesARoad(text)).toBe(false);
   });
 });

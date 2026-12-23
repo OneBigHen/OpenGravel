@@ -25,7 +25,7 @@ describe("Great roads near your route", () => {
     expect(item).toHaveTextContent("Great ride · Twisty");
     expect(item).toHaveTextContent("26 mi");
     expect(item).toHaveTextContent("5 mi off");
-    expect(item).toHaveTextContent("Route from BestBikingRoads");
+    expect(item).toHaveTextContent("via BestBikingRoads");
     expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/explore/pa-231");
     expect(item.closest("section")).toBe(section);
   });

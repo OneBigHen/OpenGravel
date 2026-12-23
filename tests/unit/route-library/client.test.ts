@@ -93,7 +93,7 @@ describe("row words", () => {
   });
 
   it("credits the site, never an author the index does not carry", () => {
-    expect(creditWord(row("a", { s: 1 }), ["A", "BestBikingRoads"])).toBe("Route from BestBikingRoads");
+    expect(creditWord(row("a", { s: 1 }), ["A", "BestBikingRoads"])).toBe("via BestBikingRoads");
     expect(creditWord(row("a", { s: 9 }), ["A"])).toBeNull();
   });
 

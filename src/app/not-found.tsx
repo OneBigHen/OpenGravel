@@ -17,7 +17,7 @@ export default function NotFound() {
           <p>The link may be old, or the ride was removed. Start a new plan or find one worth taking.</p>
           <div className="og-not-found__actions">
             <Link className="og-primary" href="/">Plan a ride</Link>
-            <Link className="og-secondary" href="/explore">Browse Explore</Link>
+            <Link className="og-secondary" href="/explore">Find a ride</Link>
           </div>
         </div>
       </section>

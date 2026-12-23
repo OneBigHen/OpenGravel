@@ -1629,7 +1629,7 @@ describe("Explore UI", () => {
     expect(screen.getByText(/will come off Explore for everyone straight away/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove for everyone" }));
 
-    expect(await screen.findByText(/Removed from Explore for everyone/)).toBeInTheDocument();
+    expect(await screen.findByText(/Removed for everyone/)).toBeInTheDocument();
     const posts = fetcher.mock.calls.filter((call) => call[1]?.method === "POST");
     expect(posts).toHaveLength(1);
     expect(JSON.parse(String(posts[0]?.[1]?.body))).toMatchObject({ ownerToken });

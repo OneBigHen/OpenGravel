@@ -30,7 +30,7 @@ export function RideCard({ card, words, warning, chosen, onChoose }: {
 }) {
   const time = clockLength(card.durationSeconds ?? 0);
   const miles = (card.distanceMeters ?? 0) / METERS_PER_MILE;
-  const label = [words.name, formatDuration(card.durationSeconds ?? Number.NaN), formatDistance(card.distanceMeters ?? Number.NaN),
+  const label = [words.name, words.via, formatDuration(card.durationSeconds ?? Number.NaN), formatDistance(card.distanceMeters ?? Number.NaN),
     surfaceLine(card), warning ?? words.reason].filter(Boolean).join(", ");
   return (
     <button type="button" className="og-next__card" data-testid="next-ride-card" data-route-id={card.routeId}

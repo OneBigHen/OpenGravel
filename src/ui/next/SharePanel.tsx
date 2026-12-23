@@ -150,8 +150,8 @@ export function SharePanel({ service, source, waypoints, onPhone, onClose }: {
           <button type="button" data-testid="next-share-gpx" onClick={saveFile}><Icon name="file" />Save as GPX</button>
           {onPhone === undefined ? null : <button type="button" data-testid="next-share-phone" onClick={onPhone}><Icon name="phone" />Send to my phone</button>}
           {made.length === 0 ? null : <button type="button" data-testid="next-share-remove" disabled={busy} onClick={() => void remove()}><Icon name="remove" />Remove link</button>}
+          <button type="button" onClick={onClose}><Icon name="back" />Back to the ride</button>
         </div>
-        <button type="button" className="og-next__back" onClick={onClose}>Close</button>
       </div>
     </dialog>
   );

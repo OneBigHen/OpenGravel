@@ -1152,6 +1152,7 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
   readonly onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const spot = useRef<HTMLSpanElement>(null);
   // A touch hold opens the menu under the finger; the click the browser makes
   // when that finger lifts must not choose whichever row ended up beneath it.
   // A real tap presses inside the menu first; the hold's release never did.
@@ -1174,6 +1175,7 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
       const box = menu.getBoundingClientRect();
       const pressX = bounds.left + intent.pixel.x;
       const pressY = bounds.top + intent.pixel.y;
+      if (spot.current !== null) { spot.current.style.left = `${pressX}px`; spot.current.style.top = `${pressY}px`; }
       // Wide screens: beside the press point, flipped to the other side when the
       // card would run off the viewport — and always kept out of the instrument
       // column's right-edge slot, which is live chrome rather than map.
@@ -1214,6 +1216,9 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
   }, [onClose]);
 
   return (
+    <>
+    {/* "Ride here" needs a here: the spot that was held, marked while the menu is open. */}
+    <span ref={spot} className="og-map-point-menu__spot" data-testid="map-point-spot" aria-hidden="true" />
     <div ref={ref} className="og-map-point-menu" role="dialog" aria-modal="true" aria-label="Plan here"
       data-testid="map-point-menu" onPointerDown={() => { pressedInside.current = true; }}>
       {(rows === undefined ? POINT_ROWS : Object.keys(rows).flatMap((action) => POINT_ROWS.filter((row) => row.action === action))).map((row) => {
@@ -1244,5 +1249,6 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
         <span>Where am I? Emergency</span>
       </button>
     </div>
+    </>
   );
 }
