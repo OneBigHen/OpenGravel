@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { createExpression, validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 
-import { DAY_TERRAIN, toDayTerrain } from "@/infrastructure/map/day-terrain-style";
+import { ATLAS_NIGHT, DAY_TERRAIN, toDayTerrain } from "@/infrastructure/map/day-terrain-style";
 import { contrastRatio } from "../../helpers/contrast";
 
 interface Layer { id: string; type: string; paint?: Record<string, unknown>; layout?: Record<string, unknown>; [key: string]: unknown }
@@ -27,7 +27,8 @@ describe("Day terrain", () => {
 
   it("lays the app's paper under the map and keeps every layer", () => {
     expect(paintOf(outdoors, "land")["background-color"]).toBe(DAY_TERRAIN.land);
-    expect(outdoors.layers.map(({ id }) => id)).toEqual(OUTDOORS.layers.map(({ id }) => id));
+    // The engraved woods and fields are extra layers; every one of the publisher's is still there, in order.
+    expect(outdoors.layers.map(({ id }) => id).filter((id) => !id.includes("-ogv-atlas-"))).toEqual(OUTDOORS.layers.map(({ id }) => id));
     expect(paintOf(OUTDOORS, "land")["background-color"]).not.toBe(DAY_TERRAIN.land);
   });
 
@@ -65,5 +66,22 @@ describe("Day terrain", () => {
       expect(contrastRatio(DAY_TERRAIN.labelSoft, ground)).toBeGreaterThan(4.2);
       expect(contrastRatio(DAY_TERRAIN.waterLabel, DAY_TERRAIN.water)).toBeGreaterThan(3);
     }
+  });
+
+  it("prints the woods and fields over their own ground, never over water or roads", () => {
+    const ids = outdoors.layers.map(({ id }) => id);
+    const engraved = ids.filter((id) => id.includes("-ogv-atlas-"));
+    expect(engraved.length).toBeGreaterThan(0);
+    for (const id of engraved) expect(ids.indexOf(id)).toBeLessThan(ids.indexOf("water"));
+  });
+
+  it("keeps names readable on the night page too", () => {
+    const night = toDayTerrain(OUTDOORS, ATLAS_NIGHT);
+    expect(paintOf(night, "land")["background-color"]).toBe(ATLAS_NIGHT.land);
+    for (const ground of [ATLAS_NIGHT.land, ATLAS_NIGHT.wood]) {
+      expect(contrastRatio(ATLAS_NIGHT.label, ground)).toBeGreaterThan(7);
+      expect(contrastRatio(ATLAS_NIGHT.labelSoft, ground)).toBeGreaterThan(4.2);
+    }
+    expect(contrastRatio(ATLAS_NIGHT.waterLabel, ATLAS_NIGHT.water)).toBeGreaterThan(3);
   });
 });

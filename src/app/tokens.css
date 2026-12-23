@@ -257,7 +257,7 @@ body {
   --og-bg: #fff9e9; --og-surface: #fff9e9; --og-surface-2: #f3ebcf; --og-ink: #123c32; --og-ink-2: #42594f;
   --og-line: rgb(18 60 50 / 22%); --og-line-strong: rgb(18 60 50 / 60%); --og-primary: #c43119; --og-on-primary: #fff9e9; --og-primary-text: #a32611;
   --og-turn: #123c32; --og-on-turn: #fff9e9; --og-route: #c43119; --og-route-alt: #59665f; --og-warn: #8a3d00; --og-selected: #fff9e9; --og-selected-ring: #123c32;
-  --og-map-atlas: 1; --og-map-edge-fade: 0px; --og-map-route: #c43119; --og-map-route-strong: #8f1f0d; --og-map-route-casing: #fff9e9; --og-map-emphasis: 1.15; --og-map-ink: #123c32; --og-map-paper: #fff9e9;
+  --og-map-atlas: 1; --og-map-route: #c43119; --og-map-route-strong: #8f1f0d; --og-map-route-casing: #fff9e9; --og-map-emphasis: 1.15; --og-map-ink: #123c32; --og-map-paper: #fff9e9;
   --og-radius-control: 5px; --og-radius-card: 5px; --og-radius-sheet: 0px; --og-shadow-sheet: 0 -2px 0 var(--og-ink); --og-shadow-float: 0 0 0 2px var(--og-ink);
   --og-face-display: var(--og-font-atlas-title), Georgia, serif; --og-face-body: var(--og-font-atlas-text), system-ui, sans-serif;
   font-family: var(--og-face-body);

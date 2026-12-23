@@ -180,7 +180,7 @@ export function NextPlanner({
     if (at === "full" && !wide) return;
     plannerUiStore.getState().setInsets(wide
       ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
-      : { top: 88, right: 30, bottom: Math.round(Math.min(covered + INDEX_TABS_PX + 20, window.innerHeight - 200)), left: 30 });
+      : { top: 88, right: 30, bottom: Math.round(Math.min(covered + INDEX_TABS_PX + 20, window.innerHeight - 150)), left: 30 });
   }, []);
   const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();

@@ -4,23 +4,23 @@
 .og-next { position: fixed; inset: 0; overflow: hidden; background: var(--og-bg); color: var(--og-ink); overscroll-behavior: none; --og-next-tabs: calc(56px + max(var(--og-safe-bottom) - 8px, 0px)); }
 :root[data-og-next-boot] .og-planner { visibility: hidden; }
 .og-next__map { position: absolute; inset: 0; }
+.og-next .og-map .maplibregl-canvas { --og-map-edge-fade: 0px; }
 .og-next :is(.og-map__cluster, .og-map__look, .og-map__bottom-left) { display: none; }
 .og-next .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .og-next :is(button, a, input):focus-visible, .og-next__choices :focus-visible + span { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
-.og-next__top button, button.og-next__resume, .og-next__sheet :is(.og-next__index button, .og-next__field, .og-next__find, .og-next__grip, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row), .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.og-next__top button, button.og-next__resume, .og-next__sheet .og-next__index button, .og-next__sheet :is(.og-next__field, .og-next__find, .og-next__grip, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row), .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
 .og-next .og-elevation__expand { display: none; }
 .og-next .maplibregl-ctrl-bottom-right { inset: calc(var(--og-safe-top) + 12px) auto auto 10px; }
 
 .og-next__top { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 12px) 16px auto auto; display: flex; justify-content: flex-end; gap: 10px; transition: opacity var(--og-dur-base); }
 .og-next[data-sheet="full"] .og-next__top { opacity: 0; pointer-events: none; visibility: hidden; }
-.og-next .og-next__pill, .og-next .og-next__round { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: var(--og-radius-pill); background: var(--og-surface); color: var(--og-ink); box-shadow: var(--og-shadow-float); }
-.og-next .og-next__pill { min-width: 0; padding: 0 16px 0 20px; font-weight: 700; }
-.og-next__pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.og-next .og-next__round { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: var(--og-radius-pill); background: var(--og-surface); color: var(--og-ink); box-shadow: var(--og-shadow-float); }
 .og-next .og-next__round { width: 52px; flex: none; }
 .og-next .og-next__find { position: absolute; right: 16px; top: -68px; }
 /* The index tabs of the atlas: they stand on the page's cut edge, and the open one is the page. */
 .og-next__index { position: absolute; left: 16px; bottom: 100%; display: flex; align-items: flex-end; gap: 4px; }
 .og-next__index > * { display: grid; place-items: center; width: 52px; height: 48px; }
+.og-next__index > span { border-radius: var(--og-radius-control) var(--og-radius-control) 0 0; background: var(--og-surface-2); }
 .og-next__sheet .og-next__index button { border: 2px solid var(--og-ink); border-bottom: 0; border-radius: var(--og-radius-control) var(--og-radius-control) 0 0; background: var(--og-surface-2); font: 900 20px/1 var(--og-face-display); }
 .og-next__sheet .og-next__index [aria-pressed="true"] { position: relative; height: 54px; margin-bottom: -2px; padding-bottom: 2px; background: var(--og-surface); color: var(--og-primary-text); }
 .og-next__index i { width: 20px; height: 20px; border: 3px solid var(--og-ink); border-right-color: transparent; border-radius: var(--og-radius-pill); animation: og-next-turn 0.9s linear infinite; }
@@ -69,7 +69,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__sheet .og-next__second { display: flex; align-items: center; gap: 9px; min-height: 60px; padding: 0 16px; border: 2px solid var(--og-ink); border-radius: var(--og-radius-card); background: none; color: inherit; font-size: 18px; font-weight: 700; text-decoration: none; }
 .og-next .og-next__square { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: var(--og-radius-card); background: var(--og-surface-2); }
 .og-next__square[aria-pressed="true"] .og-next__icon { fill: currentColor; }
-.og-next :is(.og-next__go, .og-next__square, .og-next__pill, .og-next__round):active { transform: scale(var(--og-press-scale)); }
+.og-next :is(.og-next__go, .og-next__square, .og-next__round):active { transform: scale(var(--og-press-scale)); }
 
 .og-next__more { flex: 1; min-height: 0; overflow-y: hidden; overscroll-behavior: contain; padding: 0 16px calc(var(--og-safe-bottom) + 28px); }
 .og-next[data-sheet="mid"] .og-next__more { touch-action: none; }

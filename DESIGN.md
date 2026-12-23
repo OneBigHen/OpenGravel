@@ -171,6 +171,11 @@ the primary button.
   The bottom bar looks the same on Ride and Library.
   Start never runs over a ride that is still open: it points back to that ride first.
   Since the same day this holds in both layouts, and a new ride planned over an open one is its own ride.
+- 2026-12-22 County Atlas (owner picked it from three directions), behind the same switch: the home is a printed county
+  map by day and the same page on pine paper by night. Woods and fields are engraved, the ride is vermilion with a paper
+  edge, dots are gravel and a dark hatch is a stretch nobody recorded. The choices are numbered on the map and on index
+  tabs cut into the sheet, so there is no sideways guessing. Paper meets map on one straight ink line: no blur, no
+  floating glass. Titles are Fraunces Black, everything else Source Sans 3. Its tokens live under `.og-next` only.
 - 2026-12-22 The map opens on roads. Happy hours and events are off until the rider turns Places on under Layers.
 - 2026-12-22 A ride that starts far away never shows a time back from here: it shows how far its start is.
 - 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the

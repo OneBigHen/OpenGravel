@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MapScene, RouteScene, RouteSurfaceRunScene } from "@/application/map/types";
-import { ROUTE_SURFACE_FEATURE_STATE } from "@/application/map/types";
+import { ROUTE_SURFACE_FEATURE_STATE, ROUTE_SURFACE_UNKNOWN_FEATURE_STATE } from "@/application/map/types";
 import { routeFeatureCollection } from "@/infrastructure/map/maplibre/geojson";
 import { routeDetailVisible } from "@/infrastructure/map/maplibre/host";
 import { createRouteArrowImage, ROUTE_ARROW_IMAGE_ID } from "@/infrastructure/map/maplibre/marker-images";
@@ -148,6 +148,19 @@ describe("the surface band", () => {
     expect(selectedFeature?.properties).not.toHaveProperty("surface");
     // The line keeps the route tint: `ogv-route-selected` paints by `tint` only.
     expect(JSON.stringify(byId(MAP_LAYER_IDS.routeSelected).paint)).not.toContain("surface");
+  });
+
+  it("marks an unknown stretch as unknown on the atlas alone, and calls it no surface", () => {
+    const unknown = routeFeatureCollection(
+      scene([route(SELECTED, "selected", [{ kind: "unknown", from: 0, to: 1 }])]),
+    ).features.filter((feature) => feature.properties["state"] === ROUTE_SURFACE_UNKNOWN_FEATURE_STATE);
+    expect(unknown).toHaveLength(1);
+    expect(unknown[0]?.properties).not.toHaveProperty("surface");
+
+    const drawn = (palette: MapPalette): readonly string[] => routeLayers(palette)
+      .filter((layer) => JSON.stringify(layer.filter).includes(`"${ROUTE_SURFACE_UNKNOWN_FEATURE_STATE}"`)).map(({ id }) => id);
+    expect(drawn(DEFAULT_MAP_PALETTE)).toEqual([]);
+    expect(drawn({ ...DEFAULT_MAP_PALETTE, atlas: "1" })).toEqual([MAP_LAYER_IDS.routeUnknown, MAP_LAYER_IDS.routeUnknownHatch]);
   });
 
   it("draws a known-gravel run in the gravel colour", () => {
