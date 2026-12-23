@@ -36,7 +36,7 @@ function firstBlockedMeter(line: readonly Coordinate[], verdict: ApproachBlocks)
     const steps = Math.max(1, Math.ceil(meters / SAMPLE_METERS));
     for (let step = 0; step <= steps; step++) {
       const point = interpolate(start, end, step / steps);
-      if (indexes.some(road => road.nearestMeters(point) <= ON_ROAD_METERS)) return traveled + meters * step / steps;
+      if (indexes.some(road => road.passesWithin(point, ON_ROAD_METERS))) return traveled + meters * step / steps;
     }
     traveled += meters;
   }

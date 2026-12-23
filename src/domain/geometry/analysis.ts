@@ -412,9 +412,11 @@ function directionalOverlap(
   const degreesPerMeter = 1 / 111_000;
   const cellDegrees = gridMeters * degreesPerMeter;
 
-  const buckets = new Map<string, Coordinate[]>();
+  // One number per square: a text key for each of nine squares was most of this search.
+  const square = (x: number, y: number): number => x * 1_000_000 + y;
+  const buckets = new Map<number, Coordinate[]>();
   for (const coordinate of second) {
-    const key = `${Math.round(coordinate.lat / cellDegrees)},${Math.round(coordinate.lon / cellDegrees)}`;
+    const key = square(Math.round(coordinate.lat / cellDegrees), Math.round(coordinate.lon / cellDegrees));
     const bucket = buckets.get(key);
     if (bucket) bucket.push(coordinate);
     else buckets.set(key, [coordinate]);
@@ -428,7 +430,7 @@ function directionalOverlap(
     let found = false;
     outer: for (let dx = -1; dx <= 1; dx += 1) {
       for (let dy = -1; dy <= 1; dy += 1) {
-        const bucket = buckets.get(`${cx + dx},${cy + dy}`);
+        const bucket = buckets.get(square(cx + dx, cy + dy));
         if (bucket === undefined) continue;
         for (const candidate of bucket) {
           if (haversineSq(coordinate, candidate) <= thresholdSq) {
