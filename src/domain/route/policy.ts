@@ -21,7 +21,10 @@
  *
  * The role detour envelopes and the timebox constant are new in VNext
  * (`06 §11`); the scalar policy values (`preferredDetourPct`, `diversityLambda`,
- * `duplicateSimilarityThreshold`, `maxAlternatives`) are the legacy ones.
+ * `maxAlternatives`) are the legacy ones. `duplicateSimilarityThreshold` was
+ * 0.85 until VNEXT_3: trips to New Hope and Lambertville then offered two rides
+ * 85 % the same, with the same time and miles. Real alternatives measure 0.70
+ * or less, so 0.75 drops the twin and keeps them.
  */
 
 import type { RoadCharacterIntent } from "../ride/types";
@@ -134,15 +137,15 @@ const ROLES: readonly RouteRole[] = [
 /**
  * Frozen PA/NJ ranking policy. Every weight traces back to
  * `PA_NJ_ROUTE_POLICY_V1`; changes require a new version and a corpus run.
- * The public export name is retained for callers; diagnostics use VNext 2
- * for the coverage-aware scoring semantics.
+ * The public export name is retained for callers; diagnostics use VNext 3
+ * (coverage-aware scoring from 2, no near-twin choices from 3).
  */
 export const PA_NJ_ROUTE_POLICY_VNEXT_1: RoutePolicy = deepFreeze({
-  version: "PA_NJ_ROUTE_POLICY_VNEXT_2",
+  version: "PA_NJ_ROUTE_POLICY_VNEXT_3",
   territory: "pa-nj",
   preferredDetourPct: 0.08,
   diversityLambda: 0.35,
-  duplicateSimilarityThreshold: 0.85,
+  duplicateSimilarityThreshold: 0.75,
   maxAlternatives: 2,
   characterWeights: {
     // legacy `quick`
