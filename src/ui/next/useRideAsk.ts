@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { LOCATE_FAILURE_COPY, type LocateOutcome } from "@/application/geocoding/locate-once";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
@@ -65,6 +65,7 @@ export function useRideAsk(input: {
 }) {
   const { document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted, riding, idle } = input;
   const [locating, setLocating] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [replaced, setReplaced] = useState<ReplacedRide | null>(null);
 
@@ -163,11 +164,13 @@ export function useRideAsk(input: {
   // location by itself), the first set is planned without a tap.
   const opened = useRef(false);
   const ready = idle && document.intent.start !== null && isBlank(document);
-  useEffect(() => {
+  // Before the paint, so the button that asks for rides never shows in between.
+  useLayoutEffect(() => {
     if (!ready || opened.current) return;
     opened.current = true;
     const { document: current } = rideDocumentStore.getState();
-    void ask(current.intent.time.kind === "budget" ? askOf(current) : firstAsk(current));
+    setAsking(true);
+    void ask(current.intent.time.kind === "budget" ? askOf(current) : firstAsk(current)).finally(() => setAsking(false));
   }, [ready, ask, rideDocumentStore]);
 
   const otherWay = useCallback((): void => {
@@ -175,7 +178,7 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, goBack, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, failure };
+  return { ask, goTo, goBack, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, asking, failure };
 }
 
 export function askLabel(ask: { readonly minutes: number; readonly taste: RoadTaste }): string {

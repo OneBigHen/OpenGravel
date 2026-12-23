@@ -78,6 +78,8 @@ export interface PlannerLocateMe {
 
 export interface PlannerPlaces {
   readonly locateStart: () => Promise<LocateOutcome>;
+  /** The planner is finding out by itself where the rider is. */
+  readonly opening: boolean;
   readonly placeNameFor: PlaceNameLookup | undefined;
   readonly composerSearch: ComposerPlaceSearch | undefined;
   /** The rider's last fix, drawn as the blue dot, or `null` before one. */
@@ -152,6 +154,36 @@ function restoreSettled(store: RideDocumentStore): Promise<void> {
       resolve();
     });
   });
+}
+
+/** An opening fix this recent still says where the rider is. */
+const OPENING_FIX_MS = 30_000;
+const openingFixes = new WeakMap<PositionSource, { readonly at: number; readonly fix: Promise<LocateOutcome | null> }>();
+
+/**
+ * The fix a planner opens on, or `null` when it may not ask. One request per
+ * page: the new home is mounted just after today's planner, and asking again
+ * threw away an answer already on its way and waited behind the map's start.
+ */
+function openingFix(position: PositionSource, askAllowed: boolean): Promise<LocateOutcome | null> {
+  const last = openingFixes.get(position);
+  if (last !== undefined && Date.now() - last.at < OPENING_FIX_MS) return last.fix;
+  const forget = (): void => { openingFixes.delete(position); };
+  const fix = position.permission().then(async (permission) => {
+    if (permission !== "granted" && !(askAllowed && permission === "prompt")) { forget(); return null; }
+    const outcome = await locateOnce(position);
+    if (outcome.status === "failed") forget();
+    return outcome;
+  });
+  fix.catch(forget);
+  openingFixes.set(position, { at: Date.now(), fix });
+  return fix;
+}
+
+/** A ride with a breadcrumb or a drawn line is not empty either: a trail
+ * opened from Explore has neither start nor finish, and must keep its frame. */
+function hasNoPlaces({ intent }: RideDocument): boolean {
+  return intent.start === null && intent.finish === null && intent.breadcrumb == null && intent.sketch == null;
 }
 
 const NO_SUBSCRIPTION = (): (() => void) => () => undefined;
@@ -274,13 +306,11 @@ export function usePlannerPlaces(input: {
    */
   const autoLocateMode = places?.autoLocate;
   const autoLocated = useRef(false);
+  const [opening, setOpening] = useState(() => position !== undefined && hasNoPlaces(document));
   useEffect(() => {
     if (autoLocated.current || position === undefined) return;
     autoLocated.current = true;
-    // A ride with a breadcrumb or a drawn line is not empty either: a trail
-    // opened from Explore has neither start nor finish, and must keep its frame.
-    const blank = (document: RideDocument): boolean => document.intent.start === null && document.intent.finish === null && document.intent.breadcrumb == null && document.intent.sketch == null;
-    if (!blank(rideDocumentStore.getState().document)) return;
+    if (!hasNoPlaces(rideDocumentStore.getState().document)) return;
     let cancelled = false;
     let settled = false;
     // The rider's own action always wins over this background fill: if they
@@ -290,15 +320,13 @@ export function usePlannerPlaces(input: {
     // garage's bike, and in the iOS app the first fix lands after both.
     const stillFresh = (): boolean => {
       const document = rideDocumentStore.getState().document;
-      return !cancelled && blank(document);
+      return !cancelled && hasNoPlaces(document);
     };
-    const askAllowed = autoLocateMode === "ask";
-    void position.permission().then(async (permission) => {
+    void openingFix(position, autoLocateMode === "ask").then(async (outcome) => {
       if (cancelled) return;
       // Answered (yes or no): a later re-run never asks again.
       settled = true;
-      if ((permission !== "granted" && !(askAllowed && permission === "prompt")) || !stillFresh()) return;
-      const outcome = await locateOnce(position);
+      if (outcome === null) return;
       // Startup seeds a new ride with the garage's active bike only while the
       // ride is untouched; a fix that lands first would keep the default bike.
       await restoreSettled(rideDocumentStore);
@@ -311,7 +339,7 @@ export function usePlannerPlaces(input: {
         settleEndpointPlacement(plannerUiStore, "start");
         plannerUiStore.getState().requestFit(searchFitExtent(result.document));
       }
-    }).catch(() => { settled = true; });
+    }).catch(() => { settled = true; }).finally(() => setOpening(false));
     return () => {
       cancelled = true;
       // Torn down before the permission answer came back (React's dev double
@@ -413,5 +441,5 @@ export function usePlannerPlaces(input: {
     else setLocateFailure(LOCATE_FAILURE_COPY[outcome.code]);
     return outcome;
   }, [position]);
-  return { placeNameFor, composerSearch, riderPosition, locateMe, locateStart };
+  return { placeNameFor, composerSearch, riderPosition, locateMe, locateStart, opening: opening && hasNoPlaces(document) };
 }
