@@ -36,6 +36,7 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Wawa", "Convenience store", "shop", "East Side", "PA", "481 PA-940", "Wawa", 41.05, -75.75, 0.3],
   ["Lehigh Valley International Airport", "Airport", "place", "Catasauqua", "PA", "", "", 40.65, -75.44, 0.7],
   ["Lehigh Valley Airport Motel", "Hotel", "lodging", "Bethlehem", "PA", "1 Motel Dr", "", 40.66, -75.45, 0.4],
+  ["Route 611", "Road", "road", "Stroudsburg", "PA", "", "", 40.98, -75.19, 0.15],
   ["Harley-Davidson of Quantico", "Motorcycle dealer", "moto", "Dumfries", "VA", "", "Harley-Davidson", 38.56, -77.33, 0.43],
   ["Keystone Harley-Davidson", "Motorcycle dealer", "moto", "Whitehall", "PA", "", "", 40.67, -75.51, 0.38],
   ["Harleysville", "Town", "town", "Montgomery County", "PA", "", "", 40.28, -75.39, 0.7],
@@ -110,6 +111,7 @@ describe("our own place index", () => {
   it("knows a place by what people call it", () => {
     expect(names("lehigh valley airport")[0]).toBe("Lehigh Valley International Airport, Airport · Catasauqua, PA");
     expect(names("bake oven rd")[0]).toBe("Bake Oven Road, Germansville, PA");
+    for (const typed of ["rt 611", "rte 611", "route 611"]) expect(names(typed)[0]).toBe("Route 611, Stroudsburg, PA");
     expect(names("mt pocono")[0]).toBe("Mount Pocono, Monroe County, PA");
     expect(names("longwood gardens")[0]).toBe("Longwood Gardens, Park · Kennett Square, PA");
   });

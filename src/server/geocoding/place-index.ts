@@ -104,7 +104,7 @@ const DEALER_WORDS = /\s+(?:motorcycles?|dealers?|dealerships?|shop)$/;
 
 /** How riders write it, and how the file has it. */
 const SHORT_FORMS: ReadonlyMap<string, string> = new Map(Object.entries({
-  rd: "road", ave: "avenue", ln: "lane", hwy: "highway", pkwy: "parkway", tpke: "turnpike", mt: "mount", mtn: "mountain",
+  rd: "road", rt: "route", rte: "route", ave: "avenue", ln: "lane", hwy: "highway", pkwy: "parkway", tpke: "turnpike", mt: "mount", mtn: "mountain",
 }));
 const spelledOut = (typed: string): string => typed.split(" ").map((word) => SHORT_FORMS.get(word) ?? word).join(" ");
 
