@@ -838,6 +838,7 @@ describe("the cartography table", () => {
       routePlumStrong: "#00000d",
       routeAlt: "#00000e",
       routeCasing: "auto",
+      atlas: "0",
       emphasis: "1",
     };
 

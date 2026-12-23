@@ -110,6 +110,9 @@ export interface RouteSurfaceRunScene {
  */
 export const ROUTE_SURFACE_FEATURE_STATE = "surface";
 
+/** A stretch nobody recorded. It carries no surface at all; the atlas hatches it, every other look leaves the line alone. */
+export const ROUTE_SURFACE_UNKNOWN_FEATURE_STATE = "surface-unknown";
+
 /**
  * The feature `state` the after-sunset stretch carries.
  *

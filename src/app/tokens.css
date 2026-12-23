@@ -251,6 +251,24 @@ body {
   --og-glass-well: var(--og-surface-2);
 }
 
+/* The redesign, "The County Atlas" (DESIGN.md, 2026-12-22): ink on cream paper by day,
+   cream on dark green by night, and one red, which is the ride and the button that starts it. */
+.og-next, .og-next__ask {
+  --og-bg: #fff9e9; --og-surface: #fff9e9; --og-surface-2: #f3ebcf; --og-ink: #123c32; --og-ink-2: #42594f;
+  --og-line: rgb(18 60 50 / 22%); --og-line-strong: rgb(18 60 50 / 60%); --og-primary: #c43119; --og-on-primary: #fff9e9; --og-primary-text: #a32611;
+  --og-turn: #123c32; --og-on-turn: #fff9e9; --og-route: #c43119; --og-route-alt: #59665f; --og-warn: #8a3d00; --og-selected: #fff9e9; --og-selected-ring: #123c32;
+  --og-map-atlas: 1; --og-map-route: #c43119; --og-map-route-strong: #8f1f0d; --og-map-route-casing: #fff9e9; --og-map-emphasis: 1.15; --og-map-ink: #123c32; --og-map-paper: #fff9e9;
+  --og-radius-control: 5px; --og-radius-card: 5px; --og-radius-sheet: 0px; --og-shadow-sheet: 0 -2px 0 var(--og-ink); --og-shadow-float: 0 0 0 2px var(--og-ink);
+  --og-face-display: var(--og-font-atlas-title), Georgia, serif; --og-face-body: var(--og-font-atlas-text), system-ui, sans-serif;
+  font-family: var(--og-face-body);
+}
+:root[data-theme="night"] :is(.og-next, .og-next__ask) {
+  --og-bg: #102822; --og-surface: #102822; --og-surface-2: #1b3a31; --og-ink: #fff5dc; --og-ink-2: #b9c7b4;
+  --og-line: rgb(255 245 220 / 20%); --og-line-strong: rgb(255 245 220 / 55%); --og-primary: #ff7957; --og-on-primary: #1d0c06; --og-primary-text: #ff9b80;
+  --og-turn: #0b1d18; --og-on-turn: #fff5dc; --og-route: #ff7957; --og-route-alt: #a9b6a6; --og-warn: #f2bd6b; --og-selected: #102822; --og-selected-ring: #fff5dc;
+  --og-map-route: #ff7957; --og-map-route-strong: #d65a3a; --og-map-route-casing: #0b1d18; --og-map-ink: #fff5dc; --og-map-paper: #102822;
+}
+
 /* 2026-11-10: no map behind these pages, so no glass. */
 .og-explore,
 .og-library,

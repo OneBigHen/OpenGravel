@@ -27,7 +27,7 @@ import {
   isDrawableRoute,
 } from "@/application/map/drawable";
 import type { MapObjectRef, MapScene, PointScene, RouteScene } from "@/application/map/types";
-import { ROUTE_AFTER_SUNSET_FEATURE_STATE, ROUTE_OFF_ROUTE_FEATURE_STATE, ROUTE_STEEP_FEATURE_STATE, ROUTE_SUNSET_MARKER_FEATURE_STATE, ROUTE_SURFACE_FEATURE_STATE } from "@/application/map/types";
+import { ROUTE_SURFACE_UNKNOWN_FEATURE_STATE, ROUTE_AFTER_SUNSET_FEATURE_STATE, ROUTE_OFF_ROUTE_FEATURE_STATE, ROUTE_STEEP_FEATURE_STATE, ROUTE_SUNSET_MARKER_FEATURE_STATE, ROUTE_SURFACE_FEATURE_STATE } from "@/application/map/types";
 import type { PlaceScene } from "@/application/places/place-scene";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -286,9 +286,8 @@ function stretchBetween(
 /**
  * The selected line's band: one sub-line per **known** surface run (05 §11).
  *
- * An `unknown` run produces no feature at all, which is the whole invariant: the
- * core line keeps the route colour there, so a stretch the engine did not measure
- * can never acquire the paved stroke. A run too short to draw produces nothing
+ * An `unknown` run gets a state of its own and no `surface`, so a stretch the
+ * engine did not measure can never acquire a surface's stroke. A run too short to draw produces nothing
  * either, rather than a one-position LineString the renderer would reject.
  */
 function surfaceBandFeatures(scene: MapScene): readonly GeoJsonFeature[] {
@@ -299,17 +298,14 @@ function surfaceBandFeatures(scene: MapScene): readonly GeoJsonFeature[] {
     if (runs === undefined || runs.length === 0) continue;
     const at = cumulativeLengths(route.geometry);
     for (const run of runs) {
-      if (run.kind === "unknown") continue;
       const stretch = stretchBetween(route.geometry, at, run.from, run.to);
       if (!isDrawableLine(stretch)) continue;
       features.push({
         type: "Feature",
         id: 0,
-        properties: {
-          id: route.id,
-          state: ROUTE_SURFACE_FEATURE_STATE,
-          surface: run.kind,
-        },
+        properties: run.kind === "unknown"
+          ? { id: route.id, state: ROUTE_SURFACE_UNKNOWN_FEATURE_STATE }
+          : { id: route.id, state: ROUTE_SURFACE_FEATURE_STATE, surface: run.kind },
         geometry: { type: "LineString", coordinates: line(stretch) },
       });
     }

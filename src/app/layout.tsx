@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
-import { Outfit, Plus_Jakarta_Sans } from "next/font/google";
+import { Fraunces, Outfit, Plus_Jakarta_Sans, Source_Sans_3 } from "next/font/google";
 import "./tokens.css";
 import "./controls.css";
 import "./app.css";
@@ -64,6 +64,10 @@ const display = Outfit({
   variable: "--og-font-display",
   display: "swap",
 });
+
+/** The redesign's two faces (DESIGN.md, County Atlas). Not preloaded: a phone on today's home never fetches them. */
+const atlasTitle = Fraunces({ subsets: ["latin"], weight: "900", variable: "--og-font-atlas-title", display: "swap", preload: false });
+const atlasText = Source_Sans_3({ subsets: ["latin"], variable: "--og-font-atlas-text", display: "swap", preload: false });
 
 /** Link previews use the app's own desktop screenshot. */
 const SHARE_IMAGE = {
@@ -185,7 +189,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${body.variable} ${display.variable}`}>
+      <body className={`${body.variable} ${display.variable} ${atlasTitle.variable} ${atlasText.variable}`}>
         <Suspense fallback={null}><TelemetryClient
           mode={resolveTelemetryConfig({ NEXT_PUBLIC_TELEMETRY_MODE: process.env.NEXT_PUBLIC_TELEMETRY_MODE ?? (process.env.TELEMETRY_ENABLED === "true" ? "hosted-beta" : "self-host") }).mode}
           build={{ appVersion, buildId: process.env.OGV_BUILD_ID ?? "dev", routePolicyVersion: PA_NJ_ROUTE_POLICY_VNEXT_1.version, graphVersionBand: process.env.OGV_GRAPH_VERSION ?? "unknown" }}

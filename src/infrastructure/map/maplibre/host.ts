@@ -166,7 +166,8 @@ import {
 import type { MapLibreProtocolHost } from "@/infrastructure/map/offline-basemap";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
 import { sunLighting } from "@/infrastructure/map/maplibre/sun-lighting";
-import { toDayTerrain } from "@/infrastructure/map/day-terrain-style";
+import { ATLAS_NIGHT, toDayTerrain } from "@/infrastructure/map/day-terrain-style";
+import { createAtlasImages } from "./atlas-images";
 import { NIGHT_CONTRAST_BASE_STYLE_URL, toNightContrast } from "@/infrastructure/map/night-contrast-style";
 import { toNightLegible } from "@/infrastructure/map/night-legible-style";
 
@@ -1078,7 +1079,12 @@ export async function createMapLibreHost(
   function loadNightStyle(): Promise<MapStyleSpec | null> {
     if (!nightAvailable()) return Promise.resolve(null);
     const token = mapboxToken;
-    nightStyle ??= (token !== null
+    // The atlas has its own night: the day page on dark paper, not another map.
+    const atlas = options.dayTerrain === true && typeof configuredStyle === "string" ? configuredStyle : null;
+    nightStyle ??= (atlas !== null
+      ? fetch(token === null ? atlas : mapboxRequestUrl(atlas, token)).then(async (response) =>
+          response.ok ? (toDayTerrain(await response.json(), ATLAS_NIGHT) as unknown as MapStyleSpec) : null)
+      : token !== null
       ? fetch(mapboxRequestUrl(NIGHT_CONTRAST_BASE_STYLE_URL, token)).then(async (response) =>
           response.ok ? (toNightContrast(await response.json()) as MapStyleSpec) : null)
       : fetch(OPENFREEMAP_DARK_STYLE_URL).then(async (response) =>
@@ -1485,6 +1491,7 @@ export async function createMapLibreHost(
     puckImage = createPuckImage(palette);
     windArrowImages = createWindArrowImages(palette);
     const themed: readonly { readonly id: string; readonly data: PlacePillImage["data"]; readonly options: unknown }[] = [
+      ...(options.dayTerrain === true ? createAtlasImages(basemapLook === "night") : []),
       ...placePillImages,
       puckImage,
       ...windArrowImages,
@@ -1560,6 +1567,15 @@ export async function createMapLibreHost(
         puckReady = true;
       } catch {
         recordError({ kind: "renderer", detail: `image:${puckImage.id}` });
+      }
+    }
+    // The atlas's engraved woods and fields; without them the ground stays plain colour.
+    for (const image of options.dayTerrain === true ? createAtlasImages(basemapLook === "night") : []) {
+      if (map.hasImage(image.id)) continue;
+      try {
+        map.addImage(image.id, image.data, image.options as PlacePillImage["options"]);
+      } catch {
+        recordError({ kind: "renderer", detail: `image:${image.id}` });
       }
     }
     // The ride's pins; without their images the plain circles still mark the points.

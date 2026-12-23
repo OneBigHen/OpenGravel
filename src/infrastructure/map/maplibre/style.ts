@@ -33,7 +33,7 @@ import { ALTERNATIVE_COLORS, PLACE_IMAGE_IDS, ROUTE_LABEL_IMAGE_IDS } from "./pl
 export { ALTERNATIVE_COLORS };
 import { PUCK_IMAGE_ID } from "./puck-image";
 import { MARKER_IMAGE_IDS, ROUTE_ARROW_IMAGE_ID } from "./marker-images";
-import { ROUTE_AFTER_SUNSET_FEATURE_STATE, ROUTE_OFF_ROUTE_FEATURE_STATE, ROUTE_STEEP_FEATURE_STATE, ROUTE_SUNSET_MARKER_FEATURE_STATE, ROUTE_SURFACE_FEATURE_STATE } from "@/application/map/types";
+import { ROUTE_SURFACE_UNKNOWN_FEATURE_STATE, ROUTE_AFTER_SUNSET_FEATURE_STATE, ROUTE_OFF_ROUTE_FEATURE_STATE, ROUTE_STEEP_FEATURE_STATE, ROUTE_SUNSET_MARKER_FEATURE_STATE, ROUTE_SURFACE_FEATURE_STATE } from "@/application/map/types";
 
 /** The tokens the cartography uses, as literal CSS colour values. */
 export interface MapPalette {
@@ -58,6 +58,8 @@ export interface MapPalette {
    * up in direct sunlight.
    */
   readonly routeCasing: string;
+  /** `1` on the redesign: gravel is dotted, unknown road hatched and choices numbered (DESIGN.md, County Atlas). */
+  readonly atlas: string;
   /** A width multiplier for the route and the rider's mark (Ride Focus in Day). */
   readonly emphasis: string;
 }
@@ -79,6 +81,7 @@ export const DEFAULT_MAP_PALETTE: MapPalette = {
   routePlumStrong: "#5e3a7c",
   routeAlt: "#7d8a84",
   routeCasing: "auto",
+  atlas: "0",
   emphasis: "1",
 };
 
@@ -99,6 +102,7 @@ const TOKEN_NAMES: Readonly<Record<keyof MapPalette, string>> = {
   routePlumStrong: "--og-map-route-strong",
   routeAlt: "--og-route-alt",
   routeCasing: "--og-map-route-casing",
+  atlas: "--og-map-atlas",
   emphasis: "--og-map-emphasis",
 };
 
@@ -169,6 +173,10 @@ export const MAP_LAYER_IDS = {
   routeOffRouteSteep: "ogv-route-off-route-steep",
   routeAfterSunset: "ogv-route-after-sunset",
   routeSurface: "ogv-route-surface",
+  routeGravelDots: "ogv-route-gravel-dots",
+  routeUnknown: "ogv-route-unknown",
+  routeUnknownHatch: "ogv-route-unknown-hatch",
+  routeNumber: "ogv-route-number",
   routeArrow: "ogv-route-arrow",
   routeLabel: "ogv-route-label",
   routeSunsetMarker: "ogv-route-sunset-marker",
@@ -341,10 +349,57 @@ function surfaceBandColor(palette: MapPalette): unknown {
  * heaviest: it must never be overdrawn by something the rider did not choose
  * (05 §11).
  */
+/**
+ * The atlas marks surface by pattern, not by hue: loose road is a line of dots,
+ * and road nobody recorded is hatched, so it can never be taken for pavement.
+ */
+function atlasSurfaceLayers(palette: MapPalette): readonly MapLayerSpec[] {
+  const core = ["interpolate", ["linear"], ["zoom"], 12, 6 * emphasisOf(palette), 14, 7 * emphasisOf(palette), 15, 10, 15.4, 14, 16, 15, 17, 18];
+  const unknown = equals("state", ROUTE_SURFACE_UNKNOWN_FEATURE_STATE);
+  return [
+    {
+      id: MAP_LAYER_IDS.routeGravelDots, type: "line", source: MAP_SOURCE_IDS.routes,
+      filter: ["all", equals("state", ROUTE_SURFACE_FEATURE_STATE), ["match", ["get", "surface"], ["gravel", "dirt"], true, false]],
+      layout: LINE_LAYOUT,
+      paint: { "line-color": palette.routePlum, "line-width": core, "line-dasharray": [0, 1.7] },
+    },
+    { id: MAP_LAYER_IDS.routeUnknown, type: "line", source: MAP_SOURCE_IDS.routes, filter: unknown, layout: LINE_LAYOUT, paint: { "line-color": palette.routeCasing, "line-width": core } },
+    {
+      id: MAP_LAYER_IDS.routeUnknownHatch, type: "line", source: MAP_SOURCE_IDS.routes, filter: unknown,
+      layout: { "line-cap": "butt", "line-join": "round" },
+      paint: { "line-color": palette.ink, "line-width": core, "line-dasharray": [0.45, 0.45] },
+    },
+  ];
+}
+
+/** A choice's number on its own line: the picked one in the ride's red, the others on paper. */
+function atlasNumberLayers(palette: MapPalette): readonly MapLayerSpec[] {
+  const point = ["all", ["==", ["geometry-type"], "Point"], ["!=", ["get", "state"], ROUTE_SUNSET_MARKER_FEATURE_STATE]];
+  const picked = equals("state", "selected");
+  return [
+    {
+      id: MAP_LAYER_IDS.routeNumber, type: "circle", source: MAP_SOURCE_IDS.routes, filter: point,
+      layout: { "circle-sort-key": ["case", picked, 1, 0] },
+      paint: {
+        "circle-radius": ["case", picked, 17, 15],
+        "circle-color": ["case", picked, palette.routePlum, palette.routeCasing],
+        "circle-stroke-width": 2.5,
+        "circle-stroke-color": ["case", picked, palette.routeCasing, palette.routeAlt],
+      },
+    },
+    {
+      id: MAP_LAYER_IDS.routeLabel, type: "symbol", source: MAP_SOURCE_IDS.routes, filter: point,
+      layout: { "text-field": ["get", "label"], "text-font": ["Open Sans Bold"], "text-size": 17, "text-allow-overlap": true, "text-ignore-placement": true },
+      paint: { "text-color": ["case", picked, palette.routeCasing, palette.ink] },
+    },
+  ];
+}
+
 export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
   const dashed = { "line-dasharray": [2, 2] } as const;
   // A Breadcrumb line is selected too, but it is not a road: it has its own state and layers.
   const offRouteSelected = equals("state", ROUTE_OFF_ROUTE_FEATURE_STATE);
+  const atlas = palette.atlas === "1";
   return [
     {
       // The road just ridden (08 §5): the same answer as the selected line, cut
@@ -389,10 +444,10 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       paint: {
         // A dark edge, not a paper one: a white edge vanished into satellite
         // roads and made every choice look like the basemap.
-        "line-color": palette.deepSpruce,
+        "line-color": atlas ? palette.routeCasing : palette.deepSpruce,
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 7, 12, 9, 15, 12],
         // Comparing lifts every choice to full strength (PF-8); otherwise quiet.
-        "line-opacity": ["case", ["==", ["get", "quiet"], true], 0, ["==", ["get", "compare"], true], 0.9, 0.55],
+        "line-opacity": ["case", ["==", ["get", "quiet"], true], atlas ? 0.9 : 0, ["==", ["get", "compare"], true], 0.9, 0.55],
       },
     },
     {
@@ -532,7 +587,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       filter: equals("state", ROUTE_AFTER_SUNSET_FEATURE_STATE),
       layout: LINE_LAYOUT,
       paint: {
-        "line-color": ["interpolate", ["linear"], AFTER_SUNSET_DEPTH, 0, selectedRouteColor(palette, false), 1, routeCasingColor(palette)],
+        "line-color": ["interpolate", ["linear"], AFTER_SUNSET_DEPTH, 0, selectedRouteColor(palette, false), 1, atlas ? palette.routePlumStrong : routeCasingColor(palette)],
         // Exactly the core's width, so the edge stays the edge.
         "line-width": ["interpolate", ["linear"], ["zoom"], 12, 6 * emphasisOf(palette), 14, 7 * emphasisOf(palette), 15, 10, 15.4, 14, 16, 15, 17, 18],
       },
@@ -550,11 +605,12 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       filter: equals("state", ROUTE_SURFACE_FEATURE_STATE),
       layout: LINE_LAYOUT,
       paint: {
-        "line-color": surfaceBandColor(palette),
-        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 3.5, 15, 4.5, 17, 6.5],
-        "line-opacity": 0.95,
+        "line-color": atlas ? palette.routeCasing : surfaceBandColor(palette),
+        "line-width": atlas ? ["interpolate", ["linear"], ["zoom"], 12, 6 * emphasisOf(palette), 14, 7 * emphasisOf(palette), 15, 10, 15.4, 14, 16, 15, 17, 18] : ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 3.5, 15, 4.5, 17, 6.5],
+        "line-opacity": atlas ? ["match", ["get", "surface"], ["gravel", "dirt"], 1, 0] : 0.95,
       },
     },
+    ...(atlas ? atlasSurfaceLayers(palette) : []),
     {
       // Which way to go, without opening anything: chevrons laid along the
       // selected line by MapLibre's own line placement, so they follow a bend
@@ -578,7 +634,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "symbol-sort-key": 0,
       },
     },
-    {
+    ...(atlas ? atlasNumberLayers(palette) : [{
       // "Fastest · 1 h 57 min" where each choice stands apart from the others,
       // so the rider compares routes on the map instead of in a list beside it.
       id: MAP_LAYER_IDS.routeLabel,
@@ -613,7 +669,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "icon-opacity": ["case", equals("state", "selected"), 1, 0.92],
         "text-opacity": ["case", equals("state", "selected"), 1, 0.82],
       },
-    },
+    } as MapLayerSpec]),
     {
       // Where the light runs out, on the line: a Golden Hour disc with a Paper
       // ring, small enough not to read as a stop and warm enough to read as the
@@ -1223,6 +1279,7 @@ export const HIT_LAYER_IDS: readonly string[] = [
   MAP_LAYER_IDS.roadSpanMust,
   MAP_LAYER_IDS.roadSpanAvoid,
   MAP_LAYER_IDS.avoidFill,
+  MAP_LAYER_IDS.routeNumber,
   MAP_LAYER_IDS.routeLabel,
   MAP_LAYER_IDS.routeCasing,
   MAP_LAYER_IDS.routeSelected,

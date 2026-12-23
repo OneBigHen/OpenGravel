@@ -178,7 +178,7 @@ export function NextPlanner({
       ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
       : { top: 88, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 200)), left: 30 });
   }, []);
-  const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
+  const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
   const open = (level !== "low" || wide) && ride !== undefined;
 
@@ -193,7 +193,11 @@ export function NextPlanner({
   const drawn = useMemo(() => ({
     ...scene, quietChoices: true,
     routes: scene.routes.filter((route) => (only === null ? order.length === 0 || (order as readonly string[]).includes(route.id) : route.id === only))
-      .map((route) => ({ ...route, label: undefined })),
+      // Each loop wears the number of its index tab.
+      .map((route) => {
+        const place = (order as readonly string[]).indexOf(route.id);
+        return { ...route, label: only !== null || route.label === undefined || place < 0 ? undefined : { ...route.label, text: String(place + 1) } };
+      }),
   }), [scene, only, order]);
   const drawnKey = useMemo(() => drawnRoutesKey(drawn), [drawn]);
   const fitExtent = useMemo(() => sceneExtent(drawn), [drawn]);
@@ -286,7 +290,6 @@ export function NextPlanner({
       </div>
 
       <header className="og-next__top">
-        <button type="button" className="og-next__pill" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}><span>{title}</span><Icon name="down" /></button>
         <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
       </header>
       {rideOpen && !rideStart.resuming ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
@@ -294,6 +297,12 @@ export function NextPlanner({
 
       <section ref={sheetRef} className="og-next__sheet" aria-label="Rides"
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
+        {rides.length > 0 ? <div className="og-next__index" role="group" aria-label="Rides to choose from">
+          {rides.map(({ card }, index) => <button key={card.routeId} type="button" aria-pressed={index === chosen} aria-label={`Ride ${index + 1}, ${words[index]!.name}`}
+            onClick={() => { byHand.current = false; select(card.routeId); }}>{index + 1}</button>)}
+          {planning ? <span role="status" aria-label="Looking for more rides"><i /></span>
+            : loop ? <button type="button" data-testid="next-other" aria-label="Show other rides" onClick={otherWay}><Icon name="other" /></button> : null}
+        </div> : null}
         <button type="button" className="og-next__round og-next__find" data-testid="next-find"
           aria-label={cameraUserOwned && drawnKey !== null ? "Show all the rides" : "Show where I am"} disabled={locateMe?.locating === true}
           onClick={() => { if (cameraUserOwned && drawnKey !== null) plannerUiStore.getState().setCameraUserOwned(false); else locateMe?.onLocate(); }}>
@@ -305,12 +314,10 @@ export function NextPlanner({
           {rides.length > 0 ? (
             <div ref={pagerRef} className="og-next__pager" data-testid="next-rides" onScroll={onPagerScroll}
               onPointerDown={() => { byHand.current = true; }} onWheel={() => { byHand.current = true; }}>
-              {rides.map(({ card, line }, index) => (
-                <RideCard key={card.routeId} card={card} line={line} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
+              {rides.map(({ card }, index) => (
+                <RideCard key={card.routeId} card={card} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
                   onChoose={() => { byHand.current = false; if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
               ))}
-              {planning ? <div className="og-next__card og-next__card--wait" role="status">Looking for more rides…</div>
-                : loop ? <button type="button" className="og-next__card og-next__card--other" data-testid="next-other" onClick={otherWay}><Icon name="other" />Show other rides</button> : null}
             </div>
           ) : waiting ? (
             <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating || (opening && !restoring) ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : "Finding good rides…"}</strong><i /><i /></div>
@@ -321,13 +328,17 @@ export function NextPlanner({
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
           {mapLoad.state === "failed" ? <button type="button" className="og-next__problem" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button> : null}
+          {ride === undefined ? null : <div className="og-next__keep">
+            <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} onKeep={() => select(ride.card.routeId)} />
+            {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
+              disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
+          </div>}
+          <button type="button" className="og-next__field" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}><span>{title}</span><Icon name="down" /></button>
           <div className="og-next__act">
+            <nav aria-label="Main"><Link className="og-next__second" href="/explore"><Icon name="library" />Library</Link></nav>
             {ride !== undefined ? <>
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
-              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} onKeep={() => select(ride.card.routeId)} />
-              {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
-                disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
             </> : <>
               <button type="button" className="og-next__go" data-testid="next-find-rides" disabled={waiting}
                 onClick={() => { if (ownRide && !viewModel.canPlan) onEdit(); else if (ownRide || (viewModel.failed && document.intent.start !== null)) plan(); else void ask(currentAsk); }}>
@@ -340,11 +351,6 @@ export function NextPlanner({
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} onEdit={onEdit} /> : null}
         </div>
       </section>
-
-      <nav ref={tabsRef} className="og-next__tabs" aria-label="Main">
-        <Link href="/" aria-current="page" onClick={() => setLevel("low")}><Icon name="ride" />Ride</Link>
-        <Link href="/explore"><Icon name="library" />Library</Link>
-      </nav>
 
       {sharing !== null && shareSource !== null && shareService !== undefined ? (sharing === "panel"
         ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />
