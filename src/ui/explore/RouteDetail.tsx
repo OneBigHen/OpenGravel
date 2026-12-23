@@ -762,10 +762,14 @@ export function RouteDetail({
   if (next) {
     const live = map !== undefined && libraryPlace === null && !(entry.referenceTrack === true && entry.bounds === null && lineHasNoPoints(entry));
     const ridable = ridesHere;
-    // A followed track was never checked as a road ride: it is looked over on the home before Start.
-    const startsHere = ridable && libraryRide?.kind !== "area" && entry.referenceTrack !== true && onRideToStart !== undefined;
+    const startsHere = ridable && libraryRide?.kind !== "area" && onRideToStart !== undefined;
     const open = (): Promise<void> | void => (toStartLabel === null ? onUse(entry) : onUse(entry, { fromAfar: toStartMeters }));
-    const farStart = !startsHere || toStartLabel === null ? null : `It begins ${toStartLabel.replace(/^.* · /, "")} from here. Start guides you there first.`;
+    const farStart = !startsHere || toStartLabel === null ? null : `${toStartLabel.replace(/^.* · /, "")} away. Start guides you there first.`;
+    // A followed track was never checked as a road ride: said right under Start, where the rider decides.
+    const trackYear = entry.libraryDetail?.track.year ?? null;
+    const unchecked = !ridable || entry.referenceTrack !== true ? null
+      : `${trackYear === null ? "A shared track" : `Track from ${trackYear}`}, not checked against today's roads.`;
+    const note = [farStart, unchecked].filter((part) => part !== null).join("\n");
     const curves = rideFacts.find((fact) => fact.key === "curvature")?.text ?? null;
     return (
       <RidePage entry={entry} line={mapLine} rating={words?.rating ?? null} kind={[libraryEyebrow, words?.setting ?? ""].filter((part) => part !== "").join(" · ")} surface={surfaceFact ?? unmeasuredSurface(entry.libraryDetail?.facts.surface.value)} curves={curves} away={farStart === null ? startDistance : null}
@@ -775,7 +779,7 @@ export function RouteDetail({
         share={<ShareRouteButton name={entry.name} round />}
         primary={!ridable ? placeAction : (
           <button type="button" className="og-next__go" data-testid={startsHere ? "ride-page-start" : "ride-this"} aria-busy={busy === "start"} disabled={busy !== null || !fullGeometry}
-            aria-describedby={farStart === null ? undefined : "ride-page-note"}
+            aria-describedby={note === "" ? undefined : "ride-page-note"}
             onClick={() => void runAction("start", () => (startsHere ? onRideToStart(entry) : open()))}>
             {busy === "start" ? "Getting it ready…" : startsHere ? "Start" : entry.referenceTrack === true ? "Follow this track" : "Ride this"}
           </button>
@@ -784,7 +788,8 @@ export function RouteDetail({
           <button type="button" className="og-next__square" data-testid="ride-page-save" aria-pressed={saved} aria-label={saved ? "Saved to your library" : "Save this ride"} disabled={busy !== null}
             onClick={() => { if (!saved) void runAction("save", saveRide); }}><Icon name="save" /></button>
         ) : null}
-        note={farStart}
+        note={note === "" ? null : note}
+        farStart={farStart !== null}
         problem={saved ? null : status}
         overlay={selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}
       >

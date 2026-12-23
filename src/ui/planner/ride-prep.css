@@ -383,7 +383,7 @@
   font-size: var(--og-text-meta);
 }
 
-.og-prepare :is(.og-prepare__head, .og-prepare__row):focus-visible {
+.og-prepare .og-prepare__head:focus-visible {
   outline: var(--og-focus-width) solid var(--og-focus-ring);
   outline-offset: var(--og-focus-offset);
 }

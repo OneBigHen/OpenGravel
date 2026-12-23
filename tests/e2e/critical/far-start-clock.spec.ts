@@ -19,7 +19,7 @@ for (const ui of ["classic", "next"] as const) {
       await expect(page.getByTestId("ride-daylight")).toContainText(/mi to the start first/);
       await expect(summary).not.toContainText(/Good to go now|Starts in the dark|(before|after) sunset/);
     } else {
-      await expect(page.getByTestId("ride-page")).toContainText(/begins \d+ mi from here/, { timeout: 30_000 });
+      await expect(page.getByTestId("ride-page")).toContainText(/\d+ mi away\. Start guides you there first/, { timeout: 30_000 });
       await expect(page.getByTestId("ride-page")).not.toContainText(/after sunset/);
     }
   });

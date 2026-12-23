@@ -1,8 +1,7 @@
 /* The ride screen (DESIGN.md §5, small-screen-v2 §5): the map is the screen.
-   One maneuver card at the top — primary green in both themes — one slim strip
-   at the bottom, one right-edge column of 56px controls. Numbers are tabular,
-   never truncated, and read at arm's length in sun. */
-
+   One maneuver card at the top, one slim strip at the bottom, one right-edge
+   column of 56px controls. Numbers are tabular, never truncated, and read at
+   arm's length in sun. */
 .og-ride {
   --og-ride-gap: 12px;
   --og-ride-strip-h: 76px;
@@ -15,7 +14,8 @@
 }
 
 .og-ride[data-recording="true"] { --og-ride-strip-live-h: calc(var(--og-ride-strip-h) + 20px); }
-
+/* The home wears this screen while it hands over a ride started on its own page. */
+.og-next__starting { z-index: var(--og-z-overlay); }
 .og-ride__map { position: absolute; inset: 0; z-index: 0; }
 
 /* The route outline paints over the map's loading veil; the veil keeps no words on the ride. */

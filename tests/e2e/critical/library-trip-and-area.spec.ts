@@ -102,3 +102,20 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as
     await expectNoSidewaysScroll(page);
   });
 }
+
+test("a followed track starts from its own page too, and says first that nobody checked its roads", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ longitude: -75.1, latitude: 40.18, accuracy: 10 });
+  await page.goto("/explore/pa-lancaster-county-loop-tour-ephrata-parkesburg-holtwood-marietta?ui=next");
+  const start = page.getByTestId("ride-page-start");
+  await expect(start).toBeEnabled({ timeout: 30_000 });
+  await expect(page.locator("#ride-page-note")).toContainText("Start guides you there first.");
+  await expect(page.locator("#ride-page-note")).toContainText("Track from 2012, not checked against today's roads.");
+  await expect(page.locator("#ride-page-note")).toBeInViewport({ ratio: 1 });
+  await start.click();
+  // The home between the two pages already looks like the ride.
+  await expect(page.getByText("Starting your ride…").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/ride$/, { timeout: 60_000 });
+  await expect(page.getByTestId("ride-focus")).toBeVisible();
+});

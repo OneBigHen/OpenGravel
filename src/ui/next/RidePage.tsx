@@ -83,7 +83,7 @@ function RideNumbers({ entry, surface }: { readonly entry: CatalogEntry; readonl
   );
 }
 
-export function RidePage({ entry, line, rating = null, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, note, problem, children, overlay }: {
+export function RidePage({ entry, line, rating = null, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, note, farStart = false, problem, children, overlay }: {
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
   /** "4.5 of 5 on BestBikingRoads": riders' own rating there, never ours. */
@@ -107,6 +107,8 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   readonly save: ReactNode;
   /** What Start does first, when the ride begins far away. The way there takes time nobody has measured. */
   readonly note: string | null;
+  /** The start is far enough away that Start leads there first, so the ride's own times shift. */
+  readonly farStart?: boolean;
   readonly problem: string | null;
   readonly children: ReactNode;
   readonly overlay: ReactNode;
@@ -157,7 +159,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
           <div className="og-ride-page__head">
             <h1 data-long={entry.name.length > 36 ? "" : undefined}>{entry.name}</h1>
             {rating === null && about.length === 0 && late === null ? null : <p className="og-next__facts" data-testid="ride-page-facts">
-              {late === null ? null : <span data-tone="warn">{`${loop ? "Home" : "There"} ${note === null ? `${formatDuration(late * 60)} after sunset` : "after dark"}`}</span>}
+              {late === null ? null : <span data-tone="warn">{`${loop ? "Home" : "There"} ${!farStart ? `${formatDuration(late * 60)} after sunset` : "after dark"}`}</span>}
               {rating === null ? null : <span data-testid="ride-page-rating"><b>{rating}</b></span>}
               {about.map((part) => <span key={part}>{part}</span>)}
             </p>}

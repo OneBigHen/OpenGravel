@@ -38,8 +38,6 @@ function defaults(): BasemapTileDeps {
 }
 
 interface OpenArchive {
-  readonly path: string;
-  readonly stamp: string;
   readonly archive: PMTiles;
   readonly header: Header;
   readonly handle: FileHandle;
@@ -56,7 +54,19 @@ function fileSource(path: string, handle: FileHandle): Source {
   };
 }
 
-const opened = new Map<string, OpenArchive>();
+/** Kept as promises: tiles asked for together share one open file instead of each opening its own and losing it. */
+const opened = new Map<string, { readonly stamp: string; readonly entry: Promise<OpenArchive> }>();
+
+async function openArchive(path: string): Promise<OpenArchive> {
+  const handle = await open(path, "r");
+  try {
+    const archive = new PMTiles(fileSource(path, handle));
+    return { archive, header: await archive.getHeader(), handle };
+  } catch (caught) {
+    await handle.close().catch(() => undefined);
+    throw caught;
+  }
+}
 
 /** Every archive in the root, reopened when a file is replaced. */
 async function archives(root: string): Promise<readonly OpenArchive[]> {
@@ -72,15 +82,20 @@ async function archives(root: string): Promise<readonly OpenArchive[]> {
     try {
       const info = await stat(path);
       const stamp = `${info.size}-${info.mtimeMs}`;
-      let entry = opened.get(path);
-      if (entry === undefined || entry.stamp !== stamp) {
-        await entry?.handle.close().catch(() => undefined);
-        const handle = await open(path, "r");
-        const archive = new PMTiles(fileSource(path, handle));
-        entry = { path, stamp, archive, header: await archive.getHeader(), handle };
-        opened.set(path, entry);
+      let kept = opened.get(path);
+      if (kept === undefined || kept.stamp !== stamp) {
+        const replaced = kept;
+        kept = { stamp, entry: openArchive(path) };
+        opened.set(path, kept);
+        void replaced?.entry.then((entry) => entry.handle.close()).catch(() => undefined);
       }
-      result.push(entry);
+      try {
+        result.push(await kept.entry);
+      } catch (caught) {
+        // Not kept: the next tile tries the file again.
+        if (opened.get(path) === kept) opened.delete(path);
+        throw caught;
+      }
     } catch {
       // An unreadable archive covers nothing.
     }

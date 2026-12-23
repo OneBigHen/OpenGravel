@@ -130,6 +130,17 @@ export function peekApproach(
   return note !== null && note.rideId === rideId && note.autoStart;
 }
 
+/** How long the home may stand in for the ride screen before it shows itself again. */
+export const STARTING_MS = 15_000;
+
+/** Milliseconds left in which a ride just started on its own page may still be on its way to the ride screen; 0 for none. */
+export function startingFor(options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {}): number {
+  const storage = options.storage === undefined ? browserStorage() : options.storage;
+  const now = options.now ?? Date.now();
+  const note = storage === null ? null : read(storage, now);
+  return note === null || !note.autoStart ? 0 : Math.max(0, note.requestedAt + STARTING_MS - now);
+}
+
 /**
  * "70 mi to the start" for a ride the rider still has to get to, or null. Its
  * clock runs from the start, so "Back 9:46 PM" from here would be a wrong promise.

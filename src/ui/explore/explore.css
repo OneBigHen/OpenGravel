@@ -422,12 +422,6 @@
   margin: 0;
 }
 
-.og-explore-detail-status__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--og-space-3);
-}
-
 .og-explore__attribution {
   margin: var(--og-space-2) 0 0;
   color: var(--og-ink-2);

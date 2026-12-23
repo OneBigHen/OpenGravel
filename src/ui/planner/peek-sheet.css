@@ -26,7 +26,7 @@
   .og-planner .og-planner__sheet[data-detent="peek"]:not([data-place="true"]):has(.og-phone-summary) .og-sheet__head > :not(.og-sheet__handle, .og-planner__status, .og-planner__save-indicator) { display: none; }
   .og-planner .og-planner__sheet[data-detent="peek"]:not([data-place="true"]):has(.og-phone-summary) .og-sheet__body { overflow: hidden; }
   .og-planner .og-planner__sheet[data-detent="peek"]:has(.og-phone-summary) .og-route-options__scroll > :not(.og-phone-summary),
-  .og-planner .og-planner__sheet[data-detent="peek"]:has(.og-phone-summary) .og-sheet__body > :not(.og-route-options, .og-phone-summary, .og-result, :has(.og-phone-summary)) { display: none; }
+  .og-planner .og-planner__sheet[data-detent="peek"]:has(.og-phone-summary) .og-sheet__body > :not(.og-route-options, .og-phone-summary, :has(.og-phone-summary)) { display: none; }
   .og-planner .og-planner__sheet[data-detent="peek"] .og-phone-summary {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

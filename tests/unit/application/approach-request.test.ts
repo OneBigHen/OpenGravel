@@ -12,6 +12,8 @@ import {
   PREVIEW_APPROACH_TTL_MS,
   peekApproach,
   requestApproach,
+  STARTING_MS,
+  startingFor,
   takeApproach,
   toStartLine,
   type ApproachStorage,
@@ -33,6 +35,17 @@ describe("ride to the start", () => {
     expect(needsApproach(APPROACH_MIN_METERS + 1)).toBe(true);
     expect(needsApproach(Number.NaN)).toBe(false);
     expect(approachLabel(1_000)).toBeNull();
+  });
+
+  it("a ride started on its own page is on its way to the ride screen for a moment only", () => {
+    const storage = memory();
+    expect(startingFor({ storage, now: 0 })).toBe(0);
+    requestApproach("ride-1", { storage, now: 1_000 });
+    expect(startingFor({ storage, now: 1_000 })).toBe(STARTING_MS);
+    expect(startingFor({ storage, now: 1_000 + STARTING_MS })).toBe(0);
+    // Refused, it waits for the rider's own Start: the home shows itself.
+    requestApproach("ride-1", { storage, now: 1_500, autoStart: false });
+    expect(startingFor({ storage, now: 1_600 })).toBe(0);
   });
 
   it("says how far this ride's start is, and keeps it when Start is refused and asked again", () => {

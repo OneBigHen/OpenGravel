@@ -537,7 +537,7 @@
   }
 
   /* In a sheet, content is grouped rows divided by hairlines, not cards. */
-  .og-planner .og-planner__sheet :is(.og-refine, .og-style, .og-prepare, .og-points, .og-along, .og-prepare__row, .og-elevation, .og-point-row, .og-refine__body > section) {
+  .og-planner .og-planner__sheet :is(.og-refine, .og-style, .og-prepare, .og-points, .og-along, .og-elevation, .og-refine__body > section) {
     padding: var(--og-space-2) 0;
     border: 0;
     border-bottom: 1px solid var(--og-line);
