@@ -50,6 +50,8 @@ test.describe("the redesigned home", () => {
     await openNext(page);
     await expect(page.getByTestId("next-notice")).toHaveText(notice, { timeout: 20_000 });
     await expect(page.getByTestId("start-ride")).toBeInViewport({ ratio: 1 });
+    // The second answer may still be on its way.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("the Library and back shows the same rides without planning them again", async ({ page }) => {
