@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { NIGHT_CONTRAST, toNightContrast } from "@/infrastructure/map/night-contrast-style";
+import { contrastRatio } from "../../helpers/contrast";
 
 interface Layer {
   id: string;
@@ -99,8 +100,12 @@ function colours(value: unknown, path: string, into: { path: string; colour: str
 }
 
 /** A tiny evaluator for the paint expressions this repaint emits. */
-function evaluate(expression: unknown, feature: Record<string, unknown>): unknown {
+function evaluate(expression: unknown, feature: Record<string, unknown>, zoom = 12): unknown {
   if (!Array.isArray(expression)) return expression;
+  // The two-stop "planning, then riding" ramp: 13 and below, 15 and above.
+  if (expression[0] === "interpolate" && expression[3] === 13 && expression[5] === 15) {
+    return evaluate(zoom <= 13 ? expression[4] : expression[6], feature, zoom);
+  }
   const [operator, ...args] = expression as [string, ...unknown[]];
   switch (operator) {
     case "literal":
@@ -207,26 +212,19 @@ describe("toNightContrast", () => {
       NIGHT_CONTRAST.contourIndex,
       NIGHT_CONTRAST.contour,
     ]);
-    expect(layer("contour-line")?.paint?.["line-opacity"]).toEqual([
-      "match",
-      ["get", "index"],
-      [5, 10],
-      0.55,
-      0.35,
-    ]);
+    const opacity = layer("contour-line")?.paint?.["line-opacity"];
+    expect([evaluate(opacity, { index: 5 }), evaluate(opacity, { index: 1 })]).toEqual([0.55, 0.35]);
+    // Close up a height line sinks below the roads.
+    expect([evaluate(opacity, { index: 5 }, 16), evaluate(opacity, { index: 1 }, 16)]).toEqual([0.25, 0.12]);
   });
 
   it("ranks roads by importance on near-black casings, gravel tan", () => {
     expect(layer("road-motorway-trunk-case")?.paint?.["line-color"]).toBe(NIGHT_CONTRAST.casing);
-    expect(layer("road-motorway-trunk")?.paint?.["line-color"]).toBe(NIGHT_CONTRAST.motorway);
-    expect(layer("road-primary")?.paint?.["line-color"]).toBe(NIGHT_CONTRAST.primary);
-    expect(layer("road-secondary-tertiary")?.paint?.["line-color"]).toEqual([
-      "match",
-      ["get", "surface"],
-      "unpaved",
-      NIGHT_CONTRAST.unpaved,
-      NIGHT_CONTRAST.primary,
-    ]);
+    const colour = (id: string, feature = {}) => evaluate(layer(id)?.paint?.["line-color"], feature);
+    expect(colour("road-motorway-trunk")).toBe(NIGHT_CONTRAST.motorway);
+    expect(colour("road-primary")).toBe(NIGHT_CONTRAST.primary);
+    expect(colour("road-secondary-tertiary")).toBe(NIGHT_CONTRAST.primary);
+    expect(colour("road-secondary-tertiary", { surface: "unpaved" })).toBe(NIGHT_CONTRAST.unpaved);
     expect(layer("road-path")?.paint?.["line-color"]).toBe(NIGHT_CONTRAST.path);
   });
 
@@ -234,11 +232,32 @@ describe("toNightContrast", () => {
     // A street with no surface value is the minor grey; the town grid is dark.
     expect(evaluate(layer("road-street")?.paint?.["line-color"], { class: "street" })).toBe("#29332f");
     expect(evaluate(layer("road-street-low")?.paint?.["line-color"], { class: "street" })).toBe("#29332f");
-    expect(layer("road-primary")?.paint?.["line-color"]).toBe("#4e5853");
+    expect(evaluate(layer("road-primary")?.paint?.["line-color"], {})).toBe("#4e5853");
     expect(evaluate(layer("road-secondary-tertiary")?.paint?.["line-color"], {})).toBe("#4e5853");
-    expect(layer("road-motorway-trunk")?.paint?.["line-color"]).toBe("#798380");
+    expect(evaluate(layer("road-motorway-trunk")?.paint?.["line-color"], {})).toBe("#798380");
     expect(layer("road-path")?.paint?.["line-color"]).toBe("#3b4540");
-    expect(layer("road-label")?.paint?.["text-color"]).toBe("#8b9690");
+    expect(evaluate(layer("road-label")?.paint?.["text-color"], {})).toBe("#8b9690");
+  });
+
+  it("shows a rider the side roads at riding zoom, in order, still under the ride line", () => {
+    const riding = (id: string, feature = {}) => evaluate(layer(id)?.paint?.["line-color"], feature, 16) as string;
+    const seen = (colour: string) => contrastRatio(colour, NIGHT_CONTRAST.forest);
+    const street = seen(riding("road-street", { class: "street" }));
+    const primary = seen(riding("road-primary"));
+    const motorway = seen(riding("road-motorway-trunk"));
+    expect(street).toBeGreaterThan(2.5);
+    expect(primary).toBeGreaterThan(street);
+    expect(motorway).toBeGreaterThan(primary);
+    expect(seen("#c9a1f0")).toBeGreaterThan(motorway);
+    expect(seen(evaluate(layer("road-label")?.paint?.["text-color"], {}, 16) as string)).toBeGreaterThan(7);
+    // Gravel keeps its own colour at every zoom.
+    expect(riding("road-street", { surface: "unpaved" })).toBe(NIGHT_CONTRAST.unpaved);
+    expect(riding("road-minor", { class: "track" })).toBe(NIGHT_CONTRAST.unpaved);
+  });
+
+  it("names heights in feet", () => {
+    expect(JSON.stringify(layer("contour-label")?.layout?.["text-field"])).toContain(" ft");
+    expect(JSON.stringify(layer("contour-label")?.layout?.["text-field"])).not.toContain(" m\"");
   });
 
   it("fades town streets in with zoom, but keeps gravel at 80% at every zoom", () => {
@@ -299,7 +318,7 @@ describe("toNightContrast", () => {
   it("puts place labels brightest, road names a step quieter, in a dark halo", () => {
     expect(layer("settlement-major-label")?.paint?.["text-color"]).toBe(NIGHT_CONTRAST.label);
     expect(layer("settlement-major-label")?.paint?.["text-halo-color"]).toBe(NIGHT_CONTRAST.halo);
-    expect(layer("road-label")?.paint?.["text-color"]).toBe(NIGHT_CONTRAST.roadLabel);
+    expect(evaluate(layer("road-label")?.paint?.["text-color"], {})).toBe(NIGHT_CONTRAST.roadLabel);
     expect(layer("water-line-label")?.paint?.["text-color"]).toBe(NIGHT_CONTRAST.waterLabel);
     expect(layer("contour-label")?.paint?.["text-color"]).toBe(NIGHT_CONTRAST.contourIndex);
     // No light lozenge sprites: the shield is a dark halo around its ref.

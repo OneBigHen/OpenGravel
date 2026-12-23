@@ -570,9 +570,9 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 12, 180, 14, 120, 17, 72],
         "icon-image": ROUTE_ARROW_IMAGE_ID,
         "icon-size": 1,
-        // Line placement already turns the icon to the line's direction; the
-        // image points up, so no extra rotation is ever wanted.
-        "icon-rotate": 0,
+        // Line placement lays the image's own left-to-right along the line, and
+        // this image points up: a quarter turn makes it point the way you ride.
+        "icon-rotate": 90,
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
         "symbol-sort-key": 0,

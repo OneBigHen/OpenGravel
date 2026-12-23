@@ -260,8 +260,9 @@ describe("the direction arrows", () => {
     expect(arrow.filter).toEqual(["==", ["get", "state"], "selected"]);
     expect(arrow.layout).toMatchObject({
       "symbol-placement": "line",
-      // Line placement orients the icon; the image itself points up.
-      "icon-rotate": 0,
+      // Line placement runs the image's left-to-right along the line, and the
+      // image points up: without the quarter turn every arrow points sideways.
+      "icon-rotate": 90,
       "icon-size": 1,
       "icon-image": ROUTE_ARROW_IMAGE_ID,
       "icon-ignore-placement": true,

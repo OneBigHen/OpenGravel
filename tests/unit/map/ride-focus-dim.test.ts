@@ -95,13 +95,18 @@ describe("PF-5: the basemap's streets step back while a ride is shown", () => {
     });
 
   it("is 0.6 on Day and Night with a ride, 0.25 over satellite, 0.4 on satellite alone", () => {
-    expect(basemapRoadOpacityFactor({ satellite: false, rideShown: false })).toBe(1);
-    expect(basemapRoadOpacityFactor({ satellite: false, rideShown: true })).toBe(RIDE_FOCUS_ROAD_OPACITY);
+    expect(basemapRoadOpacityFactor({ satellite: false, rideShown: false, riding: false })).toBe(1);
+    expect(basemapRoadOpacityFactor({ satellite: false, rideShown: true, riding: false })).toBe(RIDE_FOCUS_ROAD_OPACITY);
     expect(RIDE_FOCUS_ROAD_OPACITY).toBe(0.6);
-    expect(basemapRoadOpacityFactor({ satellite: true, rideShown: true })).toBe(SATELLITE_RIDE_ROAD_OPACITY);
+    expect(basemapRoadOpacityFactor({ satellite: true, rideShown: true, riding: false })).toBe(SATELLITE_RIDE_ROAD_OPACITY);
     expect(SATELLITE_RIDE_ROAD_OPACITY).toBe(0.25);
-    expect(basemapRoadOpacityFactor({ satellite: true, rideShown: false })).toBe(SATELLITE_ROAD_OPACITY);
+    expect(basemapRoadOpacityFactor({ satellite: true, rideShown: false, riding: false })).toBe(SATELLITE_ROAD_OPACITY);
     expect(SATELLITE_ROAD_OPACITY).toBe(0.4);
+  });
+
+  it("leaves the side roads at full strength on the handlebar screen", () => {
+    expect(basemapRoadOpacityFactor({ satellite: false, rideShown: true, riding: true })).toBe(1);
+    expect(basemapRoadOpacityFactor({ satellite: true, rideShown: true, riding: true })).toBe(SATELLITE_RIDE_ROAD_OPACITY);
   });
 
   it("dims every road layer, keeps zoom curves valid, and restores them on Close route", () => {
