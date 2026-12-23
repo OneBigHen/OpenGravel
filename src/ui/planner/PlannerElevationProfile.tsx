@@ -39,16 +39,11 @@ export function PlannerElevationProfile({
   expandedBySheet = false,
 }: PlannerElevationProfileProps) {
   const elevation = useElevationProfile(source, route.routeId, route.geometry);
-  // The authored points in ride order: the start, the stops, then the finish.
+  // The stops, numbered as the map numbers them. The chart's two ends say start and finish by themselves.
   // Shaping anchors stay off the list (04 §15).
   const waypoints = useMemo((): readonly ElevationWaypoint[] => {
     if (intent === undefined) return [];
-    const { start, stops, finish } = intent;
-    const points: ElevationWaypoint[] = [];
-    if (start !== null) points.push({ coordinate: start.coordinate, label: "Start" });
-    stops.forEach((stop, index) => points.push({ coordinate: stop.coordinate, label: `Stop ${index + 1}` }));
-    if (finish !== null) points.push({ coordinate: finish.coordinate, label: "Finish" });
-    return points;
+    return intent.stops.map((stop, index) => ({ coordinate: stop.coordinate, label: `Stop ${index + 1}` }));
   }, [intent]);
   if (elevation === null) return null;
   return (

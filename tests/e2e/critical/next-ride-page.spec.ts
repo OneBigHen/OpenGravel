@@ -139,6 +139,29 @@ test.describe("a library ride's page in the redesign", () => {
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([name]);
   });
 
+  test("leaving at another time keeps the ride's own line", async ({ page }) => {
+    await openRide(page);
+    await page.getByTestId("ride-page-grip").click();
+    await page.getByTestId("ride-page-open").click();
+    const card = page.getByTestId("next-ride-card").first();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    const [id, numbers] = [await card.getAttribute("data-route-id"), await card.locator(".og-next__nums").innerText()];
+    let planned = 0;
+    page.on("request", (request) => { if (request.url().includes("/api/route-plan")) planned += 1; });
+    await page.getByTestId("next-grip").click();
+    const leave = page.getByTestId("next-details").getByRole("group", { name: "Leave" });
+    await leave.getByRole("radio", { name: /9 AM/ }).check();
+    const lead = page.getByTestId("next-ride-lead");
+    await expect(lead).toContainText(/Leaves .+ 9 AM/);
+    await leave.getByRole("radio", { name: "Now" }).check();
+    await expect(lead).not.toContainText("Leaves");
+    // Longer than the planner waits before it plans a changed ride again.
+    await page.waitForTimeout(1_500);
+    expect(planned).toBe(0);
+    expect(await card.getAttribute("data-route-id")).toBe(id);
+    expect(await card.locator(".og-next__nums").innerText()).toBe(numbers);
+  });
+
   test("a finger on the card or on Start pulls the sheet up, not only the handle", async ({ page }) => {
     // QA 2026-12-22, iPhone simulator: the phone kept the swipe for scrolling and the sheet stayed down.
     const cdp = await page.context().newCDPSession(page);

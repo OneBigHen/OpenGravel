@@ -55,12 +55,12 @@ export function headsToward(line: readonly Coordinate[]): string | null {
   return COMPASS[Math.round(bearingDegrees(from, middle) / 45) % 8] ?? null;
 }
 
-/** Named country roads by how far the ride follows them, longest first. Route numbers are not names. */
+/** Named country roads by how far the ride follows them, longest first. Route numbers and ramps are not names. */
 export function namedRoads(instructions: readonly RouteInstruction[] | undefined): readonly string[] {
   const meters = new Map<string, number>();
   for (const step of instructions ?? []) {
     const name = (step.roadName ?? "").replace(/\s*\(.*?\)/g, "").split(/[;,]/)[0]?.trim() ?? "";
-    if (name === "" || /\d/.test(name) || !(step.distanceMeters > 0)) continue;
+    if (name === "" || /\d|^(ramp|exit)\b|\bramp( [a-z])?$/i.test(name) || !(step.distanceMeters > 0)) continue;
     meters.set(name, (meters.get(name) ?? 0) + step.distanceMeters);
   }
   return [...meters].sort((a, b) => b[1] - a[1]).map(([name]) => name);

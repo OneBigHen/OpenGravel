@@ -148,6 +148,8 @@ type PointMenuIntent = Extract<MapIntent, { type: "map-long-press" }>;
 export interface PlannerMapProps {
   readonly directionsWhenEmpty?: boolean;
   readonly onPointAction?: (action: MapPointAction, coordinate: Coordinate) => void;
+  /** The rows a hold offers, in order, and what this screen calls them; every row under its own name when absent. */
+  readonly pointRows?: Partial<Readonly<Record<MapPointAction, string>>>;
   readonly longPressEnabled?: boolean;
   readonly addStopDisabledReason?: string | null;
   readonly scene: MapScene;
@@ -373,6 +375,7 @@ export function PlannerMap({
   onIntent,
   directionsWhenEmpty = false,
   onPointAction,
+  pointRows,
   longPressEnabled = onPointAction !== undefined,
   addStopDisabledReason = null,
   hostFactory,
@@ -959,7 +962,7 @@ export function PlannerMap({
 
       {pointMenu !== null && longPressEnabled && activeTool === "pan" ? (
         <MapPointMenu intent={pointMenu} scene={scene} container={containerRef}
-          directionsWhenEmpty={directionsWhenEmpty} insets={insets} addStopDisabledReason={addStopDisabledReason}
+          directionsWhenEmpty={directionsWhenEmpty} insets={insets} addStopDisabledReason={addStopDisabledReason} rows={pointRows}
           onClose={() => setPointMenu(null)}
           onAction={(action) => { onPointAction?.(action, pointMenu.coordinate); setPointMenu(null); }}
           onEmergency={() => { setEmergencyAt(pointMenu.coordinate); setPointMenu(null); }} />
@@ -1135,13 +1138,14 @@ const POINT_ROWS = [
   { action: "info", label: "What's here?", path: "M12 11v6M12 7v1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" },
 ] as const;
 
-function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopDisabledReason, onAction, onEmergency, onClose }: {
+function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopDisabledReason, rows, onAction, onEmergency, onClose }: {
   readonly intent: PointMenuIntent;
   readonly scene: MapScene;
   readonly directionsWhenEmpty: boolean;
   readonly container: React.RefObject<HTMLDivElement | null>;
   readonly insets: MapInsets;
   readonly addStopDisabledReason: string | null;
+  readonly rows: Partial<Readonly<Record<MapPointAction, string>>> | undefined;
   readonly onAction: (action: MapPointAction) => void;
   /** Opens the emergency card for the pressed point. */
   readonly onEmergency: () => void;
@@ -1212,13 +1216,13 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
   return (
     <div ref={ref} className="og-map-point-menu" role="dialog" aria-modal="true" aria-label="Plan here"
       data-testid="map-point-menu" onPointerDown={() => { pressedInside.current = true; }}>
-      {POINT_ROWS.map((row) => {
+      {(rows === undefined ? POINT_ROWS : Object.keys(rows).flatMap((action) => POINT_ROWS.filter((row) => row.action === action))).map((row) => {
         const reason = row.action === "stop" ? addStopDisabledReason : null;
         return <button key={row.action} type="button" className="og-map-point-menu__row"
           disabled={reason !== null}
           onClick={(event) => { if (!fresh(event)) onAction(row.action); }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d={row.path} /></svg>
-          <span>{row.action === "finish" && directionsWhenEmpty ? "Directions to here" : row.label}{reason === null ? null : <> <span className="og-map-point-menu__secondary">— {reason}</span></>}</span>
+          <span>{row.action === "finish" && directionsWhenEmpty ? "Directions to here" : rows?.[row.action] ?? row.label}{reason === null ? null : <> <span className="og-map-point-menu__secondary">— {reason}</span></>}</span>
         </button>;
       })}
       {/*

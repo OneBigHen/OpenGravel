@@ -16,27 +16,28 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 
 import { drawnRoutesKey, sceneExtent } from "@/application/map/build-map-scene";
-import type { MapIntent, MapObjectRef } from "@/application/map/types";
+import type { MapIntent, MapObjectRef, MapPointAction } from "@/application/map/types";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { selectedOfflineRoute } from "@/application/offline/selected-offline-route";
+import { leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
 import { waypointsFromIntent } from "@/application/library/library-service";
 import { settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
-import { isSavedLineCandidate } from "@/application/explore/ride-this";
+import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
 import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
 import type { RouteCandidateId } from "@/domain/route/ids";
-import { PlannerMap } from "@/ui/map/PlannerMap";
+import { LayeredMap } from "@/ui/layers/LayeredMap";
 import { WhereTo } from "@/ui/next/WhereTo";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { Icon } from "@/ui/next/icons";
 import { RideCard, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
-import { askLabel, askOf, firstAsk, isBlank, useRideAsk } from "@/ui/next/useRideAsk";
+import { askAgain, askLabel, askOf, firstAsk, isBlank, useRideAsk } from "@/ui/next/useRideAsk";
 import { OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { RideOpening } from "@/ui/ride/RideOpening";
@@ -47,6 +48,8 @@ import {
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
 import type { PlannerWorkspaceProps } from "@/ui/planner/PlannerWorkspace";
 import { useOneTapSave } from "@/ui/planner/useOneTapSave";
+import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
+import { useRidePacks } from "@/ui/offline/ride-packs-context";
 import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
 import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
@@ -59,6 +62,9 @@ const SendToPhone = dynamic(() => import("@/ui/sharing/SendToPhone").then((mod) 
 
 const NO_LINE: readonly Coordinate[] = [];
 const NO_SKETCH = { onDone: (): void => undefined };
+/** What a finger held on the map offers; a ride on the map can take the spot in as a stop. */
+const HOLD_ROWS = { finish: "Ride here", loop: "Loops from here" } as const;
+const HOLD_ROWS_ON_A_RIDE = { finish: "Ride here", stop: "Add as a stop", loop: "Loops from here" } as const;
 const AT_REST = { refineEditing: false, activeTool: "pan", placementTool: "idle" } as const;
 
 type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspaceProps, "rideDocumentStore" | "planningSessionStore">> & {
@@ -66,9 +72,16 @@ type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspacePr
   readonly onEdit: () => void;
 };
 
-function SaveButton({ name, onKeep, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & { readonly name: string; readonly onKeep: () => void }) {
+function SaveButton({ name, onKeep, onSaved, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & {
+  readonly name: string;
+  readonly onKeep: () => void;
+  /** The library ride this one is kept as, or `null` until it is. */
+  readonly onSaved: (rideId: string | null) => void;
+}) {
   const saving = useOneTapSave({ ...input, automaticName: name });
   const saved = saving.state === "saved";
+  const { savedRideId } = saving;
+  useEffect(() => { onSaved(savedRideId); return () => onSaved(null); }, [savedRideId, onSaved]);
   return (
     <button type="button" className="og-next__square" data-testid="next-save" aria-pressed={saved} disabled={!saving.canSave && !saved}
       aria-label={saved ? "Saved to your library" : saving.error ?? "Save this ride"} onClick={() => { if (!saved) { onKeep(); void saving.save(); } }}>
@@ -134,22 +147,28 @@ export function NextPlanner({
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
-  const { ask, goTo, goBack, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
+  const { ask, goTo, addStop, removeStop, leaveAt, goBack, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
     document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
   });
 
   // "Home after dark" is arithmetic, so every card can say it before any forecast lands.
-  const minute = useMinuteClock(rides.length > 0);
+  const minute = useMinuteClock(rides.length > 0 || document.intent.departure.kind === "future");
   const start = document.intent.start?.coordinate ?? null;
-  const sunset = useMemo(() => (minute === null || start === null ? null : sunsetOnDepartureDay(start, minute)?.sunset ?? null), [minute, start]);
+  const later = minute === null ? null : leavesLater(document.intent.departure, Date.parse(minute));
+  const leaving = later ?? minute;
+  const sunset = useMemo(() => (leaving === null || start === null ? null : sunsetOnDepartureDay(start, leaving)?.sunset ?? null), [leaving, start]);
+  // Once the time to leave has gone by the ride leaves now, and is checked for now.
+  const missed = document.intent.departure.kind === "future" && minute !== null && later === null;
+  const exactLine = isExactLineCandidate(selectedCandidate ?? undefined);
+  useEffect(() => { if (missed && !restoring) void leaveAt(null, exactLine); }, [missed, restoring, exactLine, leaveAt]);
   // A ride that starts far away has its own clock, from its start.
   const { rideId } = document;
   const leavesNow = document.intent.departure.kind === "now";
   const toStart = useMemo(() => (leavesNow ? toStartLine(String(rideId)) : null), [leavesNow, rideId]);
   const warningFor = (seconds: number | undefined): string | null => {
-    const late = minute === null || document.intent.departure.kind !== "now" ? null : minutesAfterDark(sunset, Date.parse(minute), seconds);
+    const late = leaving === null ? null : minutesAfterDark(sunset, Date.parse(leaving), seconds);
     const end = loop ? "Home" : "There";
     // How late is not known when getting to the start comes first, only that it is.
     if (toStart !== null) return late === null ? toStart : `${toStart} · ${end} after dark`;
@@ -211,6 +230,22 @@ export function NextPlanner({
     if (isMapTap(intent)) setLevel("low");
   }, [planningSessionStore, select, openingRides, router, setLevel]);
 
+  // --- the map's own things: its layers, and a finger held on it -------------
+  const mapLayers = preparationProviders?.mapLayers;
+  const chosenLine = ride?.line ?? NO_LINE;
+  const joinStop = useCallback((at: Coordinate, name?: string): void => { setLevel("low"); void addStop(at, chosenLine, name); }, [addStop, chosenLine, setLevel]);
+  const layers = useMemo(() => (mapLayers === undefined ? undefined : {
+    source: mapLayers,
+    ...(ride === undefined ? {} : { onAddStop: joinStop }),
+    onRideThisRoute: (id: string) => { router.push(`/explore/${encodeURIComponent(id)}`); },
+  }), [mapLayers, ride, joinStop, router]);
+  const onHold = useCallback((action: MapPointAction, at: Coordinate): void => {
+    setLevel("low");
+    if (action === "finish") void goTo(at);
+    else if (action === "loop") void ask(askAgain(document), "any", at);
+    else if (action === "stop") joinStop(at);
+  }, [goTo, ask, joinStop, document, setLevel]);
+
   // --- start ----------------------------------------------------------------
   const rideHandoff = useMemo(() => buildRideHandoff({
     document, bundle, selectedCandidate, hasRouteLine: activeRoute !== null, sketchPreview: showingSketchPreview, sketchDerivedEndpoints: null,
@@ -256,13 +291,19 @@ export function NextPlanner({
   }), [activeRoute, document, shareName]);
   const currentAsk: RideAsk = loop && document.intent.time.kind === "budget" ? askOf(document) : firstAsk(document);
   // A named ride says its name on its card; the pill then only offers others.
-  const title = document.title !== null ? "Find other rides" : loop || document.intent.start === null ? askLabel(currentAsk) : viewModel.finishLabel;
+  const askWords = askLabel(minute === null ? { ...currentAsk, leaveAt: null } : currentAsk, Date.parse(minute ?? ""));
+  const via = viewModel.itinerary.find((row) => row.kind === "stop")?.label;
+  const title = document.title !== null ? "Find other rides" : loop && via !== undefined ? `Via ${via}` : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
   const waiting = restoring || opening || locating || setting || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
   const problem = startError ?? rideStart.message ?? (viewModel.failed ? viewModel.errorMessage ?? "No rides came back." : failure);
   // Opened from My rides, this line is already saved: Save must not keep a second copy.
   const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
+  const ridePacks = useRidePacks();
+  const [keptAs, setKeptAs] = useState<string | null>(null);
+  // A loop's time is on the pill, with the rest of its question; any other ride says it above its cards.
+  const leaveLine = later !== null && minute !== null && !(loop && document.title === null) ? `Leaves ${leaveWords(later, Date.parse(minute)).replace(/^To/, "to")}` : null;
   // Asking again changes nothing here, so the rider gets rides we do have.
   const outside = viewModel.failed && startError === null && session.error?.code === "outside-coverage";
   const refusal = rideHandoff.outcome === "refused" && !rideStart.resuming ? rideHandoff.message : null;
@@ -270,9 +311,10 @@ export function NextPlanner({
   const handing = handingOver && problem === null && (refusal === null || rides.length === 0);
 
   return (
-    <main className="og-next og-next--home" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
+    <main id="main" className="og-next og-next--home" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
       <div className="og-next__map">
-        {handing ? null : <PlannerMap scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" longPressEnabled={false} basemap={basemap}
+        {handing ? null : <LayeredMap layers={layers} mapStyleInSheet scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" basemap={basemap}
+          onPointAction={onHold} pointRows={ride === undefined ? HOLD_ROWS : HOLD_ROWS_ON_A_RIDE}
           insets={insets} fitKey={fitKey} fitExtent={fitExtent} rideRevision={document.revision} retryToken={mapRetryToken}
           onLoadStatus={(status) => plannerUiStore.getState().setMapLoadStatus(status)}
           {...(assetBasePath === undefined ? {} : { assetBasePath })} />}
@@ -304,8 +346,9 @@ export function NextPlanner({
               {ride === undefined ? null : <button type="button" className="og-next__lead" data-testid="next-ride-lead" aria-expanded={level !== "low"} onClick={wide ? undefined : step}>
                 <strong>{words[chosen]!.name}</strong>
                 <span className="og-next__facts">
+                  {leaveLine === null ? null : <span>{leaveLine}</span>}
                   <span>{surfaceLine(ride.card)}</span>
-                  {warningFor(ride.card.durationSeconds) === null ? <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
+                  {warningFor(ride.card.durationSeconds) === null ? words[chosen]!.reason === "" ? null : <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
                   {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
                 </span>
               </button>}
@@ -333,7 +376,7 @@ export function NextPlanner({
             {ride !== undefined ? <>
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
-              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} onKeep={() => select(ride.card.routeId)} />
+              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
             </> : outside ? <Link className="og-next__go" data-testid="next-library-near" href="/explore">More in the Library</Link> : <>
@@ -343,9 +386,12 @@ export function NextPlanner({
               {problem !== null && start === null ? <button type="button" className="og-next__second" data-testid="next-pick-start" onClick={onEdit}>Pick a start</button> : null}
             </>}
           </div>
+          {keptAs !== null && ridePacks !== undefined ? <div className="og-next__kept"><KeepForNoSignal rideId={keptAs} service={ridePacks} /></div> : null}
         </div>
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
-          {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} onEdit={onEdit} /> : null}
+          {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
+            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine); }} onEdit={onEdit}
+            onAddStop={joinStop} stops={viewModel.itinerary} onRemoveStop={(id) => { setLevel("low"); void removeStop(id); }} /> : null}
         </div>
       </section>
 

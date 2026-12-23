@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import type { RoutePlanRequestBody } from "../../../src/application/planner/ports/route-plan-contract";
 import { encodeLine } from "@/application/route-library/geometry";
 
 import { clickMapAtCoordinate, placeEndpoint } from "./map-helpers";
@@ -285,6 +286,69 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("route-summary")).toBeVisible();
     await page.getByTestId("next-return").click();
     await expect(cards(page).first()).toBeVisible();
+  });
+
+  test("a ride can leave tomorrow, and is planned for then", async ({ page }) => {
+    const asked: (boolean | undefined)[] = [];
+    page.on("request", (request) => {
+      if (!request.url().includes("/api/route-plan")) return;
+      asked.push((request.postDataJSON() as RoutePlanRequestBody).request.options.departureNow);
+    });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    expect(new Set(asked)).toEqual(new Set([true]));
+    await page.getByTestId("next-ask-open").click();
+    await page.getByRole("group", { name: "Leave" }).getByRole("radio", { name: /9 AM/ }).check();
+    asked.length = 0;
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-ask-open")).toContainText("9 AM");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    expect(new Set(asked)).toEqual(new Set([false]));
+    // It is still tomorrow's ride after a reload.
+    await page.reload();
+    await expect(page.getByTestId("next-ask-open")).toContainText("9 AM", { timeout: 20_000 });
+  });
+
+  test("a saved ride can be kept for no signal", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await expect(page.getByRole("switch", { name: "Keep for no signal" })).toHaveCount(0);
+    await page.getByTestId("next-save").click();
+    await expect(page.getByTestId("next-save")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("switch", { name: "Keep for no signal" })).toBeVisible();
+  });
+
+  test("holding the map offers a ride there, a stop and loops from there", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    const hold = async (row: string): Promise<void> => {
+      // The opening fit has to come to rest before a deliberate hold.
+      await page.waitForTimeout(750);
+      await page.getByTestId("planner-map").click({ button: "right", position: { x: 120, y: 330 } });
+      await page.getByTestId("map-point-menu").getByRole("button", { name: row }).click();
+      await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    };
+    await hold("Loops from here");
+    await expect(page.getByTestId("next-other")).toBeVisible();
+    await hold("Ride here");
+    // A way to a place, not a loop: nothing to ask "other rides" of.
+    await expect(page.getByTestId("next-other")).toHaveCount(0);
+    await hold("Add as a stop");
+    await page.getByTestId("next-grip").click();
+    const stop = page.getByTestId("next-stop");
+    await expect(stop).toHaveCount(1);
+    await stop.getByRole("button", { name: /^Remove/ }).click();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await expect(stop).toHaveCount(0);
+  });
+
+  test("the map's layers open from the home and give the rides back", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("map-layers").getByRole("button", { name: /Layers/ }).first().click();
+    await expect(page.getByRole("heading", { name: "Layers" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("start-ride")).toBeVisible();
   });
 
   test("switching homes and back keeps the ride", async ({ page }) => {
