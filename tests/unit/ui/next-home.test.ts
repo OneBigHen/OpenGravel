@@ -6,7 +6,7 @@ import { UI_LAYOUT_BOOT_SCRIPT } from "@/ui/next/boot-script";
 import type { StopId } from "@/domain/ride/ids";
 import type { StopPoint } from "@/domain/ride/types";
 import { rideShape } from "@/ui/next/ride-shape";
-import { leavingWith } from "@/ui/next/useRideAsk";
+import { leavingWith, roadEnds } from "@/ui/next/useRideAsk";
 
 const SQUARE = [{ lon: 0, lat: 0 }, { lon: 1, lat: 0 }, { lon: 1, lat: 1 }, { lon: 0, lat: 1 }, { lon: 0, lat: 0 }];
 
@@ -31,6 +31,8 @@ describe("taking a stop out", () => {
   });
   it("takes any other stop out alone", () => {
     expect(leavingWith(stops, stops[0]!.id)).toEqual([stops[0]!.id]);
+    // One road, one pin.
+    expect([...roadEnds(stops)]).toEqual([stops[2]!.id]);
     expect(leavingWith(stops, "gone" as StopId)).toEqual(["gone"]);
   });
 });

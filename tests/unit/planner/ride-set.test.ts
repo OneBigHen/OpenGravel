@@ -43,6 +43,8 @@ describe("ride set words", () => {
 
   it("keeps a ride's own name, and never numbers a route that stands alone", () => {
     expect(rideSetWords(rides, false, "Lunch Run to Hermy's").map((ride) => ride.name)).toEqual(["Lunch Run to Hermy's", "Via Fritz Valley Rd", "Way 3"]);
+    // A road the rider put in every one of them comes first, beside the one that tells them apart.
+    expect(rideSetWords(rides, true, null, "Pine Hill Road").map((ride) => ride.name)).toEqual(["Pine Hill Rd and Mountain Rd", "Pine Hill Rd and Fritz Valley Rd", "Pine Hill Rd"]);
     expect(rideSetWords([rides[2]!], false).map((ride) => ride.name)).toEqual(["Your route"]);
   });
 

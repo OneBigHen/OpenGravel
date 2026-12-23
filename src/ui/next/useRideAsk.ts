@@ -63,6 +63,10 @@ export function leavingWith(stops: readonly StopPoint[], stopId: StopId): readon
   if (after?.label === `${ROAD_END}${stop.label}`) return [stopId, after.id];
   return before?.label !== undefined && stop.label === `${ROAD_END}${before.label}` ? [before.id, stopId] : [stopId];
 }
+/** The far ends of the ride's roads. The rider asked for a road, so it is one pin and one row: its near end. */
+export function roadEnds(stops: readonly StopPoint[]): ReadonlySet<string> {
+  return new Set(stops.flatMap((stop, at) => (at > 0 && stop.label === `${ROAD_END}${stops[at - 1]!.label}` ? [stop.id] : [])));
+}
 /** Two stops this close are one place. */
 const SAME_SPOT_METERS = 30;
 /** Opening on rides does not wait longer than this to hear whether the rider has moved. */
