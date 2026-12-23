@@ -57,6 +57,26 @@ function placeSearch(
 }
 
 describe("RideDetour", () => {
+  it("opened from the map's search button it is Gas alone, right from the start of a loop", async () => {
+    // Out north and home on the same road: the rider stands on both ends of it.
+    const loop = [...LINE, { lon: -75.0001, lat: 40.0 }];
+    const onClose = vi.fn();
+    const onReroute = vi.fn();
+    render(
+      <RideDetour offRoute={false} busy={false} message={null} error={null} routeLine={loop} position={{ lon: -75.0001, lat: 40.0 }} fixGood
+        source={source()} alongMeters={null} onCloseFinder={onClose} onReroute={onReroute} onEasierWayBack={vi.fn()} onTurnAround={vi.fn()} />,
+    );
+    const rows = (await screen.findByTestId("ride-fuel-list")).querySelectorAll("li");
+    expect([...rows].map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Behind Gas"), expect.stringContaining("Near Fuel"), expect.stringContaining("Far Fuel"),
+    ]);
+    expect(screen.queryByTestId("ride-reroute")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ride-add-stop")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Route via Near Fuel" }));
+    expect(onReroute).toHaveBeenCalledWith({ coordinate: { lon: -75.0, lat: 40.1 }, label: "Near Fuel" });
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("lists stations ahead of the rider, nearest first, and routes via the chosen one", async () => {
     const onReroute = vi.fn();
     render(

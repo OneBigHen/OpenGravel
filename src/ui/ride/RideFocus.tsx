@@ -405,6 +405,8 @@ export function RideFocus({
   const [insetsReady, setInsetsReady] = useState(false);
   /** The rider opened the sheet (DV-10); some states hold it open by themselves. */
   const [sheetOpen, setSheetOpen] = useState(false);
+  // The sheet shows the stop finder alone, opened from the map's search button.
+  const [finding, setFinding] = useState(false);
   /** The redesign (`/?ui=next`): a calmer top, today's ride underneath. */
   const next = useUiLayout() === "next";
   const [turnSize, setTurnSize] = useState<TurnSize>("large");
@@ -608,6 +610,8 @@ export function RideFocus({
   if (pickerSlot !== null && (!metricsCustomizable || terminal !== null)) setPickerSlot(null);
 
   const availableRouteLine = routeLineAvailability(routeLineAvailable, routeLine);
+  // The finder ends with its sheet, and never outlives the ride.
+  if (finding && (!sheetVisible || terminal !== null)) setFinding(false);
   const noSignalRide = useNoSignalRide(store, availableRouteLine, ridePacks);
   // OGV#13: only a guided ride's own route is worth prefetching landmarks,
   // fuel and events along — Free Ride has no fixed line to search a corridor
@@ -627,16 +631,6 @@ export function RideFocus({
         : (point: Coordinate, signal: AbortSignal) => readRoadsNear(mapLayersSource, point, signal),
     [mapLayersSource],
   );
-
-  const rideInterest = useRideInterest({
-    discoverSource,
-    mapLayersSource,
-    placesSource,
-    filter: riderSettings.uiPreferences.rideInterests,
-    routeKey: guidedRouteId,
-    routeLine: availableRouteLine,
-    position: navigation?.position.coordinate ?? null,
-  });
 
   // The engine's own progress answer, and only while it holds the rider on the
   // line: an off-route, rejoining or not-yet-decided match projects onto a line
@@ -663,6 +657,23 @@ export function RideFocus({
     const meters = lineLengthMeters(availableRouteLine.map((point) => [point.lon, point.lat] as const));
     return (progressFraction * meters) / METERS_PER_MILE;
   }, [availableRouteLine, progressFraction]);
+  // Off the line for a moment, the distance left still says which end of a loop this is.
+  const remainingMeters = viewModel?.secondary.remainingDistanceMeters ?? null;
+  const alongMeters = useMemo(() => {
+    if (alongMiles !== null) return alongMiles * METERS_PER_MILE;
+    if (remainingMeters === null || availableRouteLine.length < 2) return null;
+    return Math.max(0, lineLengthMeters(availableRouteLine.map((point) => [point.lon, point.lat] as const)) - remainingMeters);
+  }, [alongMiles, remainingMeters, availableRouteLine]);
+  const rideInterest = useRideInterest({
+    discoverSource,
+    mapLayersSource,
+    placesSource,
+    filter: riderSettings.uiPreferences.rideInterests,
+    routeKey: guidedRouteId,
+    routeLine: availableRouteLine,
+    position: navigation?.position.coordinate ?? null,
+    alongMeters,
+  });
 
   /*
     The next tight bend on the same road ("Tight right · 350 ft"), measured from
@@ -989,7 +1000,12 @@ export function RideFocus({
     setPickerSlot(null);
     if (slot !== null) slotButtons.current[slot]?.focus();
   };
+  const closeFinder = (): void => {
+    setFinding(false);
+    setSheetOpen(false);
+  };
   const toggleSheet = (): void => {
+    if (finding) { closeFinder(); return; }
     if (sheetHeld) return;
     if (sheetOpen) setSheetOpen(false);
     else openSheet();
@@ -1597,8 +1613,7 @@ export function RideFocus({
                   </svg>
                 </button>
               )}
-              {/* Gas, food and anywhere along the rest of the route: it opens
-                  the Menu on "Add a stop". */}
+              {/* Gas, food and anywhere along the rest of the route. */}
               {!rerouteAvailable || navigation?.activity !== "guided" ? null : (
                 <button
                   type="button"
@@ -1607,11 +1622,8 @@ export function RideFocus({
                   aria-label="Find gas, food or a stop along the route"
                   title="Find a stop along the route"
                   onClick={(): void => {
+                    setFinding(true);
                     openSheet();
-                    window.setTimeout(() => {
-                      const addStop = document.querySelector<HTMLButtonElement>('[data-testid="ride-add-stop"][aria-expanded="false"]');
-                      addStop?.click();
-                    }, 60);
                   }}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1645,6 +1657,7 @@ export function RideFocus({
         className="og-ride__sheet"
         data-testid="ride-panel"
         aria-label="Ride controls"
+        data-finding={finding ? "true" : undefined}
         hidden={!sheetVisible}
       >
         {terminal === null ? null : rideCard !== null && recapShown ? (
@@ -2058,7 +2071,9 @@ export function RideFocus({
             /* While its gas/food list is open the sheet must not time out. */
             onHoldChange={holdSheetForStopFinder}
             search={placeSearch}
-            remainingMeters={viewModel?.secondary.remainingDistanceMeters ?? null}
+            alongMeters={alongMeters}
+            onCloseFinder={finding ? closeFinder : undefined}
+            remainingMeters={remainingMeters}
             remainingSeconds={viewModel?.secondary.remainingDurationSeconds ?? null}
             onReroute={(detour): void => {
               void store.getState().reroute(detour);

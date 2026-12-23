@@ -13,11 +13,12 @@
  * and on to the stops still ahead.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import {
   METERS_PER_MILE,
-  projectAlong,
+  nextPassAlong,
+  riderAlong,
   type AlongStop,
   type LngLat,
   type MapLayersSource,
@@ -48,6 +49,13 @@ export interface RideDetourProps {
   readonly onHoldChange?: (held: boolean) => void;
   /** The app's own place search, for "search along this ride". */
   readonly search?: PlaceSearchPort | undefined;
+  /** How far along the line the navigation holds the rider, or `null` when it can't say. */
+  readonly alongMeters?: number | null;
+  /**
+   * The map's search button was pressed: show the stop finder alone, on Gas,
+   * with a way back to the map. Without it this is one block of the ride menu.
+   */
+  readonly onCloseFinder?: (() => void) | undefined;
   /** The ride's own distance and time left, so a stop's cost is measured. */
   readonly remainingMeters?: number | null;
   readonly remainingSeconds?: number | null;
@@ -58,7 +66,9 @@ export interface RideDetourProps {
 
 /** How far ahead "Add a stop" looks: a tank's worth for most bikes. */
 const LOOK_AHEAD_METERS = 120 * METERS_PER_MILE;
-const MAX_CHOICES = 4;
+const MAX_CHOICES = 6;
+/** Closer than this the rider is at it, or past it. */
+const JUST_PASSED_METERS = 150;
 
 /** What "Add a stop" can look for along the rest of the route. */
 type StopKind = "fuel" | "food";
@@ -78,10 +88,12 @@ function miles(meters: number): string {
   return value < 10 ? value.toFixed(1) : String(Math.round(value));
 }
 
-export function RideDetour({ offRoute, busy, message, error, routeLine, position, fixGood, source, onHoldChange, search, remainingMeters = null, remainingSeconds = null, onReroute, onEasierWayBack, onTurnAround }: RideDetourProps) {
+export function RideDetour({ offRoute, busy, message, error, routeLine, position, fixGood, source, onHoldChange, search, alongMeters = null, onCloseFinder, remainingMeters = null, remainingSeconds = null, onReroute, onEasierWayBack, onTurnAround }: RideDetourProps) {
   const [kind, setKind] = useState<StopKind | null>(null);
   const [fuel, setFuel] = useState<FuelAhead | null>(null);
-  const [adding, setAdding] = useState(false);
+  const finder = onCloseFinder !== undefined;
+  const [opened, setAdding] = useState(false);
+  const adding = opened || finder;
   const hasLine = routeLine.length >= 2 && position !== null;
   // Gas and Food are POI layers along the line; the search only needs the
   // geocoder, so each fails on its own and one still works without the other.
@@ -101,7 +113,7 @@ export function RideDetour({ offRoute, busy, message, error, routeLine, position
   const findStops = (next: StopKind): void => {
     if (source?.along === undefined || position === null) return;
     const line: readonly LngLat[] = routeLine.map((point) => [point.lon, point.lat] as const);
-    const here = projectAlong(line, [position.lon, position.lat]).alongMeters;
+    const here = riderAlong(line, [position.lon, position.lat], alongMeters);
     setKind(next);
     setFuel({ status: "loading" });
     void source.along(line, next).then(
@@ -111,8 +123,13 @@ export function RideDetour({ offRoute, busy, message, error, routeLine, position
           return;
         }
         const ahead = result.stops
-          .map((stop) => ({ stop, aheadMeters: stop.alongMeters - here }))
-          .filter((entry) => entry.aheadMeters > 150 && entry.aheadMeters < LOOK_AHEAD_METERS)
+          .map((stop) => {
+            const { geometry } = stop.feature;
+            // A road ridden out and home again passes a stop twice: the next time counts.
+            const pass = geometry.type === "Point" ? nextPassAlong(line, geometry.coordinates, here + JUST_PASSED_METERS) : stop;
+            return { stop, aheadMeters: pass.alongMeters - here };
+          })
+          .filter((entry) => entry.aheadMeters >= JUST_PASSED_METERS && entry.aheadMeters < LOOK_AHEAD_METERS)
           .sort((a, b) => a.aheadMeters - b.aheadMeters)
           .slice(0, MAX_CHOICES);
         setFuel({ status: "ready", stops: ahead });
@@ -120,7 +137,58 @@ export function RideDetour({ offRoute, busy, message, error, routeLine, position
       () => setFuel({ status: "unavailable" }),
     );
   };
+  // The search button is nearly always a question about gas, so it opens on the answer.
+  const askGas = useEffectEvent((): void => findStops("fuel"));
+  useEffect(() => {
+    if (!finder) return;
+    const timer = window.setTimeout(() => askGas(), 0);
+    return () => window.clearTimeout(timer);
+  }, [finder]);
+  const done = (): void => {
+    setFuel(null);
+    setKind(null);
+    setAdding(false);
+    onCloseFinder?.();
+  };
   const copy = STOP_COPY[kind ?? "fuel"];
+
+  const answer = fuel === null ? null : fuel.status === "loading" ? (
+        <p className="og-ride__detour-note" role="status">Finding {copy.plural} along the rest of your route…</p>
+      ) : fuel.status === "unavailable" ? (
+        <p className="og-ride__detour-note" role="status">Stops are unavailable right now.</p>
+      ) : fuel.stops.length === 0 ? (
+        <p className="og-ride__detour-note" role="status">No {copy.plural} within a mile of the route in the next 120 mi.</p>
+      ) : (
+        <ul className="og-ride__fuel" aria-label={`${copy.noun} ahead`} data-testid="ride-fuel-list">
+          {fuel.stops.map(({ stop, aheadMeters }) => {
+            const point = stop.feature.geometry.type === "Point" ? stop.feature.geometry.coordinates : null;
+            return (
+              <li key={stop.feature.id} className="og-ride__fuel-row">
+                <span className="og-ride__fuel-ahead">{miles(aheadMeters)} mi</span>
+                <span className="og-ride__fuel-name">
+                  {stop.feature.name}
+                  <small>{stop.offMeters < 160 ? "On your route" : `${miles(stop.offMeters)} mi off route`}</small>
+                </span>
+                {point === null ? null : (
+                  <button
+                    type="button"
+                    className="og-ride__action og-ride__action--primary og-ride__fuel-go"
+                    disabled={busy || !fixGood}
+                    title={fixGood ? undefined : "Routing needs a fresh, accurate GPS fix."}
+                    aria-label={`Route via ${stop.feature.name}`}
+                    onClick={(): void => {
+                      done();
+                      onReroute({ coordinate: { lon: point[0], lat: point[1] }, label: stop.feature.name });
+                    }}
+                  >
+                    Go
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      );
 
   return (
     <section className="og-ride__detour" aria-label="Route changes" data-testid="ride-detour" data-off-route={offRoute ? "true" : "false"}>
@@ -138,7 +206,12 @@ export function RideDetour({ offRoute, busy, message, error, routeLine, position
       {/* Plain 56 px rows, one thing each, in the order a rider needs them:
           a stop first, then a new route from here. The rarer changes wait
           behind "More". */}
-      {!canAddStop ? null : (
+      {finder ? (
+        <header className="og-ride-search__head">
+          <h2>Stops ahead</h2>
+          <button type="button" className="og-ride__action" data-testid="ride-finder-close" onClick={done}>Close</button>
+        </header>
+      ) : !canAddStop ? null : (
         <div className="og-ride__sheet-rows">
           <button
             type="button"
@@ -185,11 +258,13 @@ export function RideDetour({ offRoute, busy, message, error, routeLine, position
               </button>
             </div>
           )}
+          {answer}
           {/* Coffee, lodging and anything the rider can name, searched along
               the rest of the line and added through the same reroute. */}
           <RideStopSearch
             mode="along"
             search={search}
+            alongMeters={alongMeters}
             position={position}
             routeLine={routeLine}
             remainingMeters={remainingMeters}
@@ -197,14 +272,14 @@ export function RideDetour({ offRoute, busy, message, error, routeLine, position
             busy={busy}
             fixGood={fixGood}
             onGo={(place): void => {
-              setFuel(null);
-              setKind(null);
-              setAdding(false);
+              done();
               onReroute({ coordinate: place.coordinate, label: place.name });
             }}
           />
         </>
       )}
+      {finder ? null : (
+        <>
       <div className="og-ride__sheet-rows">
         <button
           type="button"
@@ -243,44 +318,7 @@ export function RideDetour({ offRoute, busy, message, error, routeLine, position
           </button>
         </div>
       </details>
-      {fuel === null ? null : fuel.status === "loading" ? (
-        <p className="og-ride__detour-note" role="status">Finding {copy.plural} along the rest of your route…</p>
-      ) : fuel.status === "unavailable" ? (
-        <p className="og-ride__detour-note" role="status">Stops are unavailable right now.</p>
-      ) : fuel.stops.length === 0 ? (
-        <p className="og-ride__detour-note" role="status">No {copy.plural} within a mile of the route in the next 120 mi.</p>
-      ) : (
-        <ul className="og-ride__fuel" aria-label={`${copy.noun} ahead`} data-testid="ride-fuel-list">
-          {fuel.stops.map(({ stop, aheadMeters }) => {
-            const point = stop.feature.geometry.type === "Point" ? stop.feature.geometry.coordinates : null;
-            return (
-              <li key={stop.feature.id} className="og-ride__fuel-row">
-                <span className="og-ride__fuel-ahead">{miles(aheadMeters)} mi</span>
-                <span className="og-ride__fuel-name">
-                  {stop.feature.name}
-                  <small>{stop.offMeters < 160 ? "On your route" : `${miles(stop.offMeters)} mi off route`}</small>
-                </span>
-                {point === null ? null : (
-                  <button
-                    type="button"
-                    className="og-ride__action og-ride__action--primary og-ride__fuel-go"
-                    disabled={busy || !fixGood}
-                    title={fixGood ? undefined : "Routing needs a fresh, accurate GPS fix."}
-                    aria-label={`Route via ${stop.feature.name}`}
-                    onClick={(): void => {
-                      setFuel(null);
-                      setKind(null);
-                      setAdding(false);
-                      onReroute({ coordinate: { lon: point[0], lat: point[1] }, label: stop.feature.name });
-                    }}
-                  >
-                    Go
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        </>
       )}
     </section>
   );

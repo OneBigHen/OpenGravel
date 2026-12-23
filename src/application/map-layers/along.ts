@@ -71,9 +71,11 @@ export function sampleLine(line: readonly LngLat[], spacingMeters: number, maxSa
   return samples;
 }
 
-/** Where a point sits along a line: distance from the start, and off the line. */
-export function projectAlong(line: readonly LngLat[], point: LngLat): { readonly alongMeters: number; readonly offMeters: number } {
-  let best = { alongMeters: 0, offMeters: Number.POSITIVE_INFINITY };
+interface PlaceOnLine { readonly alongMeters: number; readonly offMeters: number }
+
+/** The nearest spot of each leg of the line to a point, in riding order. */
+function feetAlong(line: readonly LngLat[], point: LngLat): PlaceOnLine[] {
+  const feet: PlaceOnLine[] = [];
   let walked = 0;
   const cosLat = Math.cos(radians(point[1]));
   for (let index = 1; index < line.length; index += 1) {
@@ -89,12 +91,67 @@ export function projectAlong(line: readonly LngLat[], point: LngLat): { readonly
     const lengthSquared = dx * dx + dy * dy;
     const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
     const foot: LngLat = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    const off = haversineMeters(foot, point);
     const segment = haversineMeters(a, b);
-    if (off < best.offMeters) best = { alongMeters: walked + segment * t, offMeters: off };
+    feet.push({ alongMeters: walked + segment * t, offMeters: haversineMeters(foot, point) });
     walked += segment;
   }
-  return best;
+  return feet;
+}
+
+const nearestOf = (feet: readonly PlaceOnLine[]): PlaceOnLine =>
+  feet.reduce((best, foot) => (foot.offMeters < best.offMeters ? foot : best), { alongMeters: 0, offMeters: Number.POSITIVE_INFINITY });
+
+/** Where a point sits along a line: distance from the start, and off the line. */
+export function projectAlong(line: readonly LngLat[], point: LngLat): PlaceOnLine {
+  return nearestOf(feetAlong(line, point));
+}
+
+/**
+ * Every time the line goes by a point, in riding order. A loop starts and ends
+ * at the same door and often shares the road out with the road home, so "where
+ * on the ride is this" has more than one answer. `slackMeters` is how much
+ * farther off than the nearest pass another one may be.
+ */
+function passesAlong(line: readonly LngLat[], point: LngLat, slackMeters: number): PlaceOnLine[] {
+  const feet = feetAlong(line, point);
+  const reach = nearestOf(feet).offMeters + slackMeters;
+  const passes: PlaceOnLine[] = [];
+  let near: PlaceOnLine | null = null;
+  let last = 0;
+  for (const foot of feet) {
+    // The road left and came back between two spots: on a long straight leg no spot in between says so.
+    const returned = foot.alongMeters - last > 2 * reach + 100;
+    if (near !== null && (foot.offMeters > reach || returned)) {
+      passes.push(near);
+      near = null;
+    }
+    if (foot.offMeters > reach) continue;
+    if (near === null || foot.offMeters < near.offMeters) near = foot;
+    last = foot.alongMeters;
+  }
+  if (near !== null) passes.push(near);
+  return passes;
+}
+
+/** About the width of a road and a GPS wobble. */
+const SAME_ROAD_METERS = 40;
+/** How much farther off a second pass may run and still be the same stop's road. */
+const SAME_STOP_METERS = 400;
+
+/**
+ * Where the rider is along the ride: what the navigation matched, or without
+ * that the first time the ride comes by here. The nearest spot alone is wrong
+ * on a loop: at the start it is as likely to be the finish.
+ */
+export function riderAlong(line: readonly LngLat[], position: LngLat, matchedMeters: number | null | undefined): number {
+  if (matchedMeters !== null && matchedMeters !== undefined && Number.isFinite(matchedMeters)) return Math.max(0, matchedMeters);
+  return passesAlong(line, position, SAME_ROAD_METERS)[0]?.alongMeters ?? 0;
+}
+
+/** The next time the ride goes by a place from `fromMeters` on, or its nearest spot when it is all behind. */
+export function nextPassAlong(line: readonly LngLat[], place: LngLat, fromMeters: number): PlaceOnLine {
+  const passes = passesAlong(line, place, SAME_STOP_METERS);
+  return passes.find((pass) => pass.alongMeters >= fromMeters) ?? nearestOf(passes);
 }
 
 export interface FuelGapSummary {
