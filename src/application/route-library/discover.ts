@@ -56,6 +56,37 @@ export function searchRows(rows: readonly IndexRow[], text: string): readonly In
   return [...found].sort((a, b) => tier.get(a.id)! - tier.get(b.id)!);
 }
 
+const ROAD_WORDS: Readonly<Record<string, string>> = { road: "rd", route: "rt", rte: "rt", highway: "hwy", mount: "mt", mountain: "mtn", parkway: "pkwy", turnpike: "tpke", drive: "dr", lane: "ln", avenue: "ave", street: "st" };
+const ROUTE_PREFIX = new Set(["rt", "hwy", "us", "sr", "state", "pa", "nj", "ny", "md", "de", "va", "wv"]);
+const roadWords = (text: string): readonly string[] => words(text).map((word) => ROAD_WORDS[word] ?? word);
+
+/** "Route 611", "pa 125", "River Rd": the rider means a road, not a town or a shop. */
+export function namesARoad(text: string): boolean {
+  const typed = roadWords(text);
+  return typed.some((word, index) => /^\d{1,4}$/.test(word) && ROUTE_PREFIX.has(typed[index - 1] ?? "")) || ["rd", "pike", "tpke", "pkwy", "hwy", "loop"].includes(typed.at(-1) ?? "");
+}
+
+/** Farther than this is another trip, not today's ride. */
+const NAMED_MILES = 150;
+
+/**
+ * The rides near enough to go to whose name holds every word typed, the last one perhaps half typed.
+ * A route number has to be that number, however the road is written: "rt 611" is "Route 611 North".
+ */
+export function ridesNamed(rows: readonly IndexRow[], text: string, origin: readonly [number, number] | undefined, count = 3): readonly IndexRow[] {
+  const typed = roadWords(text);
+  const wanted = typed.filter((word, index) => !(ROUTE_PREFIX.has(word) && /^\d{1,4}$/.test(typed[index + 1] ?? "")));
+  if (wanted.join("").length < 3) return [];
+  const found = rows.flatMap((row) => {
+    const miles = origin === undefined || row.p === null ? null : milesBetween(origin, row.p);
+    if (origin !== undefined && (miles === null || miles > NAMED_MILES)) return [];
+    const name = roadWords(row.n);
+    if (!wanted.every((word, index) => name.some((part) => part === word || (index === wanted.length - 1 && !/^\d+$/.test(word) && part.startsWith(word))))) return [];
+    return [{ row, starts: name[0]!.startsWith(wanted[0]!), miles: miles ?? 0 }];
+  });
+  return found.sort((a, b) => Number(b.starts) - Number(a.starts) || b.row.q - a.row.q || a.miles - b.miles).slice(0, count).map(({ row }) => row);
+}
+
 export interface NearResult {
   readonly rows: readonly IndexRow[];
   /** The radius the rides were found in; null when there were too few and the nearest were taken instead. */
