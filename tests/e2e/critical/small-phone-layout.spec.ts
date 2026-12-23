@@ -191,7 +191,10 @@ test.describe("QA-01 search with a weather alert at 320", () => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto("/");
     await expect(plannerMap(page)).toBeVisible();
-    await expect(page.locator(".og-conditions__pill")).toBeVisible();
+    // The warning opens on a tap: taking the focus once hid it mid-press, so it never did.
+    await page.locator(".og-conditions__pill").click();
+    await expect(page.locator(".og-conditions__panel")).toBeVisible();
+    await page.keyboard.press("Escape");
     const input = page.getByTestId("top-place-search");
     await input.click();
     await input.fill("Jim Thorpe PA");

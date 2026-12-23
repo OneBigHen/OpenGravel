@@ -293,7 +293,7 @@
 @media (max-width: 760px) { .og-conditions__pill[data-tone="info"] .og-conditions__note { display: none; } .og-conditions__note { max-width: 76px; } .og-conditions__full { display: none; } } @media (min-width: 761px) { .og-conditions__short { display: none; } }
 
 /* Typing a search: the weather steps aside on every phone, so the words typed have the whole bar (at 390 with an alert the field was 50px wide). */
-.og-top-search__bar:focus-within .og-conditions { display: none; }
+.og-top-search__bar:has(input:focus) .og-conditions { display: none; }
 
 /* Short phones (iPhone SE): bar 8px from the top, 48px tall, so the map keeps room for a ride. */
 @media (max-height: 700px) and (min-height: 501px) and (max-width: 760px) {
