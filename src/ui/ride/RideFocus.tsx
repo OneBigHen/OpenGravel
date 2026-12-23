@@ -119,6 +119,7 @@ import { LayeredMap } from "@/ui/layers/LayeredMap";
 import type { CameraView } from "@/ui/map/PlannerMap";
 import { RidePlacesMap } from "@/ui/places/RidePlacesMap";
 import { RideDetour } from "@/ui/ride/RideDetour";
+import { RideOpening } from "@/ui/ride/RideOpening";
 import { RoadBlockedMenuRow, RoadBlockedOverlay, RoadBlockedRailButton, RoadBlockedToast, roadBlockedRailShown, useRoadBlocked } from "@/ui/ride/RoadBlocked";
 import { RideStopSearch } from "@/ui/ride/RideStopSearch";
 import { RideFuelLine } from "@/ui/ride/RideFuelLine";
@@ -889,26 +890,7 @@ export function RideFocus({
   if (status === "loading" || (status === "ready" && viewModel === null)) {
     return (
       <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-layout={next ? "next" : undefined}>
-        <div className="og-ride__map" data-testid="ride-map-slot" />
-        <header className="og-ride__top">
-          <div className="og-ride__maneuver" data-testid="ride-maneuver" role="status" aria-live="polite">
-            <p className="og-ride__maneuver-action" data-testid="ride-recovery">
-              {statusMessage ?? "Starting your ride…"}
-            </p>
-          </div>
-        </header>
-        <footer className="og-ride__strip" data-testid="ride-strip-bar">
-          <div className="og-ride-metrics" role="group" aria-label="Ride readouts">
-            {["Speed", "Dist left", "Arrive"].map((caption) => (
-              <span key={caption} className="og-ride-metrics__slot">
-                <span className="og-ride-metrics__reading" aria-hidden="true">
-                  <span className="og-ride-metrics__value">—</span>
-                </span>
-                <span className="og-ride-metrics__caption">{caption}</span>
-              </span>
-            ))}
-          </div>
-        </footer>
+        <RideOpening message={statusMessage} />
       </main>
     );
   }

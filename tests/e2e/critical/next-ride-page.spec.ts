@@ -43,6 +43,7 @@ test.describe("a library ride's page in the redesign", () => {
     await openRide(page);
     await page.getByTestId("ride-page-start").click();
     await expect(page.getByRole("alert").filter({ hasText: "still open" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("next-starting")).toHaveCount(0);
     await expect(page).toHaveURL(/\/$/);
     // It stays put: the refused start does not try again by itself.
     await page.reload();

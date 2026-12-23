@@ -560,6 +560,9 @@ the primary button.
   gas until the rider asks for something else. The box used to sit under six stations, with its answers off the screen.
 - 2026-12-23: the redesigned turn card writes road names as signs do ("South Delaware Dr"), and names the next surface
   only within 5 miles.
+- 2026-12-23: a followed track starts from its own page with one tap, like every other ride. Its age and "not checked
+  against today's roads" stand right under Start; the stop on the home in between never said so. While the home hands
+  the ride over it wears the ride screen's opening, not its own card.
 
 ## Open proposals
 

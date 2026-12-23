@@ -23,7 +23,7 @@ import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
 import { waypointsFromIntent } from "@/application/library/library-service";
-import { peekApproach, requestApproach, toStartLine } from "@/application/ride-session/approach-request";
+import { peekApproach, requestApproach, startingFor, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isSavedLineCandidate } from "@/application/explore/ride-this";
 import type { RideId } from "@/domain/ride/ids";
@@ -39,6 +39,7 @@ import { clockLength } from "@/ui/next/ride-numbers";
 import { askLabel, askOf, firstAsk, isBlank, useRideAsk } from "@/ui/next/useRideAsk";
 import { OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
+import { RideOpening } from "@/ui/ride/RideOpening";
 import {
   usePlanCommand, usePlannerActiveRoute, usePlannerAnswerLifecycle, usePlannerGeometryCache, usePlannerPlaces,
   usePlannerScene, usePlannerStartRide, usePlannerViewModel, usePlannerVisibleSession,
@@ -236,6 +237,14 @@ export function NextPlanner({
   const { rideStart, handleStartPressed } = usePlannerStartRide({ rideActions, rideHandoff, sketchPanelProps: NO_SKETCH, sketchError: null, session, document, mayStart });
   const freeRide = rideActions?.freeRide;
 
+  // Started on its own page: this screen only hands the ride over, so it looks like the ride already.
+  const [handingOver, setHandingOver] = useState(() => startingFor() > 0);
+  useEffect(() => {
+    if (!handingOver) return;
+    const timer = window.setTimeout(() => setHandingOver(false), startingFor());
+    return () => window.clearTimeout(timer);
+  }, [handingOver]);
+
   const [asking, setAsking] = useState(false);
   const [finding, setFinding] = useState(false);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
@@ -256,15 +265,18 @@ export function NextPlanner({
   // Asking again changes nothing here, so the rider gets rides we do have.
   const outside = viewModel.failed && startError === null && session.error?.code === "outside-coverage";
   const refusal = rideHandoff.outcome === "refused" && !rideStart.resuming ? rideHandoff.message : null;
+  // Anything to say brings the home back; a ride still being read is not refused yet.
+  const handing = handingOver && problem === null && (refusal === null || rides.length === 0);
 
   return (
     <main className="og-next og-next--home" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
       <div className="og-next__map">
-        <PlannerMap scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" longPressEnabled={false} basemap={basemap}
+        {handing ? null : <PlannerMap scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" longPressEnabled={false} basemap={basemap}
           insets={insets} fitKey={fitKey} fitExtent={fitExtent} rideRevision={document.revision} retryToken={mapRetryToken}
           onLoadStatus={(status) => plannerUiStore.getState().setMapLoadStatus(status)}
-          {...(assetBasePath === undefined ? {} : { assetBasePath })} />
+          {...(assetBasePath === undefined ? {} : { assetBasePath })} />}
       </div>
+      {handing ? <div className="og-ride og-next__starting" data-layout="next" data-testid="next-starting"><RideOpening /></div> : null}
 
       <header className="og-next__top">
         <button type="button" className="og-next__pill" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}><span>{title}</span><Icon name="down" /></button>

@@ -1,3 +1,5 @@
+import { copyFileSync, mkdtempSync, readdirSync, readlinkSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -29,6 +31,20 @@ describe("basemap tile handler", () => {
   it("refuses an address that is not a tile", async () => {
     expect((await handleBasemapTile(get(), { z: "3", x: "8", y: "0" }, deps)).status).toBe(400);
     expect((await handleBasemapTile(get(), { z: "a", x: "0", y: "0" }, deps)).status).toBe(400);
+  });
+
+  it.runIf(process.platform === "linux")("opens an archive once, however many tiles are asked for together", async () => {
+    const root = mkdtempSync(join(tmpdir(), "og-tiles-"));
+    const name = readdirSync(deps.root).find((file) => file.endsWith(".pmtiles"))!;
+    copyFileSync(join(deps.root, name), join(root, name));
+    try {
+      const answers = await Promise.all(Array.from({ length: 12 }, () => handleBasemapTile(get(), at(14, -75.4375, 40.1375), { ...deps, root })));
+      expect(answers.map((response) => response.status)).toEqual(Array(12).fill(200));
+      const files = readdirSync("/proc/self/fd").flatMap((fd) => { try { return [readlinkSync(`/proc/self/fd/${fd}`)]; } catch { return []; } });
+      expect(files.filter((file) => file === join(root, name))).toHaveLength(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("is rate limited", async () => {
