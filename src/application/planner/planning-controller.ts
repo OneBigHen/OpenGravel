@@ -1047,10 +1047,15 @@ class PlanningSessionController implements PlanningController {
     }
     // The fast first-route answer and the full answer both carry the main
     // route; keep the first copy so the rider sees one card, not two.
-    const fresh = normalized.filter(
-      (incoming) => !run.candidates.some((known) => known.fingerprint === incoming.fingerprint),
-    );
-    run.candidates.push(...fresh);
+    // Providers are listed quickest first. The rides of the full answer go before
+    // what is left of the quick one: those were found without the search, and
+    // would fill the few places the rider sees.
+    const order = new Map(this.providers.map(({ id }, at) => [id, at]));
+    const place = order.get(provider.id) ?? 0;
+    const answer = normalized.map((incoming) => run.candidates.find((known) => known.fingerprint === incoming.fingerprint) ?? incoming);
+    const rest = run.candidates.filter((known) => !answer.includes(known));
+    const fuller = rest.filter((known) => (order.get(known.provider.providerId) ?? 0) > place);
+    run.candidates.splice(0, run.candidates.length, ...fuller, ...answer, ...rest.filter((known) => !fuller.includes(known)));
     this.advance(run);
   }
 
