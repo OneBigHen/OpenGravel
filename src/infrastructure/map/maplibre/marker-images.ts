@@ -57,6 +57,9 @@ const WHITE: Rgb = [255, 255, 255];
 const RIM: Rgb = [10, 16, 14];
 const GO: Rgb = [22, 138, 67];
 const INK: Rgb = [22, 29, 28];
+/** The County Atlas start: pine and paper, so it never reads as part of the red ride. */
+const PINE: Rgb = [18, 60, 50];
+const PAPER: Rgb = [255, 249, 233];
 
 /** Radii in device pixels from the image centre. */
 const R_RIM = 34;
@@ -125,6 +128,10 @@ function startFace(x: number, y: number): Rgb {
   return inTriangle(x, y, [-7, -12], [-7, 12], [13, 0]) ? WHITE : GO;
 }
 
+function atlasStartFace(x: number, y: number): Rgb {
+  return inTriangle(x, y, [-7, -12], [-7, 12], [13, 0]) ? PAPER : PINE;
+}
+
 /** A 4×4 checker clipped by the disc. */
 function finishFace(x: number, y: number): Rgb {
   const cell = 13;
@@ -138,9 +145,9 @@ function stopFace(): Rgb {
   return WHITE;
 }
 
-export function createMarkerImages(): readonly MarkerImage[] {
+export function createMarkerImages(atlas = false): readonly MarkerImage[] {
   return [
-    render(MARKER_IMAGE_IDS.start, startFace),
+    atlas ? render(MARKER_IMAGE_IDS.start, atlasStartFace, PAPER) : render(MARKER_IMAGE_IDS.start, startFace),
     render(MARKER_IMAGE_IDS.finish, finishFace),
     render(MARKER_IMAGE_IDS.stop, stopFace, INK),
   ];

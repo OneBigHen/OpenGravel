@@ -974,7 +974,7 @@ export async function createMapLibreHost(
    */
   let placePillImages = createPlacePillImages(palette);
   let puckImage = createPuckImage(palette);
-  const markerImages = [...createMarkerImages(), ...createSearchPinImages()];
+  const markerImages = [...createMarkerImages(options.dayTerrain === true), ...createSearchPinImages()];
   /** One arrow image per wind strength band (map-experience wave 3, item 13). */
   let windArrowImages = createWindArrowImages(palette);
   const searchLabelImages = new WeakMap<MapLibreMap, Set<string>>();

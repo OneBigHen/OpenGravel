@@ -361,7 +361,7 @@ function atlasSurfaceLayers(palette: MapPalette): readonly MapLayerSpec[] {
       id: MAP_LAYER_IDS.routeGravelDots, type: "line", source: MAP_SOURCE_IDS.routes,
       filter: ["all", equals("state", ROUTE_SURFACE_FEATURE_STATE), ["match", ["get", "surface"], ["gravel", "dirt"], true, false]],
       layout: LINE_LAYOUT,
-      paint: { "line-color": palette.routePlum, "line-width": core, "line-dasharray": [0, 1.7] },
+      paint: { "line-color": palette.routePlum, "line-width": ["interpolate", ["linear"], ["zoom"], 9, 5, 12, 6, 15, 10, 17, 16], "line-dasharray": [0, 2] },
     },
     { id: MAP_LAYER_IDS.routeUnknown, type: "line", source: MAP_SOURCE_IDS.routes, filter: unknown, layout: LINE_LAYOUT, paint: { "line-color": palette.routeCasing, "line-width": core } },
     {

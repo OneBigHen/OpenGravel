@@ -55,6 +55,8 @@ const NO_LINE: readonly Coordinate[] = [];
 const NO_SKETCH = { onDone: (): void => undefined };
 const AT_REST = { refineEditing: false, activeTool: "pan", placementTool: "idle" } as const;
 const SETTLE_MS = 110;
+/** The index tabs stand this far above the sheet; the rides are framed clear of them. */
+const INDEX_TABS_PX = 52;
 
 type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspaceProps, "rideDocumentStore" | "planningSessionStore">> & {
   /** Opens today's planner on this same ride. */
@@ -163,6 +165,8 @@ export function NextPlanner({
     const end = loop ? "Home" : "There";
     // How late is not known when getting to the start comes first, only that it is.
     if (toStart !== null) return late === null ? toStart : `${toStart} · ${end} after dark`;
+    // Hours past sunset says nothing to a rider who leaves in the dark.
+    if (late !== null && seconds !== undefined && late * 60 >= seconds) return "Dark all the way";
     return late === null ? null : `${end} ${formatDuration(late * 60)} after sunset`;
   };
 
@@ -176,7 +180,7 @@ export function NextPlanner({
     if (at === "full" && !wide) return;
     plannerUiStore.getState().setInsets(wide
       ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
-      : { top: 88, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 200)), left: 30 });
+      : { top: 88, right: 30, bottom: Math.round(Math.min(covered + INDEX_TABS_PX + 20, window.innerHeight - 200)), left: 30 });
   }, []);
   const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
