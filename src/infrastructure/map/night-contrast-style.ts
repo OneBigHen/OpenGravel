@@ -24,7 +24,8 @@
  *   ride line is the brightest line on the map, the city grid stays quiet and
  *   streets fade in only from zoom 10 to 14; gravel is tan at 80% and tracks
  *   are dashed, and a road with an unknown surface is grey and dotted, never
- *   painted as paved and never as gravel;
+ *   painted as paved and never as gravel; from zoom 13 to 15 roads lift and
+ *   contours sink, because a rider following the line needs the side roads;
  * - labels sit in a dark halo: place names are the brightest ink on the map,
  *   road names a step quieter, and no colour is pure white;
  * - patterns (wetland, pedestrian, cliff) are dropped rather than recoloured,
@@ -34,6 +35,8 @@
  *
  * Pure and dependency-free, so the repaint is unit-tested without a renderer.
  */
+
+import { contoursInFeet } from "./contour-feet";
 
 /** The hosted style Night terrain starts from. */
 export const NIGHT_CONTRAST_BASE_STYLE_URL = "mapbox://styles/mapbox/outdoors-v12";
@@ -71,6 +74,14 @@ export const NIGHT_CONTRAST = {
   unpaved: "#d6a862",
   /** Gravel stays tan (gravel is the product) but a step back from the ride line. */
   unpavedOpacity: 0.8,
+  /**
+   * The same three roads close up. At riding zoom the grid is gone and the road
+   * beside the line is the one a rider may have to take, so it has to be seen;
+   * the ride line is still far brighter than any of them.
+   */
+  motorwayNear: "#9aa5a0",
+  primaryNear: "#7f8c86",
+  minorNear: "#5c6963",
   path: "#3b4540",
   rail: "#3a443f",
   boundary: "#46504b",
@@ -78,6 +89,7 @@ export const NIGHT_CONTRAST = {
   label: "#dfe6e2",
   labelSoft: "#a2aea8",
   roadLabel: "#8b9690",
+  roadLabelNear: "#c6cfca",
   waterLabel: "#6f9bb3",
   halo: "#0b100e",
   shieldPlate: "#1d2724",
@@ -123,6 +135,11 @@ function unknownDots(): unknown {
   return ["case", HAS_SURFACE, SOLID, DOTTED];
 }
 
+/** Planning zooms keep `far`; from zoom 13 to 15, where a ride is followed, it becomes `near`. */
+function closeUp(far: unknown, near: unknown): unknown {
+  return ["interpolate", ["linear"], ["zoom"], 13, far, 15, near];
+}
+
 /**
  * Gravel is drawn half a pixel wider than the paved road of its class. The
  * zoom interpolation has to stay the top-level expression, so the `unpaved`
@@ -148,13 +165,16 @@ function roadBase(id: string): string {
 }
 
 function roadColour(base: string): unknown {
-  if (/motorway|trunk|major-link/.test(base)) return NIGHT_CONTRAST.motorway;
-  if (/^primary$|^minor-link$/.test(base)) return NIGHT_CONTRAST.primary;
-  if (/^secondary|^tertiary/.test(base)) return surfaceAware(NIGHT_CONTRAST.primary);
-  if (base === "minor") {
-    return ["match", ["get", "class"], "track", NIGHT_CONTRAST.unpaved, surfaceAware(NIGHT_CONTRAST.minor)];
+  if (/motorway|trunk|major-link/.test(base)) return closeUp(NIGHT_CONTRAST.motorway, NIGHT_CONTRAST.motorwayNear);
+  if (/^primary$|^minor-link$/.test(base)) return closeUp(NIGHT_CONTRAST.primary, NIGHT_CONTRAST.primaryNear);
+  if (/^secondary|^tertiary/.test(base)) {
+    return closeUp(surfaceAware(NIGHT_CONTRAST.primary), surfaceAware(NIGHT_CONTRAST.primaryNear));
   }
-  return surfaceAware(NIGHT_CONTRAST.minor);
+  if (base === "minor") {
+    const track = (road: string): unknown => ["match", ["get", "class"], "track", NIGHT_CONTRAST.unpaved, surfaceAware(road)];
+    return closeUp(track(NIGHT_CONTRAST.minor), track(NIGHT_CONTRAST.minorNear));
+  }
+  return closeUp(surfaceAware(NIGHT_CONTRAST.minor), surfaceAware(NIGHT_CONTRAST.minorNear));
 }
 
 /**
@@ -278,7 +298,11 @@ function repaintLine(layer: StyleLayer, paint: Record<string, unknown>): void {
       NIGHT_CONTRAST.contourIndex,
       NIGHT_CONTRAST.contour,
     ];
-    paint["line-opacity"] = ["match", ["get", "index"], [5, 10], 0.55, 0.35];
+    // Close up they sink under the roads: a height line must never look like a way out.
+    paint["line-opacity"] = closeUp(
+      ["match", ["get", "index"], [5, 10], 0.55, 0.35],
+      ["match", ["get", "index"], [5, 10], 0.25, 0.12],
+    );
   } else if (/national-park/.test(id)) {
     // Public land edge: one quiet dashed green line, not a bright band.
     paint["line-color"] = NIGHT_CONTRAST.parkEdge;
@@ -398,7 +422,7 @@ function repaintSymbol(layer: StyleLayer, paint: Record<string, unknown>): void 
       paint["text-color"] = water
         ? NIGHT_CONTRAST.waterLabel
         : road
-          ? NIGHT_CONTRAST.roadLabel
+          ? closeUp(NIGHT_CONTRAST.roadLabel, NIGHT_CONTRAST.roadLabelNear)
           : place
             ? NIGHT_CONTRAST.label
             : soft
@@ -451,5 +475,5 @@ export function toNightContrast<T extends StyleDocument>(style: T): T {
     .filter((layer) => !DROPPED_LAYER.test(layer.id))
     .filter((layer) => layer.source === undefined || layer.source in sources)
     .map(repaint);
-  return { ...style, sources, layers };
+  return { ...style, sources, layers: contoursInFeet(layers) };
 }

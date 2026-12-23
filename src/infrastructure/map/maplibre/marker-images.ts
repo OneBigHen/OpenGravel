@@ -186,8 +186,8 @@ function rgb(value: string, fallback: Rgb): Rgb {
 
 /**
  * The route's direction arrow (05 §11): a two-tone chevron, Paper on Ink by day
- * and Ink on Paper at night, so `icon-rotate: 0` line placement can turn it to
- * the direction of travel and it still reads on every basemap.
+ * and Ink on Paper at night, so line placement (with a quarter turn, `routeArrow`)
+ * can point it the way you ride and it still reads on every basemap.
  */
 export function createRouteArrowImage(palette: MapPalette, tone: RouteArrowTone): MarkerImage {
   const fill = tone === "night" ? rgb(palette.ink, INK) : rgb(palette.paper, WHITE);

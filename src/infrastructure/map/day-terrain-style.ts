@@ -17,6 +17,8 @@
  * mutated.
  */
 
+import { contoursInFeet } from "./contour-feet";
+
 export const DAY_TERRAIN = {
   land: "#f2ede0",
   wood: "#d3dcbc",
@@ -173,5 +175,5 @@ export function toDayTerrain<T extends StyleDocument>(style: T): T {
     else if (layer.type === "symbol") paintSymbol(layer, paint);
     return { ...layer, paint };
   });
-  return { ...style, layers };
+  return { ...style, layers: contoursInFeet(layers) };
 }
