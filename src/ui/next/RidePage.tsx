@@ -25,7 +25,6 @@ import type { ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { PlannerMap } from "@/ui/map/PlannerMap";
 import { Icon } from "@/ui/next/icons";
 import { clockLength, storedSurface } from "@/ui/next/ride-numbers";
-import { rideShape } from "@/ui/next/ride-shape";
 import { useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
 import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
@@ -73,8 +72,8 @@ function RideNumbers({ entry, surface }: { readonly entry: CatalogEntry; readonl
   const time = minutes === null ? null : clockLength(minutes * 60);
   const miles = entry.distanceKm === null ? null : (entry.distanceKm * 1000) / METERS_PER_MILE;
   const ground = storedSurface(surface);
-  // Nothing measured at all: the details say so in words, not a lone "unknown" where the numbers go.
-  if (time === null && miles === null && !surface) return null;
+  // Nothing measured at all: the details say it in words, not a lone "unpaved" where the numbers go.
+  if (time === null && miles === null) return null;
   return (
     <p className="og-next__nums" data-testid="ride-page-numbers">
       {time === null ? null : <span><b>{known ? "" : "~"}{time.value}</b> {time.unit}</span>}
@@ -84,9 +83,11 @@ function RideNumbers({ entry, surface }: { readonly entry: CatalogEntry; readonl
   );
 }
 
-export function RidePage({ entry, line, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, note, problem, children, overlay }: {
+export function RidePage({ entry, line, rating = null, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, note, problem, children, overlay }: {
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
+  /** "4.5 of 5 on BestBikingRoads": riders' own rating there, never ours. */
+  readonly rating?: string | null;
   /** "Standout · Twisty" or "Trail area", in the library's own words. */
   readonly kind: string | null;
   readonly surface: string | null;
@@ -127,8 +128,7 @@ export function RidePage({ entry, line, kind, surface, curves, away, back, backS
   const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
   const open = level !== "low" || wide;
-  const about = [kind, away, curves].filter((part) => part !== null && part !== "");
-  const shape = useMemo(() => rideShape(line, undefined), [line]);
+  const about = [kind, curves, away].filter((part): part is string => part !== null && part !== "").flatMap((part) => part.split(" · "));
 
   // The same arithmetic as the home's cards, so a ride never loses its warning on the way in.
   const minute = useMinuteClock(line.length > 1);
@@ -154,14 +154,14 @@ export function RidePage({ entry, line, kind, surface, curves, away, back, backS
         <div ref={headRef} onPointerDown={onPointerDown}>
           <button type="button" className="og-next__grip" data-testid="ride-page-grip" aria-expanded={level !== "low"} onClick={step}
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
-          <div className="og-next__card og-ride-page__card">
-            <div className="og-next__card-text">
-              <h1>{entry.name}</h1>
+          <div className="og-ride-page__head">
+            <h1 data-long={entry.name.length > 36 ? "" : undefined}>{entry.name}</h1>
+            {rating === null && about.length === 0 && late === null ? null : <p className="og-next__facts" data-testid="ride-page-facts">
               {late === null ? null : <span data-tone="warn">{`${loop ? "Home" : "There"} ${note === null ? `${formatDuration(late * 60)} after sunset` : "after dark"}`}</span>}
-              {about.length === 0 ? null : <span>{about.join(" · ")}</span>}
-              {credit}
-            </div>
-            {shape.length === 0 ? null : <svg className="og-next__shape" viewBox="0 0 100 100" aria-hidden="true">{shape.map((piece, index) => <path key={index} d={piece.path} />)}</svg>}
+              {rating === null ? null : <span data-testid="ride-page-rating"><b>{rating}</b></span>}
+              {about.map((part) => <span key={part}>{part}</span>)}
+            </p>}
+            {credit}
             <RideNumbers entry={entry} surface={surface} />
           </div>
           {problem === null ? null : <p className="og-next__problem" role="alert">{problem}</p>}

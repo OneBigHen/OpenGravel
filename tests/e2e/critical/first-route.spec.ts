@@ -178,7 +178,8 @@ test("idle: the planner asks for a start and offers a loop from here", async ({
   // The sheet re-lays out for a loop over one frame (its heading becomes "Build a loop"), moving the
   // switch ~40 px: a click aimed in that frame lands beside it. Switch back once the layout settles.
   await expect(page.getByRole("heading", { name: "Build a loop" })).toBeVisible();
-  await page.getByTestId("ride-shape-destination").check({ force: true });
+  // On a slow machine the heading can be up a frame before the switch stops moving, so the click is made again.
+  await expect(async () => page.getByTestId("ride-shape-destination").check({ force: true, timeout: 2_000 })).toPass({ timeout: 10_000 });
   await expect(plan).toHaveText("Create ride");
 
   // Arming the tool is the one time a tap places a point (maps-for-riders §1),

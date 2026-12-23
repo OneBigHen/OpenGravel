@@ -29,7 +29,7 @@ export function RideCreditLine({
   );
   return (
     <p className={classes} data-testid="ride-credit">
-      {credit.author === null ? <>Route from {source} · author unknown</> : <>Route by {credit.author} · {source}</>}
+      {credit.author === null ? <>Route from {source} · author unknown</> : credit.sourceName === credit.author || credit.sourceName.startsWith(`${credit.author} — `) ? <>Route from {source}</> : <>Route by {credit.author} · {source}</>}
     </p>
   );
 }
