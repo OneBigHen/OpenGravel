@@ -30,7 +30,7 @@ function place(id: string, name: string, category: InterestingPlace["category"],
 describe("which events are worth a ride", () => {
   it("keeps rider events and leaves classes, story times and library nights out", () => {
     expect(eventTheme(event("Thursday Bike Night"))?.theme).toBe("moto");
-    expect(eventTheme(event("Trivia Night", { venue: "Crooked Eye Brewery" }))?.label).toBe("Trivia at a brewery or winery");
+    expect(eventTheme(event("Trivia Night", { venue: "Crooked Eye Brewery" }))?.label).toBe("Trivia at a brewery");
     expect(eventTheme(event("Holiday Light Show at Shady Brook Farm"))?.theme).toBe("lights");
     expect(eventTheme(event("Bristol Indoor Flea Market", { category: "market" }))?.theme).toBe("market");
     for (const dull of ["Baby Storytime", "Chair Yoga (Virtual)", "Movie Matinee: Misery", "Christmas Eve Worship", "Unlock the Box"]) {

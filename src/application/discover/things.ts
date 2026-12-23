@@ -42,11 +42,15 @@ const THEMES: readonly (ThingTheme & { readonly title: RegExp })[] = [
   { theme: "show", weight: 2, label: "Big outdoor show", title: /\b(rodeo|air ?show|balloon festival|demolition derby|monster trucks?|tractor pull|renaissance fa(?:i)?re)\b/i },
   { theme: "foodtruck", weight: 2, label: "Food trucks", title: /\bfood[ -]?trucks?\b/i },
   { theme: "lights", weight: 1.9, label: "Holiday lights", title: /\b(light shows?|light displays?|(?:holiday|christmas|winter) lights|lights? (?:meander|spectacular|festival|trail|walk|stroll)|luminature|illumination|tree lighting|lantern festival)\b/i },
-  { theme: "festival", weight: 1.7, label: "Festival", title: /\b(festival|fest|fair|faire|carnival|parade|oktoberfest)\b/i },
+  { theme: "festival", weight: 1.7, label: "Festival", title: /\b(festival|fest|fair|faire|carnival|parade|oktoberfest|block party)\b/i },
   { theme: "market", weight: 1.5, label: "Market", title: /\b((?:farmers'?|flea|holiday|christmas|winter|night|makers'?|artisans?|vintage|pop[ -]?up|craft) (?:market|bazaar|show)|craft fair|bazaar|christkindl\w*)\b/i },
   { theme: "history", weight: 1.3, label: "Living history", title: /\b(re-?enactment|encampment|living history|candlelight tours?|historic (?:house )?tour|muster)\b/i },
   { theme: "outdoors", weight: 0.9, label: "Outdoors", title: /\b(first day hike|bonfire|stargazing|star party)\b/i },
 ];
+
+function drinkPlace(text: string): string {
+  return /winery|vineyard/i.test(text) ? "a winery" : /cider/i.test(text) ? "a cidery" : /distill/i.test(text) ? "a distillery" : "a brewery";
+}
 
 export function eventTheme(place: NearbyPlace): ThingTheme | null {
   const title = place.name;
@@ -59,15 +63,15 @@ export function eventTheme(place: NearbyPlace): ThingTheme | null {
   const named = THEMES.find((theme) => theme.title.test(title));
   // A brewery is a stop of its own, whatever is on there.
   if (DRINK_VENUE.test(venue) || DRINK_VENUE.test(title)) {
-    const label = /trivia|quizzo/i.test(title) ? "Trivia at a brewery or winery"
-      : /music|band|live|acoustic|jam|open mic/i.test(title) || place.category === "music" ? "Live music at a brewery or winery"
-        : named !== undefined ? `${named.label} at a brewery or winery`
-          : "At a brewery or winery";
+    const at = drinkPlace(`${venue} ${title}`);
+    const label = /trivia|quizzo|quiz\b/i.test(title) ? `Trivia at ${at}`
+      : /music|band|live|acoustic|jam|open mic/i.test(title) || place.category === "music" ? `Live music at ${at}`
+        : named !== undefined ? `${named.label} at ${at}`
+          : `At ${at}`;
     return { theme: "brewery", weight: Math.max(1.8, named?.weight ?? 0), label };
   }
   if (named !== undefined) return named;
   if (place.category === "market") return { theme: "market", weight: 1.4, label: "Market" };
-  if (place.category === "festival") return { theme: "festival", weight: 1.5, label: "Festival" };
   return null;
 }
 
