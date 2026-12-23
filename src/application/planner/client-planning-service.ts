@@ -48,7 +48,9 @@ import { isUsableEvidence } from "@/domain/evidence/types";
 import { withOfflineFallback, type OfflineRouteEngine } from "@/application/offline/offline-route-fallback";
 import { createOfflineRouteEngine } from "@/infrastructure/offline/offline-route-engine";
 import { RegionDownloadStore } from "@/infrastructure/offline/region-download-store";
-import { createApiRouteProvider, type ApiRouteProvider } from "@/infrastructure/routing/api-provider";import { profileFor as graphHopperProfileFor } from "@/infrastructure/routing/graphhopper/profiles";
+import { createApiRouteProvider, type ApiRouteProvider } from "@/infrastructure/routing/api-provider";
+import { createRecentAnswers } from "@/infrastructure/routing/recent-answers";
+import { profileFor as graphHopperProfileFor } from "@/infrastructure/routing/graphhopper/profiles";
 import type { GeometryPayload } from "@/domain/geometry/types";
 import type { GeometryRef, RideId } from "@/domain/ride/ids";
 import type { RideIntent } from "@/domain/ride/types";
@@ -116,6 +118,8 @@ export interface ClientPlanningServiceOptions {
   readonly now?: () => string;
   readonly includeAlternatives?: boolean;
   readonly routePlanPath?: string;
+  /** Coming back to the same ride within minutes shows its rides again at once. */
+  readonly reuseRecentAnswers?: boolean;
   /**
    * Plans from downloaded offline regions when the planner cannot be reached.
    * The browser's worker-backed engine by default; `null` turns it off.
@@ -124,6 +128,9 @@ export interface ClientPlanningServiceOptions {
   /** Local-only recorded ride history; never sent to a provider. */
   readonly localHistoryReader?: () => Promise<readonly Pick<LibraryExploreRide, "geometry" | "riddenAt">[]>;
 }
+
+/** The rides of the last few minutes, shared by each planner this page opens. */
+const recentAnswers = createRecentAnswers();
 
 /** The one offline engine a page owns: each request still gets its own worker. */
 let sharedOfflineEngine: ReturnType<typeof createOfflineRouteEngine> | null | undefined;
@@ -279,7 +286,9 @@ export function createClientPlanningService(
   options: ClientPlanningServiceOptions = {},
 ): ClientPlanningService {
   const geometryStore = options.geometryStore ?? createMemoryGeometryStore();
+  const recent = options.reuseRecentAnswers === true ? { recent: recentAnswers } : {};
   const apiProvider = createApiRouteProvider({
+    ...recent,
     ...(options.fetcher === undefined ? {} : { fetcher: options.fetcher }),
     ...(options.routePlanPath === undefined ? {} : { path: options.routePlanPath }),
   });
@@ -291,6 +300,7 @@ export function createClientPlanningService(
       ? createApiRouteProvider({
           ...(options.fetcher === undefined ? {} : { fetcher: options.fetcher }),
           ...(options.routePlanPath === undefined ? {} : { path: options.routePlanPath }),
+          ...recent,
           firstRouteOnly: true,
         })
       : null;

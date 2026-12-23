@@ -113,10 +113,14 @@ export interface PreparedRoute {
   readonly instructions?: readonly RouteInstruction[];
   /** A kept plan's own notices (basic routing, road work), shown again on reopen. */
   readonly warnings?: readonly RouteWarning[];
+  /** False for a first look: rides were still being found and road work still checked. */
+  readonly settled?: false;
 }
 
 /** A kept plan is reused for this long; after that its road facts are planned again. */
 export const PLANNED_ROUTE_REUSE_MS = 6 * 60 * 60 * 1000;
+/** A first look has had only the quick road checks, so it only covers a quick reopen. */
+export const FIRST_LOOK_REUSE_MS = 10 * 60 * 1000;
 
 function browserStorage(): PreparedRouteStorage | null {
   if (typeof window === "undefined") return null;
@@ -584,6 +588,7 @@ function parsePreparedRoute(value: unknown): PreparedRoute | null {
     ...(publishedFacts === undefined ? {} : { publishedFacts }),
     ...(instructions === undefined ? {} : { instructions: instructions as readonly RouteInstruction[] }),
     ...(warnings === undefined ? {} : { warnings: warnings as readonly RouteWarning[] }),
+    ...(record["settled"] === false ? { settled: false as const } : {}),
   };
 }
 
@@ -657,7 +662,7 @@ export function readKeptRoute(
   if (kept === null || kept.rideId !== rideId) return null;
   // A kept plan's closures and access were checked when it was planned: past a
   // few hours the ride is planned again instead of reopening on old road facts.
-  if (kept.origin === "planned" && !(Date.now() - Date.parse(kept.preparedAt) <= PLANNED_ROUTE_REUSE_MS)) return null;
+  if (kept.origin === "planned" && !(Date.now() - Date.parse(kept.preparedAt) <= (kept.settled === false ? FIRST_LOOK_REUSE_MS : PLANNED_ROUTE_REUSE_MS))) return null;
   return kept;
 }
 
@@ -737,13 +742,16 @@ const PREPARED_PROVIDER: Readonly<Record<PreparedRouteOrigin, string>> = {
  * ride instead of planning it again (live QA 2026-12-13: on a phone, coming
  * back to the app replanned the loop and changed the ride). It is the same
  * kept line an Explore ride uses: an edit replans as always and forgets it.
- * Writes only when the kept route would change.
+ * Writes only when the kept route would change. The first ride shown is kept too:
+ * a rider who leaves before the rest are found waited for it all over again
+ * (live QA 2026-12-22).
  */
 export function keepPlannedRoute(
   snapshot: PlanningSessionSnapshot,
   options: { readonly storage?: PreparedRouteStorage | null } = {},
 ): void {
-  if (snapshot.phase !== "ready") return;
+  const settled = snapshot.phase === "ready";
+  if (!settled && snapshot.phase !== "primary-ready" && snapshot.phase !== "alternatives-loading") return;
   const bundle = snapshot.committedBundle;
   if (bundle === null || bundle.rideRevision !== snapshot.identity.rideRevision) return;
   const chosen = bundle.candidates.find((candidate) => candidate.id === bundle.selectedRouteId);
@@ -766,11 +774,12 @@ export function keepPlannedRoute(
     evidence: chosen.evidence,
     ...(chosen.instructions === undefined ? {} : { instructions: chosen.instructions }),
     ...(chosen.warnings.length === 0 ? {} : { warnings: chosen.warnings }),
+    ...(settled ? {} : { settled: false as const }),
   };
   try {
     const current = parsePreparedRoute(JSON.parse(storage.getItem(KEPT_ROUTE_STORAGE_KEY) ?? "null"));
-    if (current !== null && current.rideId === record.rideId && current.rideRevision === record.rideRevision
-      && current.geometryRef === record.geometryRef && current.origin === "planned") return;
+    if (current !== null && current.rideId === record.rideId && current.rideRevision === record.rideRevision && current.origin === "planned"
+      && current.geometryRef === record.geometryRef && (current.settled === record.settled || !settled)) return;
     storage.setItem(KEPT_ROUTE_STORAGE_KEY, JSON.stringify(record));
   } catch {
     // Not keeping it only costs a replan after a reload, as before.
