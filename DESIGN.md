@@ -537,6 +537,8 @@ the primary button.
   listed again as a standout.
 - 2026-12-23: a ride's Gas section says the longest dry stretch in bold, then the first pump, the bike's range and
   that hours were not checked. It never says "you're fine". Facts that wrap carry no dot at the end of a line.
+- 2026-12-23: the ride map's search button opens "Stops ahead" alone, already answered with gas, and Close goes back
+  to the map. It used to open the whole ride menu with the answer below the fold.
 
 ## Open proposals
 

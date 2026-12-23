@@ -6,7 +6,7 @@
  * measured on the ride's own line:
  *
  * - **On a guided ride** a place is placed by the distance along the line ahead
- *   of the rider (`projectAlong`), so the list reads in riding order, and the
+ *   of the rider (`nextPassAlong`), so the list reads in riding order, and the
  *   estimate of what stopping there costs is derived from the line's own
  *   remaining distance and time, not from a guess about road speed.
  * - **In Free Ride there is no line**, so distance from the rider is the only
@@ -19,7 +19,7 @@
  * reorders what the geocoder already returned.
  */
 
-import { METERS_PER_MILE, haversineMeters, projectAlong, type LngLat } from "@/application/map-layers";
+import { METERS_PER_MILE, haversineMeters, nextPassAlong, riderAlong as alongOfRider, type LngLat } from "@/application/map-layers";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -54,6 +54,8 @@ export interface AlongRidePlaceInput {
   /** The line the rider is following; empty (or one point) in Free Ride. */
   readonly line: readonly Coordinate[];
   readonly position: Coordinate | null;
+  /** How far along the line the navigation holds the rider, or `null` when it can't say. */
+  readonly alongMeters?: number | null;
   /** The ride's own measured distance and time left, for the detour estimate. */
   readonly remainingMeters?: number | null;
   readonly remainingSeconds?: number | null;
@@ -109,12 +111,12 @@ export function alongRidePlaces(input: AlongRidePlaceInput): readonly AlongRideP
   const pace = remainingPaceMetersPerSecond(input.remainingMeters, input.remainingSeconds);
   // Where the rider sits on the line is the same for every answer.
   const riderAlong = onLine && position !== null
-    ? projectAlong(line, lngLat(position)).alongMeters
+    ? alongOfRider(line, lngLat(position), input.alongMeters)
     : null;
 
   const rows: AlongRidePlace[] = places.map((place) => {
     if (riderAlong !== null) {
-      const projected = projectAlong(line, lngLat(place.coordinate));
+      const projected = nextPassAlong(line, lngLat(place.coordinate), riderAlong);
       const aheadMeters = projected.alongMeters - riderAlong;
       return {
         place,

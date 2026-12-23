@@ -97,6 +97,8 @@ export interface RideStopSearchProps {
   readonly position: Coordinate | null;
   /** The line the rider is following; empty in Free Ride. */
   readonly routeLine: readonly Coordinate[];
+  /** How far along the line the navigation holds the rider, or `null` when it can't say. */
+  readonly alongMeters?: number | null;
   /** The ride's own distance and time left, for the detour estimate. */
   readonly remainingMeters?: number | null;
   readonly remainingSeconds?: number | null;
@@ -113,6 +115,7 @@ export function RideStopSearch({
   search,
   position,
   routeLine,
+  alongMeters = null,
   remainingMeters = null,
   remainingSeconds = null,
   busy,
@@ -206,6 +209,7 @@ export function RideStopSearch({
           places: answer.places,
           line: routeLine,
           position,
+          alongMeters,
           remainingMeters,
           remainingSeconds,
         })

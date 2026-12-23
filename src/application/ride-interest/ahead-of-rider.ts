@@ -9,7 +9,7 @@
  * while the rider rides.
  */
 
-import { METERS_PER_MILE, projectAlong } from "@/application/map-layers/along";
+import { METERS_PER_MILE, nextPassAlong, riderAlong } from "@/application/map-layers/along";
 import type { LngLat } from "@/application/map-layers/types";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -30,6 +30,8 @@ export interface AheadOptions {
   readonly maxAheadMiles?: number;
   /** A point this close behind the rider still counts as "just here", not passed. */
   readonly behindToleranceMiles?: number;
+  /** How far along the line the navigation holds the rider, when it knows. */
+  readonly alongMeters?: number | null;
 }
 
 const DEFAULT_CORRIDOR_MILES = 1.5;
@@ -57,11 +59,11 @@ export function pointsAheadOfRider(
   const maxAheadMeters = (options.maxAheadMiles ?? DEFAULT_MAX_AHEAD_MILES) * METERS_PER_MILE;
   const behindMeters = (options.behindToleranceMiles ?? DEFAULT_BEHIND_TOLERANCE_MILES) * METERS_PER_MILE;
   const line = toLine(routeLine);
-  const here = projectAlong(line, [position.lon, position.lat]).alongMeters;
+  const here = riderAlong(line, [position.lon, position.lat], options.alongMeters);
 
   const results: AheadRideInterestPoint[] = [];
   for (const point of points) {
-    const projected = projectAlong(line, [point.coordinate.lon, point.coordinate.lat]);
+    const projected = nextPassAlong(line, [point.coordinate.lon, point.coordinate.lat], here - behindMeters);
     if (projected.offMeters > corridorMeters) continue;
     const aheadMeters = projected.alongMeters - here;
     if (aheadMeters < -behindMeters || aheadMeters > maxAheadMeters) continue;

@@ -1,3 +1,11 @@
+/* Opened from the map's search button, the sheet is the stop finder and nothing else. */
+.og-ride__sheet[data-finding]:has(> .og-ride__detour) > :not(.og-ride__detour) { display: none; }
+.og-ride__sheet[data-finding] > .og-ride__detour { gap: 8px; overflow: visible; background: none; }
+.og-ride__sheet[data-finding] > .og-ride__detour > * + * { border-top: 0; }
+.og-ride__sheet[data-finding] .og-ride__detour-actions { padding: 0; }
+.og-ride-search__head { padding-top: 12px; display: flex; align-items: center; justify-content: space-between; padding-left: 4px; }
+.og-ride-search__head h2 { margin: 0; font-size: var(--og-text-headline); }
+
 .og-ride-search {
   display: flex;
   flex-direction: column;
@@ -44,7 +52,8 @@
 .og-ride-search__chips .og-ride-search__chip {
   flex: 1 1 120px;
 }
-.og-ride-search__chip[aria-pressed="true"] {
+:is(.og-ride-search__chip, .og-ride__detour-actions .og-ride__action)[aria-pressed="true"] {
+  background: var(--og-selected);
   border-color: var(--og-primary);
   box-shadow: inset 0 0 0 1px var(--og-primary);
 }
