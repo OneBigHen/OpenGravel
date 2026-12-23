@@ -207,6 +207,21 @@ describe("TomTom fallback geocoder", () => {
     expect(JSON.stringify(places)).not.toContain("secret-key");
   });
 
+  it("still finds towns and addresses when the search credits have run out", async () => {
+    const paths: string[] = [];
+    const fetcher = vi.fn(async (input: URL) => {
+      paths.push(input.pathname);
+      return input.pathname.includes("/search/2/search/")
+        ? jsonResponse({ detailedError: { code: "InsufficientFunds" } }, 403)
+        : jsonResponse({ results: [{ type: "Geography", id: "jt", address: { municipality: "Jim Thorpe", countrySubdivision: "PA", countryCode: "US" }, position: { lat: 40.8757, lon: -75.7324 } }] });
+    });
+    const geocoder = createTomTomGeocoder({ apiKey: "k", fetcher: fetcher as unknown as typeof fetch });
+    expect((await geocoder.search("jim thorpe")).map((place) => place.label)).toEqual(["Jim Thorpe, PA"]);
+    expect(paths.at(-1)).toBe("/search/2/geocode/jim%20thorpe.json");
+    // It does not know businesses: "gas" must not answer with a town called Gas.
+    await expect(geocoder.search("gas station", { osmTags: ["amenity:fuel"] })).rejects.toBeInstanceOf(GeocoderUnavailableError);
+  });
+
   it("reverse geocodes to a street address", async () => {
     const fetcher = vi.fn(async () => jsonResponse({ addresses: [{ address: { streetNameAndNumber: "30 River Street", municipality: "Jim Thorpe", countrySubdivision: "PA", countryCode: "US" } }] }));
     const place = await createTomTomGeocoder({ apiKey: "k", fetcher: fetcher as unknown as typeof fetch }).reverse({ lat: 40.8693, lon: -75.7353 });
