@@ -61,7 +61,7 @@ test.describe("the redesigned library", () => {
 
     // It keeps its name.
     const nums = page.getByTestId("next-ride-card").first().locator(".og-next__nums");
-    const card = page.getByTestId("next-ride-card").first();
+    const card = page.getByTestId("next-ride-lead");
     await expect(card).toContainText("Lehigh test ride", { timeout: 20_000 });
 
     const before = (await nums.textContent()) ?? "";
@@ -87,12 +87,12 @@ test.describe("the redesigned library", () => {
     await page.goto("/?ui=next");
     const save = page.getByTestId("next-save");
     await expect(page.getByTestId("next-other")).toBeAttached({ timeout: 20_000 });
-    const name = await page.getByTestId("next-ride-card").first().locator("strong").innerText();
+    const name = await page.getByTestId("next-ride-lead").locator("strong").innerText();
     await save.click();
     await expect(save).toHaveAttribute("aria-pressed", "true");
     await page.goto("/rides?tab=saved");
     await page.getByRole("button", { name: `Open ${name}` }).click();
-    await expect(page.getByTestId("next-ride-card").first()).toContainText(name, { timeout: 20_000 });
+    await expect(page.getByTestId("next-ride-lead")).toContainText(name, { timeout: 20_000 });
     await expect(save).toHaveAttribute("aria-pressed", "true");
   });
 });

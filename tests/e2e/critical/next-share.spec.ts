@@ -47,7 +47,7 @@ test.describe("sharing a ride on the redesign", () => {
       await expect(theirs.getByRole("heading", { name: "Sunday with Sam" })).toBeVisible();
       await expect(theirs.getByText("Exact road blurred")).toBeVisible();
       await theirs.getByTestId("ride-this-shared").click();
-      await expect(theirs.getByTestId("next-ride-card").first()).toContainText("Sunday with Sam", { timeout: 20_000 });
+      await expect(theirs.getByTestId("next-ride-lead")).toContainText("Sunday with Sam", { timeout: 20_000 });
 
       await page.getByTestId("next-share-remove").click();
       await expect(page.getByTestId("next-share-note")).toContainText("Link removed");

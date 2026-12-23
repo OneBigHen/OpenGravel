@@ -140,7 +140,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 @media (max-width: 360px) {
   .og-next .og-next__card { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .og-next__shape, .og-next--home .og-next__top nav span { display: none; }
-  .og-next--home .og-next__top :is(.og-next__pill, nav .og-next__pill) { padding-inline: 12px; }
+  .og-next--home .og-next__top .og-next__pill { padding-inline: 12px; font-size: var(--og-text-meta); }
   .og-next--home .og-next__pager .og-next__card { padding-inline: 8px; }
   .og-next__nums { align-self: stretch; gap: 12px; }
   .og-next__nums b { font-size: var(--og-text-headline); }

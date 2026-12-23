@@ -33,7 +33,7 @@ test.describe("a library ride's page in the redesign", () => {
     await expect(page).toHaveURL(/\/ride$/, { timeout: 60_000 });
     await expect(page.getByTestId("ride-focus")).toBeVisible();
     await page.goto("/");
-    await expect(page.getByTestId("next-ride-card").first()).toContainText(name, { timeout: 20_000 });
+    await expect(page.getByTestId("next-ride-lead")).toContainText(name, { timeout: 20_000 });
   });
 
   test("Start never runs over a ride that is still open", async ({ page }) => {
@@ -59,12 +59,12 @@ test.describe("a library ride's page in the redesign", () => {
     await expect(page.getByTestId("ride-page-details")).toContainText("Closures not checked for this ride");
     await page.evaluate(() => {
       const seen: string[] = []; Object.assign(window, { seen });
-      new MutationObserver(() => document.querySelectorAll('[data-testid="next-ride-card"] strong, .og-next__problem').forEach((element) => { const text = element.textContent ?? ""; if (!seen.includes(text)) seen.push(text); }))
+      new MutationObserver(() => document.querySelectorAll('[data-testid="next-ride-lead"] strong, .og-next__problem').forEach((element) => { const text = element.textContent ?? ""; if (!seen.includes(text)) seen.push(text); }))
         .observe(document.body, { subtree: true, childList: true, characterData: true });
     });
     await page.getByTestId("ride-page-open").click();
-    await expect(page.getByTestId("next-ride-card").first()).toContainText(name, { timeout: 20_000 });
-    await expect(page.getByTestId("next-ride-card").first()).toContainText(ground);
+    await expect(page.getByTestId("next-ride-lead")).toContainText(name, { timeout: 20_000 });
+    await expect(page.getByTestId("next-ride-lead")).toContainText(ground);
     await expect(page.getByTestId("start-ride")).toBeEnabled();
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([name]);
   });
