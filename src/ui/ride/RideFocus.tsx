@@ -1331,7 +1331,9 @@ export function RideFocus({
                 {cardNote === null ? null : (
                   <p className="og-ride__off-route-distance" data-testid="ride-card-note">{cardNote}</p>
                 )}
-                {guidance.kind === "suspended" && guidance.reason === "not-moving" && navigation?.activity === "paused" ? (
+                {guidance.kind === "suspended" && guidance.reason === "not-moving" && navigation?.activity === "paused"
+                  // One Resume: today's ride screen holds the menu open on a pause, and the menu has it.
+                  && (next || !sheetVisible) ? (
                   <div className="og-ride__off-route-actions">
                     <button
                       type="button"
