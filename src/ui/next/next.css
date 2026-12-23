@@ -53,6 +53,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 @keyframes og-next-wait { to { opacity: 0.35; } }
 .og-next .og-next__problem { display: block; width: 100%; margin: 0; padding: 10px 20px 0; background: none; text-align: left; font-size: var(--og-text-meta); font-weight: 700; color: var(--og-warn); }
 .og-next__act { display: flex; gap: 10px; padding: 12px 16px; }
+.og-next__kept { padding: 0 20px 10px; }
 .og-next .og-next__go { flex: 1; min-height: 56px; border-radius: var(--og-radius-card); background: var(--og-primary); color: var(--og-on-primary); font-size: var(--og-text-headline); font-weight: 800; }
 .og-next .og-next__go:disabled { opacity: 0.45; }
 .og-next .og-next__second { min-height: 56px; padding: 0 20px; border-radius: var(--og-radius-card); background: var(--og-surface-2); font-weight: 700; }
@@ -78,6 +79,9 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__ask h2 { margin: 0; outline: 0; font: 700 var(--og-text-title)/1.15 var(--og-face-display); letter-spacing: -0.01em; }
 .og-next__choices { display: grid; gap: 8px; margin: 18px 0 0; padding: 0; border: 0; }
 .og-next__choices[data-kind="time"] { grid-template-columns: repeat(4, 1fr); }
+.og-next__choices[data-kind="leave"] { grid-template-columns: repeat(3, 1fr); }
+/* An iPhone sizes its own date field, too short and too wide, until its look is taken off. */
+.og-next__choices .og-next__when { position: static; grid-column: 1 / -1; -webkit-appearance: none; appearance: none; min-width: 0; height: 52px; padding: 0 14px; border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-control); background: var(--og-surface); color: var(--og-ink); font: inherit; opacity: 1; }
 .og-next__choices legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
 .og-next__choices label { position: relative; display: block; }
 .og-next__choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }

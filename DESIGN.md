@@ -153,6 +153,10 @@ the primary button.
 - 2026-12-22 Day map, behind the same switch: OpenGravel's own "Day terrain" (`day-terrain-style.ts`), the partner of
   Night terrain: warm paper land, sage woods, brown hill shade, pale gold main roads, recorded gravel in tan `#b07a35`.
   An unrecorded surface keeps the plain road colour. Mapbox Outdoors and OpenFreeMap get the same colours.
+- 2026-12-22 Leaving later, behind the same switch: the question also asks when (Now, Tomorrow 9 AM, a time of the rider's
+  own) and the pill leads with the day. The rides are planned, and their light judged, for that time; once it has gone by
+  the ride leaves now. A Library, saved or imported ride asks in its sheet and keeps its exact line. A saved ride offers
+  "Keep for no signal" under Start, and a ride outside the tuned area says "Basic routing" on its card.
 - 2026-12-22 Sharing, behind the same switch: Share stands beside Start and Save, and one panel holds the name, two
   privacy switches (both on), one Share button, and copy, GPX and remove below it. A friend's link opens on the ride page.
   In both layouts the link unfurls in a message as the ride: name, miles, time and its line on a map, never more than

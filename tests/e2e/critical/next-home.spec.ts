@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import type { RoutePlanRequestBody } from "../../../src/application/planner/ports/route-plan-contract";
 import { placeEndpoint } from "./map-helpers";
 
 /**
@@ -151,6 +152,36 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("route-summary")).toBeVisible();
     await page.getByTestId("next-return").click();
     await expect(cards(page).first()).toBeVisible();
+  });
+
+  test("a ride can leave tomorrow, and is planned for then", async ({ page }) => {
+    const asked: (boolean | undefined)[] = [];
+    page.on("request", (request) => {
+      if (!request.url().includes("/api/route-plan")) return;
+      asked.push((request.postDataJSON() as RoutePlanRequestBody).request.options.departureNow);
+    });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    expect(new Set(asked)).toEqual(new Set([true]));
+    await page.getByTestId("next-ask-open").click();
+    await page.getByRole("group", { name: "Leave" }).getByRole("radio", { name: /9 AM/ }).check();
+    asked.length = 0;
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-ask-open")).toContainText("9 AM");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    expect(new Set(asked)).toEqual(new Set([false]));
+    // It is still tomorrow's ride after a reload.
+    await page.reload();
+    await expect(page.getByTestId("next-ask-open")).toContainText("9 AM", { timeout: 20_000 });
+  });
+
+  test("a saved ride can be kept for no signal", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await expect(page.getByRole("switch", { name: "Keep for no signal" })).toHaveCount(0);
+    await page.getByTestId("next-save").click();
+    await expect(page.getByTestId("next-save")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("switch", { name: "Keep for no signal" })).toBeVisible();
   });
 
   test("switching homes and back keeps the ride", async ({ page }) => {

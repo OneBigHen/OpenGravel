@@ -18,13 +18,14 @@ import { drawnRoutesKey, sceneExtent } from "@/application/map/build-map-scene";
 import type { MapIntent, MapObjectRef } from "@/application/map/types";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { selectedOfflineRoute } from "@/application/offline/selected-offline-route";
+import { leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
 import { waypointsFromIntent } from "@/application/library/library-service";
 import { peekApproach, requestApproach, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
-import { isSavedLineCandidate } from "@/application/explore/ride-this";
+import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
 import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
@@ -42,6 +43,8 @@ import {
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
 import type { PlannerWorkspaceProps } from "@/ui/planner/PlannerWorkspace";
 import { useOneTapSave } from "@/ui/planner/useOneTapSave";
+import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
+import { useRidePacks } from "@/ui/offline/ride-packs-context";
 import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
 import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
@@ -61,9 +64,15 @@ type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspacePr
   readonly onEdit: () => void;
 };
 
-function SaveButton({ name, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & { readonly name: string }) {
+function SaveButton({ name, onSaved, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & {
+  readonly name: string;
+  /** The library ride this one is kept as, or `null` until it is. */
+  readonly onSaved: (rideId: string | null) => void;
+}) {
   const saving = useOneTapSave({ ...input, automaticName: name });
   const saved = saving.state === "saved";
+  const { savedRideId } = saving;
+  useEffect(() => { onSaved(savedRideId); return () => onSaved(null); }, [savedRideId, onSaved]);
   return (
     <button type="button" className="og-next__square" data-testid="next-save" aria-pressed={saved} disabled={!saving.canSave && !saved}
       aria-label={saved ? "Saved to your library" : saving.error ?? "Save this ride"} onClick={() => { if (!saved) void saving.save(); }}>
@@ -144,22 +153,28 @@ export function NextPlanner({
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
-  const { ask, goTo, goBack, replaced, otherWay, locating, failure } = useRideAsk({
+  const { ask, goTo, leaveAt, goBack, replaced, otherWay, locating, failure } = useRideAsk({
     document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted, riding,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
   });
 
   // "Home after dark" is arithmetic, so every card can say it before any forecast lands.
-  const minute = useMinuteClock(rides.length > 0);
+  const minute = useMinuteClock(rides.length > 0 || document.intent.departure.kind === "future");
   const start = document.intent.start?.coordinate ?? null;
-  const sunset = useMemo(() => (minute === null || start === null ? null : sunsetOnDepartureDay(start, minute)?.sunset ?? null), [minute, start]);
+  const later = minute === null ? null : leavesLater(document.intent.departure, Date.parse(minute));
+  const leaving = later ?? minute;
+  const sunset = useMemo(() => (leaving === null || start === null ? null : sunsetOnDepartureDay(start, leaving)?.sunset ?? null), [leaving, start]);
+  // Once the time to leave has gone by the ride leaves now, and is checked for now.
+  const missed = document.intent.departure.kind === "future" && minute !== null && later === null;
+  const exactLine = isExactLineCandidate(selectedCandidate ?? undefined);
+  useEffect(() => { if (missed && !restoring) void leaveAt(null, exactLine); }, [missed, restoring, exactLine, leaveAt]);
   // A ride that starts far away has its own clock, from its start.
   const { rideId } = document;
   const leavesNow = document.intent.departure.kind === "now";
   const toStart = useMemo(() => (leavesNow ? toStartLine(String(rideId)) : null), [leavesNow, rideId]);
   const warningFor = (seconds: number | undefined): string | null => {
-    const late = minute === null || document.intent.departure.kind !== "now" ? null : minutesAfterDark(sunset, Date.parse(minute), seconds);
+    const late = leaving === null ? null : minutesAfterDark(sunset, Date.parse(leaving), seconds);
     const end = loop ? "Home" : "There";
     // How late is not known when getting to the start comes first, only that it is.
     if (toStart !== null) return late === null ? toStart : `${toStart} · ${end} after dark`;
@@ -261,13 +276,18 @@ export function NextPlanner({
   }), [activeRoute, document, shareName]);
   const currentAsk: RideAsk = loop && document.intent.time.kind === "budget" ? askOf(document) : firstAsk(document);
   // A named ride says its name on its card; the pill then only offers others.
-  const title = document.title !== null ? "Find other rides" : loop || document.intent.start === null ? askLabel(currentAsk) : viewModel.finishLabel;
+  const askWords = askLabel(minute === null ? { ...currentAsk, leaveAt: null } : currentAsk, Date.parse(minute ?? ""));
+  const title = document.title !== null ? "Find other rides" : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
   const waiting = restoring || locating || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
   const problem = startError ?? rideStart.message ?? (viewModel.failed ? viewModel.errorMessage ?? "No rides came back." : failure);
   // Opened from My rides, this line is already saved: Save must not keep a second copy.
   const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
+  const ridePacks = useRidePacks();
+  const [keptAs, setKeptAs] = useState<string | null>(null);
+  // A loop's time is on the pill, with the rest of its question; any other ride says it on its card.
+  const leaveLine = later !== null && minute !== null && !(loop && document.title === null) ? `Leaves ${leaveWords(later, Date.parse(minute)).replace(/^To/, "to")}` : null;
   const refusal = rideHandoff.outcome === "refused" ? rideHandoff.message : null;
 
   return (
@@ -300,7 +320,7 @@ export function NextPlanner({
             <div ref={pagerRef} className="og-next__pager" data-testid="next-rides" onScroll={onPagerScroll}
               onPointerDown={() => { byHand.current = true; }} onWheel={() => { byHand.current = true; }}>
               {rides.map(({ card, line }, index) => (
-                <RideCard key={card.routeId} card={card} line={line} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
+                <RideCard key={card.routeId} card={card} line={line} words={words[index]!} leaves={leaveLine} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
                   onChoose={() => { byHand.current = false; if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
               ))}
               {planning ? <div className="og-next__card og-next__card--wait" role="status">Looking for more rides…</div>
@@ -319,7 +339,7 @@ export function NextPlanner({
             {ride !== undefined ? <>
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
-              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} />
+              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} onSaved={setKeptAs} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => setSharing("panel")}><Icon name="share" /></button>}
             </> : <>
@@ -329,9 +349,11 @@ export function NextPlanner({
               {problem !== null && start === null ? <button type="button" className="og-next__second" data-testid="next-pick-start" onClick={onEdit}>Pick a start</button> : null}
             </>}
           </div>
+          {keptAs !== null && ridePacks !== undefined ? <div className="og-next__kept"><KeepForNoSignal rideId={keptAs} service={ridePacks} /></div> : null}
         </div>
         <div ref={bodyRef} className="og-next__more" onPointerDown={onBodyPointerDown} inert={!open} data-testid="next-details">
-          {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} onEdit={onEdit} /> : null}
+          {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
+            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine); }} onEdit={onEdit} /> : null}
         </div>
       </section>
 

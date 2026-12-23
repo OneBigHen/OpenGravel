@@ -415,6 +415,20 @@ describe("Explore ride-this handoff", () => {
     expect(service.snapshot().committedBundle).toBeNull();
   });
 
+  it("keeps the ride's own line when only its time changes, however often", async () => {
+    const { prepared: record } = await prepared();
+    const intent = createExploreDerivative(entry(), NOW).intent;
+    const inner = idleService();
+    const service = withPreparedRoute(inner.service, record);
+    const { rideRevision: opened } = record;
+    for (const step of [1, 2, 3]) {
+      await service.begin({ rideId: record.rideId, rideRevision: opened + step, intent, backTo: opened + step - 1 });
+      const bundle = service.snapshot().committedBundle!;
+      expect([bundle.candidates[0]!.geometryRef, bundle.rideRevision]).toEqual([record.geometryRef, opened + step]);
+    }
+    expect(inner.begin).not.toHaveBeenCalled();
+  });
+
   it("shows the surface once the line is measured, and keeps it for the next time it opens", async () => {
     const { prepared: record } = await prepared();
     const local = memoryStorage();

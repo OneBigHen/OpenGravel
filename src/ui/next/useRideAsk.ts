@@ -3,14 +3,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LOCATE_FAILURE_COPY, type LocateOutcome } from "@/application/geocoding/locate-once";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { defaultLoopToleranceMinutes, DEFAULT_LOOP_MINUTES } from "@/application/planner/build-plan-request";
-import { ROAD_TASTES, tasteOf, type RoadTaste } from "@/application/planner/ride-set";
+import { leavesLater, leaveWords } from "@/application/planner/leave-time";
+import { ROAD_TASTES, tasteOf } from "@/application/planner/ride-set";
 import type { RideCommand } from "@/domain/ride/commands";
-import type { LoopHeading, RideDocument } from "@/domain/ride/types";
+import type { DepartureIntent, LoopHeading, RideDocument } from "@/domain/ride/types";
 import type { RideAsk } from "@/ui/next/AskPanel";
 import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
 import type { PlanningSessionStore } from "@/ui/stores/planning-session-store";
 import {
-  directionsCommand, loopFromCommand, loopHeadingCommand, loopTimeCommand, rideShapeCommand, roadCharacterCommand,
+  departureCommand, directionsCommand, loopFromCommand, loopHeadingCommand, loopTimeCommand, rideShapeCommand, roadCharacterCommand,
   surfacePreferenceCommand, surpriseLoopCommand, type RideDocumentStore,
 } from "@/ui/stores/ride-document-store";
 
@@ -21,13 +22,15 @@ export function isOwn(document: RideDocument): boolean {
 
 /** What a first-time rider is offered: two hours, and gravel only on a bike that takes it. */
 export function firstAsk(document: RideDocument): RideAsk {
-  return { minutes: 120, taste: document.intent.bike.maintainedGravel === "avoid" ? "curvy" : "mixed" };
+  return { minutes: 120, taste: document.intent.bike.maintainedGravel === "avoid" ? "curvy" : "mixed", leaveAt: leavesLater(document.intent.departure, Date.now()) };
 }
 
 export function askOf(document: RideDocument): RideAsk {
   const { time } = document.intent;
-  return { minutes: time.kind === "budget" ? time.targetMinutes : DEFAULT_LOOP_MINUTES, taste: tasteOf(document.intent) };
+  return { minutes: time.kind === "budget" ? time.targetMinutes : DEFAULT_LOOP_MINUTES, taste: tasteOf(document.intent), leaveAt: leavesLater(document.intent.departure, Date.now()) };
 }
+
+const departureAt = (at: string | null): DepartureIntent => (at === null ? { kind: "now" } : { kind: "future", at });
 
 const NEXT_WAY: Readonly<Record<LoopHeading, LoopHeading>> = { any: "north", north: "east", east: "south", south: "west", west: "any" };
 
@@ -130,6 +133,7 @@ export function useRideAsk(input: {
     run((current) => roadCharacterCommand(current, taste.roadCharacter));
     run((current) => surfacePreferenceCommand(current, taste.surface));
     run((current) => loopHeadingCommand(current, heading));
+    run((current) => departureCommand(current, departureAt(wanted.leaveAt)));
     done();
     if (rideDocumentStore.getState().document.intent.start !== null) begin();
   }, [rideDocumentStore, leaveOpenRide, locate, recorder, begin]);
@@ -150,6 +154,14 @@ export function useRideAsk(input: {
     done();
     begin();
   }, [rideDocumentStore, leaveOpenRide, locate, recorder, begin]);
+
+  /** The same ride at another time. `sameLine`: its line is one someone made, so it stays; any other is planned for that time. */
+  const leaveAt = useCallback(async (at: string | null, sameLine: boolean): Promise<void> => {
+    if (await riding()) return;
+    const state = rideDocumentStore.getState();
+    const before = state.document.revision;
+    if (state.dispatch(departureCommand(state.document, departureAt(at))).outcome === "applied") begin(sameLine ? before : undefined);
+  }, [riding, rideDocumentStore, begin]);
 
   const goBack = useCallback((): void => {
     if (replaced === null) return;
@@ -175,10 +187,11 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, goBack, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, failure };
+  return { ask, goTo, leaveAt, goBack, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, failure };
 }
 
-export function askLabel(ask: { readonly minutes: number; readonly taste: RoadTaste }): string {
+export function askLabel(ask: RideAsk, nowMs: number): string {
   const hours = ask.minutes / 60;
-  return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h · ${ROAD_TASTES[ask.taste].label}`;
+  // The day leads: on a narrow phone the end of the line is what gets cut.
+  return `${ask.leaveAt === null ? "" : `${leaveWords(ask.leaveAt, nowMs)} · `}${Number.isInteger(hours) ? hours : hours.toFixed(1)} h · ${ROAD_TASTES[ask.taste].label}`;
 }

@@ -6,12 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { RIDE_HOURS, ROAD_TASTES, type RoadTaste } from "@/application/planner/ride-set";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { Icon } from "@/ui/next/icons";
+import { LeavePicker } from "@/ui/next/LeavePicker";
 import { PlaceSearchField } from "@/ui/planner/PlaceSearchField";
 import type { ComposerPlaceSearch } from "@/ui/planner/usePlannerPlaces";
 
 export interface RideAsk {
   readonly minutes: number;
   readonly taste: RoadTaste;
+  /** When to leave, or `null` for now. */
+  readonly leaveAt: string | null;
 }
 
 const TASTES = Object.keys(ROAD_TASTES) as RoadTaste[];
@@ -61,6 +64,7 @@ export function AskPanel({ ask, search, onAsk, onGo, onEdit, onFreeRide, onClose
               <span><strong>{ROAD_TASTES[taste].label}</strong>{ROAD_TASTES[taste].note}</span></label>
           ))}
         </fieldset>
+        <LeavePicker name="next-ask-leave" legend="Leave" leaveAt={draft.leaveAt} onChange={(leaveAt) => setDraft({ ...draft, leaveAt })} />
         <button type="button" className="og-next__go" data-testid="next-ask-go" onClick={() => onAsk(draft)}>Show rides</button>
         <div className="og-next__also">
           <button type="button" onClick={() => { if (search === undefined) onEdit(); else setGoing(true); }}><Icon name="pin" />Go to a place</button>

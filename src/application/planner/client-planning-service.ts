@@ -87,8 +87,9 @@ export interface ClientPlanningBeginInput {
    */
   readonly fresh?: boolean;
   /**
-   * An undo put the ride back as it was at this earlier revision. A line held
-   * for that revision answers it again, so going back is never a different ride.
+   * The ride's places are as they were at this earlier revision: an undo put
+   * them back, or only its departure changed. A line held for that revision
+   * answers it again, so the rider never gets a different ride.
    */
   readonly backTo?: number;
 }

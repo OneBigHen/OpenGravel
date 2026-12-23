@@ -805,6 +805,12 @@ export function isSavedLineCandidate(candidate: Pick<RouteCandidate, "provider">
   return candidate?.provider.providerId === PREPARED_PROVIDER.saved;
 }
 
+/** True when the answer is a line someone made (Library, saved, imported): a new departure time must not swap it for another. */
+export function isExactLineCandidate(candidate: Pick<RouteCandidate, "provider"> | undefined): boolean {
+  const provider = candidate?.provider.providerId;
+  return provider === PREPARED_PROVIDER.catalog || provider === PREPARED_PROVIDER.saved || provider === PREPARED_PROVIDER.import;
+}
+
 /** The answer the planner shows for the prepared ride, before any attempt. */
 export function preparedRouteAnswer(prepared: PreparedRoute): RouteBundle {
   // A ride session only binds `route_…` identities (validateSessionRouteBinding),
@@ -929,7 +935,7 @@ export function withPreparedRoute(
       return ownsAnswer(inner) ? preparedSession : inner;
     },
     begin: (input): Promise<void> => {
-      if (live && !returned && input.backTo === prepared.rideRevision && input.rideId === prepared.rideId) {
+      if (input.backTo === prepared.rideRevision && input.rideId === prepared.rideId) {
         prepared = { ...prepared, rideRevision: input.rideRevision };
         preparedSession = preparedRouteSession(prepared);
         returned = true;
