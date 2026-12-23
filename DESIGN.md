@@ -545,6 +545,9 @@ the primary button.
 - 2026-12-23: a Library ride's page is the home's panel, not a card in a panel. The outline goes (the map beside it draws the
   line); the heading is the name, the source's rating, the kind of ride and the numbers. Under it, in the home's order: climbs,
   weather, the road, gas, then what the ride is like. Bookkeeping text ("BBR 4.5/5; 38 mi measured from the track") is read as facts.
+- 2026-12-23: the home's first map, before we know where the rider is, shows the region's best Library rides as real lines
+  (paved in route plum, gravel in trail brown), spread out and at most two to a corner; a tap opens the ride. It never shows
+  an empty road map with a grey box. On a wide screen the panel is only as tall as what it says.
 
 ## Open proposals
 

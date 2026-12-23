@@ -11,6 +11,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 
@@ -36,6 +37,7 @@ import { Icon } from "@/ui/next/icons";
 import { RideCard, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
 import { askLabel, askOf, firstAsk, isBlank, useRideAsk } from "@/ui/next/useRideAsk";
+import { OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import {
   usePlanCommand, usePlannerActiveRoute, usePlannerAnswerLifecycle, usePlannerGeometryCache, usePlannerPlaces,
@@ -79,6 +81,7 @@ export function NextPlanner({
   rideActions, places, shareService, preparationProviders, bikes = [], onEdit,
 }: NextPlannerProps) {
   useEffect(clearUiLayoutBoot, []);
+  const router = useRouter();
   const document = useStore(rideDocumentStore, (state) => state.document);
   const restoreStatus = useStore(rideDocumentStore, (state) => state.restoreStatus);
   const trouble = useStore(rideDocumentStore, (state) => state.conflict !== null || state.saveStatus.state === "failed" || state.saveStatus.state === "quota");
@@ -188,17 +191,22 @@ export function NextPlanner({
         return { ...route, label: only !== null || rides.length < 2 || route.label === undefined || time === null ? undefined : { ...route.label, text: `${time.value} ${time.unit}` } };
       }),
   }), [scene, only, order, rides]);
+  // Nothing of the rider's own yet: the region's best rides stand on the map, each one a tap from its page.
+  const openingRides = useOpeningRides(start === null && order.length === 0 && !restoring && isBlank(document));
+  const shown = useMemo(() => (openingRides.length === 0 ? drawn : { ...drawn, showcase: true, routes: openingRides }), [drawn, openingRides]);
   const drawnKey = useMemo(() => drawnRoutesKey(drawn), [drawn]);
-  const fitExtent = useMemo(() => sceneExtent(drawn), [drawn]);
+  const fitExtent = useMemo(() => (start === null && drawnKey === null ? OPENING_EXTENT : sceneExtent(drawn)), [drawn, drawnKey, start]);
   const fitKey = cameraUserOwned ? null : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
 
   const onIntent = useCallback((intent: MapIntent): void => {
     if (intent.type === "camera-changed") { plannerUiStore.getState().setCameraUserOwned(true); return; }
     const refs: readonly MapObjectRef[] = intent.type === "object-click" ? [intent.ref] : intent.type === "overlap-click" ? intent.candidates : [];
+    const best = refs.find((ref) => ref.kind === "route" && openingRides.some((ride) => ride.id === ref.routeId));
+    if (best?.kind === "route") { router.push(`/explore/${encodeURIComponent(best.routeId)}`); return; }
     const current = planningSessionStore.getState().snapshot.selectedRouteId;
     const tapped = refs.find((ref) => ref.kind === "route" && ref.routeId !== current);
     if (tapped?.kind === "route") select(tapped.routeId);
-  }, [planningSessionStore, select]);
+  }, [planningSessionStore, select, openingRides, router]);
 
   // --- start ----------------------------------------------------------------
   const rideHandoff = useMemo(() => buildRideHandoff({
@@ -252,7 +260,7 @@ export function NextPlanner({
   return (
     <main className="og-next og-next--home" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
       <div className="og-next__map">
-        <PlannerMap scene={drawn} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" longPressEnabled={false} basemap={basemap}
+        <PlannerMap scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" longPressEnabled={false} basemap={basemap}
           insets={insets} fitKey={fitKey} fitExtent={fitExtent} rideRevision={document.revision} retryToken={mapRetryToken}
           onLoadStatus={(status) => plannerUiStore.getState().setMapLoadStatus(status)}
           {...(assetBasePath === undefined ? {} : { assetBasePath })} />
@@ -301,7 +309,7 @@ export function NextPlanner({
             <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating || (opening && !restoring) ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : "Finding good rides…"}</strong><i /><i /></div>
           ) : (
             <div className="og-next__blank" data-testid="next-empty"><strong>{outside ? "No loops here yet" : problem !== null ? "No rides yet" : ownRide ? "Your ride" : "Rides from where you are"}</strong>
-              <p>{outside ? "We make them in and around Pennsylvania and New Jersey. Good rides near you:" : problem ?? (ownRide ? "Not planned yet." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
+              <p>{outside ? "We make them in and around Pennsylvania and New Jersey. Good rides near you:" : problem ?? (ownRide ? "Not planned yet." : openingRides.length > 0 ? "New loops from your door, or tap one of the best on the map." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}

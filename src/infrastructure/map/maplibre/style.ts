@@ -419,9 +419,9 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       filter: equals("state", "overview"),
       layout: LINE_LAYOUT,
       paint: {
-        "line-color": palette.routeAlt,
+        "line-color": ["case", ["==", ["get", "showcase"], true], ["case", ["==", ["get", "tint"], 1], palette.trailBrown, palette.routePlum], palette.routeAlt],
         "line-width": 3,
-        "line-opacity": 0.6,
+        "line-opacity": ["case", ["==", ["get", "showcase"], true], 0.95, 0.6],
       },
     },
     {

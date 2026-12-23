@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { placeEndpoint } from "./map-helpers";
+import { encodeLine } from "@/application/route-library/geometry";
+
+import { clickMapAtCoordinate, placeEndpoint } from "./map-helpers";
 
 /**
  * The redesigned home (`/?ui=next`), off unless asked for: it opens with rides
@@ -104,6 +106,16 @@ test.describe("the redesigned home", () => {
     await openNext(page);
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
     expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen)).toEqual([]);
+  });
+
+  test("the first map has rides on it, and a tap on one opens its page", async ({ page }) => {
+    const id = "sample-ridge-loop";
+    const line = Array.from({ length: 21 }, (_, step) => ({ lon: -76.4 + step * 0.05, lat: 40.8 }));
+    await page.route("**/api/route-library/opening", (route) => route.fulfill({ json: { rides: [{ id, gravel: true, line: encodeLine(line) }] } }));
+    await page.goto("/?ui=next");
+    await expect(page.getByTestId("next-empty")).toContainText("tap one of the best on the map");
+    await clickMapAtCoordinate(page, line[10]!);
+    await expect(page).toHaveURL(new RegExp(`/explore/${id}$`));
   });
 
   test("asks for location only when the rider taps", async ({ page }) => {

@@ -476,6 +476,8 @@ export interface MapScene {
   readonly comparing?: boolean;
   /** The choices the rider did not pick are one thin grey, unlabelled: the cards name them, the map only shows where they go. */
   readonly quietChoices?: boolean;
+  /** The overview lines are rides worth a look, not a network behind the real one: plum, with tan for tint 1 (ground off the pavement). */
+  readonly showcase?: boolean;
   readonly selectedObject: MapObjectRef | null;
   /**
    * Nearby places (happy hours, events) drawn as pills over the basemap and
