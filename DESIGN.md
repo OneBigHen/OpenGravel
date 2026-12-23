@@ -153,6 +153,10 @@ the primary button.
 - 2026-12-22 Day map, behind the same switch: OpenGravel's own "Day terrain" (`day-terrain-style.ts`), the partner of
   Night terrain: warm paper land, sage woods, brown hill shade, pale gold main roads, recorded gravel in tan `#b07a35`.
   An unrecorded surface keeps the plain road colour. Mapbox Outdoors and OpenFreeMap get the same colours.
+- 2026-12-22 Sharing, behind the same switch: Share stands beside Start and Save, and one panel holds the name, two
+  privacy switches (both on), one Share button, and copy, GPX and remove below it. A friend's link opens on the ride page.
+  In both layouts the link unfurls in a message as the ride: name, miles, time and its line on a map, never more than
+  the public page already says.
 - 2026-12-22 Both layouts: the after-sunset stretch of the picked ride is a solid, deeper version of the line, under its
   gravel band. It was a see-through veil that showed every overlap. A ride dark from start to finish is not dimmed.
 - 2026-12-22 A Library ride's own page, behind the same switch: the home's map and sheet holding that one ride, with

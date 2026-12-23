@@ -114,6 +114,17 @@ function reversed(segments: readonly (readonly Coordinate[])[]): readonly (reado
   return [...segments].reverse().map((segment) => [...segment].reverse());
 }
 
+/**
+ * Whether a shared line was blurred. The snapshot does not carry the setting, but
+ * its points show it: every one sits on the rounding grid. A blurred line runs
+ * beside its roads, so a rider is told before following it.
+ */
+export function isBlurredRoute(route: ShareRoute): boolean {
+  const onGrid = (value: number): boolean => value === Number(value.toFixed(COORDINATE_ROUNDING_DECIMALS));
+  const points = route.segments.flat();
+  return points.length > 0 && points.every((point) => onGrid(point.lon) && onGrid(point.lat));
+}
+
 function roundPoint(point: Coordinate): Coordinate {
   const factor = 10 ** COORDINATE_ROUNDING_DECIMALS;
   return deepFreeze({
