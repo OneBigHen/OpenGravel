@@ -6,6 +6,7 @@ import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import { toStartLine } from "@/application/ride-session/approach-request";
 import type { RideDocument } from "@/domain/ride/types";
 import { Icon } from "@/ui/next/icons";
+import { surfaceLine } from "@/ui/next/RideCard";
 import { PlannerElevationProfile } from "@/ui/planner/PlannerElevationProfile";
 import { PlannerFuelAlong } from "@/ui/planner/PlannerFuelAlong";
 import { PlannerRouteWeather } from "@/ui/planner/PlannerRouteWeather";
@@ -23,11 +24,14 @@ export function RideDetails({ card, route, document, providers, onAddStop, onEdi
 }) {
   const { bike } = document.intent;
   const range = bike.fuelRangeMiles;
+  const [surface, ...checks] = card.truth ?? rideTruth({ distanceMeters: route.distanceMeters });
+  // The same miles as the heading, not a percentage of them.
+  const road = { ...surface, text: (card.measurements?.unpavedMi ?? 0) >= 0.1 ? surfaceLine(card) : surface.text };
   return (
     <>
       {providers?.elevationProfile === undefined ? null : (
         <section>
-          <PlannerElevationProfile route={route} source={providers.elevationProfile} intent={document.intent} tint={0} surface={card.surfaceRuns} expandedBySheet />
+          <PlannerElevationProfile route={route} source={providers.elevationProfile} intent={document.intent} tint={0} surface={card.surfaceRuns} surfaceShares={card.surfaceStrip} expandedBySheet />
         </section>
       )}
       <section><h3>Weather and light</h3>
@@ -36,7 +40,7 @@ export function RideDetails({ card, route, document, providers, onAddStop, onEdi
           toStart={document.intent.departure.kind === "now" ? toStartLine(String(document.rideId)) : null} />
       </section>
       <section><h3>The road</h3>
-        <RideTruthLines truth={card.truth ?? rideTruth({ distanceMeters: route.distanceMeters })} testId="next-ride-truth" />
+        <RideTruthLines truth={[road, ...checks]} testId="next-ride-truth" />
       </section>
       {providers?.mapLayers === undefined ? null : (
         <section>

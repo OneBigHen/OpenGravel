@@ -87,10 +87,11 @@ function surfaceAt(runs: readonly SurfaceRun[] | undefined, share: number): Surf
   return runs.find((run) => share >= run.from && share <= run.to)?.kind ?? null;
 }
 
-/** Miles of each surface present, largest first: the strip's legend. */
-function surfaceTotals(runs: readonly SurfaceRun[], totalMeters: number): readonly { readonly kind: SurfaceRunKind; readonly meters: number }[] {
+/** Miles of each surface present, largest first: the strip's legend. The runs fold short stretches together, so the measured shares are counted when we have them. */
+function surfaceTotals(runs: readonly SurfaceRun[], shares: SurfaceMixShares | undefined, totalMeters: number): readonly { readonly kind: SurfaceRunKind; readonly meters: number }[] {
   const totals = new Map<SurfaceRunKind, number>();
-  for (const run of runs) totals.set(run.kind, (totals.get(run.kind) ?? 0) + (run.to - run.from) * totalMeters);
+  if (shares === undefined) for (const run of runs) totals.set(run.kind, (totals.get(run.kind) ?? 0) + (run.to - run.from) * totalMeters);
+  else for (const kind of ["paved", "gravel", "dirt", "unknown"] as const) totals.set(kind, shares[kind] * totalMeters);
   return [...totals.entries()]
     .map(([kind, meters]) => ({ kind, meters }))
     .filter((entry) => entry.meters >= 80)
@@ -100,10 +101,14 @@ function surfaceTotals(runs: readonly SurfaceRun[], totalMeters: number): readon
 const AXIS_INSTRUCTIONS =
   "Elevation chart. Use the left and right arrow keys to step along the ride, hold Shift for ten samples, and Home or End to jump to the ends.";
 
+type SurfaceMixShares = Readonly<Record<SurfaceRunKind, number>>;
+
 export interface ElevationProfileChartProps {
   readonly state: ElevationProfileState;
   /** Where each surface is along the selected route, drawn as a strip under the profile. */
   readonly surface?: readonly SurfaceRun[] | undefined;
+  /** The measured share of each surface, 0–1, so the legend says the same miles as the ride's heading. */
+  readonly surfaceShares?: SurfaceMixShares | undefined;
   /** The authored points in order: the chart notches them at their distance. */
   readonly waypoints?: readonly ElevationWaypoint[] | undefined;
   /** The planned line the waypoints are projected onto. */
@@ -112,7 +117,7 @@ export interface ElevationProfileChartProps {
   readonly expandedBySheet?: boolean;
 }
 
-export function ElevationProfileChart({ state, surface, waypoints, line, expandedBySheet = false }: ElevationProfileChartProps) {
+export function ElevationProfileChart({ state, surface, surfaceShares, waypoints, line, expandedBySheet = false }: ElevationProfileChartProps) {
   if (state.status === "loading") {
     return (
       <section className="og-elevation og-elevation--loading" aria-label="Elevation" aria-busy="true" data-testid="elevation-profile">
@@ -133,6 +138,7 @@ export function ElevationProfileChart({ state, surface, waypoints, line, expande
     <ReadyProfile
       profile={state.profile}
       surface={surface}
+      surfaceShares={surfaceShares}
       waypoints={waypoints}
       line={line}
       expandedBySheet={expandedBySheet}
@@ -143,12 +149,14 @@ export function ElevationProfileChart({ state, surface, waypoints, line, expande
 function ReadyProfile({
   profile,
   surface,
+  surfaceShares,
   waypoints,
   line,
   expandedBySheet,
 }: {
   readonly profile: ElevationProfile;
   readonly surface: readonly SurfaceRun[] | undefined;
+  readonly surfaceShares: SurfaceMixShares | undefined;
   readonly waypoints: readonly ElevationWaypoint[] | undefined;
   readonly line: readonly Coordinate[] | undefined;
   readonly expandedBySheet: boolean;
@@ -222,7 +230,7 @@ function ReadyProfile({
   useEffect(() => () => setRouteScrub(null), [profile]);
   const scrubbed = scrub === null ? null : profile.points[scrub] ?? null;
   const scrubbedSurface = scrubbed === null ? null : surfaceAt(surface, scrubbed.distanceMeters / profile.totalMeters);
-  const totals = surface === undefined ? [] : surfaceTotals(surface, profile.totalMeters);
+  const totals = surface === undefined ? [] : surfaceTotals(surface, surfaceShares, profile.totalMeters);
   const summary = `Climbs ${feet(profile.climbMeters)} and descends ${feet(profile.descentMeters)} over ${miles(profile.totalMeters)}, between ${feet(profile.minMeters)} and ${feet(profile.maxMeters)}.`;
   const readout =
     scrubbed === null
