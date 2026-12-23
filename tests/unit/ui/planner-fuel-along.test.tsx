@@ -61,8 +61,8 @@ describe("PlannerFuelAlong", () => {
       />,
     );
 
-    expect(await screen.findByTestId("fuel-line")).toHaveTextContent("Longest stretch without gas: 14 mi, your range is 60 mi");
-    expect(screen.getByText("First: First Gas, mile 11 · hours not checked")).toBeInTheDocument();
+    expect(await screen.findByTestId("fuel-line")).toHaveTextContent("At most 14 mi without gas, range 60 mi");
+    expect(screen.getByText(/First pump at mile 11/)).toHaveTextContent("First pump at mile 11: First Gas · hours not checked");
     expect(screen.queryByTestId("fuel-along")).not.toBeInTheDocument();
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
     expect(screen.queryByText(/TomTom/)).not.toBeInTheDocument();
@@ -95,8 +95,8 @@ describe("PlannerFuelAlong", () => {
   it("does not judge the spacing when the bike's usable range is unknown", async () => {
     render(<PlannerFuelAlong route={ROUTE} source={source([station("only", "Only Gas", 20)])} usableRangeMiles={null} />);
 
-    expect(await screen.findByTestId("fuel-line")).toHaveTextContent(/^Longest stretch without gas: 49 mi$/);
-    expect(screen.queryByText(/your range/)).not.toBeInTheDocument();
+    expect(await screen.findByTestId("fuel-line")).toHaveTextContent("At most 49 mi without gas");
+    expect(screen.queryByText(/range/)).not.toBeInTheDocument();
   });
 
   it("says a route has no gas near it instead of claiming a spacing", async () => {

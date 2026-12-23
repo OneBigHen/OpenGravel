@@ -404,10 +404,11 @@
   margin: 0;
   color: var(--og-ink-2);
   font-size: var(--og-text-meta);
-  font-weight: 600;
+  font-weight: 500;
 }
 
-.og-fuel__line--warn {
+.og-fuel__line--lead {
+  font-weight: 700;
   color: var(--og-ink);
 }
 

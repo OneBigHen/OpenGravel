@@ -535,6 +535,8 @@ the primary button.
   large as the thumbnail fits, its name, one line of facts with gravel before curves, and miles over time on the right.
   Weekend rows add both days' weather in bold. No contour sheet behind these lists, and a ride listed as near is not
   listed again as a standout.
+- 2026-12-23: a ride's Gas section says the longest dry stretch in bold, then the first pump, the bike's range and
+  that hours were not checked. It never says "you're fine". Facts that wrap carry no dot at the end of a line.
 
 ## Open proposals
 

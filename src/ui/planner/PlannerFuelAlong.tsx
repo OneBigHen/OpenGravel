@@ -102,15 +102,16 @@ export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, t
     );
   }
 
+  const firstMile = Math.round(first.alongMeters / METERS_PER_MILE);
   // How far apart the pumps are is known; whether one is open tonight is not.
   if (!overRange || rangeMiles === null) {
     return (
       <>
         {heading}
-        <p className="og-fuel__line" data-testid="fuel-line">
-          Longest stretch without gas: {riderMiles(summary.longestGapMeters)} mi{rangeMiles === null ? "" : `, your range is ${rangeMiles} mi`}
+        <p className="og-fuel__line og-fuel__line--lead" data-testid="fuel-line">At most {riderMiles(summary.longestGapMeters)} mi without gas{rangeMiles === null ? "" : `, range ${rangeMiles} mi`}</p>
+        <p className="og-fuel__line">
+          First pump {firstMile === 0 ? "at the start" : `at mile ${firstMile}`}: {first.feature.name} · hours not checked
         </p>
-        <p className="og-fuel__line">First: {first.feature.name}, mile {Math.round(first.alongMeters / METERS_PER_MILE)} · hours not checked</p>
       </>
     );
   }
@@ -120,7 +121,7 @@ export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, t
     <>
     {heading}
     <section className="og-fuel" data-testid="fuel-along" aria-label="Fuel on the way">
-      <p className="og-fuel__line og-fuel__line--warn" data-testid="fuel-line">
+      <p className="og-fuel__line og-fuel__line--lead" data-testid="fuel-line">
         No gas for {dryMiles} mi — your range is {rangeMiles} mi
       </p>
       {/* Only the stations that bound the dry stretch: the rest live in
