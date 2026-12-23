@@ -1,4 +1,4 @@
-/* The redesigned ride screen (`/?ui=next`): a slate turn card, one line far from
+/* The redesigned ride screen: a slate turn card, one line far from
    the turn and large near it. Today's ride screen never matches these rules. */
 .og-ride[data-layout="next"] .og-ride__maneuver:not([data-kind="suspended"], [data-kind="waiting"]) { background: var(--og-turn); color: var(--og-on-turn); }
 .og-ride[data-layout="next"] .og-ride__maneuver:not([data-kind="suspended"], [data-kind="waiting"]) .og-ride__gps-badge { color: var(--og-on-turn); }

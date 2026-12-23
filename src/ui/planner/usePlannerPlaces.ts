@@ -162,14 +162,19 @@ function restoreSettled(store: RideDocumentStore): Promise<void> {
 const OPENING_FIX_MS = 30_000;
 const openingFixes = new WeakMap<PositionSource, { readonly at: number; readonly fix: Promise<LocateOutcome | null> }>();
 
+function recentFix(position: PositionSource): Promise<LocateOutcome | null> | null {
+  const last = openingFixes.get(position);
+  return last !== undefined && Date.now() - last.at < OPENING_FIX_MS ? last.fix : null;
+}
+
 /**
  * The fix a planner opens on, or `null` when it may not ask. One request per
  * page: the new home is mounted just after today's planner, and asking again
  * threw away an answer already on its way and waited behind the map's start.
  */
 function openingFix(position: PositionSource, askAllowed: boolean): Promise<LocateOutcome | null> {
-  const last = openingFixes.get(position);
-  if (last !== undefined && Date.now() - last.at < OPENING_FIX_MS) return last.fix;
+  const last = recentFix(position);
+  if (last !== null) return last;
   const forget = (): void => { openingFixes.delete(position); };
   const fix = position.permission().then(async (permission) => {
     if (permission !== "granted" && !(askAllowed && permission === "prompt")) { forget(); return null; }
@@ -312,7 +317,11 @@ export function usePlannerPlaces(input: {
   useEffect(() => {
     if (autoLocated.current || position === undefined) return;
     autoLocated.current = true;
-    if (!hasNoPlaces(rideDocumentStore.getState().document)) return;
+    // A ride with places is never asked about, but an answer this page already
+    // has still draws the rider: the other look, or an earlier mount, may have
+    // placed the start from it before this planner could show the dot.
+    const answer = hasNoPlaces(rideDocumentStore.getState().document) ? openingFix(position, autoLocateMode === "ask") : recentFix(position);
+    if (answer === null) return;
     let cancelled = false;
     let settled = false;
     // The rider's own action always wins over this background fill: if they
@@ -324,7 +333,7 @@ export function usePlannerPlaces(input: {
       const document = rideDocumentStore.getState().document;
       return !cancelled && hasNoPlaces(document);
     };
-    void openingFix(position, autoLocateMode === "ask").then(async (outcome) => {
+    void answer.then(async (outcome) => {
       if (cancelled) return;
       // Answered (yes or no): a later re-run never asks again.
       settled = true;

@@ -1,7 +1,7 @@
-/* The redesigned home (`/?ui=next`). Colour jobs: copper is the button, plum the
+/* The redesigned home. Colour jobs: copper is the button, plum the
    ride, tan the gravel, amber a warning. Everything else is ink on paper. */
 .og-next { position: fixed; inset: 0; overflow: hidden; background: var(--og-bg); color: var(--og-ink); overscroll-behavior: none; --og-next-tabs: calc(56px + max(var(--og-safe-bottom) - 8px, 0px)); }
-:root[data-og-next-boot] .og-planner { visibility: hidden; }
+:root[data-og-classic-boot] :is(.og-next--home, [data-layout="next"]) { opacity: 0; }
 .og-next__map { position: absolute; inset: 0; }
 .og-next :is(.og-map__look, .og-map__bottom-left), .og-next:not(.og-next--home) .og-map__cluster { display: none; }
 .og-next .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -18,7 +18,7 @@
 .og-next .og-next__round { width: 52px; flex: none; }
 .og-next .og-next__find { position: absolute; right: 14px; top: -64px; }
 .og-next .og-next__to { position: absolute; right: 74px; top: -64px; }
-.og-next[data-sheet="full"] :is(.og-next__find, .og-next__to) { visibility: hidden; }
+.og-next[data-sheet="full"] :is(.og-next__find, .og-next__to, .og-next__air) { visibility: hidden; }
 .og-next__resume { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 72px) 14px auto; padding: 14px 18px; border-radius: var(--og-radius-card); background: var(--og-ink); color: var(--og-surface); font-weight: 700; text-decoration: none; box-shadow: var(--og-shadow-float); }
 button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 48px; padding: 0 18px; border-radius: var(--og-radius-pill); color: var(--og-surface); font-weight: 700; }
 .og-next__resume span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -80,15 +80,6 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next--home .og-next__top nav .og-next__pill { gap: 6px; padding: 0 12px 0 10px; font-size: var(--og-text-meta); }
 .og-next--home .og-next__top .og-next__icon { width: 20px; height: 20px; }
 .og-next--home { --og-tabbar-h: 0px; }
-/* The map's own things on the right edge: the compass at the top, only while the map is turned, and Layers under the thumb. */
-.og-next--home :is(.og-map__cluster, .og-layers) { right: 14px; left: auto; }
-.og-next--home .og-map-legend { visibility: hidden; }
-@media (max-width: 760px) {
-  .og-next--home .og-layers { top: auto; bottom: calc(var(--og-next-covered, 40%) + 76px); }
-  .og-next--home .og-layers__button { width: 52px; height: 52px; background: var(--og-surface); }
-  .og-next--home :is(.og-map__zoom, .og-map__dimension, .og-map__flyover), .og-next--home:not([data-sheet="low"]) .og-layers, .og-next--home:is(:has(.og-layers[data-open="true"]), :has(.og-info-card)) :is(.og-next__sheet, .og-next__sheet > *) { visibility: hidden; }
-  .og-next--home[data-sheet="mid"] .og-next__top { opacity: 0; visibility: hidden; }
-}
 .og-next__kept { padding: 0 20px 10px; }
 .og-next .og-next__go { flex: 1; min-height: 56px; border-radius: var(--og-radius-card); background: var(--og-primary); color: var(--og-on-primary); font-size: var(--og-text-headline); font-weight: 800; }
 .og-next a.og-next__go { display: grid; place-items: center; text-decoration: none; }
@@ -164,8 +155,6 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
   .og-next__top, .og-next[data-sheet="full"] .og-next__top { right: auto; left: 16px; width: 420px; opacity: 1; visibility: visible; pointer-events: auto; }
   .og-next :is(.og-next__find, .og-next__to) { position: fixed; top: auto; right: 16px; bottom: 40px; }
   .og-next .og-next__to { right: 76px; }
-  .og-next--home .og-layers { top: 16px; right: 16px; }
-  .og-next--home .og-layers__panel { right: 0; left: auto; }
   .og-next__where { inset: 84px auto auto 16px; width: 420px; height: auto; max-height: calc(100dvh - 100px); margin: 0; border-radius: var(--og-radius-sheet); }
   .og-next__tabs, .og-next:not([data-sheet="low"]) .og-next__tabs { inset: 16px 16px auto auto; width: 260px; height: 52px; padding: 0; border: 0; border-radius: var(--og-radius-pill); transform: none; visibility: visible; box-shadow: var(--og-shadow-float); }
   .og-next .maplibregl-ctrl-bottom-right { left: 448px; }

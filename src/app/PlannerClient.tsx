@@ -57,9 +57,8 @@ import { createShareService } from "@/application/sharing/share-commands";
 import { createShareRepository } from "@/infrastructure/storage/share-repository";
 import { createPublishedShareRepository } from "@/infrastructure/storage/published-share-repository";
 import type { AdvisorProposalClient } from "@/application/advisor/ports/advisor-proposal-client";
-import { PlannerWorkspace } from "@/ui/planner/PlannerWorkspace";
 import { useActivityMode } from "@/ui/stores/activity-mode";
-import { clearUiLayoutBoot, clearUiLayoutBootIfClassic, useUiLayout } from "@/ui/stores/ui-layout";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 import { RideAdvisorProvider, type AdvisorAppliedNext } from "@/ui/planner/RideAdvisor";
 import { isPlanningInFlight, nextPlacementTarget } from "@/application/planner/planner-view-model";
 import { askOncePerLine, createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
@@ -117,7 +116,9 @@ export interface PlannerClientProps {
 
 const askLineFacts = askOncePerLine((line) => fetchLineFacts(line));
 
-// Its own bundle: riders on today's planner never download it.
+// Each look is its own bundle, so nobody waits for the one they are not looking at.
+const loadWorkspace = () => import("@/ui/planner/PlannerWorkspace").then((mod) => mod.PlannerWorkspace);
+const PlannerWorkspace = dynamic(loadWorkspace);
 const NextPlanner = dynamic(() => import("@/ui/next/NextPlanner").then((mod) => mod.NextPlanner));
 
 /**
@@ -443,12 +444,16 @@ export function PlannerClient({
     () => ({ start: startRide, backToRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }),
     [startRide, backToRide, recordRide, startFreeRide, startBreadcrumb, rideInProgress],
   );
-  // The redesigned home (`/?ui=next`). Hikes stay on today's planner, and so
+  // The home. Hikes stay on the planner before it, and so
   // does anything the new home hands over (stops, drawing) until the rider is done.
   const hiking = useActivityMode() === "hike";
   const next = useUiLayout() === "next" && !hiking;
   const [editing, setEditing] = useState(false);
-  useEffect(() => { if (hiking) clearUiLayoutBoot(); else clearUiLayoutBootIfClassic(); }, [hiking, next]);
+  // The home stays up until the planner is really here: with no signal on a first visit it may not come.
+  const [noPlanner, setNoPlanner] = useState(false);
+  const edit = useCallback((): void => { setNoPlanner(false); loadWorkspace().then(() => setEditing(true), () => setNoPlanner(true)); }, []);
+  // The old planner is a second away, not in everyone's first download; fetched once the home is up, so it is there with no signal too.
+  useEffect(() => { const timer = window.setTimeout(() => { loadWorkspace().catch(() => undefined); }, 4_000); return () => window.clearTimeout(timer); }, []);
   // One set of props for both faces of the planner: they draw the same ride.
   const planner = {
     ...(mapboxToken === undefined ? {} : { mapboxToken }),
@@ -478,10 +483,11 @@ export function PlannerClient({
       <InstalledOfflineAreasProvider regions={offlineRegions}>
         <RidePacksProvider value={ridePacks}>
           {next && !editing ? (
-            <NextPlanner {...planner} onEdit={() => setEditing(true)} />
+            <NextPlanner {...planner} onEdit={edit} />
           ) : (
             <PlannerWorkspace {...planner} />
           )}
+          {next && !editing && noPlanner ? <button type="button" className="og-next-return" role="alert" onClick={edit}>That needs a signal the first time. Try again</button> : null}
           {next && editing ? <button type="button" className="og-next-return" data-testid="next-return" onClick={() => setEditing(false)}>Done, show my ride</button> : null}
         </RidePacksProvider>
       </InstalledOfflineAreasProvider>

@@ -334,8 +334,7 @@ test("installed iPhone app: the map runs to the screen's bottom even when iOS re
   const page = await context.newPage();
   await page.goto("/");
   await expect(plannerMap(page)).toBeVisible();
-  const slot = await page.evaluate(() => Math.round(document.querySelector(".og-planner__map-slot")!.getBoundingClientRect().height));
-  expect(slot).toBe(852);
+  await expect.poll(async () => Math.round((await page.locator(".og-planner__map-slot").boundingBox())?.height ?? 0)).toBe(852);
   await context.close();
 
   // A browser tab is never stretched: the map is exactly the viewport.
@@ -343,7 +342,7 @@ test("installed iPhone app: the map runs to the screen's bottom even when iOS re
   const tabPage = await tab.newPage();
   await tabPage.goto("/");
   await expect(plannerMap(tabPage)).toBeVisible();
-  expect(await tabPage.evaluate(() => Math.round(document.querySelector(".og-planner__map-slot")!.getBoundingClientRect().height))).toBe(659);
+  await expect.poll(async () => Math.round((await tabPage.locator(".og-planner__map-slot").boundingBox())?.height ?? 0)).toBe(659);
   await tab.close();
 });
 

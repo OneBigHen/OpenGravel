@@ -1,4 +1,11 @@
 import "@testing-library/jest-dom/vitest";
+import { beforeEach } from "vitest";
+
+/**
+ * Most component tests describe the look before the redesign, which riders can
+ * still keep in Settings. A test of the new look clears this or asks for "next".
+ */
+beforeEach(() => { try { globalThis.localStorage?.setItem("og-ui-layout", "classic"); } catch { /* A test without storage. */ } });
 
 /**
  * jsdom has no canvas implementation, so `HTMLCanvasElement.getContext()` logs a

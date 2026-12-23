@@ -573,6 +573,13 @@ the primary button.
   stop" and "Loops from here"; a stop joins the ride where it falls along the line. On a phone Layers stands under the thumb, over
   Locate, and the compass shows only while the map is turned; a laptop also gets zoom, 3D and the flyover. Ramps are never a
   ride's name.
+- 2026-12-23: **The redesign is what everyone opens** (owner's yes, 2026-12-23). The server draws it, so nothing old flashes by. The
+  look before it stays one switch away (Settings > New look, or `/?ui=classic`), is remembered, and still draws hikes and
+  "Change stops or draw". It goes for good once riders have stopped choosing it.
+- 2026-12-23: the redesign opens with no layers on: its own rides are the map's content, and the twisty-road heat put red spots all
+  over it. Layers a rider turned on stay on.
+- 2026-12-23: the home shows the weather where the ride starts, beside "Where to?": temperature and the next thing to know, red when
+  there is an official warning. A tap opens the next hours. It was only in the details before.
 
 ## Open proposals
 

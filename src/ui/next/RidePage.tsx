@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * A Library ride's own page in the redesign (`/?ui=next`): the home's map and
+ * A Library ride's own page in the redesign: the home's map and
  * the home's one sheet, holding this one ride. RouteDetail works out the facts
  * and hands over the parts; this file only frames them.
  */
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import type { CatalogEntry } from "@/application/explore/catalog";
 import { estimatedRideMinutes } from "@/application/explore/ride-time-estimate";
@@ -28,7 +28,6 @@ import { clockLength, storedSurface } from "@/ui/next/ride-numbers";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
 import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
-import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
 
 const REST: MapInsets = { top: 88, right: 30, bottom: 320, left: 30 };
 
@@ -114,7 +113,6 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   readonly children: ReactNode;
   readonly overlay: ReactNode;
 }) {
-  useEffect(clearUiLayoutBoot, []);
   const [insets, setInsets] = useState(REST);
   const [moved, setMoved] = useState(false);
   const onMoved = useCallback((): void => setMoved(true), []);

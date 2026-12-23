@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import vermont from "../../fixtures/route-plan/basic-route-vermont.json";
 import type { RoutePlanRequestBody } from "../../../src/application/planner/ports/route-plan-contract";
 import { plannerMap } from "./map-helpers";
+import { searchHydrated } from "./search-helpers";
 
 /**
  * A ride outside the tuned area (PA, NJ, NY) is planned as a plain motorcycle
@@ -41,6 +42,7 @@ test("a far-away ride gets a labelled basic route", async ({ page }, testInfo) =
   });
   await page.goto("/");
   await expect(plannerMap(page)).toBeVisible();
+  await searchHydrated(page);
   await page.getByTestId("top-place-search").fill("Hawk Mountain Sanctuary");
   await page.getByTestId("top-place-search").press("Enter");
   await page.getByTestId("place-directions").click();

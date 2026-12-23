@@ -413,7 +413,7 @@ export function RideFocus({
   const [sheetOpen, setSheetOpen] = useState(false);
   // The sheet shows the stop finder alone, opened from the map's search button.
   const [finding, setFinding] = useState(false);
-  /** The redesign (`/?ui=next`): a calmer top, today's ride underneath. */
+  /** The redesign: a calmer top, today's ride underneath. */
   const next = useUiLayout() === "next";
   const [turnSize, setTurnSize] = useState<TurnSize>("large");
   /** "Add a stop" is showing its list or its picker, so the sheet must wait. */

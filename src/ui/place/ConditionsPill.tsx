@@ -192,7 +192,7 @@ export function ConditionsPill({ at, embedded = false }: { readonly at: Coordina
               );
             })}
           </ol>
-          <p className="og-conditions__source">Forecast near the map center · National Weather Service · {clock(snapshot.fetchedAt)}</p>
+          <p className="og-conditions__source">Forecast for this area · National Weather Service · {clock(snapshot.fetchedAt)}</p>
         </section>
       ) : null}
     </div>

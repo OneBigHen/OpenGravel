@@ -90,6 +90,9 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     trace: "retain-on-failure",
+    // The specs written for the look before the redesign keep testing it: a rider
+    // can still choose it. The redesign's own specs open `?ui=next`, which wins.
+    storageState: { cookies: [], origins: [{ origin: BASE_URL, localStorage: [{ name: "og-ui-layout", value: "classic" }] }] },
   },
   projects: [
     {

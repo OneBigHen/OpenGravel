@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The redesigned planner home (`/?ui=next`): it opens with rides, not with a
+ * The redesigned planner home: it opens with rides, not with a
  * form. One question at the top, one sheet over the map, one Start.
  *
  * It is a second face on the same ride: the ride document, the planning session,
@@ -12,7 +12,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useStore } from "zustand";
 
 import { drawnRoutesKey, sceneExtent } from "@/application/map/build-map-scene";
@@ -32,6 +32,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import { LayeredMap } from "@/ui/layers/LayeredMap";
+import { ConditionsPill } from "@/ui/place/ConditionsPill";
 import { WhereTo } from "@/ui/next/WhereTo";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { Icon } from "@/ui/next/icons";
@@ -52,7 +53,6 @@ import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
 import { useRidePacks } from "@/ui/offline/ride-packs-context";
 import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
 import { plannerUiStore } from "@/ui/stores/planner-ui-store";
-import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
 
 const NearbyRides = dynamic(() => import("@/ui/next/NearbyRides").then((mod) => mod.NearbyRides));
 const RideDetails = dynamic(() => import("@/ui/next/RideDetails").then((mod) => mod.RideDetails), { loading: () => <p role="status">Opening the details…</p> });
@@ -60,6 +60,7 @@ const RideDetails = dynamic(() => import("@/ui/next/RideDetails").then((mod) => 
 const SharePanel = dynamic(() => import("@/ui/next/SharePanel").then((mod) => mod.SharePanel));
 const SendToPhone = dynamic(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone));
 
+const subscribeNothing = (): (() => void) => () => undefined;
 const NO_LINE: readonly Coordinate[] = [];
 const NO_SKETCH = { onDone: (): void => undefined };
 /** What a finger held on the map offers; a ride on the map can take the spot in as a stop. */
@@ -94,7 +95,6 @@ export function NextPlanner({
   rideDocumentStore, planningSessionStore, mapHostFactory, basemap = "empty", libraryService, assetBasePath, geometryStore,
   rideActions, places, shareService, preparationProviders, bikes = [], onEdit,
 }: NextPlannerProps) {
-  useEffect(clearUiLayoutBoot, []);
   const router = useRouter();
   const document = useStore(rideDocumentStore, (state) => state.document);
   const restoreStatus = useStore(rideDocumentStore, (state) => state.restoreStatus);
@@ -233,6 +233,7 @@ export function NextPlanner({
   // --- the map's own things: its layers, and a finger held on it -------------
   const mapLayers = preparationProviders?.mapLayers;
   const chosenLine = ride?.line ?? NO_LINE;
+  const air = start ?? riderPosition?.coordinate ?? null;
   const joinStop = useCallback((at: Coordinate, name?: string): void => { setLevel("low"); void addStop(at, chosenLine, name); }, [addStop, chosenLine, setLevel]);
   const layers = useMemo(() => (mapLayers === undefined ? undefined : {
     source: mapLayers,
@@ -275,6 +276,8 @@ export function NextPlanner({
 
   // Started on its own page: this screen only hands the ride over, so it looks like the ride already.
   const [handingOver, setHandingOver] = useState(() => startingFor() > 0);
+  // The server cannot know a ride is starting: its picture is matched first, then swapped before the paint.
+  const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
   useEffect(() => {
     if (!handingOver) return;
     const timer = window.setTimeout(() => setHandingOver(false), startingFor());
@@ -308,10 +311,11 @@ export function NextPlanner({
   const outside = viewModel.failed && startError === null && session.error?.code === "outside-coverage";
   const refusal = rideHandoff.outcome === "refused" && !rideStart.resuming ? rideHandoff.message : null;
   // Anything to say brings the home back; a ride still being read is not refused yet.
-  const handing = handingOver && problem === null && (refusal === null || rides.length === 0);
+  const handing = mounted && handingOver && problem === null && (refusal === null || rides.length === 0);
 
   return (
     <main id="main" className="og-next og-next--home" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
+      <h1 className="og-visually-hidden">OpenGravel</h1>
       <div className="og-next__map">
         {handing ? null : <LayeredMap layers={layers} mapStyleInSheet scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" basemap={basemap}
           onPointAction={onHold} pointRows={ride === undefined ? HOLD_ROWS : HOLD_ROWS_ON_A_RIDE}
@@ -337,6 +341,7 @@ export function NextPlanner({
           onClick={() => { if (cameraUserOwned && drawnKey !== null) plannerUiStore.getState().setCameraUserOwned(false); else locateMe?.onLocate(); }}>
           <Icon name={cameraUserOwned && drawnKey !== null ? "frame" : "here"} />
         </button>
+        {air === null ? null : <div className="og-next__air"><ConditionsPill at={air} /></div>}
         {composerSearch === undefined ? null : <button type="button" className="og-next__pill og-next__to" data-testid="next-where-open" aria-haspopup="dialog" onClick={() => setFinding(true)}><Icon name="search" /><span>Where to?</span></button>}
         <div ref={headRef} onPointerDown={onPointerDown}>
           <button type="button" className="og-next__grip" data-testid="next-grip" aria-expanded={level !== "low"} disabled={ride === undefined} onClick={step}
