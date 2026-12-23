@@ -54,6 +54,19 @@ test.describe("the redesigned home", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
+  test("where no loops are made it says so and offers the library, not another try", async ({ page }) => {
+    // Ithaca, 2026-12-23: "try a shorter ride time", which could never work.
+    await page.route("**/api/route-plan", (route) => route.fulfill({
+      status: 422, contentType: "application/json",
+      body: JSON.stringify({ error: { code: "outside-coverage", message: "Loops are planned only in PA, NJ and NY for now.", recoverable: false } }),
+    }));
+    await openNext(page);
+    await expect(page.getByTestId("next-empty")).toContainText("No loops here yet", { timeout: 20_000 });
+    await expect(page.getByTestId("next-find-rides")).toHaveCount(0);
+    await page.getByTestId("next-library-near").click();
+    await expect(page).toHaveURL(/\/explore$/);
+  });
+
   test("the Library and back shows the same rides without planning them again", async ({ page }) => {
     // QA 2026-12-22: coming back took 5.6 s, for the rides that had just been on screen.
     let asked = 0;

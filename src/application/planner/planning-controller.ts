@@ -511,6 +511,7 @@ const ANSWER_PRIORITY: readonly PlanningErrorCode[] = [
   "hike-routing-unavailable",
   "no-trail-route",
   "constraint-conflict",
+  "outside-coverage",
   "no-route",
 ];
 
@@ -1257,6 +1258,9 @@ class PlanningSessionController implements PlanningController {
     // and it must not be flattened into the generic "no route here" (OGV-D-235).
     const answeredCodes = new Set(run.answeredCodes.values());
     const preferred = ANSWER_PRIORITY.find((code) => answeredCodes.has(code));
+    if (preferred === "outside-coverage") {
+      return { code: preferred, message: "the start is outside the area loops are made in", recoverable: false };
+    }
     if (preferred !== undefined && preferred !== "no-route") {
       return {
         code: preferred,

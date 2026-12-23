@@ -48,6 +48,7 @@ import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
 import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
 
+const NearbyRides = dynamic(() => import("@/ui/next/NearbyRides").then((mod) => mod.NearbyRides));
 const RideDetails = dynamic(() => import("@/ui/next/RideDetails").then((mod) => mod.RideDetails), { loading: () => <p role="status">Opening the details…</p> });
 
 const SharePanel = dynamic(() => import("@/ui/next/SharePanel").then((mod) => mod.SharePanel));
@@ -244,6 +245,8 @@ export function NextPlanner({
   const problem = startError ?? rideStart.message ?? (viewModel.failed ? viewModel.errorMessage ?? "No rides came back." : failure);
   // Opened from My rides, this line is already saved: Save must not keep a second copy.
   const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
+  // Asking again changes nothing here, so the rider gets rides we do have.
+  const outside = viewModel.failed && startError === null && session.error?.code === "outside-coverage";
   const refusal = rideHandoff.outcome === "refused" ? rideHandoff.message : null;
 
   return (
@@ -297,8 +300,9 @@ export function NextPlanner({
           ) : waiting ? (
             <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating || (opening && !restoring) ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : "Finding good rides…"}</strong><i /><i /></div>
           ) : (
-            <div className="og-next__blank" data-testid="next-empty"><strong>{problem !== null ? "No rides yet" : ownRide ? "Your ride" : "Rides from where you are"}</strong>
-              <p>{problem ?? (ownRide ? "Not planned yet." : "Up to three loops, ready to ride. We only need to know where you start.")}</p></div>
+            <div className="og-next__blank" data-testid="next-empty"><strong>{outside ? "No loops here yet" : problem !== null ? "No rides yet" : ownRide ? "Your ride" : "Rides from where you are"}</strong>
+              <p>{outside ? "We make them in and around Pennsylvania and New Jersey. Good rides near you:" : problem ?? (ownRide ? "Not planned yet." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
+              {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
@@ -310,7 +314,7 @@ export function NextPlanner({
               <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} onKeep={() => select(ride.card.routeId)} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
-            </> : <>
+            </> : outside ? <Link className="og-next__go" data-testid="next-library-near" href="/explore">More in the Library</Link> : <>
               <button type="button" className="og-next__go" data-testid="next-find-rides" disabled={waiting}
                 onClick={() => { if (ownRide && !viewModel.canPlan) onEdit(); else if (ownRide || (viewModel.failed && document.intent.start !== null)) plan(); else void ask(currentAsk); }}>
                 {waiting ? "One moment…" : problem !== null ? "Try again" : ownRide ? (viewModel.canPlan ? "Plan this ride" : "Finish setting it up") : "Find rides near me"}</button>

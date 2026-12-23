@@ -1232,6 +1232,16 @@ describe("failure semantics", () => {
     });
   });
 
+  it("keeps 'no loops are made here' apart from 'no loop was found'", async () => {
+    const alpha = fakeProvider("alpha");
+    const controller = buildController({ providers: [alpha.provider], pipeline: identityPipeline().pipeline, now: FIXED_CLOCK });
+    void begin(controller, 1);
+    await flush();
+    alpha.fail(0, Object.assign(new Error("outside"), { code: "outside-coverage" }));
+    await flush();
+    expect(controller.snapshot().error).toMatchObject({ code: "outside-coverage", recoverable: false });
+  });
+
   it("records a timeout outcome for an engine timeout", async () => {
     const alpha = fakeProvider("alpha");
     const controller = buildController({
