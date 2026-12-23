@@ -28,7 +28,7 @@
   .og-planner[data-trip="true"] .og-planner__nav-shell { display: none; }
 
   .og-planner[data-trip="true"] .og-planner__sheet {
-    padding-bottom: calc(var(--og-space-3) + var(--og-safe-bottom));
+    --og-sheet-floor: var(--og-safe-bottom); padding-bottom: calc(var(--og-space-3) + var(--og-safe-bottom));
   }
 
   /* The head is the grab bar only: × lives in the From / To card, Add stops in
@@ -354,7 +354,7 @@
 
   /* The body scrolls only in the full sheet; below that a vertical drag
      anywhere moves the sheet (Sheet.tsx) and chip rows still swipe sideways. */
-  .og-planner .og-planner__sheet:not([data-detent="full"]) .og-sheet__body {
+  .og-planner .og-planner__sheet:not([data-detent="full"]) :is(.og-sheet__body, .og-route-options__scroll) {
     touch-action: pan-x;
   }
 

@@ -25,7 +25,7 @@ import type { ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { PlannerMap } from "@/ui/map/PlannerMap";
 import { Icon } from "@/ui/next/icons";
 import { clockLength, storedSurface } from "@/ui/next/ride-numbers";
-import { useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
+import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
 import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
 import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
@@ -33,13 +33,14 @@ import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
 const REST: MapInsets = { top: 88, right: 30, bottom: 320, left: 30 };
 
 /** The ride's line with its two ends, on the same map the home draws. */
-function RidePageMap({ entry, line, map, insets, moved, onMoved }: {
+function RidePageMap({ entry, line, map, insets, moved, onMoved, onTap }: {
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
   readonly map: ExploreMapConfig;
   readonly insets: MapInsets;
   readonly moved: boolean;
   readonly onMoved: () => void;
+  readonly onTap: () => void;
 }) {
   const scene = useMemo<MapScene>(() => {
     const [first, last] = [line[0], line.at(-1)];
@@ -56,7 +57,7 @@ function RidePageMap({ entry, line, map, insets, moved, onMoved }: {
   // A ride with no line of ours still has an area to frame.
   const extent = useMemo(() => sceneExtent(scene) ?? (entry.bounds === null ? null
     : { minLon: entry.bounds.west, minLat: entry.bounds.south, maxLon: entry.bounds.east, maxLat: entry.bounds.north }), [scene, entry.bounds]);
-  const onIntent = useCallback((intent: MapIntent): void => { if (intent.type === "camera-changed") onMoved(); }, [onMoved]);
+  const onIntent = useCallback((intent: MapIntent): void => { if (intent.type === "camera-changed") onMoved(); else if (isMapTap(intent)) onTap(); }, [onMoved, onTap]);
   return (
     <PlannerMap scene={scene} label={`Map of ${entry.name}`} onIntent={onIntent} hostFactory={map.hostFactory} basemap={map.basemap} activeTool="pan"
       longPressEnabled={false} insets={insets} fitKey={moved ? null : `${entry.id}|${insets.bottom}|${insets.left}`} fitExtent={extent}
@@ -127,8 +128,10 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
       : { top: 88, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 200)), left: 30 };
     setInsets((now) => (now.bottom === next.bottom && now.left === next.left && now.right === next.right ? now : next));
   }, []);
-  const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
+  const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
+  /** A tap on the map wants the map. */
+  const onMapTap = useCallback((): void => setLevel("low"), [setLevel]);
   const open = level !== "low" || wide;
   const about = [kind, curves, away].filter((part): part is string => part !== null && part !== "").flatMap((part) => part.split(" · "));
 
@@ -144,7 +147,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   return (
     <main id="main" className="og-next og-ride-page" data-layout="next" data-testid="ride-page" data-sheet={level}>
       <div className="og-next__map">
-        {map === null ? stillMap : <RidePageMap entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} />}
+        {map === null ? stillMap : <RidePageMap entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} onTap={onMapTap} />}
       </div>
       <header className="og-next__top">
         <Link className="og-next__round" href={back.href} scroll={backScroll} aria-label={back.label}><Icon name="back" /></Link>
@@ -170,7 +173,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
           {primary === null && save === null ? null : <div className="og-next__act">{primary}{save}</div>}
           {note === null ? null : <p className="og-ride-page__note" id="ride-page-note">{note}</p>}
         </div>
-        <div ref={bodyRef} className="og-next__more" onPointerDown={onBodyPointerDown} inert={!open} data-testid="ride-page-details">{children}</div>
+        <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="ride-page-details">{children}</div>
       </section>
       <nav ref={tabsRef} className="og-next__tabs" aria-label="Main">
         <Link href="/"><Icon name="ride" />Ride</Link>

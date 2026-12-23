@@ -564,6 +564,7 @@ the primary button.
   against today's roads" stand right under Start; the stop on the home in between never said so. While the home hands
   the ride over it wears the ride screen's opening, not its own card.
 - 2026-12-23: **One message on the way to a far start, and one Resume.** While the way to the start is found the ride card says only that, and distance left and arrival show a dash: the ride's own length and finish time are not true from 40 mi away. After that the note reads "48 mi to the start", which no longer argues with "Head to the route · 150 ft". Resume on the home carries the ride on; the ride screen does not ask for it again.
+- 2026-12-23: **The sheet answers the finger like Google Maps, on both homes.** A tap that slips up to 12px is still a tap. A tap on bare map lowers the sheet, from half and from full. Pulling down from the top of the full sheet brings it down; anywhere else in it scrolls. Below full the details always start from their top, so Start and the numbers are never scrolled away. The lowered sheet stands its 96px above the iPhone's home bar: before, the bar ate a third of it and cut the ride time and Start in half.
 
 ## Open proposals
 

@@ -18,10 +18,10 @@
   .og-planner .og-planner__sheet { transition: height var(--og-dur-base) var(--og-ease), max-height var(--og-dur-base) var(--og-ease); }
   /* Half: a row the cap would cut can still be scrolled to, never sliced away. */
   .og-planner .og-planner__sheet[data-directions="true"][data-sheet-view="choices"][data-detent="half"] .og-sheet__body { overflow-y: auto; overscroll-behavior: contain; }
-  /* Peek with a ride on the map: fixed 96px, one row. A refusal or an error
+  /* Peek with a ride on the map: fixed 96px above the phone's home bar, one row. A refusal or an error
      under Start is something the rider must read, so then the peek grows to
      hold it (up to the half cap) instead of hiding it. */
-  .og-planner .og-planner__sheet[data-detent="peek"]:not([data-place="true"]):has(.og-phone-summary):not(:has(.og-phone-summary :is(.og-composer__reason, .og-planner__error))) { height: 96px; max-height: 96px; }
+  .og-planner .og-planner__sheet[data-detent="peek"]:not([data-place="true"]):has(.og-phone-summary):not(:has(.og-phone-summary :is(.og-composer__reason, .og-planner__error))) { height: calc(96px + var(--og-sheet-floor, 0px)); max-height: calc(96px + var(--og-sheet-floor, 0px)); }
   .og-planner .og-planner__sheet[data-detent="peek"]:not([data-place="true"]):has(.og-phone-summary) { overflow: hidden; }
   .og-planner .og-planner__sheet[data-detent="peek"]:not([data-place="true"]):has(.og-phone-summary) .og-sheet__head > :not(.og-sheet__handle, .og-planner__status, .og-planner__save-indicator) { display: none; }
   .og-planner .og-planner__sheet[data-detent="peek"]:not([data-place="true"]):has(.og-phone-summary) .og-sheet__body { overflow: hidden; }

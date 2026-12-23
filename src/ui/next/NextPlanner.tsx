@@ -38,7 +38,7 @@ import { RideCard, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
 import { askLabel, askOf, firstAsk, isBlank, useRideAsk } from "@/ui/next/useRideAsk";
 import { OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
-import { useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
+import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { RideOpening } from "@/ui/ride/RideOpening";
 import {
   usePlanCommand, usePlannerActiveRoute, usePlannerAnswerLifecycle, usePlannerGeometryCache, usePlannerPlaces,
@@ -170,7 +170,7 @@ export function NextPlanner({
       ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
       : { top: at === "mid" ? 20 : 76, right: 30, bottom: Math.round(Math.min(covered + (at === "mid" ? 24 : 68), window.innerHeight - 140)), left: 30 });
   }, []);
-  const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
+  const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
   const open = (level !== "low" || wide) && ride !== undefined;
 
@@ -207,7 +207,9 @@ export function NextPlanner({
     const current = planningSessionStore.getState().snapshot.selectedRouteId;
     const tapped = refs.find((ref) => ref.kind === "route" && ref.routeId !== current);
     if (tapped?.kind === "route") select(tapped.routeId);
-  }, [planningSessionStore, select, openingRides, router]);
+    // A tap on the map wants the map: the details make room for it.
+    if (isMapTap(intent)) setLevel("low");
+  }, [planningSessionStore, select, openingRides, router, setLevel]);
 
   // --- start ----------------------------------------------------------------
   const rideHandoff = useMemo(() => buildRideHandoff({
@@ -342,7 +344,7 @@ export function NextPlanner({
             </>}
           </div>
         </div>
-        <div ref={bodyRef} className="og-next__more" onPointerDown={onBodyPointerDown} inert={!open} data-testid="next-details">
+        <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} onEdit={onEdit} /> : null}
         </div>
       </section>

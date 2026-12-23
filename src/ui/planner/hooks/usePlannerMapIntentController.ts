@@ -95,11 +95,7 @@ export function usePlannerMapIntentController(input: {
   const onIntent = useCallback(
     (intent: MapIntent): void => {
       const ui = plannerUiStore.getState();
-      if (CLEARS_CHANGED_SPAN.has(intent.type)) clearUpdateHighlight();
-
-      if (intent.type === "camera-changed") {
-        ui.setCameraUserOwned(true);
-        // PF-2: a drag or pinch at half hands the map back (the sheet drops to peek).
+      const giveMapRoom = (tapped: boolean): void => {
         const session = planningSessionStore.getState().snapshot;
         const next = autoPeekDetent({
           detent: ui.sheetDetent,
@@ -108,8 +104,16 @@ export function usePlannerMapIntentController(input: {
           panning: ui.activeTool === "pan",
           typing: typeof document !== "undefined" && textFieldFocused(document.activeElement),
           placeOpen: typeof document !== "undefined" && document.querySelector(".og-planner__sheet[data-place=\"true\"]") !== null,
+          tapped,
         });
         if (next !== null) ui.setSheetDetent(next);
+      };
+      if (CLEARS_CHANGED_SPAN.has(intent.type)) clearUpdateHighlight();
+
+      if (intent.type === "camera-changed") {
+        ui.setCameraUserOwned(true);
+        // PF-2: a drag or pinch at half hands the map back (the sheet drops to peek).
+        giveMapRoom(false);
         return;
       }
 
@@ -189,6 +193,7 @@ export function usePlannerMapIntentController(input: {
         return;
       }
       ui.selectObject(null);
+      if (intent.type === "map-click") giveMapRoom(true);
     },
     [
       plannerUiStore,

@@ -132,6 +132,13 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
     expect(start.height).toBeGreaterThanOrEqual(48);
     expect(start.y).toBeGreaterThanOrEqual(peek.y);
     expect(start.y + start.height).toBeLessThanOrEqual(peek.y + peek.height + 1);
+    // An iPhone's home bar takes 34px of the sheet: Start stays whole above it.
+    await page.evaluate(() => document.documentElement.style.setProperty("--og-safe-bottom", "34px"));
+    await page.waitForTimeout(400);
+    const lifted = (await page.getByTestId("start-ride").boundingBox())!, room = (await page.getByTestId("sheet-scroll").boundingBox())!;
+    expect(lifted.y + lifted.height).toBeLessThanOrEqual(room.y + room.height + 1);
+    expect(lifted.y + lifted.height).toBeLessThanOrEqual(size.height - 34);
+    await page.evaluate(() => document.documentElement.style.removeProperty("--og-safe-bottom"));
 
     await handle.press("ArrowUp");
     await expect(sheet).toHaveAttribute("data-detent", "half");
