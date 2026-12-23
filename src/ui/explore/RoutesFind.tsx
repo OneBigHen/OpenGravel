@@ -9,6 +9,7 @@ import { creditWord, qualityAndType, statesWord } from "@/application/route-libr
 import type { IndexRow } from "@/application/route-library/types";
 import { LibraryRows, ShapeThumb } from "@/ui/explore/RoutesList";
 import { rowLengthText } from "@/ui/explore/RoutesMapCard";
+import { useUiLayout } from "@/ui/stores/ui-layout";
 
 /** What a tap on a home section narrows the library to. */
 export interface Narrow {
@@ -69,6 +70,9 @@ export function RoutesHome({ rows, sources, origin, onNarrow, children }: {
   readonly children?: ReactNode;
 }) {
   const near = useMemo(() => (origin === undefined ? null : ridesNear(rows, origin)), [rows, origin]);
+  // The redesign has "Near you this weekend" right above, so this section says what is different about it.
+  const next = useUiLayout() === "next";
+  const nearTitle = !next ? "Near you" : near?.radiusMiles == null ? "Nearest rides" : `Best within ${near.radiusMiles} mi`;
   const standouts = useMemo(() => sortBest(rows.filter((row) => row.q >= 5), origin), [rows, origin]);
   // The three rides just shown as near are not shown again as standouts.
   const firstStandouts = useMemo(() => {
@@ -80,7 +84,7 @@ export function RoutesHome({ rows, sources, origin, onNarrow, children }: {
     <div className="og-routes__home" data-testid="routes-home">
       {near === null || near.rows.length === 0 ? null : (
         <section className="og-routes__section" aria-labelledby="home-near">
-          <SectionHead id="home-near" title="Near you" onAll={() => onNarrow({ near: true })} />
+          <SectionHead id="home-near" title={nearTitle} onAll={() => onNarrow({ near: true })} />
           <LibraryRows rows={near.rows} sources={sources} label="Rides near you" origin={origin} preview={SECTION_ROWS} />
         </section>
       )}

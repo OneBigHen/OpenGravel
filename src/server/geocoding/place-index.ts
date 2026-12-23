@@ -16,7 +16,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 
 import { dedupePlaces, type PlaceMatch } from "@/application/geocoding/place-search";
 import { PLACE_CATEGORIES } from "@/application/geocoding/place-query";
-import { US_STATE_CODES, withoutTrailingUsState } from "@/application/geocoding/us-states";
+import { US_STATE_CODES, US_STATE_NAMES, withoutTrailingUsState } from "@/application/geocoding/us-states";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -291,6 +291,12 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       const typed = plainWords(query);
       if (typed.length < 2) return { places: [], sure: true };
       try {
+        const inFull = townAndState(typed);
+        if (inFull !== null) {
+          const there = lookUp(`${inFull.town} ${inFull.code}`, bias);
+          // "Fort Washington" is a town of its own, so only a town by exactly that name settles it.
+          if (there.sure && there.places[0]?.kind === "town" && plainWords(there.places[0].name) === inFull.town) return there;
+        }
         const first = lookUp(typed, bias);
         if (/^\d/.test(typed) || (first.sure && first.places.length > 3)) return first;
         const fixed = corrected(typed);
@@ -313,6 +319,14 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       }
     },
   };
+}
+
+/** "cabot vermont" as a town and its state, the way the index writes them. */
+function townAndState(typed: string): { readonly town: string; readonly code: string } | null {
+  for (const [name, code] of US_STATE_NAMES) {
+    if (typed.endsWith(` ${name}`)) return { town: typed.slice(0, -name.length - 1), code: code.toLowerCase() };
+  }
+  return null;
 }
 
 /** How long a missing index is believed before the file is looked for again. */
