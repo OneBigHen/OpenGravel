@@ -729,7 +729,7 @@ describe("progressive phases", () => {
           .map((delivery) => delivery.candidates.join(",")),
       ),
     ];
-    expect(grownSets).toEqual(["alpha-0", "alpha-0,beta-0"]);
+    expect(grownSets).toEqual(["alpha-0", "beta-0,alpha-0"]);
   });
 
   it("hands every provider the same canonical request", async () => {
@@ -830,7 +830,7 @@ describe("selection", () => {
     expect(controller.snapshot().phase).toBe("ready");
     expect(controller.snapshot().selectedRouteId).toBe("beta-0");
     // The ineligible candidate is still recorded: it explains itself.
-    expect(candidateIds(controller.snapshot())).toEqual(["alpha-0", "beta-0"]);
+    expect(candidateIds(controller.snapshot())).toEqual(["beta-0", "alpha-0"]);
   });
 
   it("locks a rider selection against later alternatives", async () => {
@@ -1582,6 +1582,19 @@ describe("stub pipeline", () => {
     expect(seenRoleInput.identity.planningGeneration).toBe(1);
   });
 
+  it("puts the full answer's rides before what is left of the quick one's", async () => {
+    const first = fakeProvider("first");
+    const full = fakeProvider("full");
+    const controller = buildController({ providers: [first.provider, full.provider], now: FIXED_CLOCK });
+    void begin(controller, 1);
+    await flush();
+    first.settle(0, ["fp-quick", "fp-twin", "fp-both"].map((fingerprint) => rawCandidate("first", { providerMetadata: { fingerprint, bestRide: fingerprint === "fp-quick" } })));
+    await flush();
+    full.settle(0, ["fp-best", "fp-both", "fp-good"].map((fingerprint) => rawCandidate("full", { providerMetadata: { fingerprint, bestRide: fingerprint === "fp-best" } })));
+    await flush();
+    expect(controller.snapshot().committedBundle?.candidates.map((candidate) => candidate.fingerprint)).toEqual(["fp-best", "fp-both", "fp-good", "fp-quick", "fp-twin"]);
+  });
+
   it("lets the full answer's best ride replace the fast first route's", async () => {
     const first = fakeProvider("first");
     const full = fakeProvider("full");
@@ -1604,6 +1617,8 @@ describe("stub pipeline", () => {
     const dirt = bundle.candidates.find((candidate) => candidate.fingerprint === "fp-dirt");
     expect(bundle.roles["best-ride"]).toBe(dirt?.id);
     expect(bundle.selectedRouteId).toBe(dirt?.id);
+    // The full answer in its own order, whichever of its rides was here first.
+    expect(bundle.candidates.map((candidate) => candidate.fingerprint)).toEqual(["fp-quick", "fp-dirt"]);
   });
 
   describe("first route early, quiet upgrade", () => {
