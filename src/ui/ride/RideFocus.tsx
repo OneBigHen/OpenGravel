@@ -384,6 +384,7 @@ export function RideFocus({
   const rideCard = useStore(store, (state) => state.rideCard);
   const rerouteAvailable = useStore(store, (state) => state.rerouteAvailable);
   const rerouteBusy = useStore(store, (state) => state.rerouteBusy);
+  const findingStart = useStore(store, (state) => state.findingStart);
   const rerouteMessage = useStore(store, (state) => state.rerouteMessage);
   const rerouteError = useStore(store, (state) => state.rerouteError);
   const newerVersionReady = useStore(store, (state) => state.newerVersionReady);
@@ -1061,16 +1062,18 @@ export function RideFocus({
     to the route, and a new route would throw away the ride just picked.
   */
   const besideStart = toRoute !== null && headBack !== null && headBack.meters <= BESIDE_ROUTE_METERS;
-  const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart && !(next && farFromStart !== null);
+  const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart && !findingStart && !(next && farFromStart !== null);
   // Stopped at the end of the ride: the one thing left to do sits on the card.
   const arrived =
     terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.glyph === "arrive" && guidance.maneuver.atStop !== true &&
     guidance.maneuver.distanceText === "Now" && navigation?.activity === "guided" &&
     (navigation.position.speedMps ?? 0) < ARRIVED_SPEED_MPS;
   // The reroute's own status lives inside the card as one small line (never a pill).
-  const cardNote = rerouteError ?? rerouteMessage;
+  // While the way to a far-off start is found the card says only that, as its one line.
+  const cardTitle = findingStart ? rerouteMessage : toRoute;
+  const cardNote = findingStart ? null : rerouteError ?? rerouteMessage;
   // "Head to the route · 100 ft" already says how far.
-  const offRouteNote = (offRouteText: string | null): string | null => cardNote ?? (toRoute === null ? offRouteText : null);
+  const offRouteNote = (offRouteText: string | null): string | null => cardNote ?? (cardTitle === null ? offRouteText : null);
   // The redesign asks one thing at a time: far from the start, only the start card asks.
   const startAlone = next && farFromStart !== null && terminal === null && position.tone === "good" &&
     guidance.kind === "suspended" && (guidance.reason === "off-route" || guidance.reason === "locating");
@@ -1144,7 +1147,7 @@ export function RideFocus({
             data-blocked={blockedCard || undefined}
             data-kind={guidance.kind}
             /* Not on the line yet is one plain column: there is no arrow to draw. */
-            data-reason={guidance.kind !== "suspended" ? undefined : toRoute !== null ? "to-route" : guidance.reason}
+            data-reason={guidance.kind !== "suspended" ? undefined : cardTitle !== null ? "to-route" : guidance.reason}
             data-compact={guidance.kind === "suspended" ? "true" : undefined}
             data-size={nextTurnSize === "small" ? "small" : undefined}
             /*
@@ -1300,13 +1303,13 @@ export function RideFocus({
                   way the route is, and the one thing to tap if the rider would
                   rather have a new route from here.
                 */}
-                {toRoute === null ? (
+                {cardTitle === null ? (
                   <span className="og-ride__maneuver-symbol">
                     <ManeuverGlyph glyph={headBack?.glyph ?? "straight"} />
                   </span>
                 ) : null}
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">
-                  {toRoute ?? headBackText}
+                  {cardTitle ?? headBackText}
                 </p>
                 {offRouteNote(guidance.offRouteDistanceText) === null ? null : (
                   <p className="og-ride__off-route-distance" data-testid="ride-off-route-distance">
@@ -1332,7 +1335,7 @@ export function RideFocus({
             ) : (
               <>
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">
-                  <span data-testid={gpsUnavailable ? "ride-warning-gps-unavailable" : undefined}>{toRoute ?? guidance.text}</span>
+                  <span data-testid={gpsUnavailable ? "ride-warning-gps-unavailable" : undefined}>{cardTitle ?? guidance.text}</span>
                 </p>
                 {/* One small line, never a second pill: what the ride is doing right now. */}
                 {cardNote === null ? null : (

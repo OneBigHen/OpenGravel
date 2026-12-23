@@ -130,6 +130,15 @@ export function peekApproach(
   return note !== null && note.rideId === rideId && note.autoStart;
 }
 
+/**
+ * The ride has started, or could not: the note stays for the way to the start,
+ * but nothing starts by itself any more. Left as it was, a rider who went back
+ * to the map before the first GPS fix was thrown into the ride again.
+ */
+export function settleAutoStart(rideId: string, options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {}): void {
+  if (peekApproach(rideId, options)) requestApproach(rideId, { ...options, autoStart: false });
+}
+
 /** How long the home may stand in for the ride screen before it shows itself again. */
 export const STARTING_MS = 15_000;
 

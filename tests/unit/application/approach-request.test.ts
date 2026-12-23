@@ -12,6 +12,7 @@ import {
   PREVIEW_APPROACH_TTL_MS,
   peekApproach,
   requestApproach,
+  settleAutoStart,
   STARTING_MS,
   startingFor,
   takeApproach,
@@ -46,6 +47,17 @@ describe("ride to the start", () => {
     // Refused, it waits for the rider's own Start: the home shows itself.
     requestApproach("ride-1", { storage, now: 1_500, autoStart: false });
     expect(startingFor({ storage, now: 1_600 })).toBe(0);
+  });
+
+  it("starts by itself once: going back to the map does not start it again, and the way to the start is kept", () => {
+    const storage = memory();
+    requestApproach("ride-1", { storage, now: 0, meters: 40 * 1609.344 });
+    settleAutoStart("ride-2", { storage, now: 1 });
+    expect(peekApproach("ride-1", { storage, now: 1 })).toBe(true);
+    settleAutoStart("ride-1", { storage, now: 2 });
+    expect(peekApproach("ride-1", { storage, now: 3 })).toBe(false);
+    expect(toStartLine("ride-1", { storage, now: 3 })).toBe("40 mi to the start");
+    expect(takeApproach({ storage, now: 3, rideId: "ride-1" })).toBe(true);
   });
 
   it("says how far this ride's start is, and keeps it when Start is refused and asked again", () => {

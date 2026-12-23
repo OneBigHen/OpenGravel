@@ -1539,7 +1539,7 @@ describe("device failures are visible and non-blocking (08 §3, §7, §8)", () =
 
 describe("reload, resume and stop (08 §2, §13)", () => {
   /** A ride whose page went away at `NOW` with the rider at 14.2 m/s, opened again later. */
-  async function reopened(afterMs: number, pausedFirst = false): Promise<Harness> {
+  async function reopened(afterMs: number, pausedFirst = false, handedOff = false): Promise<Harness> {
     const first = await harness({ position: "fresh" });
     if (pausedFirst) await act(async () => { await first.store.getState().pause(); });
     act(() => { first.store.getState().stop(); });
@@ -1547,8 +1547,16 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     return harness({
       databaseName: first.databaseName, sessionId: first.sessionId,
       at: new Date(Date.parse(NOW) + afterMs).toISOString(),
+      handedOff,
     });
   }
+
+  it("asks for Resume once: tapped on the home, the ride goes on even from the rider's own pause", async () => {
+    const { controller, store } = await reopened(11 * 60_000, true, true);
+    expect(controller.snapshot()?.activity).toBe("guided");
+    expect(store.getState().statusMessage).toBeNull();
+    expect(screen.getByTestId("ride-pause")).toBeInTheDocument();
+  });
 
   it("carries on by itself when the phone dropped the page mid-ride", async () => {
     const { controller, store } = await reopened(20_000);
@@ -3531,10 +3539,14 @@ describe("riding to the start of a ride the rider asked for from afar", () => {
     await beside(harnessed);
     await waitFor(() => expect(harnessed.controller.snapshot()?.plan.route?.routeId).toBe("route_to_start"));
     await act(async () => { harnessed.tick(); });
-    expect(harnessed.store.getState().viewModel?.secondary.remainingDistanceMeters).toBeGreaterThan(1_000);
+    // Nor the ride's own length or arrival time: neither is true from miles away.
+    expect(harnessed.store.getState().viewModel?.secondary.remainingDistanceMeters).toBeNull();
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Finding the way to the start…$/);
+    expect(screen.queryByTestId("ride-reroute-now")).toBeNull();
 
     await act(async () => { release(); });
-    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toBe("Heading to the start · 8.5 mi away"));
+    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toBe("8.5 mi to the start"));
+    expect(harnessed.store.getState().findingStart).toBe(false);
   });
 
   it("measures the whole ride again once the way to the start is drawn", async () => {
@@ -3551,7 +3563,7 @@ describe("riding to the start of a ride the rider asked for from afar", () => {
     });
     tick = harnessed.tick;
     await beside(harnessed);
-    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toMatch(/^Heading to the start/));
+    await waitFor(() => expect(harnessed.store.getState().rerouteMessage).toMatch(/ to the start$/));
     // The way there plus the ride, not the ride alone (2.8 km).
     expect(harnessed.store.getState().viewModel?.secondary.remainingDistanceMeters).toBeGreaterThan(15_000);
   });
