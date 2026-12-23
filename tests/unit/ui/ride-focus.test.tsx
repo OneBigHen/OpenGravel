@@ -3567,6 +3567,30 @@ describe("the redesigned ride screen (/?ui=next)", () => {
     expect(card).toHaveTextContent(/Turn left onto Bake Oven Road/);
   });
 
+  /** What the eye reads off the card's instruction line: the words a screen reader alone gets are left out. */
+  const wordsSeen = (): string => {
+    const line = screen.getByTestId("ride-maneuver").querySelector(".og-ride__maneuver-action")!.cloneNode(true) as HTMLElement;
+    line.querySelectorAll(".og-visually-hidden").forEach((hidden) => hidden.remove());
+    return line.textContent!.trim();
+  };
+
+  it("near a plain turn the eye gets the road alone; a roundabout exit and a U-turn keep their words", async () => {
+    setUiLayout("next");
+    const harnessed = await harness({ position: "fresh" });
+    const near = async (facts: { kind: "turn" | "roundabout"; maneuver: "left" | "uturn" | null; exitNumber?: number }): Promise<string> => {
+      await act(async () => {
+        await harnessed.controller.dispatch(instructionIssuedEvent({
+          instructionId: nextInstructionId(), roadName: "Bake Oven Road", distanceMeters: 200, targetStopId: null, ...facts,
+        }, NOW));
+        harnessed.tick();
+      });
+      return wordsSeen();
+    };
+    expect(await near({ kind: "turn", maneuver: "left" })).toBe("Bake Oven Road");
+    expect(await near({ kind: "roundabout", maneuver: null, exitNumber: 2 })).toBe("Take the 2nd exit onto Bake Oven Road");
+    expect(await near({ kind: "turn", maneuver: "uturn" })).toBe("Make a U-turn onto Bake Oven Road");
+  });
+
   it("leaves today's turn card alone", async () => {
     const harnessed = await harness({ position: "fresh" });
     await turnAt(harnessed, 3_000);

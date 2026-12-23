@@ -796,19 +796,22 @@ export class RideRepository implements RideRepositoryPort, RideLibraryRepository
   }
 }
 
+/**
+ * The lines in use that no library row names: the ride being ridden, and the
+ * ride the home opens on. Every repository sweeps when its page opens, so every
+ * page must spare both. When only the home did, a visit to Settings or My rides
+ * cost the ride its line and Start stayed grey for good (2026-12-23).
+ */
+function browserLinesInUse(): readonly GeometryRef[] | null {
+  const refs = rideFocusGeometryRefs(createLocalStorageRideFocusPointer());
+  return refs === null ? null : [...refs, ...preparedRouteGeometryRefs()];
+}
+
 export function createRideRepository(options: RideRepositoryOptions = {}): RideRepository {
-  return new RideRepository(options);
+  return new RideRepository({ protectedGeometryRefs: browserLinesInUse, ...options });
 }
 
 /** Process-wide browser repository; stores share the singleton Dexie connection. */
-const rideFocusPointer = createLocalStorageRideFocusPointer();
 export const rideRepository: RideRepository = createRideRepository({
   bootstrapPointer: createLocalStorageBootstrapPointer(),
-  // A catalog ride's own line ("Ride this") lives outside every library row;
-  // this shared instance sweeps at startup too, so it must spare that line or
-  // a reload finds the ride with no line behind it.
-  protectedGeometryRefs: () => {
-    const refs = rideFocusGeometryRefs(rideFocusPointer);
-    return refs === null ? null : [...refs, ...preparedRouteGeometryRefs()];
-  },
 });

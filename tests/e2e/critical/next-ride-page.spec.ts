@@ -51,6 +51,53 @@ test.describe("a library ride's page in the redesign", () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
+  /** Every stored line gone: what a full phone or an older version leaves behind. */
+  const dropLines = (page: Page): Promise<void> => page.evaluate(async () => {
+    for (const { name } of await indexedDB.databases()) {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => { const open = indexedDB.open(name!); open.onsuccess = () => resolve(open.result); open.onerror = () => reject(open.error); });
+      if (db.objectStoreNames.contains("geometry")) await new Promise((resolve) => { const change = db.transaction("geometry", "readwrite"); change.objectStore("geometry").clear(); change.oncomplete = resolve; });
+      db.close();
+    }
+  });
+
+  test("other pages never cost the ride on the home its line", async ({ page }) => {
+    await openRide(page);
+    await page.getByTestId("ride-page-grip").click();
+    await page.getByTestId("ride-page-open").click();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    for (const path of ["/explore", "/settings", "/rides", "/passport"]) {
+      await page.goto(path);
+      await page.waitForTimeout(1_500);
+    }
+    await page.goto("/");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  });
+
+  test("a ride whose line is gone from the phone is planned again, never stuck", async ({ page }) => {
+    await openRide(page);
+    await page.getByTestId("ride-page-grip").click();
+    await page.getByTestId("ride-page-open").click();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.goto("/settings");
+    await dropLines(page);
+    await page.goto("/");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 40_000 });
+  });
+
+  test("Resume goes back to the open ride while the home has nothing to plan with", async ({ page }) => {
+    await openRide(page);
+    await page.getByTestId("ride-page-start").click();
+    await expect(page.getByTestId("ride-focus")).toBeVisible({ timeout: 60_000 });
+    await dropLines(page);
+    await page.route("**/api/route-plan", (route) => route.abort());
+    await page.goto("/");
+    const resume = page.getByTestId("start-ride").or(page.getByTestId("next-resume"));
+    await expect(resume).toHaveText(/Resume|Go back to it/, { timeout: 20_000 });
+    await expect(resume).toBeEnabled();
+    await resume.click();
+    await expect(page).toHaveURL(/\/ride$/);
+  });
+
   test("the ride opens on the home as itself, never as a nameless one first", async ({ page }) => {
     await openRide(page);
     const name = await page.getByRole("heading", { level: 1 }).innerText();

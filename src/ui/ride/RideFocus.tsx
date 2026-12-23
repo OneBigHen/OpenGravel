@@ -1087,6 +1087,9 @@ export function RideFocus({
   const startAlone = next && farFromStart !== null && terminal === null && position.tone === "good" &&
     guidance.kind === "suspended" && (guidance.reason === "off-route" || guidance.reason === "locating");
   const nextTurnSize = next && guidance.kind === "maneuver" ? turnSizeFor(guidance.maneuver.distanceMeters, navigation?.position.speedMps ?? null, turnSize) : "large";
+  // A roundabout exit and a U-turn say more than their arrow, so near the turn those keep their words.
+  const turnWordsHidden = next && guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
+    (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn"));
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
   const headBackRoad = navigation?.instruction?.roadName ?? null;
   const headBackText =
@@ -1196,11 +1199,11 @@ export function RideFocus({
                     <TurnDistance text={guidance.maneuver.distanceText} />
                   </p>
                   <p className="og-ride__maneuver-action">
-                    {/* One line has room for the road; the arrow already shows the turn. */}
-                    <span className={nextTurnSize === "small" && guidance.maneuver.roadName !== null ? "og-visually-hidden" : undefined}>{guidance.maneuver.actionText}</span>
+                    {/* The arrow already shows a plain turn, so the eye gets the road alone. */}
+                    <span className={turnWordsHidden ? "og-visually-hidden" : undefined}>{guidance.maneuver.actionText}</span>
                     {guidance.maneuver.roadName === null ? null : (
                       <span className="og-ride__maneuver-road" data-testid="ride-maneuver-road">
-                        <span className={nextTurnSize === "small" ? "og-visually-hidden" : undefined}>{guidance.maneuver.roadPreposition === "onto" ? " onto " : " on "}</span>
+                        <span className={turnWordsHidden ? "og-visually-hidden" : undefined}>{guidance.maneuver.roadPreposition === "onto" ? " onto " : " on "}</span>
                         {guidance.maneuver.roadName}
                       </span>
                     )}

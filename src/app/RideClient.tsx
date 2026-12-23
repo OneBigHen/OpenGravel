@@ -73,7 +73,6 @@ import { createLocalStorageRiderSettings } from "@/infrastructure/storage/rider-
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { activeBike } from "@/application/garage/garage-model";
 import { usableRangeMiles } from "@/application/ride-session/fuel-ahead";
-import { rideFocusGeometryRefs } from "@/application/persistence/ride-focus-pointer";
 import { createRideFocusStore } from "@/ui/stores/ride-focus-store";
 import type { RideId } from "@/domain/ride/ids";
 import { RideFocus } from "@/ui/ride/RideFocus";
@@ -210,9 +209,7 @@ export function RideClient({
     const rideActivity = nativeShellLiveActivity();
     const activitySync = rideActivity === undefined ? null : createLiveActivitySync(rideActivity, { enabled: readLiveActivityEnabled });
     const geometry = createIndexedDbGeometryStore();
-    const rides = createRideRepository({
-      protectedGeometryRefs: () => rideFocusGeometryRefs(pointer),
-    });
+    const rides = createRideRepository();
     const sessions = createRideSessionController({
       repository: createRideSessionRepository(),
     });

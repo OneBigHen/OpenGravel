@@ -255,7 +255,7 @@ export function NextPlanner({
   const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
   // Asking again changes nothing here, so the rider gets rides we do have.
   const outside = viewModel.failed && startError === null && session.error?.code === "outside-coverage";
-  const refusal = rideHandoff.outcome === "refused" ? rideHandoff.message : null;
+  const refusal = rideHandoff.outcome === "refused" && !rideStart.resuming ? rideHandoff.message : null;
 
   return (
     <main className="og-next og-next--home" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
@@ -271,7 +271,8 @@ export function NextPlanner({
         <nav aria-label="Main"><Link className="og-next__pill" href="/explore"><Icon name="library" /><span>Library</span></Link></nav>
         <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
       </header>
-      {rideOpen && !rideStart.resuming ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
+      {/* The open ride's own Resume stands on its card; with no card (no signal, nothing planned) this is the way back. */}
+      {rideOpen && (!rideStart.resuming || (ride === undefined && !restoring)) ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
         : replaced !== null && !waiting ? <button type="button" className="og-next__resume" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced}</span></button> : null}
 
       <section ref={sheetRef} className="og-next__sheet" aria-label="Rides"

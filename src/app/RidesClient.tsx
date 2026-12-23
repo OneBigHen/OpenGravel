@@ -5,9 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createLibraryService } from "@/application/library/library-service";
 import { createImportService } from "@/application/import/import-service";
 import { createLocalStorageBootstrapPointer } from "@/infrastructure/storage/bootstrap-pointer";
-import { createLocalStorageRideFocusPointer } from "@/infrastructure/storage/ride-focus-pointer";
 import { createRideRepository } from "@/infrastructure/storage/ride-repository";
-import { rideFocusGeometryRefs } from "@/application/persistence/ride-focus-pointer";
 import { createWorkerImportParser } from "@/infrastructure/import/worker-client";
 import { createIndexedDbGeometryStore } from "@/infrastructure/storage/indexeddb-geometry-store";
 import { createIndexedDbImportBlobStore } from "@/infrastructure/storage/indexeddb-import-blob-store";
@@ -19,13 +17,9 @@ import { createBrowserRidePackService } from "@/app/ride-pack-client";
 
 /** Browser composition root for the rides library and its IndexedDB adapter. */
 export function RidesClient({ mapboxToken }: { readonly mapboxToken?: string } = {}) {
-  const rideFocusPointer = useMemo(() => createLocalStorageRideFocusPointer(), []);
   const repository = useMemo(
-    () => createRideRepository({
-      bootstrapPointer: createLocalStorageBootstrapPointer(),
-      protectedGeometryRefs: () => rideFocusGeometryRefs(rideFocusPointer),
-    }),
-    [rideFocusPointer],
+    () => createRideRepository({ bootstrapPointer: createLocalStorageBootstrapPointer() }),
+    [],
   );
   const blobStore = useMemo(() => createIndexedDbImportBlobStore(), []);
   const geometryStore = useMemo(() => createIndexedDbGeometryStore(), []);

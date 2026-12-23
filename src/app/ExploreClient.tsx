@@ -24,8 +24,6 @@ import { createIndexedDbImportBlobStore } from "@/infrastructure/storage/indexed
 import { createRideRepository } from "@/infrastructure/storage/ride-repository";
 import { rideThereDocument, type ThingsSpot } from "@/application/explore/ride-there";
 import type { RiderOpportunity } from "@/application/discover/rider-opportunities";
-import { createLocalStorageRideFocusPointer } from "@/infrastructure/storage/ride-focus-pointer";
-import { rideFocusGeometryRefs } from "@/application/persistence/ride-focus-pointer";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { requestApproach } from "@/application/ride-session/approach-request";
 import { openCatalogRide, saveCatalogRide } from "@/application/explore/ride-this";
@@ -76,12 +74,9 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
         : (container, options) => createMapLibreHost(container, { ...options, mapboxToken }),
     [mapboxToken],
   );
-  const rideFocusPointer = useMemo(() => createLocalStorageRideFocusPointer(), []);
   const repository = useMemo(
-    () => createRideRepository({
-      protectedGeometryRefs: () => rideFocusGeometryRefs(rideFocusPointer),
-    }),
-    [rideFocusPointer],
+    () => createRideRepository(),
+    [],
   );
   const garageStorage = useMemo(() => createLocalStorageGarageStorage(), []);
   const geometryStore = useMemo(() => createIndexedDbGeometryStore(), []);
