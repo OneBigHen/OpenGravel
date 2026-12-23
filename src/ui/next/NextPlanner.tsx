@@ -11,7 +11,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 
 import { drawnRoutesKey, sceneExtent } from "@/application/map/build-map-scene";
@@ -32,7 +32,8 @@ import type { RouteCandidateId } from "@/domain/route/ids";
 import { PlannerMap } from "@/ui/map/PlannerMap";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { Icon } from "@/ui/next/icons";
-import { RideCard } from "@/ui/next/RideCard";
+import { RideCard, surfaceLine } from "@/ui/next/RideCard";
+import { clockLength } from "@/ui/next/ride-numbers";
 import { askLabel, askOf, firstAsk, isBlank, useRideAsk } from "@/ui/next/useRideAsk";
 import { useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import {
@@ -54,7 +55,6 @@ const SendToPhone = dynamic(() => import("@/ui/sharing/SendToPhone").then((mod) 
 const NO_LINE: readonly Coordinate[] = [];
 const NO_SKETCH = { onDone: (): void => undefined };
 const AT_REST = { refineEditing: false, activeTool: "pan", placementTool: "idle" } as const;
-const SETTLE_MS = 110;
 
 type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspaceProps, "rideDocumentStore" | "planningSessionStore">> & {
   /** Opens today's planner on this same ride. */
@@ -70,22 +70,6 @@ function SaveButton({ name, onKeep, ...input }: Omit<Parameters<typeof useOneTap
       <Icon name="save" />
     </button>
   );
-}
-
-/** The card a swipe came to rest on. The last one cannot reach the left edge, so the end of the row counts as it. */
-function cardAt(pager: HTMLElement): number {
-  const cards = [...pager.children] as HTMLElement[];
-  const origin = cards[0]?.offsetLeft ?? 0;
-  if (pager.scrollLeft > 0 && pager.scrollLeft >= pager.scrollWidth - pager.clientWidth - 2) return cards.length - 1;
-  const away = (index: number): number => Math.abs((cards[index]?.offsetLeft ?? 0) - origin - pager.scrollLeft);
-  return cards.reduce((best, _card, index) => (away(index) < away(best) ? index : best), 0);
-}
-
-function showCard(pager: HTMLElement, index: number): void {
-  const card = pager.children[index] as HTMLElement | undefined;
-  if (card === undefined || cardAt(pager) === index) return;
-  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  pager.scrollTo?.({ left: card.offsetLeft - (pager.children[0] as HTMLElement).offsetLeft, behavior: calm ? "auto" : "smooth" });
 }
 
 export function NextPlanner({
@@ -163,6 +147,8 @@ export function NextPlanner({
     const end = loop ? "Home" : "There";
     // How late is not known when getting to the start comes first, only that it is.
     if (toStart !== null) return late === null ? toStart : `${toStart} · ${end} after dark`;
+    // Hours past sunset says nothing to a rider who leaves in the dark.
+    if (late !== null && seconds !== undefined && late * 60 >= seconds) return "Dark all the way";
     return late === null ? null : `${end} ${formatDuration(late * 60)} after sunset`;
   };
 
@@ -176,9 +162,9 @@ export function NextPlanner({
     if (at === "full" && !wide) return;
     plannerUiStore.getState().setInsets(wide
       ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
-      : { top: 88, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 200)), left: 30 });
+      : { top: at === "mid" ? 40 : 84, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 200)), left: 30 });
   }, []);
-  const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
+  const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
   const open = (level !== "low" || wide) && ride !== undefined;
 
@@ -193,8 +179,13 @@ export function NextPlanner({
   const drawn = useMemo(() => ({
     ...scene, quietChoices: true,
     routes: scene.routes.filter((route) => (only === null ? order.length === 0 || (order as readonly string[]).includes(route.id) : route.id === only))
-      .map((route) => ({ ...route, label: undefined })),
-  }), [scene, only, order]);
+      // Each line wears its own time, the same figure its choice below shows.
+      .map((route) => {
+        const seconds = rides.find((entry) => entry.card.routeId === route.id)?.card.durationSeconds;
+        const time = seconds === undefined ? null : clockLength(seconds);
+        return { ...route, label: only !== null || rides.length < 2 || route.label === undefined || time === null ? undefined : { ...route.label, text: `${time.value} ${time.unit}` } };
+      }),
+  }), [scene, only, order, rides]);
   const drawnKey = useMemo(() => drawnRoutesKey(drawn), [drawn]);
   const fitExtent = useMemo(() => sceneExtent(drawn), [drawn]);
   const fitKey = cameraUserOwned ? null : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
@@ -206,29 +197,6 @@ export function NextPlanner({
     const tapped = refs.find((ref) => ref.kind === "route" && ref.routeId !== current);
     if (tapped?.kind === "route") select(tapped.routeId);
   }, [planningSessionStore, select]);
-
-  // --- swiping the cards chooses the ride -----------------------------------
-  const pagerRef = useRef<HTMLDivElement | null>(null);
-  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Only a rider's own swipe picks a ride: a card joining the row also moves it,
-  // and a tap ends any swipe still coming to rest.
-  const byHand = useRef(false);
-  const onPagerScroll = (): void => {
-    if (settle.current !== null) clearTimeout(settle.current);
-    settle.current = setTimeout(() => {
-      const pager = pagerRef.current;
-      if (pager === null) return;
-      const now = rides.findIndex((entry) => entry.card.routeId === planningSessionStore.getState().snapshot.selectedRouteId);
-      if (!byHand.current) { showCard(pager, Math.max(0, now)); return; }
-      const landed = cardAt(pager);
-      const swiped = rides[landed];
-      if (swiped !== undefined && landed !== now) select(swiped.card.routeId);
-    }, SETTLE_MS);
-  };
-  useEffect(() => () => { if (settle.current !== null) clearTimeout(settle.current); }, []);
-  const chosenId = ride?.card.routeId ?? null;
-  useEffect(() => { byHand.current = false; }, [order]);
-  useEffect(() => { if (pagerRef.current !== null) showCard(pagerRef.current, chosen); }, [chosen, chosenId, order]);
 
   // --- start ----------------------------------------------------------------
   const rideHandoff = useMemo(() => buildRideHandoff({
@@ -277,7 +245,7 @@ export function NextPlanner({
   const refusal = rideHandoff.outcome === "refused" ? rideHandoff.message : null;
 
   return (
-    <main className="og-next" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
+    <main className="og-next og-next--home" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
       <div className="og-next__map">
         <PlannerMap scene={drawn} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" longPressEnabled={false} basemap={basemap}
           insets={insets} fitKey={fitKey} fitExtent={fitExtent} rideRevision={document.revision} retryToken={mapRetryToken}
@@ -287,6 +255,7 @@ export function NextPlanner({
 
       <header className="og-next__top">
         <button type="button" className="og-next__pill" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}><span>{title}</span><Icon name="down" /></button>
+        <nav aria-label="Main"><Link className="og-next__pill" href="/explore"><Icon name="library" /><span>Library</span></Link></nav>
         <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
       </header>
       {rideOpen && !rideStart.resuming ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
@@ -303,15 +272,22 @@ export function NextPlanner({
           <button type="button" className="og-next__grip" data-testid="next-grip" aria-expanded={level !== "low"} disabled={ride === undefined} onClick={step}
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
           {rides.length > 0 ? (
-            <div ref={pagerRef} className="og-next__pager" data-testid="next-rides" onScroll={onPagerScroll}
-              onPointerDown={() => { byHand.current = true; }} onWheel={() => { byHand.current = true; }}>
-              {rides.map(({ card, line }, index) => (
-                <RideCard key={card.routeId} card={card} line={line} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
-                  onChoose={() => { byHand.current = false; if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
-              ))}
-              {planning ? <div className="og-next__card og-next__card--wait" role="status">Looking for more rides…</div>
-                : loop ? <button type="button" className="og-next__card og-next__card--other" data-testid="next-other" onClick={otherWay}><Icon name="other" />Show other rides</button> : null}
-            </div>
+            <>
+              {ride === undefined ? null : <button type="button" className="og-next__lead" data-testid="next-ride-lead" aria-expanded={level !== "low"} onClick={wide ? undefined : step}>
+                <strong>{words[chosen]!.name}</strong>
+                <span>{surfaceLine(ride.card)}</span>
+                {warningFor(ride.card.durationSeconds) === null ? <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
+              </button>}
+              <div className="og-next__pager" role="group" aria-label="Rides to choose from" data-testid="next-rides">
+                {rides.map(({ card }, index) => (
+                  <RideCard key={card.routeId} card={card} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
+                    onChoose={() => { if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
+                ))}
+                {planning ? Array.from({ length: Math.max(1, MAX_ROUTE_CARDS - rides.length) }, (_, index) => (
+                  <span key={index} className="og-next__card og-next__card--wait" {...(index === 0 ? { role: "status", "aria-label": "Looking for more rides" } : {})} />
+                )) : loop ? <button type="button" className="og-next__card og-next__card--other" data-testid="next-other" aria-label="Show other rides" onClick={otherWay}><Icon name="other" /></button> : null}
+              </div>
+            </>
           ) : waiting ? (
             <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating || (opening && !restoring) ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : "Finding good rides…"}</strong><i /><i /></div>
           ) : (
@@ -340,11 +316,6 @@ export function NextPlanner({
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} onEdit={onEdit} /> : null}
         </div>
       </section>
-
-      <nav ref={tabsRef} className="og-next__tabs" aria-label="Main">
-        <Link href="/" aria-current="page" onClick={() => setLevel("low")}><Icon name="ride" />Ride</Link>
-        <Link href="/explore"><Icon name="library" />Library</Link>
-      </nav>
 
       {sharing !== null && shareSource !== null && shareService !== undefined ? (sharing === "panel"
         ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />

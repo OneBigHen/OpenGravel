@@ -6,14 +6,15 @@
 .og-next :is(.og-map__cluster, .og-map__look, .og-map__bottom-left) { display: none; }
 .og-next .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .og-next :is(button, a, input):focus-visible, .og-next__choices :focus-visible + span { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
-.og-next__top button, button.og-next__resume, .og-next__sheet :is(.og-next__find, .og-next__grip, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row), .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.og-next__top button, button.og-next__resume, .og-next__sheet :is(.og-next__find, .og-next__grip, .og-next__lead, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row), .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
 .og-next .og-elevation__expand { display: none; }
 .og-next .maplibregl-ctrl-bottom-right { right: auto; left: 12px; }
 
-.og-next__top { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 10px) 14px auto; display: flex; justify-content: space-between; gap: 10px; transition: opacity var(--og-dur-base); }
+.og-next__top { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 10px) 14px auto; display: flex; gap: 8px; transition: opacity var(--og-dur-base); }
 .og-next[data-sheet="full"] .og-next__top { opacity: 0; pointer-events: none; visibility: hidden; }
 .og-next .og-next__pill, .og-next .og-next__round { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: var(--og-radius-pill); background: var(--og-surface); color: var(--og-ink); box-shadow: var(--og-shadow-float); }
-.og-next .og-next__pill { min-width: 0; padding: 0 16px 0 20px; font-weight: 700; }
+.og-next__top > :first-child { margin-right: auto; }
+.og-next .og-next__pill { min-width: 0; padding: 0 14px 0 16px; font-weight: 700; text-decoration: none; }
 .og-next__pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .og-next .og-next__round { width: 52px; flex: none; }
 .og-next .og-next__find { position: absolute; right: 14px; top: -64px; }
@@ -29,10 +30,22 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next .og-next__grip { position: relative; display: grid; place-items: center; width: 100%; height: 26px; background: none; touch-action: none; }
 .og-next__grip::before { content: ""; position: absolute; inset: -14px 25% -4px; }
 .og-next__grip i { width: 40px; height: 5px; border-radius: var(--og-radius-pill); background: var(--og-line-strong); }
-.og-next__pager { display: flex; gap: 10px; overflow-x: auto; padding: 3px 16px; scroll-padding: 0 16px; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x; }
-.og-next__pager::-webkit-scrollbar { display: none; }
+.og-next__pager { display: flex; gap: 6px; padding: 10px 16px 0; }
 .og-next .og-next__card { flex: 0 0 calc(100% - 34px); display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 4px 10px; min-height: 124px; padding: 14px; border-radius: var(--og-radius-card); background: var(--og-surface-2); text-align: left; scroll-snap-align: start; scroll-snap-stop: always; }
-.og-next .og-next__card--other, .og-next .og-next__card--wait { flex-basis: 58%; display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; color: var(--og-ink-2); }
+/* The home's rides, side by side: the picked one is outlined, and the strip under each says where its gravel is. */
+.og-next .og-next__lead { display: flex; flex-wrap: wrap; column-gap: 8px; width: 100%; padding: 0 16px; background: none; text-align: left; font-size: var(--og-text-meta); line-height: 1.3; color: var(--og-ink-2); }
+.og-next__lead strong { flex: 0 0 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 var(--og-text-headline)/1.25 var(--og-face-display); letter-spacing: -0.01em; color: var(--og-ink); }
+.og-next__lead [data-tone="warn"] { color: var(--og-warn); font-weight: 700; }
+.og-next .og-next__pager .og-next__card { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; min-height: 54px; padding: 7px 10px 8px; border-radius: var(--og-radius-control); }
+.og-next .og-next__pager .og-next__card[aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 2px var(--og-selected-ring); }
+.og-next .og-next__pager .og-next__card--wait { animation: og-next-wait 1.4s ease-in-out infinite alternate; }
+.og-next .og-next__pager .og-next__card--other { flex: 0 0 48px; place-items: center; padding: 0; }
+.og-next__pager .og-next__nums { gap: 2px 8px; flex-wrap: wrap; }
+.og-next__pager .og-next__nums b { font-size: var(--og-text-headline); }
+.og-next__strip { width: 100%; height: 4px; }
+.og-next__strip path { fill: none; stroke: var(--og-ink-2); stroke-width: 4; vector-effect: non-scaling-stroke; }
+.og-next__strip :is([data-surface="gravel"], [data-surface="dirt"]) { stroke: var(--og-map-brown); }
+.og-next__strip [data-surface="unknown"] { stroke: var(--og-line-strong); stroke-dasharray: 2 3; }
 .og-next__card-text { min-width: 0; }
 .og-next__card-text > * { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .og-next__card-text strong { font: 700 var(--og-text-headline)/1.2 var(--og-face-display); letter-spacing: -0.01em; }
@@ -53,6 +66,10 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 @keyframes og-next-wait { to { opacity: 0.35; } }
 .og-next .og-next__problem { display: block; width: 100%; margin: 0; padding: 10px 20px 0; background: none; text-align: left; font-size: var(--og-text-meta); font-weight: 700; color: var(--og-warn); }
 .og-next__act { display: flex; gap: 10px; padding: 12px 16px; }
+.og-next--home .og-next__act { gap: 8px; padding: 10px 16px max(var(--og-safe-bottom), 12px); }
+.og-next--home .og-next__act > * { min-height: 50px; height: 50px; }
+.og-next--home .og-next__grip { height: 20px; }
+.og-next--home .og-next__blank { min-height: 100px; }
 .og-next .og-next__go { flex: 1; min-height: 56px; border-radius: var(--og-radius-card); background: var(--og-primary); color: var(--og-on-primary); font-size: var(--og-text-headline); font-weight: 800; }
 .og-next .og-next__go:disabled { opacity: 0.45; }
 .og-next .og-next__second { min-height: 56px; padding: 0 20px; border-radius: var(--og-radius-card); background: var(--og-surface-2); font-weight: 700; }
@@ -116,8 +133,9 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 /* The smallest phones: the map already shows the ride's shape, so the words get the room. */
 @media (max-width: 360px) {
   .og-next .og-next__card { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-  .og-next__shape { display: none; }
+  .og-next__shape, .og-next--home .og-next__top nav span { display: none; }
+  .og-next--home .og-next__pager .og-next__card { padding-inline: 8px; }
   .og-next__nums { align-self: stretch; gap: 12px; }
   .og-next__nums b { font-size: var(--og-text-headline); }
 }
-@media (prefers-reduced-motion: reduce) { .og-next__blank i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.og-next__blank i, .og-next .og-next__pager .og-next__card--wait) { animation: none; } }

@@ -1,24 +1,28 @@
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import { METERS_PER_MILE, formatDistance, formatDuration } from "@/application/planner/measurements";
 import type { RideSetWords } from "@/application/planner/ride-set";
-import type { Coordinate } from "@/domain/ride/types";
 import { clockLength, measuredSurface, storedSurface } from "@/ui/next/ride-numbers";
-import { rideShape } from "@/ui/next/ride-shape";
-import { useMemo } from "react";
 
-export function RideOutline({ line, card }: { readonly line: readonly Coordinate[]; readonly card: RouteCardVm }) {
-  const pieces = useMemo(() => rideShape(line, card.surfaceRuns), [line, card.surfaceRuns]);
+/** What is under the wheels, in words. A Library ride keeps the figure its own page showed. */
+export function surfaceLine(card: RouteCardVm): string {
+  const dirt = card.publishedSurface === undefined
+    ? measuredSurface(card.measurements?.unpavedMi ?? null, card.unknownSurfaceMi) : storedSurface(card.publishedSurface);
+  return dirt.value === null ? dirt.unit : `${dirt.value} ${dirt.unit}`;
+}
+
+/** The ride from start to finish as one strip. A stretch nobody measured stays a gap, never pavement. */
+function RoadStrip({ card }: { readonly card: RouteCardVm }) {
+  const runs = card.surfaceRuns?.length ? card.surfaceRuns : [{ kind: "unknown" as const, from: 0, to: 1 }];
   return (
-    <svg className="og-next__shape" viewBox="0 0 100 100" aria-hidden="true">
-      {pieces.map((piece, index) => <path key={index} data-surface={piece.kind} d={piece.path} />)}
+    <svg className="og-next__strip" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
+      {runs.map((run) => <path key={`${run.kind}${run.from}`} data-surface={run.kind} d={`M${run.from * 100} 2H${run.to * 100}`} />)}
     </svg>
   );
 }
 
-/** One ride in the set: name, why it is here, its shape, and three numbers. */
-export function RideCard({ card, line, words, warning, chosen, onChoose }: {
+/** One ride in the row: how long, how far, and where its gravel is. The rides stand side by side to be compared. */
+export function RideCard({ card, words, warning, chosen, onChoose }: {
   readonly card: RouteCardVm;
-  readonly line: readonly Coordinate[];
   readonly words: RideSetWords;
   readonly warning: string | null;
   readonly chosen: boolean;
@@ -26,24 +30,16 @@ export function RideCard({ card, line, words, warning, chosen, onChoose }: {
 }) {
   const time = clockLength(card.durationSeconds ?? 0);
   const miles = (card.distanceMeters ?? 0) / METERS_PER_MILE;
-  // A Library ride keeps the figure its own page showed; nothing measured it again on the way here.
-  const dirt = card.publishedSurface === undefined
-    ? measuredSurface(card.measurements?.unpavedMi ?? null, card.unknownSurfaceMi) : storedSurface(card.publishedSurface);
   const label = [words.name, formatDuration(card.durationSeconds ?? Number.NaN), formatDistance(card.distanceMeters ?? Number.NaN),
-    dirt.value === null ? dirt.unit : `${dirt.value} ${dirt.unit}`, warning ?? words.reason].filter(Boolean).join(", ");
+    surfaceLine(card), warning ?? words.reason].filter(Boolean).join(", ");
   return (
     <button type="button" className="og-next__card" data-testid="next-ride-card" data-route-id={card.routeId}
       aria-pressed={chosen} aria-label={label} onClick={onChoose}>
-      <span className="og-next__card-text">
-        <strong>{words.name}</strong>
-        <span data-tone={warning === null ? undefined : "warn"}>{warning ?? words.reason}</span>
-      </span>
-      <RideOutline line={line} card={card} />
       <span className="og-next__nums">
         <span><b>{card.durationSeconds === undefined ? card.durationLabel : time.value}</b> {time.unit}</span>
-        <span><b>{miles >= 10 ? Math.round(miles) : miles.toFixed(1)}</b> mi</span>
-        <span>{dirt.value === null ? null : <b>{dirt.value}</b>} {dirt.unit}</span>
+        <span>{miles >= 10 ? Math.round(miles) : miles.toFixed(1)} mi</span>
       </span>
+      <RoadStrip card={card} />
     </button>
   );
 }
