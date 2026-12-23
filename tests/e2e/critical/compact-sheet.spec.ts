@@ -132,6 +132,13 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
     expect(start.height).toBeGreaterThanOrEqual(48);
     expect(start.y).toBeGreaterThanOrEqual(peek.y);
     expect(start.y + start.height).toBeLessThanOrEqual(peek.y + peek.height + 1);
+    // An iPhone's home bar takes 34px of the sheet: Start stays whole above it.
+    await page.evaluate(() => document.documentElement.style.setProperty("--og-safe-bottom", "34px"));
+    await page.waitForTimeout(400);
+    const lifted = (await page.getByTestId("start-ride").boundingBox())!, room = (await page.getByTestId("sheet-scroll").boundingBox())!;
+    expect(lifted.y + lifted.height).toBeLessThanOrEqual(room.y + room.height + 1);
+    expect(lifted.y + lifted.height).toBeLessThanOrEqual(size.height - 34);
+    await page.evaluate(() => document.documentElement.style.removeProperty("--og-safe-bottom"));
 
     await handle.press("ArrowUp");
     await expect(sheet).toHaveAttribute("data-detent", "half");
@@ -144,6 +151,26 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { 
     await page.mouse.move(x + 80, y, { steps: 8 });
     await page.mouse.up();
     await expect(sheet).toHaveAttribute("data-detent", "peek", { timeout: 2000 });
+
+    // A swipe up works wherever it starts, on the Start row too; a pull from the top brings the sheet back down.
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (fx: number, from: number, to: number): Promise<void> => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: fx, y: from }] });
+      for (let i = 1; i <= 10; i += 1) {
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: fx, y: from + ((to - from) * i) / 10 }] });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(400);
+    };
+    await handle.press("ArrowUp");
+    await page.waitForTimeout(400);
+    const go = (await page.getByTestId("start-ride").boundingBox())!;
+    await swipe(go.x + go.width / 2, go.y + go.height / 2, go.y - 130);
+    await expect(sheet).toHaveAttribute("data-detent", "full");
+    const body = (await page.getByTestId("sheet-scroll").boundingBox())!;
+    await swipe(body.x + 40, body.y + 30, body.y + 150);
+    await expect(sheet).toHaveAttribute("data-detent", "half");
   });
 }
 

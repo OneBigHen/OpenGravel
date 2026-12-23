@@ -63,4 +63,62 @@ describe("Sheet", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: "Action" }), { key: "Escape" });
     expect(onStep).toHaveBeenCalledWith("down");
   });
+
+  describe("a finger on the details", () => {
+    const at = (y: number) => ({ clientX: 100, clientY: y });
+    const swipe = (target: Element, ...ys: readonly number[]): void => {
+      fireEvent.touchStart(target, { touches: [at(ys[0]!)] });
+      for (const y of ys.slice(1)) fireEvent.touchMove(target, { touches: [at(y)], cancelable: true });
+      fireEvent.touchEnd(target, { touches: [], changedTouches: [at(ys.at(-1)!)] });
+    };
+    const open = (detent: "half" | "full") => {
+      const onStep = vi.fn(), onTap = vi.fn();
+      const view = render(<Sheet {...props} detent={detent} onStep={onStep}><button onClick={onTap}>Rain possible</button></Sheet>);
+      return { onStep, onTap, view, row: screen.getByText("Rain possible"), body: screen.getByTestId("sheet-scroll") };
+    };
+
+    it("full: a pull down from the top brings the sheet down, and presses nothing", () => {
+      const { onStep, onTap, row } = open("full");
+      swipe(row, 300, 304, 340, 400);
+      expect(onStep.mock.calls).toEqual([["down"]]);
+      expect(onTap).not.toHaveBeenCalled();
+    });
+
+    it("full: scrolled details scroll back first, and a swipe up always scrolls", () => {
+      const { onStep, row, body } = open("full");
+      swipe(row, 400, 390, 300);
+      body.scrollTop = 80;
+      swipe(row, 300, 304, 400);
+      expect(onStep).not.toHaveBeenCalled();
+    });
+
+    it("full: a grip that drags by itself keeps the finger", () => {
+      const { onStep, row } = open("full");
+      row.style.touchAction = "none";
+      swipe(row, 300, 304, 400);
+      expect(onStep).not.toHaveBeenCalled();
+    });
+
+    it("a tap that slips a few pixels is still a tap", () => {
+      const full = open("full");
+      swipe(full.row, 300, 302, 306);
+      expect(full.onTap).toHaveBeenCalledOnce();
+      expect(full.onStep).not.toHaveBeenCalled();
+      cleanup();
+      const half = open("half");
+      fireEvent.pointerDown(half.row, { pointerId: 1, clientX: 100, clientY: 300, pointerType: "touch" });
+      fireEvent.pointerMove(half.row, { pointerId: 1, clientX: 100, clientY: 309 });
+      fireEvent.pointerUp(half.row, { pointerId: 1, clientX: 100, clientY: 309 });
+      fireEvent.click(half.row);
+      expect(half.onTap).toHaveBeenCalledOnce();
+      expect(half.onStep).not.toHaveBeenCalled();
+    });
+
+    it("below full the details start from their top again", () => {
+      const { view, body } = open("full");
+      body.scrollTop = 240;
+      view.rerender(<Sheet {...props} detent="half"><button>Rain possible</button></Sheet>);
+      expect(body.scrollTop).toBe(0);
+    });
+  });
 });
