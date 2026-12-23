@@ -56,12 +56,12 @@ type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspacePr
   readonly onEdit: () => void;
 };
 
-function SaveButton({ name, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & { readonly name: string }) {
+function SaveButton({ name, onKeep, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & { readonly name: string; readonly onKeep: () => void }) {
   const saving = useOneTapSave({ ...input, automaticName: name });
   const saved = saving.state === "saved";
   return (
     <button type="button" className="og-next__square" data-testid="next-save" aria-pressed={saved} disabled={!saving.canSave && !saved}
-      aria-label={saved ? "Saved to your library" : saving.error ?? "Save this ride"} onClick={() => { if (!saved) void saving.save(); }}>
+      aria-label={saved ? "Saved to your library" : saving.error ?? "Save this ride"} onClick={() => { if (!saved) { onKeep(); void saving.save(); } }}>
       <Icon name="save" />
     </button>
   );
@@ -176,6 +176,12 @@ export function NextPlanner({
   const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
   const open = (level !== "low" || wide) && ride !== undefined;
+
+  // Reading about a ride, or saving it, is choosing it: the search still running
+  // may add rides beside it, but no longer puts another one in its place.
+  const readingId = level !== "low" ? ride?.card.routeId ?? null : null;
+  const held = session.selectionSource === "rider";
+  useEffect(() => { if (readingId !== null && !held) select(readingId); }, [readingId, held, select]);
 
   // Low: the set the cards show. Pulled up: only the one being read about.
   const only = level !== "low" && ride !== undefined ? ride.card.routeId : null;
@@ -308,7 +314,7 @@ export function NextPlanner({
             {ride !== undefined ? <>
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
-              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} />
+              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} onKeep={() => select(ride.card.routeId)} />
             </> : <>
               <button type="button" className="og-next__go" data-testid="next-find-rides" disabled={waiting}
                 onClick={() => { if (ownRide && !viewModel.canPlan) onEdit(); else if (ownRide || (viewModel.failed && document.intent.start !== null)) plan(); else void ask(currentAsk); }}>

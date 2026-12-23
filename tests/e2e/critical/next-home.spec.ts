@@ -106,6 +106,44 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).nth(1)).toHaveAttribute("aria-pressed", "true");
   });
 
+  for (const act of ["reading about", "saving"] as const) {
+    test(`${act} a ride keeps it when a better one turns up later`, async ({ page }) => {
+      // QA 2026-12-22: a rider read about one ride, and Save and Start took another that had just come in.
+      let letIn: () => void = () => undefined;
+      const later = new Promise<void>((resolve) => { letIn = resolve; });
+      let full = false;
+      await page.route("**/api/route-plan", async (route) => {
+        const asked = route.request().postDataJSON() as { request: { options: { includeAlternatives: boolean } } };
+        const response = await route.fetch();
+        if (!asked.request.options.includeAlternatives) return route.fulfill({ response });
+        const body = await response.json() as { bundle: { candidates: { id: string }[]; roles: Record<string, string | null>; selectedRouteId: string } };
+        const other = body.bundle.candidates.find((candidate) => candidate.id !== body.bundle.selectedRouteId)!.id;
+        body.bundle.selectedRouteId = other;
+        body.bundle.roles["best-ride"] = other;
+        await later;
+        await route.fulfill({ response, json: body });
+        full = true;
+      });
+      await openNext(page);
+      const lead = cards(page).first();
+      await expect(lead).toBeVisible({ timeout: 20_000 });
+      const miles = async (): Promise<string> => (await page.locator('[data-testid="next-ride-card"][aria-pressed="true"]').innerText()).replace(/.* after sunset\n?/, "");
+      const read = await miles();
+      if (act === "saving") {
+        await page.getByTestId("next-save").click();
+        await expect(page.getByTestId("next-save")).toHaveAttribute("aria-pressed", "true");
+      } else {
+        await page.getByTestId("next-grip").click();
+        await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "mid");
+      }
+      letIn();
+      await expect.poll(() => full).toBe(true);
+      await expect(page.getByTestId("next-other")).toBeAttached({ timeout: 20_000 });
+      expect(await miles()).toBe(read);
+      await expect(lead).toHaveAttribute("aria-pressed", "true");
+    });
+  }
+
   test("a new question plans that kind of ride", async ({ page }) => {
     await openNext(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
