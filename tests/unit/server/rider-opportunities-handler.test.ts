@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createDiscoverCoordinator } from "@/application/discover";
+import type { RiderOpportunitiesBody } from "@/application/discover/rider-opportunities-contract";
 import {
+  clearRiderOpportunitiesCache,
   handleRiderOpportunitiesNear,
   handleRiderOpportunitiesRoute,
 } from "@/server/rider-opportunities/handler";
@@ -9,26 +11,102 @@ import {
 const NOW = Date.parse("2026-09-24T16:00:00.000Z");
 
 describe("rider opportunities handler", () => {
-  it("uses the existing Places fixture through the broad rider-radius endpoint", async () => {
-    const request = new Request(
-      "http://localhost/api/rider-opportunities?lat=40.136&lon=-75.435&radiusMiles=100",
-    );
-    const response = await handleRiderOpportunitiesNear(request, {
-      env: { OGV_PLACES_FIXTURE: "1" },
-      now: () => NOW,
-    });
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as {
-      mode: string;
-      searchedRadiusMiles: number | null;
-      opportunities: Array<{ name: string; kind: string }>;
+  beforeEach(() => clearRiderOpportunitiesCache());
+
+  it("answers each part on its own and leaves happy hours and unrecognised events out", async () => {
+    const ask = async (part: string) => {
+      const response = await handleRiderOpportunitiesNear(
+        new Request(`http://localhost/api/rider-opportunities?lat=40.136&lon=-75.435&radiusMiles=100&part=${part}`),
+        { env: { OGV_PLACES_FIXTURE: "1" }, now: () => NOW },
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()) as RiderOpportunitiesBody;
     };
-    expect(body.mode).toBe("near");
-    expect(body.searchedRadiusMiles).toBe(100);
-    expect(body.opportunities.map((item) => item.name)).toEqual(
-      expect.arrayContaining(["Sample Cafe", "Sample Ride Event"]),
-    );
+    const events = await ask("events");
+    expect(events.mode).toBe("near");
+    expect(events.searchedRadiusMiles).toBe(100);
+    expect(events.sources.map((source) => source.id)).toEqual(["events.henning.rodeo"]);
+    expect(events.opportunities).toEqual([]);
+    const places = await ask("places");
+    expect(places.sources.map((source) => source.id)).toEqual(["osm-rider-places"]);
   });
+
+  function collection(features: readonly unknown[], meta: Record<string, unknown> = {}) {
+    return Response.json({ type: "FeatureCollection", features, meta: { contract: "1.0", ...meta } });
+  }
+
+  function feature(id: string, name: string, start: string, extra: Record<string, unknown> = {}) {
+    return {
+      type: "Feature",
+      id: `ev:${id}`,
+      geometry: { type: "Point", coordinates: [-75.43, 40.14] },
+      properties: { kind: "event", name, status: "upcoming", url: `https://events.example/${id}`, start_utc: start, ...extra },
+    };
+  }
+
+  const ENV = { OGV_EVENTS_API_URL: "https://events.example" };
+  const WINDOW = "from=2026-10-02T22:00:00.000Z&to=2026-10-05T04:00:00.000Z";
+  const URL_EVENTS = `http://localhost/api/rider-opportunities?lat=40.136&lon=-75.435&radiusMiles=30&part=events&${WINDOW}`;
+
+  it("asks the events app for the chosen local days, saves the answer and serves it when the app dies", async () => {
+    const fetcher = vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      expect(url.searchParams.get("kinds")).toBe("event");
+      expect(url.searchParams.get("from")).toBe("2026-10-02");
+      expect(url.searchParams.get("days")).toBe("3");
+      return collection([
+        feature("1", "Fall Car Show", "2026-10-03T15:00:00.000Z", { is_free: true }),
+        feature("2", "Toddler Story Time", "2026-10-03T15:00:00.000Z"),
+        feature("3", "Cancelled Harvest Festival", "2026-10-03T15:00:00.000Z", { event_status: "cancelled" }),
+        feature("4", "Harvest Festival", "2026-10-09T15:00:00.000Z"),
+      ], { from: "2026-10-02" });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    let clock = NOW;
+    const ask = async () => (await (await handleRiderOpportunitiesNear(new Request(URL_EVENTS), { env: ENV, now: () => clock })).json()) as RiderOpportunitiesBody;
+    const first = await ask();
+    expect(first.opportunities.map((item) => [item.name, item.reason])).toEqual([["Fall Car Show", "Car show or meet · free"]]);
+    expect(first.savedAt).toBeUndefined();
+    const calls = fetcher.mock.calls.length;
+    await ask();
+    expect(fetcher).toHaveBeenCalledTimes(calls);
+
+    fetcher.mockImplementation(async () => new Response("down", { status: 503 }));
+    clock = NOW + 10 * 60_000;
+    const stale = await ask();
+    expect(stale.opportunities).toHaveLength(1);
+    expect(stale.savedAt).toBe(new Date(NOW).toISOString());
+    vi.unstubAllGlobals();
+  });
+
+  it("says events could not be checked rather than calling the day empty", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("down", { status: 503 })));
+    const body = (await (await handleRiderOpportunitiesNear(new Request(URL_EVENTS), { env: ENV, now: () => NOW })).json()) as RiderOpportunitiesBody;
+    expect(body.opportunities).toEqual([]);
+    expect(body.sources).toEqual([expect.objectContaining({ status: "unavailable" })]);
+    vi.unstubAllGlobals();
+  });
+
+  it("says so when an older events app cannot look that far ahead", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => collection([])));
+    const body = (await (await handleRiderOpportunitiesNear(new Request(URL_EVENTS), { env: ENV, now: () => NOW })).json()) as RiderOpportunitiesBody;
+    expect(body.sources).toEqual([expect.objectContaining({ status: "partial", reason: "Events that far ahead are not available yet." })]);
+    vi.unstubAllGlobals();
+  });
+
+  it("does not wait for a slow Wikimedia and says to ask again", async () => {
+    const response = await handleRiderOpportunitiesNear(
+      new Request("http://localhost/api/rider-opportunities?lat=40.136&lon=-75.435&radiusMiles=30&part=places"),
+      {
+        env: { OGV_PLACES_FIXTURE: "1" },
+        now: () => NOW,
+        slowSourceMs: 0,
+        wikimediaSource: { id: "wikimedia", label: "Wikimedia", search: () => new Promise(() => undefined) },
+      },
+    );
+    const body = (await response.json()) as RiderOpportunitiesBody;
+    expect(body.pending).toBe(true);
+  }, 10_000);
 
   it("switches to route mode without requiring rider location", async () => {
     const request = new Request("http://localhost/api/rider-opportunities", {

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   alongRideSuggestions,
   roadWindowsForTime,
-  thingsForTime,
 } from "@/application/explore/opportunity-projection";
 import type { RoadOpeningSummary } from "@/application/route-intelligence/opening-calendar-contract";
 import type { RiderOpportunity } from "@/application/discover/rider-opportunities";
@@ -93,22 +92,6 @@ describe("Explore opportunity projections", () => {
     expect(projection.open).toEqual([]);
     expect(projection.closing).toEqual([road]);
   });
-  it("filters events by civil weekend while retaining durable destinations in ranked order", () => {
-    const now = new Date(2026, 9, 3, 12);
-    const event = {
-      ...stop,
-      id: "event",
-      kind: "event" as const,
-      startsAt: new Date(2026, 9, 10, 12).toISOString(),
-      endsAt: new Date(2026, 9, 10, 18).toISOString(),
-    };
-    expect(thingsForTime([event, stop], "weekend", now)).toEqual([stop]);
-    expect(thingsForTime([event, stop], "next-weekend", now)).toEqual([
-      event,
-      stop,
-    ]);
-  });
-
   it("reads along-route stops by mile, unknown positions after them, and roads last", () => {
     const suggestions = alongRideSuggestions({
       ...context,

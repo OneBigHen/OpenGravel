@@ -10,4 +10,8 @@ export interface RiderOpportunitiesBody {
     readonly status: "ok" | "unavailable" | "partial";
     readonly reason: string | null;
   }[];
+  /** A slow source is still filling in; ask once more shortly. */
+  readonly pending?: boolean;
+  /** Set when the events shown are a saved copy from this instant. */
+  readonly savedAt?: string;
 }

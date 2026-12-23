@@ -626,246 +626,33 @@
   background: var(--og-primary-soft);
 }
 
-/* An opportunity: when, what, does it fit, and Add. */
-.og-opp {
-  display: grid;
-  grid-template-columns: 58px minmax(0, 1fr);
-  gap: var(--og-space-3);
-  min-width: 0;
-  max-width: 100%;
-  padding: var(--og-space-3);
-  border-radius: var(--og-radius-card);
-  background: var(--og-surface-2);
-  color: var(--og-ink);
-  list-style: none;
-}
-
-.og-opp:has(.og-opp__media) {
-  grid-template-columns: 84px minmax(0, 1fr);
-}
-
-.og-opp__when {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 1px;
-  min-height: 58px;
-  padding: var(--og-space-1) 2px;
-  border-radius: var(--og-radius-control);
-  background: var(--og-surface);
-  text-align: center;
-}
-
-.og-opp__when-top,
-.og-opp__kind {
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.og-opp__when-main {
-  font-size: var(--og-text-meta);
-  font-weight: 700;
-  line-height: 1.15;
-}
-
-.og-opp[data-live="true"] .og-opp__when {
-  background: var(--og-primary-soft);
-}
-
-.og-opp[data-live="true"] .og-opp__when-top,
-.og-opp[data-kind="place"] .og-opp__kind {
-  color: var(--og-primary-text);
-}
-
-.og-opp[data-live="true"] .og-opp__when-top::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: var(--og-space-1);
-  border-radius: var(--og-radius-pill);
-  background: var(--og-primary);
-  vertical-align: 1px;
-}
-
-.og-opp__glyph {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--og-radius-pill);
-  background: var(--og-route-alt);
-}
-
-.og-opp__media {
-  position: relative;
-  align-self: start;
-  width: 84px;
-  height: 84px;
-  overflow: hidden;
-  border-radius: var(--og-radius-control);
-  background: var(--og-surface);
-}
-
-.og-opp__photo {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.og-opp__media[data-broken="true"] .og-opp__photo {
-  visibility: hidden;
-}
-
-.og-opp__media-badge {
-  position: absolute;
-  right: var(--og-space-1);
-  bottom: var(--og-space-1);
-  left: var(--og-space-1);
-  overflow: hidden;
-  padding: 2px var(--og-space-1);
-  border-radius: var(--og-radius-control);
-  background: var(--og-scrim);
-  color: var(--og-on-primary);
-  font-size: var(--og-text-caption);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-align: center;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.og-opp[data-live="true"] .og-opp__media-badge {
-  background: var(--og-primary);
-}
-
-.og-opp__body {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.og-opp__eyebrow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--og-space-2);
-  margin: 0;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  font-weight: 600;
-}
-
-.og-opp__reason::before {
-  content: "·";
-  margin-right: var(--og-space-2);
-}
-
-.og-opp__title,
-.og-opp__desc {
-  display: -webkit-box;
-  margin: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.og-opp__title {
-  font-size: var(--og-text-body);
-  font-weight: 700;
-  line-height: 1.25;
-}
-
-.og-opp__desc {
-  margin-top: 2px;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-  line-height: 1.35;
-}
-
-.og-opp__facts {
-  margin: 0;
-  color: var(--og-ink);
-  font-size: var(--og-text-meta);
-  font-weight: 600;
-}
-
-.og-opp__fit {
-  margin: 0;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-}
-
-.og-opp__fit[data-fit="fits"] {
-  color: var(--og-primary-text);
-}
-
-.og-opp__fit[data-fit="misses"] {
-  color: var(--og-danger);
-}
-
-.og-opp__foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--og-space-2);
-  margin-top: var(--og-space-2);
-}
-
-.og-opp__source {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.og-opp__actions {
-  display: flex;
-  flex: none;
-  gap: var(--og-space-2);
-  margin-left: auto;
-}
-
-.og-opp__link,
-.og-opp__add {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--og-space-1);
-  min-height: 40px;
-  padding: 0 var(--og-space-3);
-  border-radius: var(--og-radius-pill);
-  font: inherit;
-  font-size: var(--og-text-meta);
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.og-opp__link {
-  border: 1px solid var(--og-line-strong);
-  background: transparent;
-  color: var(--og-ink);
-}
-
-.og-opp__add {
-  border: 0;
-  background: var(--og-primary);
-  color: var(--og-on-primary);
-}
-
-.og-opp__add[data-added="true"] {
-  background: var(--og-primary-soft);
-  color: var(--og-primary-text);
-  cursor: default;
-}
+/* An opportunity reads like a mileage post: when or how far, then why. */
+.og-opp { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--og-space-3); min-width: 0; padding: var(--og-space-3); border-radius: var(--og-radius-card); background: var(--og-surface-2); color: var(--og-ink); list-style: none; }
+.og-opp__when { display: grid; align-content: start; justify-items: center; gap: var(--og-space-1); padding-top: var(--og-space-1); border-top: 3px solid var(--og-ink); text-align: center; font-variant-numeric: tabular-nums; }
+.og-opp__when-main { font-family: var(--og-face-display); font-size: var(--og-text-headline); font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; }
+.og-opp__when-top { color: var(--og-ink-2); font-size: var(--og-text-caption); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.og-opp[data-kind="place"] .og-opp__when { border-top-color: var(--og-line-strong); }
+.og-opp[data-live="true"] .og-opp__when { border-top-color: var(--og-primary); color: var(--og-primary-text); }
+.og-opp__glyph { width: 12px; height: 12px; border-radius: var(--og-radius-pill); background: var(--og-route-alt); }
+.og-opp__body { display: grid; gap: var(--og-space-1); min-width: 0; align-content: start; }
+.og-opp__head { display: flex; justify-content: space-between; gap: var(--og-space-3); }
+.og-opp__head > div { min-width: 0; }
+.og-opp__reason { margin: 0; color: var(--og-primary-text); font-size: var(--og-text-meta); font-weight: 700; }
+.og-opp__title, .og-opp__desc { display: -webkit-box; margin: 0; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.og-opp__title { font-size: var(--og-text-body); font-weight: 700; line-height: 1.3; }
+.og-opp__photo { flex: none; width: 64px; height: 64px; border-radius: var(--og-radius-control); object-fit: cover; }
+.og-opp__facts, .og-opp__fit, .og-opp__desc { margin: 0; color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.4; }
+.og-opp__fit[data-fit="fits"] { color: var(--og-primary-text); }
+.og-opp__fit[data-fit="misses"] { color: var(--og-danger); }
+.og-opp__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--og-space-2); margin-top: var(--og-space-1); }
+.og-opp__source { flex: 1 1 100%; color: var(--og-ink-2); font-size: var(--og-text-caption); overflow-wrap: anywhere; }
+.og-opp__link, .og-opp__add, .og-opp__go { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--og-space-4); border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-pill); background: transparent; color: var(--og-ink); font: inherit; font-size: var(--og-text-meta); font-weight: 700; text-decoration: none; cursor: pointer; }
+.og-opp__go { border-color: var(--og-ink); }
+.og-opp__add { border-color: var(--og-primary); background: var(--og-primary); color: var(--og-on-primary); }
+.og-opp__add[data-added="true"] { border-color: transparent; background: var(--og-primary-soft); color: var(--og-primary-text); cursor: default; }
 
 .og-along :is(.og-along__toggle, .og-along__stop-add, .og-along__refresh):focus-visible,
-.og-opp :is(.og-opp__link, .og-opp__add):focus-visible,
+.og-opp :is(.og-opp__link, .og-opp__add, .og-opp__go):focus-visible,
 .og-fuel__add:focus-visible {
   outline: var(--og-focus-width) solid var(--og-focus-ring);
   outline-offset: var(--og-focus-offset);

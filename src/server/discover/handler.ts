@@ -73,17 +73,7 @@ function limitOf(raw: unknown): number | null {
 export function discoverSourcesFromEnv(env: Env): readonly InterestingPlaceSource[] {
   const sources: InterestingPlaceSource[] = [];
   const osmPath = env["OGV_DISCOVER_OSM_PLACES"]?.trim();
-  if (osmPath !== undefined && osmPath !== "") {
-    sources.push(createOsmPlacesSource({
-      load: async () => {
-        try {
-          return JSON.parse(await readFile(osmPath, "utf8")) as OsmPlacesIndex;
-        } catch {
-          return null;
-        }
-      },
-    }));
-  }
+  if (osmPath !== undefined && osmPath !== "") sources.push(osm(osmPath));
   const overturePath = env["OGV_DISCOVER_OVERTURE_PLACES"]?.trim();
   if (overturePath !== undefined && overturePath !== "") {
     sources.push(createOverturePlacesSource({
@@ -98,6 +88,24 @@ export function discoverSourcesFromEnv(env: Env): readonly InterestingPlaceSourc
   }
   sources.push(wikimedia(env));
   return sources;
+}
+
+/** One loaded index per file, not one per request. A file that failed to load is tried again. */
+let osmShared: { readonly path: string; readonly source: InterestingPlaceSource } | null = null;
+function osm(path: string): InterestingPlaceSource {
+  if (osmShared?.path === path) return osmShared.source;
+  const source = createOsmPlacesSource({
+    load: async () => {
+      try {
+        return JSON.parse(await readFile(path, "utf8")) as OsmPlacesIndex;
+      } catch {
+        osmShared = null;
+        return null;
+      }
+    },
+  });
+  osmShared = { path, source };
+  return source;
 }
 
 let wikimediaShared: { readonly key: string; readonly source: ReturnType<typeof createWikimediaSource> } | null = null;

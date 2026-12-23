@@ -27,40 +27,6 @@ export type AlongRideSuggestion =
       readonly item: RiderOpportunity;
       readonly score: number;
     };
-export type ThingsTimeLens = "today" | "weekend" | "next-weekend";
-
-/** The server owns rider ranking; projections preserve that order and its event cap. */
-export function thingsForTime(
-  items: readonly RiderOpportunity[],
-  lens: ThingsTimeLens,
-  now: Date,
-): readonly RiderOpportunity[] {
-  const window =
-    lens === "today"
-      ? rideTimeWindow(
-          "date",
-          `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
-          now,
-        )
-      : rideTimeWindow(lens, "", now);
-  let events = 0;
-  return items
-    .filter((item) => {
-      if (item.timingFit === "misses") return false;
-      if (item.startsAt !== null && item.startsAt !== undefined) {
-        const start = Date.parse(item.startsAt);
-        const end =
-          item.endsAt === null || item.endsAt === undefined
-            ? start + 1
-            : Date.parse(item.endsAt);
-        if (start >= window.end.getTime() || end <= window.start.getTime())
-          return false;
-      }
-      return item.kind !== "event" || ++events <= RIDER_OPPORTUNITY_EVENT_LIMIT;
-    })
-    .slice(0, 8);
-}
-
 export function roadWindowsForTime(
   events: readonly RoadOpeningSummary[],
   lens: RideTimeLens,

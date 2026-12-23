@@ -115,13 +115,19 @@ export function createOsmPlacesSource(options: {
         for (let x = Math.floor((sample.center.lon - lonSpan) / CELL_DEGREES); x <= Math.floor((sample.center.lon + lonSpan) / CELL_DEGREES); x += 1) {
           for (let y = Math.floor((sample.center.lat - latSpan) / CELL_DEGREES); y <= Math.floor((sample.center.lat + latSpan) / CELL_DEGREES); y += 1) {
             for (const place of loaded.grid.get(`${x}:${y}`) ?? []) {
-              if (found.size >= MAX_PER_SEARCH) break;
               if (!found.has(place.id) && haversine(sample.center, place.coordinate) <= sample.radiusMeters) found.set(place.id, place);
             }
           }
         }
       }
-      return { status: "ok", reason: null, places: [...found.values()] };
+      // Too many to hand on: keep the best documented, not whichever corner of
+      // the grid was read first.
+      const places = [...found.values()];
+      return {
+        status: "ok",
+        reason: null,
+        places: places.length <= MAX_PER_SEARCH ? places : places.sort((left, right) => right.confidence - left.confidence).slice(0, MAX_PER_SEARCH),
+      };
     },
   };
 }
