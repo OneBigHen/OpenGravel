@@ -1646,13 +1646,18 @@ describe("reload, resume and stop (08 §2, §13)", () => {
   });
 
   it("tells a discarded ride apart from a finished one", async () => {
-    const { controller } = await harness({ position: "fresh" });
+    const { controller, store } = await harness({ position: "fresh" });
+    act(() => store.setState({ statusMessage: "Ride restored. Recording kept, 5.4 mi. It is paused — resume when you're ready." }));
 
     fireEvent.click(screen.getByTestId("ride-stop"));
     fireEvent.click(screen.getByTestId("ride-discard"));
     await waitFor(() => expect(screen.getByTestId("ride-terminal")).toBeInTheDocument());
 
     expect(screen.getByTestId("ride-terminal")).toHaveTextContent("Ride discarded");
+    // Nothing was kept, so nothing says so, and the one way on is back to the map.
+    expect(screen.queryByText(/Recording kept/)).toBeNull();
+    expect(screen.queryByTestId("ride-summary-rides")).toBeNull();
+    expect(screen.getByTestId("ride-exit")).toHaveTextContent("Done");
     expect(controller.snapshot()?.endReason).toBe("abandoned");
   });
 

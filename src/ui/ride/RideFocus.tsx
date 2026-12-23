@@ -1696,33 +1696,40 @@ export function RideFocus({
                 distanceText={summaryDistanceText}
               />
             )}
-            {/* One obvious next action, and the two ways on: My rides always,
+            {/* One obvious next action. Nothing was kept of a discarded ride, so
+                it only goes back to the map. Otherwise the two ways on: My rides,
                 because the library is where a finished ride lives; Export GPX
                 only when this surface holds a line worth exporting. This is
                 the card for a ride with no numbers of its own (a discarded
                 recording, or a storage failure), so it shows no stats. */}
-            <div className="og-ride__actions">
-              <Link
-                className="og-ride__action og-ride__action--primary"
-                data-testid="ride-summary-rides"
-                href="/rides"
-              >
-                My rides
-              </Link>
-              {terminal.reason !== "completed" || availableRouteLine.length < 2 ? null : (
-                <button
-                  type="button"
-                  className="og-ride__action"
-                  data-testid="ride-summary-export"
-                  onClick={exportRideGpx}
+            {terminal.reason === "abandoned" ? (
+              <div className="og-ride__actions">
+                <a className="og-ride__action og-ride__action--primary" data-testid="ride-exit" href={exitHref}>Done</a>
+              </div>
+            ) : (
+              <div className="og-ride__actions">
+                <Link
+                  className="og-ride__action og-ride__action--primary"
+                  data-testid="ride-summary-rides"
+                  href="/rides"
                 >
-                  Export GPX
-                </button>
-              )}
-              <a className="og-ride__action og-ride__action--link" data-testid="ride-exit" href={exitHref}>
-                Back to the planner
-              </a>
-            </div>
+                  My rides
+                </Link>
+                {terminal.reason !== "completed" || availableRouteLine.length < 2 ? null : (
+                  <button
+                    type="button"
+                    className="og-ride__action"
+                    data-testid="ride-summary-export"
+                    onClick={exportRideGpx}
+                  >
+                    Export GPX
+                  </button>
+                )}
+                <a className="og-ride__action og-ride__action--link" data-testid="ride-exit" href={exitHref}>
+                  Back to the planner
+                </a>
+              </div>
+            )}
             {exportError === null ? null : (
               <p className="og-ride__error" role="alert" data-testid="ride-summary-export-error">
                 {exportError}

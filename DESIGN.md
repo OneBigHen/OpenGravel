@@ -550,6 +550,9 @@ the primary button.
   an empty road map with a grey box. On a wide screen the panel is only as tall as what it says.
 - 2026-12-23: the iPhone app opens on the app icon's green with our own mark, in day and night, and that picture stays until the
   page has painted. No white screen, no second splash, and no moment of the other home on the way in.
+- 2026-12-23: the home's loops leave from where the rider is now. Last time's loops show at once, and if the phone is more than
+  3 miles from where they start (and may already say so), new ones replace them. A start the rider picked is never moved.
+- 2026-12-23: a discarded ride ends on one "Done", back to the map, and never says a recording was kept.
 
 ## Open proposals
 

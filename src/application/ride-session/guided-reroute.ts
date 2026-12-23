@@ -151,6 +151,16 @@ function withRiderHeading(request: ProviderRouteRequest, navigation: SessionNavi
   return { ...request, originHeadingDegrees: ((headingDegrees % 360) + 360) % 360 };
 }
 
+/**
+ * A Library ride keeps the time its page promised, while its turns carry the router's own, slower one.
+ * Read at the promised pace, a detour moves the arrival by the detour alone (2026-12-23: 1.3 mi moved it 38 minutes).
+ */
+function atPromisedPace(instructions: readonly RouteInstruction[], promisedSeconds: number | undefined): readonly RouteInstruction[] {
+  const seconds = instructions.reduce((sum, instruction) => sum + instruction.durationSeconds, 0);
+  if (promisedSeconds === undefined || !(promisedSeconds > 0) || !(seconds > 0) || promisedSeconds === seconds) return instructions;
+  return instructions.map((instruction) => ({ ...instruction, durationSeconds: (instruction.durationSeconds * promisedSeconds) / seconds }));
+}
+
 export function createGuidedReroutePlanner(deps: {
   readonly rides: RideRepositoryPort;
   readonly geometry: GeometryStore;
@@ -253,7 +263,7 @@ export function createGuidedReroutePlanner(deps: {
           { text: "Start of the ride", type: "continue", geometryIndex: offset, distanceMeters: lineMeters, durationSeconds: lineSeconds },
           { text: "Arrive", type: "finish", geometryIndex: offset + line.length - 1, distanceMeters: 0, durationSeconds: 0 },
         ]
-      : instructions.map((instruction) => ({
+      : atPromisedPace(instructions, lineSeconds).map((instruction) => ({
           ...instruction,
           geometryIndex: (instruction.geometryIndex as number) + offset,
         }));
@@ -301,11 +311,12 @@ export function createGuidedReroutePlanner(deps: {
     const chain = chainage(route.line);
     const total = chain.at(-1) ?? 0;
     const lineMeters = instructions.reduce((sum, instruction) => sum + instruction.distanceMeters, 0);
+    const turns = atPromisedPace(instructions, route.durationSeconds);
     const planned: PlannedRoute = {
       geometry: route.line,
-      instructions,
+      instructions: turns,
       distanceMeters: lineMeters,
-      durationSeconds: route.durationSeconds ?? instructions.reduce((sum, instruction) => sum + instruction.durationSeconds, 0),
+      durationSeconds: turns.reduce((sum, instruction) => sum + instruction.durationSeconds, 0),
       ...(route.speedLimits === undefined ? {} : { speedLimits: route.speedLimits }),
       ...(route.surfaceRuns === undefined ? {} : { surfaceRuns: route.surfaceRuns }),
     };

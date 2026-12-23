@@ -78,6 +78,8 @@ export interface PlannerLocateMe {
 
 export interface PlannerPlaces {
   readonly locateStart: () => Promise<LocateOutcome>;
+  /** Where the rider is, only when location is already allowed: it never prompts, and `null` means it may not ask. */
+  readonly quietFix: () => Promise<LocateOutcome | null>;
   /** The planner is finding out by itself where the rider is. */
   readonly opening: boolean;
   readonly placeNameFor: PlaceNameLookup | undefined;
@@ -434,6 +436,12 @@ export function usePlannerPlaces(input: {
     };
   }, [search, bias, onPick, position, onUseLocation, locating, locateFailure, memoryStore, memory, homeOf, hydrated, pointPlace]);
 
+  const quietFix = useCallback(async (): Promise<LocateOutcome | null> => {
+    const outcome = position === undefined ? null : await openingFix(position, false).catch(() => null);
+    if (outcome?.status === "located") setRiderPosition(riderDotFor(outcome));
+    return outcome;
+  }, [position]);
+
   const locateStart = useCallback(async (): Promise<LocateOutcome> => {
     setLocateFailure(null);
     const outcome: LocateOutcome = position === undefined ? { status: "failed", code: "unsupported" } : await locateOnce(position);
@@ -441,5 +449,5 @@ export function usePlannerPlaces(input: {
     else setLocateFailure(LOCATE_FAILURE_COPY[outcome.code]);
     return outcome;
   }, [position]);
-  return { placeNameFor, composerSearch, riderPosition, locateMe, locateStart, opening: opening && hasNoPlaces(document) };
+  return { placeNameFor, composerSearch, riderPosition, locateMe, locateStart, quietFix, opening: opening && hasNoPlaces(document) };
 }
