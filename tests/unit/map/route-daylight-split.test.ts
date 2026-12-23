@@ -218,6 +218,12 @@ describe("routeDaylightScene", () => {
     expect(routeDaylightScene(LINE, 3_600, "2026-09-17T14:00:00.000Z", "America/New_York")).toBeNull();
   });
 
+  it("says nothing for a ride that is dark from start to finish", () => {
+    // QA 2026-12-22: every evening ride was dimmed end to end, so the picked ride was the faintest one.
+    expect(splitRouteByDaylight(LINE, proportionalEtaProfile(LINE, 3_600)!, "2026-12-22T23:30:00.000Z").outcome).toBe("after-dark");
+    expect(routeDaylightScene(LINE, 3_600, "2026-12-22T23:30:00.000Z", "America/New_York")).toBeNull();
+  });
+
   it("says nothing when the sun calculation cannot answer", () => {
     const polar: readonly Coordinate[] = [
       { lat: 78, lon: 15 },

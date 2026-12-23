@@ -88,6 +88,11 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__ask .og-next__go { width: 100%; margin-top: 18px; }
 .og-next__also { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; margin-top: 14px; padding-top: 6px; border-top: 1px solid var(--og-line); }
 .og-next__ask .og-next__also > * { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0; background: none; color: var(--og-ink); font-weight: 700; text-align: left; text-decoration: none; }
+.og-next__ask .og-next__sending { min-height: 0; margin-top: 16px; }
+.og-next__sending input { width: 100%; min-height: 44px; padding: 0; border: 0; border-bottom: 1px solid var(--og-line-strong); border-radius: 0; background: none; color: var(--og-ink); font: 700 var(--og-text-headline)/1.2 var(--og-face-display); }
+.og-next__switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 68px; border-bottom: 1px solid var(--og-line); font-size: var(--og-text-meta); color: var(--og-ink-2); }
+.og-next__switch strong { display: block; font-size: var(--og-text-body); color: var(--og-ink); }
+.og-next__told { margin: 10px 4px 0; font-size: var(--og-text-meta); color: var(--og-ink-2); }
 /* Searching, the field sits at the top: a phone's keyboard covers the lower half. */
 .og-next__ask:has([data-going]) { height: calc(100dvh - var(--og-safe-top) - 20px); }
 .og-next__ask .og-place-search { margin-top: 16px; }

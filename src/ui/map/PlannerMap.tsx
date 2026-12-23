@@ -54,6 +54,7 @@
  * is turned and how far a pixel reaches (05 §9).
  */
 
+import { getUiLayout } from "@/ui/stores/ui-layout";
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -601,6 +602,7 @@ export function PlannerMap({
       const host = await hostFactory(container, {
         basemap,
         ...(openedWith === "night" || themeLookRef.current === "night" ? { basemapLook: "night" as const } : {}),
+        ...(getUiLayout() === "next" ? { dayTerrain: true } : {}),
         initialExtent: mountExtent(sceneRef.current, fitExtentRef.current),
         reducedMotion: prefersReducedMotion(),
         ...(assetBasePath === undefined ? {} : { assetBasePath }),

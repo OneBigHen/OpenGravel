@@ -114,6 +114,8 @@ export interface MapHostOptions {
    * any other host ignores it.
    */
   readonly basemapLook?: "map" | "night";
+  /** Draw the day map in OpenGravel's own colours (Day terrain) instead of the supplier's. */
+  readonly dayTerrain?: boolean;
 }
 
 /**

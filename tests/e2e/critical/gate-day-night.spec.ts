@@ -172,7 +172,6 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await page.setViewportSize(viewport);
       await page.context().grantPermissions(["geolocation"]);
       await page.context().setGeolocation({ latitude: RIDER.lat, longitude: RIDER.lon, accuracy: 5 });
-      await page.addInitScript(() => localStorage.setItem("opengravel-vnext-planner-places-enabled", "false"));
       const placesResult: PlacesResult = {
         availability: "available",
         fetchedAt: "2026-06-15T18:00:00.000Z",
@@ -206,6 +205,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
 
       await page.getByTestId("map-layers-toggle").click();
       const places = page.getByTestId("places-sheet-toggle");
+      // Off until the rider asks: the map opens on roads, not on events.
       await expect(places).toHaveAttribute("aria-checked", "false");
       const glyphResponses: number[] = [];
       page.on("response", (response) => {

@@ -44,7 +44,7 @@ export function RideDetails({ card, route, document, providers, onAddStop, onEdi
             usableRangeMiles={range !== undefined && Number.isFinite(range) ? Math.max(0, range - (bike.reserveMiles ?? 0)) : null} />
         </section>
       )}
-      <button type="button" className="og-next__row" onClick={onEdit}><Icon name="draw" />Change stops, share or draw</button>
+      <button type="button" className="og-next__row" onClick={onEdit}><Icon name="draw" />Change stops or draw</button>
     </>
   );
 }

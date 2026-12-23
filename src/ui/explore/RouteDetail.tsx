@@ -757,7 +757,7 @@ export function RouteDetail({
     const curves = rideFacts.find((fact) => fact.key === "curvature")?.text ?? null;
     return (
       <RidePage entry={entry} line={mapLine} kind={libraryEyebrow} surface={surfaceFact} curves={curves} away={farStart === null ? startDistance : null}
-        backHref={exploreReturnHref(entry.id)} backScroll={!listKnowsPosition}
+        back={{ href: exploreReturnHref(entry.id), label: "Back to the Library" }} backScroll={!listKnowsPosition}
         map={live ? map : null} stillMap={visual}
         credit={<><RideCreditLine credit={entry.credit} /><AlsoOnLine primary={entry.credit} alsoOn={entry.alsoOn} />{provenanceSource === "" ? null : <p className="og-ride-credit">{provenanceSource}</p>}</>}
         share={<ShareRouteButton name={entry.name} round />}

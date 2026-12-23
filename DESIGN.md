@@ -150,6 +150,15 @@ the primary button.
 - 2026-12-22 The redesigned ride screen, behind the same switch. The turn card is slate in both themes, one line until
   500 m or 25 seconds before the turn, then large. Far from the start only the start card asks. A paused ride shows the map
   with one Resume on its card. The ride screen everyone else sees keeps the rules above.
+- 2026-12-22 Day map, behind the same switch: OpenGravel's own "Day terrain" (`day-terrain-style.ts`), the partner of
+  Night terrain: warm paper land, sage woods, brown hill shade, pale gold main roads, recorded gravel in tan `#b07a35`.
+  An unrecorded surface keeps the plain road colour. Mapbox Outdoors and OpenFreeMap get the same colours.
+- 2026-12-22 Sharing, behind the same switch: Share stands beside Start and Save, and one panel holds the name, two
+  privacy switches (both on), one Share button, and copy, GPX and remove below it. A friend's link opens on the ride page.
+  In both layouts the link unfurls in a message as the ride: name, miles, time and its line on a map, never more than
+  the public page already says.
+- 2026-12-22 Both layouts: the after-sunset stretch of the picked ride is a solid, deeper version of the line, under its
+  gravel band. It was a see-through veil that showed every overlap. A ride dark from start to finish is not dimmed.
 - 2026-12-22 A Library ride's own page, behind the same switch: the home's map and sheet holding that one ride, with
   the same numbers and one Start that starts it (from far away it guides the rider to its start first). Everything the
   old page held is in the sheet. Start of any kind, including one that starts by itself, stops at a ride still open.
@@ -162,6 +171,7 @@ the primary button.
   The bottom bar looks the same on Ride and Library.
   Start never runs over a ride that is still open: it points back to that ride first.
   Since the same day this holds in both layouts, and a new ride planned over an open one is its own ride.
+- 2026-12-22 The map opens on roads. Happy hours and events are off until the rider turns Places on under Layers.
 - 2026-12-22 A ride that starts far away never shows a time back from here: it shows how far its start is.
 - 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the
   home-indicator inset, not taller. The phone map home gets one "Rides near
