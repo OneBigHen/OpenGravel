@@ -94,7 +94,8 @@ function PlannerMapWithPlaces({
     source,
     initialQuery: PLANNER_PLACES_QUERY,
     storageKey: PLANNER_PLACES_PREFERENCE_KEY,
-    enabledByDefault: true,
+    // The map opens on roads. Happy hours and events are a layer the rider turns on.
+    enabledByDefault: false,
     nearLine: selectedLine,
   });
   const { selectedPlace, clear: clearPlace } = places;

@@ -1567,7 +1567,7 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     const { store } = await reopened(11 * 60_000);
     expect(store.getState().navigation?.position.quality).toBe("stale");
     expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent("Ride paused");
-    expect(screen.getByTestId("ride-card-resume")).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "Resume" })).toEqual([screen.getByTestId("ride-resume")]);
     expect(screen.queryByTestId("ride-warning-gps-stale")).not.toBeInTheDocument();
     expect(screen.queryByTestId("ride-retry-location")).not.toBeInTheDocument();
   });
@@ -1984,7 +1984,8 @@ describe("round 2: starting off route, the paused card, music, the menu button",
     await waitFor(() => expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-kind", "suspended"));
     expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-compact", "true");
     expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent("Ride paused");
-    expect(screen.getByTestId("ride-card-resume")).toHaveTextContent("Resume");
+    // The menu is held open on a pause, so its Resume is the one; the card does not repeat it.
+    expect(screen.getAllByRole("button", { name: "Resume" })).toEqual([screen.getByTestId("ride-resume")]);
     expect(screen.queryByTestId("ride-toast")).toBeNull();
   });
 });
