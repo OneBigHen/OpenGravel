@@ -39,6 +39,7 @@ export const REPLAN_SETTLE_MS = 700;
  *
  * This hook coordinates presentation consequences of PlanningSession changes:
  * - expand the planner sheet when route choices first appear;
+ * - bring it back up when the rider places a start and nothing else yet;
  * - replan exactly once when RideDocument advances past the displayed answer;
  * - derive the bounded changed-span/delta emphasis between committed answers.
  *
@@ -78,6 +79,22 @@ export function usePlannerAnswerLifecycle(input: {
     }
     previousCardCount.current = routeCardCount;
   }, [routeCardCount, plannerUiStore]);
+
+  // A start the rider put down (map or search) with no destination yet: the
+  // idle peek has nothing to show for it, so the sheet comes up to "Where to?".
+  // Once per start, so a rider who lowers it again keeps it lowered.
+  const start = document.intent.start;
+  const startKey = start === null ? null : `${start.coordinate.lat},${start.coordinate.lon}`;
+  const previousStartKey = useRef(startKey);
+  useEffect(() => {
+    if (previousStartKey.current === startKey) return;
+    previousStartKey.current = startKey;
+    const by = document.intent.start?.provenance.type;
+    if (by !== "map" && by !== "search") return;
+    if (document.intent.finish !== null || routeCardCount > 0 || isPlanningInFlight(session.phase)) return;
+    const ui = plannerUiStore.getState();
+    if (ui.sheetDetent === "peek" || ui.sheetDetent === "mini") ui.setSheetDetent("half");
+  }, [startKey, document, routeCardCount, session.phase, plannerUiStore]);
 
   /**
    * Replan an answer that no longer answers this revision (04 §21).
