@@ -59,7 +59,7 @@ import { useResolvedTheme } from "@/ui/appearance/use-appearance";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Coordinate } from "@/domain/ride/types";
 
-import { DEFAULT_MAP_EXTENT, sceneExtent, type MapExtent } from "@/application/map/build-map-scene";
+import { DEFAULT_MAP_EXTENT, drawnRoutesKey, sceneExtent, type MapExtent } from "@/application/map/build-map-scene";
 import type { MapLayerDrawStatus } from "@/application/map/map-host";
 import type { PointerTool } from "@/application/map/interaction";
 import type { MapInsets } from "@/application/map/insets";
@@ -349,12 +349,14 @@ function sameCameraView(previous: CameraView | null, next: CameraView): boolean 
 }
 
 /**
- * Where the map first looks: the extent the page asked for, else the scene, as
- * for every later fit. A start known before the map has loaded is one point:
- * framing the scene then opened the planner on its street, not its town.
+ * Where the map first looks: the scene, or, when the scene draws nothing or
+ * just one pin, the extent the page asked for (a ride that links out has an
+ * area but no line). A start known before the map has loaded is such a pin:
+ * framing it alone opened the planner on its street, not its town.
  */
 function mountExtent(scene: MapScene, requested: MapExtent | null): MapExtent {
-  return requested ?? sceneExtent(scene);
+  const lone = drawnRoutesKey(scene) === null && scene.points.length <= 1 && scene.avoidAreas.length === 0 && scene.roadSpans.length === 0;
+  return lone && requested !== null ? requested : sceneExtent(scene);
 }
 
 /** `prefers-reduced-motion` (12 §13), read once per host creation. */
