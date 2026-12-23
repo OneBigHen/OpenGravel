@@ -32,6 +32,8 @@ import {
 import { readQuery, RIDE_DESCRIPTION_MAX_LENGTH } from "@/application/advisor/ride-description";
 import { placeKey, type RememberedPlace } from "@/application/geocoding/place-memory";
 import { withoutTrailingUsState } from "@/application/geocoding/us-states";
+import { formatDistance } from "@/application/planner/measurements";
+import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
 /** Wait this long after the last keystroke before asking (and spending a rate-limit slot). */
@@ -70,6 +72,10 @@ export interface PlaceSearchFieldProps {
   readonly describe?: (text: string) => void;
   /** Home, saved places and recents matching a query (NV-02). */
   readonly remembered?: (query: string, limit: number) => readonly RememberedPlace[];
+  /** Where the rider is: each place then says how far it is, in a straight line. */
+  readonly from?: Coordinate;
+  /** A mark for the kind of place a row is ("gas", "town", "home", "recent"). */
+  readonly mark?: (kind: string) => ReactNode;
 }
 
 /** How many remembered places an empty box shows, and how many lead a typed query. */
@@ -119,6 +125,8 @@ export function PlaceSearchField({
   disabled = false,
   describe,
   remembered,
+  from,
+  mark,
 }: PlaceSearchFieldProps) {
   const prefix = testIdPrefix ?? slot;
   const baseId = useId();
@@ -362,6 +370,8 @@ export function PlaceSearchField({
             : (currentLocation?.failure ?? null);
   const showList = open && options.length > 0;
   const activeId = showList ? options[activeIndex]?.id : undefined;
+  const milesTo = (place: PlaceMatch): ReactNode => (from === undefined ? null
+    : <span className="og-place-search__miles">{formatDistance(haversine(from, place.coordinate))}</span>);
   const noun = slot === "start" ? "start" : "destination";
 
   return (
@@ -477,27 +487,31 @@ export function PlaceSearchField({
               </>
             ) : option.kind === "remembered" ? (
               <>
+                {mark?.(option.entry.kind)}
                 <span className="og-place-search__name">
-                  <span className="og-place-search__kind" data-kind={option.entry.kind} aria-hidden="true">
+                  {mark === undefined ? <><span className="og-place-search__kind" data-kind={option.entry.kind} aria-hidden="true">
                     {option.entry.kind === "home" ? "\u2302" : option.entry.kind === "saved" ? "\u2605" : "\u21BA"}
-                  </span>{" "}
+                  </span>{" "}</> : null}
                   {option.entry.kind === "home" ? "Home" : option.entry.place.name}
                 </span>
                 <span className="og-place-search__context">
                   {[
-                    REMEMBERED_NOTE[option.entry.kind],
+                    mark === undefined ? REMEMBERED_NOTE[option.entry.kind] : "",
                     option.entry.kind === "home" ? option.entry.place.label : option.entry.place.context,
                   ]
                     .filter((part) => part !== "" && part !== "Home")
                     .join(" · ")}
                 </span>
+                {milesTo(option.entry.place)}
               </>
             ) : (
               <>
+                {mark?.(option.place.kind ?? "place")}
                 <span className="og-place-search__name">{option.place.name}</span>
                 {option.place.context === "" ? null : (
                   <span className="og-place-search__context">{option.place.context}</span>
                 )}
+                {milesTo(option.place)}
               </>
             )}
           </li>

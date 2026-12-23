@@ -521,6 +521,12 @@ the primary button.
   panel it opens says the alert in full.
 - 2026-12-22 A ride whose closures were never looked up says "Closures not checked for this ride", not "Couldn't check
   closures right now": nothing failed, nobody asked. (New laptop pictures for the three planned-ride screens.)
+- 2026-12-23 — "Where to?" sits on the map beside the locate button on the new home, in reach of a thumb,
+  and opens a full screen of answers: the field, six kinds of stop (gas, food, coffee, overlooks, camping,
+  moto shops), then places a line apart with their mark, their town and how far they are. It was two taps deep
+  under "What kind of ride?". Before anything is typed or remembered, the six stops are the screen. The answers
+  come from our own place index (`infra/places`), so they arrive while typing and don't depend on a provider.
+  "End" and "Menu" on the ride bar use the app's face.
 
 ## Open proposals
 

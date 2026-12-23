@@ -14,6 +14,7 @@ import {
   type PlaceMatch,
 } from "@/application/geocoding/place-search";
 import type { Coordinate } from "@/domain/ride/types";
+import type { PlaceIndex } from "./place-index";
 import { createRateLimiter, type RateLimiter } from "@/server/rate-limit";
 import {
   fixtureReverse,
@@ -23,6 +24,12 @@ import {
 
 export interface GeocodeDependencies {
   readonly search: (query: string, bias: Coordinate | undefined, signal: AbortSignal) => Promise<PlaceMatch[]>;
+  /**
+   * The deployment's own index: exact to where the rider is, so never cached,
+   * and cheap enough to answer every keystroke. Not sure of an answer, it
+   * leaves the question to `search` and adds what it did find.
+   */
+  readonly index?: () => Pick<PlaceIndex, "search"> | null;
   readonly reverse: (coordinate: Coordinate, signal: AbortSignal) => Promise<PlaceMatch | null>;
   readonly limiter?: RateLimiter;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -57,6 +64,8 @@ function searchKey(query: string, bias: Coordinate | undefined): string {
 }
 
 const defaultLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
+/** Our own index costs nothing to ask; this only stops a runaway client. */
+const indexLimiter = createRateLimiter({ windowMs: 60_000, max: 240 });
 /** Reverse lookups are cheaper and cached; a planning session makes several. */
 const defaultReverseLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
 
@@ -102,6 +111,9 @@ export async function handleGeocodeSearch(
   if (bias === "invalid") return error(400, "The search location is invalid.");
   const fixture = fixtureMode(dependencies);
   const effectiveBias = bias ?? dependencies.defaultBias;
+  const index = fixture ? null : dependencies.index?.() ?? null;
+  const known = index === null || indexLimiter.check(request) !== null ? null : index.search(query, effectiveBias);
+  if (known?.sure === true) return Response.json({ places: known.places }, { headers: NO_STORE });
   const key = searchKey(query, effectiveBias);
   const now = (dependencies.now ?? Date.now)();
   const cached = fixture ? undefined : searchCache.get(key);
@@ -109,7 +121,7 @@ export async function handleGeocodeSearch(
     return Response.json({ places: cached.places }, { headers: NO_STORE });
   }
   const blocked = limited(dependencies.limiter ?? defaultLimiter, request);
-  if (blocked !== null) return blocked;
+  if (blocked !== null) return known !== null && known.places.length > 0 ? Response.json({ places: known.places }, { headers: NO_STORE }) : blocked;
   try {
     const places = fixture
       ? fixtureSearch(query)
@@ -122,8 +134,10 @@ export async function handleGeocodeSearch(
         searchCache.delete(oldest);
       }
     }
-    return Response.json({ places }, { headers: NO_STORE });
+    return Response.json({ places: places.length === 0 && known !== null ? known.places : places }, { headers: NO_STORE });
   } catch {
+    // The outside providers are out; what our own index found still stands.
+    if (known !== null && known.places.length > 0) return Response.json({ places: known.places }, { headers: NO_STORE });
     return error(503, UNAVAILABLE);
   }
 }

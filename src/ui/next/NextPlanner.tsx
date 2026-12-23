@@ -30,6 +30,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import { PlannerMap } from "@/ui/map/PlannerMap";
+import { WhereTo } from "@/ui/next/WhereTo";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { Icon } from "@/ui/next/icons";
 import { RideCard, surfaceLine } from "@/ui/next/RideCard";
@@ -227,6 +228,7 @@ export function NextPlanner({
   const freeRide = rideActions?.freeRide;
 
   const [asking, setAsking] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
   const shareName = words[chosen]?.name ?? "";
   const shareSource = useMemo(() => (activeRoute === null || shareName === "" ? null : {
@@ -268,6 +270,7 @@ export function NextPlanner({
           onClick={() => { if (cameraUserOwned && drawnKey !== null) plannerUiStore.getState().setCameraUserOwned(false); else locateMe?.onLocate(); }}>
           <Icon name={cameraUserOwned && drawnKey !== null ? "frame" : "here"} />
         </button>
+        {composerSearch === undefined ? null : <button type="button" className="og-next__pill og-next__to" data-testid="next-where-open" aria-haspopup="dialog" onClick={() => setFinding(true)}><Icon name="search" /><span>Where to?</span></button>}
         <div ref={headRef} onPointerDown={onPointerDown}>
           <button type="button" className="og-next__grip" data-testid="next-grip" aria-expanded={level !== "low"} disabled={ride === undefined} onClick={step}
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
@@ -321,9 +324,10 @@ export function NextPlanner({
       {sharing !== null && shareSource !== null && shareService !== undefined ? (sharing === "panel"
         ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
-      {asking ? <AskPanel ask={currentAsk} search={composerSearch} onClose={() => setAsking(false)} onEdit={onEdit}
+      {finding && composerSearch !== undefined ? <WhereTo search={composerSearch} from={riderPosition?.coordinate ?? start ?? undefined} onClose={() => setFinding(false)}
+        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(false); setLevel("low"); void goTo(place); }} /> : null}
+      {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onEdit={onEdit}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
-        onGo={(place) => { setAsking(false); setLevel("low"); void goTo(place); }}
         onFreeRide={freeRide === undefined ? undefined : () => {
           setAsking(false);
           void freeRide(document).then((outcome) => { if (outcome.outcome === "rejected") setStartError(outcome.message); }, () => setStartError("Free ride could not start. Try again."));

@@ -511,7 +511,7 @@
 .og-ride-metrics__toggle[data-held="true"] { display: none; }
 
 .og-ride-metrics__toggle-label {
-  font-size: var(--og-text-caption);
+  font-size: var(--og-text-caption); font-family: var(--og-face-body);
   font-weight: 700;
   line-height: 1;
 }
