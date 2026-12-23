@@ -192,13 +192,13 @@ export interface RouteScene {
  * The geometry is carried rather than a share of the line because the split was
  * made on the ETA profile, which is cumulative in *time*: re-deriving it from a
  * distance share in the renderer would place the boundary somewhere the
- * calculation did not. Both halves of a crossing meet at `sunsetAt`, and the
- * whole line is `afterSunset` for a ride that left after dark.
+ * calculation did not. Both halves of a crossing meet at `sunsetAt`. A ride
+ * that is dark from start to finish carries no such scene.
  */
 export interface RouteDaylightScene {
   /** The stretch ridden with the sun down, in travel order; never empty. */
   readonly afterSunset: readonly Coordinate[];
-  /** Where the light runs out: the split point, or the start of a night departure. */
+  /** Where the light runs out: the split point. */
   readonly sunsetAt: Coordinate;
   /** The sunset the stretch is about, UTC ISO-8601. */
   readonly sunsetIso: string;

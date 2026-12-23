@@ -208,7 +208,8 @@ export function splitRouteByDaylight(
  * The map's whole daylight annotation for one line: the dark stretch, the point
  * where the light runs out, and the words the marker says.
  *
- * `null` when there is nothing to draw: the whole ride is in daylight, or the sun
+ * `null` when there is nothing to draw: the whole ride is in daylight or all of it is
+ * after dark, or the sun
  * calculation declined to answer (a polar day or night, an unreadable input).
  * `null` is the honest "no annotation": the line keeps exactly the treatment it
  * had before this module existed, and no marker claims a sunset the calculation
@@ -224,7 +225,9 @@ export function routeDaylightScene(
   const profile = proportionalEtaProfile(line, durationSeconds);
   if (profile === null) return null;
   const split = splitRouteByDaylight(line, profile, departureAt);
-  if (split.outcome !== "crosses-sunset" && split.outcome !== "after-dark") return null;
+  // A ride that is dark from start to finish has no such place to mark, and dimming all
+  // of it only made the picked ride the hardest line to see. The card says it in words.
+  if (split.outcome !== "crosses-sunset") return null;
   const { sunsetAt, sunsetIso } = split;
   if (sunsetAt === null || sunsetIso === null || split.afterSunset.length === 0) return null;
   const label = sunsetMarkerLabel(sunsetIso, riderTimeZone);

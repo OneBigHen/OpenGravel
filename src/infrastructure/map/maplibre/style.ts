@@ -293,6 +293,9 @@ export function hikeRoutePalette(palette: MapPalette): MapPalette {
   return { ...palette, routePlum: palette.trailBrown, routePlumStrong: palette.paper };
 }
 
+/** How far the after-sunset stretch goes from the line's colour towards its edge. */
+const AFTER_SUNSET_DEPTH = 0.35;
+
 /**
  * The chosen line's casing colour: its own strong tint, unless the surface has
  * overridden the casing (Ride Focus in daylight gives the line a dark edge).
@@ -517,6 +520,24 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       },
     },
     {
+      // Where the light runs out (MAP-EXPERIENCE-NEXT Wave 2, item 8): the stretch
+      // of the chosen line ridden after sunset is the line's own colour taken part
+      // way to its edge. Solid, not a see-through veil: a veil showed every join
+      // where the line overlaps itself and made the ride look broken. It lies
+      // under the surface band and the arrows, because gravel and which way to go
+      // are not daylight facts.
+      id: MAP_LAYER_IDS.routeAfterSunset,
+      type: "line",
+      source: MAP_SOURCE_IDS.routes,
+      filter: equals("state", ROUTE_AFTER_SUNSET_FEATURE_STATE),
+      layout: LINE_LAYOUT,
+      paint: {
+        "line-color": ["interpolate", ["linear"], AFTER_SUNSET_DEPTH, 0, selectedRouteColor(palette, false), 1, routeCasingColor(palette)],
+        // Exactly the core's width, so the edge stays the edge.
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 6 * emphasisOf(palette), 14, 7 * emphasisOf(palette), 15, 10, 15.4, 14, 16, 15, 17, 18],
+      },
+    },
+    {
       // Where the surface changes along the chosen line: a band inside the line's
       // own width, one feature per measured run, in the same three hues as the
       // route card's surface strip. Only the selected route carries one — the
@@ -532,30 +553,6 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "line-color": surfaceBandColor(palette),
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 3.5, 15, 4.5, 17, 6.5],
         "line-opacity": 0.95,
-      },
-    },
-    {
-      // Where the light runs out (MAP-EXPERIENCE-NEXT Wave 2, item 8): the stretch
-      // of the chosen line ridden after sunset gets a dimmer casing, drawn over the
-      // line and its surface band so the road ahead reads lit and the road after
-      // dark recedes without disappearing. It is the line's **own** casing colour
-      // at reduced opacity rather than a new hue: a dimmer version of the edge the
-      // rider already reads, which darkens the bright core under it in both themes
-      // (Night's ink is near-white, so a palette "ink" veil would brighten it).
-      // Drawn under the direction arrows on purpose: which way to go is not a
-      // daylight fact.
-      id: MAP_LAYER_IDS.routeAfterSunset,
-      type: "line",
-      source: MAP_SOURCE_IDS.routes,
-      filter: equals("state", ROUTE_AFTER_SUNSET_FEATURE_STATE),
-      layout: LINE_LAYOUT,
-      paint: {
-        "line-color": routeCasingColor(palette),
-        // As wide as the casing, so both the core and its edge dim together.
-        // PF-7: at riding zooms the line is glove-sized, 10 / 14 / 18 px at zoom
-        // 15 / 16 / 17, and its edge is always the core plus 6 px.
-        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 11 * emphasisOf(palette), 14, 13 * emphasisOf(palette), 15, 16, 15.4, 20, 16, 21, 17, 24],
-        "line-opacity": 0.55,
       },
     },
     {

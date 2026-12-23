@@ -95,36 +95,37 @@ function featureStates(sceneValue: MapScene): string[] {
 }
 
 describe("the after-sunset stretch", () => {
-  it("is a dimmer casing on the routes source, filtered to its own state", () => {
+  it("is a solid line on the routes source, filtered to its own state", () => {
     const layer = byId(DEFAULT_MAP_PALETTE, MAP_LAYER_IDS.routeAfterSunset);
 
     expect(layer.type).toBe("line");
     expect(layer.source).toBe(MAP_SOURCE_IDS.routes);
     expect(layer.filter).toEqual(["==", ["get", "state"], ROUTE_AFTER_SUNSET_FEATURE_STATE]);
-    expect(layer.paint?.["line-opacity"]).toBeLessThan(1);
+    // QA 2026-12-22: a see-through veil showed every join where the line overlaps itself.
+    expect(layer.paint?.["line-opacity"]).toBeUndefined();
   });
 
-  it("dims the same width as the line it covers, in both themes", () => {
+  it("takes the line's own colour part way to its edge, in both themes", () => {
     for (const palette of [DEFAULT_MAP_PALETTE, NIGHT_PALETTE]) {
-      const veil = byId(palette, MAP_LAYER_IDS.routeAfterSunset);
-      const casing = byId(palette, MAP_LAYER_IDS.routeCasing);
-      // Same width expression: the veil must cover the casing, not sit inside it.
-      expect(veil.paint?.["line-width"]).toEqual(casing.paint?.["line-width"]);
-      // The veil is the line's own casing colour at reduced opacity — a dimmer
-      // version of the edge the rider already reads, dark in both themes (Night's
-      // palette ink is near-white and would brighten the line instead).
-      expect(veil.paint?.["line-color"]).toBe(casing.paint?.["line-color"]);
-      expect(Number(veil.paint?.["line-opacity"])).toBeLessThan(Number(casing.paint?.["line-opacity"] ?? 1));
+      const dusk = byId(palette, MAP_LAYER_IDS.routeAfterSunset);
+      const core = byId(palette, MAP_LAYER_IDS.routeSelected);
+      expect(dusk.paint?.["line-width"]).toEqual(core.paint?.["line-width"]);
+      const [, , depth, , from, , to] = dusk.paint?.["line-color"] as readonly unknown[];
+      expect(from).toBe(core.paint?.["line-color"]);
+      expect(to).toBe(byId(palette, MAP_LAYER_IDS.routeCasing).paint?.["line-color"]);
+      // Nearer the line than its edge: the picked ride stays the line you see first.
+      expect(depth).toBeGreaterThan(0.2);
+      expect(depth).toBeLessThan(0.5);
     }
   });
 
-  it("is drawn over the line and its surface band, but under the direction arrows", () => {
+  it("is drawn over the line, but under its gravel band and the direction arrows", () => {
     const ids = routeLayers(DEFAULT_MAP_PALETTE).map((layer) => layer.id);
-    const veil = ids.indexOf(MAP_LAYER_IDS.routeAfterSunset);
+    const dusk = ids.indexOf(MAP_LAYER_IDS.routeAfterSunset);
 
-    expect(veil).toBeGreaterThan(ids.indexOf(MAP_LAYER_IDS.routeSelected));
-    expect(veil).toBeGreaterThan(ids.indexOf(MAP_LAYER_IDS.routeSurface));
-    expect(veil).toBeLessThan(ids.indexOf(MAP_LAYER_IDS.routeArrow));
+    expect(dusk).toBeGreaterThan(ids.indexOf(MAP_LAYER_IDS.routeSelected));
+    expect(dusk).toBeLessThan(ids.indexOf(MAP_LAYER_IDS.routeSurface));
+    expect(dusk).toBeLessThan(ids.indexOf(MAP_LAYER_IDS.routeArrow));
   });
 
   it("is never a hit target", () => {

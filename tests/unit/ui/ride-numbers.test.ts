@@ -5,9 +5,9 @@ import { clockLength, measuredSurface, storedSurface } from "@/ui/next/ride-numb
 describe("the numbers on a ride's card", () => {
   it("never drops the miles nobody measured", () => {
     // QA 2026-12-22: Hermy's to the Gas Stop said "15 mi unpaved" and left out its 25 unknown miles.
-    expect(storedSurface("Mixed · 15 mi unpaved · 25 mi unknown")).toEqual({ value: "15", unit: "mi unpaved, 25 mi unknown" });
+    expect(storedSurface("Mixed · 15 mi unpaved · 25 mi unknown")).toEqual({ value: "15", unit: "mi unpaved, 25\u00a0unknown" });
     expect(storedSurface("Paved · 3.2 mi unknown")).toEqual({ value: null, unit: "paved, 3.2 mi unknown" });
-    expect(measuredSurface(1.2, 6.4)).toEqual({ value: "1.2", unit: "mi gravel, 6.4 mi unknown" });
+    expect(measuredSurface(1.2, 6.4)).toEqual({ value: "1.2", unit: "mi gravel, 6.4\u00a0unknown" });
     expect(measuredSurface(0, 6)).toEqual({ value: null, unit: "paved where known" });
     expect(measuredSurface(0, undefined).unit).toBe("paved where known");
   });

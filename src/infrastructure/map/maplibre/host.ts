@@ -166,6 +166,7 @@ import {
 import type { MapLibreProtocolHost } from "@/infrastructure/map/offline-basemap";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
 import { sunLighting } from "@/infrastructure/map/maplibre/sun-lighting";
+import { toDayTerrain } from "@/infrastructure/map/day-terrain-style";
 import { NIGHT_CONTRAST_BASE_STYLE_URL, toNightContrast } from "@/infrastructure/map/night-contrast-style";
 import { toNightLegible } from "@/infrastructure/map/night-legible-style";
 
@@ -1089,6 +1090,21 @@ export async function createMapLibreHost(
       .catch(() => null);
     return nightStyle;
   }
+  /** The repainted Day terrain style, fetched once per supplier; `null` leaves the supplier's own day map. */
+  let dayStyle: { readonly from: string; readonly spec: Promise<MapStyleSpec | null> } | null = null;
+  function loadDayStyle(): Promise<MapStyleSpec | null> {
+    if (options.dayTerrain !== true || typeof configuredStyle !== "string") return Promise.resolve(null);
+    const from = configuredStyle;
+    if (dayStyle?.from !== from) {
+      dayStyle = {
+        from,
+        spec: fetch(mapboxToken === null ? from : mapboxRequestUrl(from, mapboxToken))
+          .then(async (response) => (response.ok ? (toDayTerrain(await response.json()) as unknown as MapStyleSpec) : null))
+          .catch(() => null),
+      };
+    }
+    return dayStyle.spec;
+  }
   /**
    * How long the map waits for Night contrast before opening without it.
    *
@@ -1098,13 +1114,13 @@ export async function createMapLibreHost(
    * and the scrim is the fallback: a dark map now beats a dark style later.
    */
   const NIGHT_STYLE_TIMEOUT_MS = 4_000;
-  /** `loadNightStyle`, bounded, for the one path that holds the map open. */
-  function loadNightStyleBounded(): Promise<MapStyleSpec | null> {
+  /** One of our own styles, bounded, for the one path that holds the map open. */
+  function bounded(load: () => Promise<MapStyleSpec | null>): Promise<MapStyleSpec | null> {
     return new Promise((resolve) => {
       const timer = setTimeout(() => resolve(null), NIGHT_STYLE_TIMEOUT_MS);
-      void loadNightStyle().then((night) => {
+      void load().then((own) => {
         clearTimeout(timer);
-        resolve(night);
+        resolve(own);
       });
     });
   }
@@ -3647,7 +3663,7 @@ export async function createMapLibreHost(
         return;
       }
       void (async () => {
-        const next = look === "night" ? await loadNightStyle() : configuredStyle;
+        const next = look === "night" ? await loadNightStyle() : (await loadDayStyle()) ?? configuredStyle;
         // A later choice wins.
         if (disposed || basemapLook !== look) return;
         const map = attempt?.map;
@@ -3844,12 +3860,13 @@ export async function createMapLibreHost(
 
   // Night contrast opens dark from the first frame instead of flashing the day map.
   if (renderer !== null && basemapLook === "night" && !drawingOfflineBasemap) {
-    const night = await loadNightStyleBounded();
+    const night = await bounded(loadNightStyle);
     // No dark style (no token, or the fetch failed): the map opens with the
     // scrim over the configured basemap instead of a bright map the rider did
     // not ask for.
     if (night !== null) style = night;
   }
+  if (renderer !== null && basemapLook === "map" && !drawingOfflineBasemap) style = (await bounded(loadDayStyle)) ?? style;
   if (basemapLook === "night") container.setAttribute("data-basemap-look", "night");
 
   claimedContainers.set(container, host);
