@@ -245,7 +245,7 @@ export interface RouteCardVm {
 /** The card badge for a line the hosted fallback router drew (WORK-ORDER §1.2). */
 export const BASIC_ROUTING_BADGE = "Basic routing";
 /** Warnings the selected ride states as a sentence under the ride choices. */
-const NOTICE_WARNING_CODES: ReadonlySet<string> = new Set(["destination-final-approach", "basic-routing"]);
+const NOTICE_WARNING_CODES: ReadonlySet<string> = new Set(["destination-final-approach", "start-moved", "basic-routing"]);
 export const OFFLINE_ROUTING_BADGE = "Planned offline";
 
 export interface PlannerViewModel {

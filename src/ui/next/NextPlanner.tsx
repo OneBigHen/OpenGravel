@@ -277,6 +277,7 @@ export function NextPlanner({
                 <strong>{words[chosen]!.name}</strong>
                 <span>{surfaceLine(ride.card)}</span>
                 {warningFor(ride.card.durationSeconds) === null ? <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
+                {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
               </button>}
               <div className="og-next__pager" role="group" aria-label="Rides to choose from" data-testid="next-rides">
                 {rides.map(({ card }, index) => (
