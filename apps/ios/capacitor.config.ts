@@ -26,10 +26,9 @@ const config: CapacitorConfig = {
     scheme: "OpenGravel",
   },
   plugins: {
+    // MainViewController keeps the launch picture up until the page has painted; a second splash on top would blink.
     SplashScreen: {
-      launchShowDuration: 800,
-      backgroundColor: "#243a35",
-      showSpinner: false,
+      launchShowDuration: 0,
     },
     StatusBar: {
       overlaysWebView: true,

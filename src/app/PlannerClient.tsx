@@ -60,7 +60,7 @@ import { createPublishedShareRepository } from "@/infrastructure/storage/publish
 import type { AdvisorProposalClient } from "@/application/advisor/ports/advisor-proposal-client";
 import { PlannerWorkspace } from "@/ui/planner/PlannerWorkspace";
 import { useActivityMode } from "@/ui/stores/activity-mode";
-import { clearUiLayoutBoot, useUiLayout } from "@/ui/stores/ui-layout";
+import { clearUiLayoutBoot, clearUiLayoutBootIfClassic, useUiLayout } from "@/ui/stores/ui-layout";
 import { RideAdvisorProvider, type AdvisorAppliedNext } from "@/ui/planner/RideAdvisor";
 import { isPlanningInFlight, nextPlacementTarget } from "@/application/planner/planner-view-model";
 import { askOncePerLine, createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
@@ -451,7 +451,7 @@ export function PlannerClient({
   const hiking = useActivityMode() === "hike";
   const next = useUiLayout() === "next" && !hiking;
   const [editing, setEditing] = useState(false);
-  useEffect(() => { if (!next) clearUiLayoutBoot(); }, [next]);
+  useEffect(() => { if (hiking) clearUiLayoutBoot(); else clearUiLayoutBootIfClassic(); }, [hiking, next]);
   // One set of props for both faces of the planner: they draw the same ride.
   const planner = {
     ...(mapboxToken === undefined ? {} : { mapboxToken }),

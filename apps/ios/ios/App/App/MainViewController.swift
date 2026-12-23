@@ -7,10 +7,28 @@ import OpenGravelNavigation
 
 /// The app's bridge, with the plugins that live in this target (not in a package).
 class MainViewController: CAPBridgeViewController {
+    private var firstLoad: NSKeyValueObservation?
+
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(RideActivityPlugin())
         bridge?.registerPluginInstance(OpenGravelNavigationPlugin())
         bridge?.registerPluginInstance(OpenGravelSpotifyPlugin())
+        holdLaunchPicture()
+    }
+
+    /// An empty web view is white, which is a flash in the rider's eyes at night.
+    /// It stays see-through, over the launch colour and mark in the window behind it,
+    /// until the first page has loaded.
+    private func holdLaunchPicture() {
+        guard let webView else { return }
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
+        firstLoad = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] webView, _ in
+            guard webView.estimatedProgress >= 1 else { return }
+            webView.isOpaque = true
+            self?.firstLoad = nil
+        }
     }
 
     #if DEBUG

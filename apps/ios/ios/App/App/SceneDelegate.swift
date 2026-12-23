@@ -13,6 +13,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // app's own plugins (Live Activity, native navigation).
         window?.rootViewController = MainViewController()
         window?.makeKeyAndVisible()
+        showLaunchPicture()
 
         // A Spotify authorization redirect can be the event that cold-started
         // this scene. Forward it before the Capacitor proxy consumes the scene
@@ -25,6 +26,19 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+
+    /// The launch screen's colour and mark, behind the page until it paints (see MainViewController).
+    private func showLaunchPicture() {
+        guard let window else { return }
+        let mark = UIImageView(image: UIImage(named: "LaunchMark"))
+        mark.translatesAutoresizingMaskIntoConstraints = false
+        window.backgroundColor = UIColor(named: "LaunchCanvas")
+        window.insertSubview(mark, at: 0)
+        NSLayoutConstraint.activate([
+            mark.centerXAnchor.constraint(equalTo: window.centerXAnchor),
+            mark.centerYAnchor.constraint(equalTo: window.centerYAnchor),
+        ])
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

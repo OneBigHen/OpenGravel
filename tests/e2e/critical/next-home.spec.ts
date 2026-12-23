@@ -94,6 +94,22 @@ test.describe("the redesigned home", () => {
     await expect.poll(() => asked).toBeGreaterThan(2);
   });
 
+  test("never shows today's planner on the way in", async ({ page }) => {
+    // Seen on the iPhone, 2026-12-23: a third of a second of the old search bar.
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      Object.assign(window, { __seen: seen });
+      const look = (): void => {
+        const old = document.querySelector(".og-planner");
+        if (old !== null && getComputedStyle(old).visibility === "visible") seen.push("today's planner");
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await openNext(page);
+    expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen)).toEqual([]);
+  });
+
   test("opens on rides without offering a button in between", async ({ page }) => {
     await page.addInitScript(() => {
       const seen: string[] = [];
