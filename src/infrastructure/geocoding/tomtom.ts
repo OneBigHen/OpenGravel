@@ -405,19 +405,31 @@ export function createTomTomGeocoder(options: TomTomGeocoderOptions): PhotonGeoc
 
   return {
     async search(query, searchOptions = {}) {
-      const url = new URL(`${TOMTOM_SEARCH_BASE_URL}/search/${encodeURIComponent(query)}.json`);
-      url.searchParams.set("limit", String(Math.max(1, Math.min(searchOptions.limit ?? 8, 12))));
-      url.searchParams.set("typeahead", "false");
-      if (searchOptions.bias !== undefined) {
-        url.searchParams.set("lat", searchOptions.bias.lat.toFixed(4));
-        url.searchParams.set("lon", searchOptions.bias.lon.toFixed(4));
+      const ask = async (product: "search" | "geocode"): Promise<PlaceMatch[]> => {
+        const url = new URL(`${TOMTOM_SEARCH_BASE_URL}/${product}/${encodeURIComponent(query)}.json`);
+        url.searchParams.set("limit", String(Math.max(1, Math.min(searchOptions.limit ?? 8, 12))));
+        url.searchParams.set("typeahead", String(product === "geocode"));
+        if (product === "geocode") url.searchParams.set("countrySet", "US,CA");
+        if (searchOptions.bias !== undefined) {
+          url.searchParams.set("lat", searchOptions.bias.lat.toFixed(4));
+          url.searchParams.set("lon", searchOptions.bias.lon.toFixed(4));
+        }
+        const body = await get(url, searchOptions.signal);
+        const results = Array.isArray(body["results"]) ? (body["results"] as TomTomResult[]) : [];
+        return results.flatMap((result, index) => {
+          const place = placeFromTomTom(result, index);
+          return place === null ? [] : [place];
+        });
+      };
+      try {
+        return await ask("search");
+      } catch (error) {
+        // The address lookup is billed on its own, so it still answers when the
+        // search credits run out (2026-12-23, with Photon refusing connections).
+        // It knows towns, roads and addresses, not kinds of business.
+        if (searchOptions.signal?.aborted === true || searchOptions.osmTags !== undefined) throw error;
+        return ask("geocode");
       }
-      const body = await get(url, searchOptions.signal);
-      const results = Array.isArray(body["results"]) ? (body["results"] as TomTomResult[]) : [];
-      return results.flatMap((result, index) => {
-        const place = placeFromTomTom(result, index);
-        return place === null ? [] : [place];
-      });
     },
     async reverse(coordinate: Coordinate, reverseOptions = {}) {
       const url = new URL(`${TOMTOM_SEARCH_BASE_URL}/reverseGeocode/${coordinate.lat.toFixed(6)},${coordinate.lon.toFixed(6)}.json`);
