@@ -162,7 +162,7 @@ export function NextPlanner({
     if (at === "full" && !wide) return;
     plannerUiStore.getState().setInsets(wide
       ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
-      : { top: at === "mid" ? 40 : 84, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 200)), left: 30 });
+      : { top: at === "mid" ? 20 : 76, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 140)), left: 30 });
   }, []);
   const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, onBodyPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
@@ -284,7 +284,7 @@ export function NextPlanner({
                     onChoose={() => { if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
                 ))}
                 {planning ? Array.from({ length: Math.max(1, MAX_ROUTE_CARDS - rides.length) }, (_, index) => (
-                  <span key={index} className="og-next__card og-next__card--wait" {...(index === 0 ? { role: "status", "aria-label": "Looking for more rides" } : {})} />
+                  <span key={index} className={`og-next__card ${rides.length < MAX_ROUTE_CARDS ? "" : "og-next__card--other "}og-next__card--wait`} {...(index === 0 ? { role: "status", "aria-label": "Looking for more rides" } : {})} />
                 )) : loop ? <button type="button" className="og-next__card og-next__card--other" data-testid="next-other" aria-label="Show other rides" onClick={otherWay}><Icon name="other" /></button> : null}
               </div>
             </>

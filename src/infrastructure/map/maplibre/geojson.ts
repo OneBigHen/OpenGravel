@@ -130,7 +130,7 @@ export function routeFeatureCollection(scene: MapScene): GeoJsonFeatureCollectio
     features.push({
       type: "Feature",
       id: scene.routes.length + index,
-      properties: { id: route.id, state: route.state, tint: route.tint ?? 0, label: route.label.text },
+      properties: { id: route.id, state: route.state, tint: route.tint ?? 0, label: route.label.text, ...(scene.quietChoices === true ? { quiet: true } : {}) },
       geometry: { type: "Point", coordinates: [route.label.at.lon, route.label.at.lat] },
     });
   });
