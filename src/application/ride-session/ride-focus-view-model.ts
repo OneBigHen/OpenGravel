@@ -129,6 +129,8 @@ export interface RideFocusManeuver {
     | "roundabout"
     | "keep-left"
     | "keep-right";
+  /** Present on an arrival that is a stop on the way: the ride goes on after it. */
+  readonly atStop?: true;
   /** The provider-stated roundabout exit, or `null`; never a count of our own. */
   readonly exitNumber: number | null;
   /**
@@ -381,6 +383,8 @@ export interface FollowingManeuverMeasurement {
   readonly roadName: string | null;
   /** The provider's stated exit for a roundabout; absent when it stated none. */
   readonly exitNumber?: number | null;
+  /** The stop it arrives at; absent for the finish and every other maneuver. */
+  readonly targetStopId?: SessionInstruction["targetStopId"];
   /** The gap between the two maneuvers along the route, as the matcher measured it. */
   readonly distanceFromCurrentMeters: number;
 }
@@ -507,13 +511,15 @@ function formatAccuracy(meters: number | null): string | null {
 }
 
 /** `"   "` is not a road name. */
-function roadNameOf(instruction: { readonly roadName: string | null }): string | null {
+function roadNameOf(instruction: { readonly roadName: string | null; readonly kind?: string }): string | null {
+  // An arrival's name is the place, said in the action itself: "Arrive at Wawa".
+  if (instruction.kind === "arrive") return null;
   const name = instruction.roadName?.trim() ?? "";
   return name.length === 0 ? null : name;
 }
 
 /** The fields a rider sentence is built from, shared by the card and its "then" line. */
-type ManeuverFacts = Pick<SessionInstruction, "kind" | "maneuver" | "exitNumber" | "targetStopId">;
+type ManeuverFacts = Pick<SessionInstruction, "kind" | "maneuver" | "exitNumber" | "targetStopId"> & { readonly roadName?: string | null };
 
 const MANEUVER_ACTION: Readonly<
   Record<NonNullable<SessionInstruction["maneuver"]>, string>
@@ -555,7 +561,7 @@ function maneuverCopy(
     case "arrive":
       return {
         actionText:
-          instruction.targetStopId === null ? "Arrive at your destination" : "Arrive at your stop",
+          instruction.targetStopId === null ? "Arrive at your destination" : `Arrive at ${instruction.roadName?.trim() || "your stop"}`,
         roadPreposition: null,
       };
     case "continue":
@@ -624,6 +630,7 @@ export function followingManeuverOf(
     ...(following.exitNumber === undefined || following.exitNumber === null
       ? {}
       : { exitNumber: following.exitNumber }),
+    ...(following.targetStopId === null ? {} : { targetStopId: following.targetStopId }),
     distanceFromCurrentMeters: gap,
   };
 }
@@ -647,7 +654,8 @@ function thenOf(
     kind: following.kind,
     maneuver: following.maneuver,
     exitNumber: following.exitNumber,
-    targetStopId: null,
+    targetStopId: following.targetStopId ?? null,
+    roadName: following.roadName,
   };
   const copy = maneuverCopy(facts);
   const roadName = roadNameOf(following);
@@ -723,6 +731,7 @@ function maneuverOf(
     distanceText,
     distanceMeters,
     glyph: glyphOf(instruction),
+    ...(instruction.kind === "arrive" && instruction.targetStopId !== null ? { atStop: true as const } : {}),
     exitNumber,
     then: thenOf(instruction, telemetry),
     label: `${copy.actionText}${road}${distance}`,

@@ -3346,6 +3346,8 @@ describe("search along this ride", () => {
     expect(plan).toHaveBeenCalledWith(
       expect.objectContaining({ detour: { coordinate: { lon: -75.42, lat: 40.11 }, label: "Riverside Diner" } }),
     );
+    // Chosen: back to the map and the new way there, not to the menu's other rows.
+    expect(screen.getByTestId("ride-focus").getAttribute("data-sheet")).toBe("closed");
   });
 });
 

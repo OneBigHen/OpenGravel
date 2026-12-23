@@ -6,7 +6,12 @@ import type { Coordinate } from "@/domain/ride/types";
 import { asSessionInstructionId } from "@/domain/ride-session/ids";
 import type { RouteManeuver } from "@/domain/ride-session/progress";
 import type { SessionRouteBinding } from "@/domain/ride-session/types";
+import type { StopId } from "@/domain/ride/ids";
 import type { ResolvedNavigationRoute } from "./navigation-engine";
+import { addedStopLabel } from "./rejoin-splice";
+
+/** A stop added mid-ride has no place in the saved ride, so it has no id of its own there. */
+const ADDED_STOP_ID = "stop_added_on_the_way" as StopId;
 
 function cumulativeDistances(geometry: readonly Coordinate[]): readonly number[] {
   const cumulative = [0];
@@ -41,6 +46,18 @@ function normalizedManeuver(
       maneuver: null,
       roadName: instruction.roadName ?? null,
       targetStopId: null,
+      atDistanceMeters,
+    };
+  }
+  // A stop the rider added mid-ride says its own name; the router's bare "Waypoint 1" says nothing.
+  const stop = addedStopLabel(instruction);
+  if (stop !== null) {
+    return {
+      instructionId,
+      kind: "arrive",
+      maneuver: null,
+      roadName: stop,
+      targetStopId: ADDED_STOP_ID,
       atDistanceMeters,
     };
   }

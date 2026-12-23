@@ -319,6 +319,20 @@ describe("maneuver copy (08 §2, §6)", () => {
     expect(guidance.maneuver.glyph).toBe("left");
   });
 
+  it("names a stop on the way, and only the finish is the destination", () => {
+    const arrive = (over: Partial<SessionInstruction>) => {
+      const { guidance } = view({ navigation: navigation({ instruction: instruction({ kind: "arrive", maneuver: null, roadName: null, ...over }) }) });
+      if (guidance.kind !== "maneuver") throw new Error("expected a maneuver");
+      return guidance.maneuver;
+    };
+    const stop = arrive({ targetStopId: "stop_added" as SessionInstruction["targetStopId"], roadName: "Wawa" });
+    expect(stop).toMatchObject({ actionText: "Arrive at Wawa", roadName: null, label: "Arrive at Wawa in 400 ft", atStop: true });
+    expect(arrive({}).actionText).toBe("Arrive at your destination");
+    expect(arrive({}).atStop).toBeUndefined();
+    expect(spokenManeuver(instruction({ kind: "arrive", maneuver: null, roadName: "Wawa", targetStopId: "stop_added" as SessionInstruction["targetStopId"] }), 5))
+      .toBe("Arrive at Wawa now.");
+  });
+
   it("maps every normalized maneuver to its HUD glyph", () => {
     const maneuvers: Array<[SessionInstruction, string]> = [
       [instruction({ maneuver: "right" }), "right"],

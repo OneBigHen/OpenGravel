@@ -13,6 +13,7 @@
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
 import type { RideRepositoryPort } from "@/application/persistence/ride-repository";
+import { nextPassAlong } from "@/application/map-layers/along";
 import type { ProviderCandidate, ProviderRouteRequest } from "@/application/planner/route-provider";
 import { isUsableEvidence } from "@/domain/evidence/types";
 import { haversine } from "@/domain/geometry/analysis";
@@ -26,22 +27,30 @@ import { deepFreeze } from "@/domain/util/freeze";
 import { profileFor as graphHopperProfileFor } from "@/infrastructure/routing/graphhopper/profiles";
 
 import {
+  addedStopLabel,
+  bearingOf,
   bendMetersBetween,
   chainage,
   chooseRejoin,
   connectorAfterTurnAround,
   connectorProblem,
   dirtMetersBetween,
+  joinLegs,
+  legTurnsBack,
   nearestAlong,
   plannedSecondsBetween,
   pointAlong,
   pointInRing,
   rejoinTargets,
+  sliceRoute,
   splice,
+  stopInstruction,
+  stopWindow,
   TURN_AROUND_MAX_METERS,
   turnAroundOutOf,
   turnAroundTo,
   type ConnectorRoute,
+  type LinePoint,
   type PlannedRoute,
   type RejoinOption,
   type SplicedRoute,
@@ -78,6 +87,13 @@ export type GuidedRerouteResult =
         /** Router calls this reroute made. */
         readonly routerCalls: number;
         /** False when the closure check did not answer for the way back: never shown as clear. */
+        readonly closureChecked: boolean;
+      };
+      /** Present when a stop was added and the rest of the ride is the planned line, unchanged. */
+      readonly stop?: {
+        readonly label: string;
+        /** What the stop adds to the ride left, at the pace its time was planned. */
+        readonly addedSeconds: number;
         readonly closureChecked: boolean;
       };
     }
@@ -125,12 +141,80 @@ const IGNORED_REROUTE_METERS = 1_000;
 const MAX_REPORT_CONNECTOR_SHARE_OF_TIME_LEFT = 0.5;
 /** A line with no time of its own is timed at a back-road pace (about 40 mph). */
 const LINE_FALLBACK_SPEED_MPS = 18;
+/** The rider is on the planned line, give or take a road's width and a GPS wobble. */
+const ON_LINE_METERS = 60;
+/** Riding further on the planned line's own terms is worth this much: a wider way round must save more. */
+const WIDER_MUST_SAVE_SECONDS = 60;
+/** This close to a stop the rider added, they have been there. */
+const STOP_REACHED_METERS = 300;
 /** Ignored reroutes in a row before the targets start further on. */
 const IGNORED_BEFORE_FAR = 2;
 
 function candidateId(candidate: ProviderCandidate): string | null {
   const id = candidate.providerMetadata?.["candidateId"];
   return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+/** The provider's own pick, or its first answer. */
+function pickOf(answer: { readonly candidates: readonly ProviderCandidate[] }): ProviderCandidate | undefined {
+  return answer.candidates.find((entry) => entry.providerMetadata?.["bestRide"] === true) ?? answer.candidates[0];
+}
+
+function legOf(candidate: ProviderCandidate): ConnectorRoute {
+  return {
+    geometry: candidate.geometry,
+    distanceMeters: candidate.distanceMeters,
+    durationSeconds: candidate.durationSeconds,
+    ...(candidate.instructions === undefined ? {} : { instructions: candidate.instructions }),
+    ...(candidate.speedLimits === undefined ? {} : { speedLimits: candidate.speedLimits }),
+  };
+}
+
+/** Unknown is never shown as clear: no usable closure evidence means "not checked". */
+function closuresChecked(candidate: ProviderCandidate): boolean {
+  const closures = candidate.assessment?.evidence["closures"];
+  return closures !== undefined && isUsableEvidence(closures);
+}
+
+/** The bound route with its times at the promised pace, or null when its turn list does not fit its line. */
+function plannedRouteOf(route: RerouteBoundRoute): PlannedRoute | null {
+  const { instructions, line } = route;
+  if (line.length < 2 || instructions === undefined || instructions.length === 0) return null;
+  if (instructions.some((instruction) => instruction.geometryIndex === undefined || instruction.geometryIndex >= line.length)) return null;
+  const turns = atPromisedPace(instructions, route.durationSeconds);
+  return {
+    geometry: line,
+    instructions: turns,
+    distanceMeters: instructions.reduce((sum, instruction) => sum + instruction.distanceMeters, 0),
+    durationSeconds: turns.reduce((sum, instruction) => sum + instruction.durationSeconds, 0),
+    ...(route.speedLimits === undefined ? {} : { speedLimits: route.speedLimits }),
+    ...(route.surfaceRuns === undefined ? {} : { surfaceRuns: route.surfaceRuns }),
+  };
+}
+
+/** Every planned turn, in metres along the line: nothing joins or leaves the line on one. */
+function turnAlongs(planned: PlannedRoute, chain: readonly number[]): readonly number[] {
+  return planned.instructions
+    .filter((instruction) => instruction.type !== "depart" && instruction.type !== "finish")
+    .map((instruction) => chain[instruction.geometryIndex as number] as number);
+}
+
+interface AddedStop extends RerouteDetour {
+  readonly alongMeters: number;
+}
+
+/** The stops the rider added on the way that are still ahead of them. */
+function addedStopsAhead(route: RerouteBoundRoute | undefined, position: Coordinate): readonly AddedStop[] {
+  if (route?.instructions === undefined) return [];
+  const chain = chainage(route.line);
+  return route.instructions.flatMap((instruction) => {
+    const label = addedStopLabel(instruction);
+    const coordinate = instruction.geometryIndex === undefined ? undefined : route.line[instruction.geometryIndex];
+    if (label === null || coordinate === undefined) return [];
+    const alongMeters = chain[instruction.geometryIndex as number] as number;
+    if (alongMeters <= route.alongMeters || haversine(position, coordinate) <= STOP_REACHED_METERS) return [];
+    return [{ label, coordinate, alongMeters }];
+  });
 }
 
 /** A new line may start this far from the rider (road snapping); more is a jump. */
@@ -183,6 +267,48 @@ export function createGuidedReroutePlanner(deps: {
   let lastRejoin: { readonly planningGeneration: number; readonly connectorStart: Coordinate } | null = null;
 
   /**
+   * The ride's own request (profile, options, bike limits, avoid areas and the
+   * rider's reported spots); only its endpoints change per way back.
+   */
+  async function rideRequest(navigation: SessionNavigationState, position: Coordinate, intent: RideIntent, planningGeneration: number): Promise<ProviderRouteRequest | null> {
+    const built = await buildRerouteRequest(
+      {
+        currentPosition: position,
+        authoredIntent: intent,
+        remainingStopIds: navigation.remainingStopIds,
+        completedStopIds: navigation.completedStopIds,
+      },
+      {
+        requestId: `reroute-${planningGeneration}`,
+        includeAlternatives: false,
+        profileFor,
+        extraAvoidRings: currentRiderReportRings(),
+        resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null,
+      },
+    );
+    return built.ok ? built.request : null;
+  }
+
+  /**
+   * One short way between two points. The ride's profile, options (bike limits
+   * included) and avoided spots; no sketch, discovery, stops or road spans: the
+   * planned line already rides the chosen roads, and this needs none of them.
+   */
+  function wayBetween(request: ProviderRouteRequest, name: string, origin: Coordinate, destination: Coordinate): ProviderRouteRequest {
+    return {
+      requestId: `${request.requestId}-${name}`,
+      origin,
+      destination,
+      stops: [],
+      shaping: [],
+      profile: request.profile,
+      avoidPolygons: request.avoidPolygons,
+      roadSpans: [],
+      options: { ...request.options, includeAlternatives: false },
+    };
+  }
+
+  /**
    * The way to the start of the planned line, then the line exactly (QA-18).
    * Null means "do the full replan instead": no line facts, no usable way.
    */
@@ -203,38 +329,14 @@ export function createGuidedReroutePlanner(deps: {
     const start = line[0];
     if (position === null || start === undefined || line.length < 2) return null;
     if (instructions?.some((instruction) => instruction.geometryIndex === undefined || instruction.geometryIndex >= line.length) === true) return null;
-    const base = await buildRerouteRequest(
-      {
-        currentPosition: position,
-        authoredIntent: args.intent,
-        remainingStopIds: navigation.remainingStopIds,
-        completedStopIds: navigation.completedStopIds,
-      },
-      {
-        requestId: `reroute-${planningGeneration}`,
-        includeAlternatives: false,
-        profileFor,
-        extraAvoidRings: currentRiderReportRings(),
-        resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null,
-      },
-    );
-    if (!base.ok) return null;
+    const request = await rideRequest(navigation, position, args.intent, planningGeneration);
+    if (request === null) return null;
     deps.provider.beginAttempt({
       rideId: navigation.plan.rideId,
       rideRevision: navigation.plan.rideRevision,
       planningGeneration,
     });
-    const connectorRequest: ProviderRouteRequest = {
-      requestId: `${base.request.requestId}-start`,
-      origin: base.request.origin,
-      destination: start,
-      stops: [],
-      shaping: [],
-      profile: base.request.profile,
-      avoidPolygons: base.request.avoidPolygons,
-      roadSpans: [],
-      options: { ...base.request.options, includeAlternatives: false },
-    };
+    const connectorRequest = wayBetween(request, "start", request.origin, start);
     let answer: Awaited<ReturnType<typeof deps.provider.candidates>>;
     try {
       answer = await deps.provider.candidates(withRiderHeading(connectorRequest, navigation), signal);
@@ -243,7 +345,7 @@ export function createGuidedReroutePlanner(deps: {
       return null;
     }
     if (signal.aborted) throw signal.reason;
-    const connector = answer.candidates.find((entry) => entry.providerMetadata?.["bestRide"] === true) ?? answer.candidates[0];
+    const connector = pickOf(answer);
     if (connector === undefined || connector.geometry.length < 2) return null;
     // The way must really end at the line's start, or the join would jump.
     if (haversine(connector.geometry[connector.geometry.length - 1] as Coordinate, start) > 30) return null;
@@ -300,58 +402,32 @@ export function createGuidedReroutePlanner(deps: {
     readonly route: RerouteBoundRoute;
     readonly planningGeneration: number;
     readonly far: boolean;
+    /** Stops the rider added on the way, still ahead: never ridden past. */
+    readonly addedStops: readonly AddedStop[];
     readonly reason?: "off-route" | "report";
     readonly signal: AbortSignal;
   }): Promise<GuidedRerouteResult | null> {
     const { navigation, route, planningGeneration, signal } = args;
     const position = navigation.position.coordinate;
-    const instructions = route.instructions;
-    if (position === null || route.line.length < 2 || instructions === undefined || instructions.length === 0) return null;
-    if (instructions.some((instruction) => instruction.geometryIndex === undefined || instruction.geometryIndex >= route.line.length)) return null;
+    const planned = plannedRouteOf(route);
+    if (position === null || planned === null) return null;
     const chain = chainage(route.line);
     const total = chain.at(-1) ?? 0;
-    const lineMeters = instructions.reduce((sum, instruction) => sum + instruction.distanceMeters, 0);
-    const turns = atPromisedPace(instructions, route.durationSeconds);
-    const planned: PlannedRoute = {
-      geometry: route.line,
-      instructions: turns,
-      distanceMeters: lineMeters,
-      durationSeconds: turns.reduce((sum, instruction) => sum + instruction.durationSeconds, 0),
-      ...(route.speedLimits === undefined ? {} : { speedLimits: route.speedLimits }),
-      ...(route.surfaceRuns === undefined ? {} : { surfaceRuns: route.surfaceRuns }),
-    };
-
-    // The ride's own request (profile, options, bike limits, avoid areas and
-    // the rider's reported spots); only its endpoints change per connector.
-    const base = await buildRerouteRequest(
-      {
-        currentPosition: position,
-        authoredIntent: args.intent,
-        remainingStopIds: navigation.remainingStopIds,
-        completedStopIds: navigation.completedStopIds,
-      },
-      {
-        requestId: `reroute-${planningGeneration}`,
-        includeAlternatives: false,
-        profileFor,
-        extraAvoidRings: currentRiderReportRings(),
-        resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null,
-      },
-    );
-    if (!base.ok) return null;
-    const request = base.request;
+    const request = await rideRequest(navigation, position, args.intent, planningGeneration);
+    if (request === null) return null;
 
     const matched = Math.min(total, Math.max(0, route.alongMeters));
     const fromAlong = nearestAlong(route.line, chain, position, matched, matched + NEAREST_AHEAD_WINDOW_METERS);
     const nextStop = request.stops[0];
-    const nextStopAlong = nextStop === undefined ? null : nearestAlong(route.line, chain, nextStop, fromAlong);
+    const nextStopAlong = Math.min(
+      nextStop === undefined ? Number.POSITIVE_INFINITY : nearestAlong(route.line, chain, nextStop, fromAlong),
+      args.addedStops[0]?.alongMeters ?? Number.POSITIVE_INFINITY,
+    );
     const targets = rejoinTargets(route.line, {
       fromAlongMeters: fromAlong,
       nextStopAlongMeters: nextStopAlong,
       blockedRings: request.avoidPolygons,
-      turnAlongMeters: instructions
-        .filter((instruction) => instruction.type !== "depart" && instruction.type !== "finish")
-        .map((instruction) => chain[instruction.geometryIndex as number] as number),
+      turnAlongMeters: turnAlongs(planned, chain),
       far: args.far,
     });
     if (targets.length === 0) return null;
@@ -370,20 +446,7 @@ export function createGuidedReroutePlanner(deps: {
     });
     const answers = await Promise.allSettled(
       targets.map((target, index) => {
-        // The ride's profile, options (bike limits included) and avoided spots;
-        // no sketch, discovery, stops or road spans: the planned line already
-        // rides the chosen roads, and the way back needs none of them.
-        const connectorRequest: ProviderRouteRequest = {
-          requestId: `${request.requestId}-rejoin-${index}`,
-          origin: turn === null ? request.origin : turn.anchor,
-          destination: target.coordinate,
-          stops: [],
-          shaping: [],
-          profile: request.profile,
-          avoidPolygons: request.avoidPolygons,
-          roadSpans: [],
-          options: { ...request.options, includeAlternatives: false },
-        };
+        const connectorRequest = wayBetween(request, `rejoin-${index}`, turn === null ? request.origin : turn.anchor, target.coordinate);
         return deps.provider.candidates(turn === null ? withRiderHeading(connectorRequest, navigation) : connectorRequest, signal);
       }),
     );
@@ -393,16 +456,9 @@ export function createGuidedReroutePlanner(deps: {
     answers.forEach((answer, index) => {
       const target = targets[index];
       if (answer.status !== "fulfilled" || target === undefined) return;
-      const candidate =
-        answer.value.candidates.find((entry) => entry.providerMetadata?.["bestRide"] === true) ?? answer.value.candidates[0];
+      const candidate = pickOf(answer.value);
       if (candidate === undefined) return;
-      const connector: ConnectorRoute = {
-        geometry: candidate.geometry,
-        distanceMeters: candidate.distanceMeters,
-        durationSeconds: candidate.durationSeconds,
-        ...(candidate.instructions === undefined ? {} : { instructions: candidate.instructions }),
-        ...(candidate.speedLimits === undefined ? {} : { speedLimits: candidate.speedLimits }),
-      };
+      const connector = legOf(candidate);
       if (connectorProblem(connector, route.line, target) !== null) return;
       let whole: ConnectorRoute | null = connector;
       if (turn !== null) {
@@ -444,9 +500,6 @@ export function createGuidedReroutePlanner(deps: {
       { kind: "line", coordinates: picked.spliced.geometry },
       { kind: "route", now: now() },
     );
-    const closures = picked.candidate.assessment?.evidence["closures"];
-    // Unknown is never shown as clear: no usable closure evidence → "not checked".
-    const closureChecked = closures !== undefined && isUsableEvidence(closures);
     return deepFreeze({
       status: "planned" as const,
       route: { planningGeneration, routeId: newRouteCandidateId() },
@@ -456,7 +509,134 @@ export function createGuidedReroutePlanner(deps: {
       instructions: picked.spliced.instructions,
       ...(picked.spliced.speedLimits === undefined ? {} : { speedLimits: picked.spliced.speedLimits }),
       ...(picked.spliced.surfaceRuns === undefined ? {} : { surfaceRuns: picked.spliced.surfaceRuns }),
-      rejoin: { connectorMeters: picked.spliced.connectorMeters, routerCalls: targets.length, closureChecked },
+      rejoin: { connectorMeters: picked.spliced.connectorMeters, routerCalls: targets.length, closureChecked: closuresChecked(picked.candidate) },
+    });
+  }
+
+  /**
+   * Add a stop and keep the ride: the planned line to just before the stop,
+   * the way there and back, then the planned line again, exactly. The ride only
+   * grows by the stop (2026-12-23: a stop asked for before every point still
+   * ahead sent a 38 mi ride there, back, and over the same road: 88 mi).
+   * Null means "do the full replan instead".
+   */
+  async function planStop(args: {
+    readonly navigation: SessionNavigationState;
+    readonly intent: RideIntent;
+    readonly route: RerouteBoundRoute;
+    readonly detour: RerouteDetour;
+    readonly addedStops: readonly AddedStop[];
+    readonly planningGeneration: number;
+    readonly signal: AbortSignal;
+  }): Promise<GuidedRerouteResult | null> {
+    const { navigation, route, detour, planningGeneration, signal } = args;
+    const position = navigation.position.coordinate;
+    const planned = plannedRouteOf(route);
+    if (position === null || planned === null) return null;
+    const line = route.line;
+    const chain = chainage(line);
+    const total = chain.at(-1) ?? 0;
+    const request = await rideRequest(navigation, position, args.intent, planningGeneration);
+    if (request === null) return null;
+
+    const matched = Math.min(total, Math.max(0, route.alongMeters));
+    const fromAlong = nearestAlong(line, chain, position, matched, matched + NEAREST_AHEAD_WINDOW_METERS);
+    const here = pointAlong(line, chain, fromAlong);
+    const onLine = haversine(here.coordinate, position) <= ON_LINE_METERS;
+    // The next time the ride goes by: a road ridden out and home passes a stop twice.
+    const ahead = [here.coordinate, ...line.slice(here.segmentIndex + 1)];
+    const pass = nextPassAlong(ahead.map((point) => [point.lon, point.lat] as const), [detour.coordinate.lon, detour.coordinate.lat], 0);
+    if (!Number.isFinite(pass.offMeters)) return null;
+    const stopAlong = Math.min(total, fromAlong + pass.alongMeters);
+    let reach = fromAlong;
+    const kept = request.stops.map((stop) => (reach = nearestAlong(line, chain, stop, reach)));
+    const keptAlongMeters = [...kept, ...args.addedStops.map((stop) => stop.alongMeters)];
+    const found = stopWindow(line, {
+      fromAlongMeters: fromAlong,
+      stopAlongMeters: stopAlong,
+      stopOffMeters: pass.offMeters,
+      keptAlongMeters,
+      turnAlongMeters: turnAlongs(planned, chain),
+      blockedRings: request.avoidPolygons,
+    });
+    const exits = onLine ? found.exits : keptAlongMeters.some((along) => along <= stopAlong) ? [] : [null];
+    // Nothing left to come back to, so close to the finish: ride on to the finish itself.
+    const toFinish = found.rejoins.length === 0 && !keptAlongMeters.some((along) => along > stopAlong);
+    const rejoins: readonly (LinePoint | null)[] = toFinish ? [null] : found.rejoins;
+    if (exits.length === 0 || rejoins.length === 0) return null;
+
+    deps.provider.beginAttempt({
+      rideId: navigation.plan.rideId,
+      rideRevision: navigation.plan.rideRevision,
+      planningGeneration,
+    });
+    const lineEnd = line[line.length - 1] as Coordinate;
+    const bearingAt = (point: LinePoint): number => bearingOf(line[point.segmentIndex] as Coordinate, line[point.segmentIndex + 1] as Coordinate);
+    const ask = async (wanted: ProviderRouteRequest): Promise<ProviderCandidate | null> => {
+      try {
+        return pickOf(await deps.provider.candidates(wanted, signal)) ?? null;
+      } catch {
+        return null;
+      }
+    };
+    const [there, back] = await Promise.all([
+      Promise.all(exits.map((exit, index) => ask(exit === null
+        ? withRiderHeading(wayBetween(request, `stop-${index}`, request.origin, detour.coordinate), navigation)
+        : { ...wayBetween(request, `stop-${index}`, exit.coordinate, detour.coordinate), originHeadingDegrees: bearingAt(exit) }))),
+      Promise.all(rejoins.map((rejoin, index) => ask(wayBetween(request, `on-${index}`, detour.coordinate, rejoin?.coordinate ?? lineEnd)))),
+    ]);
+    if (signal.aborted) throw signal.reason;
+
+    const plannedSeconds = plannedSecondsBetween(planned);
+    // Closest first; a wider way round has to earn the planned road it skips.
+    type Leg = { readonly leg: ConnectorRoute; readonly candidate: ProviderCandidate; readonly seconds: number };
+    const quickest = <T extends Leg>(legs: readonly T[]): T | null =>
+      legs.reduce<T | null>((best, next) => best === null || next.seconds < best.seconds - WIDER_MUST_SAVE_SECONDS ? next : best, null);
+    const out = quickest(there.flatMap((candidate, index) => {
+      if (candidate === null) return [];
+      const leg = legOf(candidate);
+      const exit = exits[index] ?? null;
+      const first = leg.geometry[0];
+      if (first === undefined || leg.geometry.length < 2 || haversine(first, exit?.coordinate ?? position) > START_JUMP_METERS || legTurnsBack(leg)) return [];
+      const head = exit === null ? null : sliceRoute(planned, here, exit);
+      const whole = head === null ? leg : joinLegs(head, leg, true);
+      return whole === null || (exit !== null && head === null) || legTurnsBack(whole) ? [] : [{ leg: whole, candidate, seconds: whole.durationSeconds }];
+    }));
+    const on = quickest(back.flatMap((candidate, index) => {
+      if (candidate === null) return [];
+      const leg = legOf(candidate);
+      const rejoin = rejoins[index] ?? null;
+      if (leg.geometry.length < 2) return [];
+      if (rejoin === null ? haversine(leg.geometry[leg.geometry.length - 1] as Coordinate, lineEnd) > START_JUMP_METERS : connectorProblem(leg, line, rejoin) !== null) return [];
+      return [{ leg, candidate, rejoin, seconds: leg.durationSeconds + (rejoin === null ? 0 : plannedSeconds(rejoin.alongMeters, total)) }];
+    }));
+    if (out === null || on === null) return null;
+
+    const arriving = out.leg.instructions?.filter((instruction) => instruction.type !== "finish" && instruction.type !== "arrive") ?? [];
+    const joined = joinLegs(
+      { ...out.leg, instructions: [...arriving, stopInstruction(detour.label, out.leg.geometry.length - 1)] },
+      on.leg,
+      false,
+    );
+    if (joined === null) return null;
+    const whole = on.rejoin === null ? joined : splice(joined, planned, on.rejoin);
+    if (whole === null || whole.instructions === undefined) return null;
+
+    const stored = await deps.geometry.put({ kind: "line", coordinates: whole.geometry }, { kind: "route", now: now() });
+    return deepFreeze({
+      status: "planned" as const,
+      route: { planningGeneration, routeId: newRouteCandidateId() },
+      routeGeometryRef: stored.geometryRef,
+      durationSeconds: whole.durationSeconds,
+      distanceMeters: whole.distanceMeters,
+      instructions: whole.instructions,
+      ...(whole.speedLimits === undefined ? {} : { speedLimits: whole.speedLimits }),
+      ...(whole.surfaceRuns === undefined ? {} : { surfaceRuns: whole.surfaceRuns }),
+      stop: {
+        label: detour.label,
+        addedSeconds: Math.max(0, whole.durationSeconds - plannedSeconds(fromAlong, total)),
+        closureChecked: closuresChecked(out.candidate) && closuresChecked(on.candidate),
+      },
     });
   }
 
@@ -486,6 +666,16 @@ export function createGuidedReroutePlanner(deps: {
           ? ignoredInARow + 1
           : 0;
       lastRejoin = null;
+      // Riding away from the way to an added stop twice means the rider has changed their mind about it.
+      const far = ignoredInARow >= IGNORED_BEFORE_FAR;
+      const addedStops = far ? [] : addedStopsAhead(input.route, position);
+
+      if (input.route !== undefined && input.detour !== undefined && input.followLine !== true) {
+        const added = await planStop({
+          navigation, intent: loaded.document.intent, route: input.route, detour: input.detour, addedStops, planningGeneration, signal: input.signal,
+        });
+        if (added !== null) return added;
+      }
 
       if (
         input.route !== undefined &&
@@ -498,7 +688,8 @@ export function createGuidedReroutePlanner(deps: {
           intent: loaded.document.intent,
           route: input.route,
           planningGeneration,
-          far: ignoredInARow >= IGNORED_BEFORE_FAR,
+          far,
+          addedStops,
           ...(input.reason === undefined ? {} : { reason: input.reason }),
           signal: input.signal,
         });
@@ -517,13 +708,14 @@ export function createGuidedReroutePlanner(deps: {
         if (toStart !== null) return toStart;
       }
 
+      if (addedStops.length > 0) lastRejoin = { planningGeneration, connectorStart: position };
       const built = await buildRerouteRequest(
         {
           currentPosition: navigation.position.coordinate,
           authoredIntent: loaded.document.intent,
           remainingStopIds: navigation.remainingStopIds,
           completedStopIds: navigation.completedStopIds,
-          detour: input.detour,
+          detours: input.followLine === true ? [] : [...addedStops, ...(input.detour === undefined ? [] : [input.detour])],
           aheadLine: input.aheadLine,
           followLine: input.followLine,
         },
@@ -545,9 +737,7 @@ export function createGuidedReroutePlanner(deps: {
       });
       const answer = await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal);
       if (input.signal.aborted) throw input.signal.reason;
-      const chosen =
-        answer.candidates.find((candidate) => candidate.providerMetadata?.["bestRide"] === true) ??
-        answer.candidates[0];
+      const chosen = pickOf(answer);
       if (chosen === undefined || chosen.geometry.length < 2) return { status: "unavailable", reason: "no-route" };
       // Standing inside an avoided spot, the router starts at the nearest road
       // outside it. A line that starts away from the rider is not a route from

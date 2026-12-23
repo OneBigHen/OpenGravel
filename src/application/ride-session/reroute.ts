@@ -15,6 +15,7 @@
  */
 
 import type { PlanRequestContext } from "@/application/planner/build-plan-request";
+import { nextPassAlong } from "@/application/map-layers/along";
 import { buildProviderRequest } from "@/application/planner/build-plan-request";
 import type {
   RoutePlanBundleWire,
@@ -51,7 +52,7 @@ import { loopRejoinAnchors } from "./loop-rejoin";
 const REROUTE_START_ID = "pt_reroute_current" as PointId;
 const REROUTE_FINISH_ID = "pt_reroute_return" as PointId;
 /** A mid-ride detour (fuel, food): planning-only, never an authored stop. */
-const REROUTE_DETOUR_ID = "stop_reroute_detour" as StopId;
+const detourId = (index: number): StopId => (index === 0 ? "stop_reroute_detour" : `stop_reroute_detour_${index}`) as StopId;
 
 export type RerouteRequestFailure =
   | {
@@ -80,8 +81,8 @@ export interface BuildRerouteRequestInput {
   readonly authoredIntent: RideIntent;
   readonly remainingStopIds: readonly StopId[];
   readonly completedStopIds: readonly StopId[];
-  /** A place to ride through first (a fuel stop), ahead of the remaining stops. */
-  readonly detour?: { readonly coordinate: Coordinate; readonly label: string } | undefined;
+  /** Places the rider chose on the way (a fuel stop): visited where the route ahead goes by them. */
+  readonly detours?: readonly { readonly coordinate: Coordinate; readonly label: string }[] | undefined;
   /**
    * The bound route still ahead of the rider, from their last matched point.
    * A loop rejoins it instead of heading straight back to the start.
@@ -183,6 +184,30 @@ function pendingStops(
   return result;
 }
 
+/**
+ * The chosen places among the stops still ahead, each where the route goes by
+ * it. Asked for before every stop, a place far ahead sent the rider there, back
+ * and over the same road again. Without the line they come first.
+ */
+function inRidingOrder(
+  detours: readonly StopPoint[],
+  stops: readonly StopPoint[],
+  aheadLine: readonly Coordinate[] | undefined,
+): readonly StopPoint[] {
+  if (detours.length === 0) return stops;
+  if (aheadLine === undefined || aheadLine.length < 2) return [...detours, ...stops];
+  const line = aheadLine.map((point) => [point.lon, point.lat] as const);
+  const passOf = (stop: StopPoint, from: number): number => nextPassAlong(line, [stop.coordinate.lon, stop.coordinate.lat], from).alongMeters;
+  let reached = 0;
+  const placed = stops.map((stop) => ({ stop, along: (reached = Math.max(reached, passOf(stop, reached))) }));
+  for (const detour of detours) {
+    const along = passOf(detour, 0);
+    const before = placed.findIndex((entry) => entry.along > along);
+    placed.splice(before === -1 ? placed.length : before, 0, { stop: detour, along });
+  }
+  return placed.map((entry) => entry.stop);
+}
+
 function isFailure(
   value: readonly StopPoint[] | RerouteRequestFailure,
 ): value is RerouteRequestFailure {
@@ -232,29 +257,29 @@ export async function buildRerouteRequest(
 
   const stops = pendingStops(input);
   if (isFailure(stops)) return requestFailure(stops);
-  if (input.detour !== undefined) {
-    const detourIssues = validateCoordinate(input.detour.coordinate);
+  const detours: StopPoint[] = [];
+  for (const [index, detour] of (input.detours ?? []).entries()) {
+    const detourIssues = validateCoordinate(detour.coordinate);
     if (detourIssues.length > 0) {
       return requestFailure({ code: "invalid-request", issues: detourIssues });
     }
+    detours.push({
+      id: detourId(index),
+      kind: "stop",
+      coordinate: copyCoordinate(detour.coordinate),
+      label: detour.label,
+      provenance: { type: "derived", reason: "rider-chosen detour" },
+    });
   }
-  const detour: readonly StopPoint[] = input.detour === undefined
-    ? []
-    : [{
-        id: REROUTE_DETOUR_ID,
-        kind: "stop",
-        coordinate: copyCoordinate(input.detour.coordinate),
-        label: input.detour.label,
-        provenance: { type: "derived", reason: "rider-chosen detour" },
-      }];
+  const allStops = inRidingOrder(detours, stops, input.aheadLine);
 
-  const shaping = loopShaping(input, stops);
+  const shaping = loopShaping(input, allStops);
   const rerouteIntent = deepFreeze<RideIntent>({
     ...input.authoredIntent,
     shape: "destination",
     start: currentStart(input.currentPosition),
     finish: remainingFinish(input.authoredIntent),
-    stops: [...detour, ...stops],
+    stops: allStops,
     ...(shaping === null ? {} : { shaping }),
     ...(input.authoredIntent.sketch === null
       ? {}

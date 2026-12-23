@@ -732,3 +732,203 @@ export function bendMetersBetween(planned: PlannedRoute): (fromMeters: number, t
     return measured?.bendMeters ?? 0;
   };
 }
+
+// ---------------------------------------------------------------------------
+// 4. A stop on the way: leave the planned line before it, rejoin after it
+
+/** Where to leave the line for a stop and where to come back: this much of its distance off the line. */
+const STOP_LEAD_PER_OFF_METER = 1.5;
+export const STOP_LEAD_MIN_METERS = 800;
+export const STOP_LEAD_MAX_METERS = 8_000;
+/** The wider pair tried next to the close one. */
+const STOP_WIDE_LEAD = 3;
+/** Closer than this to the rider there is no planned road worth keeping first. */
+const STOP_MIN_HEAD_METERS = 200;
+
+export interface StopWindowOptions {
+  /** The rider, in metres along the line. */
+  readonly fromAlongMeters: number;
+  /** The next time the line goes by the stop. */
+  readonly stopAlongMeters: number;
+  readonly stopOffMeters: number;
+  /** The stops still to visit, in metres along the line: none may be skipped. */
+  readonly keptAlongMeters: readonly number[];
+  readonly turnAlongMeters: readonly number[];
+  readonly blockedRings: readonly (readonly Coordinate[])[];
+}
+
+export interface StopWindow {
+  /** Where to leave the line, the closest first. Null leaves from where the rider is. */
+  readonly exits: readonly (LinePoint | null)[];
+  /** Where to come back onto it, the closest first. */
+  readonly rejoins: readonly LinePoint[];
+}
+
+/** The places to leave the planned line for a stop and to come back onto it, never on a planned turn. */
+export function stopWindow(line: readonly Coordinate[], options: StopWindowOptions): StopWindow {
+  const chain = chainage(line);
+  const total = chain.at(-1) ?? 0;
+  const { fromAlongMeters: from, stopAlongMeters: at } = options;
+  const floor = Math.max(from, ...options.keptAlongMeters.filter((along) => along <= at));
+  const ceiling = Math.min(total - REJOIN_FINISH_CLEARANCE_METERS, ...options.keptAlongMeters.filter((along) => along > at));
+  const lead = Math.min(STOP_LEAD_MAX_METERS, Math.max(STOP_LEAD_MIN_METERS, options.stopOffMeters * STOP_LEAD_PER_OFF_METER));
+  const leads = [lead, Math.min(STOP_LEAD_MAX_METERS * STOP_WIDE_LEAD, lead * STOP_WIDE_LEAD)];
+  const turns = [...options.turnAlongMeters].sort((a, b) => a - b);
+  const blocked = (point: LinePoint): boolean => options.blockedRings.some((ring) => insideRing(point.coordinate, ring));
+
+  const exits: (LinePoint | null)[] = [];
+  for (const meters of leads) {
+    let along = Math.max(floor, at - meters);
+    for (const turn of [...turns].reverse()) {
+      if (Math.abs(along - turn) < REJOIN_TURN_CLEARANCE_METERS) along = turn - REJOIN_TURN_CLEARANCE_METERS;
+    }
+    const point = along < from + STOP_MIN_HEAD_METERS ? null : pointAlong(line, chain, along);
+    if (point !== null && (along < floor || blocked(point))) continue;
+    if (exits.some((existing) => (existing?.alongMeters ?? from) - (point?.alongMeters ?? from) < 200)) continue;
+    exits.push(point);
+  }
+
+  const rejoins: LinePoint[] = [];
+  for (const meters of leads) {
+    let along = Math.min(ceiling, Math.max(from, at) + meters);
+    for (const turn of turns) {
+      if (Math.abs(along - turn) < REJOIN_TURN_CLEARANCE_METERS) along = turn + REJOIN_TURN_CLEARANCE_METERS;
+    }
+    if (along > ceiling || along <= Math.max(from, at)) continue;
+    const point = pointAlong(line, chain, along);
+    if (blocked(point) || rejoins.some((existing) => along - existing.alongMeters < 200)) continue;
+    rejoins.push(point);
+  }
+  return { exits, rejoins };
+}
+
+/** Whether a leg turns back on itself, by its words or its shape. */
+export function legTurnsBack(leg: ConnectorRoute): boolean {
+  if ((leg.instructions ?? []).some((instruction) =>
+    instruction.maneuver === "uturn" || /u-?turn/i.test(instruction.text) || instruction.type === "uturn")) return true;
+  for (let index = 2; index < leg.geometry.length; index += 1) {
+    const [a, b, c] = leg.geometry.slice(index - 2, index + 1) as [Coordinate, Coordinate, Coordinate];
+    if (haversine(a, b) < 1 || haversine(b, c) < 1) continue;
+    if (angleBetween(bearingOf(a, b), bearingOf(b, c)) > REVERSAL_DEGREES) return true;
+  }
+  return false;
+}
+
+/** The planned route between two points on it, with its own turns, limits and surfaces. Null when it has no length. */
+export function sliceRoute(planned: PlannedRoute, from: LinePoint, to: LinePoint): ConnectorRoute | null {
+  if (!(to.alongMeters - from.alongMeters > 1)) return null;
+  const line = planned.geometry;
+  const chain = chainage(line);
+  const firstVertex = from.segmentIndex + (from.fraction >= 1 ? 2 : 1);
+  const geometry = [from.coordinate, ...line.slice(firstVertex, to.segmentIndex + 1), to.coordinate];
+  const lastIndex = geometry.length - 1;
+  const indexOf = (vertex: number): number => Math.min(lastIndex, Math.max(0, vertex - firstVertex + 1));
+
+  const instructions: RouteInstruction[] = [];
+  for (const [index, instruction] of planned.instructions.entries()) {
+    if (instruction.geometryIndex === undefined || isFinishInstruction(instruction)) continue;
+    const start = chain[instruction.geometryIndex] as number;
+    const end = chain[planned.instructions[index + 1]?.geometryIndex ?? line.length - 1] as number;
+    const ridden = Math.min(end, to.alongMeters) - Math.max(start, from.alongMeters);
+    const announced = start >= from.alongMeters && start < to.alongMeters;
+    if (ridden <= 0 && !announced) continue;
+    const share = end > start ? Math.max(0, ridden) / (end - start) : announced ? 1 : 0;
+    const part = {
+      distanceMeters: instruction.distanceMeters * share,
+      durationSeconds: instruction.durationSeconds * share,
+      geometryIndex: announced ? indexOf(instruction.geometryIndex) : 0,
+    };
+    // A turn already behind the rider is only the road they are on now.
+    instructions.push(announced ? { ...instruction, ...part } : {
+      text: instruction.roadName === undefined ? "Continue" : `Continue on ${instruction.roadName}`,
+      type: "depart",
+      ...(instruction.roadName === undefined ? {} : { roadName: instruction.roadName }),
+      ...part,
+    });
+  }
+  if (instructions.length === 0) return null;
+  return {
+    geometry,
+    instructions,
+    distanceMeters: instructions.reduce((sum, instruction) => sum + instruction.distanceMeters, 0),
+    durationSeconds: instructions.reduce((sum, instruction) => sum + instruction.durationSeconds, 0),
+    ...(planned.speedLimits === undefined ? {} : {
+      speedLimits: planned.speedLimits
+        .filter((span) => (chain[span.toIndex] ?? 0) > from.alongMeters && (chain[span.fromIndex] ?? 0) < to.alongMeters)
+        .map((span) => ({ ...span, fromIndex: indexOf(span.fromIndex), toIndex: indexOf(span.toIndex) }))
+        .filter((span) => span.toIndex > span.fromIndex),
+    }),
+    ...(planned.surfaceRuns === undefined ? {} : {
+      surfaceRuns: planned.surfaceRuns
+        .filter((run) => run.to > from.alongMeters && run.from < to.alongMeters)
+        .map((run) => ({
+          ...run,
+          from: Math.max(run.from, from.alongMeters) - from.alongMeters,
+          to: Math.min(run.to, to.alongMeters) - from.alongMeters,
+        })),
+    }),
+  };
+}
+
+/** A leg that starts this far from where the last one ended is not the same way. */
+const LEG_JOIN_TOLERANCE_METERS = 30;
+
+/**
+ * Two legs ridden one after the other. The second starts where the first ends;
+ * `keepGoing` means there is no stop between them, so the second's opening
+ * "head out" is only more of the road the rider is already on.
+ */
+export function joinLegs(first: ConnectorRoute, second: ConnectorRoute, keepGoing: boolean): ConnectorRoute | null {
+  const before = (first.instructions ?? []).filter((instruction) => !isFinishInstruction(instruction));
+  const after = second.instructions ?? [];
+  const last = before.at(-1);
+  const opening = after[0];
+  if (last === undefined || opening === undefined || first.geometry.length < 2 || second.geometry.length < 2) return null;
+  if ([...before, ...after].some((instruction) => instruction.geometryIndex === undefined)) return null;
+  const end = first.geometry[first.geometry.length - 1] as Coordinate;
+  if (haversine(end, second.geometry[0] as Coordinate) > LEG_JOIN_TOLERANCE_METERS) return null;
+  const offset = first.geometry.length - 1;
+  const moved = after.map((instruction) => ({ ...instruction, geometryIndex: (instruction.geometryIndex as number) + offset }));
+  const instructions = keepGoing
+    ? [
+        ...before.slice(0, -1),
+        {
+          ...last,
+          distanceMeters: last.distanceMeters + opening.distanceMeters,
+          durationSeconds: last.durationSeconds + opening.durationSeconds,
+        },
+        ...moved.slice(1),
+      ]
+    : [...before, ...moved];
+  const firstMeters = chainage(first.geometry).at(-1) as number;
+  return {
+    geometry: [...first.geometry, ...second.geometry.slice(1)],
+    instructions,
+    distanceMeters: first.distanceMeters + second.distanceMeters,
+    durationSeconds: first.durationSeconds + second.durationSeconds,
+    ...(first.speedLimits === undefined && second.speedLimits === undefined ? {} : {
+      speedLimits: [
+        ...(first.speedLimits ?? []),
+        ...(second.speedLimits ?? []).map((span) => ({ ...span, fromIndex: span.fromIndex + offset, toIndex: span.toIndex + offset })),
+      ],
+    }),
+    ...(first.surfaceRuns === undefined && second.surfaceRuns === undefined ? {} : {
+      surfaceRuns: [
+        ...(first.surfaceRuns ?? []),
+        ...(second.surfaceRuns ?? []).map((run) => ({ ...run, from: run.from + firstMeters, to: run.to + firstMeters })),
+      ],
+    }),
+  };
+}
+
+/** The words of a stop the rider added: `navigation-route.ts` reads them back into "Arrive at Wawa". */
+const STOP_WORDS = /^Arrive at (.+)$/;
+
+export function stopInstruction(label: string, geometryIndex: number): RouteInstruction {
+  return { text: `Arrive at ${label}`, type: "via", roadName: label, geometryIndex, distanceMeters: 0, durationSeconds: 0 };
+}
+
+/** The name of a stop the rider added, or null for every other instruction. */
+export function addedStopLabel(instruction: Pick<RouteInstruction, "text" | "type">): string | null {
+  return instruction.type === "via" ? STOP_WORDS.exec(instruction.text)?.[1] ?? null : null;
+}

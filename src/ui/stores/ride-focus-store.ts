@@ -2683,7 +2683,9 @@ export function createRideFocusStore(
         set({
           rerouteBusy: false,
           rerouteError: null,
-          rerouteMessage: plan.rejoin !== undefined
+          rerouteMessage: plan.stop !== undefined
+            ? `${plan.stop.label} added · ${plan.stop.addedSeconds < 60 ? "no extra time" : `${Math.round(plan.stop.addedSeconds / 60)} min longer`}${plan.stop.closureChecked ? "" : " · closures not checked"}`
+            : plan.rejoin !== undefined
             ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride in ${formatDistance(plan.rejoin.connectorMeters)}${plan.rejoin.closureChecked ? "" : " · closures not checked"}`
             : `${plan.approachMeters !== undefined
                 ? `Heading to the start · ${formatDistance(plan.approachMeters)} away`

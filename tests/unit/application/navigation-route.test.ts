@@ -5,6 +5,16 @@ import type { ProviderInstruction } from "@/application/planner/route-provider";
 import { asRouteCandidateId } from "@/domain/route/ids";
 
 describe("routed instruction normalization", () => {
+  it("announces a stop the rider added by its name, and stays silent at the router's own waypoints", () => {
+    const geometry = [{ lon: -75.44, lat: 40.14 }, { lon: -75.439, lat: 40.14 }, { lon: -75.438, lat: 40.14 }];
+    const via = { distanceMeters: 0, durationSeconds: 0, type: "via", geometryIndex: 1 };
+    const said = (text: string) => buildGuidedNavigationRoute(
+      { planningGeneration: 1, routeId: asRouteCandidateId("route_stop") }, geometry, [{ ...via, text }],
+    ).maneuvers;
+    expect(said("Arrive at Wawa")).toMatchObject([{ kind: "arrive", roadName: "Wawa", targetStopId: expect.stringMatching(/^stop_/) }]);
+    expect(said("Waypoint 1")).toEqual([]);
+  });
+
   it("keeps provider-supplied maneuver semantics and stable identities", () => {
     const binding = {
       planningGeneration: 3,

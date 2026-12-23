@@ -1006,6 +1006,8 @@ export function RideFocus({
   };
   const closeFinder = (): void => {
     setFinding(false);
+    // Done with the finder, the rider wants the map: ending its hold must not bring the menu up.
+    touchedInHold.current = false;
     setSheetOpen(false);
   };
   const toggleSheet = (): void => {
@@ -1080,7 +1082,7 @@ export function RideFocus({
   const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart && !(next && farFromStart !== null);
   // Stopped at the end of the ride: the one thing left to do sits on the card.
   const arrived =
-    terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.glyph === "arrive" &&
+    terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.glyph === "arrive" && guidance.maneuver.atStop !== true &&
     guidance.maneuver.distanceText === "Now" && navigation?.activity === "guided" &&
     (navigation.position.speedMps ?? 0) < ARRIVED_SPEED_MPS;
   // The reroute's own status lives inside the card as one small line (never a pill).
@@ -1136,7 +1138,7 @@ export function RideFocus({
       data-recording={recordingIndicator === null ? undefined : "true"}
       onPointerDown={noteTouch}
       onKeyDown={noteTouch}
-      onClick={noteTouch}
+      onClickCapture={noteTouch}
     >
       {map}
 
@@ -2090,6 +2092,7 @@ export function RideFocus({
             remainingMeters={remainingMeters}
             remainingSeconds={viewModel?.secondary.remainingDurationSeconds ?? null}
             onReroute={(detour): void => {
+              if (detour !== undefined) closeFinder();
               void store.getState().reroute(detour);
             }}
             onEasierWayBack={(): void => {
