@@ -1,9 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { LOCATE_FAILURE_COPY, type LocateOutcome } from "@/application/geocoding/locate-once";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { defaultLoopToleranceMinutes, DEFAULT_LOOP_MINUTES } from "@/application/planner/build-plan-request";
 import { ROAD_TASTES, tasteOf, type RoadTaste } from "@/application/planner/ride-set";
+import { haversine } from "@/domain/geometry/analysis";
 import type { RideCommand } from "@/domain/ride/commands";
 import type { LoopHeading, RideDocument } from "@/domain/ride/types";
 import type { RideAsk } from "@/ui/next/AskPanel";
@@ -36,6 +37,21 @@ export function isBlank({ intent }: RideDocument): boolean {
   return intent.finish === null && intent.stops.length === 0 && intent.shaping.length === 0 && intent.sketch === null && intent.breadcrumb == null;
 }
 
+type Fix = Extract<LocateOutcome, { status: "located" }>;
+
+/** Farther than this from where last time's loops start, "from where you are" is not true any more. */
+const MOVED_METERS = 5_000;
+/** A start this fresh is where the rider is. */
+const FRESH_START_MS = 10 * 60_000;
+/** Opening on rides does not wait longer than this to hear whether the rider has moved. */
+const MOVED_WAIT_MS = 3_000;
+
+/** Loops this screen made from the rider's own location, a while ago. A start the rider picked is theirs to keep. */
+export function mayHaveMoved(document: RideDocument, now = Date.now()): boolean {
+  const from = document.intent.start?.provenance;
+  return from?.type === "gps" && !isOwn(document) && !(now - Date.parse(from.observedAt) < FRESH_START_MS);
+}
+
 /** The ride a new question took the place of, and how to get back to it. */
 export interface ReplacedRide {
   readonly name: string;
@@ -57,13 +73,16 @@ export function useRideAsk(input: {
   readonly planningSessionStore: PlanningSessionStore;
   readonly plannerUiStore: PlannerUiStore;
   readonly locateStart: () => Promise<LocateOutcome>;
+  readonly quietFix: () => Promise<LocateOutcome | null>;
   readonly markRevisionAttempted: (revision: number) => void;
   /** Whether this ride is being ridden right now. */
   readonly riding: () => Promise<boolean>;
+  /** The ride from last time, if any, is back. */
+  readonly settled: boolean;
   /** Startup has settled and this ride has no answer, plan or error of its own. */
   readonly idle: boolean;
 }) {
-  const { document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted, riding, idle } = input;
+  const { document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled, idle } = input;
   const [locating, setLocating] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -107,7 +126,7 @@ export function useRideAsk(input: {
     };
   }, [rideDocumentStore]);
 
-  const ask = useCallback(async (wanted: RideAsk, heading: LoopHeading = "any"): Promise<void> => {
+  const ask = useCallback(async (wanted: RideAsk, heading: LoopHeading = "any", from?: Fix): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const toleranceMinutes = defaultLoopToleranceMinutes(wanted.minutes);
@@ -116,7 +135,7 @@ export function useRideAsk(input: {
     const { start } = asked.intent;
     // New rides leave from the rider, not from where the ride being replaced
     // started. Only when the phone cannot say where that is does that start stand in.
-    const fix = start === null || own ? await locate() : null;
+    const fix = from ?? (start === null || own ? await locate() : null);
     if (rideDocumentStore.getState().document.revision !== asked.revision) return;
     if (fix?.status === "failed" && start === null) {
       setFailure(LOCATE_FAILURE_COPY[fix.code]);
@@ -160,6 +179,17 @@ export function useRideAsk(input: {
     begin(replaced.from);
   }, [replaced, rideDocumentStore, begin]);
 
+  const again = (current: RideDocument): RideAsk => (current.intent.time.kind === "budget" ? askOf(current) : firstAsk(current));
+
+  /** Where the rider is, when that is far from where last time's loops start. */
+  const movedTo = useCallback(async (): Promise<Fix | null> => {
+    const { document: current } = rideDocumentStore.getState();
+    const start = current.intent.start?.coordinate;
+    if (start === undefined || !mayHaveMoved(current)) return null;
+    const fix = await quietFix();
+    return fix?.status === "located" && haversine(fix.coordinate, start) > MOVED_METERS ? fix : null;
+  }, [quietFix, rideDocumentStore]);
+
   // Opening on rides: once the phone knows where it is (it never asks for
   // location by itself), the first set is planned without a tap.
   const opened = useRef(false);
@@ -168,10 +198,27 @@ export function useRideAsk(input: {
   useLayoutEffect(() => {
     if (!ready || opened.current) return;
     opened.current = true;
-    const { document: current } = rideDocumentStore.getState();
     setAsking(true);
-    void ask(current.intent.time.kind === "budget" ? askOf(current) : firstAsk(current)).finally(() => setAsking(false));
-  }, [ready, ask, rideDocumentStore]);
+    const patience = new Promise<null>((resolve) => { setTimeout(() => resolve(null), MOVED_WAIT_MS); });
+    void Promise.race([movedTo(), patience])
+      .then((fix) => ask(again(rideDocumentStore.getState().document), "any", fix ?? undefined))
+      .finally(() => setAsking(false));
+  }, [ready, ask, movedTo, rideDocumentStore]);
+
+  // Last time's loops are shown at once. A rider who has gone somewhere else since gets new ones
+  // from there, unless they have already done something with these or are riding one.
+  const checked = useRef(false);
+  useEffect(() => {
+    if (!settled || checked.current) return;
+    checked.current = true;
+    if (opened.current) return;
+    const { document: before } = rideDocumentStore.getState();
+    void movedTo().then(async (fix) => {
+      if (fix === null || await riding()) return;
+      const { document: current } = rideDocumentStore.getState();
+      if (current.rideId === before.rideId && current.revision === before.revision) await ask(again(current), "any", fix);
+    });
+  }, [settled, movedTo, riding, ask, rideDocumentStore]);
 
   const otherWay = useCallback((): void => {
     const { document: current } = rideDocumentStore.getState();

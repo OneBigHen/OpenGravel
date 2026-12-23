@@ -146,6 +146,26 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
   });
 
+  test("a rider who has gone somewhere else gets loops from there, not from last time's start", async ({ page }) => {
+    // The iPhone app, 2026-12-23: in Nazareth it offered loops from Norristown, 45 miles away.
+    await openNext(page);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    const starts: string[] = [];
+    page.on("request", (request) => { if (request.url().includes("/api/route-plan")) starts.push(request.postData() ?? ""); });
+    await page.addInitScript(() => { const real = Date.now.bind(Date); Date.now = () => real() + 3_600_000; });
+
+    // An hour later in the same place: the same rides, nothing planned again.
+    await page.reload();
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(1_500);
+    expect(starts.filter((body) => body.includes("40.76"))).toHaveLength(0);
+
+    await page.context().setGeolocation({ latitude: 40.7639, longitude: -75.2933 });
+    await page.reload();
+    await expect.poll(() => starts.some((body) => body.includes("40.7639")), { timeout: 20_000 }).toBe(true);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+  });
+
   test("choosing another card chooses that ride", async ({ page }) => {
     await openNext(page);
     await expect(cards(page).nth(1)).toBeVisible({ timeout: 20_000 });

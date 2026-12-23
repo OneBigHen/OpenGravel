@@ -2993,12 +2993,18 @@ export function createRideFocusStore(
           const discarded = await recording.discard(now());
           if (discarded.outcome !== "discarded") {
             set({ lastError: "The recording could not be discarded.", statusMessage: "The recording could not be discarded." });
+          } else {
+            // "Recording kept" from a restore must not stand under "Recording discarded".
+            set({ lastError: null, statusMessage: null });
           }
           await syncNavigationEngine();
           refresh();
           return;
         }
-        if (await dispatchCommand(sessionAbandonedEvent(now()))) pointer.clear();
+        if (await dispatchCommand(sessionAbandonedEvent(now()))) {
+          pointer.clear();
+          set({ statusMessage: null });
+        }
       },
 
       async retryLocationPermission(): Promise<void> {

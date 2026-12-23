@@ -156,6 +156,20 @@ describe("createGuidedReroutePlanner: rejoin the planned line (RM-6)", () => {
     expect(result.instructions?.at(-1)).toMatchObject({ type: "finish", geometryIndex: spliced.length - 1 });
   });
 
+  it("keeps the time the ride's page promised: a detour moves the arrival by the detour alone", async () => {
+    const plan = (durationSeconds?: number) => plannerWith(createFakeConnectorProvider({ line, instructions })).plan({
+      navigation: rider(9_000),
+      route: { line, alongMeters: 8_800, instructions, ...(durationSeconds === undefined ? {} : { durationSeconds }) },
+      signal: new AbortController().signal,
+    });
+    const [routers, promised] = [await plan(), await plan(1_000)];
+    if (routers.status !== "planned" || promised.status !== "planned") throw new Error("no way back");
+    const connector = routers.durationSeconds! - 10_200 / 15;
+    // The turns add up to 20 km at 15 m/s, 1,333 s; the page said 1,000 s, and 10.2 of the 20 km are left at the join.
+    expect(promised.durationSeconds! - connector).toBeCloseTo(510, -1);
+    expect(promised.instructions!.reduce((sum, turn) => sum + turn.durationSeconds, 0)).toBeCloseTo(promised.durationSeconds!, 3);
+  });
+
   it("falls back to one full replan when the way back costs more than a quarter of the time left", async () => {
     const port = createFakeConnectorProvider({ line, instructions, extraSeconds: 3_600 });
     const result = await plannerWith(port).plan({

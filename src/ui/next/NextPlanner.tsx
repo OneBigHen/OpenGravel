@@ -91,7 +91,7 @@ export function NextPlanner({
   const insets = useStore(plannerUiStore, (state) => state.insets);
   const mapLoad = useStore(plannerUiStore, (state) => state.mapLoadStatus);
   const mapRetryToken = useStore(plannerUiStore, (state) => state.mapRetryToken);
-  const { placeNameFor, riderPosition, locateMe, locateStart, opening, composerSearch } = usePlannerPlaces({ document, rideDocumentStore, plannerUiStore, places });
+  const { placeNameFor, riderPosition, locateMe, locateStart, quietFix, opening, composerSearch } = usePlannerPlaces({ document, rideDocumentStore, plannerUiStore, places });
   const { session, showingSketchPreview } = usePlannerVisibleSession({ document, snapshot, plannerUiStore });
   const { readGeometry } = usePlannerGeometryCache({ document, geometryStore, sessionGeometry: geometry });
   const { activeRoute, selectedCandidate } = usePlannerActiveRoute({ session, geometry });
@@ -134,7 +134,7 @@ export function NextPlanner({
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
   const { ask, goTo, goBack, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
-    document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, markRevisionAttempted, riding,
+    document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
   });
