@@ -804,9 +804,12 @@ describe("the cartography table", () => {
     const overview = byId.get(MAP_LAYER_IDS.routeOverview);
     const alternative = byId.get(MAP_LAYER_IDS.routeAlternative);
     expect(overview?.filter).toEqual(["==", ["get", "state"], "overview"]);
-    expect(overview?.paint?.["line-color"]).toBe(DEFAULT_MAP_PALETTE.routeAlt);
+    // Grey and faint, except the home's first map, which shows its rides off: plum, and brown for gravel.
+    const showcase = ["==", ["get", "showcase"], true];
+    expect(overview?.paint?.["line-color"]).toEqual(["case", showcase,
+      ["case", ["==", ["get", "tint"], 1], DEFAULT_MAP_PALETTE.trailBrown, DEFAULT_MAP_PALETTE.routePlum], DEFAULT_MAP_PALETTE.routeAlt]);
     expect(lineWidthAtLeast(overview?.paint?.["line-width"])).toBeLessThan(lineWidthAtLeast(alternative?.paint?.["line-width"]));
-    expect(Number(overview?.paint?.["line-opacity"] ?? 1)).toBeLessThan(1);
+    expect(overview?.paint?.["line-opacity"]).toEqual(["case", showcase, 0.95, 0.6]);
     // There is no overview casing: only the thin line is drawn.
     expect([...byId.values()].filter((layer) => layer.filter !== undefined && JSON.stringify(layer.filter).includes("overview"))).toHaveLength(1);
   });
