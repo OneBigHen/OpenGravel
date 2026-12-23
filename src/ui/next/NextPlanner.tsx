@@ -21,11 +21,13 @@ import { selectedOfflineRoute } from "@/application/offline/selected-offline-rou
 import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
+import { waypointsFromIntent } from "@/application/library/library-service";
 import { peekApproach, requestApproach, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isSavedLineCandidate } from "@/application/explore/ride-this";
 import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
+import { shareSourceFromRide } from "@/domain/sharing/from-ride";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import { PlannerMap } from "@/ui/map/PlannerMap";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
@@ -45,6 +47,9 @@ import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
 
 const RideDetails = dynamic(() => import("@/ui/next/RideDetails").then((mod) => mod.RideDetails), { loading: () => <p role="status">Opening the details…</p> });
+
+const SharePanel = dynamic(() => import("@/ui/next/SharePanel").then((mod) => mod.SharePanel));
+const SendToPhone = dynamic(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone));
 
 const NO_LINE: readonly Coordinate[] = [];
 const NO_SKETCH = { onDone: (): void => undefined };
@@ -85,7 +90,7 @@ function showCard(pager: HTMLElement, index: number): void {
 
 export function NextPlanner({
   rideDocumentStore, planningSessionStore, mapHostFactory, basemap = "empty", libraryService, assetBasePath, geometryStore,
-  rideActions, places, preparationProviders, bikes = [], onEdit,
+  rideActions, places, shareService, preparationProviders, bikes = [], onEdit,
 }: NextPlannerProps) {
   useEffect(clearUiLayoutBoot, []);
   const document = useStore(rideDocumentStore, (state) => state.document);
@@ -248,6 +253,12 @@ export function NextPlanner({
   const freeRide = rideActions?.freeRide;
 
   const [asking, setAsking] = useState(false);
+  const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
+  const shareName = words[chosen]?.name ?? "";
+  const shareSource = useMemo(() => (activeRoute === null || shareName === "" ? null : {
+    ...shareSourceFromRide(document, { segments: [activeRoute.geometry] }, { distanceMeters: activeRoute.distanceMeters, durationSeconds: activeRoute.durationSeconds }, null),
+    title: shareName,
+  }), [activeRoute, document, shareName]);
   const currentAsk: RideAsk = loop && document.intent.time.kind === "budget" ? askOf(document) : firstAsk(document);
   // A named ride says its name on its card; the pill then only offers others.
   const title = document.title !== null ? "Find other rides" : loop || document.intent.start === null ? askLabel(currentAsk) : viewModel.finishLabel;
@@ -309,6 +320,8 @@ export function NextPlanner({
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
               <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={words[chosen]!.name} />
+              {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
+                disabled={shareSource === null} onClick={() => setSharing("panel")}><Icon name="share" /></button>}
             </> : <>
               <button type="button" className="og-next__go" data-testid="next-find-rides" disabled={waiting}
                 onClick={() => { if (ownRide && !viewModel.canPlan) onEdit(); else if (ownRide || (viewModel.failed && document.intent.start !== null)) plan(); else void ask(currentAsk); }}>
@@ -327,6 +340,9 @@ export function NextPlanner({
         <Link href="/explore"><Icon name="library" />Library</Link>
       </nav>
 
+      {sharing !== null && shareSource !== null && shareService !== undefined ? (sharing === "panel"
+        ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />
+        : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
       {asking ? <AskPanel ask={currentAsk} search={composerSearch} onClose={() => setAsking(false)} onEdit={onEdit}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
         onGo={(place) => { setAsking(false); setLevel("low"); void goTo(place); }}

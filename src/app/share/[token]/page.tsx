@@ -3,20 +3,29 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
+import { assetBasePathFromEnv } from "@/app/asset-base-path";
 import { formatDistance, formatDuration } from "@/application/planner/measurements";
 import type { SurfaceIntent } from "@/domain/ride/types";
 import type { ShareSnapshot } from "@/domain/sharing/types";
+import { resolveBasemapMode } from "@/infrastructure/map/basemap";
+import { shareMetadata } from "@/server/sharing/share-metadata";
 import { publicShareStore } from "@/server/sharing/public-share-store";
 import { shareOwnerHash } from "@/server/sharing/public-share-handler";
 import { RideCreditLine } from "@/ui/credit/RideCreditLine";
 import { AppBar } from "@/ui/nav/AppBar";
 import { OwnerRevoke } from "./OwnerRevoke";
 import { RideThisButton } from "./RideThisButton";
+import { PageDrawn, SharedRide } from "./SharedRide";
 import { ShareRouteMap } from "./ShareRouteMap";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Shared ride · OpenGravel", robots: { index: false, follow: false }, referrer: "no-referrer" };
+
+/** The link unfurls as the ride itself (src/server/sharing/share-metadata.ts). */
+export async function generateMetadata({ params }: { readonly params: Promise<{ readonly token: string }> }): Promise<Metadata> {
+  const result = publicShareStore().resolve((await params).token);
+  return shareMetadata(result.state === "active" ? JSON.parse(result.output) as ShareSnapshot : null, process.env.NEXT_PUBLIC_MAPBOX_TOKEN);
+}
 
 const SURFACE_PREFERENCE: Readonly<Record<SurfaceIntent["preference"], string>> = {
   pavement: "Pavement",
@@ -37,6 +46,7 @@ export default async function SharedRidePage({ params }: { params: Promise<{ tok
   if (result.state === "not-found") notFound();
   if (result.state === "revoked") return (
     <>
+      <PageDrawn />
       <AppBar current="" />
       <main className="og-route-detail">
         <header className="og-route-detail__header">
@@ -62,9 +72,17 @@ export default async function SharedRidePage({ params }: { params: Promise<{ tok
   // its ends, so its length is not the number the rider planned. Only when the
   // planner's number was never shared does the line's own length stand in.
   const rideDistance = snapshot.rideDistanceMeters ?? snapshot.distanceMeters;
+  const mapboxToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+  const basemap = resolveBasemapMode(process.env.NEXT_PUBLIC_OGV_BASEMAP, {
+    ...(process.env.NODE_ENV === undefined ? {} : { nodeEnv: process.env.NODE_ENV }),
+    ci: process.env.CI !== undefined,
+    ...(mapboxToken === undefined ? {} : { mapboxToken }),
+  });
 
   return (
     <>
+      <SharedRide snapshot={snapshot} token={token} ownerShareId={ownerId} basemap={basemap} assetBasePath={assetBasePathFromEnv(process.env)}
+        {...(basemap === "mapbox" && mapboxToken !== undefined ? { mapboxToken } : {})}>
       <AppBar current="" />
       <main className="og-route-detail">
         <header className="og-route-detail__header">
@@ -111,10 +129,11 @@ export default async function SharedRidePage({ params }: { params: Promise<{ tok
               current road conditions or guarantee access.
             </p>
             {ownerId !== null && <OwnerRevoke shareId={ownerId} />}
-            <pre data-testid="public-share-payload" hidden>{result.output}</pre>
           </div>
         </div>
       </main>
+      </SharedRide>
+      <pre data-testid="public-share-payload" hidden>{result.output}</pre>
     </>
   );
 }

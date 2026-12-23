@@ -84,7 +84,7 @@ function RideNumbers({ entry, surface }: { readonly entry: CatalogEntry; readonl
   );
 }
 
-export function RidePage({ entry, line, kind, surface, curves, away, backHref, backScroll, map, stillMap, credit, share, primary, save, note, problem, children, overlay }: {
+export function RidePage({ entry, line, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, note, problem, children, overlay }: {
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
   /** "Standout · Twisty" or "Trail area", in the library's own words. */
@@ -93,8 +93,10 @@ export function RidePage({ entry, line, kind, surface, curves, away, backHref, b
   readonly curves: string | null;
   /** "Starts 40 mi from you", only when this phone already shares where it is. */
   readonly away: string | null;
-  readonly backHref: string;
+  readonly back: { readonly href: string; readonly label: string };
   readonly backScroll: boolean;
+  /** A ride a friend sent belongs to neither place until it is opened. */
+  readonly place?: "library" | "shared";
   readonly map: ExploreMapConfig | null;
   /** Stands in for the live map: a place with no line, or a device with no map. */
   readonly stillMap: ReactNode;
@@ -143,7 +145,7 @@ export function RidePage({ entry, line, kind, surface, curves, away, backHref, b
         {map === null ? stillMap : <RidePageMap entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} />}
       </div>
       <header className="og-next__top">
-        <Link className="og-next__round" href={backHref} scroll={backScroll} aria-label="Back to the Library"><Icon name="back" /></Link>
+        <Link className="og-next__round" href={back.href} scroll={backScroll} aria-label={back.label}><Icon name="back" /></Link>
         {share}
       </header>
       <section ref={sheetRef} className="og-next__sheet" aria-label="This ride"
@@ -170,7 +172,7 @@ export function RidePage({ entry, line, kind, surface, curves, away, backHref, b
       </section>
       <nav ref={tabsRef} className="og-next__tabs" aria-label="Main">
         <Link href="/"><Icon name="ride" />Ride</Link>
-        <Link href="/explore" aria-current="page" onClick={() => setLevel("low")}><Icon name="library" />Library</Link>
+        <Link href="/explore" aria-current={place === "library" ? "page" : undefined} onClick={() => setLevel("low")}><Icon name="library" />Library</Link>
       </nav>
       {overlay}
     </main>
