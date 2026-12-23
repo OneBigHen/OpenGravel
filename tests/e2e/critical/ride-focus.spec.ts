@@ -119,6 +119,8 @@ test.describe("ride focus", () => {
     await expect(page.getByTestId("ride-activity")).toHaveText("Paused");
     await expect(page.getByTestId("ride-resume")).toBeVisible();
     await expect(page.getByTestId("ride-pause")).toHaveCount(0);
+    // One clear Resume, not one in the turn card and one in the menu.
+    await expect(page.getByRole("button", { name: "Resume" })).toHaveCount(1);
 
     // 8 §4: a paused, restored ride has no live fix. Whatever position the
     // journal kept (the fixture may have reported one before the reload) only
