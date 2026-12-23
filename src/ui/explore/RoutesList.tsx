@@ -42,10 +42,10 @@ function shapeLine(card: string | null): readonly { readonly lat: number; readon
 }
 
 /** A ride's own line shape, or a pin glyph when the ride has no line. */
-export function ShapeThumb({ card, name, className }: { readonly card: string | null; readonly name: string; readonly className: string }) {
+export function ShapeThumb({ card, name, className, square = false }: { readonly card: string | null; readonly name: string; readonly className: string; readonly square?: boolean }) {
   const line = shapeLine(card);
   return line.length >= 2 ? (
-    <RouteLinePreview line={line} name={name} className={`${className} og-routes__shape`} />
+    <RouteLinePreview line={line} name={name} className={`${className} og-routes__shape`} square={square} />
   ) : (
     <div className={`${className} og-map-preview-unavailable`} aria-hidden="true">
       <span className="og-map-preview-unavailable__glyph">⌖</span>
@@ -55,11 +55,11 @@ export function ShapeThumb({ card, name, className }: { readonly card: string | 
 
 function LibraryRow({ row, sources, origin }: { readonly row: IndexRow; readonly sources: readonly string[]; readonly origin: readonly [number, number] | undefined }) {
   const next = useUiLayout() === "next";
-  const text = rowLengthText(row);
-  // The redesign lines the miles up on the right; the row then says only the time.
-  const length = next && text !== null ? (text.split(" · ")[1] ?? null) : text;
+  // The redesign lines miles and time up on the right instead.
+  const length = next ? null : rowLengthText(row);
   const credit = creditWord(row, sources);
   const away = awayWords(row, origin);
+  const awayWord = away === null ? null : <span className={next ? "og-explore-card__fact" : undefined} data-testid="library-away">{away}</span>;
   return (
     <li className="og-explore-card og-explore-card--ride og-routes__row" data-testid="library-row">
       <Link
@@ -70,22 +70,23 @@ function LibraryRow({ row, sources, origin }: { readonly row: IndexRow; readonly
           rememberListPosition(window.scrollY, Date.now(), { routeId: row.id, search: window.location.search });
         }}
       >
-        <ShapeThumb card={row.c} name={row.n} className="og-explore-card__preview" />
+        <ShapeThumb card={row.c} name={row.n} className="og-explore-card__preview" square={next} />
         <span className="og-explore-card__body">
           <strong className="og-explore-card__title">{row.n}</strong>
           <span className="og-explore-card__facts">
             <span className="og-explore-card__fact">{qualityAndType(row)}</span>
             {length === null ? null : <span className="og-explore-card__fact">{length}</span>}
+            {next ? awayWord : null}
           </span>
           <span className="og-explore-card__credit">
             <span>{statesWord(row.st)}</span>
-            {away === null ? null : <span data-testid="library-away">{away}</span>}
+            {next ? null : awayWord}
             {(row.f & FLAG.merged) === 0 ? null : <span data-testid="library-also-on">Also on other sites</span>}
             {row.p === null ? <span>Not on the map yet</span> : null}
             {credit === null ? null : <span className="og-explore-card__byline">{credit}</span>}
           </span>
         </span>
-        {next ? <RowMiles meters={row.mi === null ? null : row.mi * 1609.344} /> : null}
+        {next ? <RowMiles meters={row.mi === null ? null : row.mi * 1609.344} timed /> : null}
       </Link>
     </li>
   );

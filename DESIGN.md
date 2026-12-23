@@ -530,6 +530,11 @@ the primary button.
   under "What kind of ride?". Before anything is typed or remembered, the six stops are the screen. The answers
   come from our own place index (`infra/places`), so they arrive while typing and don't depend on a provider.
   "End" and "Menu" on the ride bar use the app's face.
+- 2026-12-23 The new Library is a list, not cards. The four tabs are the page's title (the bar already says Library),
+  so search and chips start one row higher. Every ride, this weekend's included, is one row: its own purple line as
+  large as the thumbnail fits, its name, one line of facts with gravel before curves, and miles over time on the right.
+  Weekend rows add both days' weather in bold. No contour sheet behind these lists, and a ride listed as near is not
+  listed again as a standout.
 
 ## Open proposals
 

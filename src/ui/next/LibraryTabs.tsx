@@ -3,7 +3,9 @@
 import { useEffect } from "react";
 import Link from "next/link";
 
+import { estimatedRideMinutes } from "@/application/explore/ride-time-estimate";
 import { formatDistance } from "@/application/planner/measurements";
+import { clockLength } from "@/ui/next/ride-numbers";
 import { clearUiLayoutBoot } from "@/ui/stores/ui-layout";
 
 /**
@@ -41,9 +43,23 @@ export function LibraryTabs({ current, here, onSelect }: {
   );
 }
 
-/** A row's miles, lined up on the right so a list can be scanned by length. Nothing when nobody measured it. */
-export function RowMiles({ meters, id }: { readonly meters: number | null | undefined; readonly id?: string }) {
+/**
+ * A row's miles, and its time when the row has one, lined up on the right so a
+ * list can be scanned by length. Nothing when nobody measured it. A time the
+ * record does not carry is worked out from the miles and marked "~".
+ */
+export function RowMiles({ meters, id, minutes, timed = false }: {
+  readonly meters: number | null | undefined; readonly id?: string;
+  /** The record's own ride time. */
+  readonly minutes?: number | undefined;
+  /** Say how long as well as how far. */
+  readonly timed?: boolean;
+}) {
   if (meters === null || meters === undefined || !Number.isFinite(meters) || meters <= 0) return null;
   const [number, ...unit] = formatDistance(meters).split(" ");
-  return <span className="og-row-miles" id={id} data-testid="row-miles"><b>{number}</b> {unit.join(" ")}</span>;
+  const miles = <span className="og-row-miles" id={id} data-testid="row-miles"><b>{number}</b> {unit.join(" ")}</span>;
+  const total = minutes ?? estimatedRideMinutes(meters / 1000);
+  if (!timed || total === null) return miles;
+  const time = clockLength(total * 60);
+  return <span className="og-row-nums">{miles}<span className="og-row-time" data-testid="row-time">{minutes === undefined ? "~" : ""}{time.value} {time.unit}</span></span>;
 }

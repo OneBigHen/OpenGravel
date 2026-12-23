@@ -18,7 +18,10 @@ export interface Narrow {
   readonly near?: boolean;
 }
 
-const SCORE_NOTE = "Standout and Great ride are the library’s own scores, not rider votes.";
+/** Rides a home section shows before "See all". */
+const SECTION_ROWS = 3;
+
+const SCORE_NOTE = "Library scores, not rider votes.";
 
 function SectionHead({ id, title, count, onAll }: { readonly id: string; readonly title: string; readonly count?: number; readonly onAll?: () => void }) {
   return (
@@ -67,20 +70,25 @@ export function RoutesHome({ rows, sources, origin, onNarrow, children }: {
 }) {
   const near = useMemo(() => (origin === undefined ? null : ridesNear(rows, origin)), [rows, origin]);
   const standouts = useMemo(() => sortBest(rows.filter((row) => row.q >= 5), origin), [rows, origin]);
+  // The three rides just shown as near are not shown again as standouts.
+  const firstStandouts = useMemo(() => {
+    const shown = new Set(near?.rows.slice(0, SECTION_ROWS).map((row) => row.id));
+    return standouts.filter((row) => !shown.has(row.id));
+  }, [near, standouts]);
   const trips = useMemo(() => sortBest(rows.filter((row) => row.k === "trip"), origin), [rows, origin]);
   return (
     <div className="og-routes__home" data-testid="routes-home">
       {near === null || near.rows.length === 0 ? null : (
         <section className="og-routes__section" aria-labelledby="home-near">
           <SectionHead id="home-near" title="Near you" onAll={() => onNarrow({ near: true })} />
-          <LibraryRows rows={near.rows} sources={sources} label="Rides near you" origin={origin} preview={3} />
+          <LibraryRows rows={near.rows} sources={sources} label="Rides near you" origin={origin} preview={SECTION_ROWS} />
         </section>
       )}
       {standouts.length === 0 ? null : (
       <section className="og-routes__section" aria-labelledby="home-standout">
         <SectionHead id="home-standout" title="Standout rides" count={standouts.length} onAll={() => onNarrow({ standout: true })} />
         <p className="og-routes__note">{SCORE_NOTE}</p>
-        <LibraryRows rows={standouts} sources={sources} label="Standout rides" origin={origin} preview={3} />
+        <LibraryRows rows={firstStandouts} sources={sources} label="Standout rides" origin={origin} preview={SECTION_ROWS} />
       </section>
       )}
       <section className="og-routes__section" aria-labelledby="home-states">
@@ -90,7 +98,7 @@ export function RoutesHome({ rows, sources, origin, onNarrow, children }: {
       {trips.length === 0 ? null : (
         <section className="og-routes__section" aria-labelledby="home-trips">
           <SectionHead id="home-trips" title="Big trips" count={trips.length} onAll={() => onNarrow({ types: ["trips"] })} />
-          <LibraryRows rows={trips} sources={sources} label="Big trips" origin={origin} preview={3} />
+          <LibraryRows rows={trips} sources={sources} label="Big trips" origin={origin} preview={SECTION_ROWS} />
         </section>
       )}
       {children}
@@ -141,7 +149,7 @@ export function BestStrip({ best, sources }: { readonly best: readonly IndexRow[
   return (
     <section className="og-routes__strip" aria-label="Best rides near this view" data-testid="best-strip">
       <h2 className="og-routes__strip-title">Best rides near this view</h2>
-      <p className="og-routes__strip-note">Library scores, not rider votes.</p>
+      <p className="og-routes__strip-note">{SCORE_NOTE}</p>
       <ul className="og-routes__strip-list" key={best.map((row) => row.id).join()}>
         {best.map((row) => {
           const length = rowLengthText(row);
