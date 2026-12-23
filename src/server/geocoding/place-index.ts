@@ -98,6 +98,16 @@ const CATEGORY_KINDS: ReadonlyMap<string, string> = new Map(Object.entries({
   "gas station": "gas", "coffee shop": "coffee", restaurant: "food", "motorcycle shop": "moto", campground: "camp", hotel: "lodging",
 }));
 
+/** Makes a rider asks for by name: every dealer sells the same bikes, so the nearest one is the answer. */
+const MAKES = new Set(["harley", "harley davidson", "indian", "triumph", "ducati", "bmw", "ktm", "honda", "yamaha", "kawasaki", "suzuki", "royal enfield", "husqvarna", "aprilia", "moto guzzi"]);
+const DEALER_WORDS = /\s+(?:motorcycles?|dealers?|dealerships?|shop)$/;
+
+/** How riders write it, and how the file has it. */
+const SHORT_FORMS: ReadonlyMap<string, string> = new Map(Object.entries({
+  rd: "road", ave: "avenue", ln: "lane", hwy: "highway", pkwy: "parkway", tpke: "turnpike", mt: "mount", mtn: "mountain",
+}));
+const spelledOut = (typed: string): string => typed.split(" ").map((word) => SHORT_FORMS.get(word) ?? word).join(" ");
+
 export function plainWords(text: string): string {
   return text.normalize("NFKD").replace(/[\u0300-\u036f'’]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
@@ -138,12 +148,17 @@ export function oneEditApart(a: string, b: string): boolean {
 /** How well a name answers the typed words: 1 is the name itself. */
 function fitOf(typed: string, row: Row): number {
   const name = plainWords(row.name);
-  if (name === typed || (row.brand !== "" && plainWords(row.brand) === typed)) return 1;
+  if (name === typed) return 1;
+  // Any branch of a chain is the chain; the beer garden at Longwood Gardens is not Longwood Gardens.
+  if (row.brand !== "" && plainWords(row.brand) === typed) return INTERCHANGEABLE.has(row.kind) ? 1 : 0.9;
   // "Blue Mountain ski" is the Blue Mountain that is a ski area.
   const parts = `${name} ${plainWords(row.what)}`.split(" ");
   const wanted = typed.split(" ");
   if (name.startsWith(`${typed} `)) return 0.88;
   if (name.startsWith(typed)) return 0.8;
+  // "Philadelphia Airport" is what people call Philadelphia International Airport.
+  const words = name.split(" ");
+  if (wanted.length > 1 && words[0] === wanted[0] && words.at(-1) === wanted.at(-1) && wanted.every((word) => words.includes(word))) return 0.95;
   const found = wanted.filter((word) => parts.some((part) => part.startsWith(word))).length;
   if (found === wanted.length) return 0.7;
   return 0.25 + 0.35 * (found / wanted.length);
@@ -155,6 +170,8 @@ const SAID_BY_ITS_MARK = new Set(["gas", "coffee", "road"]);
 /** A park, lake or campground is listed at its gate, its office and its middle: one row, the best one. */
 const SPREAD_OUT = new Set(["park", "camp", "view", "peak", "sight"]);
 const SPREAD_METERS = 13_000;
+/** There is one of each of these, so a pin far from all its namesakes is a wrong pin. */
+const ONE_OF_A_KIND = /\b(?:national|state)\b.*\bpark\b/;
 /** About 1.3 miles: the squares a stop beside the road can sit in. */
 const BESIDE_DEGREES = 0.025;
 /** Farther than this a small town is somebody else's namesake. */
@@ -237,13 +254,33 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     const fit = fitOf(typed, row);
     const miles = center === undefined ? null : haversine(center, row) / METERS_PER_MILE;
     const near = miles === null ? 0 : 1 / (1 + miles / 18);
-    const known = INTERCHANGEABLE.has(row.kind) ? 0.15 : row.weight;
+    const known = INTERCHANGEABLE.has(row.kind) && row.what !== "Airport" ? 0.15 : row.weight;
     const namesake = row.kind === "town" && row.weight < 0.8 && miles !== null && miles > NAMESAKE_MILES ? 0.4 : 0;
     return { row, fit, miles, score: fit + 0.55 * near + 0.6 * known - namesake };
   };
 
-  /** Rows fitting the words, looked for around the point first and then everywhere. */
+  /** Rows fitting the words, as typed and with "rd" and "mt" written out. */
   const named = (typed: string, center: Coordinate | undefined): Scored[] => {
+    const full = spelledOut(typed);
+    if (full === typed) return namedAs(typed, center);
+    const best = new Map<number, Scored>();
+    for (const entry of [...namedAs(full, center), ...namedAs(typed, center)]) {
+      if ((best.get(entry.row.id)?.score ?? -Infinity) < entry.score) best.set(entry.row.id, entry);
+    }
+    return [...best.values()].sort((a, b) => b.score - a.score);
+  };
+
+  /** Whether three or more pins of the same park agree on a spot this one is nowhere near. */
+  const strayPin = (row: Row, rows: readonly Row[]): boolean => {
+    const name = plainWords(row.name);
+    if (!SPREAD_OUT.has(row.kind) || !ONE_OF_A_KIND.test(name)) return false;
+    const others = rows.filter((other) => other !== row && plainWords(other.name) === name);
+    return others.length >= 3 && others.every((other) => haversine(other, row) > SPREAD_METERS)
+      && others.some((other) => others.filter((peer) => haversine(other, peer) <= SPREAD_METERS).length >= 3);
+  };
+
+  /** Rows fitting the words, looked for around the point first and then everywhere. */
+  const namedAs = (typed: string, center: Coordinate | undefined): Scored[] => {
     const text = `{name more area}:(${wordsOf(typed)})`;
     const found = new Map<number, Row>();
     const add = (rows: readonly Row[]): void => { for (const row of rows) found.set(row.id, row); };
@@ -255,7 +292,9 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     add(rowsFor(text, 120));
     // "wawa" is the store before it is the town of Wawa.
     const isBrand = [...found.values()].filter((row) => row.brand !== "" && plainWords(row.brand) === typed).length >= 3;
-    return [...found.values()].map((row) => score(typed, row, center))
+    const rows = [...found.values()];
+    return rows.map((row) => score(typed, row, center))
+      .map((entry) => (strayPin(entry.row, rows) ? { ...entry, score: entry.score - 0.5 } : entry))
       .map((entry) => (isBrand && entry.row.kind === "town" ? { ...entry, score: entry.score - 0.5 } : entry))
       .sort((a, b) => b.score - a.score);
   };
@@ -270,10 +309,18 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     return [];
   };
 
+  /** Dealers of the make these words name, nearest first; none when they name no make. */
+  const dealersOf = (typed: string, center: Coordinate): Scored[] => {
+    const make = typed.replace(DEALER_WORDS, "");
+    if (!MAKES.has(make)) return [];
+    return rowsFor(`name:(${make.split(" ").map((word) => `"${word}"`).join(" AND ")}) AND more:"kmoto"`, 300)
+      .map((row) => ({ row, fit: 1, miles: haversine(center, row) / METERS_PER_MILE, score: 0 })).sort((a, b) => a.miles - b.miles);
+  };
+
   /** The town these words name, the closest and best known of its namesakes. */
   const townNamed = (typed: string, bias: Coordinate | undefined, half: boolean): Row | null => {
     const state = typed.split(" ").at(-1)!.toUpperCase();
-    const bare = plainWords(withoutTrailingUsState(typed));
+    const bare = spelledOut(plainWords(withoutTrailingUsState(typed)));
     if (bare === "") return null;
     const rows = rowsFor(`name:(${half ? wordsOf(bare) : bare.split(" ").map((word) => `"${word}"`).join(" AND ")}) AND more:"ktown"`, 80)
       .filter((row) => (half ? plainWords(row.name).startsWith(bare) : plainWords(row.name) === bare))
@@ -332,6 +379,12 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     if (kind !== null && bias !== undefined) {
       const rows = nearest(kind, bias);
       if (rows.length > 0) return answer(rows, true);
+    }
+
+    const dealers = bias === undefined ? [] : dealersOf(here, bias).slice(0, 5);
+    if (dealers.length > 0) {
+      const ids = new Set(dealers.map((entry) => entry.row.id));
+      return answer([...dealers, ...named(here, bias).filter((entry) => entry.fit >= 0.8 && !ids.has(entry.row.id))], true);
     }
 
     // "wawa lehighton", "gas near jim thorpe", "campground hyner pa": what, and the town to look around.

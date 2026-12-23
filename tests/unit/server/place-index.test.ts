@@ -34,6 +34,18 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Wawa", "Convenience store", "shop", "Whitehall", "PA", "2985 MacArthur Rd", "Wawa", 40.65, -75.49, 0.3],
   ["Wawa", "Convenience store", "shop", "Whitehall", "PA", "2985 MacArthur RD", "", 40.655, -75.505, 0.3],
   ["Wawa", "Convenience store", "shop", "East Side", "PA", "481 PA-940", "Wawa", 41.05, -75.75, 0.3],
+  ["Lehigh Valley International Airport", "Airport", "place", "Catasauqua", "PA", "", "", 40.65, -75.44, 0.7],
+  ["Lehigh Valley Airport Motel", "Hotel", "lodging", "Bethlehem", "PA", "1 Motel Dr", "", 40.66, -75.45, 0.4],
+  ["Harley-Davidson of Quantico", "Motorcycle dealer", "moto", "Dumfries", "VA", "", "Harley-Davidson", 38.56, -77.33, 0.43],
+  ["Keystone Harley-Davidson", "Motorcycle dealer", "moto", "Whitehall", "PA", "", "", 40.67, -75.51, 0.38],
+  ["Harleysville", "Town", "town", "Montgomery County", "PA", "", "", 40.28, -75.39, 0.7],
+  ["Longwood Gardens", "Park", "park", "Kennett Square", "PA", "", "", 39.872, -75.672, 0.34],
+  ["Beer Garden at Longwood Gardens", "Beer garden", "beer", "Kennett Square", "PA", "", "Longwood Gardens", 39.873, -75.676, 0.43],
+  ["Mount Pocono", "Town", "town", "Monroe County", "PA", "", "", 41.12, -75.36, 0.7],
+  ["Valley Forge National Park", "National park", "park", "Wayne", "PA", "", "", 40.089, -75.44, 0.49],
+  ["Valley Forge National Park", "National park", "park", "Norristown", "PA", "", "", 40.101, -75.422, 0.42],
+  ["Valley Forge National Park", "Park", "park", "King of Prussia", "PA", "", "", 40.102, -75.421, 0.42],
+  ["Valley Forge National Park", "Park", "park", "Tamaqua", "PA", "", "", 40.72, -75.82, 0.4],
 ];
 
 const HOME = { lat: 40.7, lon: -75.8 };
@@ -93,6 +105,22 @@ describe("our own place index", () => {
   it("knows a place by what it is as well as by its name", () => {
     expect(index.search("blue mountain ski", HOME).places.map((place) => place.name)).toEqual(["Blue Mountain Resort"]);
     expect(index.search("overlooks", { lat: 41.3, lon: -77.7 }).places[0]?.name).toBe("Hyner View");
+  });
+
+  it("knows a place by what people call it", () => {
+    expect(names("lehigh valley airport")[0]).toBe("Lehigh Valley International Airport, Airport · Catasauqua, PA");
+    expect(names("bake oven rd")[0]).toBe("Bake Oven Road, Germansville, PA");
+    expect(names("mt pocono")[0]).toBe("Mount Pocono, Monroe County, PA");
+    expect(names("longwood gardens")[0]).toBe("Longwood Gardens, Park · Kennett Square, PA");
+  });
+
+  it("answers a make of motorcycle with its nearest dealer", () => {
+    for (const typed of ["harley", "harley davidson", "Harley-Davidson dealer"]) expect(names(typed)[0]).toMatch(/^Keystone Harley-Davidson/);
+    expect(names("harleysville")[0]).toMatch(/^Harleysville, /);
+  });
+
+  it("does not send a rider to a famous park's one wrong pin", () => {
+    expect(names("valley forge national park")[0]).toMatch(/Wayne|Norristown/);
   });
 
   it("leaves house numbers and strangers to an outside lookup", () => {
