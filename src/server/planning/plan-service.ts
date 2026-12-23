@@ -11,7 +11,7 @@ import { prizeRoundTripDistanceMeters } from "@/infrastructure/routing/graphhopp
 import type { LoopHeadingPreference } from "@/application/planner/loop-heading";
 import { riderRoadEligibility } from "@/application/planner/rider-road-eligibility";
 import { deadEndSpurEligibility } from "@/application/planner/dead-end-spur-eligibility";
-import { approachBlocksFor, blockedRoadOverlap, finalApproachMessage, finalApproachTargets } from "@/application/planner/final-approach";
+import { approachBlocksFor, blockedRoadOverlap, finalApproachMessage, finalApproachTargets, movedStartMessage, openStartTargets } from "@/application/planner/final-approach";
 import { DIRT_SWEEP_CALLS, MAX_DIRT_SWEEP_CALLS, searchRiderEnvelope } from "@/application/planner/rider-mode-search";
 import { BALANCED_DETOUR_CAP, searchBalancedEnvelope } from "@/application/planner/balanced-search";
 import { CURVY_SWEEP, searchCurvyEnvelope } from "@/application/planner/curvy-search";
@@ -849,6 +849,8 @@ function coverageFromEnv(env: Readonly<Record<string, string | undefined>>): () 
 async function planRideAttempt(
   input: PlanRideInput,
   deps: PlanServiceDeps = {},
+  /** This is already the second try from a moved start: there is no third. */
+  startMoved = false,
 ): Promise<PlanServiceResult> {
   const parsed = parseRoutePlanRequestBody(input);
   if (!parsed.ok) return { ok: false, error: validationFailure(parsed.issues) };
@@ -1385,6 +1387,40 @@ async function planRideAttempt(
           if (signal.aborted) throw signal.reason;
           // An optional retry cannot replace the original blocked-road diagnosis.
         }
+      }
+    }
+  }
+
+  // The rider stands on a road that is shut or off-limits: plan the same ride
+  // from where that road meets an open one, and say how far away that is.
+  if (pipeline.candidates.length === 0 && fixture === null && candidates.length > 0 && !startMoved) {
+    const request = parsed.value.request;
+    const starts = candidates.map(candidate => {
+      const verdict = approachBlocksFor(candidate, roadVerdict(candidate));
+      return { verdict, targets: verdict === null ? [] : openStartTargets(candidate.geometry, verdict) };
+    });
+    if (starts.every(start => start.targets.length > 0)) {
+      const attempted: Coordinate[] = [];
+      const retries = starts.flatMap(start => start.targets.map(target => ({ ...start, target })))
+        .sort((a, b) => haversine(a.target, request.origin) - haversine(b.target, request.origin));
+      for (const retry of retries) {
+        if (attempted.length >= 2 || signal.aborted) break;
+        if (attempted.some(point => haversine(point, retry.target) < 50)) continue;
+        attempted.push(retry.target);
+        const again = await planRideAttempt({
+          ...input,
+          request: { ...request, origin: retry.target, ...(request.discovery === undefined ? {} : { destination: retry.target }) },
+        }, deps, true).catch(() => null);
+        if (signal.aborted) throw signal.reason;
+        if (again === null || !again.ok) continue;
+        const accessBlocked = retry.verdict!.failures.some(failure => failure.code === "access-prohibited");
+        return { ...again, bundle: deepFreeze({ ...again.bundle, candidates: again.bundle.candidates.map(candidate => ({
+          ...candidate,
+          warnings: [...candidate.warnings, {
+            id: "start:moved", code: "start-moved", severity: "warning" as const,
+            message: movedStartMessage(candidate.geometry[0]!, request.origin, accessBlocked),
+          }],
+        })) }) };
       }
     }
   }

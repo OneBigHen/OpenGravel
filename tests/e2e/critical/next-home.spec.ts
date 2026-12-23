@@ -39,6 +39,19 @@ test.describe("the redesigned home", () => {
     await expect(page).toHaveURL(/\/ride$/);
   });
 
+  test("says so when a ride starts somewhere else than the rider stands", async ({ page }) => {
+    const notice = "Starts 0.2 mi away. The road at your start isn't open to motorcycles.";
+    await page.route("**/api/route-plan", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const candidate of body.bundle?.candidates ?? []) candidate.warnings = [...candidate.warnings, { id: "start:moved", code: "start-moved", severity: "warning", message: notice }];
+      await route.fulfill({ response, json: body });
+    });
+    await openNext(page);
+    await expect(page.getByTestId("next-notice")).toHaveText(notice, { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeInViewport({ ratio: 1 });
+  });
+
   test("the Library and back shows the same rides without planning them again", async ({ page }) => {
     // QA 2026-12-22: coming back took 5.6 s, for the rides that had just been on screen.
     let asked = 0;
