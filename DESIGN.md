@@ -177,6 +177,9 @@ the primary button.
   it. Each line on the map wears the same time. No swiping. The panel is 218 px on a 390 by 844 phone (it was 308),
   the bottom bar is gone and Library sits at the top. Pulled up, the map belongs to the one ride.
 - 2026-12-22 The map opens on roads. Happy hours and events are off until the rider turns Places on under Layers.
+- 2026-12-22 The ride map shows the side roads. "Dark roads, one bright line" holds while planning; on the handlebar
+  screen roads keep full strength and lift from zoom 13 to 15 while contours sink. Direction arrows point the way you
+  ride. Heights are in feet.
 - 2026-12-22 A ride that starts far away never shows a time back from here: it shows how far its start is.
 - 2026-12-16 Rider grill (simulator QA). Phone tab bar is 52 px plus the
   home-indicator inset, not taller. The phone map home gets one "Rides near

@@ -1723,17 +1723,18 @@ export async function createMapLibreHost(
    */
   /**
    * Phone first PF-5: while a ride is shown the streets step back on every look
-   * (to 0.6 on Day and Night, 0.25 over satellite), so the ride is the one
+   * (to 0.6 on Day and Night, 0.25 over satellite; not while riding), so the ride is the one
    * bright line. The plan re-reads what the style holds on every call, so a
    * reloaded style is dimmed again and Close route gives every street its own
    * opacity back.
    */
   const basemapRoadEntries = new Map<string, RoadOpacityEntry>();
   let basemapRoadsRideShown = false;
+  let basemapRoadsRiding = false;
   function applySatelliteRoads(map: MapLibreMap): void {
     if (map.setPaintProperty === undefined) return;
     try {
-      const factor = basemapRoadOpacityFactor({ satellite: satelliteVisible, rideShown: basemapRoadsRideShown });
+      const factor = basemapRoadOpacityFactor({ satellite: satelliteVisible, rideShown: basemapRoadsRideShown, riding: basemapRoadsRiding });
       for (const change of basemapRoadChanges(map.getStyle?.()?.layers ?? [], factor, basemapRoadEntries)) {
         if (map.getLayer(change.id) !== undefined) map.setPaintProperty(change.id, change.property, change.value);
       }
@@ -2180,8 +2181,8 @@ export async function createMapLibreHost(
     } catch {
       // Cosmetic only: the layers stay at full strength.
     }
-    // The streets also step back on the handlebar screen: there the ride line is the one bright line.
     basemapRoadsRideShown = focused;
+    basemapRoadsRiding = scene.mode === "ride";
     applySatelliteRoads(map);
   }
 

@@ -113,9 +113,13 @@ export const SATELLITE_RIDE_ROAD_OPACITY = 0.25;
  * Phone first PF-5 (owner, 2026-11-12: "dark roads, one bright line"): the
  * share of their own opacity the basemap's street lines keep. A ride on the
  * map pushes them back on every look; satellite already pushes them back.
+ *
+ * Not on the handlebar screen (2026-12-22): there the next side road is what a
+ * rider looks for, and at 0.6 on Night it could not be seen.
  */
-export function basemapRoadOpacityFactor(state: { readonly satellite: boolean; readonly rideShown: boolean }): number {
+export function basemapRoadOpacityFactor(state: { readonly satellite: boolean; readonly rideShown: boolean; readonly riding: boolean }): number {
   if (state.satellite) return state.rideShown ? SATELLITE_RIDE_ROAD_OPACITY : SATELLITE_ROAD_OPACITY;
+  if (state.riding) return 1;
   return state.rideShown ? RIDE_FOCUS_ROAD_OPACITY : 1;
 }
 

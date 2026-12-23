@@ -81,7 +81,7 @@ export const NIGHT_CONTRAST = {
    */
   motorwayNear: "#9aa5a0",
   primaryNear: "#7f8c86",
-  minorNear: "#5c6963",
+  minorNear: "#66746d",
   path: "#3b4540",
   rail: "#3a443f",
   boundary: "#46504b",
