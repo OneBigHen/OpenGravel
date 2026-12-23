@@ -68,7 +68,6 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__blank strong { font: 700 var(--og-text-headline)/1.2 var(--og-face-display); }
 .og-next__blank p { margin: 4px 0 0; color: var(--og-ink-2); }
 .og-next__near { margin: 8px 0 -10px; padding: 0; list-style: none; }
-@media (max-height: 640px) { .og-next__near li:nth-child(n + 3) { display: none; } }
 .og-next__near li + li { border-top: 1px solid var(--og-line); }
 .og-next__near a { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 60px; color: inherit; text-decoration: none; }
 .og-next__near-line { width: 44px; height: 44px; color: var(--og-route); }
@@ -172,6 +171,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 
 /* The smallest phones: the map already shows the ride's shape, so the words get the room. */
 @media (max-width: 360px) {
+  .og-next__near li:nth-child(n + 3) { display: none; }
   .og-next .og-next__card { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .og-next__shape, .og-next--home .og-next__top nav span { display: none; }
   .og-next--home .og-next__top .og-next__pill { padding-inline: 12px; font-size: var(--og-text-meta); }
