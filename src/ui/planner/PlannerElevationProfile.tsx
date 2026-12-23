@@ -15,6 +15,7 @@ export interface PlannerElevationProfileProps {
   readonly intent?: RideDocument["intent"];
   readonly tint: number;
   readonly surface: ComponentProps<typeof ElevationProfileChart>["surface"];
+  readonly surfaceShares?: ComponentProps<typeof ElevationProfileChart>["surfaceShares"];
   /** The sheet is at its expanded detent: the chart opens expanded too. */
   readonly expandedBySheet?: boolean;
 }
@@ -34,6 +35,7 @@ export function PlannerElevationProfile({
   intent,
   tint,
   surface,
+  surfaceShares,
   expandedBySheet = false,
 }: PlannerElevationProfileProps) {
   const elevation = useElevationProfile(source, route.routeId, route.geometry);
@@ -54,6 +56,7 @@ export function PlannerElevationProfile({
       <ElevationProfileChart
         state={elevation}
         surface={surface}
+        surfaceShares={surfaceShares}
         waypoints={waypoints}
         line={route.geometry}
         expandedBySheet={expandedBySheet}

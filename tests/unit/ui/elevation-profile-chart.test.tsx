@@ -217,6 +217,12 @@ describe("ElevationProfileChart", () => {
     }
   });
 
+  it("counts the legend's miles from the measured shares, not the folded runs", () => {
+    render(<ElevationProfileChart state={ready()} surface={SURFACE} surfaceShares={{ paved: 0, gravel: 0.5, dirt: 0, unknown: 0.5 }} line={LINE} />);
+    const [gravel, unknown] = [...document.querySelectorAll(".og-elevation__legend [data-surface]")].map((entry) => entry.textContent!.replace(/^\D+/, ""));
+    expect(gravel).toBe(unknown);
+  });
+
   it("keeps the surface strip's unknown stretch hatched and the legend in place", () => {
     renderChart();
     const strip = screen.getByTestId("elevation-surface");

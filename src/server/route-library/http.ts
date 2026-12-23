@@ -4,7 +4,10 @@ import { gunzipSync } from "node:zlib";
 
 import { rideGpx } from "@/application/route-library/gpx-out";
 import { decodeIndex, INDEX_FORMAT } from "@/application/route-library/index-codec";
-import { splitSegments } from "@/application/route-library/geometry";
+import { decodeLine, encodeLine, simplifyLine, splitSegments } from "@/application/route-library/geometry";
+import { pickOpening, pickOpeningGravel, type OpeningRide } from "@/application/route-library/opening";
+import type { CatalogEntry } from "@/application/explore/catalog";
+import type { Coordinate } from "@/domain/ride/types";
 
 import { packAsset, packManifest, packRide, packTombstone, packVersion, type PackTombstone } from "./pack";
 
@@ -70,6 +73,33 @@ export function linesResponse(version: string, stateFile: string): Response {
   const asset = packAsset(`lines/${state}`);
   if (asset === null) return notFound();
   return packedJson(asset.body, version);
+}
+
+/** On the opening map a pixel is about 700 m; this is finer than a rider can see and small to send. */
+const OPENING_TOLERANCE_METERS = 120;
+let roads: { readonly version: string; readonly rides: readonly OpeningRide[] } | null = null;
+
+const openingLine = (points: readonly Coordinate[]): string => encodeLine(simplifyLine(points, OPENING_TOLERANCE_METERS));
+
+/** The library's half is worked out once per pack. */
+function openingRoads(): readonly OpeningRide[] {
+  const version = packVersion();
+  const index = version === null ? null : packAsset("index");
+  if (version === null || index === null) return [];
+  if (roads?.version !== version) {
+    const rows = decodeIndex(JSON.parse(gunzipSync(index.body).toString("utf8")))?.rows ?? [];
+    roads = { version, rides: pickOpening(rows).flatMap((row) => {
+      const longest = splitSegments(packRide(row.id)?.line ?? "").sort((a, b) => b.length - a.length)[0];
+      return longest === undefined ? [] : [{ id: row.id, gravel: row.sf === "u" || row.sf === "m", line: openingLine(decodeLine(longest)) }];
+    }) };
+  }
+  return roads.rides;
+}
+
+/** The rides on the map before we know where the rider is: few, real, and only their lines. A shared ride taken down is gone at once. */
+export function openingResponse(shared: readonly CatalogEntry[]): Response {
+  const rides = [...openingRoads(), ...pickOpeningGravel(shared).map((entry) => ({ id: entry.id, gravel: true, line: openingLine(entry.geometry) }))];
+  return Response.json({ rides }, { headers: { "cache-control": FIVE_MINUTES } });
 }
 
 export function rideResponse(request: Request, id: string): Response {
