@@ -47,8 +47,9 @@ export function useOpenCuratedRide(options: {
     // Far from its start, Start routes the rider there first instead of
     // asking again on the ride screen (approach-request.ts).
     const start = entry.geometry[0];
-    if (rider !== null && start !== undefined && needsApproach(distanceToRideStartMeters(rider, start))) {
-      requestApproach(String(opened.rideId), { autoStart: false });
+    const meters = rider === null || start === undefined ? Number.NaN : distanceToRideStartMeters(rider, start);
+    if (needsApproach(meters)) {
+      requestApproach(String(opened.rideId), { autoStart: false, meters });
     }
     loadPlanner();
   }, [geometryStore, libraryService]);

@@ -54,9 +54,15 @@ export interface PlannerRouteWeatherProps {
   readonly onExpand?: (() => void) | undefined;
   /** Sets the ride's departure: "Leave then" on the best time to ride. */
   readonly onDepartureChange?: ((departure: DepartureIntent) => void) | undefined;
+  /**
+   * "70 mi to the start" when leaving now means riding there first. Nobody knows
+   * yet when the ride itself begins, so nothing here may promise dark, light or
+   * an hour to leave; the sky is still worth reading.
+   */
+  readonly toStart?: string | null | undefined;
 }
 
-export function PlannerRouteWeather({ route, departure, time, ride, showVerdict = true, onExpand, onDepartureChange, surfaceRuns, instructions }: PlannerRouteWeatherProps) {
+export function PlannerRouteWeather({ route, departure, time, ride, showVerdict = true, onExpand, onDepartureChange, surfaceRuns, instructions, toStart = null }: PlannerRouteWeatherProps) {
   const durationSeconds =
     route === null || !Number.isFinite(route.durationSeconds) || route.durationSeconds <= 0
       ? null
@@ -75,14 +81,14 @@ export function PlannerRouteWeather({ route, departure, time, ride, showVerdict 
   const dirtFact = dirt !== null && !dirtAfterRainWarns(dirt) ? <DirtAfterRainLine verdict={dirt} /> : null;
   // Geometry, not weather: the low sun line shows even when the forecast is down.
   const glare = underTheSky(
-    useSunGlare(showVerdict ? route?.geometry ?? null : null, departureAt, durationSeconds, riderTimeZone ?? null, instructions),
+    useSunGlare(showVerdict && toStart === null ? route?.geometry ?? null : null, departureAt, durationSeconds, riderTimeZone ?? null, instructions),
     state.status === "ready" ? state.report.samples : null,
   );
   const glareLine = glare === null ? null : <SunGlareLine reading={glare} />;
   // Best time to ride: only when the rider picks the departure (an arrive-by or
   // return-by ride leaves when it must), and never for a hike.
   const picksDeparture = time.kind === "none" || time.kind === "budget";
-  const asksWindow = showVerdict && picksDeparture && route !== null && durationSeconds !== null;
+  const asksWindow = showVerdict && toStart === null && picksDeparture && route !== null && durationSeconds !== null;
   // The minute clock keeps "today"/"tomorrow" true and refreshes an answer a tab has held too long.
   const clock = useMinuteClock(asksWindow);
   const nowMs = clock === null ? null : Date.parse(clock);
@@ -98,16 +104,17 @@ export function PlannerRouteWeather({ route, departure, time, ride, showVerdict 
   const strip = <RouteWeatherStrip state={state} timeZone={riderTimeZone ?? null} />;
   if (!showVerdict) return <div className="og-route-weather-well" data-testid="planner-route-weather">{strip}</div>;
 
-  const leavesNow = plannerDepartureOf({ departure, time, durationSeconds, ride, line: subject.line }).kind === "now";
+  const leavesNow = toStart === null && plannerDepartureOf({ departure, time, durationSeconds, ride, line: subject.line }).kind === "now";
   const finish = Date.parse(departureAt) + (durationSeconds + lingerSeconds(ride?.stops ?? [])) * 1000;
   const end = subject.line.at(-1);
-  const startLight = departureDaylight(subject.line[0], departureAt);
+  const startLight = toStart !== null ? "day" : departureDaylight(subject.line[0], departureAt);
   const arrival = new Date(finish).toISOString();
   const sunset = end && sunsetOnDepartureDay(end, arrival);
   const sunrise = end && sunriseOnDepartureDay(end, arrival);
-  const beforeDawn = sunrise && finish < Date.parse(sunrise);
-  const margin = sunset && sunrise ? Math.round((Date.parse(sunset.sunset) - finish) / 60_000) : null;
-  const light = beforeDawn ? "Finish before sunrise" : margin === null ? "Sunset unknown"
+  const beforeDawn = toStart === null && sunrise && finish < Date.parse(sunrise);
+  const margin = toStart === null && sunset && sunrise ? Math.round((Date.parse(sunset.sunset) - finish) / 60_000) : null;
+  const light = toStart !== null ? `${toStart} first. This forecast is for being there now.`
+    : beforeDawn ? "Finish before sunrise" : margin === null ? "Sunset unknown"
     : margin === 0 ? "Finish at sunset" : `Finish ${formatDuration(Math.abs(margin) * 60)} ${margin > 0 ? "before" : "after"} sunset`;
   if (state.status !== "ready") return <div className="og-route-weather-well" data-testid="planner-route-weather" data-loud={outOfFold > 0 || undefined}>
     <details>

@@ -230,7 +230,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
    * planner opens on that line with Start ride already there instead of planning
    * the same ride again. The title is the route's own name.
    */
-  async function openRideFromExplore(entry: CatalogEntry, options: { readonly fromHere?: boolean; readonly fromAfar?: boolean } = {}): Promise<void> {
+  async function openRideFromExplore(entry: CatalogEntry, options: { readonly fromHere?: boolean; readonly fromAfar?: number } = {}): Promise<void> {
     const garage = garageStorage.read();
     const opened = await openCatalogRide(entry, library, geometryStore, {
       bike: snapshotOf(activeGarageBike(garage)),
@@ -240,7 +240,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
     if (options.fromHere === true) requestApproach(String(opened.rideId));
     // "Ride this" from far away: the rider looks at it on the map first, and
     // Start then routes them to the start instead of asking again.
-    else if (options.fromAfar === true) requestApproach(String(opened.rideId), { autoStart: false });
+    else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar });
     router.push("/");
   }
 
@@ -270,7 +270,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
           entry={detail}
           variants={detailVariants}
           activeBike={bike}
-          onUse={(entry, useOptions) => openRideFromExplore(entry, useOptions?.fromAfar === true ? { fromAfar: true } : {})}
+          onUse={(entry, useOptions) => openRideFromExplore(entry, useOptions?.fromAfar === undefined ? {} : { fromAfar: useOptions.fromAfar })}
           onRideToStart={(entry) => openRideFromExplore(entry, { fromHere: true })}
           onSave={saveRide}
           {...(mapboxToken === undefined ? {} : { mapboxToken })}

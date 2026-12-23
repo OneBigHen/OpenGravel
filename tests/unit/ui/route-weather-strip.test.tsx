@@ -218,6 +218,17 @@ describe("PlannerRouteWeather", () => {
     expect(await screen.findByTestId("ride-verdict")).toHaveTextContent("Starts in the dark");
   });
 
+  it("promises no light or hour to leave when the ride starts far away", async () => {
+    vi.setSystemTime(new Date("2026-07-01T09:00:00.000Z"));
+    const fetchMock = stubFetch(report({ samples: [sample()] }));
+    render(<PlannerRouteWeather route={ROUTE} departure={{ kind: "now" }} time={{ kind: "none" }} toStart="70 mi to the start" />);
+
+    expect(await screen.findByTestId("ride-verdict")).toHaveTextContent("Low chance of rain");
+    expect(screen.getByTestId("ride-daylight")).toHaveTextContent("70 mi to the start first. This forecast is for being there now.");
+    expect(screen.queryByText(/sunset|sunrise|dark|Leave in an hour/i)).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("ride-window"))).toBe(false);
+  });
+
   it("reports unknown departure daylight when solar crossings cannot be calculated", async () => {
     stubFetch(report({ samples: [sample()] }));
     render(<PlannerRouteWeather

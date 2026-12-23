@@ -4,6 +4,7 @@ import type { BikeProfile } from "@/application/garage/garage-model";
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
 import type { PlannerPreparationRoute } from "@/application/preparation/planner-context";
 import type { SelectedOfflineRoute } from "@/application/offline/selected-offline-route";
+import { toStartLine } from "@/application/ride-session/approach-request";
 import { arrivalTargetOf } from "@/application/planner/arrive-by";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import { PlannerPreparation } from "@/ui/planner/PlannerPreparation";
@@ -55,6 +56,7 @@ export function PlannerRouteBriefing({
       departure={ride.intent.departure}
       timeTarget={ride.intent.time}
       ride={ride.intent}
+      farStart={ride.intent.departure.kind === "now" && toStartLine(String(ride.rideId)) !== null}
       bike={ride.intent.bike}
       bikes={bikes}
       providers={providers}

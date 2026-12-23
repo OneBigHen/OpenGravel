@@ -40,6 +40,8 @@ interface ApproachNote {
    * this" from far away (the rider looks first and presses Start).
    */
   readonly autoStart: boolean;
+  /** How far the start was from the rider when they asked, when it was known. */
+  readonly meters?: number;
 }
 
 function browserStorage(): ApproachStorage | null {
@@ -63,23 +65,33 @@ export function needsApproach(meters: number): boolean {
 
 /** "Ride to the start · 40 mi", or null when the start is near or unknown. */
 export function approachLabel(meters: number): string | null {
+  const away = spokenApproach(meters);
+  return away === null ? null : `Ride to the start · ${away}`;
+}
+
+/** "40 mi", or null when the start is near or unknown. */
+function spokenApproach(meters: number): string | null {
   if (!needsApproach(meters)) return null;
   const miles = meters / METERS_PER_MILE;
   // Fives past 25 mi, as the route page's "Starts 70 mi from you" says it, so
   // the two never read 70 and 69 for the same straight-line distance.
   const spoken = miles < 25 ? miles.toFixed(0) : String(Math.round(miles / 5) * 5);
-  return `Ride to the start · ${spoken} mi`;
+  return `${spoken} mi`;
 }
 
 /** Remember that this ride is to be ridden from where the rider is now. */
 export function requestApproach(
   rideId: string,
-  options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly autoStart?: boolean } = {},
+  options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly autoStart?: boolean; readonly meters?: number } = {},
 ): void {
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   if (storage === null) return;
   try {
-    const note: ApproachNote = { rideId, requestedAt: options.now ?? Date.now(), autoStart: options.autoStart !== false };
+    const now = options.now ?? Date.now();
+    // Asked again for the same ride: how far it is was already known.
+    const known = read(storage, now);
+    const meters = options.meters ?? (known?.rideId === rideId ? known.meters : undefined);
+    const note: ApproachNote = { rideId, requestedAt: now, autoStart: options.autoStart !== false, ...(meters === undefined ? {} : { meters }) };
     storage.setItem(APPROACH_STORAGE_KEY, JSON.stringify(note));
   } catch {
     // Without the note the ride screen asks the ordinary question instead.
@@ -98,7 +110,7 @@ function read(storage: ApproachStorage, now: number): ApproachNote | null {
       storage.removeItem(APPROACH_STORAGE_KEY);
       return null;
     }
-    return { rideId: parsed.rideId, requestedAt: parsed.requestedAt, autoStart };
+    return { rideId: parsed.rideId, requestedAt: parsed.requestedAt, autoStart, ...(typeof parsed.meters === "number" ? { meters: parsed.meters } : {}) };
   } catch {
     return null;
   }
@@ -116,6 +128,18 @@ export function peekApproach(
   if (storage === null) return false;
   const note = read(storage, options.now ?? Date.now());
   return note !== null && note.rideId === rideId && note.autoStart;
+}
+
+/**
+ * "70 mi to the start" for a ride the rider still has to get to, or null. Its
+ * clock runs from the start, so "Back 9:46 PM" from here would be a wrong promise.
+ */
+export function toStartLine(rideId: string, options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {}): string | null {
+  const storage = options.storage === undefined ? browserStorage() : options.storage;
+  const note = storage === null ? null : read(storage, options.now ?? Date.now());
+  if (note === null || note.rideId !== rideId) return null;
+  const away = spokenApproach(note.meters ?? Number.NaN);
+  return away === null ? null : `${away} to the start`;
 }
 
 /** Whether this ride is waiting to be ridden from its start; the note is kept. */

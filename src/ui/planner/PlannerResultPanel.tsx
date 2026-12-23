@@ -8,6 +8,7 @@ import type { RouteExplanation } from "@/application/planner/route-explanation";
 import type { RideId } from "@/domain/ride/ids";
 import { FIRST_LOOK_LABEL, type RouteCardVm } from "@/application/planner/planner-view-model";
 import type { RouteCandidateId } from "@/domain/route/ids";
+import { toStartLine } from "@/application/ride-session/approach-request";
 import type { PlannerRouteBriefingProps } from "@/ui/planner/PlannerRouteBriefing";
 import { RideActions, type RideActionsProps } from "@/ui/planner/RideActions";
 import { RouteChoices, RouteDecisionCard } from "@/ui/planner/RouteDecisionCard";
@@ -176,6 +177,7 @@ export function PlannerResultPanel({ onOpenDetails, stopTabs, halfway, showOptio
       onExpand={onOpenDetails} route={briefing.route} departure={briefing.ride.intent.departure} time={briefing.ride.intent.time} ride={briefing.ride.intent}
       onDepartureChange={briefing.actions.setDeparture}
       surfaceRuns={selectedCard.surfaceRuns}
+      toStart={briefing.ride.intent.departure.kind === "now" ? toStartLine(String(briefing.ride.rideId)) : null}
       instructions={actions.route?.geometry.length === briefing.route.geometry.length ? actions.route.instructions : undefined}
     />}
     onOpenDetails={onOpenDetails}
