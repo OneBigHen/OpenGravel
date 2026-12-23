@@ -62,3 +62,11 @@ export function useUiLayout(): UiLayout {
 export function clearUiLayoutBoot(): void {
   delete document.documentElement.dataset["ogNextBoot"];
 }
+
+/**
+ * For today's look, which the server always draws first. The first effect runs before the
+ * device's own choice is read, so it asks for that choice instead of trusting what was rendered.
+ */
+export function clearUiLayoutBootIfClassic(): void {
+  if (getUiLayout() !== "next") clearUiLayoutBoot();
+}

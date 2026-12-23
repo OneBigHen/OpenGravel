@@ -548,6 +548,8 @@ the primary button.
 - 2026-12-23: the home's first map, before we know where the rider is, shows the region's best Library rides as real lines
   (paved in route plum, gravel in trail brown), spread out and at most two to a corner; a tap opens the ride. It never shows
   an empty road map with a grey box. On a wide screen the panel is only as tall as what it says.
+- 2026-12-23: the iPhone app opens on the app icon's green with our own mark, in day and night, and that picture stays until the
+  page has painted. No white screen, no second splash, and no moment of the other home on the way in.
 
 ## Open proposals
 
