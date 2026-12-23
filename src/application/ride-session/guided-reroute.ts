@@ -37,6 +37,7 @@ import {
   dirtMetersBetween,
   joinLegs,
   legTurnsBack,
+  metersToPlannedLine,
   nearestAlong,
   plannedSecondsBetween,
   pointAlong,
@@ -83,8 +84,10 @@ export type GuidedRerouteResult =
        * planned line, unchanged. Absent after a full replan.
        */
       readonly rejoin?: {
-        /** Metres of new road before the rider is back on the planned line. */
+        /** Metres of new road before the rejoin point. */
         readonly connectorMeters: number;
+        /** Metres until the rider is on their own ride again: never more than the connector. */
+        readonly backOnRideMeters: number;
         /** Router calls this reroute made. */
         readonly routerCalls: number;
         /** False when the closure check did not answer for the way back: never shown as clear. */
@@ -553,7 +556,12 @@ export function createGuidedReroutePlanner(deps: {
       instructions: picked.spliced.instructions,
       ...(picked.spliced.speedLimits === undefined ? {} : { speedLimits: picked.spliced.speedLimits }),
       ...(picked.spliced.surfaceRuns === undefined ? {} : { surfaceRuns: picked.spliced.surfaceRuns }),
-      rejoin: { connectorMeters: picked.spliced.connectorMeters, routerCalls: targets.length, closureChecked: closuresChecked(picked.candidate) },
+      rejoin: {
+        connectorMeters: picked.spliced.connectorMeters,
+        // A turn-around starts on the ride itself, so only the join says when it is back.
+        backOnRideMeters: turn === null ? metersToPlannedLine(picked.spliced, route.line) : picked.spliced.connectorMeters,
+        routerCalls: targets.length, closureChecked: closuresChecked(picked.candidate),
+      },
     });
   }
 

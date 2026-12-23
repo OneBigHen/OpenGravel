@@ -14,7 +14,7 @@ import type { RideAsk } from "@/ui/next/AskPanel";
 import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
 import type { PlanningSessionStore } from "@/ui/stores/planning-session-store";
 import {
-  departureCommand, directionsCommand, insertStopCommand, loopFromCommand, placeFinishCommand, removeStopCommand, loopHeadingCommand, loopTimeCommand, rideShapeCommand, roadCharacterCommand,
+  clearRideCommand, departureCommand, directionsCommand, insertStopCommand, loopFromCommand, placeFinishCommand, removeStopCommand, loopHeadingCommand, loopTimeCommand, rideShapeCommand, roadCharacterCommand,
   surfacePreferenceCommand, surpriseLoopCommand, type RideDocumentStore,
 } from "@/ui/stores/ride-document-store";
 
@@ -299,12 +299,30 @@ export function useRideAsk(input: {
     });
   }, [settled, movedTo, riding, ask, rideDocumentStore]);
 
+  /** The X on a ride: back to the plain map. One tap on "Go back to …" undoes it. */
+  const close = useCallback(async (name: string): Promise<void> => {
+    setFailure(null);
+    // An answer still on its way must not bring back a ride the rider closed.
+    planningSessionStore.getState().cancel();
+    await leaveOpenRide();
+    opened.current = true;
+    const { document: before } = rideDocumentStore.getState();
+    let steps = 0;
+    // Clearing a trip keeps where the rider is as its start; a second one clears that too.
+    for (let left: RideDocument = before; steps < 2 && (left.intent.start !== null || !isBlank(left)); left = rideDocumentStore.getState().document) {
+      if (rideDocumentStore.getState().dispatch(clearRideCommand(left)).outcome !== "applied") break;
+      steps += 1;
+    }
+    plannerUiStore.getState().setCameraUserOwned(false);
+    setReplaced(name === "" || steps === 0 ? null : { name, steps, revision: rideDocumentStore.getState().document.revision, from: before.revision });
+  }, [leaveOpenRide, planningSessionStore, plannerUiStore, rideDocumentStore]);
+
   const otherWay = useCallback((): void => {
     const { document: current } = rideDocumentStore.getState();
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, goBack, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, asking, failure };
+  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, goBack, close, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, asking, failure };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {

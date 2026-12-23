@@ -22,6 +22,8 @@ const EARTH_RADIUS_METERS = 6_371_000;
 const MIN_OFF_ROUTE_METERS = 35;
 const OFF_ROUTE_FIXES_REQUIRED = 3;
 const MANEUVER_PASS_METERS = 20;
+/** A first turn this close to the line's start is said before the road it starts on. */
+const FIRST_TURN_CLOSE_METERS = 200;
 const AMBIGUOUS_ROUTE_SEPARATION_METERS = 100;
 const AMBIGUOUS_SCORE_MARGIN = 30;
 const SPATIAL_CELL_DEGREES = 0.001;
@@ -417,11 +419,19 @@ function nextManeuver(
   distanceAlongMeters: number,
 ): RouteManeuver | null {
   if (model.mode === "track") return null;
-  return (
-    model.maneuvers.find(
-      (maneuver) => maneuver.atDistanceMeters >= distanceAlongMeters - MANEUVER_PASS_METERS,
-    ) ?? null
+  const index = model.maneuvers.findIndex(
+    (maneuver) => maneuver.atDistanceMeters >= distanceAlongMeters - MANEUVER_PASS_METERS,
   );
+  const next = model.maneuvers[index] ?? null;
+  // A line starts with "continue on this road". Right after a missed turn that
+  // read "Now, East County Line Rd" while the turn that mattered came up: with
+  // the first real turn this close, the turn is what the rider needs.
+  const after = index === 0 ? model.maneuvers[1] : undefined;
+  return next?.kind === "continue" && after !== undefined &&
+    after.kind !== "arrive" &&
+    after.atDistanceMeters - distanceAlongMeters <= FIRST_TURN_CLOSE_METERS
+    ? after
+    : next;
 }
 
 /**

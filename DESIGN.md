@@ -591,6 +591,12 @@ the primary button.
 - 2026-12-23: a trip to a place is titled by the place ("New Hope"), and the road that sets each way apart comes first in the line under it ("Via River Rd"). A held spot on the map is
   marked while its menu is open, so "Ride here" has a here.
 
+- 2026-12-23 Every ride on the home has an X beside its name (owner: "no way to x out and go back to original screen").
+  It leaves the plain map around the rider, and "Go back to …" undoes it. It also stops a search still running.
+- 2026-12-23 A re-plan while riding keeps the street view. It never shows the whole ride from above: on a missed turn
+  the next street matters. A map the rider is holding is left alone. "Back on your ride in" counts to the first metre
+  shared with the ride, and a first turn within 200 m is said before the road the line starts on.
+
 ## Open proposals
 
 (none)

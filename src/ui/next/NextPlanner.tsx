@@ -39,7 +39,7 @@ import { Icon } from "@/ui/next/icons";
 import { RideCard, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
 import { askAgain, askLabel, askOf, firstAsk, isBlank, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
-import { OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
+import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { RideOpening } from "@/ui/ride/RideOpening";
 import {
@@ -151,7 +151,7 @@ export function NextPlanner({
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
-  const { ask, goTo, addStop, rideRoad, removeStop, leaveAt, goBack, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
+  const { ask, goTo, addStop, rideRoad, removeStop, leaveAt, goBack, close, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
     document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
@@ -203,24 +203,27 @@ export function NextPlanner({
   const held = session.selectionSource === "rider";
   useEffect(() => { if (readingId !== null && !held) select(readingId); }, [readingId, held, select]);
 
+  /** No ride on the screen: not planned yet, or closed with its X. */
+  const bare = start === null && !restoring && isBlank(document);
   // Low: the set the cards show. Pulled up: only the one being read about.
   const only = level !== "low" && ride !== undefined ? ride.card.routeId : null;
   const drawn = useMemo(() => ({
     ...scene, quietChoices: true, points: scene.points.filter((point) => !farEnds.has(point.id)),
-    routes: scene.routes.filter((route) => (only === null ? order.length === 0 || (order as readonly string[]).includes(route.id) : route.id === only))
+    routes: (bare ? [] : scene.routes).filter((route) => (only === null ? order.length === 0 || (order as readonly string[]).includes(route.id) : route.id === only))
       // Each line wears its own time, the same figure its choice below shows.
       .map((route) => {
         const seconds = rides.find((entry) => entry.card.routeId === route.id)?.card.durationSeconds;
         const time = seconds === undefined ? null : clockLength(seconds);
         return { ...route, label: only !== null || rides.length < 2 || route.label === undefined || time === null ? undefined : { ...route.label, text: `${time.value} ${time.unit}` } };
       }),
-  }), [scene, only, order, rides, farEnds]);
+  }), [scene, bare, only, order, rides, farEnds]);
   // Nothing of the rider's own yet: the region's best rides stand on the map, each one a tap from its page.
-  const openingRides = useOpeningRides(start === null && order.length === 0 && !restoring && isBlank(document));
+  const openingRides = useOpeningRides(bare && order.length === 0);
   const shown = useMemo(() => (openingRides.length === 0 ? drawn : { ...drawn, showcase: true, routes: openingRides }), [drawn, openingRides]);
+  const here = riderPosition?.coordinate ?? null;
   const drawnKey = useMemo(() => drawnRoutesKey(drawn), [drawn]);
-  const fitExtent = useMemo(() => (start === null && drawnKey === null ? OPENING_EXTENT : sceneExtent(drawn)), [drawn, drawnKey, start]);
-  const fitKey = cameraUserOwned ? null : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
+  const fitExtent = useMemo(() => (start === null && drawnKey === null ? (here === null ? OPENING_EXTENT : aroundExtent(here)) : sceneExtent(drawn)), [drawn, drawnKey, start, here]);
+  const fitKey = cameraUserOwned ? null : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}${here === null ? "" : ":here"}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
 
   const onIntent = useCallback((intent: MapIntent): void => {
     if (intent.type === "camera-changed") { plannerUiStore.getState().setCameraUserOwned(true); return; }
@@ -301,7 +304,7 @@ export function NextPlanner({
     ...shareSourceFromRide(document, { segments: [activeRoute.geometry] }, { distanceMeters: activeRoute.distanceMeters, durationSeconds: activeRoute.durationSeconds }, null),
     title: shareName,
   }), [activeRoute, document, shareName]);
-  const currentAsk: RideAsk = loop && document.intent.time.kind === "budget" ? askOf(document) : firstAsk(document);
+  const currentAsk: RideAsk = (loop || bare) && document.intent.time.kind === "budget" ? askOf(document) : firstAsk(document);
   // A named ride says its name on its card; the pill then only offers others.
   const askWords = askLabel(minute === null ? { ...currentAsk, leaveAt: null } : currentAsk, Date.parse(minute ?? ""));
   const via = viewModel.itinerary.find((row) => row.kind === "stop")?.label;
@@ -309,7 +312,7 @@ export function NextPlanner({
   const waiting = restoring || opening || locating || setting || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
-  const problem = startError ?? rideStart.message ?? (viewModel.failed ? viewModel.errorMessage ?? "No rides came back." : failure);
+  const problem = startError ?? rideStart.message ?? (viewModel.failed && !bare ? viewModel.errorMessage ?? "No rides came back." : failure);
   // Opened from My rides, this line is already saved: Save must not keep a second copy.
   const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
   const ridePacks = useRidePacks();
@@ -355,6 +358,8 @@ export function NextPlanner({
         <div ref={headRef} onPointerDown={onPointerDown}>
           <button type="button" className="og-next__grip" data-testid="next-grip" aria-expanded={level !== "low"} disabled={ride === undefined} onClick={step}
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
+          {bare || restoring || opening ? null : <button type="button" className="og-next__x" data-testid="next-close" aria-label="Close this ride"
+            onClick={() => { setLevel("low"); setStartError(null); void close(shareName); }}><Icon name="remove" /></button>}
           {rides.length > 0 ? (
             <>
               {ride === undefined ? null : <button type="button" className="og-next__lead" data-testid="next-ride-lead" aria-expanded={level !== "low"} onClick={wide ? undefined : step}>

@@ -5,10 +5,14 @@ import { useEffect, useState } from "react";
 import type { RouteScene } from "@/application/map/types";
 import { decodeLine } from "@/application/route-library/geometry";
 import type { OpeningRide } from "@/application/route-library/opening";
+import type { Coordinate } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 
 /** Where the map looks before it knows where the rider is: Harrisburg to New York, Baltimore to the Poconos. */
 export const OPENING_EXTENT = { minLon: -77.5, minLat: 39.35, maxLon: -74.1, maxLat: 41.75 };
+
+/** The rides around a rider who has closed theirs: about an hour's ride each way. */
+export const aroundExtent = ({ lat, lon }: Coordinate) => ({ minLon: lon - 0.45, minLat: lat - 0.36, maxLon: lon + 0.45, maxLat: lat + 0.36 });
 
 const NONE: readonly RouteScene[] = [];
 /** Kept for the visit: coming back to the empty home does not ask again. */
