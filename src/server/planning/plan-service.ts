@@ -156,6 +156,12 @@ import {
   type FunGeneratorReport,
 } from "@/application/planner/atlas-generators";
 
+/**
+ * Lets every other request in before the next long sum. One process answers the
+ * whole site, and a rider opening the Library may not wait for somebody's loop.
+ */
+const breathe = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve); });
+
 /** The deployment's scoring policy; its version is the default bundle version. */
 export const ROUTE_POLICY = PA_NJ_ROUTE_POLICY_VNEXT_1;
 
@@ -1100,6 +1106,7 @@ async function planRideAttempt(
     spurMode = "warn";
     try { return rank(from); } finally { spurMode = "reject"; }
   };
+  await breathe();
   let pipeline = rankPool(candidates);
   if (fullPlan && riderEnabled && atlasEnabled && pipeline.candidates.length > 0 && atlasCallBudget > 0) {
     const request = parsed.value.request;
@@ -1223,6 +1230,7 @@ async function planRideAttempt(
       verify: async (proposed, searchSignal) => {
         const own = await assessRoads([...candidates, ...proposed], searchSignal);
         roads = own;
+        await breathe();
         return eligibleFrom(proposed, rank(proposed, value => own?.evaluate(value.geometry) ?? null));
       },
     }) : curvy ? await searchCurvyEnvelope({
@@ -1234,6 +1242,7 @@ async function planRideAttempt(
       verify: async (proposed, searchSignal) => {
         const own = await assessRoads([...candidates, ...proposed], searchSignal);
         roads = own;
+        await breathe();
         return eligibleFrom(proposed, rank(proposed, value => own?.evaluate(value.geometry) ?? null));
       },
     }) : await searchRiderEnvelope({
@@ -1246,12 +1255,14 @@ async function planRideAttempt(
       verify: async (proposed, searchSignal) => {
         const own = await assessRoads([...candidates, ...proposed], searchSignal);
         roads = own;
+        await breathe();
         return eligibleFrom(proposed, rank(proposed, value => own?.evaluate(value.geometry) ?? null));
       },
     });
     riderCalls += result.calls;
     riderTrials = result.trials;
     if (result.candidate !== null) {
+      await breathe();
       const selected = adoptRiderRoute(result.candidate, candidates, candidate => roads?.evaluate(candidate.geometry) ?? null);
       if (selected !== null) {
         preferredRoute = { candidate: result.candidate, others: candidates };
@@ -1275,6 +1286,7 @@ async function planRideAttempt(
     const shownLine = pipeline.candidates[pipeline.roles["best-ride"] ?? pipeline.selectedIndex ?? 0]?.geometry;
     const shown = shownLine === undefined ? undefined : candidates.find(candidate => sameLine(candidate.geometry, shownLine));
     if (gravel !== undefined && (shown === undefined || shareOf(shown) < MIXED_LOOP_MIN_UNPAVED)) {
+      await breathe();
       const selected = preferBestRide(gravel, candidates, candidate => roads?.evaluate(candidate.geometry) ?? null);
       if (selected !== null && selected.candidates.length > 1) {
         preferredRoute = { candidate: gravel, others: candidates };
@@ -1309,6 +1321,7 @@ async function planRideAttempt(
     if (refined !== null) {
       const ownRoads = await assessRoads([refined]);
       const others = pipeline.candidates.filter((_, at) => at !== index).map((kept) => candidates.find((candidate) => sameLine(candidate.geometry, kept.geometry))).filter((candidate): candidate is ProviderCandidate => candidate !== undefined);
+      await breathe();
       const refinedPipeline = rebuildPreferred(refined, others, candidate => candidate === refined ? ownRoads?.evaluate(candidate.geometry) ?? null : roadVerdict(candidate));
       if (refinedPipeline !== null) { pipeline = refinedPipeline; preferredRoute = { candidate: refined, others }; }
     }

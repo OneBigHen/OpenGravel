@@ -19,7 +19,13 @@ const ON_ROAD_METERS = 20;
 const NEAR_POINT_METERS = 30;
 /** Record lines are sampled at most this far apart. */
 const SAMPLE_METERS = 25;
-const CELL_DEGREES = 0.01;
+/**
+ * Grid squares of about 110 m by 85 m: every distance asked about is far
+ * smaller, so whatever is near enough lies in a point's own square or one beside it.
+ */
+const CELL_DEGREES = 0.001;
+/** One number per square; the world is 360,000 squares around. */
+const ROW = 1_000_000;
 
 export interface RouteMatch {
   readonly strength: "traverses" | "touches" | "none";
@@ -29,7 +35,8 @@ export interface RouteMatch {
 
 export interface RouteIndex {
   readonly box: BoundingBox;
-  nearestMeters(point: Coordinate): number;
+  /** Whether the route passes within `meters` of a point. For road-width distances, up to 40 m. */
+  passesWithin(point: Coordinate, meters: number): boolean;
 }
 
 export function boundingBoxOf(points: readonly Coordinate[]): BoundingBox {
@@ -65,38 +72,52 @@ export function padBox(box: BoundingBox, meters: number): BoundingBox {
 
 /** A grid over the route's segments, so each lookup scans only its neighborhood. */
 export function indexRoute(geometry: readonly Coordinate[]): RouteIndex {
-  const cells = new Map<string, Array<readonly [Coordinate, Coordinate]>>();
+  const cells = new Map<number, number[]>();
+  const cell = (degrees: number): number => Math.floor(degrees / CELL_DEGREES);
+  const add = (x: number, y: number, segment: number): void => {
+    const key = x * ROW + y;
+    const list = cells.get(key);
+    if (list === undefined) cells.set(key, [segment]);
+    else if (list.at(-1) !== segment) list.push(segment);
+  };
   for (let index = 1; index < geometry.length; index += 1) {
     const start = geometry[index - 1]!;
     const end = geometry[index]!;
-    const box = boundingBoxOf([start, end]);
-    for (let x = Math.floor(box.west / CELL_DEGREES); x <= Math.floor(box.east / CELL_DEGREES); x += 1) {
-      for (let y = Math.floor(box.south / CELL_DEGREES); y <= Math.floor(box.north / CELL_DEGREES); y += 1) {
-        const key = `${x}:${y}`;
-        const list = cells.get(key);
-        if (list === undefined) cells.set(key, [[start, end]]);
-        else list.push([start, end]);
-      }
+    // Column by column along the segment, so a long diagonal fills the squares it crosses and not its whole box.
+    const [left, right] = start.lon <= end.lon ? [start, end] : [end, start];
+    const upright = right.lon === left.lon;
+    const rise = upright ? 0 : (right.lat - left.lat) / (right.lon - left.lon);
+    for (let x = cell(left.lon); x <= cell(right.lon); x += 1) {
+      const from = upright ? left.lat : left.lat + rise * (Math.max(left.lon, x * CELL_DEGREES) - left.lon);
+      const to = upright ? right.lat : left.lat + rise * (Math.min(right.lon, (x + 1) * CELL_DEGREES) - left.lon);
+      for (let y = cell(Math.min(from, to)); y <= cell(Math.max(from, to)); y += 1) add(x, y, index);
     }
   }
   const single = geometry.length === 1 ? geometry[0] : undefined;
   return {
     box: boundingBoxOf(geometry),
-    nearestMeters(point) {
-      if (single !== undefined) return haversine(point, single);
-      let best = Number.POSITIVE_INFINITY;
-      const x = Math.floor(point.lon / CELL_DEGREES);
-      const y = Math.floor(point.lat / CELL_DEGREES);
+    passesWithin(point, meters) {
+      if (single !== undefined) return haversine(point, single) <= meters;
+      const x = cell(point.lon);
+      const y = cell(point.lat);
       for (let dx = -1; dx <= 1; dx += 1) {
         for (let dy = -1; dy <= 1; dy += 1) {
-          for (const [start, end] of cells.get(`${x + dx}:${y + dy}`) ?? []) {
-            best = Math.min(best, pointToSegmentDistanceMeters(point, start, end));
+          for (const segment of cells.get((x + dx) * ROW + y + dy) ?? []) {
+            if (pointToSegmentDistanceMeters(point, geometry[segment - 1]!, geometry[segment]!) <= meters) return true;
           }
         }
       }
-      return best;
+      return false;
     },
   };
+}
+
+/** Records come from a shared snapshot and outlive the plan, so each box is worked out once. */
+const recordBoxes = new WeakMap<readonly Coordinate[], BoundingBox>();
+function recordBox(line: readonly Coordinate[]): BoundingBox {
+  let box = recordBoxes.get(line);
+  if (box === undefined) { box = padBox(boundingBoxOf(line), ON_ROAD_METERS); recordBoxes.set(line, box); }
+  return box;
 }
 
 /** The record's line as evenly spaced samples, each standing for its share of length. */
@@ -120,18 +141,18 @@ function samples(line: readonly Coordinate[]): { readonly points: Coordinate[]; 
 
 export function matchRecord(route: RouteIndex, geometry: RoadAuthorityGeometry): RouteMatch {
   if (geometry.type === "point") {
-    const near = route.nearestMeters(geometry.coordinate) <= NEAR_POINT_METERS;
+    const near = route.passesWithin(geometry.coordinate, NEAR_POINT_METERS);
     return { strength: near ? "touches" : "none", overlapMeters: 0 };
   }
   if (geometry.coordinates.length < 2) return { strength: "none", overlapMeters: 0 };
-  if (!boxesIntersect(padBox(boundingBoxOf(geometry.coordinates), ON_ROAD_METERS), route.box)) {
+  if (!boxesIntersect(recordBox(geometry.coordinates), route.box)) {
     return { strength: "none", overlapMeters: 0 };
   }
   const { points, lengthMeters } = samples(geometry.coordinates);
   const each = points.length <= 1 ? 0 : lengthMeters / (points.length - 1);
   let onRoad = 0;
   for (const point of points) {
-    if (route.nearestMeters(point) <= ON_ROAD_METERS) onRoad += 1;
+    if (route.passesWithin(point, ON_ROAD_METERS)) onRoad += 1;
   }
   if (onRoad === 0) return { strength: "none", overlapMeters: 0 };
   const overlapMeters = Math.max(0, onRoad - 1) * each;
