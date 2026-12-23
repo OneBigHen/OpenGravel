@@ -50,12 +50,14 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
     // The first ride, then the rest of the set.
     await expect.poll(() => answered).toBe(2);
-    const before = await cards(page).allInnerTexts();
+    // The sunset line counts minutes from now, so it may tick over in between.
+    const shown = async (): Promise<string[]> => (await cards(page).allInnerTexts()).map((text) => text.replace(/.* after sunset\n?/, ""));
+    const before = await shown();
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Library" }).click();
     await expect(page).toHaveURL(/\/explore/);
     await page.getByRole("link", { name: "Ride", exact: true }).click();
     await expect(cards(page).first()).toBeVisible();
-    await expect.poll(() => cards(page).allInnerTexts()).toEqual(before);
+    await expect.poll(shown).toEqual(before);
     expect(asked).toBe(2);
     // "Show other rides" is still a new plan.
     await page.getByTestId("next-other").click();
