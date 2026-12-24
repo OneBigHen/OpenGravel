@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
 import { buildProviderRequest } from "@/application/planner/build-plan-request";
-import { cutLine, heldAgainst, placesAlong, stretchOn, stretchWorthKeeping, throughKept } from "@/application/planner/keep-stretch";
+import { cutLine, fewerPoints, heldAgainst, placesAlong, stretchOn, stretchWorthKeeping, throughKept } from "@/application/planner/keep-stretch";
 import { authorRoadSpan, moveRoadSpan } from "@/application/planner/road-span-authoring";
 import { chainage } from "@/application/ride-session/rejoin-splice";
 import { haversine } from "@/domain/geometry/analysis";
@@ -36,6 +36,24 @@ describe("a ride against a kept stretch", () => {
     expect(heldAgainst(span, EAST_SIDE, half)).toMatchObject({ verdict: "partly" });
     expect(heldAgainst(span, EAST_SIDE, steps(at(0, 50), at(200, 50))).verdict).toBe("lost");
     expect(heldAgainst(span, EAST_SIDE, steps(at(-300, 0), at(-300, 100))).verdict).toBe("lost");
+  });
+
+  it("is not kept by a ride that leaves the road in the middle for another one beside it", () => {
+    const detour = [...steps(at(0, 0), at(100, 0)), ...steps(at(100, 0), at(100, 40)), ...steps(at(100, 40), at(120, 40)), ...steps(at(120, 40), at(120, 60)), ...steps(at(120, 60), at(100, 60)), ...steps(at(100, 60), at(100, 100)), at(100, 100)];
+    expect(heldAgainst(span, EAST_SIDE, detour).verdict).toBe("partly");
+  });
+
+  it("is kept once it is ridden the right way, even when part of it was ridden backwards before", () => {
+    const [south, north] = [at(100, 20), at(100, 80)];
+    const backThenForth = [...steps(at(200, 80), north), ...steps(north, south), ...steps(south, at(90, 20)), ...steps(at(90, 20), south), ...steps(south, north), ...steps(north, at(200, 80)), at(200, 80)];
+    expect(heldAgainst(span, EAST_SIDE, backThenForth).verdict).toBe("kept");
+    // The same ride without the second pass only ever goes against it.
+    expect(heldAgainst(span, EAST_SIDE, backThenForth.slice(0, 120)).verdict).toBe("partly");
+  });
+
+  it("is not fooled by a line with few points that goes in and comes straight back out", () => {
+    const [south, middle] = [at(100, 20), at(100, 50)];
+    expect(heldAgainst(span, EAST_SIDE, [at(100, 0), south, middle, south, at(100, 0)]).verdict).toBe("partly");
   });
 
   it("says unknown, never kept, when the stretch itself cannot be read", () => {
@@ -88,6 +106,18 @@ describe("finding a kept stretch on a ride", () => {
     const found = stretchOn(twice, EAST_SIDE)!;
     const cut = cutLine(twice, chainage(twice), found.fromMeters, found.toMeters);
     expect(haversine(cut.at(-1)!, EAST_SIDE.at(-1)!)).toBeLessThan(5);
+  });
+});
+
+describe("a stretch in few enough points to send", () => {
+  it("keeps its ends and its bends, and leaves a short line alone", () => {
+    const winding = Array.from({ length: 4_000 }, (_, index) => ({ lon: -76 + 0.0012 * Math.sin(index / 60), lat: 40.6 + index * 0.00002 }));
+    const fewer = fewerPoints(winding);
+    expect(fewer.length).toBeLessThanOrEqual(256);
+    expect([fewer[0], fewer.at(-1)]).toEqual([winding[0], winding.at(-1)]);
+    expect(Math.abs(chainage(fewer).at(-1)! - chainage(winding).at(-1)!)).toBeLessThan(20);
+    expect(heldAgainst({ ...span, anchorRefs: [winding[0]!, winding.at(-1)!] }, fewer, winding).verdict).toBe("kept");
+    expect(fewerPoints(EAST_SIDE)).toBe(EAST_SIDE);
   });
 });
 

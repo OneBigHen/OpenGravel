@@ -781,9 +781,10 @@ export function createGuidedReroutePlanner(deps: {
 
       if (addedStops.length > 0) lastRejoin = { planningGeneration, connectorStart: position };
       const detours: readonly RerouteDetour[] = input.followLine === true ? [] : [...addedStops, ...(input.detour === undefined ? [] : [input.detour])];
-      const built = await buildRerouteRequest(
+      const requestFor = (withoutKept: boolean) => buildRerouteRequest(
         {
-          currentPosition: navigation.position.coordinate,
+          withoutKept,
+          currentPosition: position,
           authoredIntent: loaded.document.intent,
           remainingStopIds: navigation.remainingStopIds,
           completedStopIds: navigation.completedStopIds,
@@ -801,16 +802,28 @@ export function createGuidedReroutePlanner(deps: {
           resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null,
         },
       );
+      let built = await requestFor(false);
+      // The stored line of a kept road can be gone from this phone: that road is left out, not the way back.
+      if (!built.ok) built = await requestFor(true);
       if (!built.ok) return { status: "unavailable", reason: "constraints-unresolved" };
       deps.provider.beginAttempt({
         rideId: navigation.plan.rideId,
         rideRevision: navigation.plan.rideRevision,
         planningGeneration,
       });
-      const answer = await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal);
+      const usable = (candidate: ProviderCandidate | undefined): candidate is ProviderCandidate => candidate !== undefined && candidate.geometry.length >= 2;
+      let chosen = built.throughKept
+        ? await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal).then(pickOf, () => undefined)
+        : pickOf(await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal));
       if (input.signal.aborted) throw input.signal.reason;
-      const chosen = pickOf(answer);
-      if (chosen === undefined || chosen.geometry.length < 2) return { status: "unavailable", reason: "no-route" };
+      if (!usable(chosen) && built.throughKept) {
+        // A closed road can make the one the rider keeps out of reach. A way back matters more than that road.
+        built = await requestFor(true);
+        if (!built.ok) return { status: "unavailable", reason: "constraints-unresolved" };
+        chosen = pickOf(await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal));
+        if (input.signal.aborted) throw input.signal.reason;
+      }
+      if (!usable(chosen)) return { status: "unavailable", reason: "no-route" };
       // Standing inside an avoided spot, the router starts at the nearest road
       // outside it. A line that starts away from the rider is not a route from
       // here: say so and keep the old one rather than draw a jump.

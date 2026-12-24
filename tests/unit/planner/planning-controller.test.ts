@@ -439,6 +439,32 @@ describe("a change that leaves the answer as it is", () => {
     await flush();
     expect(controller.snapshot().committedBundle?.rideRevision).toBe(5);
   });
+
+  it("brings back the rides and the choice a new question took the place of, without asking again", async () => {
+    const { controller, alpha } = await settled();
+    controller.selectRoute(asRouteCandidateId("alpha-1"));
+    void begin(controller, 5);
+    await flush();
+    alpha.settle(1, [rawCandidate("alpha")]);
+    await flush();
+    expect(controller.carry({ rideId: RIDE_ID, fromRevision: 4, rideRevision: 6 })).toBe(true);
+    const after = controller.snapshot();
+    expect(after).toMatchObject({ phase: "ready", identity: { rideRevision: 6 }, selectedRouteId: "alpha-1", selectionSource: "rider" });
+    expect(after.committedBundle?.candidates).toHaveLength(2);
+    expect(alpha.calls).toHaveLength(2);
+  });
+
+  it("going back while the new question is still being answered drops that answer when it arrives", async () => {
+    const { controller, alpha } = await settled();
+    void begin(controller, 5);
+    await flush();
+    expect(controller.carry({ rideId: RIDE_ID, fromRevision: 4, rideRevision: 6 })).toBe(true);
+    alpha.settle(1, [rawCandidate("alpha")]);
+    await flush();
+    const after = controller.snapshot();
+    expect(after).toMatchObject({ phase: "ready", identity: { rideRevision: 6 } });
+    expect(after.committedBundle?.candidates).toHaveLength(2);
+  });
 });
 
 describe("asking for the same loop again (QA-13)", () => {

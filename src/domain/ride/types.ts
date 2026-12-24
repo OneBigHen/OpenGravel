@@ -227,7 +227,7 @@ export interface RoadSpanConstraint {
   readonly mode: "must" | "prefer" | "avoid";
   readonly direction: "forward" | "reverse" | "either";
   readonly roadEntityId?: RoadEntityId;
-  /** What the rider calls it: "Mountain Rd". Copy only, it never changes a route. */
+  /** What the rider calls it: "Mountain Rd". Set by "Keep this stretch" and by nothing else: see `isKeptStretch`. */
   readonly label?: string;
   readonly geometryRef: GeometryRef;
   readonly anchorRefs: readonly Coordinate[];

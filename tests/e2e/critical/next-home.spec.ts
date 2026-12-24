@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { RoutePlanRequestBody } from "../../../src/application/planner/ports/route-plan-contract";
+import type { RoutePlanRequestBody, RoutePlanSuccessBody } from "../../../src/application/planner/ports/route-plan-contract";
 import { encodeLine } from "@/application/route-library/geometry";
 import { encodeIndex } from "@/application/route-library/index-codec";
 
@@ -403,7 +403,19 @@ test.describe("the redesigned home", () => {
     let refuse = false;
     await page.route("**/api/route-plan", async (route) => {
       asked.push(route.request().postDataJSON() as RoutePlanRequestBody);
-      if (!refuse) { await route.fallback(); return; }
+      if (!refuse) {
+        // The canned rides are a mile long: the same shapes at the size of a ride, so there is a part of one to keep.
+        const response = await route.fetch();
+        const body = await response.json() as RoutePlanSuccessBody;
+        if (!response.ok() || body.bundle === undefined) { await route.fulfill({ response }); return; }
+        const candidates = body.bundle.candidates.map((candidate) => {
+          const from = candidate.geometry[0]!;
+          return { ...candidate, distanceMeters: candidate.distanceMeters * 20, durationSeconds: candidate.durationSeconds * 20,
+            geometry: candidate.geometry.map(({ lon, lat }) => ({ lon: from.lon + (lon - from.lon) * 20, lat: from.lat + (lat - from.lat) * 20 })) };
+        });
+        await route.fulfill({ response, json: { ...body, bundle: { ...body.bundle, candidates } } });
+        return;
+      }
       await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "constraint-conflict", message: "No eligible route honors your 1 road span.", recoverable: true } }) });
     });
     await openNext(page);

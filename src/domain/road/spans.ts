@@ -44,6 +44,9 @@ import { deepFreeze } from "../util/freeze";
 /** How a span must be treated (03 §12): keep it, prefer it, or avoid it. */
 export type RoadSpanMode = "must" | "prefer" | "avoid";
 
+/** The one road "Keep this stretch" holds in a ride. A road required in the planner's own panel has no name, and its own rules. */
+export const isKeptStretch = (span: { readonly mode: RoadSpanMode; readonly label?: string }): boolean => span.mode === "must" && span.label !== undefined;
+
 /** Which way along the span the rider intends to travel (03 §12). */
 export type SpanDirection = "forward" | "reverse" | "either";
 
@@ -269,19 +272,80 @@ export function anchorTraversalDirection(
   return "unmatched";
 }
 
-/** One bounded-resolution coverage measurement of a span against a route. */
+/** One bounded-resolution measurement of a span against a route. */
 interface CoverageMeasurement {
   readonly coveredMeters: number;
   readonly totalMeters: number;
+  /** How much of it the route rides from its first point to its last, in that order, and how much the other way. */
+  readonly forwardMeters: number;
+  readonly reverseMeters: number;
+}
+
+interface NearSegment { readonly start: Coordinate; readonly end: Coordinate; readonly from: number; readonly meters: number }
+
+const METERS_PER_DEGREE = 111_320;
+
+/** The parts of the route that can come within `toleranceMeters` of the span at all, each with how far along the route it is. */
+function segmentsNear(spanLine: readonly Coordinate[], routeLine: readonly Coordinate[], toleranceMeters: number): readonly NearSegment[] {
+  let [west, east, south, north] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const { lon, lat } of spanLine) {
+    west = Math.min(west, lon); east = Math.max(east, lon);
+    south = Math.min(south, lat); north = Math.max(north, lat);
+  }
+  const padLat = (toleranceMeters * 1.5) / METERS_PER_DEGREE;
+  const padLon = padLat / Math.max(0.05, Math.cos((Math.max(Math.abs(south), Math.abs(north)) * Math.PI) / 180));
+  const near: NearSegment[] = [];
+  let walked = 0;
+  for (let index = 0; index + 1 < routeLine.length; index += 1) {
+    const [start, end] = [routeLine[index]!, routeLine[index + 1]!];
+    const meters = haversine(start, end);
+    if (Math.max(start.lon, end.lon) >= west - padLon && Math.min(start.lon, end.lon) <= east + padLon
+      && Math.max(start.lat, end.lat) >= south - padLat && Math.min(start.lat, end.lat) <= north + padLat) near.push({ start, end, from: walked, meters });
+    walked += meters;
+  }
+  return near;
+}
+
+/** Each time the route is within `toleranceMeters` of a point: how far along the route that is. */
+function passesBy(point: Coordinate, near: readonly NearSegment[], toleranceMeters: number): readonly number[] {
+  const padLat = (toleranceMeters * 1.5) / METERS_PER_DEGREE;
+  const padLon = padLat / Math.max(0.05, Math.cos((point.lat * Math.PI) / 180));
+  const passes: number[] = [];
+  for (const { start, end, from, meters } of near) {
+    if (Math.min(start.lat, end.lat) > point.lat + padLat || Math.max(start.lat, end.lat) < point.lat - padLat
+      || Math.min(start.lon, end.lon) > point.lon + padLon || Math.max(start.lon, end.lon) < point.lon - padLon) continue;
+    if (pointToSegmentDistanceMeters(point, start, end) <= toleranceMeters) passes.push(from + meters * projectOnSegment(point, start, end).fraction);
+  }
+  return passes;
+}
+
+/**
+ * The most of a span ridden in one order: its sampled pieces, each used at one
+ * of the times the route goes by it, as long a run as possible with those times
+ * going up. A road ridden backwards has them going down, whatever else the ride
+ * does before or after, so it cannot pass for the right way round.
+ */
+function metersInOrder(pieces: readonly { readonly passes: readonly number[]; readonly meters: number }[]): number {
+  const times = [...new Set(pieces.flatMap(({ passes }) => passes))].sort((first, second) => first - second);
+  const rank = new Map(times.map((at, index) => [at, index + 1]));
+  // `most` answers "the best run ending at or before this time" (a Fenwick tree of maxima).
+  const most = new Float64Array(times.length + 1);
+  const upTo = (at: number): number => { let best = 0; for (let index = at; index > 0; index -= index & -index) best = Math.max(best, most[index]!); return best; };
+  for (const { passes, meters } of pieces) {
+    // Every pass is asked before any is written, so one piece is never used twice.
+    const runs = passes.map((at) => ({ at: rank.get(at)!, run: upTo(rank.get(at)! - 1) + meters }));
+    for (const { at, run } of runs) for (let index = at; index < most.length; index += index & -index) most[index] = Math.max(most[index]!, run);
+  }
+  return upTo(times.length);
 }
 
 /**
  * Measures how much of `spanLine` lies within the on-route tolerance of
- * `routeLine`. Each span segment is divided into sub-intervals of at most
- * `coverageSampleMeters` and the sub-interval's midpoint is tested, so the
- * measurement is deterministic, bounded in cost, and honest about its
- * resolution: coverage is reported to roughly one sample per sub-interval, not
- * as an exact arc-length integral.
+ * `routeLine`. The span is divided into even pieces of at most
+ * `coverageSampleMeters` along each of its segments and each piece's midpoint is
+ * tested, so the measurement is deterministic, bounded in cost, and honest about
+ * its resolution: coverage is reported to roughly one piece, not as an exact
+ * arc-length integral.
  */
 function measureCoverage(
   spanLine: readonly Coordinate[],
@@ -295,6 +359,8 @@ function measureCoverage(
     policy.coverageSampleMeters > 0
       ? policy.coverageSampleMeters
       : SPAN_COVERAGE_SAMPLE_METERS;
+  const near = segmentsNear(spanLine, routeLine, policy.onRouteToleranceMeters);
+  const pieces: { passes: readonly number[]; meters: number }[] = [];
   let totalMeters = 0;
   let coveredMeters = 0;
   for (let index = 0; index + 1 < spanLine.length; index += 1) {
@@ -308,22 +374,21 @@ function measureCoverage(
     const partMeters = segmentMeters / parts;
     for (let part = 0; part < parts; part += 1) {
       const fraction = (part + 0.5) / parts;
-      const sample: Coordinate = {
+      const passes = passesBy({
         lon: start.lon + (end.lon - start.lon) * fraction,
         lat: start.lat + (end.lat - start.lat) * fraction,
-      };
-      if (distanceToLineMeters(sample, routeLine) <= policy.onRouteToleranceMeters) {
-        coveredMeters += partMeters;
-      }
+      }, near, policy.onRouteToleranceMeters);
+      if (passes.length > 0) coveredMeters += partMeters;
+      pieces.push({ passes, meters: partMeters });
     }
   }
-  return { coveredMeters, totalMeters };
+  return { coveredMeters, totalMeters, forwardMeters: metersInOrder(pieces), reverseMeters: metersInOrder(pieces.reverse()) };
 }
 
 function spanEvaluation(
   spanId: RoadSpanId,
   status: SpanSatisfaction,
-  measured: CoverageMeasurement,
+  measured: Pick<CoverageMeasurement, "coveredMeters" | "totalMeters">,
   note?: string,
 ): SpanEvaluation {
   return note === undefined
@@ -367,42 +432,6 @@ function unmeasurableReason(
   return null;
 }
 
-/** Every time the route comes within `toleranceMeters` of a point: how far along it is nearest, in riding order. */
-function passesBy(point: Coordinate, line: readonly Coordinate[], toleranceMeters: number): readonly number[] {
-  const passes: number[] = [];
-  let walked = 0;
-  let open: { at: number; off: number } | null = null;
-  for (let index = 0; index + 1 < line.length; index += 1) {
-    const [start, end] = [line[index]!, line[index + 1]!];
-    const meters = haversine(start, end);
-    const foot = projectOnSegment(point, start, end);
-    const off = haversine(point, foot.point);
-    if (off <= toleranceMeters) {
-      if (open === null || off < open.off) open = { at: walked + meters * foot.fraction, off };
-    } else if (open !== null) {
-      passes.push(open.at);
-      open = null;
-    }
-    walked += meters;
-  }
-  return open === null ? passes : [...passes, open.at];
-}
-
-/**
- * Whether the route really comes by the anchors one after the other. The
- * nearest *later vertex* of {@link anchorsInOrder} exists for almost any order
- * on a loop, so a loop taking a road backwards counted as taking it forwards.
- */
-function ridesInOrder(passes: readonly (readonly number[])[]): boolean {
-  let reached = Number.NEGATIVE_INFINITY;
-  for (const at of passes) {
-    const next = at.find((along) => along > reached);
-    if (next === undefined) return false;
-    reached = next;
-  }
-  return true;
-}
-
 type DirectionVerdict = "honored" | "violated" | "unverifiable";
 
 /**
@@ -415,14 +444,18 @@ function directionVerdict(
   span: ResolvedRoadSpan,
   route: SpanRouteGeometry,
   policy: SpanEvaluationPolicy,
+  measured: CoverageMeasurement,
 ): DirectionVerdict {
   if (span.direction === "either") return "honored";
   if (span.anchorRefs.length < 2) return "unverifiable";
-  const passes = span.anchorRefs.map((anchor) => passesBy(anchor, route.geometry, policy.onRouteToleranceMeters));
-  if (passes.some((at) => at.length === 0)) return "unverifiable";
-  const backwards = [...passes].reverse();
-  if (ridesInOrder(span.direction === "forward" ? passes : backwards)) return "honored";
-  return ridesInOrder(span.direction === "forward" ? backwards : passes) ? "violated" : "unverifiable";
+  const near = segmentsNear(span.anchorRefs, route.geometry, policy.onRouteToleranceMeters);
+  if (!span.anchorRefs.every((anchor) => passesBy(anchor, near, policy.onRouteToleranceMeters).length > 0)) return "unverifiable";
+  // The anchors say which way is forward; the stored line can run either way between them.
+  const [first, last] = [span.anchorRefs[0]!, span.anchorRefs.at(-1)!];
+  const [head, tail] = [span.geometry[0]!, span.geometry.at(-1)!];
+  const alongLine = haversine(first, head) + haversine(last, tail) <= haversine(first, tail) + haversine(last, head);
+  const wanted = (span.direction === "forward") === alongLine ? measured.forwardMeters : measured.reverseMeters;
+  return wanted / measured.totalMeters + COVERAGE_EPSILON >= policy.coverageThreshold ? "honored" : "violated";
 }
 
 const COVERED_DIRECTION_UNKNOWN =
@@ -476,7 +509,7 @@ export function evaluateRoadSpan(
           "The returned route does not cover the required span.",
         );
       }
-      const verdict = directionVerdict(span, route, policy);
+      const verdict = directionVerdict(span, route, policy, measured);
       if (verdict === "unverifiable") {
         return spanEvaluation(
           span.id,
@@ -497,7 +530,7 @@ export function evaluateRoadSpan(
     }
     case "prefer": {
       if (covered) {
-        const verdict = directionVerdict(span, route, policy);
+        const verdict = directionVerdict(span, route, policy, measured);
         if (verdict === "unverifiable") {
           return spanEvaluation(
             span.id,

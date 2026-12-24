@@ -41,6 +41,7 @@ import type {
   RideSessionState,
   SessionRouteBinding,
 } from "@/domain/ride-session/types";
+import { isKeptStretch } from "@/domain/road/spans";
 import { deepFreeze } from "@/domain/util/freeze";
 import type {
   RideSessionCommandResult,
@@ -97,11 +98,15 @@ export interface BuildRerouteRequestInput {
    * shape (DV-07, "Head to the start"): the way there, then the route itself.
    */
   readonly followLine?: boolean | undefined;
+  /** Leave the road the rider keeps out of it: asked with it, there was no way back. */
+  readonly withoutKept?: boolean | undefined;
 }
 
 export type RerouteRequestResult =
   | {
       readonly ok: true;
+      /** Whether it asks to ride through what is left of the road the rider keeps. */
+      readonly throughKept: boolean;
       /** The full intent projection supplied to the canonical request builder. */
       readonly rerouteIntent: RideIntent;
       /** The provider-neutral request produced by that builder. */
@@ -243,6 +248,8 @@ function withLineHeldBeforeDetours(
 
 /** The most points between stops and the finish in one request (`MAX_SHAPING_POINTS` in its validation). */
 const MAX_REQUEST_SHAPING = 32;
+/** Nearer than this a place is where the rider already is. */
+const AHEAD_METERS = 30;
 /** The ride ahead goes along a kept road when it is this close to it. */
 const ALONG_IT_METERS = 60;
 
@@ -252,12 +259,13 @@ const ALONG_IT_METERS = 60;
  */
 function keptAhead(intent: RideIntent, aheadLine: readonly Coordinate[]): readonly { readonly at: Coordinate; readonly along: number }[] {
   const line = aheadLine.map((point) => [point.lon, point.lat] as const);
-  return intent.roadSpans.filter((span) => span.mode === "must").flatMap((span) => {
+  return intent.roadSpans.filter(isKeptStretch).flatMap((span) => {
     const places = span.direction === "reverse" ? [...span.anchorRefs].reverse() : span.anchorRefs;
     let reached = 0;
     return places.flatMap((at) => {
       const pass = nextPassAlong(line, [at.lon, at.lat], reached);
-      if (pass.offMeters > ALONG_IT_METERS) return [];
+      // Behind the rider, a place is nearest to where they are now, or to a part before the last one: neither is ahead.
+      if (pass.offMeters > ALONG_IT_METERS || pass.alongMeters < Math.max(reached, AHEAD_METERS)) return [];
       reached = pass.alongMeters;
       return [{ at, along: reached }];
     });
@@ -273,7 +281,7 @@ function withKeptAhead(
   input: BuildRerouteRequestInput,
   stops: readonly StopPoint[],
   shaping: readonly ShapingPoint[],
-): { readonly stops: readonly StopPoint[]; readonly shaping: readonly ShapingPoint[] } {
+): { readonly stops: readonly StopPoint[]; readonly shaping: readonly ShapingPoint[]; readonly kept?: true } {
   const ahead = input.aheadLine;
   const kept = ahead === undefined || ahead.length < 2 ? [] : keptAhead(input.authoredIntent, ahead);
   if (ahead === undefined || kept.length === 0) return { stops, shaping };
@@ -296,6 +304,7 @@ function withKeptAhead(
     .filter(({ along }) => along < from || along > to);
   const held = after.map(({ at, along }, index) => ({ along, point: { id: `shape_reroute_kept_${index}` as ShapingId, kind: "shape" as const, coordinate: copyCoordinate(at), source: "import" as const } }));
   return {
+    kept: true,
     stops: placed.map(({ point }) => point),
     shaping: [...others, ...held].sort((first, second) => first.along - second.along).slice(0, MAX_REQUEST_SHAPING).map(({ point }) => point),
   };
@@ -378,7 +387,7 @@ export async function buildRerouteRequest(
   const ordered = inRidingOrder(detours, stops, input.aheadLine);
   const shaping = loopShaping(input, ordered);
   const heldStops = shaping === null ? ordered : withLineHeldBeforeDetours(ordered, detours, input.aheadLine);
-  const through = withKeptAhead(input, heldStops, shaping ?? input.authoredIntent.shaping);
+  const through: ReturnType<typeof withKeptAhead> = input.withoutKept === true ? { stops: heldStops, shaping: shaping ?? input.authoredIntent.shaping } : withKeptAhead(input, heldStops, shaping ?? input.authoredIntent.shaping);
   const rerouteIntent = deepFreeze<RideIntent>({
     ...input.authoredIntent,
     shape: "destination",
@@ -387,7 +396,7 @@ export async function buildRerouteRequest(
     stops: through.stops,
     ...(shaping === null && through.shaping === input.authoredIntent.shaping ? {} : { shaping: through.shaping }),
     // The line ahead is known, so what is left of a kept road is in the places above.
-    ...(input.aheadLine === undefined ? {} : { roadSpans: input.authoredIntent.roadSpans.filter((span) => span.mode !== "must") }),
+    ...(input.aheadLine === undefined && input.withoutKept !== true ? {} : { roadSpans: input.authoredIntent.roadSpans.filter((span) => !isKeptStretch(span)) }),
     ...(input.authoredIntent.sketch === null
       ? {}
       : {
@@ -411,6 +420,7 @@ export async function buildRerouteRequest(
   }
   return deepFreeze({
     ok: true as const,
+    throughKept: through.kept === true || rerouteIntent.roadSpans.some(isKeptStretch),
     rerouteIntent,
     request: built.request,
   });

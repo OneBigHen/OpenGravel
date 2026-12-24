@@ -334,7 +334,7 @@ describe("buildRerouteRequest for a loop with its line ahead", () => {
   });
 
   describe("with a road the rider keeps", () => {
-    const kept = (anchorRefs: readonly Coordinate[]) => ({ id: "span_kept" as RoadSpanId, mode: "must" as const, direction: "forward" as const, geometryRef: asGeometryRef("geo_kept"), anchorRefs });
+    const kept = (anchorRefs: readonly Coordinate[]) => ({ id: "span_kept" as RoadSpanId, mode: "must" as const, direction: "forward" as const, geometryRef: asGeometryRef("geo_kept"), anchorRefs, label: "Top Rd" });
     const loop = (anchorRefs: readonly Coordinate[], stops: readonly StopPoint[] = []): RideIntent => ({ ...rideIntent(), shape: "loop", finish: null, stops, shaping: [], roadSpans: [kept(anchorRefs)] });
     const ask = async (authoredIntent: RideIntent, alongMeters: number, remainingStopIds: readonly StopId[] = []) => {
       const built = await buildRerouteRequest({ currentPosition: { lon: -75.69, lat: 40.02 }, authoredIntent, remainingStopIds, completedStopIds: [], aheadLine: lineAhead(loopLine, alongMeters) }, requestContext());

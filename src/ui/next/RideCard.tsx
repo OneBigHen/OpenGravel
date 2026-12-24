@@ -100,7 +100,7 @@ export function RideCard({ card, letter, fact, best, fit, kept, words, warning, 
   const spare = fit === null ? null : `${formatDuration(Math.abs(fit.spareMinutes) * 60)} ${fit.verdict === "late" ? "late" : fit.verdict === "tight" ? "to spare, less than you wanted" : "to spare"}`;
   const label = [letter === null ? null : `Ride ${letter}`, words.name, words.via, formatDuration(card.durationSeconds ?? Number.NaN), length,
     // What the rides are compared by is said too, unless the surface or the length already says it.
-    /bends/.test(fact.unit) ? asked : null, surface, spare, kept === null || kept === "unknown" ? null : `${KEPT_SHORT[kept]} your kept road`.replace("it your", "your"), warning ?? words.reason].filter(Boolean).join(", ");
+    /bends/.test(fact.unit) ? asked : null, surface, spare, kept === null ? null : { kept: "keeps your road", partly: "keeps part of your road", lost: "leaves out your road", unknown: "your road was not checked" }[kept], warning ?? words.reason].filter(Boolean).join(", ");
   return (
     <button type="button" className="og-next__card" data-testid="next-ride-card" data-route-id={card.routeId}
       aria-pressed={chosen} aria-label={label} onClick={onChoose}>
@@ -109,7 +109,7 @@ export function RideCard({ card, letter, fact, best, fit, kept, words, warning, 
         {spare === null ? null : <span data-tone={fit!.verdict === "fits" ? "fits" : "warn"}>{shortFit(fit!)}</span>}
         <span data-best={best || undefined}>{fact.value === null ? fact.unit : <>{fact.value} {fact.unit.startsWith("mi ") ? <><span className="og-next__mi">mi </span>{fact.unit.slice(3)}</> : fact.unit}</>}</span>
         {unknown === null || /bends/.test(fact.unit) ? null : <small>{unknown} <span className="og-next__mi">mi </span>unknown</small>}
-        {kept === null || kept === "unknown" ? null : <small data-kept={kept} data-testid="next-card-kept">{KEPT_SHORT[kept]}</small>}
+        {kept === null ? null : <small data-kept={kept} data-testid="next-card-kept">{KEPT_SHORT[kept]}</small>}
       </span>
       <RoadStrip card={card} />
     </button>

@@ -11,9 +11,9 @@
 import { chainage, nearestAlong, pointAlong } from "@/application/ride-session/rejoin-splice";
 import { shortRoad } from "@/application/planner/ride-set";
 import type { RoadTaste } from "@/application/planner/ride-set";
-import { haversine } from "@/domain/geometry/analysis";
+import { haversine, pointToSegmentDistanceMeters } from "@/domain/geometry/analysis";
 import { measureRoadBends } from "@/domain/geometry/road-bends";
-import { DEFAULT_SPAN_EVALUATION_POLICY, evaluateRoadSpan } from "@/domain/road/spans";
+import { DEFAULT_SPAN_EVALUATION_POLICY, evaluateRoadSpan, isKeptStretch } from "@/domain/road/spans";
 import type { Coordinate, RideIntent, RoadSpanConstraint } from "@/domain/ride/types";
 import type { RouteInstruction } from "@/domain/route/types";
 
@@ -28,6 +28,8 @@ const MIN_BEND_METERS = 600;
 const MIN_LOOSE_METERS = 0.75 * METERS_PER_MILE;
 /** The server takes this many places in one request. */
 const MAX_PLACES = 8;
+/** With more stops than this of the rider's own there is no room left to hold a kept road by. */
+export const MOST_STOPS_WITH_KEPT = MAX_PLACES - 2;
 /** Points of a drawn line can be this far apart on a straight road. */
 const END_REACH_METERS = 1_000;
 /** One place about this often keeps the router on the road between them. */
@@ -64,6 +66,33 @@ function piecesOf(chain: readonly number[], instructions: readonly RouteInstruct
     else pieces.push({ name, from: at, to });
   }
   return pieces;
+}
+
+/** As many points as one request carries for a kept road (`MAX_PROVIDER_SPAN_CORRIDOR_POINTS`). */
+const MAX_STRETCH_POINTS = 256;
+
+/** The same road in few enough points to send whole: the ones its shape needs, straight pieces thinned first. */
+export function fewerPoints(line: readonly Coordinate[], most = MAX_STRETCH_POINTS): readonly Coordinate[] {
+  if (line.length <= most) return line;
+  // Keep splitting where the line is farthest from what is kept so far.
+  const kept = new Set([0, line.length - 1]);
+  const farthest = (from: number, to: number): { readonly from: number; readonly to: number; readonly at: number; readonly off: number } => {
+    let [at, off] = [-1, -1];
+    for (let index = from + 1; index < to; index += 1) {
+      const away = pointToSegmentDistanceMeters(line[index]!, line[from]!, line[to]!);
+      if (away > off) [at, off] = [index, away];
+    }
+    return { from, to, at, off };
+  };
+  const open = [farthest(0, line.length - 1)];
+  while (kept.size < most) {
+    const next = open.reduce((best, piece, index) => (piece.off > (open[best]?.off ?? -1) ? index : best), 0);
+    const [piece] = open.splice(next, 1);
+    if (piece === undefined || piece.at < 0) break;
+    kept.add(piece.at);
+    open.push(farthest(piece.from, piece.at), farthest(piece.at, piece.to));
+  }
+  return line.filter((_, index) => kept.has(index));
 }
 
 /** The part of `line` between two distances along it, ends included. */
@@ -119,13 +148,12 @@ export function stretchWorthKeeping(input: {
   if (total < LEAST_RIDE_METERS) return null;
   const roads = piecesOf(chain, instructions)
     .filter(({ name, from, to }) => name !== "" && !/^(ramp|exit)\b/i.test(name) && to - from >= MIN_SUGGESTED_METERS && to - from <= Math.min(MAX_SUGGESTED_METERS, total * 0.6));
-  const windows = Array.from({ length: Math.floor((total - WINDOW_METERS) / (WINDOW_METERS / 4)) + 1 }, (_, index) => {
-    const from = (index * WINDOW_METERS) / 4;
-    return { name: stretchName(chain, instructions, from, from + WINDOW_METERS) ?? UNNAMED_STRETCH, from, to: from + WINDOW_METERS };
-  });
+  // A name is only looked up for the one that is offered.
+  const windows = Array.from({ length: Math.floor((total - WINDOW_METERS) / (WINDOW_METERS / 2)) + 1 }, (_, index) => ({ name: "", from: (index * WINDOW_METERS) / 2, to: (index * WINDOW_METERS) / 2 + WINDOW_METERS }));
   const best = (pieces: readonly RoadPiece[], least: number, worth: (from: number, to: number) => number): KeepableStretch | null => {
     const ranked = pieces.map((piece) => ({ piece, value: worth(piece.from, piece.to) })).filter(({ value }) => value >= least).sort((a, b) => b.value - a.value)[0];
-    return ranked === undefined ? null : { fromMeters: ranked.piece.from, toMeters: ranked.piece.to, name: shortRoad(ranked.piece.name) };
+    return ranked === undefined ? null : { fromMeters: ranked.piece.from, toMeters: ranked.piece.to,
+      name: ranked.piece.name === "" ? stretchName(chain, instructions, ranked.piece.from, ranked.piece.to) ?? UNNAMED_STRETCH : shortRoad(ranked.piece.name) };
   };
   const loose = (from: number, to: number): number => looseBetween(surfaceRuns, total, from, to);
   const bends = (from: number, to: number): number => bendsBetween(line, chain, from, to);
@@ -209,31 +237,19 @@ const COMPARE_POLICY = { ...DEFAULT_SPAN_EVALUATION_POLICY, coverageSampleMeters
 /** Crossing a road, or a corner of it, is not riding it. */
 const PARTLY_SHARE = 0.15;
 
-/** The part of `line` anywhere near `stretch`: the rest cannot cover it, and a long ride has a lot of rest. */
-function nearby(line: readonly Coordinate[], stretch: readonly Coordinate[]): readonly Coordinate[] {
-  const pad = 0.002;
-  const [west, east] = [Math.min(...stretch.map(({ lon }) => lon)) - pad, Math.max(...stretch.map(({ lon }) => lon)) + pad];
-  const [south, north] = [Math.min(...stretch.map(({ lat }) => lat)) - pad, Math.max(...stretch.map(({ lat }) => lat)) + pad];
-  const inside = ({ lon, lat }: Coordinate): boolean => lon >= west && lon <= east && lat >= south && lat <= north;
-  return line.filter((point, index) => inside(point) || (line[index - 1] !== undefined && inside(line[index - 1]!)) || (line[index + 1] !== undefined && inside(line[index + 1]!)));
-}
-
 export function heldAgainst(span: Pick<RoadSpanConstraint, "id" | "direction" | "anchorRefs">, stretch: readonly Coordinate[] | null, line: readonly Coordinate[]): KeptVerdict {
   if (stretch === null || stretch.length < 2 || line.length < 2) return { verdict: "unknown", coveredMeters: 0, totalMeters: 0 };
   const totalMeters = lengthOf(stretch);
-  const close = nearby(line, stretch);
-  if (close.length < 2) return { verdict: "lost", coveredMeters: 0, totalMeters };
-  const { status, coveredMeters } = evaluateRoadSpan({ id: span.id, mode: "must", direction: span.direction, anchorRefs: span.anchorRefs, geometry: stretch }, { geometry: close }, COMPARE_POLICY);
+  const { status, coveredMeters } = evaluateRoadSpan({ id: span.id, mode: "must", direction: span.direction, anchorRefs: span.anchorRefs, geometry: stretch }, { geometry: line }, COMPARE_POLICY);
   const verdict = status === "satisfied" ? "kept"
-    // Its roads are there, but which way they are ridden cannot be read: never called kept.
-    : status === "unavailable" ? "partly"
-    : coveredMeters / totalMeters >= COMPARE_POLICY.coverageThreshold ? "partly"
+    // Its roads are there, but which way they are ridden cannot be read: never called kept, nor anything else.
+    : status === "unavailable" ? "unknown"
     : coveredMeters / totalMeters >= PARTLY_SHARE ? "partly" : "lost";
   return { verdict, coveredMeters, totalMeters };
 }
 
 /** The stretch the rider keeps in this ride, if any. */
 export function keptIn(intent: Pick<RideIntent, "roadSpans">): RoadSpanConstraint | null {
-  return intent.roadSpans.find(({ mode }) => mode === "must") ?? null;
+  return intent.roadSpans.find(isKeptStretch) ?? null;
 }
 

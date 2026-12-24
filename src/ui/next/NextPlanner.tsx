@@ -183,11 +183,13 @@ export function NextPlanner({
   const none = useMemo(() => (planning ? null : noGravel(rides.map(({ card }) => card), taste, loop)), [planning, rides, taste, loop]);
   const { rideId } = document;
   // The one road this ride is for: marked on a loop, and held by every ride after it.
-  const { kept, verdicts, suggested, moving, drawn: keptScene, keep, letGo, adjust, move, done: keepEnds, stop: stopMoving } = useKeepStretch({
+  const { kept, verdicts, suggested, moving, unsaved: endsUnsaved, drawn: keptScene, keep, letGo, adjust, move, done: keepEnds, stop: stopMoving } = useKeepStretch({
     document, rides, chosen, taste, offers: loop && document.title === null && document.intent.sketch === null && !planning && !isExactLineCandidate(selectedCandidate ?? undefined),
     geometryStore, readGeometry, rideDocumentStore, planningSessionStore, markRevisionAttempted,
   });
-  const allKeep = verdicts.every(({ verdict }) => verdict === "kept" || verdict === "unknown");
+  /** The ends have been open: when they close, the keyboard goes back to the chip. */
+  const [endsClosed, setEndsClosed] = useState(false);
+  const allKeep = verdicts.every(({ verdict }) => verdict === "kept");
   const noted = useSyncExternalStore(subscribeHomeBy, () => homeByOf(String(rideId)), () => null);
   // Never offered in place of a ride with the rider's own places in it.
   const more = useMoreGravel(document, none !== null && !isOwn(document) && noted === null);
@@ -273,12 +275,13 @@ export function NextPlanner({
   // Where the chosen ride's gravel is, said on the line itself.
   const note = useMemo(() => {
     const stretch = ride === undefined ? null : longestUnpaved(ride.card.surfaceRuns, ride.card.distanceMeters);
-    if (ride === undefined || stretch === null || ride.line.length < 2 || stretch.toMeters - stretch.fromMeters < NOTED_METERS) return undefined;
+    // A kept road has its own mark there, and is mostly the same road.
+    if (kept !== null || ride === undefined || stretch === null || ride.line.length < 2 || stretch.toMeters - stretch.fromMeters < NOTED_METERS) return undefined;
     const chain = chainage(ride.line);
     return { text: `${milesWords(stretch.toMeters - stretch.fromMeters)} mi unpaved`, at: pointAlong(ride.line, chain, ((stretch.fromMeters + stretch.toMeters) / 2) * onLine(chain.at(-1) ?? 0, ride.card.distanceMeters)).coordinate };
-  }, [ride]);
+  }, [ride, kept]);
   const drawn = useMemo(() => ({
-    ...scene, quietChoices: true, roadSpans: bare || keptScene === null ? [] : keptScene, points: scene.points.filter((point) => !farEnds.has(point.id)),
+    ...scene, quietChoices: true, roadSpans: bare ? [] : [...scene.roadSpans.filter(({ id }) => id !== keptScene?.id), ...(keptScene === null ? [] : [keptScene])], points: scene.points.filter((point) => !farEnds.has(point.id)),
     routes: (bare ? [] : scene.routes).filter((route) => (only === null ? order.length === 0 || (order as readonly string[]).includes(route.id) : route.id === only))
       // Each line wears its own letter and time, the same ones its choice below shows.
       .map((route) => {
@@ -319,8 +322,10 @@ export function NextPlanner({
   const showEnds = useCallback((ends: MovingEnds | null): void => {
     const extent = ends === null ? null : stretchExtent(ends.line, ends.fromMeters, ends.toMeters);
     if (extent === null || shownId === null) return;
+    // Room around it, so neither end lands under a button.
+    const [x, y] = [(extent.maxLon - extent.minLon) * 0.15, (extent.maxLat - extent.minLat) * 0.15];
     plannerUiStore.getState().setCameraUserOwned(false);
-    setLook((last) => ({ routeId: shownId, extent, token: (last?.token ?? 0) + 1 }));
+    setLook((last) => ({ routeId: shownId, extent: { minLon: extent.minLon - x, maxLon: extent.maxLon + x, minLat: extent.minLat - y, maxLat: extent.maxLat + y }, token: (last?.token ?? 0) + 1 }));
   }, [shownId]);
   const fitKey = cameraUserOwned ? null : looking !== null ? `look:${looking.token}|${insets.bottom}|${insets.left}` : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}${here === null ? "" : ":here"}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
 
@@ -480,9 +485,9 @@ export function NextPlanner({
         <div ref={headRef} onPointerDown={onPointerDown}>
           <button type="button" className="og-next__grip" data-testid="next-grip" aria-expanded={level !== "low"} disabled={ride === undefined} onClick={step}
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
-          {moving !== null && kept !== null ? <KeptEnds ends={moving} name={kept.name} onMove={move} onSettle={() => showEnds(moving)} onDone={() => { setLook(null); void keepEnds(); }} onLetGo={() => { setLook(null); letGo(); }} /> : <>
+          {moving !== null && kept !== null ? <KeptEnds ends={moving} name={kept.name} unsaved={endsUnsaved} onMove={move} onSettle={() => showEnds(moving)} onDone={() => { setLook(null); void keepEnds(); }} onLetGo={() => { setLook(null); letGo(); }} /> : <>
           {bare || restoring || opening ? null : <button type="button" className="og-next__x" data-testid="next-close" aria-label="Close this ride"
-            onClick={() => { setLevel("low"); setStartError(null); void close(shareName); }}><Icon name="remove" /></button>}
+            onClick={() => { setLevel("low"); setStartError(null); void close(shareName === "" && kept !== null ? "the last rides" : shareName); }}><Icon name="remove" /></button>}
           {rides.length === 0 || !(planning || loop) ? null : planning
             ? <span className="og-next__x og-next__x--second" role="status" data-testid="next-checking"><span className="og-visually-hidden">Checking more roads</span><i className="og-next__spin" /></span>
             : <button type="button" className="og-next__x og-next__x--second" data-testid="next-other" aria-label="Show other rides" onClick={otherWay}><Icon name="other" /></button>}
@@ -521,7 +526,7 @@ export function NextPlanner({
             {home === null || findWith ? null : fits.every((each) => each?.verdict === "late")
               ? <button type="button" data-testid="next-clock-shorter" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Shorter rides</button>
               : <button type="button" data-testid="next-clock-stop" aria-label={`Add a ${ONE_STOP_MINUTES} minute stop`} onClick={() => setHomeBy(String(rideId), { ...home, stopMinutes: stopped + ONE_STOP_MINUTES })}>+{ONE_STOP_MINUTES} min{kept === null && suggested === null ? " stop" : ""}</button>}
-            <KeepChip kept={kept} suggested={suggested} onKeep={() => void keep()} onOpen={() => { setLevel("low"); showEnds(adjust()); }} />
+            <KeepChip kept={kept} suggested={suggested} focused={endsClosed} onKeep={() => void keep()} onOpen={() => { setLevel("low"); setEndsClosed(true); showEnds(adjust()); }} />
             {findWith ? <button type="button" data-testid="next-with-it" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Find more with it</button> : null}
           </div>}
           {none !== null ? <p className="og-next__none" data-testid="next-no-gravel"><span>{none}</span>
@@ -539,7 +544,7 @@ export function NextPlanner({
               <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={shareName} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
-            </> : keptInTheWay ? <button type="button" className="og-next__go" data-testid="next-let-go" onClick={() => { letGo(); void ask(currentAsk, document.intent.loopHeading); }}>Let {kept.name} go</button>
+            </> : keptInTheWay ? <button type="button" className="og-next__go" data-testid="next-let-go" onClick={() => void ask(currentAsk, document.intent.loopHeading, undefined, kept.id)}>Let {kept.name} go</button>
               : outside ? <Link className="og-next__go" data-testid="next-library-near" href="/explore">More in the Library</Link> : <>
               <button type="button" className="og-next__go" data-testid="next-find-rides" disabled={waiting}
                 onClick={() => { if (ownRide && !viewModel.canPlan) onEdit(); else if (ownRide || (viewModel.failed && document.intent.start !== null)) plan(); else void ask(currentAsk); }}>

@@ -47,6 +47,7 @@ import { breadcrumbIssues, reverseBreadcrumb } from "@/domain/breadcrumb/route";
  */
 
 import { haversine } from "../geometry/analysis";
+import { isKeptStretch } from "../road/spans";
 import { defaultRideIntent } from "./create";
 import { deepFreeze } from "../util/freeze";
 import { appendHistoryEntry, recordProposalApplied } from "./history";
@@ -251,9 +252,9 @@ function withArrivalIntent(
 /** A start this near is the same place to leave from. */
 const SAME_PLACE_METERS = 5_000;
 
-/** Roads the rider kept in this ride go with it. Roads they stay off are about the roads, so those stay. */
+/** The road the rider kept goes with the ride it was in. Roads set in the planner's own panel stay, as they always did. */
 function withoutKept(intent: RideIntent): RideIntent["roadSpans"] {
-  return intent.roadSpans.every((span) => span.mode === "avoid") ? intent.roadSpans : intent.roadSpans.filter((span) => span.mode === "avoid");
+  return intent.roadSpans.some(isKeptStretch) ? intent.roadSpans.filter((span) => !isKeptStretch(span)) : intent.roadSpans;
 }
 
 /** Clears a breadcrumb only when one exists, so absent stays absent (no-op detection). */

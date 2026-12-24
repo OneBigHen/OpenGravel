@@ -190,10 +190,11 @@ export interface PlanningController {
    */
   cancel(): void;
   /**
-   * The ride moved on to `rideRevision` without its answer changing (the rider
-   * marked a road of it to keep, or let one go): the finished answer for
-   * `fromRevision` answers that one too, and nothing is planned again. `false`
-   * when there is no finished answer for it, so the caller plans.
+   * The ride at `rideRevision` is the one that stood at `fromRevision`, or only
+   * differs in what changes no answer (a road of it marked to keep, or let go;
+   * a step taken back). The finished answer for `fromRevision`, the choice in it
+   * included, answers this one too and nothing is planned again. The last few
+   * are remembered. `false` when there is none, so the caller plans.
    */
   carry(input: { readonly rideId: RideId; readonly fromRevision: number; readonly rideRevision: number }): boolean;
   /** Rider selection. Locks `selectionSource` to `"rider"` (06 §15). */
@@ -225,6 +226,9 @@ interface PlanningControllerBaseDeps {
 
 /** The longest a rider waits for a first ride before the attempt fails (OG-01). */
 export const FIRST_ANSWER_DEADLINE_MS = 20_000;
+
+/** The answers a rider can go back to without asking again. */
+const REMEMBERED_ANSWERS = 4;
 
 /** The diagnostic note of an attempt the first-answer deadline ended. */
 export const NOTE_FIRST_ANSWER_DEADLINE = "first-answer-deadline";
@@ -555,6 +559,8 @@ class PlanningSessionController implements PlanningController {
    * revision (the "Try another loop" press) moves it on by one.
    */
   private readonly asks = new Map<string, number>();
+  /** The last finished answers, newest first, each with the choice the rider had in it. */
+  private answered: readonly (Pick<InternalState, "selectionSource" | "selectedRouteId" | "selectedRouteFingerprint"> & { readonly bundle: RouteBundle })[] = [];
 
   constructor(deps: PlanningControllerDeps, pipeline: CandidatePipeline) {
     this.providers = deps.providers;
@@ -617,6 +623,7 @@ class PlanningSessionController implements PlanningController {
 
   begin(input: BeginPlanningInput): Promise<void> {
     if (this.disposed) return Promise.resolve();
+    this.remember();
     const previous = this.run;
     // The values a replan must not lose, read before the new attempt state
     // replaces the old one.
@@ -705,17 +712,39 @@ class PlanningSessionController implements PlanningController {
   }
 
   carry(input: { readonly rideId: RideId; readonly fromRevision: number; readonly rideRevision: number }): boolean {
-    const { committed } = this.state;
-    if (this.disposed || committed === null || this.state.phase !== "ready") return false;
-    // Only a finished attempt: a late answer would come back for the revision it was asked at.
-    if (this.run !== null && !this.run.finished) return false;
-    if (committed.rideId !== input.rideId || committed.rideRevision !== input.fromRevision) return false;
-    const carried = deepFreeze<RouteBundle>({ ...committed, rideRevision: input.rideRevision });
-    if (this.state.lastGood === committed) this.state.lastGood = carried;
-    this.state.committed = carried;
-    this.state.rideRevision = input.rideRevision;
+    if (this.disposed) return false;
+    this.remember();
+    const held = this.answered.find(({ bundle }) => bundle.rideId === input.rideId && bundle.rideRevision === input.fromRevision);
+    if (held === undefined) return false;
+    const run = this.run;
+    if (run !== null && !run.finished) this.abandon(run);
+    this.run = null;
+    const bundle = deepFreeze<RouteBundle>({ ...held.bundle, rideRevision: input.rideRevision });
+    this.state = {
+      ...this.state,
+      rideId: input.rideId,
+      rideRevision: input.rideRevision,
+      // Owned by nobody still running: whatever arrives late is for an older question.
+      generation: this.state.generation + 1,
+      phase: "ready",
+      committed: bundle,
+      lastGood: bundle,
+      selectionSource: held.selectionSource,
+      selectedRouteId: held.selectedRouteId,
+      selectedRouteFingerprint: held.selectedRouteFingerprint,
+      upgrade: null,
+      error: null,
+    };
     this.emit();
     return true;
+  }
+
+  /** Holds on to a finished answer before something takes its place. */
+  private remember(): void {
+    const { committed, phase, rideId, rideRevision, selectionSource, selectedRouteId, selectedRouteFingerprint } = this.state;
+    if (committed === null || phase !== "ready" || committed.rideId !== rideId || committed.rideRevision !== rideRevision) return;
+    this.answered = [{ bundle: committed, selectionSource, selectedRouteId, selectedRouteFingerprint },
+      ...this.answered.filter(({ bundle }) => bundle.rideId !== rideId || bundle.rideRevision !== rideRevision)].slice(0, REMEMBERED_ANSWERS);
   }
 
   selectRoute(routeId: RouteCandidateId): void {
