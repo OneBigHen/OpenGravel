@@ -90,13 +90,31 @@ interface Scored { readonly row: Row; readonly fit: number; readonly miles: numb
 const KIND_WORDS: ReadonlyMap<string, string> = new Map(Object.entries({
   brewery: "beer", breweries: "beer", winery: "beer", bar: "bar", bars: "bar", pub: "bar",
   "ice cream": "treat", bakery: "treat", donuts: "treat", hospital: "hospital", "emergency room": "hospital",
-  overlook: "view", overlooks: "view", viewpoint: "view", views: "view", vista: "view",
+  overlook: "view", overlooks: "view", viewpoint: "view", views: "view", vista: "view", view: "view",
+  "moto shop": "moto", "moto shops": "moto", "motorcycle dealer": "moto", "motorcycle dealers": "moto", "motorcycle repair": "moto",
  
   "ev charging": "charge", "charging station": "charge",
 }));
 const CATEGORY_KINDS: ReadonlyMap<string, string> = new Map(Object.entries({
   "gas station": "gas", "coffee shop": "coffee", restaurant: "food", "motorcycle shop": "moto", campground: "camp", hotel: "lodging",
 }));
+
+/** How riders ask for a kind of place, where the file calls it something else. */
+const TYPE_NAMES: ReadonlyMap<string, string> = new Map(Object.entries({
+  bbq: "barbecue", barbeque: "barbecue", burgers: "burger", tacos: "mexican", taco: "mexican", sushi: "japanese", deli: "delicatessen",
+  hoagies: "sandwich", subs: "sandwich", supermarket: "grocery", groceries: "grocery",
+  "drug store": "pharmacy", drugstore: "pharmacy", mechanic: "automotive repair", "auto repair": "automotive repair", "tire shop": "tire",
+}));
+/** Kinds a rider stops for: a word for one of these ("pizza", "diner", "state park") asks for the nearest. */
+const STOPPED_FOR = new Set(["food", "treat", "coffee", "bar", "beer", "shop", "park", "view", "camp", "lodging", "moto"]);
+/** The rest of the file is dentists and salons; of those, only what a ride may need. */
+const NEEDED = /^(?:pharmacy|bank|bank or credit union|atm|covered bridge|museum|history museum|library|post office|laundromat|liquor store|urgent care clinic|automotive repair|tire shop|tire store|tire dealer and repair|antique store|car wash|golf course|airport|parking)$/i;
+const MIN_OF_A_TYPE = 3;
+/** One mark covers these kinds, but a rider who says "ice cream" does not mean a bakery, nor "winery" a brewery. */
+const MIXED_KINDS = new Set(["treat", "beer", "bar", "lodging", "food"]);
+/** "Holiday rental home" is not what "home" asks for, nor "Fast food restaurant" all of "food". */
+const NEVER_A_TYPE = new Set(["home", "general", "food", "restaurant", "restaurants"]);
+const singular = (word: string): string => word.replace(/ies$/, "y").replace(/([a-z]{3})s$/, "$1");
 
 /** Makes a rider asks for by name: every dealer sells the same bikes, so the nearest one is the answer. */
 const MAKES = new Set(["harley", "harley davidson", "indian", "triumph", "ducati", "bmw", "ktm", "honda", "yamaha", "kawasaki", "suzuki", "royal enfield", "husqvarna", "aprilia", "moto guzzi"]);
@@ -309,6 +327,28 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     return [];
   };
 
+  /**
+   * Places whose type these words name, nearest first: "pizza" is the closest
+   * pizza, not the best-fitting name in Philadelphia. Empty when too few places
+   * around are called that; the words are then a name.
+   */
+  const ofType = (typed: string, center: Coordinate): Scored[] => {
+    if (NEVER_A_TYPE.has(typed)) return [];
+    const words = (TYPE_NAMES.get(typed) ?? TYPE_NAMES.get(singular(typed)) ?? singular(typed)).split(" ");
+    const holds = (text: string): boolean => { const parts = plainWords(text).split(" "); return words.every((word) => parts.includes(word)); };
+    const text = `{name more}:(${words.map((word) => `"${word}"`).join(" AND ")})`;
+    for (const ring of RINGS) {
+      const near = rowsFor(`${text} AND ${ring(center)}`, 600);
+      const typedAs = near.filter((row) => holds(row.what) && (typed !== "breakfast" || row.kind !== "lodging") && (STOPPED_FOR.has(row.kind) || NEEDED.test(row.what)));
+      if (typedAs.length < (ring === RINGS[2] ? MIN_OF_A_TYPE : 8)) continue;
+      // "Tony's Pizza", filed as an Italian restaurant, is pizza too.
+      const kinds = new Set(typedAs.map((row) => row.kind).filter((kind) => MIXED_KINDS.has(kind)));
+      const rows = near.filter((row) => typedAs.includes(row) || (kinds.has(row.kind) && holds(row.name)));
+      return rows.map((row) => ({ row, fit: 1, miles: haversine(center, row) / METERS_PER_MILE, score: 0 })).sort((a, b) => a.miles - b.miles);
+    }
+    return [];
+  };
+
   /** Dealers of the make these words name, nearest first; none when they name no make. */
   const dealersOf = (typed: string, center: Coordinate): Scored[] => {
     const make = typed.replace(DEALER_WORDS, "");
@@ -345,7 +385,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     return changed ? parts.join(" ") : null;
   };
 
-  const placeOf = ({ row }: Pick<Scored, "row">): PlaceMatch => {
+  const placeOf = ({ row }: Pick<Scored, "row">, oneOfMany = false): PlaceMatch => {
     const where = row.kind === "town" || row.town === row.name ? [row.town === row.name ? "" : row.town, row.region] : [row.town, row.region];
     const area = where.filter((part) => part !== "").join(", ");
     // The pump or the cup beside the row says what it is, and the town matters more than the street.
@@ -354,7 +394,8 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       id: `og:${row.id}`,
       label: [row.name, row.kind === "town" ? row.region : area].filter((part) => part !== "").join(", "),
       name: row.name,
-      context: [what, area, row.street].filter((part) => part !== "").join(" · "),
+      // Eight Wawas: only the street tells them apart, so it comes first and what they are is left out.
+      context: (oneOfMany && row.street !== "" ? [`${row.street}, ${area}`] : [what, area, row.street]).filter((part) => part !== "").join(" · "),
       coordinate: { lat: row.lat, lon: row.lon },
       provider: "opengravel",
       kind: row.kind,
@@ -369,7 +410,15 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   const inCells = (names: readonly string[], kind: StopKind, limit: number, keep: (row: Row) => boolean = () => true, anyWord: readonly string[] = []): IndexedPlace[] =>
     oneListingEach(rowsFor(`more:"k${kind}"${anyWord.length === 0 ? "" : ` AND {name more}:(${anyWord.map((word) => `"${word}"`).join(" OR ")})`} AND cells:(${names.join(" OR ")})`, limit).filter((row) => isReal(row) && keep(row)).map((row) => ({ row, fit: 1, miles: null, score: 0 }))).map(indexed);
 
-  const answer = (rows: readonly Scored[], sure: boolean): PlaceIndexAnswer => ({ places: dedupePlaces(oneListingEach(rows.slice(0, 40)).map(placeOf)).slice(0, 8), sure });
+  const answer = (rows: readonly Scored[], sure: boolean): PlaceIndexAnswer => {
+    const listed = oneListingEach(rows.slice(0, 40));
+    const shown = dedupePlaces(listed.map((entry) => placeOf(entry))).slice(0, 8);
+    const places = shown.map((place) => {
+      const entry = listed.find(({ row }) => `og:${row.id}` === place.id);
+      return entry !== undefined && shown.some((other) => other !== place && other.name === place.name) ? placeOf(entry, true) : place;
+    });
+    return { places, sure };
+  };
 
   const lookUp = (typed: string, bias: Coordinate | undefined): PlaceIndexAnswer => {
     // "gas near me", "closest coffee": the rider is the place.
@@ -377,7 +426,8 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     const split = /^(.+?)\s+(?:near|around|in|at|by)\s+(.+)$/.exec(here);
     const kind = kindOf(here);
     if (kind !== null && bias !== undefined) {
-      const rows = nearest(kind, bias);
+      const exact = MIXED_KINDS.has(kind) ? ofType(here, bias) : [];
+      const rows = exact.length > 0 ? exact : nearest(kind, bias);
       if (rows.length > 0) return answer(rows, true);
     }
 
@@ -386,6 +436,9 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       const ids = new Set(dealers.map((entry) => entry.row.id));
       return answer([...dealers, ...named(here, bias).filter((entry) => entry.fit >= 0.8 && !ids.has(entry.row.id))], true);
     }
+
+    const typeOf = bias === undefined ? [] : ofType(here, bias);
+    if (typeOf.length > 0) return answer(typeOf, true);
 
     // "wawa lehighton", "gas near jim thorpe", "campground hyner pa": what, and the town to look around.
     const parts = here.split(" ");
@@ -396,7 +449,8 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       const town = place.length < 3 ? null : townNamed(place, bias, split !== null);
       if (town === null || (US_STATE_CODES.has(place.toUpperCase()) && split === null)) continue;
       const wanted = kindOf(term);
-      const rows = (wanted === null ? named(term, town).filter((entry) => entry.fit >= 0.7 && entry.miles! <= 25 && entry.row.kind !== "road") : nearest(wanted, town).filter((entry) => entry.miles! <= 25))
+      const typeThere = wanted === null || MIXED_KINDS.has(wanted) ? ofType(term, town).filter((entry) => entry.miles! <= 25) : [];
+      const rows = typeThere.length > 0 ? typeThere.slice(0, 12) : (wanted === null ? named(term, town).filter((entry) => entry.fit >= 0.7 && entry.miles! <= 25 && entry.row.kind !== "road") : nearest(wanted, town).filter((entry) => entry.miles! <= 25))
         .sort((a, b) => (wanted === null ? Number(b.fit >= 0.96) - Number(a.fit >= 0.96) : 0) || a.miles! - b.miles!).slice(0, 12);
       if (rows.length === 0) continue;
       around.push(...rows, { row: town, fit: 1, miles: 0, score: 0 });

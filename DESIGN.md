@@ -601,6 +601,8 @@ the primary button.
   quarter, leads unless the pick already has half as much. In 12 towns the lead had a mile or more in 3 before and
   10 after, five miles or more in 6. A Curvy rider's pick stays the bends.
 - 2026-12-23 Asking again takes the next-best ways and other gravel roads, not a random direction.
+- 2026-12-23 A word for a kind of place ("pizza", "diner", "pharmacy", "covered bridge") lists the nearest of it, by type
+  or name. Results that share a name start with their street, the one thing that tells them apart.
 
 ## Open proposals
 
