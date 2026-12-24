@@ -160,6 +160,13 @@ const REROUTE_MESSAGE_MS = 10_000;
 /** A taken opportunity finishes once the rider is back within this of its end… */
 const EXCURSION_END_METERS = 40;
 /** …having first been at least this far from it. */
+/** The way home is measured again after this far and this long: a plan is not free. */
+const WAY_HOME_STEP_METERS = 3_000;
+const WAY_HOME_STEP_MS = 120_000;
+/** This near, the rider knows the way. */
+const WAY_HOME_NEAR_METERS = 1_500;
+/** Faster than this the rider has left without the ride they were offered. */
+const OFFER_RODE_OFF_MPS = 5;
 const EXCURSION_ARM_METERS = 80;
 /**
  * Finish waits for the points still queued for storage, and gives up only when
@@ -210,6 +217,8 @@ export interface RideFocusStoreState {
   } | null;
   /** An offer is being planned. */
   readonly rideOfferBusy: boolean;
+  /** In Free Ride: how long and how far Head Home would be from about here; `null` until it is known. */
+  readonly wayHome: { readonly durationSeconds: number; readonly distanceMeters: number; readonly savedHome: boolean } | null;
   /** Whether this surface makes Free Ride offers at all. */
   readonly rideOffersAvailable: boolean;
   readonly returnBusy: boolean;
@@ -365,6 +374,8 @@ export interface RideFocusStoreActions {
    * a guided ride reroutes through it, and a Free Ride starts navigating to it.
    */
   navigateTo(target: { readonly coordinate: Coordinate; readonly label: string }): Promise<void>;
+  /** Free Ride: onto a road the rider tapped, along it, and back to Free Ride at its end. */
+  rideRoad(entry: Coordinate, exit: Coordinate, name: string): Promise<void>;
   /** Finds a lower-workload legal return without changing the authored ride. */
   easierWayBack(): Promise<void>;
   /** Routes legally back to the first accepted session position; never reverses route geometry. */
@@ -445,6 +456,13 @@ export interface RideFocusStoreOptions {
       readonly rejoin?: readonly Coordinate[];
     }): Promise<ReturnPlanResult>;
   };
+  /** The numbers of a way home, without planning one to ride. */
+  readonly estimateWayHome?: (input: {
+    readonly navigation: SessionNavigationState;
+    readonly target: ExplicitReturnTarget;
+    readonly mode: "head-home";
+    readonly signal: AbortSignal;
+  }) => Promise<{ readonly durationSeconds: number; readonly distanceMeters: number } | null>;
   readonly readSavedHome?: () => Coordinate | null;
   /** Shared routes near a point, for Free Ride offers; absent means loops and home only. */
   readonly loadOfferCatalog?: (near: Coordinate, signal: AbortSignal) => Promise<readonly OfferCatalogRoute[]>;
@@ -555,6 +573,7 @@ export function createRideFocusStore(
     recording,
     evaluateLiveSuggestion: evaluateSuggestion,
     returnPlanner,
+    estimateWayHome,
     readSavedHome = () => null,
     loadOfferCatalog,
     rideOffers = false,
@@ -613,10 +632,13 @@ export function createRideFocusStore(
   let offerGeneration = 0;
   let offerEndedAtMs: number | null = null;
   let offerRequested = false;
+  let lastRodeAtMs: number | null = null;
   let offerSession: string | null = null;
   /** Latest transient movement evidence used only to decide when a card may interrupt. */
   let offerAttention: RideOfferAttentionState = EMPTY_RIDE_OFFER_ATTENTION;
+  let wayHomeFrom: { readonly at: Coordinate; readonly askedAtMs: number } | null = null;
   let shownOffer: {
+    readonly unasked: boolean;
     readonly candidate: RideOfferCandidate;
     readonly plan: Extract<ReturnPlanResult, { readonly status: "planned" }>;
     readonly line: readonly Coordinate[];
@@ -818,6 +840,7 @@ export function createRideFocusStore(
         speedMps: navigation?.position.speedMps ?? null,
         routeLine: current.routeLine,
         maneuverMeters: navigation?.instruction?.distanceMeters ?? null,
+        roaming: navigation?.activity === "free" && current.suggestions === "on",
         previousBearing: lastBearing,
       });
       lastBearing = camera.bearing;
@@ -1121,6 +1144,7 @@ export function createRideFocusStore(
       }
       if (state !== null && navigation !== null) scheduleSuggestionQuery(state, navigation);
       if (state !== null && navigation !== null) scheduleRideOffer(state, navigation, instant);
+      if (state !== null && navigation !== null) measureWayHome(state, navigation, instant);
       syncRideActivity(navigation);
       syncTimer(navigation);
     }
@@ -1235,6 +1259,34 @@ export function createRideFocusStore(
       });
     }
 
+    /** The way home, measured again every couple of miles: a glance answers "how far out am I?". */
+    function measureWayHome(state: RideSessionState, navigation: SessionNavigationState, instant: string): void {
+      if (estimateWayHome === undefined || navigation.activity !== "free") {
+        if (get().wayHome !== null) set({ wayHome: null });
+        wayHomeFrom = null;
+        return;
+      }
+      const here = navigation.position.quality === "fresh-good" ? navigation.position.coordinate : null;
+      if (here === null || get().noSignal || get().returnBusy) return;
+      const nowMs = Date.parse(instant);
+      if (wayHomeFrom !== null && (haversine(wayHomeFrom.at, here) < WAY_HOME_STEP_METERS || nowMs - wayHomeFrom.askedAtMs < WAY_HOME_STEP_MS)) return;
+      const savedHome = readSavedHome();
+      const target = resolveHeadHomeTarget({ savedHome, sessionStart: state.sessionStartPosition });
+      if (target === null) return;
+      const from = { at: here, askedAtMs: nowMs };
+      wayHomeFrom = from;
+      if (haversine(target.coordinate, here) < WAY_HOME_NEAR_METERS) {
+        if (get().wayHome !== null) set({ wayHome: null });
+        return;
+      }
+      void estimateWayHome({ navigation, target, mode: "head-home", signal: AbortSignal.timeout(20_000) })
+        .catch(() => null)
+        .then((answer) => {
+          // A number that can't be refreshed is wrong by now: none is better.
+          if (running && wayHomeFrom === from) set({ wayHome: answer === null ? null : { ...answer, savedHome: savedHome !== null } });
+        });
+    }
+
     function clearRideOffer(): void {
       const hadPublicOffer = get().rideOffer !== null || get().rideOfferBusy;
       const hadPrivateOffer = shownOffer !== null;
@@ -1280,7 +1332,7 @@ export function createRideFocusStore(
     /**
      * Free Ride offers (#14): while the rider roams with suggestions on, plan
      * the best whole ride from here and put it up as a card, as Uber does for
-     * drivers. One at a time; minutes apart while moving, seconds when stopped.
+     * drivers. One at a time, and only while they stand still, unless they ask.
      */
     function scheduleRideOffer(state: RideSessionState, navigation: SessionNavigationState, instant: string): void {
       const eligible = rideOffers && navigation.activity === "free" && state.suggestions === "on" &&
@@ -1290,9 +1342,12 @@ export function createRideFocusStore(
         offerSession = state.sessionId;
         offerHistory = EMPTY_OFFER_HISTORY;
         offerEndedAtMs = null;
+        lastRodeAtMs = null;
         offerAttention = EMPTY_RIDE_OFFER_ATTENTION;
         offerRequested = false;
       }
+      const riding = (navigation.position.speedMps ?? 0) >= OFFER_RODE_OFF_MPS;
+      if (riding) lastRodeAtMs = Date.parse(instant);
       if (!eligible) {
         if (shownOffer !== null || get().rideOffer !== null || get().rideOfferBusy) clearRideOffer();
         offerAttention = EMPTY_RIDE_OFFER_ATTENTION;
@@ -1301,6 +1356,11 @@ export function createRideFocusStore(
       const nowMs = Date.parse(instant);
       const offer = get().rideOffer;
       if (offer !== null) {
+        // Rode off without taking it: it has had its look, and a good road may be next.
+        if (shownOffer?.unasked === true && riding) {
+          get().skipRideOffer();
+          return;
+        }
         if (nowMs - Date.parse(offer.shownAt) >= offer.lifetimeMs) get().skipRideOffer();
         return;
       }
@@ -1312,6 +1372,7 @@ export function createRideFocusStore(
         speedMps: navigation.position.speedMps,
         nowMs,
         lastOfferEndedAtMs: offerEndedAtMs,
+        lastRodeAtMs,
         requested: offerRequested,
       });
       if (!timing.mayOffer) return;
@@ -1333,8 +1394,9 @@ export function createRideFocusStore(
         history: offerHistory,
       })[0];
       if (candidate === undefined) return;
+      const unasked = !offerRequested;
       offerRequested = false;
-      void planRideOffer(state, navigation, candidate, here, timing.lifetimeMs);
+      void planRideOffer(state, navigation, candidate, here, timing.lifetimeMs, unasked);
     }
 
     async function planRideOffer(
@@ -1343,6 +1405,7 @@ export function createRideFocusStore(
       candidate: RideOfferCandidate,
       here: Coordinate,
       lifetimeMs: number,
+      unasked: boolean,
     ): Promise<void> {
       if (returnPlanner === undefined) return;
       offerAbort?.abort();
@@ -1428,7 +1491,7 @@ export function createRideFocusStore(
         return;
       }
       const summary = summarizeRideOffer(candidate, plan);
-      shownOffer = { candidate, plan, line };
+      shownOffer = { candidate, plan, line, unasked };
       set({
         rideOfferBusy: false,
         rideOffer: { id: candidate.id, kind: candidate.kind, summary, shownAt: now(), lifetimeMs },
@@ -1848,8 +1911,8 @@ export function createRideFocusStore(
       if (navigation.position.coordinate !== null) {
         plannedFrom = { sessionId: applied.state.sessionId, coordinate: navigation.position.coordinate };
       }
-      // A way back replaces any taken opportunity; its end no longer applies.
-      excursion = null;
+      // A way back replaces any taken road; a missed turn on the way along one does not.
+      if (!guided || excursion === null || haversine(excursion.end, target.coordinate) > EXCURSION_END_METERS) excursion = null;
       if (guided) {
         rerouteMessageAt = Date.parse(now());
         set({ rerouteBusy: false, rerouteError: null, rerouteMessage: successCopy });
@@ -2144,6 +2207,7 @@ export function createRideFocusStore(
       suggestionBusy: false,
       rideOffer: null,
       rideOfferBusy: false,
+      wayHome: null,
       returnBusy: false,
       freeRideStatusMessage: null,
       freeRideError: null,
@@ -2594,6 +2658,18 @@ export function createRideFocusStore(
         });
       },
 
+      async rideRoad(entry, exit, name): Promise<void> {
+        if (!running || controller.snapshot()?.activity !== "free") return;
+        await planRecoveryReturn("head-home", {
+          resume: { kind: "chosen-destination", coordinate: exit, label: name },
+          via: { coordinate: entry, label: name },
+        });
+        const state = controller.snapshot();
+        const end = get().routeLine.at(-1);
+        if (!running || state?.activity !== "guided" || end === undefined || activeReturn?.target.label !== name) return;
+        excursion = { sessionId: state.sessionId, end, armed: false };
+      },
+
       async reroute(detour?: RerouteDetour, rerouteOptions?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report"; readonly automatic?: boolean }): Promise<void> {
         const wholeRoute = rerouteOptions?.wholeRoute === true;
         if (!running || reroutePlanner === undefined || get().noSignal) return;
@@ -2727,6 +2803,8 @@ export function createRideFocusStore(
 
       async continueFreeRide(): Promise<void> {
         excursion = null;
+        // Where the rider was heading is over: a reroute on the next road must not lead there.
+        activeReturn = null;
         const state = controller.snapshot();
         if (!running || state === null || state.activity !== "guided") return;
         const at = now();

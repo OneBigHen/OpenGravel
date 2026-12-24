@@ -625,6 +625,11 @@ the primary button.
   contour sheet). Map style joins Day / Night under Display as the same segmented control, feedback is a row that opens
   its form, and there is no row for a unit that can't be changed.
 
+- 2026-12-24 Free Ride answers three questions at a glance and stays out of the way: which good road is next (one line and
+  one button in the top header, never over the rider's arrow), what is around (the map stands two levels further back, rated
+  roads lit and tappable with "Ride this road"), and how far is home (a small pill, bottom left, that takes you there). An
+  offer nobody asked for goes when the rider sets off without it.
+
 ## Open proposals
 
 (none)

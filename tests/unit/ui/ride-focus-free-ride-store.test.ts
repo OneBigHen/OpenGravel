@@ -97,6 +97,7 @@ async function makeRide(input: {
   readonly announceOpportunity?: (text: string) => void;
   readonly feelOpportunity?: (kind: "opportunity" | "accepted" | "returned") => void;
   readonly rideOffers?: boolean;
+  readonly estimateWayHome?: RideFocusStoreOptions["estimateWayHome"];
 }) {
   databaseSequence += 1;
   const database = new VNextDatabase(`ogv-free-ride-store-${databaseSequence}`);
@@ -170,6 +171,7 @@ async function makeRide(input: {
     ...(input.announceOpportunity === undefined ? {} : { announceOpportunity: input.announceOpportunity }),
     ...(input.feelOpportunity === undefined ? {} : { feelOpportunity: input.feelOpportunity }),
     ...(input.rideOffers === undefined ? {} : { rideOffers: input.rideOffers }),
+    ...(input.estimateWayHome === undefined ? {} : { estimateWayHome: input.estimateWayHome }),
     now: () => new Date(clock).toISOString(),
     setInterval: (handler) => { tick = handler; return 1; },
     clearInterval: () => undefined,
@@ -217,16 +219,13 @@ async function makeRide(input: {
     advance: (ms = 1_000) => { clock += ms; },
     /** A fresh fix at `coordinate`, heading `headingDegrees`. */
     moveTo,
-    /** Establishes the minimum real straight-running evidence for a new offer. */
+    /** A break: standing still for longer than a red light. */
     settleOfferAttention: async () => {
-      await moveTo(SESSION_START);
-      tick?.();
-      await moveTo(SESSION_START);
-      tick?.();
-      await moveTo(SESSION_START);
-      tick?.();
-      await moveTo(SESSION_START);
-      tick?.();
+      clock += 120_000;
+      for (let fix = 0; fix < 4; fix += 1) {
+        await moveTo(SESSION_START, 40, 0);
+        tick?.();
+      }
     },
     tick: () => tick?.(),
   };
@@ -1053,7 +1052,7 @@ describe("Free Ride ride offers (#14)", () => {
     ride.database.close();
   });
 
-  it("swipe left never brings that offer back, and a moving rider waits for the next", async () => {
+  it("swipe left never brings that offer back, and the next waits for a break", async () => {
     const plan = vi.fn(async (request: { readonly loopMinutes?: number }) =>
       planned(`loop${request.loopMinutes ?? 0}`, request.loopMinutes ?? 30));
     const ride = await makeRide({ suggestions: "on", rideOffers: true, returnPlanner: { plan } });
@@ -1067,7 +1066,6 @@ describe("Free Ride ride offers (#14)", () => {
     expect(ride.store.getState().rideOfferBusy).toBe(false);
     expect(ride.store.getState().rideOffer).toBeNull();
 
-    ride.advance(180_000);
     await ride.settleOfferAttention();
     await vi.waitFor(() => expect(ride.store.getState().rideOffer?.id).toBe("loop:90"));
 
@@ -1131,7 +1129,7 @@ describe("Free Ride ride offers (#14)", () => {
     await vi.waitFor(() => expect(plan).toHaveBeenCalledOnce());
 
     ride.advance();
-    const changed = await ride.controller.dispatch(suggestionsChangedEvent("off", new Date(BASE + 11_000).toISOString()));
+    const changed = await ride.controller.dispatch(suggestionsChangedEvent("off", new Date(BASE + 200_000).toISOString()));
     expect(changed.outcome).toBe("applied");
     resolvePlan(planned("suggestions-off", 45));
     await vi.waitFor(() => expect(ride.store.getState().rideOfferBusy).toBe(false));
@@ -1684,6 +1682,97 @@ describe("review findings: Finish and the journal", () => {
     await ride.store.getState().pause();
     expect(ride.store.getState()).toMatchObject({ journalWriteFailed: false });
 
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+});
+
+describe("Free Ride: the way home and the good roads", () => {
+  it("keeps the way home on the glass, measured again only once they are further on", async () => {
+    let minutes = 24;
+    const estimateWayHome = vi.fn(async () => ({ durationSeconds: minutes * 60, distanceMeters: 30_000 }));
+    const ride = await makeRide({ suggestions: "off", readSavedHome: () => SAVED_HOME, estimateWayHome });
+    ride.tick();
+    await vi.waitFor(() => expect(ride.store.getState().wayHome).toEqual({ durationSeconds: 1_440, distanceMeters: 30_000, savedHome: true }));
+
+    minutes = 31;
+    await ride.moveTo({ lon: -77.199, lat: 40.1 });
+    ride.tick();
+    expect(estimateWayHome).toHaveBeenCalledTimes(1);
+
+    ride.advance(180_000);
+    await ride.moveTo({ lon: -77.15, lat: 40.1 });
+    ride.tick();
+    await vi.waitFor(() => expect(ride.store.getState().wayHome?.durationSeconds).toBe(1_860));
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+
+  it("shows no way home rather than an old one when it can't be measured", async () => {
+    let fails = false;
+    const ride = await makeRide({
+      suggestions: "off",
+      readSavedHome: () => SAVED_HOME,
+      estimateWayHome: async () => {
+        if (fails) throw new Error("router down");
+        return { durationSeconds: 1_440, distanceMeters: 30_000 };
+      },
+    });
+    ride.tick();
+    await vi.waitFor(() => expect(ride.store.getState().wayHome).not.toBeNull());
+    fails = true;
+    ride.advance(180_000);
+    await ride.moveTo({ lon: -77.15, lat: 40.1 });
+    ride.tick();
+    await vi.waitFor(() => expect(ride.store.getState().wayHome).toBeNull());
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+
+  it("rides a tapped road by way of its near end, then hands back to Free Ride", async () => {
+    const plan = vi.fn(async () => ({
+      status: "planned" as const,
+      route: { planningGeneration: 14, routeId: asRouteCandidateId("route_tapped_road") },
+      routeGeometryRef: "geo_tapped_road" as GeometryRef,
+      durationSeconds: 600,
+      distanceMeters: 9_000,
+    }));
+    const ride = await makeRide({ suggestions: "on", returnPlanner: { plan } });
+    const entry = { lon: -77.195, lat: 40.105 };
+    const exit = { lon: -77.19, lat: 40.11 };
+
+    await ride.store.getState().rideRoad(entry, exit, "Geigel Hill Road");
+
+    expect(plan).toHaveBeenCalledWith(expect.objectContaining({
+      target: { kind: "chosen-destination", coordinate: exit, label: "Geigel Hill Road" },
+      via: expect.objectContaining({ coordinate: entry }),
+    }));
+    expect(ride.controller.snapshot()).toMatchObject({ activity: "guided" });
+    ride.tick();
+    await ride.moveTo(exit);
+    ride.tick();
+    await vi.waitFor(() => expect(ride.controller.snapshot()).toMatchObject({ activity: "free" }));
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+
+  it("clears an offer nobody asked for once the rider sets off without it", async () => {
+    const plan = vi.fn(async () => ({
+      status: "planned" as const,
+      route: { planningGeneration: 15, routeId: asRouteCandidateId("route_at_the_kerb") },
+      routeGeometryRef: "geo_at_the_kerb" as GeometryRef,
+      durationSeconds: 2_700,
+      distanceMeters: 36_000,
+    }));
+    const ride = await makeRide({ suggestions: "on", rideOffers: true, returnPlanner: { plan } });
+    await ride.settleOfferAttention();
+    await vi.waitFor(() => expect(ride.store.getState().rideOffer).not.toBeNull());
+
+    await ride.moveTo({ lon: -77.1995, lat: 40.1005 }, 40, 12);
+    ride.tick();
+
+    expect(ride.store.getState().rideOffer).toBeNull();
+    expect(ride.controller.snapshot()).toMatchObject({ activity: "free", plan: { route: null } });
     ride.store.getState().stop();
     ride.database.close();
   });

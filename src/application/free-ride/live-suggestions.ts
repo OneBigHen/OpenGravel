@@ -43,6 +43,8 @@ export interface LiveSuggestionCandidate {
   readonly headingDeltaDegrees: number;
   readonly requiresUTurn: boolean;
   readonly instructions?: readonly RouteInstruction[];
+  /** Set for a rated road: how it rides, and how far along the way it starts. */
+  readonly road?: { readonly detail: string; readonly awayMeters: number };
   /** Route-plan evidence used to choose among eligible ahead segments. */
   readonly evidence?: LiveSuggestionEvidence;
   /** Present for production suggestions whose route line is durably stored. */

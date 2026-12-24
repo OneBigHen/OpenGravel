@@ -1322,31 +1322,41 @@
   font-size: var(--og-text-meta);
 }
 
-.og-ride__suggestion p {
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
+/* The good road ahead stands where a turn would: arrow, road, Take. */
+.og-ride__road-ahead {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--og-space-3);
+  padding: var(--og-space-3);
+  border-radius: var(--og-radius-sheet);
+  background: var(--og-surface);
+  box-shadow: var(--og-shadow-float);
 }
+.og-ride__road-ahead > svg { width: 40px; height: 40px; fill: none; stroke: var(--og-primary-text); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.og-ride__road-ahead p { display: grid; min-width: 0; color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.3; }
+.og-ride__road-ahead strong { display: -webkit-box; overflow: hidden; color: var(--og-ink); font: 700 var(--og-text-headline)/1.2 var(--og-face-display); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.og-ride__road-ahead-turn { color: var(--og-ink); font-weight: 700; }
+.og-ride__road-ahead-turn::first-letter { text-transform: uppercase; }
+.og-ride__road-ahead > button { min-width: 72px; min-height: 56px; justify-content: center; font-size: var(--og-text-body); font-weight: 700; }
 
-.og-ride__suggestion {
+.og-ride__way-home {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--og-line-strong);
-  border-radius: var(--og-radius-control);
+  align-items: center;
+  gap: var(--og-space-2);
+  min-height: 56px;
+  padding: 0 var(--og-space-4) 0 var(--og-space-3);
+  border: 0;
+  border-radius: var(--og-radius-pill);
+  background: var(--og-surface);
+  box-shadow: var(--og-shadow-float);
+  color: var(--og-ink-2);
+  font: inherit;
+  font-size: var(--og-text-meta);
+  pointer-events: auto;
 }
-
-.og-ride__suggestion .og-ride__suggestion-head {
-  color: inherit;
-  font-size: var(--og-text-body);
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-.og-ride__suggestion-take {
-  min-height: 52px;
-  font-size: var(--og-text-body);
-  font-weight: 700;
-}
+.og-ride__way-home strong { color: var(--og-ink); font-size: var(--og-text-body); font-variant-numeric: tabular-nums; }
+.og-ride__way-home svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .og-ride__action {
   display: inline-flex;
   align-items: center;
@@ -2158,7 +2168,13 @@
 }
 .og-ride-offer {
   --og-offer-dx: 0px;
-  gap: 8px;
+  display: grid;
+  gap: 4px;
+  padding: var(--og-space-3) var(--og-space-4);
+  border: 1px solid transparent;
+  border-radius: var(--og-radius-sheet);
+  background: var(--og-surface);
+  box-shadow: var(--og-shadow-float);
   touch-action: pan-y;
   cursor: grab;
   transform: translateX(var(--og-offer-dx)) rotate(calc(var(--og-offer-dx) / 40));
@@ -2184,13 +2200,7 @@
   justify-content: space-between;
   gap: 12px;
 }
-.og-ride-offer__kicker {
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
+.og-ride-offer__about { margin-bottom: 4px; color: var(--og-ink-2); font-size: var(--og-text-meta); }
 .og-ride-offer__figures {
   display: flex; flex-wrap: wrap;
   align-items: baseline;
@@ -2199,29 +2209,14 @@
   font-variant-numeric: tabular-nums;
 }
 .og-ride-offer__figures strong {
-  font-size: var(--og-ride-text-maneuver);
+  font-size: var(--og-text-title);
   font-weight: 700;
   line-height: 1;
 }
 .og-ride-offer__figure { display: flex; align-items: baseline; gap: 4px; }
 .og-ride-offer__title {
-  font-size: var(--og-text-title);
+  font-size: var(--og-text-headline);
   font-weight: 700;
-}
-.og-ride-offer__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.og-ride-offer__chips li {
-  padding: 4px 10px;
-  border: 1px solid var(--og-line-strong);
-  border-radius: var(--og-radius-pill);
-  font-size: var(--og-text-meta);
-  font-weight: 600;
 }
 .og-ride-offer__actions {
   display: grid;

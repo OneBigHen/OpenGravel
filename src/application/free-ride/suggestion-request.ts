@@ -2,7 +2,6 @@ import { newPointId, newShapingId } from "@/domain/ride/ids";
 import type { Coordinate, RideIntent } from "@/domain/ride/types";
 import type { RideDocument } from "@/domain/ride/types";
 import { deepFreeze } from "@/domain/util/freeze";
-import type { FreeRideNetworkOpportunity } from "./network-opportunities";
 
 const EARTH_RADIUS_METERS = 6_371_000;
 
@@ -71,58 +70,40 @@ export function buildLiveSuggestionIntent(input: {
   });
 }
 
-
 /**
- * Build a constrained route request intent through one directed network
- * opportunity.
- *
- * Unlike the generic projected-ahead intent, this uses the opportunity's real
- * onward rejoin as the finish and its corridor entry/exit as shaping anchors.
- * Authored itinerary points and sketches still stay out of the short live
- * segment, while bike/surface/access/avoid constraints remain inherited.
+ * Onto a good road and along it to its end, under the ride's own bike, surface,
+ * access and avoid constraints. Its start and a point halfway shape the way, so
+ * the answer rides the road rather than a quicker one beside it.
  */
-export function buildNetworkSuggestionIntent(input: {
+export function buildGoodRoadIntent(input: {
   readonly document: RideDocument;
-  readonly opportunity: FreeRideNetworkOpportunity;
+  readonly origin: Coordinate;
+  readonly road: readonly Coordinate[];
   readonly accuracyMeters: number;
   readonly at: string;
 }): RideIntent {
   if (!Number.isFinite(input.accuracyMeters) || input.accuracyMeters < 0) {
     throw new RangeError("GPS accuracy must be a finite non-negative distance");
   }
-  const intent = input.document.intent;
-  const pointProvenance = {
-    type: "gps" as const,
-    accuracyMeters: input.accuracyMeters,
-    observedAt: input.at,
-  };
-
+  const { road } = input;
+  if (road.length < 2) throw new RangeError("a road has at least two points");
+  const shape = road.length === 2 ? [road[0]!] : [road[0]!, road[Math.floor((road.length - 1) / 2)]!];
   return deepFreeze({
-    ...intent,
+    ...input.document.intent,
     shape: "destination",
     stops: [],
-    shaping: input.opportunity.via.map((coordinate) => ({
-      id: newShapingId(),
-      kind: "shape" as const,
-      coordinate: { ...coordinate },
-      source: "import" as const,
+    shaping: shape.map((coordinate) => ({
+      id: newShapingId(), kind: "shape" as const, coordinate: { ...coordinate }, source: "import" as const,
     })),
     sketch: null,
     longTrip: null,
     start: {
-      id: newPointId(),
-      kind: "start",
-      coordinate: { ...input.opportunity.origin },
-      provenance: pointProvenance,
+      id: newPointId(), kind: "start", coordinate: { ...input.origin },
+      provenance: { type: "gps" as const, accuracyMeters: input.accuracyMeters, observedAt: input.at },
     },
     finish: {
-      id: newPointId(),
-      kind: "finish",
-      coordinate: { ...input.opportunity.destination },
-      provenance: {
-        type: "derived" as const,
-        reason: "directed Free Ride network rejoin",
-      },
+      id: newPointId(), kind: "finish", coordinate: { ...road.at(-1)! },
+      provenance: { type: "derived" as const, reason: "the end of a good road ahead in Free Ride" },
     },
   });
 }

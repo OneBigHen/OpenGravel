@@ -213,7 +213,8 @@ export interface RideOfferTiming {
 
 /** Below this the rider is stopped: offers come quickly and wait longer. */
 export const OFFER_STOPPED_SPEED_MPS = 2;
-export const OFFER_MOVING_COOLDOWN_MS = 180_000;
+/** Standing this long after riding is a break; less may be a red light. */
+export const OFFER_BREAK_MS = 90_000;
 export const OFFER_STOPPED_COOLDOWN_MS = 8_000;
 export const OFFER_MOVING_LIFETIME_MS = 20_000;
 export const OFFER_STOPPED_LIFETIME_MS = 60_000;
@@ -382,7 +383,9 @@ export function rideOfferTiming(input: {
   readonly speedMps: number | null;
   readonly nowMs: number;
   readonly lastOfferEndedAtMs: number | null;
-  /** The rider asked for an offer: no cooldown. */
+  /** When they last rode; `null` before they have set off. */
+  readonly lastRodeAtMs: number | null;
+  /** The rider asked for an offer: any time, no cooldown. */
   readonly requested: boolean;
 }): RideOfferTiming {
   if (input.speedMps === null || !Number.isFinite(input.speedMps)) {
@@ -390,9 +393,11 @@ export function rideOfferTiming(input: {
   }
   const stopped = input.speedMps < OFFER_STOPPED_SPEED_MPS;
   const lifetimeMs = stopped ? OFFER_STOPPED_LIFETIME_MS : OFFER_MOVING_LIFETIME_MS;
-  if (input.requested || input.lastOfferEndedAtMs === null) return { mayOffer: true, lifetimeMs };
-  const cooldown = stopped ? OFFER_STOPPED_COOLDOWN_MS : OFFER_MOVING_COOLDOWN_MS;
-  return { mayOffer: input.nowMs - input.lastOfferEndedAtMs >= cooldown, lifetimeMs };
+  if (input.requested) return { mayOffer: true, lifetimeMs };
+  // A whole ride is a choice for the kerb. On the move only a good road ahead speaks up.
+  const standing = stopped && (input.lastRodeAtMs === null || input.nowMs - input.lastRodeAtMs >= OFFER_BREAK_MS);
+  const cooled = input.lastOfferEndedAtMs === null || input.nowMs - input.lastOfferEndedAtMs >= OFFER_STOPPED_COOLDOWN_MS;
+  return { mayOffer: standing && cooled, lifetimeMs };
 }
 
 /** Parses `/api/catalog` routes into offer routes; anything malformed is dropped. */

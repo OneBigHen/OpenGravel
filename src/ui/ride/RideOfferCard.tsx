@@ -93,7 +93,7 @@ export function RideOfferCard({ summary, shownAt, lifetimeMs, onTake, onSkip }: 
   return (
     <div
       ref={cardRef}
-      className="og-ride-offer og-ride__floating-card"
+      className="og-ride-offer"
       data-testid="ride-offer"
       role="group"
       aria-roledescription="ride offer"
@@ -106,7 +106,7 @@ export function RideOfferCard({ summary, shownAt, lifetimeMs, onTake, onSkip }: 
       onPointerCancel={onPointerCancel}
     >
       <div className="og-ride-offer__top">
-        <p className="og-ride-offer__kicker">{summary.kicker}</p>
+        <p className="og-ride-offer__title" data-testid="ride-offer-title">{summary.title}</p>
         <span className="og-ride-offer__timer" aria-label={`${secondsLeft} seconds left`}>
           <svg viewBox="0 0 36 36" aria-hidden="true">
             <circle className="og-ride-offer__timer-track" cx="18" cy="18" r="15.9" />
@@ -123,12 +123,7 @@ export function RideOfferCard({ summary, shownAt, lifetimeMs, onTake, onSkip }: 
         </span>
         <strong>{formatDistance(summary.distanceMeters)}</strong>
       </p>
-      <p className="og-ride-offer__title" data-testid="ride-offer-title">{summary.title}</p>
-      {summary.chips.length === 0 ? null : (
-        <ul className="og-ride-offer__chips" aria-label="About this ride">
-          {summary.chips.map((chip) => <li key={chip}>{chip}</li>)}
-        </ul>
-      )}
+      <p className="og-ride-offer__about">{[...summary.chips, summary.kicker].join(" · ")}</p>
       <div className="og-ride-offer__actions">
         <button type="button" className="og-ride__action og-ride-offer__skip" data-testid="ride-offer-skip" onClick={onSkip}>
           Skip

@@ -4,7 +4,7 @@ import {
   EMPTY_OFFER_HISTORY,
   EMPTY_RIDE_OFFER_ATTENTION,
   OFFER_MAX_OBSERVATION_AGE_MS,
-  OFFER_MOVING_COOLDOWN_MS,
+  OFFER_BREAK_MS,
   OFFER_STRAIGHT_MIN_MS,
   evaluateRideOfferAttention,
   parseOfferCatalog,
@@ -116,18 +116,22 @@ describe("ride offers: the card", () => {
 describe("ride offers: timing", () => {
   it("waits minutes between offers while moving, seconds while stopped, none when asked", () => {
     const ended = 1_000_000;
-    expect(rideOfferTiming({ speedMps: 20, nowMs: ended + 60_000, lastOfferEndedAtMs: ended, requested: false }).mayOffer).toBe(false);
-    expect(rideOfferTiming({ speedMps: 20, nowMs: ended + OFFER_MOVING_COOLDOWN_MS, lastOfferEndedAtMs: ended, requested: false }).mayOffer).toBe(true);
-    expect(rideOfferTiming({ speedMps: 0, nowMs: ended + 10_000, lastOfferEndedAtMs: ended, requested: false }).mayOffer).toBe(true);
-    expect(rideOfferTiming({ speedMps: 20, nowMs: ended + 1, lastOfferEndedAtMs: ended, requested: true }).mayOffer).toBe(true);
-    expect(rideOfferTiming({ speedMps: 20, nowMs: 0, lastOfferEndedAtMs: null, requested: false }).lifetimeMs).toBeLessThan(
-      rideOfferTiming({ speedMps: 0, nowMs: 0, lastOfferEndedAtMs: null, requested: false }).lifetimeMs,
-    );
+    const asked = { lastOfferEndedAtMs: ended, lastRodeAtMs: null, requested: false };
+    expect(rideOfferTiming({ ...asked, speedMps: 0, nowMs: ended + 1_000 }).mayOffer).toBe(false);
+    expect(rideOfferTiming({ ...asked, speedMps: 0, nowMs: ended + 10_000 }).mayOffer).toBe(true);
+    // Riding, however long it has been, only a rider who asks gets one.
+    expect(rideOfferTiming({ ...asked, speedMps: 20, nowMs: ended + 3_600_000 }).mayOffer).toBe(false);
+    expect(rideOfferTiming({ ...asked, speedMps: 20, nowMs: ended + 1, requested: true }).mayOffer).toBe(true);
+    // A red light is not a break.
+    const rode = { ...asked, speedMps: 0, lastRodeAtMs: ended + 60_000 };
+    expect(rideOfferTiming({ ...rode, nowMs: ended + 90_000 }).mayOffer).toBe(false);
+    expect(rideOfferTiming({ ...rode, nowMs: ended + 60_000 + OFFER_BREAK_MS }).mayOffer).toBe(true);
+    expect(rideOfferTiming({ ...asked, speedMps: 20, nowMs: 0 }).lifetimeMs).toBeLessThan(rideOfferTiming({ ...asked, speedMps: 0, nowMs: 0 }).lifetimeMs);
   });
 
   it("does not treat unknown speed as stopped, including for a requested offer", () => {
-    expect(rideOfferTiming({ speedMps: null, nowMs: 0, lastOfferEndedAtMs: null, requested: false }).mayOffer).toBe(false);
-    expect(rideOfferTiming({ speedMps: null, nowMs: 0, lastOfferEndedAtMs: null, requested: true }).mayOffer).toBe(false);
+    expect(rideOfferTiming({ speedMps: null, nowMs: 0, lastOfferEndedAtMs: null, lastRodeAtMs: null, requested: false }).mayOffer).toBe(false);
+    expect(rideOfferTiming({ speedMps: null, nowMs: 0, lastOfferEndedAtMs: null, lastRodeAtMs: null, requested: true }).mayOffer).toBe(false);
   });
 });
 
