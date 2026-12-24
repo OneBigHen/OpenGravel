@@ -77,5 +77,10 @@ test("with the browser itself offline, a ride inside a downloaded area is still 
 
   await expect(page.getByTestId("status-line")).toHaveText("Ride ready.", { timeout: 45_000 });
   await expect(page.locator('[data-testid^="route-card-"]').first()).toContainText("Planned offline");
+  // Parts of the ride page fetched only now (climbs, the briefing) cannot
+  // come: they say so or stay away, and never take the ride down with them.
+  // They fill in by themselves once the signal is back.
   await page.context().setOffline(false);
+  await expect(page.getByText(/needs? a signal/)).toHaveCount(0);
+  await expect(page.locator('[data-testid^="route-card-"]').first()).toBeVisible();
 });

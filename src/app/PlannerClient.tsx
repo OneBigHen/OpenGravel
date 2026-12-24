@@ -5,6 +5,7 @@ import { createBrowserRidePackService } from "@/app/ride-pack-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePlanningTelemetry } from "@/app/use-planning-telemetry";
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 import { useRouter } from "next/navigation";
 
 // The renderer's own stylesheet (canvas positioning, attribution controls). It is
@@ -31,6 +32,8 @@ import {
   startBreadcrumbFromPlanner,
   ANOTHER_RIDE_OPEN,
   startRideFromHandoff,
+  requestAround,
+  type RideAround,
   type RideHandoffRequest,
   type RideStartOutcome,
 } from "@/application/ride-session/ride-focus-handoff";
@@ -121,8 +124,8 @@ const askLineFacts = askOncePerLine((line) => fetchLineFacts(line));
 // The map is the screen: its engine is on its way while the page wakes up.
 fetchMapEngine();
 const loadWorkspace = () => import("@/ui/planner/PlannerWorkspace").then((mod) => mod.PlannerWorkspace);
-const PlannerWorkspace = dynamic(loadWorkspace);
-const NextPlanner = dynamic(() => import("@/ui/next/NextPlanner").then((mod) => mod.NextPlanner));
+const PlannerWorkspace = dynamic(onDemand(loadWorkspace, "This screen needs a signal to open."));
+const NextPlanner = dynamic(onDemand(() => import("@/ui/next/NextPlanner").then((mod) => mod.NextPlanner), "This screen needs a signal to open."));
 
 /**
  * The planner's local history and candidate geometry must share one store. The
@@ -343,7 +346,7 @@ export function PlannerClient({
   }, [rideSessions]);
 
   const startRide = useCallback(
-    async (request: RideHandoffRequest): Promise<RideStartOutcome> => {
+    async (request: RideHandoffRequest, around?: RideAround): Promise<RideStartOutcome> => {
       // The route being ridden is the one on screen: a better one that is still
       // on its way must not swap it afterwards.
       const shownRoute = planningSessionStore.getState().snapshot.selectedRouteId;
@@ -364,7 +367,8 @@ export function PlannerClient({
       const outcome = await startRideFromHandoff({
         controller: rideSessions.controller,
         pointer: rideSessions.pointer,
-        request: await startTurns.join(request),
+        request: await startTurns.join(around === undefined ? request : requestAround(request, around,
+          (await geometryStore.put({ kind: "line", coordinates: [...around.line] }, { kind: "route", now: new Date().toISOString() })).geometryRef)),
         now: new Date().toISOString(),
         existingSessionId,
         recording: recordingWorkflow,
@@ -380,7 +384,7 @@ export function PlannerClient({
       }
       return outcome;
     },
-    [planningSessionStore, recordingWorkflow, rideInProgress, rideSessions, router, startTurns],
+    [geometryStore, planningSessionStore, recordingWorkflow, rideInProgress, rideSessions, router, startTurns],
   );
   const recordRide = useCallback(
     async (document: RideDocument) => {

@@ -45,7 +45,7 @@ export interface RoadAuthorityVerdict {
   readonly blockedRoads?: readonly { readonly code: RoadAuthorityFailureCode; readonly geometry: RoadAuthorityGeometry }[];
   readonly warnings: readonly { readonly code: RoadAuthorityWarningCode; readonly message: string }[];
   /** Where each message above lies, before same-road copy is folded together. */
-  readonly places?: readonly { readonly message: string; readonly geometry: RoadAuthorityGeometry }[];
+  readonly places?: readonly { readonly code: RoadAuthorityFailureCode | RoadAuthorityWarningCode; readonly message: string; readonly geometry: RoadAuthorityGeometry }[];
   readonly evidence: {
     /** 0 = checked and clear … 1 = closed; unknown unless every covering source answered. */
     readonly closures: EvidenceValue<number>;
@@ -228,10 +228,11 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
         const effect = roadAuthorityEffect(record, recordAuthority, match, at);
         if (effect.effect === "none") continue;
         if (effect.effect === "reject") blockedRoads.push({ code: effect.code, geometry: record.geometry });
+        // Every piece of the road, though the news about it is told once.
+        places.push({ code: effect.code, message: effect.message, geometry: record.geometry });
         const key = `${effect.code}:${effect.message}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        places.push({ message: effect.message, geometry: record.geometry });
         if (effect.effect === "reject") {
           failures.push({ code: effect.code, message: effect.message });
           if (effect.code === "road-closed") { closureRisk = 1; closedBy = outcomes.find((outcome) => outcome.info.id === record.sourceId); }

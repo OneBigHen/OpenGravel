@@ -651,6 +651,7 @@ the primary button.
   contour lines are gone; with no signal the line stands on plain paper. Mapbox is asked for the area, never the line.
 - 2026-12-24 Ridden is read by month: this year's miles, rides and hours first, then each month with its own total. "Ride
   again" is a plain plum text button, so a row stays one row.
+- 2026-12-24: **Start asks before a closed road.** A ready-made ride (Library, saved, GPX) is held against closures and access rules before it starts. Clear: Start goes straight through. Closed or off-limits: one small sheet names each road by its mile and leads with "Go around", the checked detour and what it adds; "Start anyway" and "Not now" stay quieter. No answer within 7 s says "Roads not checked", never clear. The line under Start names every stop, bans included.
 
 ## Open proposals
 

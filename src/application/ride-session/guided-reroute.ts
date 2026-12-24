@@ -294,6 +294,25 @@ function atPromisedPace(instructions: readonly RouteInstruction[], promisedSecon
   return instructions.map((instruction) => ({ ...instruction, durationSeconds: (instruction.durationSeconds * promisedSeconds) / seconds }));
 }
 
+/**
+ * One short way between two points. The ride's profile, options (bike limits
+ * included), avoided spots and avoided roads; no sketch, discovery, stops or
+ * roads to ride: the planned line already rides the chosen roads.
+ */
+export function wayBetween(request: ProviderRouteRequest, name: string, origin: Coordinate, destination: Coordinate): ProviderRouteRequest {
+  return {
+    requestId: `${request.requestId}-${name}`,
+    origin,
+    destination,
+    stops: [],
+    shaping: [],
+    profile: request.profile,
+    avoidPolygons: request.avoidPolygons,
+    roadSpans: (request.roadSpans ?? []).filter((span) => span.mode === "avoid"),
+    options: { ...request.options, includeAlternatives: false },
+  };
+}
+
 export function createGuidedReroutePlanner(deps: {
   readonly rides: RideRepositoryPort;
   readonly geometry: GeometryStore;
@@ -336,25 +355,6 @@ export function createGuidedReroutePlanner(deps: {
       },
     );
     return built.ok ? built.request : null;
-  }
-
-  /**
-   * One short way between two points. The ride's profile, options (bike limits
-   * included), avoided spots and avoided roads; no sketch, discovery, stops or
-   * roads to ride: the planned line already rides the chosen roads.
-   */
-  function wayBetween(request: ProviderRouteRequest, name: string, origin: Coordinate, destination: Coordinate): ProviderRouteRequest {
-    return {
-      requestId: `${request.requestId}-${name}`,
-      origin,
-      destination,
-      stops: [],
-      shaping: [],
-      profile: request.profile,
-      avoidPolygons: request.avoidPolygons,
-      roadSpans: (request.roadSpans ?? []).filter((span) => span.mode === "avoid"),
-      options: { ...request.options, includeAlternatives: false },
-    };
   }
 
   /**

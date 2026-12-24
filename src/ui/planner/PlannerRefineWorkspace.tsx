@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 
 /**
  * The workspace assembly for the controls that shape a planned ride.
@@ -15,11 +16,11 @@ import type { RoadSpansPanelProps } from "@/ui/planner/RoadSpansPanel";
 import type { SketchPanelProps } from "@/ui/planner/SketchPanel";
 import type { StopsPanelProps } from "@/ui/planner/StopsPanel";
 
-const RoadSpansPanel = dynamic(() => import("./RoadSpansPanel").then((mod) => mod.RoadSpansPanel), { loading: () => <p className="og-composer__reason" role="status">Loading road controls…</p> });
+const RoadSpansPanel = dynamic(onDemand(() => import("./RoadSpansPanel").then((mod) => mod.RoadSpansPanel), "Road controls need a signal."), { loading: () => <p className="og-composer__reason" role="status">Loading road controls…</p> });
 
-const SketchPanel = dynamic(() => import("./SketchPanel").then((mod) => mod.SketchPanel), { loading: () => <p className="og-composer__reason" role="status">Loading drawing controls…</p> });
+const SketchPanel = dynamic(onDemand(() => import("./SketchPanel").then((mod) => mod.SketchPanel), "Drawing needs a signal."), { loading: () => <p className="og-composer__reason" role="status">Loading drawing controls…</p> });
 
-const StopsPanel = dynamic(() => import("./StopsPanel").then((mod) => mod.StopsPanel), { loading: () => <p className="og-composer__reason" role="status">Loading stop controls…</p> });
+const StopsPanel = dynamic(onDemand(() => import("./StopsPanel").then((mod) => mod.StopsPanel), "Stop controls need a signal."), { loading: () => <p className="og-composer__reason" role="status">Loading stop controls…</p> });
 
 export interface PlannerRefineWorkspaceProps {
   readonly forceOpen: boolean;

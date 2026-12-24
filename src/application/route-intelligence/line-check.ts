@@ -7,8 +7,11 @@
 import type { LngLat } from "@/application/map-layers";
 import { projectAlong } from "@/application/map-layers/along";
 import { thinLine } from "@/application/discover/search-area";
+import { haversine } from "@/domain/geometry/analysis";
+import { boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
 import type { EvidenceValue } from "@/domain/evidence/types";
 import type { RoadAuthorityFailureCode, RoadAuthorityVerdict, RoadAuthorityWarningCode } from "./coordinator";
+import { NEAR_POINT_METERS, ON_ROAD_METERS } from "./match";
 import type { RoadAuthorityGeometry } from "./types";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -24,6 +27,15 @@ export interface LineCheck {
   readonly access: EvidenceValue<number>;
   /** Worst first: what shuts the road, then what may, then the caveats. */
   readonly notices: readonly LineNotice[];
+  /** Where the ride runs over what can stop it, first to last. */
+  readonly blocks?: readonly LineBlock[];
+}
+
+/** A stretch of the ride that is shut or off-limits, and the spots a way around must stay off. */
+export interface LineBlock {
+  readonly fromMeters: number;
+  readonly toMeters: number;
+  readonly avoid: readonly (readonly Coordinate[])[];
 }
 
 const ORDER: Readonly<Record<LineNotice["code"], number>> = {
@@ -47,9 +59,81 @@ function mileOf(geometry: RoadAuthorityGeometry, line: readonly LngLat[]): numbe
   return met.length === 0 ? null : Math.min(...met.map(({ alongMeters }) => alongMeters)) / METERS_PER_MILE;
 }
 
+/** The ride is looked at this often along its length. */
+const SAMPLE_METERS = 15;
+/** A closed road is only crossed, not ridden, when the ride is on it for less. */
+const RIDDEN_METERS = 30;
+/** Pieces of one closure this close together are one. */
+const JOIN_METERS = 60;
+/** Kept off the ends of a closed road, where it meets roads that are open. */
+const END_METERS = 40;
+const AVOID_EVERY_METERS = 200;
+const AVOID_BOX_METERS = 12;
+const MAX_AVOID_PER_BLOCK = 12;
+
+function squareAround(point: Coordinate, meters: number): readonly Coordinate[] {
+  const { west, south, east, north } = padBox(boundingBoxOf([point]), meters);
+  return [{ lon: west, lat: south }, { lon: east, lat: south }, { lon: east, lat: north }, { lon: west, lat: north }, { lon: west, lat: south }];
+}
+
+function sampled(route: readonly Coordinate[]): readonly { readonly meters: number; readonly point: Coordinate }[] {
+  const out: { meters: number; point: Coordinate }[] = [];
+  let travelled = 0;
+  for (let index = 1; index < route.length; index += 1) {
+    const [start, end] = [route[index - 1]!, route[index]!];
+    const meters = haversine(start, end);
+    const steps = Math.max(1, Math.ceil(meters / SAMPLE_METERS));
+    for (let step = index === 1 ? 0 : 1; step <= steps; step += 1) {
+      const t = step / steps;
+      out.push({ meters: travelled + meters * t, point: { lon: start.lon + (end.lon - start.lon) * t, lat: start.lat + (end.lat - start.lat) * t } });
+    }
+    travelled += meters;
+  }
+  return out;
+}
+
+/** The stretches of the ride on roads that can stop it. A ride that passes one twice has two. */
+function blocksOf(verdict: RoadAuthorityVerdict, route: readonly Coordinate[]): readonly LineBlock[] {
+  const places = (verdict.places ?? []).filter(({ code }) => isStopping(code));
+  if (places.length === 0) return [];
+  const samples = sampled(route);
+  const blocks: LineBlock[] = [];
+  for (const { geometry } of places) {
+    const road = indexRoute(geometry.type === "point" ? [geometry.coordinate] : geometry.coordinates);
+    const within = geometry.type === "point" ? geometry.withinMeters ?? NEAR_POINT_METERS : ON_ROAD_METERS;
+    let run: { meters: number; point: Coordinate }[] = [];
+    const close = (): void => {
+      const [first, last] = [run[0], run.at(-1)];
+      const ridden = run;
+      run = [];
+      if (first === undefined || last === undefined) return;
+      if (geometry.type === "point") {
+        blocks.push({ fromMeters: first.meters, toMeters: last.meters, avoid: [squareAround(geometry.coordinate, AVOID_BOX_METERS)] });
+        return;
+      }
+      const length = last.meters - first.meters;
+      if (length < RIDDEN_METERS) return;
+      const inner = ridden.filter(({ meters }) => meters >= first.meters + END_METERS && meters <= last.meters - END_METERS);
+      const from = inner.length === 0 ? [ridden[Math.floor(ridden.length / 2)]!] : inner;
+      const every = Math.max(1, Math.ceil(Math.max(AVOID_EVERY_METERS / SAMPLE_METERS, from.length / MAX_AVOID_PER_BLOCK)));
+      blocks.push({ fromMeters: first.meters, toMeters: last.meters, avoid: from.filter((_, index) => index % every === 0).map(({ point }) => squareAround(point, AVOID_BOX_METERS)) });
+    };
+    for (const sample of samples) {
+      if (!road.passesWithin(sample.point, within)) continue;
+      const last = run.at(-1);
+      if (last !== undefined && sample.meters - last.meters > JOIN_METERS) close();
+      run.push(sample);
+    }
+    close();
+  }
+  return blocks.sort((left, right) => left.fromMeters - right.fromMeters);
+}
+
 export function lineCheckOf(verdict: RoadAuthorityVerdict, route: readonly Coordinate[]): LineCheck {
   const line = route.map((point): LngLat => [point.lon, point.lat]);
+  const blocks = blocksOf(verdict, route);
   return {
+    ...(blocks.length === 0 ? {} : { blocks }),
     closures: verdict.evidence.closures,
     access: verdict.evidence.access,
     notices: [...verdict.failures, ...verdict.warnings]
@@ -78,4 +162,20 @@ export function stoppingNotices(check: LineCheck): readonly LineNotice[] {
 /** "Mile 31: Gun Club Road reported closed: …" */
 export function noticeText({ message, mile }: LineNotice): string {
   return mile === undefined ? message : `Mile ${mile < 10 ? mile : Math.round(mile)}: ${message}`;
+}
+
+/** "Closed at mile 49, motorcycles not allowed at mile 66": every stop in one line. `null` when one has no known place. */
+export function stopsInShort(notices: readonly LineNotice[]): string | null {
+  if (notices.length === 0 || notices.some(({ mile }) => mile === undefined)) return null;
+  const milesOf = (banned: boolean): readonly string[] =>
+    [...new Set(notices.filter(({ code }) => (code === "access-prohibited") === banned).map(({ mile }) => mile!).sort((left, right) => left - right)
+      .map((mile) => String(mile < 10 ? mile : Math.round(mile))))];
+  const said = (miles: readonly string[]): string => {
+    const shown = miles.slice(0, 3);
+    const more = miles.length - shown.length;
+    return more > 0 ? `mile ${shown.join(", ")} and ${more} more` : `mile ${shown.length < 2 ? shown.join("") : `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)!}`}`;
+  };
+  const [closed, banned] = [milesOf(false), milesOf(true)];
+  const parts = [closed.length === 0 ? null : `closed at ${said(closed)}`, banned.length === 0 ? null : `motorcycles not allowed at ${said(banned)}`].filter((part) => part !== null).join(", ");
+  return `${parts.charAt(0).toUpperCase()}${parts.slice(1)}.`;
 }

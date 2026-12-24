@@ -10,6 +10,7 @@
  */
 
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -37,6 +38,8 @@ import { ConditionsPill } from "@/ui/place/ConditionsPill";
 import { TollLine } from "@/ui/next/TollLine";
 import { WhereTo } from "@/ui/next/WhereTo";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
+import { RoadGate } from "@/ui/next/RoadGate";
+import { useRoadGate, type GateAnswer } from "@/ui/next/useRoadGate";
 import { Icon } from "@/ui/next/icons";
 import { RideCard, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
@@ -58,11 +61,11 @@ import { useRidePacks } from "@/ui/offline/ride-packs-context";
 import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
 import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 
-const NearbyRides = dynamic(() => import("@/ui/next/NearbyRides").then((mod) => mod.NearbyRides));
-const RideDetails = dynamic(() => import("@/ui/next/RideDetails").then((mod) => mod.RideDetails), { loading: () => <p role="status">Opening the details…</p> });
+const NearbyRides = dynamic(onDemand(() => import("@/ui/next/NearbyRides").then((mod) => mod.NearbyRides), null));
+const RideDetails = dynamic(onDemand(() => import("@/ui/next/RideDetails").then((mod) => mod.RideDetails), "The details need a signal."), { loading: () => <p role="status">Opening the details…</p> });
 
-const SharePanel = dynamic(() => import("@/ui/next/SharePanel").then((mod) => mod.SharePanel));
-const SendToPhone = dynamic(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone));
+const SharePanel = dynamic(onDemand(() => import("@/ui/next/SharePanel").then((mod) => mod.SharePanel), "Sharing needs a signal."));
+const SendToPhone = dynamic(onDemand(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone), "Sending to your phone needs a signal."));
 
 const subscribeNothing = (): (() => void) => () => undefined;
 const NO_LINE: readonly Coordinate[] = [];
@@ -289,17 +292,19 @@ export function NextPlanner({
   }, [inProgress]);
   const [startError, setStartError] = useState<string | null>(null);
   // Starting over a ride that is still open would strand its recording.
-  const mayStart = useCallback(async (): Promise<boolean> => {
+  // A line somebody made was never planned on today's roads. A ride under way is only gone back to.
+  const gate = useRoadGate(exactLine && !rideOpen ? activeRoute?.geometry ?? null : null, useCallback(() => document.intent, [document.intent]));
+  const askRoads = gate.ask;
+  const mayStart = useCallback(async (): Promise<GateAnswer> => {
     const open = (await inProgress?.().catch(() => false)) === true;
     setRideOpen(open);
     const refused = open && !(await riding());
     setStartError(refused ? ANOTHER_RIDE_OPEN : null);
-    if (refused) {
-      // Asked to start by itself from its own page: from here on it waits for the rider's Start.
-      settleAutoStart(String(rideDocumentStore.getState().document.rideId));
-    }
-    return !refused;
-  }, [inProgress, riding, rideDocumentStore]);
+    const answer = refused ? false : open || (await askRoads());
+    // Asked to start by itself from its own page: from here on it waits for the rider's Start.
+    if (answer === false) settleAutoStart(String(rideDocumentStore.getState().document.rideId));
+    return answer;
+  }, [askRoads, inProgress, riding, rideDocumentStore]);
   const { rideStart, handleStartPressed } = usePlannerStartRide({ rideActions, rideHandoff, sketchPanelProps: NO_SKETCH, sketchError: null, session, document, mayStart });
   const freeRide = rideActions?.freeRide;
 
@@ -350,7 +355,7 @@ export function NextPlanner({
   const endsAt = minute === null || later !== null || toStart !== null || rideStart.resuming || seconds === undefined ? null
     : endWords(loop, Date.parse(minute) + seconds * 1000);
   // Anything to say brings the home back; a ride still being read is not refused yet.
-  const handing = mounted && handingOver && problem === null && (refusal === null || rides.length === 0);
+  const handing = mounted && handingOver && problem === null && gate.question === null && (refusal === null || rides.length === 0);
 
   return (
     <main id="main" className="og-next og-next--home" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
@@ -453,6 +458,7 @@ export function NextPlanner({
         ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", onTheWay: !loop || document.title !== null,
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); joinStop(place.coordinate, place.name); } }}
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setLevel("low"); void goTo(place); }} /> : null}
+      {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
       {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
         onFreeRide={freeRide === undefined ? undefined : () => {

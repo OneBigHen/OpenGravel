@@ -3,6 +3,7 @@
 import { setRouteComparing } from "@/ui/stores/route-compare-store";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 import { createPortal } from "react-dom";
 import type { RouteExplanation } from "@/application/planner/route-explanation";
 import type { RideId } from "@/domain/ride/ids";
@@ -25,11 +26,11 @@ import { HikeSummary, type HikeSummaryModel } from "./HikeSummary";
 
 // No route means there is no briefing or chart to draw. Keep their dependency
 // trees out of the first map interaction.
-const PlannerElevationProfile = dynamic(() => import("./PlannerElevationProfile").then((mod) => mod.PlannerElevationProfile), { loading: () => <p className="og-composer__reason" role="status">Loading elevation profile…</p> });
-const PlannerRouteBriefing = dynamic(() => import("./PlannerRouteBriefing").then((mod) => mod.PlannerRouteBriefing), { loading: () => <p className="og-composer__reason" role="status">Loading ride briefing…</p> });
+const PlannerElevationProfile = dynamic(onDemand(() => import("./PlannerElevationProfile").then((mod) => mod.PlannerElevationProfile), "Climbs and descents need a signal."), { loading: () => <p className="og-composer__reason" role="status">Loading elevation profile…</p> });
+const PlannerRouteBriefing = dynamic(onDemand(() => import("./PlannerRouteBriefing").then((mod) => mod.PlannerRouteBriefing), "The ride briefing needs a signal."), { loading: () => <p className="og-composer__reason" role="status">Loading ride briefing…</p> });
 // Weather along the route loads with the ride summary. Its request
 // starts after the first paint, and a slow provider never holds the ride back.
-const PlannerRouteWeather = dynamic(() => import("./PlannerRouteWeather").then((mod) => mod.PlannerRouteWeather), { loading: () => null });
+const PlannerRouteWeather = dynamic(onDemand(() => import("./PlannerRouteWeather").then((mod) => mod.PlannerRouteWeather), null), { loading: () => null });
 
 /**
  * The wide tier (MVP parity row 27): once there is a ride, its result — the
