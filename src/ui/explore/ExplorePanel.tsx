@@ -29,6 +29,8 @@ import { ThingsFeed, type ThingsFeedProps } from "@/ui/explore/ThingsFeed";
 import { RoadLocationMap } from "@/ui/explore/RoadLocationMap";
 import { WeekendPicks } from "@/ui/explore/WeekendPicks";
 import { localDateValue, type RideTimeLens as TimeLens } from "@/application/explore/time-lens";
+import { haversine } from "@/domain/geometry/analysis";
+import { readLastPlace, rememberLastPlace } from "@/ui/stores/last-place";
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
 import type { WeekendPickBike } from "@/application/explore/weekend-picks";
 
@@ -384,6 +386,15 @@ function activeFilterCount(query: ExploreQuery): number {
 }
 
 /** Whether a road filter is narrowing the roads list. */
+/** Farther than this from where the list was made for, it is made again. */
+const SAME_PLACE_METERS = 5_000;
+
+/** A fix as `[lon, lat]`, kept for the next visit. */
+function hereFrom({ coords }: GeolocationPosition): readonly [number, number] {
+  rememberLastPlace({ lat: coords.latitude, lon: coords.longitude }, "fix");
+  return [coords.longitude, coords.latitude];
+}
+
 function roadFilterOn(state: { readonly surface: RoadSurfaceFilter; readonly nearMe: boolean }): boolean {
   return state.surface !== "any" || state.nearMe;
 }
@@ -522,17 +533,23 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
     count: filterAndSortCatalog(entries, { ...query, region: undefined, area: area.id }).length,
   })), [entries, query]);
 
-  // A rider who already let OpenGravel see their location gets "N mi away" on
-  // every card and nearest-first Recommended, without being asked again. No
-  // permission yet: nothing happens until they tap Near me.
+  // The rides near the rider come first, without asking: from where this phone
+  // last knew them to be, then from a fresh look when the browser allows one.
+  // Nothing known: the page asks, and never passes far rides off as theirs.
   useEffect(() => {
-    if (typeof navigator === "undefined" || navigator.permissions?.query === undefined || !navigator.geolocation) return;
     let cancelled = false;
+    const last = readLastPlace();
+    // After the first paint, which must match what the server sent.
+    if (last !== null) queueMicrotask(() => { if (!cancelled) setOrigin((current) => current ?? [last.lon, last.lat]); });
+    if (typeof navigator === "undefined" || navigator.permissions?.query === undefined || !navigator.geolocation) return () => { cancelled = true; };
     navigator.permissions.query({ name: "geolocation" as PermissionName }).then((status) => {
       if (cancelled || status.state !== "granted") return;
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          if (!cancelled) setOrigin((current) => current ?? [position.coords.longitude, position.coords.latitude]);
+          if (cancelled) return;
+          const here = hereFrom(position);
+          // Close to where the list already starts from: it does not shuffle under a finger.
+          setOrigin((current) => (current !== undefined && haversine({ lon: current[0], lat: current[1] }, { lon: here[0], lat: here[1] }) < SAME_PLACE_METERS ? current : here));
         },
         () => undefined,
         { enableHighAccuracy: false, maximumAge: 600_000, timeout: 10_000 },
@@ -633,7 +650,8 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
     setRoadsNearMe(false);
   }
 
-  function sortByLocation(): void {
+  /** Asks for the rider's place; `list` also opens the whole list of rides near it. */
+  function sortByLocation(list = true): void {
     setLocationNote(null);
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setLocationNote("Location is unavailable on this device.");
@@ -641,8 +659,8 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
     }
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setOrigin([position.coords.longitude, position.coords.latitude]);
-        updateQuery({ sort: "near" });
+        setOrigin(hereFrom(position));
+        if (list) updateQuery({ sort: "near" });
       },
       () => setLocationNote("Your location permission was not granted. You can keep browsing without it."),
       { enableHighAccuracy: false, maximumAge: 300_000, timeout: 10_000 },
@@ -658,7 +676,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
     }
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setRoadOrigin([position.coords.longitude, position.coords.latitude]);
+        setRoadOrigin(hereFrom(position));
         setRoadNearMe(true);
       },
       () => {
@@ -1041,7 +1059,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
           {...(hiddenIds === undefined ? {} : { hiddenIds })}
           {...(mapboxToken === undefined ? {} : { mapboxToken })}
         />}
-        {locationNote !== null ? <p className="og-explore__note" role="status">{locationNote}</p> : null}
+        {locationNote !== null && !(libraryOn && !libraryNarrowed && origin === undefined) ? <p className="og-explore__note" role="status">{locationNote}</p> : null}
         {noRidesAtAll ? (
           // Nothing to browse yet: say what is missing and offer the one action.
           <section className="og-empty-state" aria-labelledby="explore-empty-title">
@@ -1078,7 +1096,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
               ) : null}
               {libraryOn && libraryNarrowed ? catalogList : null}
               {libraryOn && !libraryNarrowed ? (
-                <RoutesHome rows={library.rows} sources={library.sources} origin={hereOrigin} onNarrow={narrowTo}>
+                <RoutesHome rows={library.rows} sources={library.sources} origin={hereOrigin} onNarrow={narrowTo} onLocate={() => sortByLocation(false)} locationFailed={locationNote !== null}>
                   {catalogList}
                   {libraryList.length > 0 ? (
                     <section className="og-routes__section" aria-labelledby="routes-title" data-testid="routes-section">

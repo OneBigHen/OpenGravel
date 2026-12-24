@@ -38,6 +38,7 @@ import "@/ui/planner/surprise.css";
 import "@/ui/planner/peek-sheet.css";
 import "@/ui/place/stop-cards.css";
 import "@/ui/next/next.css";
+import "@/ui/next/where-to.css";
 import "@/ui/next/home-map.css";
 import "@/ui/next/library.css";
 import { version as appVersion } from "../../package.json";

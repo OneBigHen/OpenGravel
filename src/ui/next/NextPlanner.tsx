@@ -304,7 +304,8 @@ export function NextPlanner({
   }, [handingOver]);
 
   const [asking, setAsking] = useState(false);
-  const [finding, setFinding] = useState(false);
+  /** The search is open: for somewhere to go, or for a stop on the ride. */
+  const [finding, setFinding] = useState<"trip" | "stop" | null>(null);
   const inRide = useMemo(() => document.intent.stops.flatMap(({ label }) => label ?? []), [document.intent.stops]);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
   const shareName = fullName(words[chosen]);
@@ -366,7 +367,7 @@ export function NextPlanner({
           <Icon name={cameraUserOwned && drawnKey !== null ? "frame" : "here"} />
         </button>
         {air === null ? null : <div className="og-next__air"><ConditionsPill at={air} /></div>}
-        {composerSearch === undefined ? null : <button type="button" className="og-next__pill og-next__to" data-testid="next-where-open" aria-haspopup="dialog" onClick={() => setFinding(true)}><Icon name="search" /><span>Where to?</span></button>}
+        {composerSearch === undefined ? null : <button type="button" className="og-next__pill og-next__to" data-testid="next-where-open" aria-haspopup="dialog" onClick={() => setFinding("trip")}><Icon name="search" /><span>Where to?</span></button>}
         <div ref={headRef} onPointerDown={onPointerDown}>
           <button type="button" className="og-next__grip" data-testid="next-grip" aria-expanded={level !== "low"} disabled={ride === undefined} onClick={step}
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
@@ -424,16 +425,18 @@ export function NextPlanner({
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
             onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit}
-            onAddStop={joinStop} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id); }} /> : null}
+            onAddStop={joinStop} onFindStop={composerSearch === undefined ? undefined : () => setFinding("stop")} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id); }} /> : null}
         </div>
       </section>
 
       {sharing !== null && shareSource !== null && shareService !== undefined ? (sharing === "panel"
         ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
-      {finding && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => setFinding(false)}
-        roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(false); joinRoad(entry, exit, name); } }}
-        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(false); setLevel("low"); void goTo(place); }} /> : null}
+      {finding !== null && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => setFinding(null)}
+        roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(null); joinRoad(entry, exit, name); } }}
+        ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop",
+          onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); joinStop(place.coordinate, place.name); } }}
+        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setLevel("low"); void goTo(place); }} /> : null}
       {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onEdit={onEdit}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
         onFreeRide={freeRide === undefined ? undefined : () => {

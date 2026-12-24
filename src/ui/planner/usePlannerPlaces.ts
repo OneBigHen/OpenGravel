@@ -21,6 +21,7 @@ import {
   searchedEndpointCommand,
   type RideDocumentStore,
 } from "@/ui/stores/ride-document-store";
+import { rememberLastPlace } from "@/ui/stores/last-place";
 import {
   settleEndpointPlacement,
   type PlannerUiStore,
@@ -284,6 +285,16 @@ export function usePlannerPlaces(input: {
   // Every fix the planner is handed also becomes the blue dot, whichever
   // control asked for it: the rider has already said yes to being located.
   const [riderPosition, setRiderPosition] = useState<RiderPositionScene | null>(null);
+  // Where they are, or else where their ride starts: the Library opens on rides near it.
+  const fixed = riderPosition?.coordinate;
+  const begins = document.intent.start;
+  useEffect(() => {
+    if (fixed !== undefined) rememberLastPlace(fixed, "fix");
+    // A line made elsewhere begins where its maker was, not where this rider is.
+    else if (begins !== null && begins.provenance.type !== "import" && begins.provenance.type !== "derived") {
+      rememberLastPlace(begins.coordinate, begins.provenance.type === "gps" ? "fix" : "start");
+    }
+  }, [fixed, begins]);
   const position = places?.position;
   const onUseLocation = useCallback((): void => {
     if (position === undefined) return;

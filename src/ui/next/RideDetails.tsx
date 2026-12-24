@@ -16,7 +16,7 @@ import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
 /** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel. */
-export function RideDetails({ card, route, document, providers, stops, onAddStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit }: {
+export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit }: {
   readonly card: RouteCardVm;
   readonly route: PlannerActiveRoute;
   readonly document: RideDocument;
@@ -24,6 +24,8 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   /** The ride from start to finish; only the stops between are listed here. */
   readonly stops: readonly PointRowVm[];
   readonly onAddStop?: ComponentAddStop;
+  /** Opens the search for a stop on this ride; absent without a place search. */
+  readonly onFindStop: (() => void) | undefined;
   readonly onRemoveStop: (stopId: StopId) => void;
   /** Sets when the ride leaves (`null` is now); absent while it is being ridden. */
   readonly onLeave: ((at: string | null) => void) | undefined;
@@ -72,6 +74,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
             usableRangeMiles={range !== undefined && Number.isFinite(range) ? Math.max(0, range - (bike.reserveMiles ?? 0)) : null} />
         </section>
       )}
+      {onFindStop === undefined ? null : <button type="button" className="og-next__row" onClick={onFindStop} data-testid="next-add-stop"><Icon name="pin" />Add a stop</button>}
       <button type="button" className="og-next__row" onClick={onEdit}><Icon name="draw" />Change stops or draw</button>
     </>
   );

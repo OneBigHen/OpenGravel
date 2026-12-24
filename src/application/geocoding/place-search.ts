@@ -44,6 +44,8 @@ export interface PlaceMatch {
   readonly brand?: string;
   /** What kind of place it is ("gas", "town", "view"), when our own index answered. */
   readonly kind?: string;
+  /** How far into the ride it is, when it was looked for along one. */
+  readonly alongMeters?: number;
 }
 
 export type PlaceSearchOutcome =
@@ -59,6 +61,8 @@ export interface PlaceSearchOptions {
 /** The port the planner surface consumes. Implementations never throw. */
 export interface PlaceSearchPort {
   search(query: string, options?: PlaceSearchOptions): Promise<PlaceSearchOutcome>;
+  /** The same question about places a ride goes by, in riding order: empty when it goes by none we know of, `null` when nobody could look. */
+  along?(query: string, line: readonly Coordinate[], options?: { readonly signal?: AbortSignal }): Promise<readonly PlaceMatch[] | null>;
   /** A name for the coordinate, or `null` when none could be found. */
   reverse(coordinate: Coordinate, options?: { readonly signal?: AbortSignal }): Promise<PlaceMatch | null>;
 }
@@ -125,6 +129,7 @@ export function isPlaceMatch(value: unknown): value is PlaceMatch {
   return (
     (place.openNow === undefined || typeof place.openNow === "boolean") &&
     (place.kind === undefined || typeof place.kind === "string") &&
+    (place.alongMeters === undefined || Number.isFinite(place.alongMeters)) &&
     typeof place.id === "string" &&
     typeof place.label === "string" &&
     place.label.length > 0 &&
@@ -146,6 +151,13 @@ export interface HttpPlaceSearchOptions {
   readonly fetcher?: typeof fetch;
   /** Defaults to `/api/geocode`; reverse lives at `<path>/reverse`. */
   readonly path?: string;
+}
+
+/** Plenty to say what a ride goes by, and light enough to send as the rider types. */
+const ALONG_LINE_POINTS = 600;
+function thinned(line: readonly Coordinate[]): readonly Coordinate[] {
+  const step = Math.ceil(line.length / ALONG_LINE_POINTS);
+  return step <= 1 ? line : line.filter((_, at) => at % step === 0 || at === line.length - 1);
 }
 
 function isAbort(error: unknown): boolean {
@@ -179,6 +191,21 @@ export function createHttpPlaceSearch(options: HttpPlaceSearchOptions = {}): Pla
       } catch (error) {
         if (isAbort(error)) throw error;
         return { status: "unavailable", reason: PLACE_SEARCH_UNAVAILABLE };
+      }
+    },
+
+    async along(query, line, alongOptions = {}) {
+      try {
+        const response = await fetcher(`${path}/along`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ q: query.trim().slice(0, PLACE_QUERY_MAX_LENGTH), line: thinned(line).map(({ lon, lat }) => [Number(lon.toFixed(5)), Number(lat.toFixed(5))]) }),
+          ...(alongOptions.signal === undefined ? {} : { signal: alongOptions.signal }),
+        });
+        const body = response.ok ? (await response.json()) as { places?: unknown } : {};
+        return Array.isArray(body.places) ? body.places.filter(isPlaceMatch) : null;
+      } catch (error) {
+        if (isAbort(error)) throw error;
+        return null;
       }
     },
 

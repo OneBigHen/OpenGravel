@@ -113,6 +113,19 @@ describe("HTTP place search client", () => {
     expect((fetcher.mock.calls[0] as unknown[])[0]).toBe("/api/geocode?q=Jim+Thorpe&lat=40.6000&lon=-75.5000");
   });
 
+  it("asks along a ride with a light line, and tells none from could-not-look", async () => {
+    const line = Array.from({ length: 4_000 }, (_, at) => ({ lat: 40 + at / 1e4, lon: -75 }));
+    const fetcher = vi.fn(async () => Response.json({ places: [{ ...JIM_THORPE, alongMeters: 1200 }] }));
+    expect(await createHttpPlaceSearch({ fetcher }).along!("wawa", line)).toEqual([{ ...JIM_THORPE, alongMeters: 1200 }]);
+    const [path, init] = fetcher.mock.calls[0] as unknown as [string, { body: string }];
+    const sent = JSON.parse(init.body) as { q: string; line: number[][] };
+    expect(path).toBe("/api/geocode/along");
+    expect(sent.line.length).toBeLessThanOrEqual(601);
+    expect(sent.line.at(-1)).toEqual([-75, 40.3999]);
+    expect(await createHttpPlaceSearch({ fetcher: vi.fn(async () => Response.json({ places: [] })) }).along!("wawa", line)).toEqual([]);
+    expect(await createHttpPlaceSearch({ fetcher: vi.fn(async () => new Response("", { status: 503 })) }).along!("wawa", line)).toBeNull();
+  });
+
   it("says unavailable on an error status or a network failure", async () => {
     for (const fetcher of [
       vi.fn(async () => new Response("", { status: 503 })),

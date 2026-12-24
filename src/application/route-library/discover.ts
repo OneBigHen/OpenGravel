@@ -104,6 +104,19 @@ export function ridesNear(rows: readonly IndexRow[], origin: readonly [number, n
   return { rows: placed.sort((a, b) => a.away - b.away || a.row.id.localeCompare(b.row.id)).slice(0, fallback).map((item) => item.row), radiusMiles: null };
 }
 
+/** About five hours in the saddle. */
+const DAY_RIDE_MILES = 150;
+/** This much farther away has to be one step better on the library's score. */
+const MILES_PER_STEP = 20;
+
+/** The few to show first: good and close, and ones that fit in a day before a weekend's worth. */
+export function worthTheTrip(rows: readonly IndexRow[], origin: readonly [number, number]): readonly IndexRow[] {
+  const worth = (row: IndexRow): number =>
+    row.q - (row.p === null ? Infinity : milesBetween(origin, row.p) / MILES_PER_STEP) - (row.mi !== null && row.mi > DAY_RIDE_MILES ? 10 : 0);
+  const ranked = new Map(rows.map((row) => [row.id, worth(row)]));
+  return [...rows].sort((a, b) => ranked.get(b.id)! - ranked.get(a.id)! || a.id.localeCompare(b.id));
+}
+
 /** "12 mi away" for a ride that starts there, "About 12 mi away" when the index only knows the area. */
 export function awayWords(row: IndexRow, origin: readonly [number, number] | undefined): string | null {
   if (origin === undefined || row.p === null) return null;

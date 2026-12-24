@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
 
 import { sortBest, type LibraryChip } from "@/application/route-library/client";
-import { ridesNear, stateTiles, type NearResult } from "@/application/route-library/discover";
+import { ridesNear, stateTiles, worthTheTrip, type NearResult } from "@/application/route-library/discover";
 import { creditWord, qualityAndType, statesWord } from "@/application/route-library/row-words";
 import type { IndexRow } from "@/application/route-library/types";
 import { LibraryRows, ShapeThumb } from "@/ui/explore/RoutesList";
@@ -60,16 +60,24 @@ export function StateTiles({ rows, onPick }: { readonly rows: readonly IndexRow[
  * rides near them (when their place is known), the Standouts, every state with
  * its count, and the big trips. Each section opens the same result list.
  */
-export function RoutesHome({ rows, sources, origin, onNarrow, children }: {
+export function RoutesHome({ rows, sources, origin, onNarrow, onLocate, locationFailed = false, children }: {
   readonly rows: readonly IndexRow[];
   readonly sources: readonly string[];
   /** The rider's place as [lat, lon], when they have shared it. */
   readonly origin: readonly [number, number] | undefined;
   readonly onNarrow: (narrow: Narrow) => void;
+  /** Asks where the rider is. Offered first while nobody knows. */
+  readonly onLocate?: () => void;
+  /** Asking did not work: the phone said no, or could not tell. */
+  readonly locationFailed?: boolean;
   /** The long tail, "every ride, best first", which the panel pages. */
   readonly children?: ReactNode;
 }) {
-  const near = useMemo(() => (origin === undefined ? null : ridesNear(rows, origin)), [rows, origin]);
+  const near = useMemo(() => {
+    if (origin === undefined) return null;
+    const found = ridesNear(rows, origin);
+    return found.radiusMiles === null ? found : { ...found, rows: worthTheTrip(found.rows, origin) };
+  }, [rows, origin]);
   // The redesign has "Near you this weekend" right above, so this section says what is different about it.
   const next = useUiLayout() === "next";
   const nearTitle = !next ? "Near you" : near?.radiusMiles == null ? "Nearest rides" : `Best within ${near.radiusMiles} mi`;
@@ -80,25 +88,34 @@ export function RoutesHome({ rows, sources, origin, onNarrow, children }: {
     return standouts.filter((row) => !shown.has(row.id));
   }, [near, standouts]);
   const trips = useMemo(() => sortBest(rows.filter((row) => row.k === "trip"), origin), [rows, origin]);
+  const standoutSection = standouts.length === 0 ? null : (
+    <section className="og-routes__section" aria-labelledby="home-standout">
+      <SectionHead id="home-standout" title={origin === undefined ? "Standouts across the country" : "Standout rides"} count={standouts.length} onAll={() => onNarrow({ standout: true })} />
+      <p className="og-routes__note">{SCORE_NOTE}</p>
+      <LibraryRows rows={firstStandouts} sources={sources} label="Standout rides" origin={origin} preview={SECTION_ROWS} />
+    </section>
+  );
   return (
     <div className="og-routes__home" data-testid="routes-home">
+      {origin !== undefined || onLocate === undefined ? null : (
+        <section className="og-routes__section" aria-labelledby="home-ask">
+          <h2 id="home-ask" className="og-road-discovery__title">Rides near you</h2>
+          <p className="og-routes__note" role={locationFailed ? "status" : undefined}>{locationFailed ? "Your phone didn't say where you are. Pick your state below instead." : "Share where you are, or pick your state below."}</p>
+          <button type="button" className="og-primary" data-testid="library-locate" onClick={onLocate}>Use my location</button>
+        </section>
+      )}
       {near === null || near.rows.length === 0 ? null : (
         <section className="og-routes__section" aria-labelledby="home-near">
           <SectionHead id="home-near" title={nearTitle} onAll={() => onNarrow({ near: true })} />
           <LibraryRows rows={near.rows} sources={sources} label="Rides near you" origin={origin} preview={SECTION_ROWS} />
         </section>
       )}
-      {standouts.length === 0 ? null : (
-      <section className="og-routes__section" aria-labelledby="home-standout">
-        <SectionHead id="home-standout" title="Standout rides" count={standouts.length} onAll={() => onNarrow({ standout: true })} />
-        <p className="og-routes__note">{SCORE_NOTE}</p>
-        <LibraryRows rows={firstStandouts} sources={sources} label="Standout rides" origin={origin} preview={SECTION_ROWS} />
-      </section>
-      )}
+      {origin === undefined ? null : standoutSection}
       <section className="og-routes__section" aria-labelledby="home-states">
         <SectionHead id="home-states" title="Browse by state" />
         <StateTiles rows={rows} onPick={(state) => onNarrow({ state })} />
       </section>
+      {origin === undefined ? standoutSection : null}
       {trips.length === 0 ? null : (
         <section className="og-routes__section" aria-labelledby="home-trips">
           <SectionHead id="home-trips" title="Big trips" count={trips.length} onAll={() => onNarrow({ types: ["trips"] })} />

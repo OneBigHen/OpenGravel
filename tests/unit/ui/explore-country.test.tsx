@@ -5,6 +5,7 @@ import type { CatalogEntry } from "@/application/explore/catalog";
 import type { RouteLibrary } from "@/application/route-library/client";
 import { FLAG, type IndexRow } from "@/application/route-library/types";
 import { ExplorePanel } from "@/ui/explore/ExplorePanel";
+import { readLastPlace, rememberLastPlace } from "@/ui/stores/last-place";
 import { createStubMapHostFactory } from "../support/stub-map-host";
 
 const curated: CatalogEntry = {
@@ -53,7 +54,8 @@ describe("Explore across the country", () => {
   it("opens on the ways in, then the curated rides, then every ride best first with the quality word, the type and the credit", () => {
     render(<ExplorePanel entries={[curated]} library={library(rows)} />);
     const home = screen.getByTestId("routes-home");
-    expect(within(home).getByRole("heading", { name: "Standout rides" })).toBeInTheDocument();
+    // Nobody knows where the rider is: that is asked first, and the country's best is called that, after the states.
+    expect(within(home).getAllByRole("heading").map((heading) => heading.textContent).slice(0, 3)).toEqual(["Rides near you", "Browse by state", "Standouts across the country"]);
     expect(within(home).getByRole("heading", { name: "Browse by state" })).toBeInTheDocument();
     const section = screen.getByTestId("routes-section");
     expect(within(section).getByRole("heading", { name: "Across the country" })).toBeInTheDocument();
@@ -105,6 +107,46 @@ describe("Explore across the country", () => {
     expect(screen.getByTestId("routes-results-note")).toHaveTextContent("Fewer than 5 rides start within 75 mi");
     // The count is said once, in the sentence, never as "4 rides. Fewer than 5 rides…".
     expect(screen.getByTestId("routes-results-note").textContent).not.toMatch(/^\d[\d,]* rides?\./);
+  });
+
+  /** Rides 10, 20… miles north of 40.31, -75.13, and far better known ones in Idaho and Kentucky. */
+  const spread = [
+    row("id", { q: 5, n: "21: Boise - Lowman - Stanley", st: ["ID"], p: [43.6, -116.2] }),
+    row("ky", { q: 5, n: "15 Mile Run", st: ["KY"], p: [37.1, -87.6] }),
+    row("far", { q: 5, n: "Silver Lake Road", mi: 11, st: ["PA"], p: [41.25, -75.13] }),
+    row("weekend", { q: 5, n: "New Hope to Port Jervis", mi: 202, st: ["PA"], p: [40.4, -75.13] }),
+    ...[1, 2, 3, 4].map((step) => row(`near-${step}`, { n: `Near ${step}`, st: ["PA"], p: [40.31 + step * 0.15, -75.13] })),
+  ];
+  const shownNear = () => within(screen.getByRole("list", { name: "Rides near you" })).getAllByTestId("library-row").map((each) => each.textContent ?? "");
+
+  it("opens on rides near where the phone last was, though the browser will not say (an iPhone answers \"prompt\")", async () => {
+    const getCurrentPosition = vi.fn();
+    vi.stubGlobal("navigator", { ...navigator, permissions: { query: async () => ({ state: "prompt" }) }, geolocation: { getCurrentPosition } });
+    rememberLastPlace({ lat: 40.31, lon: -75.13 }, "fix");
+    render(<ExplorePanel entries={[]} library={library(spread)} />);
+    await waitFor(() => expect(shownNear()).toHaveLength(3));
+    // Close rides before a better one 65 miles off or a seven-hour one, and nothing from Idaho.
+    expect(shownNear().join()).toMatch(/^Near 1.*Near 2/);
+    expect(shownNear().join()).not.toContain("Port Jervis");
+    expect(screen.queryByTestId("library-locate")).toBeNull();
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+  });
+
+  it("asks for the place when nothing is known, and one tap brings the near rides", async () => {
+    vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition: (ok: (p: unknown) => void) => ok({ coords: { latitude: 40.31, longitude: -75.13 } }) } });
+    render(<ExplorePanel entries={[]} library={library(spread)} />);
+    fireEvent.click(screen.getByTestId("library-locate"));
+    await waitFor(() => expect(shownNear()[0]).toContain("Near 1"));
+    expect(readLastPlace()).toEqual({ lat: 40.31, lon: -75.13 });
+    // Still the front page, not a list.
+    expect(screen.getByTestId("routes-home")).toBeInTheDocument();
+  });
+
+  it("points at the states when the phone will not say", async () => {
+    vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition: (_ok: unknown, no: () => void) => no() } });
+    render(<ExplorePanel entries={[]} library={library(spread)} />);
+    fireEvent.click(screen.getByTestId("library-locate"));
+    expect(await screen.findByText("Your phone didn't say where you are. Pick your state below instead.")).toBeInTheDocument();
   });
 
   it("says 'Also on other sites' on a card that merged several sources, and only there", () => {
