@@ -17,6 +17,16 @@ import type { BoundingBox, RoadAuthorityGeometry } from "./types";
 const ON_ROAD_METERS = 20;
 /** A point record this close to the route is on it. */
 const NEAR_POINT_METERS = 30;
+/**
+ * A designated road (game lands, state and national forest) counts as ridden
+ * only this near and for this long. Pennsylvania's map draws a thousand closed
+ * driveways of 40 to 150 m off open highways; taken for the highway they
+ * blocked PA 949 to everyone (2026-12-23).
+ */
+const ON_DESIGNATED_METERS = 12;
+const DESIGNATED_RIDDEN_METERS = 150;
+/** Pieces of one road meet end to end. */
+const JOINED_METERS = 5;
 /** Record lines are sampled at most this far apart. */
 const SAMPLE_METERS = 25;
 /**
@@ -139,6 +149,45 @@ function samples(line: readonly Coordinate[]): { readonly points: Coordinate[]; 
   return { points, lengthMeters };
 }
 
+function overlap(route: RouteIndex, line: readonly Coordinate[], meters: number) {
+  const { points, lengthMeters } = samples(line);
+  const each = points.length <= 1 ? 0 : lengthMeters / (points.length - 1);
+  let onRoad = 0;
+  for (const point of points) if (route.passesWithin(point, meters)) onRoad += 1;
+  return { onRoad, overlapMeters: Math.max(0, onRoad - 1) * each, lengthMeters };
+}
+
+export interface DesignatedRoad {
+  /** Pieces add up only when they share this: one source, one rule. */
+  readonly rule: string;
+  readonly line: readonly Coordinate[];
+}
+
+/** Which designated roads the route rides, their joined pieces counted together. */
+export function matchDesignated(route: RouteIndex, roads: readonly DesignatedRoad[]): readonly RouteMatch[] {
+  const matches: RouteMatch[] = roads.map(() => ({ strength: "none", overlapMeters: 0 }));
+  const ridden: { readonly index: number; readonly rule: string; readonly ends: readonly Coordinate[]; readonly meters: number }[] = [];
+  roads.forEach(({ rule, line }, index) => {
+    if (line.length < 2 || !boxesIntersect(recordBox(line), route.box)) return;
+    const { overlapMeters } = overlap(route, line, ON_DESIGNATED_METERS);
+    if (overlapMeters > 0) ridden.push({ index, rule, ends: [line[0]!, line.at(-1)!], meters: overlapMeters });
+  });
+  const left = new Set(ridden);
+  for (const first of ridden) {
+    if (!left.delete(first)) continue;
+    const road = [first];
+    // The list grows while it is walked: each piece brings the ones it meets.
+    for (const piece of road) for (const other of left) {
+      if (other.rule !== piece.rule || !piece.ends.some((end) => other.ends.some((start) => haversine(end, start) <= JOINED_METERS))) continue;
+      left.delete(other);
+      road.push(other);
+    }
+    const meters = road.reduce((sum, piece) => sum + piece.meters, 0);
+    for (const piece of road) matches[piece.index] = { strength: meters >= DESIGNATED_RIDDEN_METERS ? "traverses" : "touches", overlapMeters: piece.meters };
+  }
+  return matches;
+}
+
 export function matchRecord(route: RouteIndex, geometry: RoadAuthorityGeometry): RouteMatch {
   if (geometry.type === "point") {
     const near = route.passesWithin(geometry.coordinate, NEAR_POINT_METERS);
@@ -148,14 +197,8 @@ export function matchRecord(route: RouteIndex, geometry: RoadAuthorityGeometry):
   if (!boxesIntersect(recordBox(geometry.coordinates), route.box)) {
     return { strength: "none", overlapMeters: 0 };
   }
-  const { points, lengthMeters } = samples(geometry.coordinates);
-  const each = points.length <= 1 ? 0 : lengthMeters / (points.length - 1);
-  let onRoad = 0;
-  for (const point of points) {
-    if (route.passesWithin(point, ON_ROAD_METERS)) onRoad += 1;
-  }
+  const { onRoad, overlapMeters, lengthMeters } = overlap(route, geometry.coordinates, ON_ROAD_METERS);
   if (onRoad === 0) return { strength: "none", overlapMeters: 0 };
-  const overlapMeters = Math.max(0, onRoad - 1) * each;
   // Riding along it for a real distance, not crossing it at a junction.
   const needed = Math.max(40, Math.min(150, lengthMeters * 0.6));
   return { strength: overlapMeters >= needed ? "traverses" : "touches", overlapMeters };

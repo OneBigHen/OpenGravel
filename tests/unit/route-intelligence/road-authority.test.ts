@@ -186,6 +186,39 @@ describe("road-authority coordinator", () => {
     expect((await coordinator.assess(corridor, new AbortController().signal)).evaluate(far).evidence.closures.status).toBe("unknown");
   });
 
+  describe("a road shut to motorcycles", () => {
+    const step = 0.0009; // About 100 m of latitude.
+    const line = (from: number, to: number, east = 0): RoadAuthorityRecord["geometry"] => ({
+      type: "line", coordinates: [{ lon: -75.5 + east, lat: 40.6 + from * step }, { lon: -75.5 + east, lat: 40.6 + to * step }],
+    });
+    const reasons = async (...pieces: readonly Partial<RoadAuthorityRecord>[]): Promise<readonly string[]> => {
+      const coordinator = createRoadAuthorityCoordinator({
+        sources: [source({
+          records: pieces.map((piece, index) => record({
+            sourceRecordId: String(index), kind: "motor-vehicle-designation", roadName: "Unnamed Road", validFrom: null, validUntil: null,
+            motorcycleAccess: { status: "closed", seasons: null }, ...piece,
+          })),
+        }, info({ facet: "access" }))],
+        now: () => AT,
+      });
+      return (await coordinator.assess(corridor, new AbortController().signal)).evaluate(ROUTE_ON_ROAD).failures.map(({ message }) => message);
+    };
+
+    it("stops a ride that runs along it", async () => {
+      expect(await reasons({ geometry: line(0, 4) })).toEqual(["Unnamed Road is not open to motorcycles."]);
+    });
+    it("is not the open highway its driveway leaves, however many driveways there are", async () => {
+      expect(await reasons({ geometry: line(0, 0.5) }, { geometry: line(5, 5.9) }, { geometry: line(12, 12.6) })).toEqual([]);
+    });
+    it("is not a highway running beside it", async () => {
+      expect(await reasons({ geometry: line(0, 10, 0.00018) })).toEqual([]);
+    });
+    it("still counts when it is drawn in short pieces, but never together with an open road it joins", async () => {
+      expect(await reasons({ geometry: line(0, 1) }, { geometry: line(1, 2) })).toHaveLength(1);
+      expect(await reasons({ geometry: line(0, 1) }, { geometry: line(1, 9), motorcycleAccess: { status: "open", seasons: null } })).toEqual([]);
+    });
+  });
+
   it("a traversed designation with unknown access never becomes known-open evidence", async () => {
     const designationInfo = info({ facet: "access", authority: "authoritative-operational" });
     const uncertain = record({
