@@ -596,6 +596,9 @@ the primary button.
 - 2026-12-23 A re-plan while riding keeps the street view. It never shows the whole ride from above: on a missed turn
   the next street matters. A map the rider is holding is left alone. "Back on your ride in" counts to the first metre
   shared with the ride, and a first turn within 200 m is said before the road the line starts on.
+- 2026-12-23 "Some gravel" shows some gravel (owner's screenshot: "All paved" for that ask). One search lane heads where
+  the gravel is, and the loop with the most of it, up to a quarter, leads when the pick has under a mile. In 12 towns it
+  led with a mile or more in 3 before and 9 after. A Curvy rider's pick stays the bends.
 
 ## Open proposals
 

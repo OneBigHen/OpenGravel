@@ -184,6 +184,29 @@ describe("prize loops", () => {
     expect(curvy[0]!.discovery?.prize).toBeUndefined();
   });
 
+  it("leads \"Some gravel\" with the loop that has some", async () => {
+    // Doylestown and Princeton, 2026-12-23: a gravel loop was found, and three paved ones were shown.
+    const summary = farms.roadSummary!;
+    const gravelly: ProviderCandidate = {
+      ...farms, durationSeconds: farms.durationSeconds + 60,
+      geometry: farms.geometry.map(({ lon, lat }, at) => (at === 0 || at === farms.geometry.length - 1 ? { lon, lat } : { lon: 2 * fixture.start.lon - lon, lat })),
+      roadSummary: { ...summary, bendMeters: 0, surfaceByRoadClassMeters: { "gravel|unclassified": summary.totalMeters * 0.06, "asphalt|tertiary": summary.totalMeters * 0.94 } },
+    };
+    const paved: ProviderCandidate = { ...farms, roadSummary: { ...summary, surfaceByRoadClassMeters: { "asphalt|tertiary": summary.totalMeters } } };
+    const lead = async (): Promise<number | undefined> => {
+      const result = await planRide({ identity: { rideId: "ride_gravel", rideRevision: 1, planningGeneration: 1 }, request: loopRequest("balanced") }, {
+        provider: {
+          id: "test", capabilities: () => ({ profiles: ALL_PROFILES, supportsAlternatives: true, supportsAvoidPolygons: true }),
+          graph: async () => ({ encodedValues: ["og_through", "og_curve"] }),
+          candidates: async (asked) => ({ candidates: [asked.profile === "motorcycle_adventure" ? gravelly : paved] }),
+        },
+        prizeIndex: northernIndex(), gravelAtlas: noAtlas, roadAuthority: null, env,
+      });
+      return result.ok ? result.bundle.candidates.find(candidate => candidate.id === result.bundle.selectedRouteId)?.durationSeconds : undefined;
+    };
+    expect(await lead()).toBe(gravelly.durationSeconds);
+  });
+
   it("never offers a ride far from the time asked beside one that fits", async () => {
     const short = { ...farms, durationSeconds: 36 * 60, distanceMeters: farms.distanceMeters / 3, geometry: farms.geometry.map(({ lon, lat }) => ({ lon: lon + 0.05, lat })) };
     const provider = (candidates: readonly ProviderCandidate[]): RouteCandidateProvider => ({
