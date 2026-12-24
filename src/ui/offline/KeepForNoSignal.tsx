@@ -11,7 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { formatKeptSize, type RidePackService } from "@/application/offline/ride-pack";
+import { formatKeptSize, onKeptTurns, type RidePackService } from "@/application/offline/ride-pack";
 import { LayerSwitch } from "@/ui/layers/LayerSwitch";
 
 import "./keep-for-no-signal.css";
@@ -35,6 +35,12 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
 
   useEffect(() => {
     let live = true;
+    const stopListening = onKeptTurns(() => {
+      void service.keptRides().then((rides) => {
+        const summary = rides.find((ride) => ride.rideId === rideId);
+        if (live && summary !== undefined) setState((now) => (now.kind === "kept" ? { ...now, turns: summary.turns } : now));
+      }, () => undefined);
+    });
     void (async () => {
       const kept = await service.rideIsKept(rideId);
       if (!live) return;
@@ -44,6 +50,7 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
     })();
     return () => {
       live = false;
+      stopListening();
       abort.current?.abort();
     };
   }, [rideId, service]);
@@ -67,8 +74,11 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
       signal: controller.signal,
       onProgress: ({ done, total, turnsLeft = false }) => setState({ kind: "keeping", percent: total === 0 ? 0 : Math.floor((done / total) * 100), turnsLeft }),
     });
+    const kept = outcome.status === "kept" && (await service.rideIsKept(rideId));
+    // Tapped again while it was looked over: that tap meant stop.
+    if (outcome.status === "kept" && controller.signal.aborted) await service.dropRide(rideId).catch(() => undefined);
     abort.current = null;
-    if (outcome.status === "kept" && (await service.rideIsKept(rideId))) {
+    if (kept && outcome.status === "kept" && !controller.signal.aborted) {
       setState({ kind: "kept", bytes: outcome.bytes, turns: outcome.turns });
     } else {
       setState({ kind: "off", message: outcome.status === "failed" && outcome.reason !== "cancelled" ? outcome.message : null });

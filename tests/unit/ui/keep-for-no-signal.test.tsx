@@ -39,6 +39,21 @@ describe("Keep for no signal", () => {
     expect(toggle).toHaveAttribute("aria-checked", "true");
   });
 
+  it("tapped again while it is still looked over, it is let go", async () => {
+    let looked: (kept: boolean) => void = () => undefined;
+    const rideIsKept = vi.fn().mockResolvedValueOnce(false).mockImplementationOnce(() => new Promise<boolean>((resolve) => { looked = resolve; }));
+    const packs = service({ rideIsKept });
+    render(<KeepForNoSignal rideId="ride_a" service={packs} />);
+    const toggle = await screen.findByRole("switch", { name: "Keep for no signal" });
+    await vi.waitFor(() => expect(toggle).not.toBeDisabled());
+    fireEvent.click(toggle);
+    await vi.waitFor(() => expect(rideIsKept).toHaveBeenCalledTimes(2));
+    fireEvent.click(toggle);
+    looked(true);
+    await vi.waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
+    expect(packs.dropRide).toHaveBeenCalledWith("ride_a");
+  });
+
   it("a full phone says so and the switch stays off", async () => {
     const packs = service({
       keepRide: vi.fn().mockResolvedValue({ status: "failed", reason: "storage-full", message: "There is not enough storage on this phone to keep this ride." }),

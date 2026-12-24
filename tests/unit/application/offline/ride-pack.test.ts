@@ -225,6 +225,35 @@ describe("a kept GPX and its turns", () => {
     expect((await service.keptRides())[0]?.turns).toBe(true);
   });
 
+  it("never keeps turns for another line, and knows its own from a rounded or a doubled-back one", async () => {
+    const elsewhere: LineTurns = { ...TURNS, line: [...LINE.slice(0, 2), { lon: -77.845, lat: 40.76 }, ...LINE.slice(2)] };
+    const service = createRidePackService({ loadRide: async () => bare(async () => elsewhere), tiles: fakeTiles(), packs: fakePacks() });
+    expect(await service.keepRide("gpx")).toMatchObject({ status: "kept", turns: false });
+    await service.keepTurns(LINE, elsewhere);
+    expect((await service.keptPackForLine(LINE))?.turns).toBeUndefined();
+    const rounded = TURNS.line.map(({ lon, lat }) => ({ lon: lon + 0.0000002, lat: lat - 0.0000001 }));
+    expect((await service.keptPackForLine(rounded))?.rideId).toBe("gpx");
+    const between = (share: number): Coordinate => ({ lon: LINE[0]!.lon + (LINE[1]!.lon - LINE[0]!.lon) * share, lat: LINE[0]!.lat + (LINE[1]!.lat - LINE[0]!.lat) * share });
+    expect(await service.keptPackForLine([LINE[0]!, between(0.7), between(0.4), ...LINE.slice(1)])).toBeNull();
+    expect((await service.keptPackForLine([LINE[0]!, between(0.4), between(0.7), ...LINE.slice(1)]))?.rideId).toBe("gpx");
+  });
+
+  it("kept again right after stopping it, it waits for the first to clear up and has every tile", async () => {
+    const [tiles, packs, stop] = [fakeTiles(), fakePacks(), new AbortController()];
+    const remove = tiles.remove;
+    tiles.remove = async (paths) => { await new Promise((resolve) => { setTimeout(resolve, 20); }); await remove(paths); };
+    // The page was left and opened again: two services, one phone.
+    const [first, second] = [
+      createRidePackService({ loadRide: async () => bare(() => new Promise(() => undefined)), tiles, packs }),
+      createRidePackService({ loadRide: async () => bare(async () => TURNS), tiles, packs }),
+    ];
+    let again: ReturnType<typeof second.keepRide> | undefined;
+    const outcome = await first.keepRide("gpx", { signal: stop.signal, onProgress: ({ turnsLeft }) => { if (turnsLeft) { stop.abort(); again = second.keepRide("gpx"); } } });
+    expect(outcome).toMatchObject({ reason: "cancelled" });
+    expect(await again).toMatchObject({ status: "kept", turns: true });
+    expect(await second.rideIsKept("gpx")).toBe(true);
+  });
+
   it("stopping it at 100%, while only the turns are missing, leaves nothing kept", async () => {
     const tiles = fakeTiles();
     const packs = fakePacks();

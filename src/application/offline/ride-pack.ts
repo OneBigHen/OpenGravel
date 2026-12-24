@@ -288,29 +288,38 @@ export interface RidePackService {
   keepTurns(line: readonly Coordinate[], turns: LineTurns): Promise<void>;
 }
 
+/** A line read back from the router's answer has its points to about a centimetre. */
+const SAME_POINT_METERS = 0.5;
+
 /**
  * Whether `line` is `kept` with points added between its own, as a line gets when
- * turns are joined to it (`turnsAlongLine`). It is the same ride on the same map.
+ * turns are joined to it (`turnsAlongLine`). It is the same ride on the same map:
+ * every point of its own is there, and the added ones only ever go on, never back.
  */
 function isSameLineWithTurns(kept: readonly Coordinate[], line: readonly Coordinate[]): boolean {
-  if (line.length <= kept.length) return false;
+  if (line.length < kept.length) return false;
   let next = 0;
+  let reached = 0;
   for (const point of line) {
     const own = kept[next];
-    if (own !== undefined && point.lon === own.lon && point.lat === own.lat) next += 1;
-    else if (next === 0 || own === undefined || metersOffSegment(point, kept[next - 1]!, own) > ADDED_POINT_METERS) return false;
+    if (own !== undefined && ontoSegment(point, own, own).off <= SAME_POINT_METERS) { next += 1; reached = 0; continue; }
+    if (next === 0) return false;
+    const { off, along } = ontoSegment(point, kept[next - 1]!, own ?? kept[next - 1]!);
+    if (off > ADDED_POINT_METERS || along < reached - SAME_POINT_METERS) return false;
+    reached = along;
   }
   return next === kept.length;
 }
 
-function metersOffSegment(point: Coordinate, from: Coordinate, to: Coordinate): number {
+/** How far a point is off a piece of the line, and how far along that piece. */
+function ontoSegment(point: Coordinate, from: Coordinate, to: Coordinate): { readonly off: number; readonly along: number } {
   const perDegree = EARTH_CIRCUMFERENCE_METERS / 360;
   const across = perDegree * Math.cos((from.lat * Math.PI) / 180);
   const [px, py] = [(point.lon - from.lon) * across, (point.lat - from.lat) * perDegree];
   const [dx, dy] = [(to.lon - from.lon) * across, (to.lat - from.lat) * perDegree];
   const length = dx * dx + dy * dy;
   const share = length === 0 ? 0 : Math.min(1, Math.max(0, (px * dx + py * dy) / length));
-  return Math.hypot(px - dx * share, py - dy * share);
+  return { off: Math.hypot(px - dx * share, py - dy * share), along: Math.sqrt(length) * share };
 }
 
 /** Whether a kept ride can call its turns with no signal. */
@@ -334,6 +343,24 @@ async function withinTime<T>(answer: Promise<T | null>, waitMs: number, signal: 
   }
 }
 
+const changed = new Set<() => void>();
+/** Told when a kept ride is given its turns after it was kept. */
+export function onKeptTurns(listener: () => void): () => void {
+  changed.add(listener);
+  return () => { changed.delete(listener); };
+}
+
+/**
+ * One keep at a time on this page. One that is stopped takes its tiles away
+ * again, and another that had just counted on them would be kept with holes.
+ */
+let keeping: Promise<unknown> = Promise.resolve();
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const mine = keeping.then(job, job);
+  keeping = mine.catch(() => undefined);
+  return mine;
+}
+
 export function createRidePackService(deps: RidePackServiceDeps): RidePackService {
   const now = deps.now ?? (() => new Date().toISOString());
   const basePath = deps.basePath ?? "";
@@ -353,8 +380,9 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
   }
 
   return {
-    async keepRide(rideId, options = {}) {
+    keepRide: (rideId, options = {}) => inTurn(async () => {
       const failed = (reason: KeepFailure): KeepOutcome => ({ status: "failed", reason, message: KEEP_MESSAGES[reason] });
+      if (options.signal?.aborted) return failed("cancelled");
       const source = await deps.loadRide(rideId).catch(() => null);
       if (source === null || !validLine(source.line)) return failed("no-line");
       const tiles = rideCorridorTiles(source.line).map((tile) => rideTilePath(tile, basePath));
@@ -419,10 +447,14 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       if (options.signal?.aborted) failure = "cancelled";
       if (failure !== null) return giveUp(failure);
       if (answer !== null) options.onProgress?.({ done, total: tiles.length, bytes, turnsLeft: true });
-      const turns = answer === null ? null : await withinTime(answer, deps.turnsWaitMs ?? TURNS_WAIT_MS, options.signal);
+      const found = answer === null ? null : await withinTime(answer, deps.turnsWaitMs ?? TURNS_WAIT_MS, options.signal);
+      // Turns on any other line would lead the rider somewhere they did not keep.
+      const turns = found !== null && isSameLineWithTurns(source.line, found.line) ? found : null;
       stopAsking();
       options.signal?.removeEventListener("abort", stopAsking);
       if (options.signal?.aborted) return giveUp("cancelled");
+      // While the turns were asked for, letting go of another ride can have taken a shared tile.
+      if ((await deps.tiles.missing(tiles)).length > 0) return giveUp("network");
       const before = await deps.packs.get(rideId).catch(() => null);
       const record: RidePackRecord = {
         version: 1,
@@ -434,7 +466,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         ...(source.instructions === undefined ? {} : { instructions: source.instructions }),
         ...(source.surfaceRuns === undefined ? {} : { surfaceRuns: source.surfaceRuns }),
         ...(source.speedLimits === undefined ? {} : { speedLimits: source.speedLimits }),
-        ...(turns == null ? {} : { turns }),
+        ...(turns === null ? {} : { turns }),
         tiles,
         bytes,
       };
@@ -449,7 +481,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         return giveUp("cancelled");
       }
       return { status: "kept", bytes: record.bytes, tiles: tiles.length, turns: hasTurns(record) };
-    },
+    }),
 
     async dropRide(rideId) {
       const pack = await deps.packs.get(rideId);
@@ -492,8 +524,11 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       if (!validLine(line)) return;
       const key = rideLineKey(line);
       for (const pack of await deps.packs.list().catch(() => [] as readonly RidePackRecord[])) {
+        if (pack.lineKey !== key || pack.instructions !== undefined || !isSameLineWithTurns(pack.line, turns.line)) continue;
         // Read again right before writing: a ride the rider just let go does not come back.
-        if (pack.lineKey === key && pack.instructions === undefined && (await deps.packs.get(pack.rideId))?.lineKey === key) await deps.packs.put({ ...pack, turns });
+        if ((await deps.packs.get(pack.rideId))?.lineKey !== key) continue;
+        await deps.packs.put({ ...pack, turns });
+        changed.forEach((listener) => listener());
       }
     },
   };
