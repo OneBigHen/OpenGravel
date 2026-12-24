@@ -33,6 +33,7 @@ import { shareSourceFromRide } from "@/domain/sharing/from-ride";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import { LayeredMap } from "@/ui/layers/LayeredMap";
 import { ConditionsPill } from "@/ui/place/ConditionsPill";
+import { TollLine } from "@/ui/next/TollLine";
 import { WhereTo } from "@/ui/next/WhereTo";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { Icon } from "@/ui/next/icons";
@@ -151,7 +152,7 @@ export function NextPlanner({
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
-  const { ask, goTo, addStop, rideRoad, removeStop, leaveAt, goBack, close, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
+  const { ask, goTo, addStop, rideRoad, removeStop, leaveAt, avoidTolls, goBack, close, replaced, otherWay, locating, asking: setting, failure } = useRideAsk({
     document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
@@ -405,6 +406,8 @@ export function NextPlanner({
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
           {mapLoad.state === "failed" ? <button type="button" className="og-next__problem" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button> : null}
+          {ride === undefined || waiting || exactLine || rideStart.resuming ? null : <TollLine intent={document.intent} hasToll={selectedCandidate?.warnings.some(({ code }) => code === "toll-on-route") === true}
+            onChange={(avoid) => { setLevel("low"); void avoidTolls(avoid); }} />}
           <div className="og-next__act">
             {ride !== undefined ? <>
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>

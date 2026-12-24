@@ -66,6 +66,8 @@ export type EligibilityFailureCode =
 /** Why a candidate is caveated but still legal. */
 export type EligibilityWarningCode =
   | "must-road-unresolved"
+  /** The rider allowed tolls, and this way has one. */
+  | "toll-on-route"
   | "surface-preference-mismatch"
   | "surface-evidence-unverifiable"
   | "road-character-mismatch"

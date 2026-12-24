@@ -180,6 +180,36 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("next-ride-lead").locator("strong")).toHaveText("Jim Thorpe", { timeout: 20_000 });
   });
 
+  test("a toll bridge that saves the trip real miles is offered, and taken off again", async ({ page }) => {
+    await page.route("**/api/toll-way", (route) => route.fulfill({ json: { road: "Milford-Montague Toll Bridge", extraMeters: 81_529, extraSeconds: 5_417 } }));
+    const asked: string[] = [];
+    await page.route("**/api/route-plan", async (route) => {
+      const policy = (route.request().postDataJSON() as RoutePlanRequestBody).request.options.tollPolicy;
+      asked.push(policy);
+      const response = await route.fetch();
+      const body = await response.json();
+      if (policy !== "avoid") for (const candidate of body.bundle?.candidates ?? []) candidate.warnings = [...candidate.warnings, { id: "toll", code: "toll-on-route", severity: "warning", message: "Has a toll" }];
+      await route.fulfill({ response, json: body });
+    });
+    await openNext(page);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    const toll = page.getByTestId("next-toll");
+    // A loop never needs a toll road, so it is never asked about.
+    await expect(toll).toHaveCount(0);
+    await page.getByTestId("next-where-open").click();
+    await page.getByRole("combobox").fill("Jim Thorpe");
+    await page.getByTestId("place-option").first().click();
+    await expect(toll).toContainText("Milford-Montague Toll Bridge saves about 51 mi", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeInViewport({ ratio: 1 });
+    await toll.getByRole("button", { name: "Take it" }).click();
+    await expect(toll).toContainText("has a toll. Without it: about 51 mi more", { timeout: 20_000 });
+    expect(asked.at(-1)).toBe("allow-with-warning");
+    await toll.getByRole("button", { name: "Avoid it" }).click();
+    await expect(toll).toContainText("saves about 51 mi", { timeout: 20_000 });
+    expect(asked.at(-1)).toBe("avoid");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("a road typed in the search finds the ready-made ride on it, above the places", async ({ page }) => {
     await page.route("**/api/route-library/manifest", (route) => route.fulfill({ json: { version: "t1" } }));
     await page.route("**/api/route-library/t1/index.json*", (route) => route.fulfill({ json: encodeIndex({ version: "t1", precision: 5, sources: ["BestBikingRoads"], stateCounts: { PA: 1 },

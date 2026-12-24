@@ -114,6 +114,8 @@ const FIRST_ANSWER_LOOP_SEEDS = 3;
 const RIDER_SEARCH_CALLS = 2;
 const RIDER_SEARCH_DEADLINE_MS = 12_000;
 /** A Mixed loop's gravel lead has at least this much of it, and replaces a pick that has less. */
+/** Said on the ride itself: tolls are avoided unless the rider allowed them. */
+const HAS_TOLL = { code: "toll-on-route", message: "Has a toll" } as const;
 const MIXED_LOOP_MIN_GRAVEL_METERS = 1_600;
 /** The dirt-loop atlas probes' own deadline. */
 const ATLAS_DEADLINE_MS = 12_000;
@@ -1169,7 +1171,7 @@ async function planRideAttempt(
       return {
         eligible: riderVerdict.eligible && spurVerdict.eligible && (verdict?.failures.length ?? 0) === 0,
         failures: [...riderVerdict.failures, ...spurVerdict.failures, ...(verdict?.failures ?? [])],
-        warnings: [...(verdict?.warnings ?? []), ...spurVerdict.warnings],
+        warnings: [...(verdict?.warnings ?? []), ...spurVerdict.warnings, ...((candidate.roadSummary?.tollMeters ?? 0) > 0 ? [HAS_TOLL] : [])],
       };
     },
     // A loop's ride time is its budget (OGV-D-262): the discovery request is

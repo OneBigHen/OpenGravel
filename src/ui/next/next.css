@@ -7,7 +7,7 @@
 .og-next :is(.og-map__look, .og-map__bottom-left, .og-elevation__expand), .og-next:not(.og-next--home) .og-map__cluster { display: none; }
 .og-next .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .og-next :is(button, a, input):focus-visible, .og-next__choices :focus-visible + span { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
-.og-next__top button, button.og-next__resume, .og-next__sheet :is(.og-next__x, .og-next__find, .og-next__to, .og-next__grip, .og-next__lead, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row), .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.og-next__top button, button.og-next__resume, .og-next__sheet :is(.og-next__x, .og-next__find, .og-next__to, .og-next__grip, .og-next__lead, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row, .og-next__toll button), .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
 .og-next .maplibregl-ctrl-bottom-right { right: auto; left: 12px; }
 .og-next__top { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 10px) 14px auto; display: flex; gap: 8px; transition: opacity var(--og-dur-base); }
 .og-next[data-sheet="full"] .og-next__top { opacity: 0; pointer-events: none; visibility: hidden; }
@@ -30,7 +30,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__grip::before { content: ""; position: absolute; inset: -14px 25% -4px; }
 .og-next__grip i { width: 40px; height: 5px; border-radius: var(--og-radius-pill); background: var(--og-line-strong); }
 .og-next__pager { display: flex; gap: 6px; padding: 10px 16px 0; }
-.og-next .og-next__card { flex: 0 0 calc(100% - 34px); display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 4px 10px; min-height: 124px; padding: 14px; border-radius: var(--og-radius-card); background: var(--og-surface-2); text-align: left; scroll-snap-align: start; scroll-snap-stop: always; }
+.og-next .og-next__card { flex: 0 0 calc(100% - 34px); display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 4px 10px; min-height: 124px; padding: 14px; border-radius: var(--og-radius-card); background: var(--og-surface-2); text-align: left; }
 /* The home's rides, side by side: the picked one is outlined, and the strip under each says where its gravel is. */
 .og-next .og-next__x { position: absolute; z-index: 1; right: 8px; top: 13px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--og-radius-pill); background: none; color: var(--og-ink-2); }
 .og-next .og-next__lead { display: block; width: 100%; padding: 0 54px 0 16px; background: none; text-align: left; font-size: var(--og-text-meta); line-height: 1.3; color: var(--og-ink-2); }
@@ -82,10 +82,11 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next--home :is(.og-next__top, .og-next__stops) .og-next__icon { width: 20px; height: 20px; }
 .og-next--home { --og-tabbar-h: 0px; }
 .og-next__kept { padding: 0 20px 10px; }
+.og-next__toll { display: flex; align-items: center; gap: 12px; padding: 8px 16px 0 20px; font-size: var(--og-text-meta); line-height: 1.3; color: var(--og-ink-2); }
 .og-next .og-next__go { display: grid; place-content: center; justify-items: center; text-decoration: none; flex: 1; min-height: 56px; border-radius: var(--og-radius-card); background: var(--og-primary); color: var(--og-on-primary); font-size: var(--og-text-headline); font-weight: 800; }
 .og-next__go small { font-size: var(--og-text-meta); font-weight: 600; line-height: 1.2; }
 .og-next .og-next__go:disabled { opacity: 0.45; }
-.og-next .og-next__second { min-height: 56px; padding: 0 20px; border-radius: var(--og-radius-card); background: var(--og-surface-2); font-weight: 700; }
+.og-next :is(.og-next__second, .og-next__toll button) { min-height: 44px; margin-left: auto; padding: 0 20px; flex: none; border-radius: var(--og-radius-card); background: var(--og-surface-2); font-weight: 700; }
 .og-next .og-next__square { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: var(--og-radius-card); background: var(--og-surface-2); }
 .og-next__square[aria-pressed="true"] .og-next__icon { fill: currentColor; }
 .og-next :is(.og-next__go, .og-next__square, .og-next__pill, .og-next__round):active { transform: scale(var(--og-press-scale)); }
@@ -97,7 +98,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next .og-next__row--stop > :last-child { margin: 0 -12px 0 auto; background: none; }
 .og-next__tabs { position: absolute; z-index: var(--og-z-nav); inset: auto 0 0; display: flex; justify-content: center; height: var(--og-next-tabs); padding-bottom: calc(var(--og-next-tabs) - 56px); border-top: 1px solid var(--og-line); background: var(--og-surface); transition: transform var(--og-dur-base) var(--og-ease); }
 .og-next__tabs a { flex: 1; max-width: 220px; display: flex; align-items: center; justify-content: center; gap: 9px; font-weight: 700; color: var(--og-ink-2); text-decoration: none; }
-.og-next__tabs a[aria-current] { color: var(--og-ink); }
+.og-next__tabs a[aria-current], .og-next__toll b { color: var(--og-ink); }
 .og-next:not([data-sheet="low"]) .og-next__tabs { transform: translateY(110%); visibility: hidden; }
 .og-next__ask { position: fixed; inset: auto 0 0; width: 100%; max-width: 560px; max-height: calc(100dvh - var(--og-safe-top) - 20px); margin: 0 auto; padding: 0; overflow-y: auto; border: 0; border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0; background: var(--og-surface); color: var(--og-ink); }
 .og-next__ask::backdrop { background: var(--og-scrim); }
@@ -140,8 +141,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 /* The smallest phones: the map already shows the ride's shape, so the words get the room. */
 @media (max-width: 360px) {
   .og-next__near li:nth-child(n + 3) { display: none; }
-  .og-next .og-next__card { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-  .og-next__shape, .og-next--home .og-next__top nav span { display: none; }
+  .og-next--home .og-next__top nav span { display: none; }
   .og-next--home .og-next__top .og-next__pill { padding-inline: 12px; font-size: var(--og-text-meta); }
   .og-next--home .og-next__pager .og-next__card { padding-inline: 8px; }
   .og-next__nums { align-self: stretch; gap: 12px; }
