@@ -397,6 +397,16 @@ const MUST_SPAN_OUTSIDE_FACTOR = "0.5556";
 const PREFER_SPAN_OUTSIDE_FACTOR = "0.625";
 
 /**
+ * One penalty for a road on none of these spans. A rule per span multiplied up
+ * (five spans made every other road 19 times dearer), which blinded the
+ * engine's landmarks (three times the search) and hid miles of detour.
+ */
+function outsideSpansRules(features: readonly GraphHopperAreaFeature[], factor: string): GraphHopperCustomModelRule[] {
+  if (features.length === 0) return [];
+  return [{ if: features.map((feature) => `!in_${feature.id}`).join(" && "), multiply_by: factor }];
+}
+
+/**
  * An `avoid` span is a request-time zero over its corridor: the same treatment an
  * avoid area gets, pointed at a line. It is the only shaping an avoid span gets —
  * the domain still measures the returned route against the span, so an avoid span
@@ -837,14 +847,8 @@ export function createGraphHopperRequest(
       if: `in_${feature.id}`,
       multiply_by: AVOID_SPAN_INSIDE_WEIGHT,
     })),
-    ...mustFeatures.map((feature) => ({
-      if: `!in_${feature.id}`,
-      multiply_by: MUST_SPAN_OUTSIDE_FACTOR,
-    })),
-    ...preferFeatures.map((feature) => ({
-      if: `!in_${feature.id}`,
-      multiply_by: PREFER_SPAN_OUTSIDE_FACTOR,
-    })),
+    ...outsideSpansRules(mustFeatures, MUST_SPAN_OUTSIDE_FACTOR),
+    ...outsideSpansRules(preferFeatures, PREFER_SPAN_OUTSIDE_FACTOR),
     ...sketchFeatures.map((feature) => ({
       if: `!in_${feature.id}`,
       multiply_by: SKETCH_OUTSIDE_BAND_FACTOR,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { searchBalancedEnvelope } from "@/application/planner/balanced-search";
+import { searchBalancedEnvelope, startBalancedSweeps } from "@/application/planner/balanced-search";
 import type { ProviderCandidate, ProviderRouteRequest } from "@/application/planner/route-provider";
 
 const request: ProviderRouteRequest = { requestId: "balanced", origin: { lat: 40, lon: -75 }, destination: { lat: 40, lon: -74.8 }, stops: [], shaping: [], avoidPolygons: [], profile: "motorcycle_fastest", options: { vehicle: "motorcycle", tollPolicy: "avoid", avoidHighways: false, includeAlternatives: true, roadCharacter: "balanced", traffic: "protect-ride" } };
@@ -46,6 +46,18 @@ describe("Balanced fun envelope", () => {
     const roadSummary = farm.roadSummary!;
     const streets = { ...farm, roadSummary: { ...roadSummary, roadRuns: roadSummary.roadRuns!.map(run => ({ ...run, roadClass: "residential", urbanDensity: "residential" })) } };
     expect((await run([bendy(48, 20, 4000), streets])).candidate).toBeNull();
+  });
+  it("reads the searches its caller already started, and asks for none of its own", async () => {
+    const good = bendy(125, 75, 15000);
+    const p = provider(() => [good]);
+    const loop = { ...balanced, destination: balanced.origin, discovery: { targetMinutes: 120, toleranceMinutes: 15 } };
+    const { signal } = new AbortController();
+    const sweeps = startBalancedSweeps(loop, p, 2, signal);
+    expect(p.candidates).toHaveBeenCalledTimes(2);
+    const early = await run([bendy(110, 30, 6000)], { request: loop, provider: p, sweeps });
+    expect(p.candidates).toHaveBeenCalledTimes(2);
+    const own = await run([bendy(110, 30, 6000)], { request: loop, provider: provider(() => [good]) });
+    expect(early).toEqual(own);
   });
   it("generates extra seeded twisty loops, respects the timebox, and verifies them", async () => {
     const incumbent = bendy(110, 30, 6000);

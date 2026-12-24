@@ -11,7 +11,34 @@ describe("boundedRouteProvider", () => {
   it("lets a whole A-to-B wave (five calls) run at once, eight searches server-wide", () => {
     expect(MAX_ROUTING_SEARCHES).toBe(8);
   });
-  it("keeps a loop request to main's three searches while a wave may use more", async () => {
+  it("lets loops start beside single-route tours, and holds them back only for a quick first answer", async () => {
+    const started: string[] = [];
+    const finish = new Map<string, () => void>();
+    const bounded = boundedRouteProvider({
+      id: "queued", capabilities: () => ({ profiles: [], supportsAlternatives: true, supportsAvoidPolygons: true }),
+      async candidates(value) {
+        started.push(value.requestId);
+        await new Promise<void>(resolve => finish.set(value.requestId, resolve));
+        return { candidates: [] };
+      },
+    });
+    const { signal } = new AbortController();
+    const ask = (requestId: string, discovery?: ProviderRouteRequest["discovery"]) => bounded.candidates({ ...request, requestId, ...(discovery === undefined ? {} : { discovery }) }, signal);
+    const hour = { targetMinutes: 60, toleranceMinutes: 9 };
+    const running = [ask("quick", { ...hour, firstAnswer: true }), ask("tour0"), ask("tour1"), ...["loop0", "loop1", "loop2", "loop3"].map(id => ask(id, hour))];
+    await Promise.resolve();
+    expect(started).toEqual(["quick", "tour0", "tour1"]);
+    finish.get("quick")!();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // The tours still run, and a full share of loops runs beside them.
+    expect(started.slice(3)).toEqual(["loop0", "loop1", "loop2"]);
+    finish.get("loop0")!();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(started.at(-1)).toBe("loop3");
+    finish.forEach(done => done());
+    await Promise.all(running);
+  });
+  it("keeps loop requests to their own share while a wave may use more", async () => {
     const started: string[] = [];
     const release: Array<() => void> = [];
     const provider: RouteCandidateProvider = {

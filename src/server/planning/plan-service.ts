@@ -14,7 +14,7 @@ import { riderRoadEligibility } from "@/application/planner/rider-road-eligibili
 import { deadEndSpurEligibility } from "@/application/planner/dead-end-spur-eligibility";
 import { approachBlocksFor, blockedRoadOverlap, finalApproachMessage, finalApproachTargets, movedStartMessage, openStartTargets } from "@/application/planner/final-approach";
 import { DIRT_SWEEP_CALLS, MAX_DIRT_SWEEP_CALLS, searchRiderEnvelope } from "@/application/planner/rider-mode-search";
-import { BALANCED_DETOUR_CAP, searchBalancedEnvelope } from "@/application/planner/balanced-search";
+import { BALANCED_DETOUR_CAP, searchBalancedEnvelope, startBalancedSweeps, sweepsApply, type BalancedSweep } from "@/application/planner/balanced-search";
 import { CURVY_SWEEP, searchCurvyEnvelope } from "@/application/planner/curvy-search";
 import { rideBudgetFactor } from "@/application/planner/ride-budget";
 import {
@@ -113,6 +113,8 @@ const FIRST_ANSWER_LOOP_SEEDS = 3;
  */
 const RIDER_SEARCH_CALLS = 2;
 const RIDER_SEARCH_DEADLINE_MS = 12_000;
+/** A loop's curve searches started beside its lanes get a lane's own time. */
+const EARLY_SWEEP_DEADLINE_MS = 20_000;
 /** A Mixed loop's gravel lead has at least this much of it, and replaces a pick that has less. */
 /** Said on the ride itself: tolls are avoided unless the rider allowed them. */
 const HAS_TOLL = { code: "toll-on-route", message: "Has a toll" } as const;
@@ -972,6 +974,7 @@ async function planRideAttempt(
     });
   };
   let earlyTours: Promise<FunGeneratorReport | null> | null = null;
+  let earlySweeps: readonly BalancedSweep[] | undefined;
   // A ride whose stops or time changed: that same ride, looked for beside the others.
   const keptRide = fixture === null ? keepRide(parsed.value.request, provider, signal) : Promise.resolve(null);
   // Read further down; a plan that ends before that must not leave it unhandled.
@@ -1038,7 +1041,7 @@ async function planRideAttempt(
       request: { ...loopRequest, options: { ...loopRequest.options, includeAlternatives } },
       intent, includeAlternatives, signal,
     });
-    source = await candidateSource({
+    const lanesAsked = candidateSource({
       fixture,
       provider,
       // A prize loop runs the two lanes that held every bench win (`prizeLoopLanes`).
@@ -1060,6 +1063,13 @@ async function planRideAttempt(
       includeAlternatives,
       signal,
     });
+    // A Balanced loop's curve searches do not depend on what the lanes find, so
+    // they go with them, next in line; the rider used to wait for one and then
+    // the other.
+    if (fullPlan && prizeLoop?.country === true && loopRequest.keepLine === undefined && sweepsApply(loopRequest)) {
+      earlySweeps = startBalancedSweeps(loopRequest, provider, RIDER_SEARCH_CALLS, AbortSignal.any([signal, AbortSignal.timeout(EARLY_SWEEP_DEADLINE_MS)]));
+    }
+    source = await lanesAsked;
     // A start the connected-road rule cannot leave (a long dead end) gets the
     // plain search instead of no loop at all.
     if (prizeLoopPlanned && !signal.aborted && (source.ok ? source.candidates.length === 0 : !ROUTER_DOWN_CODES.has(source.error.code))) {
@@ -1328,6 +1338,7 @@ async function planRideAttempt(
       request: parsed.value.request,
       candidates: eligible,
       incumbent: picked === undefined ? undefined : eligible.find(candidate => sameLine(candidate.geometry, picked.geometry)),
+      ...(earlySweeps === undefined ? {} : { sweeps: earlySweeps }),
       provider, maxCalls: RIDER_SEARCH_CALLS, deadlineMs: RIDER_SEARCH_DEADLINE_MS, signal,
       screen: candidate => rank([candidate], value => roads?.evaluate(value.geometry) ?? null).candidates.length > 0,
       verify: async (proposed, searchSignal) => {

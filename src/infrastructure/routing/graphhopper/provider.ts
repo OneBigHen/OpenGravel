@@ -161,6 +161,12 @@ const FIRST_ANSWER_RESEED_BUDGET_MS = 2_000;
  * and whichever answers first is the first answer.
  */
 const FIRST_ANSWER_HEDGE_MS = 3_500;
+/**
+ * Once this many directions have a clean loop of the asked length, the first
+ * answer goes out. A direction the engine keeps answering far too short or far
+ * too long (Hatboro 2 h: 35 and 131 miles in turn) held it up for seven seconds.
+ */
+const FIRST_ANSWER_ENOUGH = 2;
 const FIRST_ANSWER_HEDGE_SEED_STEP = 3 * 1_000_003;
 
 type PostRouteArguments = [
@@ -746,6 +752,9 @@ export function createGraphHopperProvider(
       // to do with it, the adapter does not hide it.
       const quickOne = async (seed: number, heading?: number): Promise<SeedAnswer> => {
         const started = Date.now();
+        // No more asks once the answer has gone out; one in flight runs out, as
+        // the full plan may be sharing it.
+        const until = (budgetMs: number) => (): number => enoughLoops() ? 0 : started + budgetMs;
         // A seed the engine cannot place a loop on is replaced by the next one,
         // while there is still time, instead of costing the rider the first answer.
         let firstFailure: unknown;
@@ -758,16 +767,16 @@ export function createGraphHopperProvider(
           return faults === 0;
         };
         try {
-          first = await calibrateSeed(seed, 1, () => started + FIRST_ANSWER_RESEED_BUDGET_MS, heading);
+          first = await calibrateSeed(seed, 1, until(FIRST_ANSWER_RESEED_BUDGET_MS), heading);
         } catch (caught) {
           if (signal.aborted || hosted !== undefined) throw caught;
           firstFailure = caught;
         }
         if (first !== undefined && (options.reseedDeadEndLoops === false || hosted !== undefined || consider(first.answer))) return first.answer;
         for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS; attempt += 1) {
-          if (Date.now() - started > FIRST_ANSWER_RESEED_BUDGET_MS) break;
+          if (Date.now() > until(FIRST_ANSWER_RESEED_BUDGET_MS)()) break;
           try {
-            const again = await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first?.scale ?? 1, () => started + 2 * FIRST_ANSWER_RESEED_BUDGET_MS, first?.heading ?? heading);
+            const again = await calibrateSeed((seed + attempt * LOOP_RESEED_STEP) % 2_147_483_647, first?.scale ?? 1, until(2 * FIRST_ANSWER_RESEED_BUDGET_MS), first?.heading ?? heading);
             if (consider(again.answer)) return again.answer;
           } catch (caught) {
             if (signal.aborted) throw caught;
@@ -777,6 +786,9 @@ export function createGraphHopperProvider(
         if (kept === undefined) throw firstFailure;
         return kept.answer;
       };
+      /** The directions (by place in `seeds`) that have a clean loop of the asked length. */
+      const cleanLoops = new Set<number>();
+      const enoughLoops = (): boolean => cleanLoops.size >= FIRST_ANSWER_ENOUGH;
       const quick = (seed: number, heading?: number): Promise<SeedAnswer> => {
         const primary = quickOne(seed, heading);
         return new Promise<SeedAnswer>((resolve, reject) => {
@@ -791,7 +803,7 @@ export function createGraphHopperProvider(
           };
           settle(primary);
           const timer = setTimeout(() => {
-            if (signal.aborted) return;
+            if (signal.aborted || enoughLoops()) return;
             open += 1;
             settle(quickOne((seed + FIRST_ANSWER_HEDGE_SEED_STEP) % 2_147_483_647, heading));
           }, FIRST_ANSWER_HEDGE_MS);
@@ -858,8 +870,10 @@ export function createGraphHopperProvider(
         return { paths: [routed.path], engineVersion: routed.engineVersion, degraded: routed.degraded };
       };
 
-      const settledAnswers = await Promise.allSettled(seeds.map(async (seed, at) => {
+      const quickAnswer = request.discovery?.firstAnswer === true;
+      const settledAnswers = await settledUntil(seeds.map(async (seed, at) => {
         const answer = sketchRouted ? await sketchAnswer() : await calibrated(seed, seedHeadings[at]);
+        if (quickAnswer && timeMiss(answer) === 0 && !retraces(answer)) cleanLoops.add(at);
         return answer.paths.map((path, index) => parseGraphHopperPath(path, {
           providerId: GRAPHHOPPER_PROVIDER_ID,
           profile: request.profile,
@@ -870,13 +884,14 @@ export function createGraphHopperProvider(
           ...candidate,
           providerMetadata: { ...candidate.providerMetadata, basicRouting: true },
         });
-      }));
-      const answers = settledAnswers.flatMap((answer) =>
-        answer.status === "fulfilled" ? answer.value : [],
+      }), enoughLoops);
+      // Two rides that fit are choice enough: one that does not is left out.
+      const answers = settledAnswers.flatMap((answer, at) =>
+        answer?.status === "fulfilled" && (!enoughLoops() || cleanLoops.has(at)) ? answer.value : [],
       );
       if (answers.length === 0) {
         const failure = settledAnswers.find(
-          (answer): answer is PromiseRejectedResult => answer.status === "rejected",
+          (answer): answer is PromiseRejectedResult => answer?.status === "rejected",
         );
         throw failure?.reason ?? new GraphHopperProviderError(
           "The routing service returned no loop candidates.",
@@ -886,6 +901,22 @@ export function createGraphHopperProvider(
       return { candidates: answers };
     },
   };
+}
+
+/** `Promise.allSettled`, except that it stops waiting once `enough`: a run still going then is `undefined`. */
+function settledUntil<Value>(runs: readonly Promise<Value>[], enough: () => boolean): Promise<readonly (PromiseSettledResult<Value> | undefined)[]> {
+  return new Promise((resolve) => {
+    const settled: (PromiseSettledResult<Value> | undefined)[] = runs.map(() => undefined);
+    const note = (at: number, result: PromiseSettledResult<Value>): void => {
+      settled[at] = result;
+      if (enough() || settled.every((entry) => entry !== undefined)) resolve([...settled]);
+    };
+    if (runs.length === 0) resolve([]);
+    runs.forEach((run, at) => run.then(
+      (value) => note(at, { status: "fulfilled", value }),
+      (reason: unknown) => note(at, { status: "rejected", reason }),
+    ));
+  });
 }
 
 /**
