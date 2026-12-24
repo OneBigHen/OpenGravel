@@ -658,6 +658,7 @@ the primary button.
 - 2026-12-24: **Turning the phone re-frames the rides**, unless the rider had moved the map. Half open, the rides end above the search row, not behind it.
 - 2026-12-24: **Back by a time.** The question takes a time to be back (or sunset) instead of a length, with stops and spare minutes said apart. Each ride then says what is left over ("24 min spare", amber when it eats the spare or is late) from its own seconds; "+15 min stop" and the clock moving on are arithmetic and never plan again. A ride with no known time says nothing. The question's button stays in reach however long the question gets.
 - 2026-12-24: **What is kept is said.** A ride kept for no signal says "map, track and turns", or "map and track, no turns yet". Stopping it at any moment leaves nothing kept. A recording that cannot be ridden again says why on its own row, and the ride on the map stays.
+- 2026-12-24: **Mint means kept.** Mint on the map is one thing, the road the rider asked to keep, and never by colour alone: a dot at each end, its name and its miles. One road at a time, in the row where the ride's own offers sit. Marking it plans nothing; every ride asked for afterwards goes along it, or says plainly that it cannot and offers to let it go.
 
 ## Open proposals
 
