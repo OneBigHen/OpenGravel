@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 
 /**
  * The planner map with the rider's map layers (UX rework phase 8): the layer
@@ -29,7 +30,7 @@ import { MapLegendChip } from "./MapLegendChip";
 import { RadarTimeline } from "./RadarTimeline";
 import { useMapLayers } from "./useMapLayers";
 
-const InfoFeatureCard = dynamic(() => import("./InfoFeatureCard").then((mod) => mod.InfoFeatureCard), { loading: () => <p className="og-composer__reason" role="status">Loading map details…</p> });
+const InfoFeatureCard = dynamic(onDemand(() => import("./InfoFeatureCard").then((mod) => mod.InfoFeatureCard), "Details need a signal."), { loading: () => <p className="og-composer__reason" role="status">Loading map details…</p> });
 
 type PlannerMapProps = ComponentProps<typeof PlannerMap>;
 

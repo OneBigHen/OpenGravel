@@ -26,6 +26,7 @@
 import { rideTradeoffFacts, visibleTimeReference } from "@/application/planner/ride-tradeoffs";
 import { FullMapButton } from "./PhoneMapFocus";
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
@@ -63,7 +64,7 @@ import { useOneTapSave } from "./useOneTapSave";
 import { RoadLooks } from "@/ui/planner/RoadLooks";
 import { PassportRideLine } from "@/ui/passport/PassportRideLine";
 
-const ShareSheet = dynamic(() => import("@/ui/sharing/ShareSheet").then((mod) => mod.ShareSheet), { loading: () => <p className="og-composer__reason" role="status">Opening sharing…</p> });
+const ShareSheet = dynamic(onDemand(() => import("@/ui/sharing/ShareSheet").then((mod) => mod.ShareSheet), "Sharing needs a signal."), { loading: () => <p className="og-composer__reason" role="status">Opening sharing…</p> });
 
 const NO_LINE: readonly Coordinate[] = [];
 

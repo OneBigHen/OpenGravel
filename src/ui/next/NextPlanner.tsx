@@ -10,6 +10,7 @@
  */
 
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -60,11 +61,11 @@ import { useRidePacks } from "@/ui/offline/ride-packs-context";
 import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
 import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 
-const NearbyRides = dynamic(() => import("@/ui/next/NearbyRides").then((mod) => mod.NearbyRides));
-const RideDetails = dynamic(() => import("@/ui/next/RideDetails").then((mod) => mod.RideDetails), { loading: () => <p role="status">Opening the details…</p> });
+const NearbyRides = dynamic(onDemand(() => import("@/ui/next/NearbyRides").then((mod) => mod.NearbyRides), null));
+const RideDetails = dynamic(onDemand(() => import("@/ui/next/RideDetails").then((mod) => mod.RideDetails), "The details need a signal."), { loading: () => <p role="status">Opening the details…</p> });
 
-const SharePanel = dynamic(() => import("@/ui/next/SharePanel").then((mod) => mod.SharePanel));
-const SendToPhone = dynamic(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone));
+const SharePanel = dynamic(onDemand(() => import("@/ui/next/SharePanel").then((mod) => mod.SharePanel), "Sharing needs a signal."));
+const SendToPhone = dynamic(onDemand(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone), "Sending to your phone needs a signal."));
 
 const subscribeNothing = (): (() => void) => () => undefined;
 const NO_LINE: readonly Coordinate[] = [];

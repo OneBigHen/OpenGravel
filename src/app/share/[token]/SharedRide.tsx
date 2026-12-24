@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 import { type ReactNode } from "react";
 
 import type { BasemapMode } from "@/application/map/map-host";
@@ -16,7 +17,7 @@ export interface SharedRideProps {
   readonly assetBasePath?: string;
 }
 
-const SharedRidePage = dynamic(() => import("./SharedRidePage").then((mod) => mod.SharedRidePage));
+const SharedRidePage = dynamic(onDemand(() => import("./SharedRidePage").then((mod) => mod.SharedRidePage), "This ride needs a signal to open."));
 
 /** The shared ride in the look this device uses: today's page, or the redesign's one map and one sheet. */
 export function SharedRide({ children, ...ride }: SharedRideProps & { readonly children: ReactNode }) {

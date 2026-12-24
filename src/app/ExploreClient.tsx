@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -42,7 +43,7 @@ import { useUiLayout } from "@/ui/stores/ui-layout";
 // The detail page owns the heavy detail-only modules (map host, preparation
 // providers). Importing it through the wrapper keeps them out of the Explore
 // list's bundle and off its first interaction.
-const RouteDetail = dynamic(() => import("./ExploreRouteDetail").then((mod) => mod.ExploreRouteDetail), { loading: () => <RouteDetailSkeleton /> });
+const RouteDetail = dynamic(onDemand(() => import("./ExploreRouteDetail").then((mod) => mod.ExploreRouteDetail), "This ride needs a signal to open."), { loading: () => <RouteDetailSkeleton /> });
 
 export interface ExploreClientProps {
   readonly detailId?: string;

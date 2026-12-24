@@ -5,6 +5,7 @@ import { createBrowserRidePackService } from "@/app/ride-pack-client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePlanningTelemetry } from "@/app/use-planning-telemetry";
 import dynamic from "next/dynamic";
+import { onDemand } from "@/ui/on-demand";
 import { useRouter } from "next/navigation";
 
 // The renderer's own stylesheet (canvas positioning, attribution controls). It is
@@ -123,8 +124,8 @@ const askLineFacts = askOncePerLine((line) => fetchLineFacts(line));
 // The map is the screen: its engine is on its way while the page wakes up.
 fetchMapEngine();
 const loadWorkspace = () => import("@/ui/planner/PlannerWorkspace").then((mod) => mod.PlannerWorkspace);
-const PlannerWorkspace = dynamic(loadWorkspace);
-const NextPlanner = dynamic(() => import("@/ui/next/NextPlanner").then((mod) => mod.NextPlanner));
+const PlannerWorkspace = dynamic(onDemand(loadWorkspace, "This screen needs a signal to open."));
+const NextPlanner = dynamic(onDemand(() => import("@/ui/next/NextPlanner").then((mod) => mod.NextPlanner), "This screen needs a signal to open."));
 
 /**
  * The planner's local history and candidate geometry must share one store. The
