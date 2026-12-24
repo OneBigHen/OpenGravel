@@ -1,16 +1,17 @@
 "use client";
 
 /**
- * Settings → Feedback: what broke or confused a rider, straight to the owner
+ * Settings → More → Send feedback: what broke or confused a rider, straight to the owner
  * (/api/feedback). No account; a way to reply is optional.
  */
 
 import { useState, type FormEvent } from "react";
-import { SettingsGroup } from "./SettingsGroup";
+import { SettingsRowButton } from "./SettingsGroup";
 
 type SendState = "idle" | "sending" | "sent" | "failed";
 
 export function FeedbackSection() {
+  const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
   const [state, setState] = useState<SendState>("idle");
@@ -43,8 +44,9 @@ export function FeedbackSection() {
   };
 
   return (
-    <SettingsGroup id="settings-feedback-title" label="Feedback">
-      <form className="og-feedback og-settings__card-block" onSubmit={(event) => void send(event)}>
+    <>
+      <SettingsRowButton label="Send feedback" meta="What broke, or what would make it better" expanded={open} controls="settings-feedback" testId="feedback-open" onClick={() => setOpen((value) => !value)} />
+      {open ? <form id="settings-feedback" className="og-feedback og-settings__card-block" onSubmit={(event) => void send(event)}>
         <label className="og-feedback__field">
           <span>What happened, or what would make it better?</span>
           <textarea
@@ -67,7 +69,7 @@ export function FeedbackSection() {
         </button>
         {state === "sent" ? <p className="og-feedback__status" role="status" data-testid="feedback-sent">Thanks, it’s on its way.</p> : null}
         {error === null ? null : <p className="og-planner__error" role="alert">{error}</p>}
-      </form>
-    </SettingsGroup>
+      </form> : null}
+    </>
   );
 }

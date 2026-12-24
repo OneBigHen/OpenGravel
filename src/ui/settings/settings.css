@@ -27,7 +27,7 @@
 
 .og-settings__layout {
   display: grid;
-  gap: var(--og-space-4);
+  gap: var(--og-space-5);
 }
 
 /* Tablet and desktop: two balanced columns of groups instead of one narrow
@@ -49,7 +49,10 @@
   }
 }
 
-/* A group: a small label, an optional hint, then one card of rows. */
+/* The contour sheet behind a dense list is noise; the Library drops it too. */
+body:has(.og-settings)::after { content: none; }
+
+/* A group: a heading, an optional hint, then rows a hairline apart. */
 .og-settings__group {
   min-width: 0;
 }
@@ -59,46 +62,36 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--og-space-2);
-  padding: 0 var(--og-space-4) var(--og-space-2);
+  padding-bottom: var(--og-space-1);
 }
 
 .og-settings__group-label {
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  font-weight: 600;
+  font-size: var(--og-text-headline);
   line-height: 1.3;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: -0.01em;
 }
 
-.og-settings__group-aside {
-  flex: none;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  text-align: right;
-}
-
+.og-settings__group-aside,
 .og-settings__group-hint {
-  padding: 0 var(--og-space-4) var(--og-space-2);
   color: var(--og-ink-2);
   font-size: var(--og-text-meta);
   line-height: 1.35;
 }
 
-.og-settings__card {
-  overflow: hidden;
-  border: 1px solid var(--og-glass-edge);
-  border-radius: var(--og-radius-card);
-  background: var(--og-glass-dense);
-  box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
+.og-settings__group-hint {
+  padding-bottom: var(--og-space-2);
 }
 
-.og-settings__card > * + * {
+.og-settings__rows {
+  border-block: 1px solid var(--og-line);
+}
+
+.og-settings__group .og-settings__rows > * + * {
   border-top: 1px solid var(--og-line);
 }
 
 .og-settings__card-block {
-  padding: var(--og-space-4);
+  padding: var(--og-space-3) 0;
 }
 
 /* Rows. */
@@ -108,7 +101,7 @@
   align-items: center;
   gap: var(--og-space-1) var(--og-space-3);
   min-height: 56px;
-  padding: var(--og-space-2) var(--og-space-4);
+  padding: var(--og-space-2) 0;
 }
 
 .og-settings__row--button {
@@ -168,19 +161,6 @@
   overflow-wrap: anywhere;
 }
 
-.og-settings__row-control {
-  flex: 0 0 auto;
-  min-width: 0;
-  max-width: 100%;
-  margin-left: auto;
-}
-
-.og-settings__row-control select {
-  width: auto;
-  min-width: 7rem;
-  max-width: 100%;
-}
-
 .og-settings__row--action .og-settings__row-label { color: var(--og-primary-text); font-weight: 600; } /* a row that does something now */
 .og-settings__row--danger .og-settings__row-label { color: var(--og-danger); }
 
@@ -201,7 +181,7 @@
   gap: var(--og-space-3);
   min-width: 0;
   min-height: 56px;
-  padding: var(--og-space-2) var(--og-space-4);
+  padding: var(--og-space-2) 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -303,7 +283,7 @@
 .og-settings__disclosure-body {
   display: grid;
   gap: var(--og-space-3);
-  padding: 0 var(--og-space-4) var(--og-space-4);
+  padding: 0 0 var(--og-space-4);
 }
 
 .og-settings__disclosure-body ol {
@@ -411,12 +391,12 @@
   gap: 0;
 }
 
-.og-settings__danger-zone > * + * {
+.og-settings__group .og-settings__danger-zone > * + * {
   border-top: 1px solid var(--og-line);
 }
 
 .og-settings__danger-zone > :is(.og-settings__note, .og-settings__confirm) {
-  padding: var(--og-space-4);
+  padding: var(--og-space-3) 0;
 }
 
 .og-settings__spotify-callback {
@@ -433,7 +413,7 @@
 .og-settings__home-search {
   display: grid;
   gap: var(--og-space-2);
-  padding: var(--og-space-4);
+  padding: var(--og-space-2) 0;
 }
 
 .og-settings__home-search-row {

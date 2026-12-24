@@ -14,6 +14,7 @@ describe("feedback", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 201 }));
     vi.stubGlobal("fetch", fetchMock);
     render(<FeedbackSection />);
+    fireEvent.click(screen.getByTestId("feedback-open"));
 
     const send = screen.getByTestId("feedback-send");
     expect(send).toBeDisabled();
@@ -31,6 +32,7 @@ describe("feedback", () => {
   it("keeps the note and says why when the server refuses it", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Try again in a few minutes." }), { status: 429 })));
     render(<FeedbackSection />);
+    fireEvent.click(screen.getByTestId("feedback-open"));
     fireEvent.change(screen.getByTestId("feedback-message"), { target: { value: "Something broke" } });
     fireEvent.click(screen.getByTestId("feedback-send"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Try again in a few minutes.");

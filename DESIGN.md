@@ -621,6 +621,10 @@ the primary button.
 - 2026-12-24 Rides stay off toll roads until the rider says otherwise. When that costs a trip five miles and ten minutes or
   more, the sheet names the toll road, says the miles, and takes it with one tap; the same tap takes it off again.
 
+- 2026-12-24 Settings is rows, not cards: a plain heading and rows a hairline apart, like the Library, on a plain page (no
+  contour sheet). Map style joins Day / Night under Display as the same segmented control, feedback is a row that opens
+  its form, and there is no row for a unit that can't be changed.
+
 ## Open proposals
 
 (none)

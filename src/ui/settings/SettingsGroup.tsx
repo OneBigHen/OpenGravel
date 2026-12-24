@@ -3,9 +3,8 @@
 import type { ReactNode } from "react";
 
 /**
- * Settings is a list of grouped rows (small-screen design system v2 §6), not a
- * stack of bordered cards: a small uppercase group label, then one rounded
- * container whose rows are 56px tall — the label on the left, the value or
+ * Settings is a list of grouped rows, like the Library's: a plain heading, then
+ * rows 56px tall a hairline apart — the label on the left, the value or
  * control on the right, a chevron when the row opens something. A row wraps
  * instead of clipping when a 320px screen cannot hold label and control side
  * by side.
@@ -34,7 +33,7 @@ export function SettingsGroup({
         {aside === undefined ? null : <span className="og-settings__group-aside">{aside}</span>}
       </div>
       {hint === undefined ? null : <p className="og-settings__group-hint">{hint}</p>}
-      <div className="og-settings__card">{children}</div>
+      <div className="og-settings__rows">{children}</div>
     </section>
   );
 }
