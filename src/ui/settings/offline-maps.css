@@ -179,19 +179,6 @@
   outline: var(--og-focus-width) solid var(--og-focus-ring);
   outline-offset: var(--og-focus-offset);
 }
-@media (max-width: 760px) {
-  .og-offline__area {
-    padding: var(--og-space-3) var(--og-space-3) var(--og-space-4);
-  }
-
-  .og-offline__offer {
-    padding: var(--og-space-2) var(--og-space-3);
-  }
-
-  .og-offline__note {
-    padding: var(--og-space-3);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .og-offline__more,
   .og-offline__menu,
