@@ -93,15 +93,11 @@ describe("splitRouteByDaylight", () => {
   });
 
   it("reads the sunset of the rider's own solar day, not the UTC one", () => {
-    // A 10 AM EDT start is 14:00 UTC, whose UTC date's sunset instant has already
-    // passed (the NOAA calculation reports that day's crossing with its UTC hour
-    // put back inside the same date). Asking `calculateSunset` for the UTC date
-    // therefore says the ride starts after dark; the rider's own solar day puts
-    // sunset that evening, hours away. 21 June 2026, Jim Thorpe.
+    // A 10 AM EDT start is 14:00 UTC; that evening's sunset is past midnight UTC.
+    // `calculateSunset` once put it back inside the UTC date, a day early, and the
+    // ride read as starting after dark. 21 June 2026, Jim Thorpe.
     const departure = "2026-06-21T14:00:00.000Z";
-    const naive = calculateSunset(JIM_THORPE, departure);
-    expect(naive).not.toBeNull();
-    expect(Date.parse(naive!.sunset)).toBeLessThan(Date.parse(departure));
+    expect(Date.parse(calculateSunset(JIM_THORPE, departure)!.sunset)).toBeGreaterThan(Date.parse(departure));
 
     const local = sunsetOnDepartureDay(JIM_THORPE, departure);
     expect(local).not.toBeNull();
