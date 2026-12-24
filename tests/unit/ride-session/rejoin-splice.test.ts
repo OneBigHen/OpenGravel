@@ -189,6 +189,14 @@ describe("chooseRejoin", () => {
     expect(chooseRejoin(quick, ROUTE.geometry, NO_GOOD)?.target.alongMeters).toBe(targets[0]!.alongMeters);
   });
 
+  it("passes over a way back through nameless lanes when a named one costs about the same", () => {
+    const turns = (roadName: string | undefined) => [1, 2, 3, 4].map(() => ({ text: "Turn right", type: "turn", distanceMeters: 60, durationSeconds: 9, ...(roadName === undefined ? {} : { roadName }) }));
+    const lanes = options((target, index) => ({ ...connectorTo(target, rider), instructions: turns(index === 0 ? undefined : "Potter Street") }));
+    expect(chooseRejoin(lanes, ROUTE.geometry, NO_GOOD)?.target.alongMeters).not.toBe(targets[0]!.alongMeters);
+    const named = options((target) => ({ ...connectorTo(target, rider), instructions: turns("Potter Street") }));
+    expect(chooseRejoin(named, ROUTE.geometry, NO_GOOD)?.target.alongMeters).toBe(targets[0]!.alongMeters);
+  });
+
   it("returns null when every connector misses the line", () => {
     const missing = options((target) => ({ ...connectorTo(target, rider), geometry: [rider, riderAt(target.alongMeters)] }));
     expect(chooseRejoin(missing, ROUTE.geometry, NO_GOOD)).toBeNull();

@@ -897,6 +897,23 @@ describe("starting a little way off the line", () => {
 });
 
 describe("arriving", () => {
+  it("stopped at the end is there, even with a last turn a few feet before it", async () => {
+    const left = { meters: 900 };
+    const { controller, tick } = await harness({ position: "fresh", instruction: "turn", telemetry: () => ({
+      routeProgress: 0.5, remainingDistanceMeters: left.meters, remainingDurationSeconds: 60, etaIso: null, distanceFromRouteMeters: 2,
+    }) });
+    expect(screen.queryByTestId("ride-arrived-finish")).toBeNull();
+    await act(async () => {
+      left.meters = 12;
+      await controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.42, lat: 40.11 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: 212, speedMps: 0 }, NOW));
+      tick();
+    });
+    const stopped = (await screen.findByTestId("ride-maneuver-distance")).textContent;
+    expect(stopped).toBe("You made it");
+    expect(screen.getByTestId("ride-arrived-finish")).toBeInTheDocument();
+    expect(screen.getByTestId("ride-maneuver")).not.toHaveTextContent(/turn/i);
+  });
+
   it("offers to finish on the card once the rider has stopped at the end, not while still rolling", async () => {
     const { controller, tick } = await harness({ position: "fresh" });
     const at = async (speedMps: number, distanceMeters: number): Promise<void> => {

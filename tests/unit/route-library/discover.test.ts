@@ -35,7 +35,18 @@ describe("searchRows", () => {
   it("forgives one slip a word, and reads road words however they are written", () => {
     expect(searchRows(rows, "draogn").map((r) => r.id)).toEqual(["dragon-al", "dragon"]);
     expect(searchRows(rows, "blue rigde pkwy").map((r) => r.id)).toEqual(["blue"]);
+    expect(searchRows([row("sky", { n: "Skyline Drive" })], "skyline drve").map((r) => r.id)).toEqual(["sky"]);
     expect(searchRows(rows, "blue zzzz")).toEqual([]);
+  });
+
+  it("puts the ride within reach before a better one far away", () => {
+    const rivers = [
+      row("ky", { n: "River Road Ride", q: 5, p: [38, -84.5] }),
+      row("pa", { n: "Delaware River Road", q: 3, p: [40.4, -75] }),
+      row("la", { n: "River Road", q: 2, p: [30, -91] }),
+    ];
+    expect(searchRows(rivers, "river rd", [40.18, -75.1]).map((r) => r.id)).toEqual(["pa", "ky", "la"]);
+    expect(searchRows(rivers, "river rd").map((r) => r.id)).toEqual(["ky", "la", "pa"]);
   });
 
   it("returns every row for empty text and none for text nothing matches", () => {

@@ -445,6 +445,13 @@ export interface RejoinChoiceContext {
 /** A way back whose first turn is already gone means another miss and another new route. */
 const TURN_TOO_SOON_MINUTES = 4;
 
+/** Each turn onto a nameless lane (a car park, a back alley) is hard to find and slow to ride. */
+const NAMELESS_TURN_MINUTES = 1;
+
+function namelessTurns(connector: ConnectorRoute): number {
+  return (connector.instructions ?? []).filter((instruction) => instruction.type === "turn" && !instruction.roadName?.trim()).length;
+}
+
 /** Metres from the start of a connector to the first thing the rider has to do. */
 function firstTurnMeters(connector: ConnectorRoute): number {
   let along = 0;
@@ -475,7 +482,7 @@ export function chooseRejoin(
     const seconds = option.connector.durationSeconds + context.plannedSeconds(option.target.alongMeters, furthest);
     const skippedKm = context.goodMeters(earliest.target.alongMeters, option.target.alongMeters) / 1000;
     const tooSoon = firstTurnMeters(option.connector) < (context.reactionMeters ?? 0) ? TURN_TOO_SOON_MINUTES : 0;
-    return -(seconds / 60 + tooSoon) * GOOD_KM_PER_MINUTE - skippedKm;
+    return -(seconds / 60 + tooSoon + namelessTurns(option.connector) * NAMELESS_TURN_MINUTES) * GOOD_KM_PER_MINUTE - skippedKm;
   };
   let best = earliest;
   let bestValue = value(earliest);
