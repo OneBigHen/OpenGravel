@@ -241,6 +241,66 @@ function withLineHeldBeforeDetours(
   return [...earlier, ...held, last];
 }
 
+/** The most points between stops and the finish in one request (`MAX_SHAPING_POINTS` in its validation). */
+const MAX_REQUEST_SHAPING = 32;
+/** The ride ahead goes along a kept road when it is this close to it. */
+const ALONG_IT_METERS = 60;
+
+/**
+ * Where the rider still has a kept road to ride: its own places on the line
+ * ahead, in riding order. What is already ridden is not on that line any more.
+ */
+function keptAhead(intent: RideIntent, aheadLine: readonly Coordinate[]): readonly { readonly at: Coordinate; readonly along: number }[] {
+  const line = aheadLine.map((point) => [point.lon, point.lat] as const);
+  return intent.roadSpans.filter((span) => span.mode === "must").flatMap((span) => {
+    const places = span.direction === "reverse" ? [...span.anchorRefs].reverse() : span.anchorRefs;
+    let reached = 0;
+    return places.flatMap((at) => {
+      const pass = nextPassAlong(line, [at.lon, at.lat], reached);
+      if (pass.offMeters > ALONG_IT_METERS) return [];
+      reached = pass.alongMeters;
+      return [{ at, along: reached }];
+    });
+  }).sort((first, second) => first.along - second.along);
+}
+
+/**
+ * On the road a kept stretch holds the way back to it, but it never leaves a
+ * rider without one: what is left of it becomes places to ride through, not a
+ * condition the router may refuse the whole answer over.
+ */
+function withKeptAhead(
+  input: BuildRerouteRequestInput,
+  stops: readonly StopPoint[],
+  shaping: readonly ShapingPoint[],
+): { readonly stops: readonly StopPoint[]; readonly shaping: readonly ShapingPoint[] } {
+  const ahead = input.aheadLine;
+  const kept = ahead === undefined || ahead.length < 2 ? [] : keptAhead(input.authoredIntent, ahead);
+  if (ahead === undefined || kept.length === 0) return { stops, shaping };
+  const line = ahead.map((point) => [point.lon, point.lat] as const);
+  let reached = 0;
+  const placed: { point: StopPoint; along: number }[] = stops.map((point) => ({ point, along: (reached = Math.max(reached, nextPassAlong(line, [point.coordinate.lon, point.coordinate.lat], reached).alongMeters)) }));
+  const last = placed.at(-1)?.along ?? -1;
+  // The provider rides every stop before any other point, so what comes before the last stop is a silent stop itself.
+  const before = kept.filter(({ along }) => along < last);
+  const room = Math.max(0, MAX_REQUEST_STOPS - stops.length);
+  const spread = before.length <= room ? before : before.filter((_, index) => Math.floor(((index + 1) * room) / before.length) > Math.floor((index * room) / before.length));
+  for (const [index, { at, along }] of spread.entries()) {
+    const point: StopPoint = { id: `stop_reroute_kept_${index}` as StopId, kind: "stop", coordinate: copyCoordinate(at), provenance: { type: "derived", reason: "a road the rider keeps" } };
+    const next = placed.findIndex((entry) => entry.along > along);
+    placed.splice(next === -1 ? placed.length : next, 0, { point, along });
+  }
+  const after = kept.filter(({ along }) => along >= last);
+  const [from, to] = [after[0]?.along ?? Infinity, after.at(-1)?.along ?? -Infinity];
+  const others = shaping.map((point) => ({ point, along: nextPassAlong(line, [point.coordinate.lon, point.coordinate.lat], 0).alongMeters }))
+    .filter(({ along }) => along < from || along > to);
+  const held = after.map(({ at, along }, index) => ({ along, point: { id: `shape_reroute_kept_${index}` as ShapingId, kind: "shape" as const, coordinate: copyCoordinate(at), source: "import" as const } }));
+  return {
+    stops: placed.map(({ point }) => point),
+    shaping: [...others, ...held].sort((first, second) => first.along - second.along).slice(0, MAX_REQUEST_SHAPING).map(({ point }) => point),
+  };
+}
+
 function lineUpTo(line: readonly Coordinate[], alongMeters: number): readonly Coordinate[] {
   let walked = 0;
   const kept: Coordinate[] = [];
@@ -317,14 +377,17 @@ export async function buildRerouteRequest(
   }
   const ordered = inRidingOrder(detours, stops, input.aheadLine);
   const shaping = loopShaping(input, ordered);
-  const allStops = shaping === null ? ordered : withLineHeldBeforeDetours(ordered, detours, input.aheadLine);
+  const heldStops = shaping === null ? ordered : withLineHeldBeforeDetours(ordered, detours, input.aheadLine);
+  const through = withKeptAhead(input, heldStops, shaping ?? input.authoredIntent.shaping);
   const rerouteIntent = deepFreeze<RideIntent>({
     ...input.authoredIntent,
     shape: "destination",
     start: currentStart(input.currentPosition),
     finish: remainingFinish(input.authoredIntent),
-    stops: allStops,
-    ...(shaping === null ? {} : { shaping }),
+    stops: through.stops,
+    ...(shaping === null && through.shaping === input.authoredIntent.shaping ? {} : { shaping: through.shaping }),
+    // The line ahead is known, so what is left of a kept road is in the places above.
+    ...(input.aheadLine === undefined ? {} : { roadSpans: input.authoredIntent.roadSpans.filter((span) => span.mode !== "must") }),
     ...(input.authoredIntent.sketch === null
       ? {}
       : {

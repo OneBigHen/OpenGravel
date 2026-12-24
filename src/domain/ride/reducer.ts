@@ -46,6 +46,7 @@ import { breadcrumbIssues, reverseBreadcrumb } from "@/domain/breadcrumb/route";
  * undo step nor destroys redo.
  */
 
+import { haversine } from "../geometry/analysis";
 import { defaultRideIntent } from "./create";
 import { deepFreeze } from "../util/freeze";
 import { appendHistoryEntry, recordProposalApplied } from "./history";
@@ -247,6 +248,14 @@ function withArrivalIntent(
  * Applies one operation to an intent. Never touches history, revision, or
  * timestamps; that is `applyRideCommand`'s job.
  */
+/** A start this near is the same place to leave from. */
+const SAME_PLACE_METERS = 5_000;
+
+/** Roads the rider kept in this ride go with it. Roads they stay off are about the roads, so those stay. */
+function withoutKept(intent: RideIntent): RideIntent["roadSpans"] {
+  return intent.roadSpans.every((span) => span.mode === "avoid") ? intent.roadSpans : intent.roadSpans.filter((span) => span.mode === "avoid");
+}
+
 /** Clears a breadcrumb only when one exists, so absent stays absent (no-op detection). */
 function noBreadcrumb(intent: RideIntent): { readonly breadcrumb?: null } {
   return intent.breadcrumb == null ? {} : { breadcrumb: null };
@@ -281,7 +290,7 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
       // A cleared loop is no longer a loop either: × on the route goes back to
       // the home screen (Google's close), and Undo clear brings the loop back.
       return applyChange(
-        { ...intent, shape: intent.shape === "loop" ? "destination" : intent.shape, start: keepStart ? intent.start : null, finish: null, stops: [], shaping: [], sketch: null, ...noBreadcrumb(intent) },
+        { ...intent, shape: intent.shape === "loop" ? "destination" : intent.shape, start: keepStart ? intent.start : null, finish: null, stops: [], shaping: [], roadSpans: withoutKept(intent), sketch: null, ...noBreadcrumb(intent) },
         true,
       );
     }
@@ -356,7 +365,7 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
         const at = command.time.kind === "arriveBy" ? command.time.atStopId : undefined;
         if (at !== undefined && !stops.some((stop) => stop.id === at)) return fail("unknown-stop-id", `no stop "${at}" to arrive at`);
       }
-      return applyChange({ ...intent, shape: "destination", sketch: null, ...noBreadcrumb(intent),
+      return applyChange({ ...intent, shape: "destination", sketch: null, roadSpans: withoutKept(intent), ...noBreadcrumb(intent),
         start: command.start === null ? null : { ...command.start, kind: "start" },
         finish: { ...command.finish, kind: "finish" },
         stops,
@@ -373,6 +382,8 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
       if (pick && !LOOP_HEADINGS.includes(pick.heading)) return fail("invalid-loop-heading", "Unknown loop heading");
       return applyChange({ ...intent, shape: "loop", sketch: null, ...noBreadcrumb(intent),
         ...(pick ? { loopHeading: pick.heading, departure: { kind: "now" as const } } : {}),
+        // A kept road goes with the rider's next loop from here, not from two counties away.
+        ...(intent.start !== null && haversine(intent.start.coordinate, command.start.coordinate) < SAME_PLACE_METERS ? {} : { roadSpans: withoutKept(intent) }),
         start: { ...command.start, kind: "start" }, finish: null, stops: [], shaping: [],
         time }, true);
     }
@@ -830,8 +841,12 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
       if (current === undefined) {
         return fail("unknown-road-span-id", `no road span "${command.spanId}"`);
       }
+      const moved = rejectCoordinateIssues((command.anchorRefs ?? []).flatMap((anchor) => validateCoordinate(anchor)));
+      if (moved !== null) return moved;
       const updated: RoadSpanConstraint = {
         ...current,
+        ...(command.anchorRefs === undefined ? {} : { anchorRefs: command.anchorRefs }),
+        ...(command.label === undefined ? {} : { label: command.label }),
         ...(command.mode === undefined ? {} : { mode: command.mode }),
         ...(command.geometryRef === undefined ? {} : { geometryRef: command.geometryRef }),
         ...(command.direction === undefined ? {} : { direction: command.direction }),

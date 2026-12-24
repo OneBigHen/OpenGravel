@@ -1,8 +1,10 @@
+import type { KeptVerdict } from "@/application/planner/keep-stretch";
 import { shortFit, type HomeFit } from "@/application/planner/home-by";
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
 import { formatDistance, formatDuration } from "@/application/planner/measurements";
 import type { RideSetWords, RoadTaste } from "@/application/planner/ride-set";
 import { milesWords, surfaceVerdict, unknownMilesWords } from "@/application/planner/surface-facts";
+import { KEPT_SHORT } from "@/ui/next/KeepStretch";
 import { clockLength, measuredSurface, storedSurface } from "@/ui/next/ride-numbers";
 
 /** What is under the wheels, in words. A Library ride keeps the figure its own page showed. */
@@ -74,7 +76,7 @@ function RoadStrip({ card }: { readonly card: RouteCardVm }) {
 }
 
 /** One ride in the row: which line it is, how long, and how much of what was asked for. The rides stand side by side to be compared. */
-export function RideCard({ card, letter, fact, best, fit, words, warning, chosen, onChoose }: {
+export function RideCard({ card, letter, fact, best, fit, kept, words, warning, chosen, onChoose }: {
   readonly card: RouteCardVm;
   /** Absent when there is only the one ride. */
   readonly letter: string | null;
@@ -83,6 +85,8 @@ export function RideCard({ card, letter, fact, best, fit, words, warning, chosen
   readonly best: boolean;
   /** How it stands against the time to be back; `null` when there is none, or it is not known. */
   readonly fit: HomeFit | null;
+  /** How it stands to the road the rider keeps; `null` when every ride here keeps it, or there is none. */
+  readonly kept: KeptVerdict["verdict"] | null;
   readonly words: RideSetWords;
   readonly warning: string | null;
   readonly chosen: boolean;
@@ -96,7 +100,7 @@ export function RideCard({ card, letter, fact, best, fit, words, warning, chosen
   const spare = fit === null ? null : `${formatDuration(Math.abs(fit.spareMinutes) * 60)} ${fit.verdict === "late" ? "late" : fit.verdict === "tight" ? "to spare, less than you wanted" : "to spare"}`;
   const label = [letter === null ? null : `Ride ${letter}`, words.name, words.via, formatDuration(card.durationSeconds ?? Number.NaN), length,
     // What the rides are compared by is said too, unless the surface or the length already says it.
-    /bends/.test(fact.unit) ? asked : null, surface, spare, warning ?? words.reason].filter(Boolean).join(", ");
+    /bends/.test(fact.unit) ? asked : null, surface, spare, kept === null || kept === "unknown" ? null : `${KEPT_SHORT[kept]} your kept road`.replace("it your", "your"), warning ?? words.reason].filter(Boolean).join(", ");
   return (
     <button type="button" className="og-next__card" data-testid="next-ride-card" data-route-id={card.routeId}
       aria-pressed={chosen} aria-label={label} onClick={onChoose}>
@@ -105,6 +109,7 @@ export function RideCard({ card, letter, fact, best, fit, words, warning, chosen
         {spare === null ? null : <span data-tone={fit!.verdict === "fits" ? "fits" : "warn"}>{shortFit(fit!)}</span>}
         <span data-best={best || undefined}>{fact.value === null ? fact.unit : <>{fact.value} {fact.unit.startsWith("mi ") ? <><span className="og-next__mi">mi </span>{fact.unit.slice(3)}</> : fact.unit}</>}</span>
         {unknown === null || /bends/.test(fact.unit) ? null : <small>{unknown} <span className="og-next__mi">mi </span>unknown</small>}
+        {kept === null || kept === "unknown" ? null : <small data-kept={kept} data-testid="next-card-kept">{KEPT_SHORT[kept]}</small>}
       </span>
       <RoadStrip card={card} />
     </button>

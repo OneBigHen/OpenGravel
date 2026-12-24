@@ -395,9 +395,6 @@
   box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
 }
 
-.og-library__empty[data-drop-target="true"] {
-  box-shadow: inset 0 0 0 2px var(--og-primary);
-}
 
 .og-library__empty h2,
 .og-library__state h2 {

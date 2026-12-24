@@ -4,6 +4,7 @@ import { LOCATE_FAILURE_COPY, type LocateOutcome } from "@/application/geocoding
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { defaultLoopToleranceMinutes, DEFAULT_LOOP_MINUTES } from "@/application/planner/build-plan-request";
 import { homeByOf, isOver, loopAskFor, setHomeBy, type HomeBy } from "@/application/planner/home-by";
+import { keptIn } from "@/application/planner/keep-stretch";
 import { clockWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { RIDE_HOURS, ROAD_TASTES, tasteOf } from "@/application/planner/ride-set";
 import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertion";
@@ -171,7 +172,9 @@ export function useRideAsk(input: {
       /** `same`: the ride stays itself, so there is none to go back to. */
       done(same = false): void {
         const { revision } = rideDocumentStore.getState().document;
-        setReplaced((last) => isOwn(before) && !same ? { name: before.title ?? "your ride", steps, revision, from: before.revision, home }
+        // Rides with a road the rider keeps are theirs too, however they were made.
+        const kept = keptIn(before.intent);
+        setReplaced((last) => (isOwn(before) || kept !== null) && !same ? { name: before.title ?? (isOwn(before) ? "your ride" : "the last rides"), steps, revision, from: before.revision, home }
           : last !== null && last.revision === before.revision ? { ...last, steps: last.steps + steps, revision } : null);
       },
     };

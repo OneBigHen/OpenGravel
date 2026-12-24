@@ -40,6 +40,7 @@ import "@/ui/planner/peek-sheet.css";
 import "@/ui/place/stop-cards.css";
 import "@/ui/next/next.css";
 import "@/ui/next/ride-card.css";
+import "@/ui/next/keep-stretch.css";
 import "@/ui/next/where-to.css";
 import "@/ui/next/home-map.css";
 import "@/ui/next/library.css";

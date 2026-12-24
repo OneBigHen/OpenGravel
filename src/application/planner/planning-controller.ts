@@ -189,6 +189,13 @@ export interface PlanningController {
    * flight: a settled attempt is never retroactively cancelled.
    */
   cancel(): void;
+  /**
+   * The ride moved on to `rideRevision` without its answer changing (the rider
+   * marked a road of it to keep, or let one go): the finished answer for
+   * `fromRevision` answers that one too, and nothing is planned again. `false`
+   * when there is no finished answer for it, so the caller plans.
+   */
+  carry(input: { readonly rideId: RideId; readonly fromRevision: number; readonly rideRevision: number }): boolean;
   /** Rider selection. Locks `selectionSource` to `"rider"` (06 §15). */
   selectRoute(routeId: RouteCandidateId): void;
   /** Detaches the session: aborts in-flight work and ignores later commands. */
@@ -695,6 +702,20 @@ class PlanningSessionController implements PlanningController {
     run.finished = true;
     this.setPhase(run, "cancelled");
     run.closed();
+  }
+
+  carry(input: { readonly rideId: RideId; readonly fromRevision: number; readonly rideRevision: number }): boolean {
+    const { committed } = this.state;
+    if (this.disposed || committed === null || this.state.phase !== "ready") return false;
+    // Only a finished attempt: a late answer would come back for the revision it was asked at.
+    if (this.run !== null && !this.run.finished) return false;
+    if (committed.rideId !== input.rideId || committed.rideRevision !== input.fromRevision) return false;
+    const carried = deepFreeze<RouteBundle>({ ...committed, rideRevision: input.rideRevision });
+    if (this.state.lastGood === committed) this.state.lastGood = carried;
+    this.state.committed = carried;
+    this.state.rideRevision = input.rideRevision;
+    this.emit();
+    return true;
   }
 
   selectRoute(routeId: RouteCandidateId): void {

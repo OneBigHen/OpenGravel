@@ -88,8 +88,9 @@ export interface ClientPlanningBeginInput {
   readonly fresh?: boolean;
   /**
    * The ride's places are as they were at this earlier revision: an undo put
-   * them back, or only its departure changed. A line held for that revision
-   * answers it again, so the rider never gets a different ride.
+   * them back, only its departure changed, or one of its roads was marked to
+   * keep. The rides held for that revision answer it again, so the rider never
+   * gets a different ride.
    */
   readonly backTo?: number;
   /**
@@ -381,6 +382,8 @@ export function createClientPlanningService(
     snapshot: (): PlanningSessionSnapshot => controller.snapshot(),
 
     begin(input: ClientPlanningBeginInput): Promise<void> {
+      if (input.backTo !== undefined && input.fresh !== true
+        && controller.carry({ rideId: input.rideId, fromRevision: input.backTo, rideRevision: input.rideRevision })) return Promise.resolve();
       const attempt = controller.begin({
         rideId: input.rideId,
         rideRevision: input.rideRevision,

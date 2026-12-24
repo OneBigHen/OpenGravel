@@ -40,6 +40,8 @@ import { shareSourceFromRide } from "@/domain/sharing/from-ride";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import { LayeredMap } from "@/ui/layers/LayeredMap";
 import { ConditionsPill } from "@/ui/place/ConditionsPill";
+import { KeepChip, KeptEnds, keptWarning } from "@/ui/next/KeepStretch";
+import { useKeepStretch, type MovingEnds } from "@/ui/next/useKeepStretch";
 import { TollLine } from "@/ui/next/TollLine";
 import { WhereTo } from "@/ui/next/WhereTo";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
@@ -180,6 +182,12 @@ export function NextPlanner({
   const lettered = rides.length > 1 || planning;
   const none = useMemo(() => (planning ? null : noGravel(rides.map(({ card }) => card), taste, loop)), [planning, rides, taste, loop]);
   const { rideId } = document;
+  // The one road this ride is for: marked on a loop, and held by every ride after it.
+  const { kept, verdicts, suggested, moving, drawn: keptScene, keep, letGo, adjust, move, done: keepEnds, stop: stopMoving } = useKeepStretch({
+    document, rides, chosen, taste, offers: loop && document.title === null && document.intent.sketch === null && !planning && !isExactLineCandidate(selectedCandidate ?? undefined),
+    geometryStore, readGeometry, rideDocumentStore, planningSessionStore, markRevisionAttempted,
+  });
+  const allKeep = verdicts.every(({ verdict }) => verdict === "kept" || verdict === "unknown");
   const noted = useSyncExternalStore(subscribeHomeBy, () => homeByOf(String(rideId)), () => null);
   // Never offered in place of a ride with the rider's own places in it.
   const more = useMoreGravel(document, none !== null && !isOwn(document) && noted === null);
@@ -270,7 +278,7 @@ export function NextPlanner({
     return { text: `${milesWords(stretch.toMeters - stretch.fromMeters)} mi unpaved`, at: pointAlong(ride.line, chain, ((stretch.fromMeters + stretch.toMeters) / 2) * onLine(chain.at(-1) ?? 0, ride.card.distanceMeters)).coordinate };
   }, [ride]);
   const drawn = useMemo(() => ({
-    ...scene, quietChoices: true, points: scene.points.filter((point) => !farEnds.has(point.id)),
+    ...scene, quietChoices: true, roadSpans: bare || keptScene === null ? [] : keptScene, points: scene.points.filter((point) => !farEnds.has(point.id)),
     routes: (bare ? [] : scene.routes).filter((route) => (only === null ? order.length === 0 || (order as readonly string[]).includes(route.id) : route.id === only))
       // Each line wears its own letter and time, the same ones its choice below shows.
       .map((route) => {
@@ -282,7 +290,7 @@ export function NextPlanner({
         const spot = route.label?.at ?? (route.geometry.length < 2 ? undefined : route.geometry[Math.floor(route.geometry.length / 2)]);
         return { ...route, label: !lettered || spot === undefined || time === null ? undefined : { text, at: spot }, ...(note === undefined || route.id !== shownId ? {} : { note }) };
       }),
-  }), [scene, bare, only, order, rides, farEnds, note, shownId, lettered]);
+  }), [scene, bare, only, order, rides, farEnds, note, shownId, lettered, keptScene]);
   // Nothing of the rider's own yet: the region's best rides stand on the map, each one a tap from its page.
   const openingRides = useOpeningRides(bare && order.length === 0);
   const shown = useMemo(() => (openingRides.length === 0 ? drawn : { ...drawn, showcase: true, routes: openingRides }), [drawn, openingRides]);
@@ -307,6 +315,13 @@ export function NextPlanner({
     // The row that was pressed goes away with the details; the way back to all the rides takes its place.
     findRef.current?.focus({ preventScroll: true });
   }, [shownId, chosenLine, chosenMeters, setLevel]);
+  // While its ends move, the kept road has the map to itself; the view follows when a finger comes off.
+  const showEnds = useCallback((ends: MovingEnds | null): void => {
+    const extent = ends === null ? null : stretchExtent(ends.line, ends.fromMeters, ends.toMeters);
+    if (extent === null || shownId === null) return;
+    plannerUiStore.getState().setCameraUserOwned(false);
+    setLook((last) => ({ routeId: shownId, extent, token: (last?.token ?? 0) + 1 }));
+  }, [shownId]);
   const fitKey = cameraUserOwned ? null : looking !== null ? `look:${looking.token}|${insets.bottom}|${insets.left}` : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}${here === null ? "" : ":here"}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
 
   /** The map shows something else than all the rides. */
@@ -392,6 +407,7 @@ export function NextPlanner({
   const [finding, setFinding] = useState<"trip" | "stop" | null>(null);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
   useBackCloses([
+    ...(moving !== null ? [() => { setLook(null); stopMoving(); }] : []),
     ...(sharing !== null ? [() => setSharing(null)] : []), ...(finding !== null ? [() => setFinding(null)] : []), ...(asking ? [() => setAsking(false)] : []),
     ...(level !== "low" && !wide ? [() => setLevel("low")] : []),
   ]);
@@ -409,7 +425,9 @@ export function NextPlanner({
   const waiting = restoring || opening || locating || setting || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
-  const problem = startError ?? rideStart.message ?? (viewModel.failed && !bare ? viewModel.errorMessage ?? "No rides came back." : failure);
+  // The road the rider keeps is why nothing came back: say so, and offer the way out.
+  const keptInTheWay = kept !== null && viewModel.failed && !bare && (session.error?.code === "constraint-conflict" || session.error?.code === "no-route");
+  const problem = startError ?? rideStart.message ?? (keptInTheWay ? `No ride like that goes along ${kept.name}. Ask for a longer one, or let that road go.` : null) ?? (viewModel.failed && !bare ? viewModel.errorMessage ?? "No rides came back." : failure);
   // Opened from My rides, this line is already saved: Save must not keep a second copy.
   const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
   const ridePacks = useRidePacks();
@@ -460,6 +478,7 @@ export function NextPlanner({
         <div ref={headRef} onPointerDown={onPointerDown}>
           <button type="button" className="og-next__grip" data-testid="next-grip" aria-expanded={level !== "low"} disabled={ride === undefined} onClick={step}
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
+          {moving !== null && kept !== null ? <KeptEnds ends={moving} name={kept.name} onMove={move} onSettle={() => showEnds(moving)} onDone={() => { setLook(null); void keepEnds(); }} onLetGo={() => { setLook(null); letGo(); }} /> : <>
           {bare || restoring || opening ? null : <button type="button" className="og-next__x" data-testid="next-close" aria-label="Close this ride"
             onClick={() => { setLevel("low"); setStartError(null); void close(shareName); }}><Icon name="remove" /></button>}
           {rides.length === 0 || !(planning || loop) ? null : planning
@@ -475,13 +494,14 @@ export function NextPlanner({
                   {words[chosen]!.via === null ? null : <span>{words[chosen]!.via}</span>}
                   <span>{surfaceLine(ride.card).replace(/^[a-z]/, (letter) => letter.toUpperCase())}</span>
                   {fit === null || home === null || fit.verdict === "fits" ? null : <span data-testid="next-fit" data-tone="warn">{fitWords(fit, home)}</span>}
+                  {kept === null || keptWarning(verdicts[chosen], kept.name) === null ? null : <span data-testid="next-kept-warning" data-tone="warn">{keptWarning(verdicts[chosen], kept.name)}</span>}
                   {warningFor(ride.card.durationSeconds) === null ? words[chosen]!.reason === "" ? null : <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
                   {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
                 </span>
               </button>}
               <div className="og-next__pager" role="group" aria-label="Rides to choose from" data-testid="next-rides">
                 {rides.map(({ card }, index) => (
-                  <RideCard key={card.routeId} card={card} letter={lettered ? rideLetter(index) : null} fact={facts[index]!} best={index === best} fit={fits[index] ?? null} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
+                  <RideCard key={card.routeId} card={card} letter={lettered ? rideLetter(index) : null} fact={facts[index]!} best={index === best} fit={fits[index] ?? null} kept={kept === null || allKeep ? null : verdicts[index]?.verdict ?? null} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
                     onChoose={() => { if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
                 ))}
                 {planning && rides.length < MAX_ROUTE_CARDS ? <span className="og-next__card og-next__card--wait" aria-hidden="true">Checking more roads</span> : null}
@@ -494,12 +514,15 @@ export function NextPlanner({
               <p>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (ownRide ? "Not planned yet." : openingRides.length > 0 ? "New loops from your door, or tap one of the best on the map." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
-          {due === null || rides.length === 0 ? null : <div className="og-next__clock" data-testid="next-clock">
-            <button type="button" onClick={() => setAsking(true)}>Back by <b>{clockWords(due.at)}</b>{leaving === null || dayWords(due.at, Date.parse(leaving)) === "Today" ? "" : ` ${dayWords(due.at, Date.parse(leaving)).toLowerCase()}`}{home === null ? ". The ride to its start is not counted" : stopped === 0 ? "" : `, ${stopped}\u00a0min\u00a0stopped`}</button>
+          {rides.length === 0 || (due === null && kept === null && suggested === null) || (exactLine && due === null) || rideStart.resuming ? null : <div className="og-next__clock" data-testid="next-clock">
+            {due === null ? null : <button type="button" aria-label={`Back by ${clockWords(due.at)}. Change it`} onClick={() => setAsking(true)}>{stopped === 0 || home === null ? <>Back by <b>{clockWords(due.at)}</b></> : <><b>{stopped}</b>{"\u00a0min\u00a0stopped"}</>}{leaving === null || dayWords(due.at, Date.parse(leaving)) === "Today" ? "" : ` ${dayWords(due.at, Date.parse(leaving)).toLowerCase()}`}{home === null ? ". The ride to its start is not counted" : ""}</button>}
             {home === null ? null : fits.every((each) => each?.verdict === "late")
               ? <button type="button" data-testid="next-clock-shorter" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Shorter rides</button>
-              : <button type="button" data-testid="next-clock-stop" onClick={() => setHomeBy(String(rideId), { ...home, stopMinutes: stopped + ONE_STOP_MINUTES })}>+{ONE_STOP_MINUTES} min stop</button>}
+              : <button type="button" data-testid="next-clock-stop" aria-label={`Add a ${ONE_STOP_MINUTES} minute stop`} onClick={() => setHomeBy(String(rideId), { ...home, stopMinutes: stopped + ONE_STOP_MINUTES })}>+{ONE_STOP_MINUTES} min{kept === null && suggested === null ? " stop" : ""}</button>}
+            <KeepChip kept={kept} suggested={suggested} onKeep={() => void keep()} onOpen={() => { setLevel("low"); showEnds(adjust()); }} />
           </div>}
+          {kept === null || allKeep || planning || rides.length === 0 ? null : <p className="og-next__none"><span>New rides will go along {kept.name}.</span>
+            <button type="button" data-testid="next-with-it" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Find them</button></p>}
           {none !== null ? <p className="og-next__none" data-testid="next-no-gravel"><span>{none}</span>
             {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt", homeBy: null }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
@@ -515,7 +538,8 @@ export function NextPlanner({
               <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={shareName} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
-            </> : outside ? <Link className="og-next__go" data-testid="next-library-near" href="/explore">More in the Library</Link> : <>
+            </> : keptInTheWay ? <button type="button" className="og-next__go" data-testid="next-let-go" onClick={() => { letGo(); void ask(currentAsk, document.intent.loopHeading); }}>Let {kept.name} go</button>
+              : outside ? <Link className="og-next__go" data-testid="next-library-near" href="/explore">More in the Library</Link> : <>
               <button type="button" className="og-next__go" data-testid="next-find-rides" disabled={waiting}
                 onClick={() => { if (ownRide && !viewModel.canPlan) onEdit(); else if (ownRide || (viewModel.failed && document.intent.start !== null)) plan(); else void ask(currentAsk); }}>
                 {waiting ? "One moment…" : problem !== null ? "Try again" : ownRide ? (viewModel.canPlan ? "Plan this ride" : "Finish setting it up") : "Find rides near me"}</button>
@@ -523,6 +547,7 @@ export function NextPlanner({
             </>}
           </div>
           {keptAs !== null && ridePacks !== undefined ? <div className="og-next__kept"><KeepForNoSignal rideId={keptAs} service={ridePacks} /></div> : null}
+          </>}
         </div>
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}

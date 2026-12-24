@@ -173,6 +173,8 @@ export interface AuthorRoadSpanInput {
   /** The document store's one mutation entry; the caller owns the container. */
   readonly dispatch: (command: RideCommand) => RideCommandResult;
   readonly label?: string;
+  /** What the rider calls the road; kept with the span. */
+  readonly name?: string;
   readonly now?: () => string;
 }
 
@@ -200,6 +202,7 @@ export async function authorRoadSpan(
       id: newRoadSpanId(),
       mode: input.mode,
       direction: input.direction,
+      ...(input.name === undefined ? {} : { label: input.name }),
       geometryRef: record.geometryRef,
       anchorRefs: input.anchors.map(copy),
     },
@@ -266,6 +269,23 @@ export function flipRoadSpanModeCommand(
     spanId,
     mode: flipped,
   };
+}
+
+/**
+ * The same kept road between other ends: writes the new line, then dispatches
+ * one `roadSpan.update`. The old line stays for undo; a refused update takes the
+ * new one back out.
+ */
+export async function moveRoadSpan(input: Omit<AuthorRoadSpanInput, "direction" | "mode"> & { readonly spanId: RoadSpanId }): Promise<boolean> {
+  if (spanGeometryIssue(input.geometry, input.anchors) !== null) return false;
+  const { geometryRef } = await input.geometryStore.put({ kind: "line", coordinates: input.geometry.map(copy) }, { kind: "road-span", ...(input.now === undefined ? {} : { now: input.now() }) });
+  const command: UpdateRoadSpanCommand = {
+    ...base(input.document, input.label ?? "Changed the kept road"), type: "roadSpan.update", spanId: input.spanId,
+    geometryRef, anchorRefs: input.anchors.map(copy), ...(input.name === undefined ? {} : { label: input.name }),
+  };
+  const applied = input.dispatch(command).outcome === "applied";
+  if (!applied) await input.geometryStore.remove(geometryRef);
+  return applied;
 }
 
 /** `roadSpan.remove` — one command, one undo unit. */

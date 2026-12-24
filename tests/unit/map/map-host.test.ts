@@ -837,6 +837,7 @@ describe("the cartography table", () => {
       goldenHour: "#000009",
       trailBrown: "#00000a",
       deepSpruce: "#00000b",
+      kept: "#00000f",
       routePlum: "#00000c",
       routePlumStrong: "#00000d",
       routeAlt: "#00000e",

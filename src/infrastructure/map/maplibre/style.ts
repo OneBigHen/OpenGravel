@@ -48,6 +48,8 @@ export interface MapPalette {
   readonly goldenHour: string;
   readonly trailBrown: string;
   readonly deepSpruce: string;
+  /** A stretch the rider keeps in the ride; always with a dot at each end, never colour alone. */
+  readonly kept: string;
   readonly routePlum: string;
   readonly routePlumStrong: string;
   /** Explore's overview lines: the quiet grey of `--og-route-alt`. */
@@ -75,6 +77,7 @@ export const DEFAULT_MAP_PALETTE: MapPalette = {
   goldenHour: "#c99a46",
   trailBrown: "#776353",
   deepSpruce: "#243a35",
+  kept: "#8ff0c8",
   routePlum: "#7b4fa0",
   routePlumStrong: "#5e3a7c",
   routeAlt: "#7d8a84",
@@ -95,6 +98,7 @@ const TOKEN_NAMES: Readonly<Record<keyof MapPalette, string>> = {
   goldenHour: "--og-map-gold",
   trailBrown: "--og-map-brown",
   deepSpruce: "--og-map-spruce",
+  kept: "--og-map-kept",
   routePlum: "--og-map-route",
   routePlumStrong: "--og-map-route-strong",
   routeAlt: "--og-route-alt",
@@ -151,6 +155,8 @@ export const MAP_LAYER_IDS = {
   avoidPreviewFill: "ogv-avoid-preview-fill",
   avoidPreviewOutline: "ogv-avoid-preview-outline",
   roadSpanMust: "ogv-road-span-must",
+  roadSpanKept: "ogv-road-span-kept",
+  roadSpanEnds: "ogv-road-span-ends",
   roadSpanAvoid: "ogv-road-span-avoid",
   roadSpanPreviewLine: "ogv-road-span-preview-line",
   roadSpanPreviewHandle: "ogv-road-span-preview-handle",
@@ -889,6 +895,30 @@ export function avoidPreviewLayers(palette: MapPalette): readonly MapLayerSpec[]
 }
 
 /**
+ * The stretch a rider keeps, drawn inside the ride's own line: the ride's colour
+ * stays at both edges, so it is still that ride, with a dot where it starts and ends.
+ */
+export function keptStretchLayers(palette: MapPalette): readonly MapLayerSpec[] {
+  return [
+    {
+      id: MAP_LAYER_IDS.roadSpanKept,
+      type: "line",
+      source: MAP_SOURCE_IDS.roadSpans,
+      filter: equals("mode", "must"),
+      layout: LINE_LAYOUT,
+      paint: { "line-color": palette.kept, "line-width": ["interpolate", ["linear"], ["zoom"], 9, 3.5, 14, 4.5, 15, 6, 17, 9] },
+    },
+    {
+      id: MAP_LAYER_IDS.roadSpanEnds,
+      type: "circle",
+      source: MAP_SOURCE_IDS.roadSpans,
+      filter: equals("kind", "end"),
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5, 15, 8], "circle-color": palette.kept, "circle-stroke-color": palette.ink, "circle-stroke-width": 2.5 },
+    },
+  ];
+}
+
+/**
  * The in-flight road-span selection (04 §17, 05 §20): Ember-dashed with a Paper
  * handle at each end, so the span reads as *not yet authored* in the same visual
  * language the point ghost and the avoid-area draft use.
@@ -1149,6 +1179,7 @@ export function overlayLayers(palette: MapPalette): readonly MapLayerSpec[] {
     ...roadSpanLayers(palette),
     ...roadSpanPreviewLayers(palette),
     ...routeLayers(palette),
+    ...keptStretchLayers(palette),
     ...changedSpanLayers(palette),
     ...pointLayers(palette),
     ...riderPositionLayers(palette),
