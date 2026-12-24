@@ -153,6 +153,8 @@ test.describe("a library ride's page in the redesign", () => {
     const [id, numbers] = [await card.getAttribute("data-route-id"), await card.locator(".og-next__nums").innerText()];
     let planned = 0;
     page.on("request", (request) => { if (request.url().includes("/api/route-plan")) planned += 1; });
+    // All the way up: half open, an answer about the weather can push the times below the edge.
+    await page.getByTestId("next-grip").click();
     await page.getByTestId("next-grip").click();
     const leave = page.getByTestId("next-details").getByRole("group", { name: "Leave" });
     await leave.getByRole("radio", { name: /9 AM/ }).check();
