@@ -327,7 +327,7 @@ export function RideClient({
         const record = await geometry.get(ref);
         return record?.payload.kind === "line" ? record.payload.coordinates : null;
       },
-      createNavigationEngine: (state, routeLine) => {
+      createNavigationEngine: (state, routeLine, routeStartsHere) => {
         const activity = state.activity === "paused" ? state.resumeActivity : state.activity;
         let route: ResolvedNavigationRoute | null = null;
         let announceSurface: SurfaceVoice | undefined;
@@ -406,6 +406,7 @@ export function RideClient({
             });
         const navigationEngine = createRideNavigationEngine({
           session: sessions,
+          routeStartsHere,
           ...(speech === undefined ? {} : { speech }),
           ...(announceSurface === undefined ? {} : { surfaceVoice: announceSurface }),
           route,

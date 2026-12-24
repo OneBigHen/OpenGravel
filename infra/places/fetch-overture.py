@@ -43,6 +43,8 @@ JOBS = {
     "land_use": named("land_use", SIZE),
     "water": named("water", SIZE),
     "road": f"select names.primary name,class,{POINT} from {table('transportation', 'segment')} where {BOX} and subtype='road' and names.primary is not null and class in ('motorway','trunk','primary','secondary','tertiary','unclassified','residential','living_street','track','unknown')",
+    # The numbers on the signs: "PA 32" is River Road here and Main Street in New Hope.
+    "numbered": f"select name,class,lon,lat,r.network network,r.ref ref from (select names.primary name,class,{POINT},unnest(routes) r from {table('transportation', 'segment')} where {BOX} and subtype='road' and routes is not null) where r.ref is not null",
 }
 for name, query in JOBS.items():
     path = os.path.join(work, name + ".parquet")

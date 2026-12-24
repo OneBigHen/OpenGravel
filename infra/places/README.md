@@ -13,5 +13,7 @@ Copy the file to `/var/lib/opengravel/places-v1.sqlite.part` on the server, then
 (`OGV_PLACE_INDEX_PATH` names another path). The server looks for a missing file once a minute, but keeps an
 open one: restart `ogv.service` after replacing it. Without the file, search asks Photon and TomTom as before.
 
+`numbered` holds the numbers on the signs ("PA 32", "US 202"): one row a town, with what the road is called there.
+
 House numbers and businesses outside the riding area are not in it; those questions still go to them.
 Rebuild every few months: businesses open and close. The release is pinned in `fetch-overture.py`.

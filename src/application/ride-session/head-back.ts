@@ -5,6 +5,7 @@
  * answers. Pure: no clock, no map, no store.
  */
 
+import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
 export type HeadBackGlyph = "left" | "right" | "straight" | "uturn";
@@ -70,6 +71,74 @@ export function headBackDirection(
           ? "left"
           : "right";
   return { glyph, meters: best.meters };
+}
+
+/** A track's direction is read over this much of it: GPS wobble is shorter. */
+const TRACK_STEP_METERS = 30;
+/** A turn in the track is said this far ahead, about ten seconds at road speed. */
+const TRACK_TURN_METERS = 200;
+const TRACK_TURN_DEGREES = 50;
+
+/**
+ * Following a recorded or drawn track, which has no turns of its own: the arrow
+ * says which way it goes from here, or where it is when the rider is off it.
+ * A compass bearing ("77° to Start") is no use at a junction.
+ */
+export function trackGuidance(input: {
+  readonly line: readonly Coordinate[];
+  readonly position: Coordinate;
+  readonly headingDegrees: number | null;
+  readonly alongMeters: number;
+  /** Metres along the line of the place it leads to next, and its name. */
+  readonly nextAlongMeters: number;
+  readonly nextName: string;
+  readonly offLine: boolean;
+}): { readonly glyph: HeadBackGlyph; readonly meters: number; readonly text: string } | null {
+  if (input.offLine) {
+    const back = headBackDirection(input.line, input.position, input.headingDegrees);
+    if (back === null) return null;
+    const text = back.glyph === "uturn" ? "Turn around, the track is behind you"
+      : back.glyph === "straight" ? "Head back to the track" : `The track is on your ${back.glyph}`;
+    return { ...back, text };
+  }
+  const meters = Math.max(0, input.nextAlongMeters - input.alongMeters);
+  const towards = (from: number): number | null => {
+    const start = pointOnLine(input.line, input.alongMeters + from);
+    const end = pointOnLine(input.line, Math.min(input.nextAlongMeters, input.alongMeters + from + TRACK_STEP_METERS));
+    return start === null || end === null || haversine(start, end) < TRACK_STEP_METERS / 2 ? null : bearingDegrees(start, end);
+  };
+  const now = towards(0);
+  if (now === null) return { glyph: "straight", meters, text: `Follow the track to ${input.nextName}` };
+  if (input.headingDegrees !== null && Math.abs(turnBetween(input.headingDegrees, now)) > TURN_AROUND_DEGREES) {
+    return { glyph: "uturn", meters, text: `Turn around to ${input.nextName}` };
+  }
+  for (let ahead = TRACK_STEP_METERS / 2; ahead <= Math.min(TRACK_TURN_METERS, meters - TRACK_STEP_METERS); ahead += 10) {
+    const then = towards(ahead);
+    const turn = then === null ? 0 : turnBetween(now, then);
+    if (Math.abs(turn) >= TRACK_TURN_DEGREES) return { glyph: turn < 0 ? "left" : "right", meters: ahead, text: `Track turns ${turn < 0 ? "left" : "right"}` };
+  }
+  return { glyph: "straight", meters, text: `Follow the track to ${input.nextName}` };
+}
+
+function bearingDegrees(from: Coordinate, to: Coordinate): number {
+  return (degrees(Math.atan2((to.lon - from.lon) * Math.cos((from.lat * Math.PI) / 180), to.lat - from.lat)) + 360) % 360;
+}
+
+/** Signed degrees from one bearing to another, left negative. */
+function turnBetween(from: number, to: number): number {
+  return ((to - from + 540) % 360) - 180;
+}
+
+function pointOnLine(line: readonly Coordinate[], alongMeters: number): Coordinate | null {
+  let left = alongMeters;
+  for (let index = 1; index < line.length; index += 1) {
+    const from = line[index - 1]!;
+    const to = line[index]!;
+    const length = haversine(from, to);
+    if (left <= length) return length === 0 ? to : { lon: from.lon + (to.lon - from.lon) * (left / length), lat: from.lat + (to.lat - from.lat) * (left / length) };
+    left -= length;
+  }
+  return line.at(-1) ?? null;
 }
 
 /** Closer than this, a rider not yet placed is only the matcher settling. */

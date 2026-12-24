@@ -121,8 +121,13 @@ const MAKES = new Set(["harley", "harley davidson", "indian", "triumph", "ducati
 const DEALER_WORDS = /\s+(?:motorcycles?|dealers?|dealerships?|shop)$/;
 
 /** A road asked for by its number, and how the file writes one. */
-const ROAD_NUMBER = /^(us|sr|rt|rte|route|hwy|highway|[a-z]{2}) (?:route |rt |rte |hwy |highway )?(\d{1,4})$/;
-const NUMBERED_NAME = /^((?:[a-z]+ )*(?:route|highway|us|sr|pa|nj|ny|md|de|va|wv)) (\d{1,4})(?: (?:north|south|east|west|n|s|e|w))?$/;
+const ROAD_NUMBER = /^(us|sr|rt|rte|route|hwy|highway|i|interstate|[a-z]{2}) (?:route |rt |rte |hwy |highway )?(\d{1,4}[a-z]?)$/;
+const NUMBERED_NAME = /^((?:[a-z]+ )*(?:route|highway|us|sr|interstate|i|[a-z]{2})) (\d{1,4}[a-z]?)(?: (?:north|south|east|west|n|s|e|w))?$/;
+
+const SIGN = /^(?:I-|[A-Z]{2} )\d/;
+/** Whose number it is: "US", "I", a state's code, or "state" when the words do not say which state. */
+const roadNetwork = (word: string): string | null => (word === "us" ? "US" : word === "i" || word === "interstate" ? "I"
+  : ["sr", "rt", "rte", "route", "hwy", "highway"].includes(word) ? "state" : US_STATE_CODES.has(word.toUpperCase()) ? word.toUpperCase() : null);
 
 /** How riders write it, and how the file has it. */
 const SHORT_FORMS: ReadonlyMap<string, string> = new Map(Object.entries({
@@ -366,19 +371,28 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     const said = ROAD_NUMBER.exec(typed);
     if (said === null) return [];
     const [, prefix, number] = said;
-    if (prefix!.length === 2 && !["us", "sr", "rt"].includes(prefix!) && !US_STATE_CODES.has(prefix!.toUpperCase())) return [];
-    return rowsFor(`name:"${number}" AND more:"kroad"`, 400)
-      .filter((row) => {
+    const asked = roadNetwork(prefix!);
+    if (asked === null) return [];
+    const reach = (entry: Scored & { readonly its: string }): number => (entry.miles ?? 0) - (asked === "state" && entry.its === "US" ? 60 : 0);
+    const nearest = rowsFor(`name:"${number}" AND more:"kroad"`, 1_200)
+      .flatMap((row) => {
         const name = NUMBERED_NAME.exec(plainWords(row.name));
-        if (name === null || name[2] !== number) return false;
-        const federal = /^(?:us|u s)\b/.test(name[1]!);
-        const county = /county|^cr\b/.test(name[1]!);
-        if (prefix === "us") return federal;
-        if (US_STATE_CODES.has(prefix!.toUpperCase())) return row.region === prefix!.toUpperCase() && !federal && !county;
-        return !county;
+        const network = name === null || name[2] !== number ? null : roadNetwork(name[1]!.split(" ").at(-1)!);
+        if (network === null || /\bcounty\b/.test(name![1]!)) return [];
+        // The file writes a state's own road "PA 611" or, by its street name, "Route 611".
+        const its = network === "state" && !/^(?:us|u s)\b/.test(name![1]!) ? row.region : /^(?:us|u s)\b/.test(name![1]!) ? "US" : network;
+        return asked === its || (asked === "state" && its !== "I") ? [{ ...score(typed, row, center), its }] : [];
       })
-      .map((row) => score(typed, row, center))
-      .sort((a, b) => (a.miles ?? 0) - (b.miles ?? 0));
+      // "Route 6" is the one across the country before a short one in the next state over.
+      .sort((a, b) => reach(a) - reach(b) || a.row.name.length - b.row.name.length);
+    // One row a town, by the name on the sign when the file has both.
+    const towns = new Map<string, (typeof nearest)[number]>();
+    for (const entry of nearest) {
+      const key = `${entry.its}|${entry.row.town}|${entry.row.region}`;
+      const kept = towns.get(key);
+      if (kept === undefined || (!SIGN.test(kept.row.name) && SIGN.test(entry.row.name))) towns.set(key, entry);
+    }
+    return [...towns.values()];
   };
 
   /** The town these words name, the closest and best known of its namesakes. */
@@ -475,6 +489,9 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     for (const { term, place } of splits) {
       const town = place.length < 3 ? null : townNamed(place, bias, split !== null);
       if (town === null || (US_STATE_CODES.has(place.toUpperCase()) && split === null)) continue;
+      const road = numberedRoad(term, town).filter((entry) => entry.miles! <= 25)
+        .sort((a, b) => Number(b.row.town === town.name) - Number(a.row.town === town.name)).slice(0, 3);
+      if (road.length > 0) { around.push(...road, { row: town, fit: 1, miles: 0, score: 0 }); break; }
       const wanted = kindOf(term);
       const typeThere = wanted === null || MIXED_KINDS.has(wanted) ? ofType(term, town).filter((entry) => entry.miles! <= 25) : [];
       const rows = typeThere.length > 0 ? typeThere.slice(0, 12) : (wanted === null ? named(term, town).filter((entry) => entry.fit >= 0.7 && entry.miles! <= 25 && entry.row.kind !== "road") : nearest(wanted, town).filter((entry) => entry.miles! <= 25))

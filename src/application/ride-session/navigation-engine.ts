@@ -65,6 +65,8 @@ export interface RideNavigationEngineOptions {
    * hand-off (Free Ride live telemetry folds these). Synchronous and must not throw.
    */
   readonly onSessionFix?: (fix: PositionFix, state: RideSessionState) => void;
+  /** The route was just planned from where the rider is (a reroute, a way home), not reopened. */
+  readonly routeStartsHere?: boolean;
   /** Receipt clock for journal events; GPS observation time stays on the fix. */
   readonly now?: () => string;
 }
@@ -279,7 +281,7 @@ export function createRideNavigationEngine(
     // Only a ride in its first minutes leans its first fix toward the start: a
     // ride restored deep into a loop must not snap back to the opening leg.
     const sinceStartMs = Date.parse(fix.observedAt) - Date.parse(navigation.startedAt);
-    const justStarted = !Number.isFinite(sinceStartMs) || sinceStartMs < JUST_STARTED_MS;
+    const justStarted = options.routeStartsHere === true || !Number.isFinite(sinceStartMs) || sinceStartMs < JUST_STARTED_MS;
     const matchedFrame = matchRouteProgress(model, fix, frame ?? undefined, { justStarted });
     frame = sourceOffRoute === null
       ? matchedFrame

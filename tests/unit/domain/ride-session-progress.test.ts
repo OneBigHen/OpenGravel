@@ -68,6 +68,27 @@ describe("route progress continuity", () => {
     expect(first.distanceRemainingMeters).toBeGreaterThan(3_900);
   });
 
+  it("does not call a rider 80 m past a new way back's start home, on the road the loop comes home by", () => {
+    // Live QA 2026-12-24: missed a turn, the way back was "left in 46 m", and by
+    // the first fix the rider was past it, on the loop's last road, going out.
+    const back: ProgressRoute = {
+      mode: "guided",
+      geometry: [metres(0, 0), metres(46, 0), metres(46, 73), metres(-300, 73), metres(-300, -6_000), metres(6_000, -6_000), metres(6_000, 2), metres(-400, 2)],
+      maneuvers: [],
+    };
+    const model = buildProgressModel(back);
+    const first = matchRouteProgress(model, fix(120, 1, 0, null), undefined, { justStarted: true });
+    expect(first.distanceAlongMeters).toBeLessThan(200);
+    // And riding on, still the wrong way for the road home, never makes it the way home.
+    let frame = first;
+    for (let second = 1; second <= 180; second += 1) frame = matchRouteProgress(model, fix(120 + second * 15, 1, second, 90), frame);
+    expect(frame.distanceRemainingMeters).toBeGreaterThan(18_000);
+    expect(frame.offRouteState).toBe("off-route");
+    // Turned round, the same road is the way home after all once that is where they are.
+    for (let second = 181; second <= 183; second += 1) frame = matchRouteProgress(model, fix(2_820 - (second - 180) * 15, 1, second, 270), frame);
+    expect(frame.distanceRemainingMeters).toBeLessThan(4_000);
+  });
+
   it("does not lean to the start for a ride restored deep into its loop", () => {
     const loop: ProgressRoute = {
       mode: "guided",

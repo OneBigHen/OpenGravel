@@ -178,6 +178,17 @@ describe("chooseRejoin", () => {
     expect(chooseRejoin(slowFirst, ROUTE.geometry, goodSkipped)?.target.alongMeters).toBe(targets[0]!.alongMeters);
   });
 
+  it("passes over a way back whose first turn is gone before the rider can act on it", () => {
+    const turnIn = (meters: number) => [
+      { text: "Continue", type: "continue", distanceMeters: meters, durationSeconds: 5 },
+      { text: "Turn left", type: "turn", distanceMeters: 500, durationSeconds: 30 },
+    ];
+    // 46 m ahead at 16 m/s is three seconds: by the time it is spoken, it is behind them.
+    const quick = options((target, index) => ({ ...connectorTo(target, rider), instructions: turnIn(index === 0 ? 46 : 400) }));
+    expect(chooseRejoin(quick, ROUTE.geometry, { ...NO_GOOD, reactionMeters: 96 })?.target.alongMeters).not.toBe(targets[0]!.alongMeters);
+    expect(chooseRejoin(quick, ROUTE.geometry, NO_GOOD)?.target.alongMeters).toBe(targets[0]!.alongMeters);
+  });
+
   it("returns null when every connector misses the line", () => {
     const missing = options((target) => ({ ...connectorTo(target, rider), geometry: [rider, riderAt(target.alongMeters)] }));
     expect(chooseRejoin(missing, ROUTE.geometry, NO_GOOD)).toBeNull();

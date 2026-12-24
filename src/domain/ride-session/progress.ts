@@ -325,10 +325,26 @@ export function buildProgressModel(route: ProgressRoute): ProgressModel {
  * end, so the first fix leans toward the early route, by at most this much.
  */
 const FIRST_FIX_START_LEAN_MAX = 60;
+/**
+ * This close to the start, the rider is on their way out, whatever else passes
+ * here. A new way back starts where the rider was when it was asked for; by the
+ * first fix they are 20 to 90 m on, and on the road a loop comes home by that
+ * read "0.2 mi left, arrive" 64 miles early (live QA 2026-12-24).
+ */
+const LEAVING_START_METERS = 1_000;
+const NOT_THERE_YET_PENALTY = 1_000;
 
-function firstFixLean(routeDistanceMeters: number, firstFix: boolean): number {
-  return firstFix ? Math.min(Math.max(0, routeDistanceMeters) * 0.01, FIRST_FIX_START_LEAN_MAX) : 0;
+function firstFixLean(routeDistanceMeters: number, fromStartMeters: number | null): number {
+  if (fromStartMeters === null) return 0;
+  const lean = Math.min(Math.max(0, routeDistanceMeters) * 0.01, FIRST_FIX_START_LEAN_MAX);
+  const reachable = 500 + fromStartMeters * 3;
+  return fromStartMeters <= LEAVING_START_METERS && routeDistanceMeters > reachable ? lean + NOT_THERE_YET_PENALTY : lean;
 }
+
+/** Riding against the line this squarely is not riding that part of it. */
+const AGAINST_THE_LINE_DEGREES = 120;
+/** A leap ahead onto a stretch ridden the wrong way: the way out, not the way home. */
+const AGAINST_THE_LINE_PENALTY = 3_000;
 
 function bestProjection(
   model: ProgressModel,
@@ -346,6 +362,9 @@ function bestProjection(
   const useHeading =
     heading !== null &&
     ((fix.speedMps ?? 0) >= 1.5 || (fix.speedMps === null && measuredMovement >= 5));
+  const fromStart = firstFix ? haversine(model.geometry[0]!, fix.coordinate) : null;
+  const leap = previous === undefined ? Infinity
+    : previous.distanceAlongMeters + Math.max(LEAVING_START_METERS, measuredMovement * 4);
   const segmentIndices = new Set(model.unindexedSegmentIndices);
   const longitudeCell = spatialCell(fix.coordinate.lon);
   const latitudeCell = spatialCell(fix.coordinate.lat);
@@ -382,16 +401,16 @@ function bestProjection(
   const projections = candidates
     .map((segment) => {
       const projected = projectOntoSegment(fix.coordinate, segment);
-      const headingPenalty = useHeading
-        ? headingDifference(heading, segment.bearingDegrees) * 0.55
-        : 0;
+      const against = useHeading ? headingDifference(heading, segment.bearingDegrees) : 0;
+      const headingPenalty = against * 0.55
+        + (against > AGAINST_THE_LINE_DEGREES && projected.routeDistanceMeters > leap ? AGAINST_THE_LINE_PENALTY : 0);
       return {
         ...projected,
         score:
           projected.distanceMeters +
           headingPenalty +
           continuityPenalty(projected.routeDistanceMeters, fix, previous) +
-          firstFixLean(projected.routeDistanceMeters, firstFix),
+          firstFixLean(projected.routeDistanceMeters, fromStart),
       };
     })
     .sort((first, second) => first.score - second.score);
@@ -480,7 +499,8 @@ export interface MatchProgressOptions {
   /**
    * Whether the ride has only just begun, so a first fix may lean toward the
    * route's start (see {@link FIRST_FIX_START_LEAN_MAX}). A ride restored deep
-   * into its route (the app was reopened) passes `false`. Default `true`.
+   * into its route (the app was reopened) passes `false`; a route planned from
+   * where the rider is, mid-ride, passes `true`. Default `true`.
    */
   readonly justStarted?: boolean;
 }

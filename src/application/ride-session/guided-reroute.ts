@@ -269,6 +269,8 @@ const START_JUMP_METERS = 40;
 
 /** Below this speed a GPS heading is noise, so the route may leave any way. */
 const HEADING_MIN_SPEED_MPS = 2;
+/** The answer takes a second or two, and hearing it, looking and braking a few more. */
+const REACTION_SECONDS = 6;
 
 /**
  * A moving rider's heading on the request's origin: the new route carries on
@@ -533,6 +535,7 @@ export function createGuidedReroutePlanner(deps: {
     const dirtRide = request.options.surfacePreference === "dirt-preferred" && route.surfaceRuns !== undefined;
     const chosen = chooseRejoin(options.map((entry) => entry.option), route.line, {
       plannedSeconds,
+      reactionMeters: Math.max(0, navigation.position.speedMps ?? 0) * REACTION_SECONDS,
       goodMeters: dirtRide ? dirtMetersBetween(route.surfaceRuns ?? []) : bendMetersBetween(planned),
     });
     const picked = chosen === null ? undefined : options.find((entry) => entry.option === chosen);
