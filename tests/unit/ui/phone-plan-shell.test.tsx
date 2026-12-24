@@ -212,7 +212,7 @@ describe("RideSummary", () => {
   });
 
   it("tells the rider a basic route is basic, as a sentence above Start and in the meta line", () => {
-    const message = "Basic route — OpenGravel's curvy and gravel tuning covers PA, NJ and NY only.";
+    const message = "Basic route — OpenGravel's curvy and gravel tuning covers the Mid-Atlantic only, New York to northern Virginia.";
     render(<RideSummary {...base} showPlanNotices card={{ ...cards[0]!, notices: [message], badges: ["Basic routing"] }} />);
     // The phone directions view is the summary with no choices list under it,
     // so the plan's own sentence has to be in the summary, above the buttons.

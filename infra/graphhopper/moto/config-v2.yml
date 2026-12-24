@@ -1,13 +1,18 @@
 # Motorcycle router v2 (RM-1). Production's config (switchback infra/graphhopper/config.yml, sha256
-# 7473189d63bb68076039dbf918359ad92de0b5087c0b2b757f9a2d986c783242) with three changes only:
+# 7473189d63bb68076039dbf918359ad92de0b5087c0b2b757f9a2d986c783242) with these changes only:
 #   - paths are relative to the build folder (build-graph.sh lays it out);
 #   - graph.location is graph-cache-v2;
+#   - memory-mapped graph and a wider point search (2026-12-24, with the Mid-Atlantic map);
 #   - graph.encoded_values adds osm_way_id, og_curve, og_through, og_through_street.
 # RM-2 (profiles v2): motorcycle_fastest is byte-identical to production (the baseline). Twisty and scenic
 # read og_curve and drop prefer-curvature.json and motorcycle-base.json (their access lines are copied in);
 # twisty, scenic and adventure merge og-clock.json last, so paved roads take the same time in every
 # profile (speed limits obeyed). Needs og-ext.jar on the classpath.
 graphhopper:
+  # Read from disk pages, not the Java heap: the Mid-Atlantic graph runs in about 1 GB (measured 2026-12-24).
+  graph.dataaccess.default_type: MMAP
+  # How many index cells out to look for a road near a point (GraphHopper's default is 4).
+  index.max_region_search: 6
   datareader.file: pa-nj-motorcycle.osm.pbf
   graph.location: graph-cache-v2
   custom_models.directory: custom-models

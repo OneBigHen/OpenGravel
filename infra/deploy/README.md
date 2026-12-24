@@ -24,6 +24,7 @@ infra/deploy/release.sh origin/main   # build, candidate smoke on :3299, promote
 infra/deploy/rollback.sh              # back to /var/lib/opengravel/previous-release, no rebuild
 DRY_RUN=1 infra/deploy/prune.sh         # list old releases it would delete (release.sh runs it before and after each deploy;
                                       # keeps live, rollback, in-use and KEEP_EXTRA_RELEASES=1 newest; MIN_FREE_GB=3 guard)
+                                      # while both road maps are on the disk (since 2026-12-24): KEEP_EXTRA_RELEASES=0 infra/deploy/release.sh …
 infra/deploy/smoke.sh https://opengravel.henning.rodeo
 ```
 

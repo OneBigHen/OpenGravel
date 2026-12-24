@@ -1,0 +1,136 @@
+{
+  "notes": [
+    "Rides in the states the router gained on 2026-12-24: New York, Maryland, Delaware, West Virginia and Virginia. Their own file, so the frozen Curvy threshold stays tied to rides.json."
+  ],
+  "regional": [
+    {
+      "id": "ny-roscoe-loop-2h",
+      "label": "Roscoe (Catskills) loop, 2 h",
+      "source": "benchmark",
+      "mode": "curvy",
+      "requestId": "scorecard:v1:ny-roscoe-loop-2h:curvy",
+      "start": {
+        "lat": 41.9331,
+        "lon": -74.9135
+      },
+      "loopMinutes": 120
+    },
+    {
+      "id": "ny-port-jervis-narrowsburg",
+      "label": "Port Jervis → Narrowsburg",
+      "source": "benchmark",
+      "mode": "curvy",
+      "requestId": "scorecard:v1:ny-port-jervis-narrowsburg:curvy",
+      "start": {
+        "lat": 41.3748,
+        "lon": -74.6921
+      },
+      "end": {
+        "lat": 41.6087,
+        "lon": -75.0613
+      }
+    },
+    {
+      "id": "ny-bear-mountain-loop-2h",
+      "label": "Bear Mountain loop, 2 h",
+      "source": "benchmark",
+      "mode": "curvy",
+      "requestId": "scorecard:v1:ny-bear-mountain-loop-2h:curvy",
+      "start": {
+        "lat": 41.3126,
+        "lon": -73.9887
+      },
+      "loopMinutes": 120
+    },
+    {
+      "id": "ny-hancock-gravel-loop-2h",
+      "label": "Hancock, NY loop, 2 h",
+      "source": "benchmark",
+      "mode": "gravel",
+      "requestId": "scorecard:v1:ny-hancock-gravel-loop-2h:gravel",
+      "start": {
+        "lat": 41.9537,
+        "lon": -75.2807
+      },
+      "loopMinutes": 120
+    },
+    {
+      "id": "md-thurmont-loop-2h",
+      "label": "Thurmont (Catoctin) loop, 2 h",
+      "source": "benchmark",
+      "mode": "curvy",
+      "requestId": "scorecard:v1:md-thurmont-loop-2h:curvy",
+      "start": {
+        "lat": 39.6237,
+        "lon": -77.4108
+      },
+      "loopMinutes": 120
+    },
+    {
+      "id": "md-oakland-loop-3h",
+      "label": "Oakland (Garrett County) loop, 3 h",
+      "source": "benchmark",
+      "mode": "gravel",
+      "requestId": "scorecard:v1:md-oakland-loop-3h:gravel",
+      "start": {
+        "lat": 39.4078,
+        "lon": -79.4067
+      },
+      "loopMinutes": 180
+    },
+    {
+      "id": "de-greenville-loop-2h",
+      "label": "Centreville, DE loop, 2 h",
+      "source": "benchmark",
+      "mode": "curvy",
+      "requestId": "scorecard:v1:de-greenville-loop-2h:curvy",
+      "start": {
+        "lat": 39.8193,
+        "lon": -75.6164
+      },
+      "loopMinutes": 120
+    },
+    {
+      "id": "wv-berkeley-springs-loop-2h",
+      "label": "Berkeley Springs loop, 2 h",
+      "source": "benchmark",
+      "mode": "dual-sport",
+      "requestId": "scorecard:v1:wv-berkeley-springs-loop-2h:dual-sport",
+      "start": {
+        "lat": 39.6259,
+        "lon": -78.2272
+      },
+      "loopMinutes": 120
+    },
+    {
+      "id": "va-front-royal-luray",
+      "label": "Front Royal → Luray",
+      "source": "benchmark",
+      "mode": "curvy",
+      "requestId": "scorecard:v1:va-front-royal-luray:curvy",
+      "start": {
+        "lat": 38.9182,
+        "lon": -78.1944
+      },
+      "end": {
+        "lat": 38.6654,
+        "lon": -78.4594
+      }
+    },
+    {
+      "id": "pa-md-gettysburg-frederick",
+      "label": "Gettysburg → Frederick",
+      "source": "benchmark",
+      "mode": "gravel",
+      "requestId": "scorecard:v1:pa-md-gettysburg-frederick:gravel",
+      "start": {
+        "lat": 39.8309,
+        "lon": -77.2311
+      },
+      "end": {
+        "lat": 39.4143,
+        "lon": -77.4105
+      }
+    }
+  ]
+}

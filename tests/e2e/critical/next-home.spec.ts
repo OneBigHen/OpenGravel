@@ -4,6 +4,7 @@ import type { RoutePlanRequestBody } from "../../../src/application/planner/port
 import { encodeLine } from "@/application/route-library/geometry";
 import { encodeIndex } from "@/application/route-library/index-codec";
 
+import { contrastRatio } from "../../helpers/contrast";
 import { clickMapAtCoordinate, placeEndpoint } from "./map-helpers";
 
 /**
@@ -22,6 +23,8 @@ async function openNext(page: Page): Promise<void> {
 }
 
 const cards = (page: Page) => page.getByTestId("next-ride-card");
+
+const toHex = (rgb: string) => `#${rgb.match(/\d+/g)!.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`;
 
 test.describe("the redesigned home", () => {
   test.use({ viewport: { width: 440, height: 956 }, hasTouch: true });
@@ -42,6 +45,13 @@ test.describe("the redesigned home", () => {
     const start = page.getByTestId("start-ride");
     await expect(start).toBeEnabled({ timeout: 20_000 });
     expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(56);
+    // A shared reset rule once outranked the button's own and left dark ink on copper.
+    const look = await start.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { ink: style.color, copper: style.backgroundColor, weight: style.fontWeight };
+    });
+    expect(contrastRatio(toHex(look.ink), toHex(look.copper))).toBeGreaterThanOrEqual(4.5);
+    expect(look.weight).toBe("800");
     await start.click();
     await expect(page).toHaveURL(/\/ride$/);
   });
@@ -65,7 +75,7 @@ test.describe("the redesigned home", () => {
     // Ithaca, 2026-12-23: "try a shorter ride time", which could never work.
     await page.route("**/api/route-plan", (route) => route.fulfill({
       status: 422, contentType: "application/json",
-      body: JSON.stringify({ error: { code: "outside-coverage", message: "Loops are planned only in PA, NJ and NY for now.", recoverable: false } }),
+      body: JSON.stringify({ error: { code: "outside-coverage", message: "Loops are planned only in the Mid-Atlantic for now, New York to northern Virginia.", recoverable: false } }),
     }));
     await openNext(page);
     await expect(page.getByTestId("next-empty")).toContainText("No loops here yet", { timeout: 20_000 });

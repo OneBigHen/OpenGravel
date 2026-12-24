@@ -278,7 +278,7 @@ it("shows placeholders, not the previous answer's numbers, while a new route is 
 it("keeps saved work and route context available in the compact directions preview", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
   const ride = rideWithWaypoints();
-  const message = "Basic route — OpenGravel's curvy and gravel tuning covers PA, NJ and NY only.";
+  const message = "Basic route — OpenGravel's curvy and gravel tuning covers the Mid-Atlantic only, New York to northern Virginia.";
   try {
     render(<PlannerResultPanel showOptions inspector={null}
       choices={{ cards: [card("directions-context", { notices: [message], badges: ["Basic routing"] })], explanation: null, onSelect: vi.fn() }}
