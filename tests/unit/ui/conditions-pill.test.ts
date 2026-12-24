@@ -7,6 +7,6 @@ describe("the weather alert on a phone", () => {
     expect([
       "Flood Watch", "Severe Thunderstorm Warning", "Tornado Warning", "Winter Weather Advisory", "Ice Storm Warning", "Freezing Rain Advisory",
       "Freeze Warning", "Wind Chill Advisory", "High Wind Warning", "Dense Fog Advisory", "Red Flag Warning", "Special Weather Statement",
-    ].map(hazardWord)).toEqual(["Flood watch", "Storm warning", "Tornado warning", "Snow advisory", "Ice warning", "Ice advisory", "Frost warning", "Cold advisory", "Wind warning", "Fog advisory", "Fire warning", "Alert"]);
+    ].map(hazardWord)).toEqual(["Flood watch", "Storm warning", "Tornado warning", "Snow advisory", "Ice warning", "Ice advisory", "Freeze warning", "Cold advisory", "Wind warning", "Fog advisory", "Fire warning", "Alert"]);
   });
 });

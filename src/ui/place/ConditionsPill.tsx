@@ -62,7 +62,7 @@ function hourLabel(iso: string): string {
 const HAZARDS: readonly (readonly [RegExp, string])[] = [
   [/tornado/i, "Tornado"], [/hurricane|tropical/i, "Tropical"], [/thunderstorm/i, "Storm"], [/flood/i, "Flood"], [/\bice\b|freezing/i, "Ice"],
   [/snow|winter|blizzard/i, "Snow"], [/wind chill|cold/i, "Cold"], [/wind/i, "Wind"], [/heat/i, "Heat"], [/fog/i, "Fog"], [/smoke|air quality/i, "Smoke"],
-  [/fire|red flag/i, "Fire"], [/frost|freeze/i, "Frost"],
+  [/fire|red flag/i, "Fire"], [/freeze/i, "Freeze"], [/frost/i, "Frost"],
 ];
 
 /** An alert in the two words a phone's search bar has room for, one over the other: a flood watch is not a flood. */
