@@ -570,6 +570,16 @@ describe("GraphHopper request builder", () => {
     expect(body.custom_model?.areas?.features[0]?.geometry.coordinates[0]?.length).toBeGreaterThan(4);
   });
 
+  it("asks for several must-use spans with one penalty, not one that multiplies per span", () => {
+    const priority = createGraphHopperRequest(
+      request({ stops: [], shaping: [] }),
+      { details: REQUESTED_DETAILS, spans: [MUST_USE_SPAN, { ...MUST_USE_SPAN, id: "second" }, { ...MUST_USE_SPAN, id: "third" }] },
+    ).custom_model?.priority;
+    expect(priority).toEqual([
+      { if: "!in_opengravel_span_0 && !in_opengravel_span_1 && !in_opengravel_span_2", multiply_by: "0.5556" },
+    ]);
+  });
+
   it("traverses a reverse-direction must span in the direction the rider rides it", () => {
     const expansion = expandMustUseSpans(
       [

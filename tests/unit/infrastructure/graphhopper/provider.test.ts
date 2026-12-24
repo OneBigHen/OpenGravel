@@ -658,6 +658,40 @@ describe("GraphHopper provider", () => {
         }
       });
 
+      it("goes out once two directions fit, without the one that jumps between far too short and far too long", async () => {
+        // Hatboro 2 h, 2026-12-24: two good loops were in after two seconds, and
+        // the third way answered 35 and 131 miles in turn for seven more.
+        vi.useFakeTimers();
+        try {
+          const seeds: number[] = [];
+          let jumping = 0;
+          const fetcher: typeof fetch = async (_input, init) => {
+            const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+            const seed = Number(body["round_trip.seed"]);
+            if (!seeds.includes(seed)) seeds.push(seed);
+            const jumps = seeds.indexOf(seed) === 2;
+            if (jumps) jumping += 1;
+            const slow = jumps && jumping > 1;
+            await new Promise((resolve) => { setTimeout(resolve, slow ? 1_500 : jumps ? 100 : 300); });
+            const minutes = jumps ? (Number(body["round_trip.distance"]) < 75_000 ? 60 : 300) : 118;
+            return jsonResponse({ ...RESPONSE_FIXTURE, paths: [{ ...RESPONSE_FIXTURE.paths[0], time: minutes * 60_000 }] });
+          };
+          let answeredAt = Number.POSITIVE_INFINITY;
+          const started = Date.now();
+          const pending = createGraphHopperProvider({ baseUrl: "http://router.test", fetcher }).candidates({
+            ...twoHours, discovery: { targetMinutes: 120, toleranceMinutes: 18, firstAnswer: true },
+          }, new AbortController().signal).then((answer) => { answeredAt = Date.now() - started; return answer; });
+          await vi.advanceTimersByTimeAsync(10_000);
+          expect(answeredAt).toBeLessThan(500);
+          expect((await pending).candidates.map((candidate) => candidate.durationSeconds)).toEqual([118 * 60, 118 * 60]);
+          // The ask already on its way runs out; no other follows it.
+          expect(jumping).toBe(2);
+          expect(seeds).toHaveLength(3);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
       it("makes no more calls than the full plan would for the same loop", async () => {
         const { calls, fetcher } = stubFetch([() => jsonResponse(RETRACING)]);
         const provider = createGraphHopperProvider({ baseUrl: "http://router.test", fetcher });

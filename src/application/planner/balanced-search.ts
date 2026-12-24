@@ -29,6 +29,40 @@ function residentialShare(candidate: ProviderCandidate): number | null {
   ), 0) / total : null;
 }
 
+/** A curve search already on its way, and the strength it was asked at. */
+export interface BalancedSweep {
+  readonly factor: number;
+  readonly answer: Promise<{ readonly candidates: readonly ProviderCandidate[] }>;
+}
+
+/**
+ * The curve searches themselves. They are asked for the ride alone, never for
+ * what the lanes found, so a caller may start them beside the lanes and hand
+ * them to `searchBalancedEnvelope` (`sweeps`).
+ */
+export function startBalancedSweeps(request: ProviderRouteRequest, provider: RouteCandidateProvider, calls: number, signal: AbortSignal): readonly BalancedSweep[] {
+  const serves = provider.capabilities().profiles;
+  const profile = serves.length === 0 || serves.includes("motorcycle_twisty") ? "motorcycle_twisty" : request.profile;
+  // Busy strengths are identical without busy-road avoidance.
+  const useful = request.options.traffic !== "protect-ride" ? 1 : 2;
+  return SWEEP_FACTORS.slice(0, Math.max(0, Math.min(useful, calls))).map((factor) => {
+    const answer = provider.candidates({
+      ...request,
+      // Same seed family on retries; distinct from the initial lane's three loops.
+      requestId: request.discovery === undefined ? request.requestId : `${request.requestId}:balanced-curves`,
+      profile,
+      options: { ...request.options, includeAlternatives: true, riderModeFactor: factor },
+    }, signal);
+    // A plan that ends before it reads this must not leave it unhandled.
+    answer.catch(() => undefined);
+    return { factor, answer };
+  });
+}
+
+/** Only a ride the rider left open is searched for curves. */
+export const sweepsApply = (request: ProviderRouteRequest): boolean =>
+  request.sketch === undefined && request.shaping.length === 0 && request.stops.length === 0 && (request.roadSpans?.length ?? 0) === 0;
+
 /**
  * Balanced must buy curves, rather than choose the smallest busy-road share
  * regardless of curves. Two bounded twisty alternatives searches explore the
@@ -44,13 +78,15 @@ export async function searchBalancedEnvelope(input: {
   readonly maxCalls: number;
   readonly deadlineMs: number;
   readonly signal: AbortSignal;
+  /** The curve searches, when the caller already started them. */
+  readonly sweeps?: readonly BalancedSweep[];
   readonly screen?: (candidate: ProviderCandidate) => boolean;
   readonly verify?: (candidates: readonly ProviderCandidate[], signal: AbortSignal) => Promise<readonly ProviderCandidate[]>;
   readonly measure?: (candidate: ProviderCandidate) => CurveMeasurement;
 }): Promise<{ candidate: ProviderCandidate | null; calls: number; trials: readonly RiderModeTrial[] }> {
   if (input.signal.aborted) throw input.signal.reason;
   const request = input.request;
-  if (request.sketch !== undefined || request.shaping.length > 0 || request.stops.length > 0 || (request.roadSpans?.length ?? 0) > 0) {
+  if (!sweepsApply(request)) {
     return { candidate: null, calls: 0, trials: [] };
   }
   const measure = input.measure ?? ((candidate: ProviderCandidate): CurveMeasurement => ({
@@ -66,19 +102,10 @@ export async function searchBalancedEnvelope(input: {
   if (leader === undefined) return { candidate: null, calls: 0, trials: [] };
   const initialCount = measured.length;
   const signal = AbortSignal.any([input.signal, AbortSignal.timeout(Math.max(1, input.deadlineMs))]);
-  const serves = input.provider.capabilities().profiles;
-  const profile = serves.length === 0 || serves.includes("motorcycle_twisty") ? "motorcycle_twisty" : request.profile;
-  // Busy strengths are identical without busy-road avoidance. Also avoid a
-  // second three-seed loop call when only one call can fit in the pool.
-  const usefulCalls = request.options.traffic !== "protect-ride" || (request.discovery !== undefined && MAX_CANDIDATES - initialCount <= 3) ? 1 : 2;
-  const factors = SWEEP_FACTORS.slice(0, Math.max(0, Math.min(usefulCalls, input.maxCalls)));
-  const settled = await Promise.allSettled(factors.map(factor => input.provider.candidates({
-    ...request,
-    // Same seed family on retries; distinct from the initial lane's three loops.
-    requestId: request.discovery === undefined ? request.requestId : `${request.requestId}:balanced-curves`,
-    profile,
-    options: { ...request.options, includeAlternatives: true, riderModeFactor: factor },
-  }, signal)));
+  // Also avoid a second three-seed loop call when only one call can fit in the pool.
+  const calls = request.discovery !== undefined && MAX_CANDIDATES - initialCount <= 3 ? Math.min(1, input.maxCalls) : input.maxCalls;
+  const sweeps = input.sweeps?.slice(0, calls) ?? startBalancedSweeps(request, input.provider, calls, signal);
+  const settled = await Promise.allSettled(sweeps.map(sweep => sweep.answer));
   if (input.signal.aborted) throw input.signal.reason;
   settled.forEach((result, index) => {
     if (result.status !== "fulfilled") return;
@@ -88,7 +115,7 @@ export async function searchBalancedEnvelope(input: {
       if (measured.some(entry => entry.candidate.durationSeconds === candidate.durationSeconds &&
         entry.candidate.distanceMeters === candidate.distanceMeters &&
         JSON.stringify(entry.candidate.geometry) === JSON.stringify(candidate.geometry))) continue;
-      measured.push({ candidate, factor: factors[index]!, ...measure(candidate), busy: riderEnvelopeMetrics(candidate)?.busyShare ?? null, residential: residentialShare(candidate) });
+      measured.push({ candidate, factor: sweeps[index]!.factor, ...measure(candidate), busy: riderEnvelopeMetrics(candidate)?.busyShare ?? null, residential: residentialShare(candidate) });
     }
   });
   let accepted = measured;
@@ -136,7 +163,7 @@ export async function searchBalancedEnvelope(input: {
   const chosen = best !== undefined && value(best) > value(leader) ? best : fallback ?? null;
   return {
     candidate: chosen === null ? null : { ...chosen.candidate, providerMetadata: { ...chosen.candidate.providerMetadata, riderModeFactor: chosen.factor, curvaturePerKm: chosen.perKm } },
-    calls: factors.length,
+    calls: sweeps.length,
     trials: measured.map(entry => ({ factor: entry.factor, unpavedShare: riderEnvelopeMetrics(entry.candidate)?.unpavedShare ?? 0, busyShare: entry.busy, dirtKm: 0, minutes: entry.candidate.durationSeconds / 60, curvaturePerKm: entry.perKm })),
   };
 }

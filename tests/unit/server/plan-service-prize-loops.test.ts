@@ -175,6 +175,27 @@ describe("prize loops", () => {
     }
   });
 
+  it("starts the home's curve searches beside its lanes, and asks them once", async () => {
+    // Hatboro, 2026-12-24: they waited ten seconds for the lanes, whose answers they never read.
+    let lanesAnswered = false;
+    let sweptEarly = 0;
+    const result = await planRide({ identity: { rideId: "ride_curves", rideRevision: 1, planningGeneration: 1 }, request: loopRequest("balanced") }, {
+      provider: {
+        id: "test", capabilities: () => ({ profiles: ALL_PROFILES, supportsAlternatives: true, supportsAvoidPolygons: true }),
+        graph: async () => ({ encodedValues: ["og_through", "og_curve"] }),
+        candidates: async (asked) => {
+          if (asked.requestId.endsWith(":balanced-curves")) { if (!lanesAnswered) sweptEarly += 1; return { candidates: [] }; }
+          await new Promise(resolve => setTimeout(resolve, 20));
+          lanesAnswered = true;
+          return { candidates: [farms] };
+        },
+      },
+      prizeIndex: northernIndex(), gravelAtlas: noAtlas, roadAuthority: null, env,
+    });
+    expect(result.ok).toBe(true);
+    expect(sweptEarly).toBe(2);
+  });
+
   it("looks the same ways for the quick first answer", async () => {
     const { seen } = await asks(loopRequest("balanced", { includeAlternatives: false }));
     expect(seen).toHaveLength(1);
