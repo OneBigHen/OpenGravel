@@ -75,6 +75,13 @@ describe("sortBest", () => {
     expect(sortBest([far, near]).map((r) => r.id)).toEqual(["far", "near"]);
   });
 
+  it("puts a good ride within reach before a better one across the country", () => {
+    const here = [40.2, -75.1] as const;
+    const list = [row("best-far", { q: 5, p: [44.5, -72.0] }), row("good-near", { q: 3, p: [40.4, -75.3] }), row("best-near", { q: 5, p: [40.6, -75.5] }), row("best-day", { q: 5, p: [41.4, -76.5] })];
+    expect(sortBest(list, here).map((r) => r.id)).toEqual(["best-near", "good-near", "best-day", "best-far"]);
+    expect(sortBest(list).at(-1)!.id).toBe("good-near");
+  });
+
   it("does not change the list it is given", () => {
     const list = [row("b"), row("a")];
     sortBest(list);

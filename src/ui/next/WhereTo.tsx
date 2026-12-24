@@ -31,7 +31,20 @@ export interface JoinRide {
   readonly line: readonly Coordinate[];
   /** Opened to add a stop, not to go somewhere else. */
   readonly first: boolean;
+  /** The rider's own trip, not a loop the home offered: gas for it is a stop on the way. */
+  readonly onTheWay?: boolean;
   readonly onJoin: (place: PlaceMatch) => void;
+}
+
+const plain = (words: string): string => words.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/** The town these words name, whole or still being typed, when it is the first thing they find. */
+export function townNamed(query: string, places: readonly PlaceMatch[]): PlaceMatch | undefined {
+  const asked = plain(query);
+  const first = places[0];
+  if (first?.kind !== "town") return undefined;
+  const name = plain(first.name);
+  return name === asked || (asked.length > 3 && name.startsWith(asked)) || asked.startsWith(`${name} `) ? first : undefined;
 }
 
 /** "Where to?": type a place or tap a kind of stop, pick one, and it is where the ride goes, or a stop on the one there is. */
@@ -58,16 +71,23 @@ export function WhereTo({ search, from, roads, ride, onGo, onClose }: {
   const near = from ?? search.bias;
   // What the field is asking about: the rides by that name are looked up beside the places.
   const [asked, setAsked] = useState("");
-  const [joining, setJoining] = useState(ride?.first === true);
+  const [picked, setPicked] = useState<boolean | null>(null);
+  const [kindAsked, setKindAsked] = useState(false);
+  // Until the rider says which: a tap on Gas while on a trip is a stop, a place typed by name is somewhere to go.
+  const joining = ride !== undefined && (picked ?? (ride.first || (kindAsked && ride.onTheWay === true)));
   const line = joining ? ride?.line : undefined;
   // Why what is listed is not on the ride, when it is not.
   const [offRide, setOffRide] = useState<string | null>(null);
   const port = useMemo<typeof search.port>(() => ({
     search: async (query, options) => {
       setAsked(query);
-      const along = line === undefined ? null : await search.port.along?.(query, line, options) ?? null;
-      if (options?.signal?.aborted !== true) setOffRide(along === null ? "Could not look along this ride. Others:" : along.length === 0 ? "None on this ride that we know of. Others:" : null);
-      return along !== null && along.length > 0 ? { status: "ok", places: along } : search.port.search(query, options);
+      if (line === undefined) return search.port.search(query, options);
+      const [along, anywhere] = await Promise.all([search.port.along?.(query, line, options) ?? null, search.port.search(query, options)]);
+      // A town by that name is what was meant, not the shops named after it.
+      const town = anywhere.status !== "ok" ? undefined : townNamed(query, anywhere.places);
+      if (options?.signal?.aborted !== true) setOffRide(town !== undefined ? null : along === null ? "Could not look along this ride. Others:" : along.length === 0 ? "None on this ride that we know of. Others:" : null);
+      if (along === null || along.length === 0) return anywhere;
+      return { status: "ok", places: town === undefined ? along : [town, ...along.filter((place) => place.id !== town.id)] };
     },
     reverse: (at, options) => search.port.reverse(at, options),
   }), [search.port, line]);
@@ -85,14 +105,14 @@ export function WhereTo({ search, from, roads, ride, onGo, onClose }: {
             // Focus stays in the field here too, so the list is asked again and not closed.
             <div className="og-next__join" role="group" aria-label="What to do with the place">
               {[false, true].map((join) => (
-                <button key={String(join)} type="button" aria-pressed={joining === join} onMouseDown={(event) => event.preventDefault()} onClick={() => setJoining(join)}>{join ? "Stop on this ride" : "New trip"}</button>
+                <button key={String(join)} type="button" aria-pressed={joining === join} onMouseDown={(event) => event.preventDefault()} onClick={() => setPicked(join)}>{join ? "Stop on this ride" : "New trip"}</button>
               ))}
             </div>
           )}
           <div className="og-next__stops" role="group" aria-label={joining ? "On this ride" : "Nearby"}>
             {STOPS.map(({ label, words, mark }) => (
               // Focus stays in the field, so the list it opens stays too.
-              <button key={label} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setStop({ text: words })}><Icon name={mark} />{label}</button>
+              <button key={label} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { setKindAsked(true); setStop({ text: words }); }}><Icon name={mark} />{label}</button>
             ))}
           </div>
           {joining && offRide !== null && asked !== "" ? <p className="og-next__told" role="status">{offRide}</p> : null}

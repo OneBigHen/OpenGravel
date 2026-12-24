@@ -102,16 +102,24 @@ export function kmBetween(origin: readonly [number, number], point: readonly [nu
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+/** A morning's reach, a day's, a weekend's: about 60, 150 and 300 miles. */
+const REACHES_KM = [97, 241, 483] as const;
+const reachOf = (km: number): number => { const at = REACHES_KM.findIndex((reach) => km <= reach); return at < 0 ? REACHES_KM.length : at; };
+
 /**
- * Best first: our score, then rides that have a line, then (when the rider's
- * place is known, as [lat, lon]) the nearer start, then the name so the order
- * never shuffles between renders. A ride with no place is last among equals.
+ * Best first: our score, then rides that have a line, then the name so the
+ * order never shuffles between renders. When the rider's place is known, as
+ * [lat, lon], rides within a morning's reach come before a day's, a day's
+ * before a weekend's, each best first, and equals go nearer first: the best
+ * dirt in the country is no answer 450 miles away. A ride with no place is last.
  */
 export function sortBest(rows: readonly IndexRow[], origin?: readonly [number, number]): readonly IndexRow[] {
   const away = new Map<string, number>();
   if (origin !== undefined) for (const row of rows) away.set(row.id, row.p === null ? Infinity : kmBetween(origin, row.p));
+  const reach = (row: IndexRow): number => (origin === undefined ? 0 : reachOf(away.get(row.id) ?? Infinity));
   return [...rows].sort((a, b) =>
-    b.q - a.q
+    reach(a) - reach(b)
+    || b.q - a.q
     || Number(hasLine(b)) - Number(hasLine(a))
     || (origin === undefined ? 0 : (away.get(a.id) ?? Infinity) - (away.get(b.id) ?? Infinity))
     || a.n.localeCompare(b.n)

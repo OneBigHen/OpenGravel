@@ -40,6 +40,7 @@ import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { Icon } from "@/ui/next/icons";
 import { RideCard, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
+import { useBackCloses } from "@/ui/hooks/use-back-closes";
 import { aboveSheet } from "@/ui/next/useDrawFromHome";
 import { askAgain, askLabel, askOf, firstAsk, isBlank, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
 import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
@@ -315,8 +316,12 @@ export function NextPlanner({
   const [asking, setAsking] = useState(false);
   /** The search is open: for somewhere to go, or for a stop on the ride. */
   const [finding, setFinding] = useState<"trip" | "stop" | null>(null);
-  const inRide = useMemo(() => document.intent.stops.flatMap(({ label }) => label ?? []), [document.intent.stops]);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
+  useBackCloses([
+    ...(sharing !== null ? [() => setSharing(null)] : []), ...(finding !== null ? [() => setFinding(null)] : []), ...(asking ? [() => setAsking(false)] : []),
+    ...(level !== "low" && !wide ? [() => setLevel("low")] : []),
+  ]);
+  const inRide = useMemo(() => document.intent.stops.flatMap(({ label }) => label ?? []), [document.intent.stops]);
   const shareName = fullName(words[chosen]);
   const shareSource = useMemo(() => (activeRoute === null || shareName === "" ? null : {
     ...shareSourceFromRide(document, { segments: [activeRoute.geometry] }, { distanceMeters: activeRoute.distanceMeters, durationSeconds: activeRoute.durationSeconds }, null),
@@ -445,7 +450,7 @@ export function NextPlanner({
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
       {finding !== null && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => setFinding(null)}
         roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(null); joinRoad(entry, exit, name); } }}
-        ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop",
+        ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", onTheWay: !loop || document.title !== null,
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); joinStop(place.coordinate, place.name); } }}
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setLevel("low"); void goTo(place); }} /> : null}
       {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}

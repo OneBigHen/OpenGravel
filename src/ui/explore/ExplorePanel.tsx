@@ -30,6 +30,7 @@ import { RoadLocationMap } from "@/ui/explore/RoadLocationMap";
 import { WeekendPicks } from "@/ui/explore/WeekendPicks";
 import { localDateValue, type RideTimeLens as TimeLens } from "@/application/explore/time-lens";
 import { haversine } from "@/domain/geometry/analysis";
+import { useBackCloses } from "@/ui/hooks/use-back-closes";
 import { readLastPlace, rememberLastPlace } from "@/ui/stores/last-place";
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
 import type { WeekendPickBike } from "@/application/explore/weekend-picks";
@@ -471,6 +472,8 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
   const libraryOn = library !== undefined && library !== null;
   const chips = useMemo<readonly LibraryChip[]>(() => query.types ?? [], [query.types]);
   const hereOrigin = useMemo<readonly [number, number] | undefined>(() => (origin === undefined ? undefined : [origin[1], origin[0]]), [origin]);
+  // A state or a name the rider asked for says where to look; otherwise the map opens around them.
+  const mapNear = query.state === undefined && (query.search ?? "") === "" ? hereOrigin : undefined;
   const nearOn = libraryOn && query.sort === "near" && hereOrigin !== undefined;
   const libraryFilter: ResultsFilter = { types: chips, standout: query.standout === true, state: query.state, search: query.search ?? "", near: nearOn };
   const libraryNarrowed = libraryOn && narrowed(libraryFilter);
@@ -624,6 +627,8 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [filtersOpen]);
+
+  useBackCloses(filtersOpen && phone ? [() => setFiltersOpen(false)] : []);
 
   function updateQuery(patch: Partial<ExploreQuery>, pushHistory = !("search" in patch) && !("region" in patch)): void {
     pushNext.current = pushHistory;
@@ -812,6 +817,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
               chips={chips}
               standoutOnly={false}
               camera={query.at ?? null}
+              {...(mapNear === undefined ? {} : { near: mapNear })}
               strip
               onView={onMapView}
               onOpen={map.onOpen}
@@ -1117,6 +1123,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
                       chips={chips}
                       standoutOnly={false}
                       camera={query.at ?? null}
+                      {...(mapNear === undefined ? {} : { near: mapNear })}
                       onView={onMapView}
                       onOpen={map.onOpen}
                       hostFactory={map.hostFactory}
@@ -1162,7 +1169,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
       </> : <ThingsFeed {...things} />}
       </div>
       {/* Nothing matched: no map of nothing, and no pill over "Clear filters". */}
-      {canShowMap && phone && lens === "ride" && !noMatch ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
+      {canShowMap && phone && lens === "ride" && !noMatch && !filtersOpen ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
     </main>
   );
 }

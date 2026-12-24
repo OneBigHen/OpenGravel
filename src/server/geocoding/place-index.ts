@@ -120,6 +120,10 @@ const singular = (word: string): string => word.replace(/ies$/, "y").replace(/([
 const MAKES = new Set(["harley", "harley davidson", "indian", "triumph", "ducati", "bmw", "ktm", "honda", "yamaha", "kawasaki", "suzuki", "royal enfield", "husqvarna", "aprilia", "moto guzzi"]);
 const DEALER_WORDS = /\s+(?:motorcycles?|dealers?|dealerships?|shop)$/;
 
+/** A road asked for by its number, and how the file writes one. */
+const ROAD_NUMBER = /^(us|sr|rt|rte|route|hwy|highway|[a-z]{2}) (?:route |rt |rte |hwy |highway )?(\d{1,4})$/;
+const NUMBERED_NAME = /^((?:[a-z]+ )*(?:route|highway|us|sr|pa|nj|ny|md|de|va|wv)) (\d{1,4})(?: (?:north|south|east|west|n|s|e|w))?$/;
+
 /** How riders write it, and how the file has it. */
 const SHORT_FORMS: ReadonlyMap<string, string> = new Map(Object.entries({
   rd: "road", rt: "route", rte: "route", ave: "avenue", ln: "lane", hwy: "highway", pkwy: "parkway", tpke: "turnpike", mt: "mount", mtn: "mountain",
@@ -357,6 +361,26 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       .map((row) => ({ row, fit: 1, miles: haversine(center, row) / METERS_PER_MILE, score: 0 })).sort((a, b) => a.miles - b.miles);
   };
 
+  /** The road a number names ("US 15", "PA 611", "Route 6"), nearest first; none when the file has it only by another name. */
+  const numberedRoad = (typed: string, center: Coordinate | undefined): Scored[] => {
+    const said = ROAD_NUMBER.exec(typed);
+    if (said === null) return [];
+    const [, prefix, number] = said;
+    if (prefix!.length === 2 && !["us", "sr", "rt"].includes(prefix!) && !US_STATE_CODES.has(prefix!.toUpperCase())) return [];
+    return rowsFor(`name:"${number}" AND more:"kroad"`, 400)
+      .filter((row) => {
+        const name = NUMBERED_NAME.exec(plainWords(row.name));
+        if (name === null || name[2] !== number) return false;
+        const federal = /^(?:us|u s)\b/.test(name[1]!);
+        const county = /county|^cr\b/.test(name[1]!);
+        if (prefix === "us") return federal;
+        if (US_STATE_CODES.has(prefix!.toUpperCase())) return row.region === prefix!.toUpperCase() && !federal && !county;
+        return !county;
+      })
+      .map((row) => score(typed, row, center))
+      .sort((a, b) => (a.miles ?? 0) - (b.miles ?? 0));
+  };
+
   /** The town these words name, the closest and best known of its namesakes. */
   const townNamed = (typed: string, bias: Coordinate | undefined, half: boolean): Row | null => {
     const state = typed.split(" ").at(-1)!.toUpperCase();
@@ -437,6 +461,9 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       return answer([...dealers, ...named(here, bias).filter((entry) => entry.fit >= 0.8 && !ids.has(entry.row.id))], true);
     }
 
+    const numbered = numberedRoad(here, bias);
+    if (numbered.length > 0) return answer(numbered, true);
+
     const typeOf = bias === undefined ? [] : ofType(here, bias);
     if (typeOf.length > 0) return answer(typeOf, true, true);
 
@@ -466,9 +493,16 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       const ids = new Set(around.map((entry) => entry.row.id));
       return answer([...around, ...whole.filter((entry) => entry.fit >= 0.7 && !ids.has(entry.row.id))], true);
     }
+    // "Hershey Park" is Hersheypark, not the pocket park two towns over that is spelled that way.
+    const joined = bare.includes(" ") && !/\d/.test(bare)
+      ? named(bare.replaceAll(" ", ""), bias).find((entry) => entry.fit === 1 && entry.row.kind !== "road" && (state === null || entry.row.region === state) && entry.row.weight > (best?.fit === 1 ? best.row.weight : 0))
+      : undefined;
+    if (joined !== undefined) return answer([joined, ...whole.filter((entry) => entry.row.id !== joined.row.id)], true);
     // A house number is a question for an address lookup.
     const address = /^\d+[a-z]?\s+[a-z]/.test(here) && (best === undefined || best.fit < 0.88);
-    return answer(whole, !address && best !== undefined && best.fit >= 0.7);
+    // Nor does "PA 32" ask for a dam or a salon with that number in its name.
+    const unknownRoad = ROAD_NUMBER.test(here) && (best === undefined || best.fit < 1);
+    return answer(whole, !address && !unknownRoad && best !== undefined && best.fit >= 0.7);
   };
 
   return {

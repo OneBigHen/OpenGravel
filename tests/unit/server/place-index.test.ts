@@ -53,6 +53,11 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Valley Forge National Park", "National park", "park", "Norristown", "PA", "", "", 40.101, -75.422, 0.42],
   ["Valley Forge National Park", "Park", "park", "King of Prussia", "PA", "", "", 40.102, -75.421, 0.42],
   ["Valley Forge National Park", "Park", "park", "Tamaqua", "PA", "", "", 40.72, -75.82, 0.4],
+  ["Hersheypark", "Theme park", "sight", "Hershey", "PA", "", "", 40.29, -76.65, 0.6],
+  ["Hershey Park", "Park", "park", "Phoenixville", "PA", "", "", 40.13, -75.55, 0.2],
+  ["US Highway 15", "Road", "road", "White Deer", "PA", "", "", 41.07, -76.87, 0.15],
+  ["US 15 Tioga Welcome Center", "Visitor center", "sight", "Tioga", "PA", "", "", 41.93, -77.13, 0.4],
+  ["Molecule 32", "Hair salon", "place", "King of Prussia", "PA", "", "", 40.09, -75.38, 0.2],
 ];
 
 const HOME = { lat: 40.7, lon: -75.8 };
@@ -124,6 +129,17 @@ describe("our own place index", () => {
     for (const typed of ["rt 611", "rte 611", "route 611"]) expect(names(typed)[0]).toBe("Route 611, Stroudsburg, PA");
     expect(names("mt pocono")[0]).toBe("Mount Pocono, Monroe County, PA");
     expect(names("longwood gardens")[0]).toBe("Longwood Gardens, Park · Kennett Square, PA");
+  });
+
+  it("answers a road number with that road, never a business with the number in its name", () => {
+    expect(names("us 15").map((name) => name.split(",")[0])).toEqual(["US Highway 15"]);
+    expect(names("pa 611")[0]).toBe("Route 611, Stroudsburg, PA");
+    expect(index.search("pa 32", HOME).sure).toBe(false);
+  });
+
+  it("finds a place written as one word when the rider types two", () => {
+    expect(names("hershey park")[0]).toBe("Hersheypark, Theme park · Hershey, PA");
+    expect(names("hershey park")[1]).toContain("Phoenixville");
   });
 
   it("answers a make of motorcycle with its nearest dealer", () => {

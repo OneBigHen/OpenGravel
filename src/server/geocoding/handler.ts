@@ -63,6 +63,14 @@ function searchKey(query: string, bias: Coordinate | undefined): string {
   return `${query.toLowerCase().replace(/\s+/g, " ")}|${cell}`;
 }
 
+/** A rider who typed a house number wants that door, not the city it stands in. */
+function doorFirst(query: string, places: PlaceMatch[]): PlaceMatch[] {
+  const number = /^\s*(\d+[a-z]?)\s+\S/i.exec(query)?.[1]?.toLowerCase();
+  if (number === undefined) return places;
+  const isDoor = (place: PlaceMatch): boolean => (place.name ?? place.label).toLowerCase().startsWith(`${number} `);
+  return [...places.filter(isDoor), ...places.filter((place) => !isDoor(place))];
+}
+
 const defaultLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
 /** Our own index costs nothing to ask; this only stops a runaway client. */
 const indexLimiter = createRateLimiter({ windowMs: 60_000, max: 240 });
@@ -125,7 +133,7 @@ export async function handleGeocodeSearch(
   try {
     const places = fixture
       ? fixtureSearch(query)
-      : await dependencies.search(query, effectiveBias, request.signal);
+      : doorFirst(query, await dependencies.search(query, effectiveBias, request.signal));
     if (!fixture) {
       searchCache.set(key, { places, expiresAt: now + SEARCH_CACHE_TTL_MS });
       while (searchCache.size > SEARCH_CACHE_LIMIT) {
