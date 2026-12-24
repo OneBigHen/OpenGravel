@@ -11,7 +11,7 @@ import {
   type Extent,
   pressPlan,
 } from "./map-helpers";
-import { openRideSheet, rideMapReady, startRide } from "./ride-focus-helpers";
+import { openRideSheet, rideMapLoaded, startRide } from "./ride-focus-helpers";
 
 const SAMPLE_CAFE = {
   id: "hh:sample-cafe",
@@ -84,7 +84,8 @@ test("Ride Focus finds fixture places in the visible viewport", async ({ page })
   // About 20 s of the usual 30 on two cores: a slower one draws the riding map a frame a second.
   test.slow();
   await startRide(page);
-  await rideMapReady(page);
+  // Loaded, not at rest: on a slow runner the map is still following the rider after 60 s (CI 2026-12-24).
+  await rideMapLoaded(page);
 
   const placesControl = page.getByTestId("places-control").locator(".og-places-control__toggle");
   // A ride map opens on the line and the rider: the places overlay is off until
