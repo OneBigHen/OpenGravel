@@ -244,9 +244,12 @@
   grid-column: 2;
   grid-row: 1;
   align-self: end;
-  /* Clear of the GPS warning badge in the corner (QA-23). */
-  padding-right: 48px;
+  padding-right: 0;
+  text-wrap: balance;
 }
+
+/* Clear of the GPS warning badge in the corner (QA-23). */
+.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:has(.og-ride__gps-badge) .og-ride__maneuver-suspended { padding-right: 48px; }
 
 .og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"], [data-towards]) {
   grid-template-columns: minmax(0, 1fr);
