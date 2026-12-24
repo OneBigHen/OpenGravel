@@ -67,6 +67,8 @@ export interface ProductionRoute {
 export interface FunGeneratorContext {
   readonly request: ProviderRouteRequest;
   readonly production: readonly ProductionRoute[];
+  /** The pace to plan tours at while there is no production route to measure it from. */
+  readonly paceMetersPerSecond?: number;
   readonly atlasCorridors?: readonly GravelAtlasCorridor[];
 }
 
@@ -156,6 +158,8 @@ export interface RunFunGeneratorsInput {
   readonly verify: FunCandidateVerifier;
   readonly signal: AbortSignal;
   readonly duplicateSimilarityThreshold: number;
+  /** Stop at the first probe, in order, whose route is good: do not wait for the ones after it. */
+  readonly firstOnly?: boolean;
   readonly now?: () => number;
 }
 
@@ -206,6 +210,10 @@ export type AtlasGeneratorId = (typeof ATLAS_GENERATOR_IDS)[number];
 
 const MAX_ATLAS_CORRIDORS = 12;
 const MAX_ATLAS_PROPOSALS = 2;
+/** Router calls one tour search may spend on finding a tour that fits. */
+const MAX_CALLS_PER_LOOP_SEARCH = 4;
+/** How many repeat asks get gravel roads of their own before the search has nothing near left. */
+const MAX_TOUR_REPEATS = 4;
 const MAX_CORRIDERS_PER_SEQUENCE = 3;
 const MAX_SPAN_ANCHORS = 8;
 const MAX_SPAN_CORRIDOR_POINTS = 256;
@@ -376,7 +384,7 @@ function speedProxy(context: FunGeneratorContext): number {
   const routes = context.production.filter((route) =>
     route.measurement.durationSeconds > 0 && route.measurement.distanceMeters > 0,
   );
-  if (routes.length === 0) return DEFAULT_SPEED_METERS_PER_SECOND;
+  if (routes.length === 0) return context.paceMetersPerSecond ?? DEFAULT_SPEED_METERS_PER_SECOND;
   const speed = Math.min(...routes.map((route) => route.measurement.distanceMeters / route.measurement.durationSeconds));
   return Math.max(8, Math.min(30, speed));
 }
@@ -985,8 +993,21 @@ function buildPlans(
   if (fastest === null && context.request.discovery === undefined) return [];
   const speed = speedProxy(context);
   if (context.request.discovery !== undefined && id === "gravel-prize" && loopDirtTarget(context.request) > 0) {
-    const alternatives = atlasDirtLoopSequences(context.request, corridors.filter(c => corridorAllowed(c, context.request, id) && !knownSpurRoad(c.id)), speed);
-    return alternatives.length === 0 ? [] : [{ alternatives, attempts: Math.min(loopCalls, 4) }];
+    const allowed = corridors.filter(c => corridorAllowed(c, context.request, id) && !knownSpurRoad(c.id));
+    let alternatives = atlasDirtLoopSequences(context.request, allowed, speed);
+    // "Try another loop": leave out the gravel roads the asks before this one
+    // led with. Where those are all there is, at least string them differently.
+    const used = new Set<string>();
+    for (let repeat = 0; repeat < Math.min(context.request.discovery.variation ?? 0, MAX_TOUR_REPEATS) && alternatives.length > 0; repeat += 1) {
+      const led = new Set(alternatives[0]!.corridors.map(corridor => corridor.id));
+      for (const id of led) used.add(id);
+      const fresh = atlasDirtLoopSequences(context.request, allowed.filter(corridor => !used.has(corridor.id)), speed);
+      alternatives = fresh.length > 0 ? fresh : alternatives.filter(tour => tour.corridors.length !== led.size || tour.corridors.some(corridor => !led.has(corridor.id)));
+    }
+    if (alternatives.length === 0) return [];
+    // Calls for a second search: it goes for the best tour that shares no road with the first.
+    const others = loopCalls <= MAX_CALLS_PER_LOOP_SEARCH ? [] : alternatives.filter(tour => !tour.corridors.some(c => alternatives[0]!.corridors.some(first => first.id === c.id)));
+    return [alternatives, others].filter(tours => tours.length > 0).map(tours => ({ alternatives: tours, attempts: Math.min(loopCalls, MAX_CALLS_PER_LOOP_SEARCH) }));
   }
   if (context.request.discovery !== undefined) {
     const proposed = sequenceCandidates(selectReachable(corridors, context.request, context, id), context.request, context, id);
@@ -1086,7 +1107,8 @@ export async function runFunGenerators(input: RunFunGeneratorsInput): Promise<Fu
   const now = input.now ?? (() => Date.now());
   const budget = clampBudget(input.budget);
   const started = now();
-  const run = deadlineSignal(input.signal, budget.deadlineMs);
+  const enough = new AbortController();
+  const run = deadlineSignal(AbortSignal.any([input.signal, enough.signal]), budget.deadlineMs);
 
   const proposals: FunProbe[] = [];
   const proposalCounts: Partial<Record<FunGeneratorId, number>> = {};
@@ -1116,100 +1138,111 @@ export async function runFunGenerators(input: RunFunGeneratorsInput): Promise<Fu
 
   let remaining = fixedOrder(proposals);
 
+  // One probe with its own reserved calls. It never throws for its own failure.
+  const runProbe = async (pick: FunProbe) => {
+    let probeCalls = 0;
+    let reserved = pick.maxProviderCalls;
+    const call: FunProviderCall = async (request) => {
+      if (reserved <= 0 || callsUsed >= budget.maxProviderCalls) throw new BudgetExhausted();
+      reserved -= 1;
+      callsUsed += 1;
+      probeCalls += 1;
+      const answer = await input.provider.candidates(
+        { ...request, options: { ...request.options, includeAlternatives: false } },
+        run.signal,
+      );
+      return answer.candidates[0] ?? null;
+    };
+    const probeStart = now();
+    const execution = await pick.execute(call).catch((error: unknown): FunProbeExecution => ({
+      candidate: null,
+      adherence: null,
+      note: enough.signal.aborted ? "not-needed" : run.signal.aborted ? "deadline" : error instanceof BudgetExhausted ? "budget" : "provider-failed",
+    }));
+    return { pick, execution, probeCalls, probeStart };
+  };
+
   try {
     while (remaining.length > 0) {
       if (input.signal.aborted) throw input.signal.reason;
-      const left = budget.maxProviderCalls - callsUsed;
-      const affordable = remaining.filter((probe) => probe.maxProviderCalls <= left);
-      if (affordable.length === 0 || run.signal.aborted) break;
-      const pick = affordable[0]!;
-      remaining = remaining.filter((probe) => probe !== pick);
-
-      let probeCalls = 0;
-      let reserved = pick.maxProviderCalls;
-      const call: FunProviderCall = async (request) => {
-        if (reserved <= 0 || callsUsed >= budget.maxProviderCalls) throw new BudgetExhausted();
-        reserved -= 1;
-        callsUsed += 1;
-        probeCalls += 1;
-        const answer = await input.provider.candidates(
-          { ...request, options: { ...request.options, includeAlternatives: false } },
-          run.signal,
-        );
-        return answer.candidates[0] ?? null;
-      };
-
-      const probeStart = now();
-      let execution: FunProbeExecution;
-      try {
-        execution = await pick.execute(call);
-      } catch (error) {
-        if (input.signal.aborted) throw input.signal.reason;
-        execution = {
-          candidate: null,
-          adherence: null,
-          note: run.signal.aborted ? "deadline" : error instanceof BudgetExhausted ? "budget" : "provider-failed",
-        };
-      }
-      const base = {
-        probeId: pick.id,
-        generator: pick.generator,
-        sourceIds: execution.sourceIds ?? pick.sourceIds,
-        providerCalls: probeCalls,
-        adherence: execution.adherence,
-        note: execution.note,
-      };
-      if (execution.candidate === null) {
-        reports.push({
-          ...base,
-          status: execution.note === "provider-failed" || execution.note === "deadline" ? "failed" : "no-route",
-          elapsedMs: now() - probeStart,
-        });
-        continue;
-      }
-      const verdict = await input.verify(execution.candidate);
-      if (!verdict.eligible) {
-        reports.push({ ...base, status: "ineligible", ineligibleCodes: verdict.codes, elapsedMs: now() - probeStart });
-        continue;
-      }
-      let duplicate: { id: string; overlap: number } | null = null;
-      for (const other of compareAgainst) {
-        const similarity = routeSimilarity(
-          { id: 0, geometry: execution.candidate.geometry, score: { total: 0 } },
-          { id: 1, geometry: other.geometry, score: { total: 0 } },
-        );
-        if (similarity.mode !== "unknown" && similarity.overlap >= input.duplicateSimilarityThreshold) {
-          duplicate = { id: other.id, overlap: similarity.overlap };
-          break;
-        }
-      }
-      if (duplicate !== null) {
-        reports.push({
-          ...base,
-          status: "duplicate",
-          duplicateOf: duplicate.id,
-          overlap: duplicate.overlap,
-          measurement: verdict.measurement,
-          elapsedMs: now() - probeStart,
-        });
-        continue;
-      }
-      reports.push({ ...base, status: "new", measurement: verdict.measurement, elapsedMs: now() - probeStart });
-      pool.push({
-        probeId: pick.id,
-        generator: pick.generator,
-        sourceIds: base.sourceIds,
-        adherence: execution.adherence,
-        candidate: execution.candidate,
-        measurement: verdict.measurement,
+      if (run.signal.aborted) break;
+      // Every probe the calls left can pay for in full goes out at once: the
+      // rider waits for the slowest, not for all of them. What they did not
+      // spend pays for the next round.
+      let left = budget.maxProviderCalls - callsUsed;
+      const round = remaining.filter((probe) => {
+        if (probe.maxProviderCalls > left) return false;
+        left -= probe.maxProviderCalls;
+        return true;
       });
-      compareAgainst.push({ id: pick.id, geometry: execution.candidate.geometry });
+      if (round.length === 0) break;
+      remaining = remaining.filter((probe) => !round.includes(probe));
+
+      for (const started of round.map(runProbe)) {
+        const { pick, execution, probeCalls, probeStart } = await started;
+        if (input.signal.aborted) throw input.signal.reason;
+        const base = {
+          probeId: pick.id,
+          generator: pick.generator,
+          sourceIds: execution.sourceIds ?? pick.sourceIds,
+          providerCalls: probeCalls,
+          adherence: execution.adherence,
+          note: execution.note,
+        };
+        if (execution.candidate === null) {
+          reports.push({
+            ...base,
+            status: execution.note === "provider-failed" || execution.note === "deadline" ? "failed" : "no-route",
+            elapsedMs: now() - probeStart,
+          });
+          continue;
+        }
+        const verdict = await input.verify(execution.candidate);
+        if (!verdict.eligible) {
+          reports.push({ ...base, status: "ineligible", ineligibleCodes: verdict.codes, elapsedMs: now() - probeStart });
+          continue;
+        }
+        let duplicate: { id: string; overlap: number } | null = null;
+        for (const other of compareAgainst) {
+          const similarity = routeSimilarity(
+            { id: 0, geometry: execution.candidate.geometry, score: { total: 0 } },
+            { id: 1, geometry: other.geometry, score: { total: 0 } },
+          );
+          if (similarity.mode !== "unknown" && similarity.overlap >= input.duplicateSimilarityThreshold) {
+            duplicate = { id: other.id, overlap: similarity.overlap };
+            break;
+          }
+        }
+        if (duplicate !== null) {
+          reports.push({
+            ...base,
+            status: "duplicate",
+            duplicateOf: duplicate.id,
+            overlap: duplicate.overlap,
+            measurement: verdict.measurement,
+            elapsedMs: now() - probeStart,
+          });
+          continue;
+        }
+        reports.push({ ...base, status: "new", measurement: verdict.measurement, elapsedMs: now() - probeStart });
+        pool.push({
+          probeId: pick.id,
+          generator: pick.generator,
+          sourceIds: base.sourceIds,
+          adherence: execution.adherence,
+          candidate: execution.candidate,
+          measurement: verdict.measurement,
+        });
+        compareAgainst.push({ id: pick.id, geometry: execution.candidate.geometry });
+        if (input.firstOnly === true) enough.abort();
+      }
+      if (enough.signal.aborted) break;
     }
   } finally {
     run.dispose();
   }
 
-  const deadlineHit = run.signal.aborted && !input.signal.aborted;
+  const deadlineHit = run.signal.aborted && !input.signal.aborted && !enough.signal.aborted;
   for (const probe of remaining) {
     reports.push({
       probeId: probe.id,
