@@ -173,6 +173,11 @@ import { toNightLegible } from "@/infrastructure/map/night-legible-style";
 /** The default location of the vendored worker module (see the header). */
 export const DEFAULT_WORKER_PATH = "/vendor/maplibre/maplibre-gl-worker.mjs";
 
+/** Starts fetching the map engine before a screen asks for it. A failure is left to the host, which tries again and says so. */
+export function fetchMapEngine(): void {
+  if (typeof window !== "undefined") void import("maplibre-gl").catch(() => undefined);
+}
+
 /** Routes/points never zoom in further than this on an automatic fit. */
 const MAX_FIT_ZOOM = 15;
 

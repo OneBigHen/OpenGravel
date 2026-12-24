@@ -223,7 +223,12 @@ export function NextPlanner({
   const shown = useMemo(() => (openingRides.length === 0 ? drawn : { ...drawn, showcase: true, routes: openingRides }), [drawn, openingRides]);
   const here = riderPosition?.coordinate ?? null;
   const drawnKey = useMemo(() => drawnRoutesKey(drawn), [drawn]);
-  const fitExtent = useMemo(() => (start === null && drawnKey === null ? (here === null ? OPENING_EXTENT : aroundExtent(here)) : sceneExtent(drawn)), [drawn, drawnKey, start, here]);
+  // A start with nothing else yet is shown with the country a ride from it covers: not its street, only to be thrown away when the rides land.
+  const alone = drawnKey === null && drawn.points.length < 2;
+  const fitExtent = useMemo(() => {
+    const middle = alone ? start ?? here : null;
+    return middle !== null ? aroundExtent(middle) : alone ? OPENING_EXTENT : sceneExtent(drawn);
+  }, [drawn, alone, start, here]);
   const fitKey = cameraUserOwned ? null : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}${here === null ? "" : ":here"}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
 
   const onIntent = useCallback((intent: MapIntent): void => {

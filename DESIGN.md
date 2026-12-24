@@ -609,6 +609,7 @@ the primary button.
   name tapped on the map opens the same menu, and so does the ride's own line held. A spot nobody can name reads "This spot".
 - 2026-12-23 A ride keeps its shape when its stops or its time change: the same roads with the stop worked in stand first, and
   other rides through the stop stand beside it. Taking the stop off gives the ride back.
+- 2026-12-23 Before the first rides land the map stands at riding distance around the rider, not on their street.
 
 ## Open proposals
 
