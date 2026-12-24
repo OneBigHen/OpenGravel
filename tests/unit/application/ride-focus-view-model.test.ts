@@ -25,6 +25,7 @@ import {
   formatManeuverDistance,
   formatSpeed,
   permissionLabel,
+  rideDoneText,
   spokenManeuver,
   type RideFocusTelemetryInput,
 } from "@/application/ride-session/ride-focus-view-model";
@@ -1227,6 +1228,14 @@ describe("the finish summary", () => {
       now: NOW,
     }).terminal;
     expect(discarded).not.toHaveProperty("stats");
+  });
+
+  it("says the ride just done in one line, and nothing before anything was measured", () => {
+    const hud = { distanceText: "64 mi", movingTimeText: "2:05:00", movingSeconds: 7500, elapsedTimeText: "", elapsedTimeSpoken: "", currentSpeedText: "", averageSpeedText: "", waitingForFix: false, saveWarningText: null, canRetrySave: false };
+    expect(rideDoneText(hud)).toBe("64 mi · 2 h 5 min moving");
+    expect(rideDoneText({ ...hud, waitingForFix: true })).toBeNull();
+    expect(rideDoneText({ ...hud, movingSeconds: 20 })).toBeNull();
+    expect(rideDoneText(null)).toBeNull();
   });
 
   it("adds stopped time only when the recording knows both clocks", () => {

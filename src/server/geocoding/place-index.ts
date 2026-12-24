@@ -11,6 +11,7 @@
  * A missing or unreadable file is no index at all, never a failure.
  */
 
+import { oneEditApart } from "@/domain/util/one-edit-apart";
 import { existsSync } from "node:fs";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 
@@ -157,20 +158,6 @@ const RINGS = [
   (at: Coordinate) => cell("g", 4, at.lat, at.lon, 1),
   (at: Coordinate) => cell("g", 4, at.lat, at.lon, 3),
 ] as const;
-
-/** One edit apart: a letter wrong, missing, extra, or two swapped. */
-export function oneEditApart(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false;
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
-  let endA = a.length;
-  let endB = b.length;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA -= 1; endB -= 1; }
-  const left = a.slice(start, endA);
-  const right = b.slice(start, endB);
-  return left.length + right.length <= 1 || (left.length === 1 && right.length === 1)
-    || (left.length === 2 && left[0] === right[1] && left[1] === right[0]);
-}
 
 /** How well a name answers the typed words: 1 is the name itself. */
 function fitOf(typed: string, row: Row): number {

@@ -912,7 +912,10 @@ describe("arriving", () => {
     expect(screen.queryByTestId("ride-arrived-finish")).toBeNull();
     await at(12, 5);
     expect(screen.queryByTestId("ride-arrived-finish")).toBeNull();
+    expect(screen.getByTestId("ride-maneuver-distance")).not.toHaveTextContent("You made it");
     await at(0, 5);
+    // The card says it is over and what was ridden, not one more instruction.
+    expect(screen.getByTestId("ride-maneuver-distance")).toHaveTextContent("You made it");
     fireEvent.click(screen.getByTestId("ride-arrived-finish"));
     await waitFor(() => expect(controller.snapshot()?.endReason).toBe("completed"));
     await waitFor(() => expect(screen.queryByTestId("ride-arrived-finish")).toBeNull());

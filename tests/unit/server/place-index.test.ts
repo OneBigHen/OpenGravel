@@ -5,7 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { oneEditApart, openPlaceIndex, plainWords, type PlaceIndex } from "@/server/geocoding/place-index";
+import { oneEditApart } from "@/domain/util/one-edit-apart";
+import { openPlaceIndex, plainWords, type PlaceIndex } from "@/server/geocoding/place-index";
 import { handleGeocodeAlong, searchAlong } from "@/server/geocoding/along-search";
 import { handleGeocodeSearch } from "@/server/geocoding/handler";
 import { handleStopsAlong } from "@/server/map-layers/along";

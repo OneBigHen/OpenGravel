@@ -90,7 +90,7 @@ import { RoadAheadCard } from "@/ui/ride/RoadAheadCard";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
 import { RideCard } from "@/ui/ride/RideCard";
 import { headBackDirection, TO_ROUTE_START_WINDOW_SECONDS, toRouteText, trackGuidance } from "@/application/ride-session/head-back";
-import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
+import { formatManeuverDistance, rideDoneText } from "@/application/ride-session/ride-focus-view-model";
 import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { RideFocusManeuver } from "@/application/ride-session/ride-focus-view-model";
@@ -1084,6 +1084,7 @@ export function RideFocus({
     terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.glyph === "arrive" && guidance.maneuver.atStop !== true &&
     guidance.maneuver.distanceText === "Now" && navigation?.activity === "guided" &&
     (navigation.position.speedMps ?? 0) < ARRIVED_SPEED_MPS;
+  const doneText = rideDoneText(recordingHud);
   // The reroute's own status lives inside the card as one small line (never a pill).
   // While the way to a far-off start is found the card says only that, as its one line.
   const cardTitle = findingStart ? rerouteMessage : toRoute;
@@ -1098,7 +1099,8 @@ export function RideFocus({
   const turnWordsHidden = next && guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
     (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn"));
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
-  const headBackRoad = navigation?.instruction?.roadName ?? null;
+  // A stop's name is not a road to head back to, and an unnamed road has nothing to say.
+  const headBackRoad = navigation?.instruction?.kind === "arrive" ? null : navigation?.instruction?.roadName?.trim() || null;
   const headBackText =
     headBack?.glyph === "uturn"
       ? "Turn around"
@@ -1203,9 +1205,10 @@ export function RideFocus({
                     road name wraps under the distance rather than being cut. */}
                 <div className="og-ride__maneuver-turn">
                   <p className="og-ride__maneuver-distance" data-testid="ride-maneuver-distance">
-                    <TurnDistance text={guidance.maneuver.distanceText} />
+                    {arrived ? "You made it" : <TurnDistance text={guidance.maneuver.distanceText} />}
                   </p>
-                  <p className="og-ride__maneuver-action">
+                  {arrived && doneText !== null ? <p className="og-ride__maneuver-action" data-testid="ride-arrived-ride">{doneText}</p> : null}
+                  <p className={arrived ? "og-visually-hidden" : "og-ride__maneuver-action"}>
                     {/* The arrow already shows a plain turn, so the eye gets the road alone. */}
                     <span className={turnWordsHidden ? "og-visually-hidden" : undefined}>{guidance.maneuver.actionText}</span>
                     {guidance.maneuver.roadName === null ? null : (

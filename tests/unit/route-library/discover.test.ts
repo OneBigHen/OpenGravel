@@ -32,6 +32,12 @@ describe("searchRows", () => {
     expect(searchRows(rows, "dragon tn").map((r) => r.id)).toEqual(["dragon"]);
   });
 
+  it("forgives one slip a word, and reads road words however they are written", () => {
+    expect(searchRows(rows, "draogn").map((r) => r.id)).toEqual(["dragon-al", "dragon"]);
+    expect(searchRows(rows, "blue rigde pkwy").map((r) => r.id)).toEqual(["blue"]);
+    expect(searchRows(rows, "blue zzzz")).toEqual([]);
+  });
+
   it("returns every row for empty text and none for text nothing matches", () => {
     expect(searchRows(rows, "  ")).toHaveLength(5);
     expect(searchRows(rows, "zzzz")).toEqual([]);
