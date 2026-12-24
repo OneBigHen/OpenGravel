@@ -20,6 +20,7 @@
  * Status is always `estimated`: OSM is a good source, not a survey.
  */
 
+import { milesWords, ROUNDING_METERS } from "@/application/planner/surface-facts";
 import type { ProviderRoadRun, ProviderRoadSummary } from "@/application/planner/route-provider";
 import { isUsableEvidence, type EvidenceSource, type EvidenceValue } from "@/domain/evidence/types";
 import type { SurfaceIntent } from "@/domain/ride/types";
@@ -103,11 +104,21 @@ export type SurfaceRunKind = "paved" | "gravel" | "dirt" | "unknown";
 const MAX_SURFACE_RUNS = 120;
 
 /**
- * The provider's keyed runs as surface classes, merged, with slivers folded
- * into the run before them so a long ride stays a few dozen runs.
+ * The provider's keyed runs as surface classes, exactly as long as they are:
+ * a strip of asphalt between two gravel roads is two gravel roads. Only a ride
+ * with too many of them has its slivers folded into the run before, and one
+ * nobody measured is never folded into a surface somebody did.
  */
 function classifyRuns(runs: readonly (readonly [number, string])[], totalMeters: number): readonly (readonly [number, SurfaceRunKind])[] {
-  const minimum = Math.max(40, totalMeters / (MAX_SURFACE_RUNS * 2));
+  // Every stretch as it is, as long as there are few enough of them.
+  let minimum = 10;
+  let merged = foldRuns(runs, 0);
+  // Folding harder, never cutting the end off: the strip must still end where the ride does.
+  while (merged.length > MAX_SURFACE_RUNS && minimum < totalMeters) merged = foldRuns(runs, minimum *= 2);
+  return merged.map(([meters, surface]) => [Math.max(0.1, Math.round(meters * 10) / 10), surface] as const);
+}
+
+function foldRuns(runs: readonly (readonly [number, string])[], minimum: number): readonly (readonly [number, SurfaceRunKind])[] {
   const merged: [number, SurfaceRunKind][] = [];
   for (const [meters, key] of runs) {
     if (!(meters > 0)) continue;
@@ -115,10 +126,10 @@ function classifyRuns(runs: readonly (readonly [number, string])[], totalMeters:
     const kind = classifySurface(tag, roadClass);
     const surface: SurfaceRunKind = kind === "inferred" ? "paved" : kind;
     const last = merged[merged.length - 1];
-    if (last !== undefined && (last[1] === surface || meters < minimum)) last[0] += meters;
+    if (last !== undefined && (last[1] === surface || (meters < minimum && surface !== "unknown"))) last[0] += meters;
     else merged.push([meters, surface]);
   }
-  return merged.slice(0, MAX_SURFACE_RUNS).map(([meters, surface]) => [Math.round(meters), surface] as const);
+  return merged;
 }
 
 export interface EngineCurvature {
@@ -196,7 +207,9 @@ export function engineSurfaceMix(
     }
   }
   const known = pavedMeters + gravelMeters + dirtMeters;
-  unknownMeters = Math.max(unknownMeters, summary.totalMeters - known);
+  // Metres the answer never mentioned are unknown too, but not what is only left over from adding up fractions.
+  const unsaid = summary.totalMeters - known - unknownMeters;
+  if (unsaid > ROUNDING_METERS) unknownMeters += unsaid;
   const measuredUnpavedShare = known > 0 ? (gravelMeters + dirtMeters) / known : 0;
   const unpavedShare = summary.totalMeters > 0
     ? clamp01((gravelMeters + dirtMeters) / summary.totalMeters) : 0;
@@ -562,8 +575,6 @@ function isEngineSurfaceMix(value: unknown): value is EngineSurfaceMix {
 
 const METERS_PER_MILE = 1609.344;
 
-/** From this share up, the untagged remainder is worth naming on the card. */
-const UNKNOWN_MATERIAL_SHARE = 0.15;
 /**
  * From this share up, the untagged remainder is most of the line: the tagged
  * sliver cannot describe the ride, so the card says the surface is unknown
@@ -580,7 +591,7 @@ function miles(meters: number): string {
  * The card's one-line surface: `Paved`, `Mostly paved · 2.1 mi gravel`,
  * `Mixed · 14 mi unpaved`, `Mostly unpaved`, `Surface mostly unknown`. The
  * untagged share is never rounded away into `Paved`: when most of the line has
- * no surface tag the card says so, and a material remainder is named
+ * no surface tag the card says so, and any remainder is named
  * (`Paved · 2 mi unknown`). `null` when the evidence is not an engine mix or
  * measured nothing, so the caller keeps its band badge.
  */
@@ -593,16 +604,15 @@ export function surfaceMixLabel(evidence: EvidenceValue<unknown> | undefined): s
   const totalMeters = known + mix.unknownMeters;
   const unknownShare = totalMeters > 0 ? mix.unknownMeters / totalMeters : 0;
   if (unknownShare >= UNKNOWN_DOMINANT_SHARE) return "Surface mostly unknown";
-  const unknownNote = unknownShare >= UNKNOWN_MATERIAL_SHARE
-    ? ` · ${miles(mix.unknownMeters)} unknown`
-    : "";
+  // However short, a stretch nobody measured is said: these words are what a saved ride keeps.
+  const unknownNote = mix.unknownMeters > 0 ? ` · ${milesWords(mix.unknownMeters)} mi unknown` : "";
   const share = unpaved / known;
-  const unpavedWord = mix.dirtMeters > mix.gravelMeters ? "dirt" : "gravel";
-  // Under ~0.1 mi of unpaved is a driveway, not a surface a rider plans for.
-  if (unpaved < 160) return `Paved${unknownNote}`;
-  if (share <= 0.2) return `Mostly paved · ${miles(unpaved)} ${unpavedWord}${unknownNote}`;
-  if (share < 0.6) return `Mixed · ${miles(unpaved)} unpaved${unknownNote}`;
-  return `Mostly unpaved · ${miles(unpaved)} ${unpavedWord}${unknownNote}`;
+  // "Dirt" here may be a road the map only calls unpaved, so only gravel is named.
+  const unpavedWord = mix.dirtMeters > 0 ? "unpaved" : "gravel";
+  if (unpaved <= ROUNDING_METERS) return `Paved${unknownNote}`;
+  if (share <= 0.2) return `Mostly paved · ${milesWords(unpaved)} mi ${unpavedWord}${unknownNote}`;
+  if (share < 0.6) return `Mixed · ${milesWords(unpaved)} mi unpaved${unknownNote}`;
+  return `Mostly unpaved · ${milesWords(unpaved)} mi ${unpavedWord}${unknownNote}`;
 }
 
 /** Metres of the line through bends, or `null` when curvature was not measured. */
@@ -696,7 +706,7 @@ export function curvinessLevel(evidence: EvidenceValue<unknown> | undefined): 1 
 /** Surface shares for the card's strip, or `null` when the mix is not an engine mix. */
 export function surfaceShares(
   evidence: EvidenceValue<unknown> | undefined,
-): { readonly paved: number; readonly gravel: number; readonly dirt: number; readonly unknown: number } | null {
+): { readonly paved: number; readonly gravel: number; readonly dirt: number; readonly unknown: number; readonly inferred?: number } | null {
   if (evidence === undefined || !isEngineSurfaceMix(evidence.value)) return null;
   const mix = evidence.value;
   const total = mix.pavedMeters + mix.gravelMeters + mix.dirtMeters + mix.unknownMeters;
@@ -706,7 +716,24 @@ export function surfaceShares(
     gravel: mix.gravelMeters / total,
     dirt: mix.dirtMeters / total,
     unknown: mix.unknownMeters / total,
+    ...(mix.inferredPavedMeters > 0 ? { inferred: mix.inferredPavedMeters / total } : {}),
   };
+}
+
+/** The raw metres of each surface under a ride, or `null` when nobody measured it. */
+export interface SurfaceMeters {
+  readonly paved: number;
+  /** Part of `paved` read from the kind of road, not from a surface somebody recorded. */
+  readonly inferred: number;
+  readonly gravel: number;
+  readonly dirt: number;
+  readonly unknown: number;
+}
+
+export function surfaceMeters(evidence: EvidenceValue<unknown> | undefined): SurfaceMeters | null {
+  if (evidence === undefined || !isUsableEvidence(evidence) || !isEngineSurfaceMix(evidence.value)) return null;
+  const mix = evidence.value;
+  return { paved: mix.pavedMeters, inferred: mix.inferredPavedMeters ?? 0, gravel: mix.gravelMeters, dirt: mix.dirtMeters, unknown: mix.unknownMeters };
 }
 
 /** One stretch of the surface strip, as shares of the line (`from`, `to` in `0..1`). */

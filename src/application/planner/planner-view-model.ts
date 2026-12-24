@@ -34,6 +34,8 @@ import {
   curvinessLevel,
   curvyMeters,
   surfaceMixLabel,
+  surfaceMeters,
+  type SurfaceMeters,
   surfaceRuns,
   type SurfaceRun,
   surfaceShares,
@@ -211,6 +213,8 @@ export interface RouteCardVm {
   readonly curviness?: { readonly level: 1 | 2 | 3 | 4 | 5; readonly label: string };
   /** Surface shares for the card's strip; absent when the mix is unmeasured. */
   readonly surfaceStrip?: { readonly paved: number; readonly gravel: number; readonly dirt: number; readonly unknown: number };
+  /** The same surfaces in raw metres, for words that must not round a doubt away. */
+  readonly surfaceMeters?: SurfaceMeters;
   /** Where each surface is along the line, for the strip under the elevation profile. */
   readonly surfaceRuns?: readonly SurfaceRun[];
   /**
@@ -853,6 +857,7 @@ function routeCards(
     );
     const curviness = curvinessLevel(candidate.evidence["curvature"]);
     const strip = surfaceShares(candidate.evidence["surfaceMix"]);
+    const meters = surfaceMeters(candidate.evidence["surfaceMix"]);
     const runs = surfaceRuns(candidate.evidence["surfaceMix"]);
     const curvy = curvyMeters(candidate.evidence["curvature"]);
     const unpaved = unpavedMeters(candidate.evidence["surfaceMix"]);
@@ -863,6 +868,7 @@ function routeCards(
       tint: bundle.candidates.indexOf(candidate),
       ...(curviness === null ? {} : { curviness: { level: curviness, label: CURVINESS_LABELS[curviness - 1] ?? "Curvy" } }),
       ...(strip === null ? {} : { surfaceStrip: strip }),
+      ...(meters === null ? {} : { surfaceMeters: meters }),
       ...(runs === null ? {} : { surfaceRuns: runs }),
       roleKey: roleKeyFor(role, placeholderSelection),
       // Next round N1: the first answer is honest about being first. "Best ride"

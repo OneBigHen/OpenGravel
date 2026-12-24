@@ -110,6 +110,9 @@ export interface RouteSurfaceRunScene {
  */
 export const ROUTE_SURFACE_FEATURE_STATE = "surface";
 
+/** The state of a stretch nobody measured: its own state, so no surface colour can ever be given to it. */
+export const ROUTE_UNMEASURED_FEATURE_STATE = "surface-unmeasured";
+
 /**
  * The feature `state` the after-sunset stretch carries.
  *
@@ -165,6 +168,8 @@ export interface RouteScene {
    * the other choices. Present only when the rider has choices to tell apart.
    */
   readonly label?: { readonly text: string; readonly at: Coordinate };
+  /** Something to know at one place on the line, e.g. "2.1 mi dirt" on its longest unpaved stretch. */
+  readonly note?: { readonly text: string; readonly at: Coordinate };
   /**
    * The measured surface along the line, in travel order (05 §11). Present only
    * for the rider's selected route and only when the engine measured it; absent

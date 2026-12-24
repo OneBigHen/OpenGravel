@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   buildElevationProfile,
+  roadHeights,
   sampleLine,
   type ElevationProfile,
   type ElevationSource,
 } from "@/application/elevation/profile";
+import { getActivityMode } from "@/application/map/activity-mode";
 import type { Coordinate } from "@/domain/ride/types";
 
 export type ElevationProfileState =
@@ -54,7 +56,7 @@ function requestProfile(
   const request = source
     .elevations(samples.map((sample) => sample.coordinate))
     .then((result) => {
-      const profile = result.availability === "available" ? buildElevationProfile(samples, result.elevationsMeters) : null;
+      const profile = result.availability === "available" ? buildElevationProfile(samples, getActivityMode() === "hike" ? result.elevationsMeters : roadHeights(samples, result.elevationsMeters)) : null;
       const state: ElevationProfileState =
         profile !== null
           ? { status: "ready", profile }

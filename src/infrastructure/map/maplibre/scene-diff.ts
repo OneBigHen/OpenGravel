@@ -173,7 +173,7 @@ export function fingerprintScene(scene: MapScene): SceneFingerprints {
     routes: (scene.comparing === true ? "compare;" : "") + (scene.quietChoices === true ? "quiet;" : "") + (scene.showcase === true ? "show;" : "") + scene.routes
       .map(
         (route) =>
-          `${route.id}|${route.state}|${route.role ?? "none"}|${route.tint ?? 0}|${route.label === undefined ? "" : `${route.label.text}@${coordinateKey(route.label.at)}`}|${(route.surface ?? [])
+          `${route.id}|${route.state}|${route.role ?? "none"}|${route.tint ?? 0}|${route.label === undefined ? "" : `${route.label.text}@${coordinateKey(route.label.at)}`}|${route.note === undefined ? "" : `${route.note.text}@${coordinateKey(route.note.at)}`}|${(route.surface ?? [])
             .map((run) => `${run.kind}:${run.from.toFixed(4)}-${run.to.toFixed(4)}`)
             .join(",")}|${route.daylight === undefined ? "" : `${route.daylight.label}@${route.daylight.sunsetIso}|${geometryKey(route.daylight.afterSunset)}`}|${route.offRoute === undefined ? "" : `off:${route.offRoute.steep.map(geometryKey).join("/")}`}|${geometryKey(route.geometry)}`,
       )

@@ -33,7 +33,7 @@ import { ALTERNATIVE_COLORS, PLACE_IMAGE_IDS, ROUTE_LABEL_IMAGE_IDS, ROUTE_TIME_
 export { ALTERNATIVE_COLORS };
 import { PUCK_IMAGE_ID } from "./puck-image";
 import { MARKER_IMAGE_IDS, ROUTE_ARROW_IMAGE_ID } from "./marker-images";
-import { ROUTE_AFTER_SUNSET_FEATURE_STATE, ROUTE_OFF_ROUTE_FEATURE_STATE, ROUTE_STEEP_FEATURE_STATE, ROUTE_SUNSET_MARKER_FEATURE_STATE, ROUTE_SURFACE_FEATURE_STATE } from "@/application/map/types";
+import { ROUTE_AFTER_SUNSET_FEATURE_STATE, ROUTE_OFF_ROUTE_FEATURE_STATE, ROUTE_STEEP_FEATURE_STATE, ROUTE_SUNSET_MARKER_FEATURE_STATE, ROUTE_SURFACE_FEATURE_STATE, ROUTE_UNMEASURED_FEATURE_STATE } from "@/application/map/types";
 
 /** The tokens the cartography uses, as literal CSS colour values. */
 export interface MapPalette {
@@ -168,6 +168,7 @@ export const MAP_LAYER_IDS = {
   routeOffRouteSteep: "ogv-route-off-route-steep",
   routeAfterSunset: "ogv-route-after-sunset",
   routeSurface: "ogv-route-surface",
+  routeUnmeasured: "ogv-route-unmeasured",
   routeArrow: "ogv-route-arrow",
   routeLabel: "ogv-route-label",
   routeSunsetMarker: "ogv-route-sunset-marker",
@@ -555,6 +556,21 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       },
     },
     {
+      // Nobody measured it: the line is broken up, in the paper's own colour, so it
+      // reads as "not known" and never as a surface of its own.
+      id: MAP_LAYER_IDS.routeUnmeasured,
+      type: "line",
+      source: MAP_SOURCE_IDS.routes,
+      filter: equals("state", ROUTE_UNMEASURED_FEATURE_STATE),
+      layout: { "line-join": "round", "line-cap": "butt" },
+      paint: {
+        "line-color": palette.paper,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 3.5, 15, 4.5, 17, 6.5],
+        "line-dasharray": [0.7, 1.3],
+        "line-opacity": 0.8,
+      },
+    },
+    {
       // Which way to go, without opening anything: chevrons laid along the
       // selected line by MapLibre's own line placement, so they follow a bend
       // instead of pointing at a bearing the geometry left behind. The spacing
@@ -607,7 +623,8 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "icon-text-fit": "both",
         "icon-text-fit-padding": [3, 8, 3, 8],
         // The chosen route's name wins a collision.
-        "symbol-sort-key": ["case", equals("state", "selected"), 0, 1],
+        // The dirt tag gives way to every ride's letter.
+        "symbol-sort-key": ["case", equals("state", "selected"), 0, equals("note", true), 2, 1],
       },
       paint: {
         "text-color": ["case", ["all", ["==", ["get", "quiet"], true], equals("state", "selected")], palette.paper, palette.ink],

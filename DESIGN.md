@@ -653,6 +653,9 @@ the primary button.
   again" is a plain plum text button, so a row stays one row.
 - 2026-12-24: **Start asks before a closed road.** A ready-made ride (Library, saved, GPX) is held against closures and access rules before it starts. Clear: Start goes straight through. Closed or off-limits: one small sheet names each road by its mile and leads with "Go around", the checked detour and what it adds; "Start anyway" and "Not now" stay quieter. No answer within 7 s says "Roads not checked", never clear. The line under Start names every stop, bans included.
 - 2026-12-24: **Off the route, the screen says where the route is, never which way to turn.** A needle in a dotted ring ("Route is behind you", with the distance) replaces the turn arrow and "Turn around": only the router knows a road that goes back. A ride drawn to double back keeps its own "The route turns back". The same needle stands beside "Head to the route" at the start.
+- 2026-12-24: **Three rides, one glance.** Cards and lines carry the same letter and time. A card says its time, the one thing the rider asked for (miles unpaved, or miles of bends), the miles nobody measured, and the road as a strip; the most of what was asked for is bold. Rides and their lines swap together, "Checking more roads" is a spinner and one quiet card, and a ride being touched is never swapped out.
+- 2026-12-24: **An unknown surface is never rounded away.** Any unknown metre is said on the card, the heading, the details, the saved ride, and dashed on the map. "Gravel" is only said of gravel; the rest is "unpaved". No gravel at all says so, with one measured offer from a longer ride. Weather stands above the elevation chart, and a flood watch is called a watch.
+- 2026-12-24: **Turning the phone re-frames the rides**, unless the rider had moved the map. Half open, the rides end above the search row, not behind it.
 
 ## Open proposals
 

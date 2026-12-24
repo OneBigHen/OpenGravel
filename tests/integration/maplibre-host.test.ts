@@ -1130,6 +1130,33 @@ describe("MapLibreHost — the real host against a fake renderer", () => {
     host.dispose();
   });
 
+  it("frames the same ride again when the phone is turned, unless the rider moved the map", async () => {
+    const element = container();
+    let size = { width: 390, height: 844 };
+    Object.defineProperty(element, "clientWidth", { get: () => size.width });
+    Object.defineProperty(element, "clientHeight", { get: () => size.height });
+    const host = await createMapLibreHost(element, OPTIONS);
+    const map = currentMap();
+    map.fire("load");
+    const ride = { minLon: -75.3, minLat: 39.9, maxLon: -74.9, maxLat: 40.2 };
+    host.fitBounds(ride, { top: 32, right: 72, bottom: 40, left: 440 });
+    // Asked for on the old, narrow shape: the panel's room could not be left.
+    const narrow = (map.fits.at(-1)?.options as { padding: { left: number } }).padding.left;
+    expect(narrow).toBeLessThan(440);
+
+    const before = map.fits.length;
+    size = { width: 844, height: 390 };
+    map.fire("resize");
+    expect(map.fits).toHaveLength(before + 1);
+    expect(map.fits.at(-1)).toMatchObject({ bounds: [[ride.minLon, ride.minLat], [ride.maxLon, ride.maxLat]], options: { padding: { left: 440, right: 72 } } });
+
+    map.fire("movestart", { originalEvent: { type: "pointerdown" } });
+    size = { width: 390, height: 844 };
+    map.fire("resize");
+    expect(map.fits).toHaveLength(before + 1);
+    host.dispose();
+  });
+
   it("takes over a container that already has a map instead of stacking a second", async () => {
     const element = container();
     const first = await createMapLibreHost(element, OPTIONS);

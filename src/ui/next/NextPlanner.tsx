@@ -21,10 +21,13 @@ import type { MapIntent, MapObjectRef, MapPointAction } from "@/application/map/
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { selectedOfflineRoute } from "@/application/offline/selected-offline-route";
 import { endWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
-import { formatDuration } from "@/application/planner/measurements";
+import { formatDuration, METERS_PER_MILE } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
-import { fullName, minutesAfterDark, rideOrder, rideSetWords, viaWords } from "@/application/planner/ride-set";
+import { fullName, minutesAfterDark, rideOrder, rideSetWords, tasteOf, viaWords } from "@/application/planner/ride-set";
 import { waypointsFromIntent } from "@/application/library/library-service";
+import { longestUnpaved, onLine, stretchExtent, type Stretch } from "@/application/planner/stretch-extent";
+import { milesWords } from "@/application/planner/surface-facts";
+import { chainage, pointAlong } from "@/application/ride-session/rejoin-splice";
 import { settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
@@ -41,11 +44,12 @@ import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { RoadGate } from "@/ui/next/RoadGate";
 import { useRoadGate, type GateAnswer } from "@/ui/next/useRoadGate";
 import { Icon } from "@/ui/next/icons";
-import { RideCard, surfaceLine } from "@/ui/next/RideCard";
+import { askedFact, bestOf, RideCard, rideLetter, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
+import { noGravel, useMoreGravel } from "@/ui/next/useMoreGravel";
 import { useBackCloses } from "@/ui/hooks/use-back-closes";
 import { aboveSheet } from "@/ui/next/useDrawFromHome";
-import { askAgain, askLabel, askOf, firstAsk, isBlank, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
+import { askAgain, askLabel, askOf, firstAsk, isBlank, isOwn, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
 import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { RideOpening } from "@/ui/ride/RideOpening";
@@ -68,11 +72,17 @@ const SharePanel = dynamic(onDemand(() => import("@/ui/next/SharePanel").then((m
 const SendToPhone = dynamic(onDemand(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone), "Sending to your phone needs a signal."));
 
 const subscribeNothing = (): (() => void) => () => undefined;
+/** The weather, the search and the way back to the rider stand in a row on top of the sheet, open or not: the rides end above it. */
+const ABOVE_SHEET_PX = 80;
 const NO_LINE: readonly Coordinate[] = [];
 const NO_SKETCH = { onDone: (): void => undefined };
 /** What a finger held on the map offers; a ride on the map can take the spot in as a stop. */
 const HOLD_ROWS = { finish: "Ride here", loop: "Loops from here" } as const;
 const HOLD_ROWS_ON_A_RIDE = { finish: "Ride here", stop: "Add as a stop", loop: "Loops from here" } as const;
+/** "8.4", "48": a ride's whole length. */
+const tripMiles = (meters: number): string => { const miles = meters / METERS_PER_MILE; return miles >= 10 ? String(Math.round(miles)) : miles.toFixed(1); };
+/** A shorter stretch off the pavement is not worth a tag on the map. */
+const NOTED_METERS = 500;
 const AT_REST = { refineEditing: false, activeTool: "pan", placementTool: "idle" } as const;
 
 type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspaceProps, "rideDocumentStore" | "planningSessionStore">> & {
@@ -161,6 +171,14 @@ export function NextPlanner({
   }, [rides, loop, document.title, document.intent, farEnds]);
   const chosen = Math.max(0, rides.findIndex((ride) => ride.card.routeId === session.selectedRouteId));
   const ride = rides[chosen];
+  const taste = tasteOf(document.intent);
+  const facts = useMemo(() => rides.map(({ card }) => askedFact(card, taste, loop)), [rides, taste, loop]);
+  const best = bestOf(facts);
+  // While more may come the first ride is already A, so it never changes its look when they do.
+  const lettered = rides.length > 1 || planning;
+  const none = useMemo(() => (planning ? null : noGravel(rides.map(({ card }) => card), taste, loop)), [planning, rides, taste, loop]);
+  // Never offered in place of a ride with the rider's own places in it.
+  const more = useMoreGravel(document, none !== null && !isOwn(document));
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
@@ -180,6 +198,7 @@ export function NextPlanner({
   const missed = document.intent.departure.kind === "future" && minute !== null && later === null;
   const exactLine = isExactLineCandidate(selectedCandidate ?? undefined);
   const chosenLine = ride?.line ?? NO_LINE;
+  const chosenMeters = ride?.card.distanceMeters;
   useEffect(() => { if (missed && !restoring) void leaveAt(null, exactLine, chosenLine); }, [missed, restoring, exactLine, leaveAt, chosenLine]);
   // A ride that starts far away has its own clock, from its start.
   const { rideId } = document;
@@ -205,7 +224,7 @@ export function NextPlanner({
     if (at === "full" && !wide) return;
     plannerUiStore.getState().setInsets(wide
       ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
-      : { top: at === "mid" ? 20 : 76, right: 30, bottom: Math.round(Math.min(covered + (at === "mid" ? 24 : 68), window.innerHeight - 140)), left: 30 });
+      : { top: at === "mid" ? 28 : 76, right: 30, bottom: Math.round(Math.min(covered + ABOVE_SHEET_PX, window.innerHeight - 140)), left: 30 });
   }, []);
   const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, justDragged } = useRideSheet(onRest);
   const wide = !usePhonePlanner();
@@ -217,20 +236,37 @@ export function NextPlanner({
   const held = session.selectionSource === "rider";
   useEffect(() => { if (readingId !== null && !held) select(readingId); }, [readingId, held, select]);
 
+  // So is putting a finger on the rides or moving the map to look at one: what is being
+  // looked at, or pressed, is not swapped for a late answer.
+  const shownId = ride?.card.routeId ?? null;
+  const keepShown = useRef<() => void>(() => undefined);
+  useEffect(() => { keepShown.current = () => { if (planning && !held && shownId !== null) select(shownId); }; }, [planning, held, shownId, select]);
+
   /** No ride on the screen: not planned yet, or closed with its X. */
   const bare = start === null && !restoring && isBlank(document);
   // Low: the set the cards show. Pulled up: only the one being read about.
   const only = level !== "low" && ride !== undefined ? ride.card.routeId : null;
+  // Where the chosen ride's gravel is, said on the line itself.
+  const note = useMemo(() => {
+    const stretch = ride === undefined ? null : longestUnpaved(ride.card.surfaceRuns, ride.card.distanceMeters);
+    if (ride === undefined || stretch === null || ride.line.length < 2 || stretch.toMeters - stretch.fromMeters < NOTED_METERS) return undefined;
+    const chain = chainage(ride.line);
+    return { text: `${milesWords(stretch.toMeters - stretch.fromMeters)} mi unpaved`, at: pointAlong(ride.line, chain, ((stretch.fromMeters + stretch.toMeters) / 2) * onLine(chain.at(-1) ?? 0, ride.card.distanceMeters)).coordinate };
+  }, [ride]);
   const drawn = useMemo(() => ({
     ...scene, quietChoices: true, points: scene.points.filter((point) => !farEnds.has(point.id)),
     routes: (bare ? [] : scene.routes).filter((route) => (only === null ? order.length === 0 || (order as readonly string[]).includes(route.id) : route.id === only))
-      // Each line wears its own time, the same figure its choice below shows.
+      // Each line wears its own letter and time, the same ones its choice below shows.
       .map((route) => {
-        const seconds = rides.find((entry) => entry.card.routeId === route.id)?.card.durationSeconds;
+        const at = rides.findIndex((entry) => entry.card.routeId === route.id);
+        const seconds = rides[at]?.card.durationSeconds;
         const time = seconds === undefined ? null : clockLength(seconds);
-        return { ...route, label: only !== null || rides.length < 2 || route.label === undefined || time === null ? undefined : { ...route.label, text: `${time.value} ${time.unit}` } };
+        const text = time === null ? "" : `${rideLetter(at)}  ${time.value}${time.unit === "h" ? "" : ` ${time.unit}`}`;
+        // A ride on its own has nothing to keep clear of: its name stands halfway round.
+        const spot = route.label?.at ?? (route.geometry.length < 2 ? undefined : route.geometry[Math.floor(route.geometry.length / 2)]);
+        return { ...route, label: !lettered || spot === undefined || time === null ? undefined : { text, at: spot }, ...(note === undefined || route.id !== shownId ? {} : { note }) };
       }),
-  }), [scene, bare, only, order, rides, farEnds]);
+  }), [scene, bare, only, order, rides, farEnds, note, shownId, lettered]);
   // Nothing of the rider's own yet: the region's best rides stand on the map, each one a tap from its page.
   const openingRides = useOpeningRides(bare && order.length === 0);
   const shown = useMemo(() => (openingRides.length === 0 ? drawn : { ...drawn, showcase: true, routes: openingRides }), [drawn, openingRides]);
@@ -242,16 +278,33 @@ export function NextPlanner({
     const middle = alone ? start ?? here : null;
     return middle !== null ? aroundExtent(middle) : alone ? OPENING_EXTENT : sceneExtent(drawn);
   }, [drawn, alone, start, here]);
-  const fitKey = cameraUserOwned ? null : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}${here === null ? "" : ":here"}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
+  // One stretch of the ride, asked for in its details; the button that shows all the rides ends it.
+  const [look, setLook] = useState<{ readonly routeId: string; readonly extent: MapExtent; readonly token: number } | null>(null);
+  const findRef = useRef<HTMLButtonElement | null>(null);
+  const looking = look !== null && look.routeId === shownId ? look : null;
+  const showStretch = useCallback(({ fromMeters, toMeters }: Stretch): void => {
+    const extent = shownId === null ? null : stretchExtent(chosenLine, fromMeters, toMeters, chosenMeters);
+    if (extent === null || shownId === null) return;
+    plannerUiStore.getState().setCameraUserOwned(false);
+    setLook((last) => ({ routeId: shownId, extent, token: (last?.token ?? 0) + 1 }));
+    setLevel("low");
+    // The row that was pressed goes away with the details; the way back to all the rides takes its place.
+    findRef.current?.focus({ preventScroll: true });
+  }, [shownId, chosenLine, chosenMeters, setLevel]);
+  const fitKey = cameraUserOwned ? null : looking !== null ? `look:${looking.token}|${insets.bottom}|${insets.left}` : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}${here === null ? "" : ":here"}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
+
+  /** The map shows something else than all the rides. */
+  const away = (cameraUserOwned || looking !== null) && drawnKey !== null;
 
   const onIntent = useCallback((intent: MapIntent): void => {
-    if (intent.type === "camera-changed") { plannerUiStore.getState().setCameraUserOwned(true); return; }
+    if (intent.type === "camera-changed") { plannerUiStore.getState().setCameraUserOwned(true); keepShown.current(); return; }
     const refs: readonly MapObjectRef[] = intent.type === "object-click" ? [intent.ref] : intent.type === "overlap-click" ? intent.candidates : [];
     const best = refs.find((ref) => ref.kind === "route" && openingRides.some((ride) => ride.id === ref.routeId));
     if (best?.kind === "route") { router.push(`/explore/${encodeURIComponent(best.routeId)}`); return; }
     const current = planningSessionStore.getState().snapshot.selectedRouteId;
     const tapped = refs.find((ref) => ref.kind === "route" && ref.routeId !== current);
     if (tapped?.kind === "route") select(tapped.routeId);
+    else if (isMapTap(intent)) keepShown.current();
     // A tap on the map wants the map: the details make room for it.
     if (isMapTap(intent)) setLevel("low");
   }, [planningSessionStore, select, openingRides, router, setLevel]);
@@ -363,7 +416,7 @@ export function NextPlanner({
       <div className="og-next__map">
         {handing ? null : <LayeredMap layers={layers} mapStyleInSheet scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" basemap={basemap}
           onPointAction={onHold} pointRows={ride === undefined ? HOLD_ROWS : HOLD_ROWS_ON_A_RIDE} {...(spotNames === undefined ? {} : { spotNames })}
-          insets={insets} fitKey={fitKey} fitExtent={fitExtent} onViewport={(extent) => { seen.current = extent; }} rideRevision={document.revision} retryToken={mapRetryToken}
+          insets={insets} fitKey={fitKey} fitExtent={looking?.extent ?? fitExtent} onViewport={(extent) => { seen.current = extent; }} rideRevision={document.revision} retryToken={mapRetryToken}
           onLoadStatus={(status) => plannerUiStore.getState().setMapLoadStatus(status)}
           {...(assetBasePath === undefined ? {} : { assetBasePath })} />}
       </div>
@@ -378,12 +431,12 @@ export function NextPlanner({
       {rideOpen && (!rideStart.resuming || (ride === undefined && !restoring)) ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
         : replaced !== null && !waiting ? <button type="button" className="og-next__resume" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced}</span></button> : null}
 
-      <section ref={sheetRef} className="og-next__sheet" aria-label="Rides"
+      <section ref={sheetRef} className="og-next__sheet" aria-label="Rides" onPointerDownCapture={() => keepShown.current()}
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
-        <button type="button" className="og-next__round og-next__find" data-testid="next-find"
-          aria-label={cameraUserOwned && drawnKey !== null ? "Show all the rides" : "Show where I am"} disabled={locateMe?.locating === true}
-          onClick={() => { if (cameraUserOwned && drawnKey !== null) plannerUiStore.getState().setCameraUserOwned(false); else locateMe?.onLocate(); }}>
-          <Icon name={cameraUserOwned && drawnKey !== null ? "frame" : "here"} />
+        <button ref={findRef} type="button" className="og-next__round og-next__find" data-testid="next-find"
+          aria-label={away ? "Show all the rides" : "Show where I am"} disabled={locateMe?.locating === true}
+          onClick={() => { setLook(null); if (away) plannerUiStore.getState().setCameraUserOwned(false); else locateMe?.onLocate(); }}>
+          <Icon name={away ? "frame" : "here"} />
         </button>
         {air === null ? null : <div className="og-next__air"><ConditionsPill at={air} /></div>}
         {composerSearch === undefined ? null : <button type="button" className="og-next__pill og-next__to" data-testid="next-where-open" aria-haspopup="dialog" onClick={() => setFinding("trip")}><Icon name="search" /><span>Where to?</span></button>}
@@ -392,12 +445,16 @@ export function NextPlanner({
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
           {bare || restoring || opening ? null : <button type="button" className="og-next__x" data-testid="next-close" aria-label="Close this ride"
             onClick={() => { setLevel("low"); setStartError(null); void close(shareName); }}><Icon name="remove" /></button>}
+          {rides.length === 0 || !(planning || loop) ? null : planning
+            ? <span className="og-next__x og-next__x--second" role="status" data-testid="next-checking"><span className="og-visually-hidden">Checking more roads</span><i className="og-next__spin" /></span>
+            : <button type="button" className="og-next__x og-next__x--second" data-testid="next-other" aria-label="Show other rides" onClick={otherWay}><Icon name="other" /></button>}
           {rides.length > 0 ? (
             <>
               {ride === undefined ? null : <button type="button" className="og-next__lead" data-testid="next-ride-lead" aria-expanded={level !== "low"} onClick={wide ? undefined : step}>
                 <strong>{words[chosen]!.name}</strong>
                 <span className="og-next__facts">
                   {leaveLine === null ? null : <span>{leaveLine}</span>}
+                  {ride.card.distanceMeters === undefined ? null : <span>{`${tripMiles(ride.card.distanceMeters)} mi`}</span>}
                   {words[chosen]!.via === null ? null : <span>{words[chosen]!.via}</span>}
                   <span>{surfaceLine(ride.card).replace(/^[a-z]/, (letter) => letter.toUpperCase())}</span>
                   {warningFor(ride.card.durationSeconds) === null ? words[chosen]!.reason === "" ? null : <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
@@ -406,12 +463,10 @@ export function NextPlanner({
               </button>}
               <div className="og-next__pager" role="group" aria-label="Rides to choose from" data-testid="next-rides">
                 {rides.map(({ card }, index) => (
-                  <RideCard key={card.routeId} card={card} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
+                  <RideCard key={card.routeId} card={card} letter={lettered ? rideLetter(index) : null} fact={facts[index]!} best={index === best} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
                     onChoose={() => { if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
                 ))}
-                {planning ? Array.from({ length: Math.max(1, MAX_ROUTE_CARDS - rides.length) }, (_, index) => (
-                  <span key={index} className={`og-next__card ${rides.length < MAX_ROUTE_CARDS ? "" : "og-next__card--other "}og-next__card--wait`} {...(index === 0 ? { role: "status", "aria-label": "Looking for more rides" } : {})} />
-                )) : loop ? <button type="button" className="og-next__card og-next__card--other" data-testid="next-other" aria-label="Show other rides" onClick={otherWay}><Icon name="other" /></button> : null}
+                {planning && rides.length < MAX_ROUTE_CARDS ? <span className="og-next__card og-next__card--wait" aria-hidden="true">Checking more roads</span> : null}
               </div>
             </>
           ) : waiting ? (
@@ -421,6 +476,8 @@ export function NextPlanner({
               <p>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (ownRide ? "Not planned yet." : openingRides.length > 0 ? "New loops from your door, or tap one of the best on the map." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
+          {none !== null ? <p className="og-next__none" data-testid="next-no-gravel"><span>{none}</span>
+            {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt" }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
           {mapLoad.state === "failed" ? <button type="button" className="og-next__problem" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button> : null}
@@ -445,7 +502,7 @@ export function NextPlanner({
         </div>
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
-            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit} onKeepDrawing={() => onDraw("extend")}
+            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit} onKeepDrawing={() => onDraw("extend")} onShowStretch={showStretch}
             onAddStop={joinStop} onFindStop={composerSearch === undefined ? undefined : () => setFinding("stop")} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id); }} /> : null}
         </div>
       </section>

@@ -3,6 +3,8 @@
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
 import { rideTruth } from "@/application/planner/ride-truth";
 import type { PointRowVm, RouteCardVm } from "@/application/planner/planner-view-model";
+import { longestUnknown, longestUnpaved, type Stretch } from "@/application/planner/stretch-extent";
+import { milesWords } from "@/application/planner/surface-facts";
 import { toStartLine } from "@/application/ride-session/approach-request";
 import type { StopId } from "@/domain/ride/ids";
 import type { RideDocument } from "@/domain/ride/types";
@@ -16,7 +18,7 @@ import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
 /** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel. */
-export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing }: {
+export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch }: {
   readonly card: RouteCardVm;
   readonly route: PlannerActiveRoute;
   readonly document: RideDocument;
@@ -36,13 +38,16 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   readonly onEdit: () => void;
   /** Takes the pen up again where a drawn ride ends. */
   readonly onKeepDrawing: () => void;
+  /** Shows one stretch of the ride on the map. */
+  readonly onShowStretch: (stretch: Stretch) => void;
 }) {
   const { bike } = document.intent;
   const range = bike.fuelRangeMiles;
   const [surface, ...checks] = card.truth ?? rideTruth({ distanceMeters: route.distanceMeters });
-  // The same miles as the heading, not a percentage of them: a few yards of gravel are not "1%" under "all paved".
-  const loose = card.measurements?.unpavedMi ?? null;
-  const road = { ...surface, text: loose !== null && loose >= 0.1 ? surfaceLine(card) : loose === null ? surface.text : surface.text.replace(/^\d+%/, "<0.1 mi") };
+  // The same words as the heading, not a percentage of the miles in it.
+  const road = { ...surface, text: card.surfaceMeters === undefined ? surface.text : surfaceLine(card) };
+  const stretches = ([["unpaved", longestUnpaved(card.surfaceRuns, card.distanceMeters)], ["unknown", longestUnknown(card.surfaceRuns, card.distanceMeters)]] as const)
+    .flatMap(([kind, stretch]) => (stretch === null ? [] : [{ kind, stretch, text: `Longest ${kind} stretch: ${milesWords(Math.min(stretch.toMeters - stretch.fromMeters, kind === "unknown" ? card.surfaceMeters?.unknown ?? Infinity : Infinity))} mi, from mile ${milesWords(stretch.fromMeters)}` }]));
   const between = stops.flatMap(({ ref, label }) => (ref.kind === "stop" ? [{ id: ref.stopId, label }] : []));
   return (
     <>
@@ -55,11 +60,6 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
           ))}
         </section>
       )}
-      {providers?.elevationProfile === undefined ? null : (
-        <section>
-          <PlannerElevationProfile route={route} source={providers.elevationProfile} intent={document.intent} tint={0} surface={card.surfaceRuns} surfaceShares={card.surfaceStrip} expandedBySheet />
-        </section>
-      )}
       <section><h3>Weather and light</h3>
         <PlannerRouteWeather route={route} departure={document.intent.departure} time={document.intent.time} ride={document.intent}
           surfaceRuns={card.surfaceRuns} instructions={route.instructions}
@@ -68,8 +68,17 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
         {asksWhen && onLeave !== undefined ? <LeavePicker key={leavesAt ?? "now"} name="next-leave" legend="Leave" settle
           leaveAt={leavesAt} onChange={onLeave} /> : null}
       </section>
+      {providers?.elevationProfile === undefined ? null : (
+        <section>
+          <PlannerElevationProfile route={route} source={providers.elevationProfile} intent={document.intent} tint={0} surface={card.surfaceRuns} surfaceShares={card.surfaceStrip} expandedBySheet />
+        </section>
+      )}
       <section><h3>The road</h3>
-        <RideTruthLines truth={[road, ...checks]} testId="next-ride-truth" />
+        <RideTruthLines truth={[road, ...checks]} testId="next-ride-truth" onShowStretch={onShowStretch} />
+        {stretches.map(({ kind, stretch, text }) => (
+          <button key={kind} type="button" className="og-next__row og-next__row--jump" data-testid={`next-longest-${kind}`} onClick={() => onShowStretch(stretch)}>
+            <i data-surface={kind} aria-hidden="true" /><span>{text}</span><Icon name="frame" /></button>
+        ))}
       </section>
       {providers?.mapLayers === undefined ? null : (
         <section>

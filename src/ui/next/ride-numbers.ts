@@ -1,3 +1,6 @@
+import { milesWords, surfaceVerdict, unknownMilesWords } from "@/application/planner/surface-facts";
+import type { SurfaceMeters } from "@/application/roads/engine-road-evidence";
+
 /** `2:15` and `h`, or `45` and `min`: a length of time as one big number and its unit. */
 export function clockLength(seconds: number): { readonly value: string; readonly unit: string } {
   const minutes = Math.round(seconds / 60);
@@ -13,19 +16,29 @@ export interface SurfaceWords {
 
 const withUnknown = (unit: string, unknown: string | null): string => (unknown === null ? unit : `${unit}, ${unknown}\u00a0unknown`);
 
-/** A measured ride. Miles nobody measured are always said beside the ones somebody did. */
-export function measuredSurface(unpavedMi: number | null, unknownMi: number | null | undefined): SurfaceWords {
-  if (unpavedMi === null) return { value: null, unit: "surface unknown" };
-  const words = (miles: number): string => (miles >= 10 ? String(Math.round(miles)) : String(miles));
-  const missing = unknownMi ?? null;
-  if (unpavedMi >= 0.1) return { value: words(unpavedMi), unit: withUnknown("mi gravel", missing !== null && missing >= 0.5 ? words(missing) : null) };
-  return { value: null, unit: (missing ?? 1) >= 0.5 ? "paved where known" : "all paved" };
+/** Gravel is only said of gravel. The rest is "unpaved": the map often says no more than that, and it can be anything from dirt to rock. */
+function looseWord({ gravel, dirt }: SurfaceMeters): string {
+  if (!(dirt > 0)) return "gravel";
+  const known = milesWords(gravel);
+  return known === "0" || known === "<0.1" ? "unpaved" : `unpaved (${known} gravel)`;
+}
+
+/** A measured ride. Miles nobody measured are always said beside the ones somebody did, however few. */
+export function measuredSurface(surface: SurfaceMeters | null | undefined): SurfaceWords {
+  const unknown = unknownMilesWords(surface);
+  switch (surfaceVerdict(surface)) {
+    case "unmeasured": return { value: null, unit: "surface unknown" };
+    case "loose": return { value: milesWords(surface!.gravel + surface!.dirt), unit: withUnknown(`mi ${looseWord(surface!)}`, unknown) };
+    case "paved-where-known": return { value: null, unit: `paved where known, ${unknown}\u00a0mi\u00a0unknown` };
+    case "paved-by-road-type": return { value: null, unit: "paved" };
+    case "paved": return { value: null, unit: "all paved" };
+  }
 }
 
 /** A ride's stored words, "Mixed · 15 mi unpaved · 25 mi unknown", as the same number and unit. */
 export function storedSurface(summary: string | null): SurfaceWords {
   if (summary === null || summary.trim() === "") return { value: null, unit: "surface unknown" };
-  const loose = summary.match(/([\d.,]+)\s*mi\s+(gravel|dirt|unpaved)\b/i);
+  const loose = summary.match(/(<?[\d.,]+)\s*mi\s+(gravel|dirt|unpaved)\b/i);
   if (loose === null) return { value: null, unit: summary.split(" · ").join(", ").toLowerCase() };
-  return { value: loose[1]!, unit: withUnknown(`mi ${loose[2]!.toLowerCase()}`, summary.match(/([\d.,]+)\s*mi\s+(?:surface\s+)?unknown\b/i)?.[1] ?? null) };
+  return { value: loose[1]!, unit: withUnknown(`mi ${loose[2]!.toLowerCase()}`, summary.match(/(<?[\d.,]+)\s*mi\s+(?:surface\s+)?unknown\b/i)?.[1] ?? null) };
 }

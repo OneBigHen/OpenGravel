@@ -351,6 +351,8 @@ export interface StoredRideTruthInput {
 interface StoredSurface {
   readonly unpavedMiles: number;
   readonly word: string;
+  /** "3 mi", when the summary says some of it was not measured. */
+  readonly unknown: string | null;
 }
 
 /**
@@ -359,19 +361,20 @@ interface StoredSurface {
  */
 function storedSurface(summary: string | undefined): StoredSurface | null {
   if (summary === undefined || summary.trim() === "") return null;
-  if (/^paved$/i.test(summary.trim())) return { unpavedMiles: 0, word: "unpaved" };
-  const detailed = /·\s*([\d.]+)\s*mi\s+(gravel|dirt|unpaved)/i.exec(summary);
-  if (detailed === null) return null;
-  const miles = Number(detailed[1]);
+  if (/^paved$/i.test(summary.trim())) return { unpavedMiles: 0, word: "unpaved", unknown: null };
+  const unknown = /(<?[\d.]+\s*mi)\s+unknown/i.exec(summary)?.[1] ?? null;
+  const detailed = /·\s*(<?[\d.]+)\s*mi\s+(gravel|dirt|unpaved)/i.exec(summary);
+  if (detailed === null) return /^paved\b/i.test(summary.trim()) && unknown !== null ? { unpavedMiles: 0, word: "unpaved", unknown } : null;
+  const miles = detailed[1]!.startsWith("<") ? 0.05 : Number(detailed[1]);
   if (!Number.isFinite(miles) || miles < 0) return null;
-  return { unpavedMiles: miles, word: (detailed[2] ?? "unpaved").toLowerCase() };
+  return { unpavedMiles: miles, word: (detailed[2] ?? "unpaved").toLowerCase(), unknown };
 }
 
 function storedSurfaceLine(summary: string | undefined): RideTruthLine {
   const surface = storedSurface(summary);
   if (surface === null) return { tone: "unknown", text: "Surface unknown" };
-  if (!(surface.unpavedMiles > 0)) return { tone: "good", text: "all paved" };
-  return { tone: "good", text: `${milesText(surface.unpavedMiles * METERS_PER_MILE)} ${surface.word}` };
+  const text = surface.unpavedMiles > 0 ? `${milesText(surface.unpavedMiles * METERS_PER_MILE)} ${surface.word}` : surface.unknown === null ? "all paved" : "paved where known";
+  return surface.unknown === null ? { tone: "good", text } : { tone: "warn", text: `${text} · ${surface.unknown} surface unknown` };
 }
 
 function storedBikeLine(summary: string | undefined, bike: RideTruthBike | undefined): RideTruthLine {

@@ -290,6 +290,82 @@ test.describe("the redesigned home", () => {
     });
   }
 
+  /** The first ride at once, and the rest of the set only when the test lets it go. */
+  async function openWithLateRest(page: Page): Promise<{ readonly letGo: () => void }> {
+    let asked = 0;
+    let letGo = (): void => undefined;
+    const gone = new Promise<void>((resolve) => { letGo = resolve; });
+    await page.route("**/api/route-plan", async (route) => {
+      asked += 1;
+      if (asked === 2) await gone;
+      await route.continue();
+    });
+    await openNext(page);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("next-checking")).toBeVisible();
+    return { letGo };
+  }
+
+  test("the rest of the rides may take 15 seconds: what is tapped, panned, saved or shared meanwhile stays", async ({ page }) => {
+    test.setTimeout(90_000);
+    const since = Date.now();
+    const { letGo } = await openWithLateRest(page);
+    const first = await cards(page).first().getAttribute("data-route-id");
+    const lead = page.getByTestId("next-ride-lead");
+    const name = await lead.locator("strong").innerText();
+
+    // Looks at it on the map, reads about it, keeps it, shares it: none of that waits for the search.
+    const map = (await page.getByTestId("next-planner").locator(".og-next__map").boundingBox())!;
+    await page.mouse.move(map.x + 180, map.y + 250);
+    await page.mouse.down();
+    await page.mouse.move(map.x + 260, map.y + 330, { steps: 6 });
+    await page.mouse.up();
+    await page.getByTestId("next-grip").click();
+    await expect(page.getByTestId("next-details")).toContainText("Weather and light", { timeout: 15_000 });
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-save").click();
+    await expect(page.getByTestId("next-save")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("next-share").click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByTestId("next-checking")).toBeVisible();
+
+    await page.waitForTimeout(Math.max(0, 15_000 - (Date.now() - since)));
+    letGo();
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await expect.poll(() => cards(page).count()).toBeGreaterThan(1);
+    // The same ride, still chosen, still saved, and still where it stood.
+    await expect(cards(page).first()).toHaveAttribute("data-route-id", first!);
+    await expect(cards(page).first()).toHaveAttribute("aria-pressed", "true");
+    await expect(lead.locator("strong")).toHaveText(name);
+    await expect(page.getByTestId("next-save")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("start-ride")).toBeEnabled();
+  });
+
+  test("Start does not wait for the rest of the rides", async ({ page }) => {
+    const { letGo } = await openWithLateRest(page);
+    await page.getByTestId("start-ride").click();
+    await expect(page).toHaveURL(/\/ride$/);
+    letGo();
+    await expect(page).toHaveURL(/\/ride$/);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("turning the phone keeps the rides in view", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await expect(cards(page).first()).toBeVisible();
+    for (const size of [{ width: 844, height: 390 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(size);
+      await expect(page.getByTestId("start-ride")).toBeInViewport({ ratio: 1 });
+      await expect(cards(page).first()).toBeInViewport({ ratio: 1 });
+      // The whole width the map sees, in degrees: a loop of two hours is never half a country wide.
+      await expect.poll(async () => Number(await page.locator("[data-map-zoom]").first().getAttribute("data-map-zoom")), { timeout: 10_000 }).toBeGreaterThan(7);
+    }
+  });
+
   test("a new question plans that kind of ride", async ({ page }) => {
     await openNext(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });

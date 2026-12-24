@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildElevationProfile, pointAtShare, sampleLine } from "@/application/elevation/profile";
+import { buildElevationProfile, pointAtShare, roadHeights, sampleLine } from "@/application/elevation/profile";
 
 const LINE = [
   { lon: -75.7, lat: 40.8 },
@@ -58,6 +58,17 @@ describe("buildElevationProfile", () => {
     expect(pointAtShare(profile, -1)?.distanceMeters).toBe(0);
     expect(pointAtShare(profile, 2)?.distanceMeters).toBeCloseTo(profile.totalMeters, 6);
     expect(pointAtShare(profile, Number.NaN)).toBeNull();
+  });
+
+  it("runs the road through a hill that no road climbs, and leaves real hills alone", () => {
+    // 200 m a sample: a tunnel under 100 m of mountain, then a real 15% climb and descent.
+    const road = Array.from({ length: 10 }, (_, index) => ({ coordinate: LINE[0]!, distanceMeters: index * 200 }));
+    const ground = [100, 100, 200, 210, 110, 110, 140, 170, 140, 110];
+    const heights = roadHeights(road, ground);
+    expect(heights[2]).toBeCloseTo(100 + 10 / 3, 5);
+    expect(heights[3]).toBeCloseTo(100 + 20 / 3, 5);
+    expect(heights.slice(4)).toEqual(ground.slice(4));
+    expect(buildElevationProfile(road, heights)?.steepestGradePercent).toBeCloseTo(15, 5);
   });
 
   it("never draws a profile from a mismatched or non-finite answer", () => {
