@@ -63,6 +63,11 @@ function name(record: RoadAuthorityRecord): string {
   return record.roadName ?? "A road on this route";
 }
 
+/** The road, then the news about it, unless the news already names the road. */
+function news(record: RoadAuthorityRecord): string {
+  return record.roadName !== null && record.description.includes(record.roadName) ? record.description : `${name(record)}: ${record.description}`;
+}
+
 export function roadAuthorityEffect(
   record: RoadAuthorityRecord,
   authority: AuthorityClass,
@@ -123,10 +128,10 @@ export function roadAuthorityEffect(
   if (fullClosure) {
     // Reported closed, but the match is too weak to be sure this route rides
     // that road (a point report, or a crossing): warn loudly, never reject.
-    return { effect: "warn", code: "road-closure-reported", message: `${name(record)} reported closed: ${record.description}` };
+    return { effect: "warn", code: "road-closure-reported", message: record.roadName === null && /\bclosed\b/i.test(record.description) ? record.description : `${name(record)} reported closed: ${record.description}` };
   }
   if (record.kind === "restriction") {
-    return { effect: "warn", code: "road-restriction-on-route", message: `${name(record)}: ${record.description}` };
+    return { effect: "warn", code: "road-restriction-on-route", message: news(record) };
   }
-  return { effect: "warn", code: "road-work-on-route", message: `${name(record)}: ${record.description}` };
+  return { effect: "warn", code: "road-work-on-route", message: news(record) };
 }

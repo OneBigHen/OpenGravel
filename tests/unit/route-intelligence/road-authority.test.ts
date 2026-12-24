@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createRoadAuthorityCoordinator } from "@/application/route-intelligence/coordinator";
 import { createTtlCache } from "@/application/route-intelligence/cache-policy";
 import { dedupeRecords } from "@/application/route-intelligence/dedupe";
-import { indexRoute, matchRecord } from "@/application/route-intelligence/match";
+import { matchRecord } from "@/application/route-intelligence/match";
+import { indexRoute } from "@/domain/geometry/line-index";
 import { inSeason, roadAuthorityEffect } from "@/application/route-intelligence/policy";
 import type { RoadAuthoritySource } from "@/application/route-intelligence/road-authority-source";
 import type {

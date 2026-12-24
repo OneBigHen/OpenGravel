@@ -6,7 +6,7 @@ import type {
   UndatedSeasonalRoadSummary,
 } from "@/application/route-intelligence/opening-calendar-contract";
 import type { RoadAuthorityCoordinator } from "@/application/route-intelligence/coordinator";
-import { boundingBoxOf, padBox } from "@/application/route-intelligence/match";
+import { boundingBoxOf, padBox } from "@/domain/geometry/line-index";
 import { distanceToLineMeters, thinLine } from "@/application/discover/search-area";
 import type { BoundingBox, RoadAuthorityGeometry, RoadAuthorityRecord } from "@/application/route-intelligence/types";
 import type { Coordinate } from "@/domain/ride/types";

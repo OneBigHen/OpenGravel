@@ -64,7 +64,7 @@ import {
   type RoadAuthorityCoordinator,
   type RoadAuthorityVerdict,
 } from "@/application/route-intelligence/coordinator";
-import { roadAuthorityFromEnv } from "./road-authority";
+import { closedBridgeSpotsFromEnv, roadAuthorityFromEnv } from "./road-authority";
 import {
   createFallbackRouteProvider,
   engineCoverage,
@@ -579,9 +579,12 @@ export function graphHopperProviderFromEnv(
   const apiKey = env["GRAPHHOPPER_API_KEY"]?.trim() ?? "";
   const budget = Number(env["GRAPHHOPPER_HOSTED_DAILY_BUDGET"] ?? DEFAULT_HOSTED_DAILY_BUDGET);
   const riderModesEnabled = env["OGV_RIDER_MODES"] !== "off";
-  const cacheKey = `${baseUrl}|${apiKey}|${budget}|${riderModesEnabled}`;
+  const closedSpots = closedBridgeSpotsFromEnv(env);
+  const cacheKey = `${baseUrl}|${apiKey}|${budget}|${riderModesEnabled}|${closedSpots === undefined ? "" : "bridges"}`;
   if (sharedProvider?.key === cacheKey) return sharedProvider.provider;
-  const primary = createGraphHopperProvider({ baseUrl, riderModesEnabled, shareIdenticalRequests: true });
+  const primary = createGraphHopperProvider({
+    baseUrl, riderModesEnabled, shareIdenticalRequests: true, ...(closedSpots === undefined ? {} : { closedSpots }),
+  });
   const provider = apiKey.length === 0
     ? primary
     : createFallbackRouteProvider({

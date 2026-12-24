@@ -248,6 +248,8 @@ export interface ProviderRouteRequest {
    * sent with a sketch.
    */
   readonly keepLine?: readonly Coordinate[];
+  /** The points trace a line that already exists: lay it on the roads as it is, round nothing. */
+  readonly tracesLine?: true;
   readonly options: ProviderRouteOptions;
   /**
    * Planning-time loop discovery context. A provider may use this to propose

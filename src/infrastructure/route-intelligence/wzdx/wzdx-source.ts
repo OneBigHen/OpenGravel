@@ -75,6 +75,29 @@ export function scheduleFromDescription(
   return null;
 }
 
+const SMALL_WORDS = new Set(["AND", "AT", "BETWEEN", "FROM", "IN", "NEAR", "OF", "ON", "TO"]);
+/** Capitals that are a name of their own, not shouting. */
+const ROUTE_WORD = /^(?:US|MD|NJ|PA|NY|DE|VA|WV|CT|CR|SR|MP|MM|HOV|I-.*|[NSEW]B?|[IVX]+)$/;
+
+/**
+ * The agency's sentence in words a rider reads at a glance: no control-room
+ * prefix, no weekday or year beside a date, no capitals throughout. Nothing it
+ * says is dropped but the end of a very long one, at a word.
+ */
+export function plainDescription(raw: string): string {
+  let words = raw.replace(/\s+/g, " ").trim()
+    .replace(/^NJ ?DOT - [^:]{1,30}: /, "")
+    .replace(/^Active Closure @ /, "Active closure at ")
+    .replace(/\b(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day (?=[A-Z][a-z]+ \d)/g, "")
+    .replace(new RegExp(`\\b(${MONTHS.join("|")}) (\\d{1,2}), \\d{4}`, "gi"), (_, month: string, day: string) => `${month.slice(0, 3)} ${day}`)
+    .replace(/\b0?(\d{1,2}):(\d{2}) ([AP]M)\b/g, (_, hour: string, minute: string, half: string) => `${hour}${minute === "00" ? "" : `:${minute}`} ${half}`)
+    .replace(/ thru /g, " to ");
+  words = words.replace(/[A-Z][A-Z/]+(?: [A-Z0-9][A-Z0-9/.-]*)+/g, (shout) => shout.split(" ")
+    .map((word) => SMALL_WORDS.has(word) ? word.toLowerCase() : ROUTE_WORD.test(word) ? word
+      : word.replace(/[A-Z]+/g, (part) => part.charAt(0) + part.slice(1).toLowerCase())).join(" "));
+  return words.length <= MAX_DESCRIPTION ? words : `${words.slice(0, MAX_DESCRIPTION).replace(/[\s,;.(-]+\S*$/, "")}…`;
+}
+
 /** "Roadwork on US 22 Eastbound…" → "US 22". Cross streets are not the road. */
 export function roadFromDescription(description: string): string | null {
   const match = /\bon\s+((?:I|US|NJ|PA|NY|DE|MD|CR|SR|Route|Rt\.?)[- ]?\d+[A-Z]?)\b/i.exec(description);
@@ -189,7 +212,7 @@ export function parseWzdxFeed(
     const allLanesClosed = impact === "all-lanes-closed";
     const roadNames = Array.isArray(core["road_names"]) ? (core["road_names"] as unknown[]).map(text).filter((name) => name !== null) : [];
     const fullDescription = text(core["description"]) ?? (allLanesClosed ? "Road closed." : "Road work.");
-    const description = fullDescription.slice(0, MAX_DESCRIPTION);
+    const description = plainDescription(fullDescription);
     // Unverified dates: prefer the schedule the description states.
     const schedule = properties["is_start_date_verified"] === false
       ? scheduleFromDescription(fullDescription, timeZone)

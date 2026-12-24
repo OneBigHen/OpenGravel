@@ -45,6 +45,8 @@ import type {
   RouteCandidateProvider,
 } from "@/application/planner/route-provider";
 import type { Coordinate } from "@/domain/ride/types";
+import { boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
+import { haversine } from "@/domain/geometry/analysis";
 import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import { GRAPHHOPPER_ENGINE_PROFILES } from "./profiles";
 import {
@@ -161,6 +163,15 @@ const FIRST_ANSWER_RESEED_BUDGET_MS = 2_000;
 const FIRST_ANSWER_HEDGE_MS = 3_500;
 const FIRST_ANSWER_HEDGE_SEED_STEP = 3 * 1_000_003;
 
+type PostRouteArguments = [
+  details: readonly string[],
+  omitSmoothness: boolean,
+  roundTripSeed?: number,
+  distanceScale?: number,
+  chunk?: SketchChunkOverride,
+  headingOverride?: number,
+];
+
 interface RouteAttempt {
   readonly response: Response;
   readonly payload: GraphHopperResponse;
@@ -199,6 +210,42 @@ export interface GraphHopperProviderOptions {
    * character and avoid rules were not applied, and the card says so.
    */
   readonly hosted?: { readonly apiKey: string };
+  /**
+   * Places no ride can pass though the graph says one can: closed bridges.
+   * The engine is told about one only when its answer crosses it, because a
+   * whole state's worth in every request made each search 3 to 40 times
+   * slower (2026-12-23).
+   */
+  readonly closedSpots?: () => Promise<readonly Coordinate[]>;
+}
+
+/** An answer crosses a closed spot when it passes this near. */
+const CLOSED_SPOT_METERS = 12;
+/** A closed spot this near a point the rider asked for is theirs to reach. */
+const CLOSED_SPOT_ASKED_METERS = 60;
+/** The way round one closed bridge may cross the next. */
+const CLOSED_SPOT_PASSES = 3;
+
+/** The closed spots any of these answers rides over. */
+function closedSpotsOn(paths: readonly GraphHopperPath[], spots: readonly Coordinate[]): readonly Coordinate[] {
+  if (spots.length === 0) return [];
+  return [...new Set(paths.flatMap((path) => {
+    const line = (path.points?.coordinates ?? []).map(([lon, lat]) => ({ lon, lat }));
+    if (line.length < 2) return [];
+    const box = padBox(boundingBoxOf(line), CLOSED_SPOT_METERS);
+    const near = spots.filter(({ lon, lat }) => lon >= box.west && lon <= box.east && lat >= box.south && lat <= box.north);
+    if (near.length === 0) return [];
+    const route = indexRoute(line);
+    return near.filter((spot) => route.passesWithin(spot, CLOSED_SPOT_METERS));
+  }))];
+}
+
+function squareAround(centre: Coordinate): readonly Coordinate[] {
+  const box = padBox(boundingBoxOf([centre]), CLOSED_SPOT_METERS);
+  return [
+    { lon: box.west, lat: box.south }, { lon: box.east, lat: box.south },
+    { lon: box.east, lat: box.north }, { lon: box.west, lat: box.north },
+  ];
 }
 
 /** The stock profile the hosted free plan serves. */
@@ -387,7 +434,31 @@ export function createGraphHopperProvider(
       request: ProviderRouteRequest,
       signal: AbortSignal,
     ): Promise<ProviderCandidateSet> {
-      const postRoute = async (
+      // A drawn line, and a road the rider asked for by name, stay theirs: the
+      // planner warns about a closed bridge there instead of bending the line.
+      const asked = [request.origin, ...request.stops, request.destination];
+      const closedSpots = options.closedSpots === undefined || hosted !== undefined || request.sketch !== undefined || request.tracesLine === true
+        ? []
+        : (await options.closedSpots().catch(() => [])).filter((spot) =>
+            !asked.some((point) => haversine(point, spot) <= CLOSED_SPOT_ASKED_METERS));
+
+      const postRoute = async (...ask: PostRouteArguments): Promise<RouteAttempt> => {
+        let attempt = await postRouteAround([], ...ask);
+        let around: readonly Coordinate[] = [];
+        for (let pass = 0; pass < CLOSED_SPOT_PASSES && attempt.response.ok; pass += 1) {
+          const crossed = closedSpotsOn(attempt.payload.paths ?? [], closedSpots);
+          if (crossed.length === 0) break;
+          around = [...around, ...crossed];
+          const next = await postRouteAround(around, ...ask);
+          // No other way there: the ride keeps its road, and the planner says the bridge is closed.
+          if (!next.response.ok) break;
+          attempt = next;
+        }
+        return attempt;
+      };
+
+      const postRouteAround = async (
+        around: readonly Coordinate[],
         details: readonly string[],
         omitSmoothness: boolean,
         roundTripSeed?: number,
@@ -396,7 +467,10 @@ export function createGraphHopperProvider(
         headingOverride?: number,
       ): Promise<RouteAttempt> => {
         const startHeading = headingOverride ?? request.discovery?.headingDegrees;
-        const built = createGraphHopperRequest(request, {
+        const built = createGraphHopperRequest(around.length === 0 ? request : {
+          ...request,
+          avoidPolygons: [...request.avoidPolygons, ...around.map(squareAround)],
+        }, {
           ...(chunk === undefined ? {} : { points: chunk.points, sketchBand: chunk.band }),
           details: hosted === undefined
             ? details

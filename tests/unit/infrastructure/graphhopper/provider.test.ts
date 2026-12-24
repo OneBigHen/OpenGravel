@@ -965,3 +965,48 @@ describe("GraphHopper provider — knows the graph it routes on (RM-4)", () => {
     expect(JSON.stringify(recorded.routes[1])).toContain("road_class == PRIMARY");
   });
 });
+
+describe("closed bridges", () => {
+  const BRIDGE: Coordinate = { lon: -76.7, lat: 40.15 };
+  const over = (): Response => new Response(JSON.stringify(RESPONSE_FIXTURE));
+  const round = (): Response => new Response(JSON.stringify({
+    ...RESPONSE_FIXTURE,
+    paths: [{ ...RESPONSE_FIXTURE.paths[0]!, distance: 64_000, points: { type: "LineString", coordinates: [[-76.8867, 40.2732], [-76.7, 40.3], [-76.3055, 40.0379]] } }],
+  }));
+  const noWay = (): Response => new Response(JSON.stringify({ message: "Connection between locations not found" }), { status: 400 });
+  const plan = async (responses: readonly (() => Response)[], request: ProviderRouteRequest = REQUEST, spots: readonly Coordinate[] = [BRIDGE]) => {
+    const { calls, fetcher } = stubFetch(responses);
+    const provider = createGraphHopperProvider({ baseUrl: "http://router", fetcher, closedSpots: async () => spots });
+    const set = await provider.candidates(request, new AbortController().signal);
+    const routed = calls.filter((call) => call.url.endsWith("/route"));
+    return { meters: set.candidates[0]!.distanceMeters, areas: routed.map((call) => JSON.stringify((call.body["custom_model"] as { areas?: unknown } | undefined)?.areas ?? null)) };
+  };
+
+  it("asks again round a closed bridge the answer rides over", async () => {
+    const { meters, areas } = await plan([over, round]);
+    expect(meters).toBe(64_000);
+    expect(areas).toHaveLength(2);
+    expect(areas[0]).toBe("null");
+    expect(areas[1]).toContain("opengravel_avoid_0");
+  });
+
+  it("costs nothing on a ride that crosses none", async () => {
+    expect((await plan([over], REQUEST, [{ lon: -76.7, lat: 40.151 }])).areas).toHaveLength(1);
+  });
+
+  it("keeps the ride when there is no other way, for the planner to warn about", async () => {
+    expect((await plan([over, noWay])).meters).toBeCloseTo(61_128.978, 1);
+  });
+
+  it("does not bend a line laid on the roads, or a ride to the bridge itself", async () => {
+    expect((await plan([over], { ...REQUEST, tracesLine: true })).areas).toHaveLength(1);
+    expect((await plan([over], { ...REQUEST, stops: [BRIDGE] })).areas).toHaveLength(1);
+  });
+
+  it("plans as before when the list cannot be read", async () => {
+    const { calls, fetcher } = stubFetch([over]);
+    const provider = createGraphHopperProvider({ baseUrl: "http://router", fetcher, closedSpots: async () => { throw new Error("down"); } });
+    expect((await provider.candidates(REQUEST, new AbortController().signal)).candidates).toHaveLength(1);
+    expect(calls).toHaveLength(1);
+  });
+});

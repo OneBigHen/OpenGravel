@@ -12,11 +12,12 @@
  * source that covers the route can read as "no closures".
  */
 
+import { boxesIntersect, indexRoute } from "@/domain/geometry/line-index";
 import { knownEvidence, unknownEvidence, type EvidenceSource, type EvidenceValue } from "@/domain/evidence/types";
 import type { Coordinate } from "@/domain/ride/types";
 
 import { dedupeRecords } from "./dedupe";
-import { boxesIntersect, indexRoute, matchDesignated, matchRecord } from "./match";
+import { matchDesignated, matchRecord } from "./match";
 import { inSeason, roadAuthorityEffect } from "./policy";
 import type { RoadAuthoritySource } from "./road-authority-source";
 import type { BoundingBox, RoadAuthorityGeometry, RoadAuthorityRecord, RoadAuthoritySnapshot, RoadAuthoritySourceInfo } from "./types";
@@ -43,6 +44,8 @@ export interface RoadAuthorityVerdict {
   /** Every rejecting record, before copy deduplication; used to locate a blocked approach. */
   readonly blockedRoads?: readonly { readonly code: RoadAuthorityFailureCode; readonly geometry: RoadAuthorityGeometry }[];
   readonly warnings: readonly { readonly code: RoadAuthorityWarningCode; readonly message: string }[];
+  /** Where each message above lies, before same-road copy is folded together. */
+  readonly places?: readonly { readonly message: string; readonly geometry: RoadAuthorityGeometry }[];
   readonly evidence: {
     /** 0 = checked and clear … 1 = closed; unknown unless every covering source answered. */
     readonly closures: EvidenceValue<number>;
@@ -160,6 +163,7 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
       const failures: { code: RoadAuthorityFailureCode; message: string }[] = [];
       const blockedRoads: NonNullable<RoadAuthorityVerdict["blockedRoads"]>[number][] = [];
       const warnings: { code: RoadAuthorityWarningCode; message: string }[] = [];
+      const places: NonNullable<RoadAuthorityVerdict["places"]>[number][] = [];
       if (geometry.length < 2) {
         return {
           failures,
@@ -174,7 +178,7 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
       const facet = (name: "closures" | "access") => {
         const scopeOf = (outcome: SourceOutcome): readonly BoundingBox[] => outcome.snapshot.scope ?? outcome.info.coverage;
         const covering = outcomes.filter((outcome) =>
-          outcome.info.facet === name && scopeOf(outcome).some((box) => boxesIntersect(box, route.box)),
+          outcome.info.facet === name && outcome.info.partial !== true && scopeOf(outcome).some((box) => boxesIntersect(box, route.box)),
         );
         // Answered-for: inside what the answer covered and not in an area it
         // says it cannot speak for (a neighboring state with no feed).
@@ -199,7 +203,14 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
       const closures = facet("closures");
       const access = facet("access");
 
+      // Sources that know one kind of closure: named beside an unknown, never instead of it.
+      const partly = outcomes.filter((outcome) =>
+        outcome.info.partial === true && outcome.info.facet === "closures" && outcome.snapshot.status !== "unavailable" &&
+        outcome.info.coverage.some((box) => boxesIntersect(box, route.box)));
+      const partlyChecked = partly.length === 0 ? "" : ` Checked: ${partly.map((outcome) => outcome.info.label).join(", ")}.`;
+
       let closureRisk = 0;
+      let closedBy: SourceOutcome | undefined;
       let accessRidden = false;
       let accessUncertain = false;
       const seen = new Set<string>();
@@ -220,14 +231,18 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
         const key = `${effect.code}:${effect.message}`;
         if (seen.has(key)) continue;
         seen.add(key);
+        places.push({ message: effect.message, geometry: record.geometry });
         if (effect.effect === "reject") {
           failures.push({ code: effect.code, message: effect.message });
-          if (effect.code === "road-closed") closureRisk = 1;
+          if (effect.code === "road-closed") { closureRisk = 1; closedBy = outcomes.find((outcome) => outcome.info.id === record.sourceId); }
         } else {
           const warning = { code: effect.code, message: effect.message };
           if (record.roadName !== null) roadOf.set(warning, record.roadName);
           warnings.push(warning);
-          if (effect.code === "road-closure-reported") closureRisk = Math.max(closureRisk, 0.9);
+          if (effect.code === "road-closure-reported") {
+            closureRisk = Math.max(closureRisk, 0.9);
+            closedBy ??= outcomes.find((outcome) => outcome.info.id === record.sourceId);
+          }
           if (effect.code === "road-restriction-on-route") closureRisk = Math.max(closureRisk, 0.6);
           if (effect.code === "road-work-on-route") closureRisk = Math.max(closureRisk, 0.3);
         }
@@ -258,12 +273,15 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
         });
       }
       const closureEvidence: EvidenceValue<number> =
-        closures.covering.length === 0
-          ? unknownEvidence("No closure feed covers this route.")
-          : (closures.gaps.length > 0 || !closures.complete) && closureRisk < 1
+        // A closure someone reported is known, whoever else could not answer.
+        closedBy !== undefined && !closures.covering.includes(closedBy)
+          ? knownEvidence(closureRisk, evidenceSource(closedBy.info, closedBy.snapshot.fetchedAt, "closures"))
+          : closures.covering.length === 0
+          ? unknownEvidence(`No closure feed covers this route.${partlyChecked}`)
+          : (closures.gaps.length > 0 || !closures.complete) && closedBy === undefined
             ? unknownEvidence(closures.gaps.length > 0
               ? `Closure check incomplete: ${closures.gaps.map((outcome) => outcome.snapshot.reason ?? outcome.info.label).join(" ")}`
-              : "No closure feed covers all of this route.")
+              : `No closure feed covers all of this route.${partlyChecked}`)
             : {
                 ...knownEvidence(closureRisk, evidenceSource(closures.covering[0]!.info, closures.covering[0]!.snapshot.fetchedAt, "closures")),
                 provenance: closures.covering.map((outcome) => evidenceSource(outcome.info, outcome.snapshot.fetchedAt, "closures")),
@@ -286,7 +304,7 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
                     ...knownEvidence(1, evidenceSource(access.covering[0]!.info, access.covering[0]!.snapshot.fetchedAt, "access")),
                     provenance: access.covering.map((outcome) => evidenceSource(outcome.info, outcome.snapshot.fetchedAt, "access")),
                   };
-      return { failures, blockedRoads, warnings, evidence: { closures: closureEvidence, access: accessEvidence } };
+      return { failures, blockedRoads, warnings, places, evidence: { closures: closureEvidence, access: accessEvidence } };
     },
   };
 }

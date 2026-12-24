@@ -66,9 +66,14 @@ export async function clickInRideSheet(page: Page, testId: string, landed?: stri
   }).toPass({ timeout: 30_000 });
 }
 
-/** Waits for Ride Focus's MapLibre renderer and its opening camera fit. */
-export async function rideMapReady(page: Page): Promise<void> {
+/** Waits for Ride Focus's MapLibre renderer. Its camera may still be following the rider. */
+export async function rideMapLoaded(page: Page): Promise<void> {
   await expect(plannerMap(page)).toBeVisible();
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
+}
+
+/** Waits for Ride Focus's MapLibre renderer and its opening camera fit. */
+export async function rideMapReady(page: Page): Promise<void> {
+  await rideMapLoaded(page);
   await settledExtent(page);
 }

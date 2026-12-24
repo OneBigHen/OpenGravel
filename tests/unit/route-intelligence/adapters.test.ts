@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { US_STATE_BOXES } from "@/infrastructure/route-intelligence/us-states";
 import { createWzdxRegistrySource, usableRegistryFeeds } from "@/infrastructure/route-intelligence/wzdx/wzdx-registry-source";
 import { createMvumSource, motorcycleAccessOf, parseMvumDates } from "@/infrastructure/route-intelligence/usfs-mvum/mvum-source";
-import { createWzdxSource, decodeFeedBody, parseWzdxFeed, roadFromDescription, scheduleFromDescription } from "@/infrastructure/route-intelligence/wzdx/wzdx-source";
+import { createWzdxSource, decodeFeedBody, parseWzdxFeed, roadFromDescription, plainDescription, scheduleFromDescription } from "@/infrastructure/route-intelligence/wzdx/wzdx-source";
 
 const corridor = { west: -75.9, south: 40.4, east: -75.4, north: 40.8 };
 const signal = new AbortController().signal;
@@ -261,5 +261,23 @@ describe("WZDx registry (every keyless state feed)", () => {
     // The same failure inside New York's own view is a genuine gap.
     const newYork = await source.snapshot({ west: -77.65, south: 43.1, east: -77.55, north: 43.2 }, signal);
     expect(newYork.status).toBe("unavailable");
+  });
+});
+
+describe("a road-work sentence a rider can read", () => {
+  it("drops the control room, the weekday and the year, and keeps the rest", () => {
+    expect(plainDescription("NJDOT - STMC: Roadwork on I-78 Westbound near West of Exit 24 - CR 523/Oldwick Rd (Tewksbury Twp), Wednesday December 23, 2026 09:00 PM thru Thursday December 24, 2026 05:00 AM, at least one lane closed"))
+      .toBe("Roadwork on I-78 Westbound near West of Exit 24 - CR 523/Oldwick Rd (Tewksbury Twp), Dec 23 9 PM to Dec 24 5 AM, at least one lane closed");
+  });
+  it("does not shout, and leaves road numbers alone", () => {
+    expect(plainDescription("Active Closure @ US 340 EAST/WEST BETWEEN BURKITTSVILLE RD AND JEFFERSON NATIONAL PIKE"))
+      .toBe("Active closure at US 340 East/West between Burkittsville Rd and Jefferson National Pike");
+    expect(plainDescription("Active Closure @ I-70 WEST FROM DOWNSVILLE PIKE TO GREENCASTLE PIKE (MM 28.0-24.0)"))
+      .toBe("Active closure at I-70 West from Downsville Pike to Greencastle Pike (MM 28.0-24.0)");
+  });
+  it("cuts a very long one at a word", () => {
+    const cut = plainDescription("Lane work ".repeat(40));
+    expect(cut.length).toBeLessThanOrEqual(201);
+    expect(cut).toMatch(/(Lane|work)…$/);
   });
 });

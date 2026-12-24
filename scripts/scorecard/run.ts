@@ -20,6 +20,7 @@ import { mkdir, readFile, writeFile, open } from 'node:fs/promises';
 import { unlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { closedBridgeSpotsFromEnv } from '../../src/server/planning/road-authority';
 import { createGraphHopperProvider } from '../../src/infrastructure/routing/graphhopper/provider';
 import { planRide } from '../../src/server/planning/plan-service';
 import { createGravelAtlas } from '../../src/server/roads/gravel-atlas';
@@ -131,7 +132,8 @@ async function main(): Promise<void> {
   // Counting lives here, not in src/, so the planner is measured exactly as it ships.
   const meter = createRouterMeter(fetch, (call, body) => writeFile(`scorecard-out/router-error-${call}.json`, Buffer.from(body)));
   const fetcher = meter.fetcher;
-  const production = createGraphHopperProvider({ baseUrl, riderModesEnabled: true, fetcher });
+  const closedSpots = closedBridgeSpotsFromEnv({ ...SWITCHES, GRAPHHOPPER_URL: baseUrl });
+  const production = createGraphHopperProvider({ baseUrl, riderModesEnabled: true, fetcher, ...(closedSpots === undefined ? {} : { closedSpots }) });
   // The baseline is the engine's plain fastest loop; only OpenGravel re-seeds loops that retrace a dead-end road.
   const fastest = createGraphHopperProvider({ baseUrl, riderModesEnabled: false, reseedDeadEndLoops: false, fetcher });
   const riderLineCache = await readRiderLineCache(args.includes('--refresh-rider-lines'));

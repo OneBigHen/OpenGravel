@@ -1,6 +1,6 @@
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
-import { indexRoute } from "@/application/route-intelligence/match";
+import { indexRoute } from "@/domain/geometry/line-index";
 import type { RoadAuthorityVerdict } from "@/application/route-intelligence/coordinator";
 import type { ProviderCandidate } from "./route-provider";
 

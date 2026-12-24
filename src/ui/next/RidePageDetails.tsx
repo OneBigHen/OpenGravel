@@ -8,6 +8,7 @@
 import { useMemo } from "react";
 
 import type { CatalogEntry } from "@/application/explore/catalog";
+import { isStopping, noticeText, type LineNotice } from "@/application/route-intelligence/line-check";
 import type { RideTruth, RideTruthLine } from "@/application/planner/ride-truth";
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
 import type { Worth } from "@/application/route-library/worth";
@@ -33,7 +34,12 @@ export function RideGas({ entry, source, usableRangeMiles }: {
 }
 
 /** The three truth lines, with the source's own claims about surface, track and access said once, beside them. */
-export function RideRoad({ truth, worth }: { readonly truth: RideTruth; readonly worth: Worth | null }) {
+export function RideRoad({ truth, worth, notices = [] }: {
+  readonly truth: RideTruth;
+  readonly worth: Worth | null;
+  /** The roads behind the checked line, in the authorities' words. */
+  readonly notices?: readonly LineNotice[];
+}) {
   const claims = worth?.truth ?? [];
   const claimed = claims.find((line) => line.key === "surface")?.text;
   const surface: RideTruthLine = claimed === undefined ? truth[0] : { ...truth[0], text: claimed };
@@ -42,6 +48,9 @@ export function RideRoad({ truth, worth }: { readonly truth: RideTruth; readonly
       <h2>The road</h2>
       <div className="og-truth">
         <RideTruthLines truth={[surface, truth[1], truth[2]]} riderReports={false} />
+        {notices.map((notice) => (
+          <p key={notice.message} className="og-truth__line" data-truth="notice"><span className="og-truth__dot" data-tone={isStopping(notice.code) ? "bad" : "warn"} aria-hidden="true" /><span className="og-truth__text">{noticeText(notice)}</span></p>
+        ))}
         {claims.filter((line) => line.key !== "surface").map((line) => (
           <p key={line.key} className="og-truth__line" data-truth={line.key}><span className="og-truth__dot" data-tone="unknown" aria-hidden="true" /><span className="og-truth__text">{line.text}</span></p>
         ))}
