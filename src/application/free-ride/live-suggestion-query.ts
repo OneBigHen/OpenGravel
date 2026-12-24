@@ -49,6 +49,11 @@ const WAY_THERE_SLACK_METERS = 800;
 const ROADS_TRIED = 2;
 /** A road the rider was shown and did not take is not shown again for this long. */
 const SHOWN_AGAIN_MS = 20 * 60_000;
+/** A road the router had no good way to (over the river, say) is left alone for this long. */
+const ASKED_AGAIN_MS = 3 * 60_000;
+/** The turn has to be this far off, in time and in metres: enough to hear it, look and brake. */
+const LEAD_SECONDS = 12;
+const LEAD_METERS = 200;
 
 function bearingDegrees(
   from: { lon: number; lat: number },
@@ -111,6 +116,21 @@ function distanceAlong(
     meters += haversine(from, to);
   }
   return meters;
+}
+
+/** The road name most of the route carries from `joinIndex` on: a list without names still gets a real one. */
+function nameRidden(candidate: ProviderCandidate, joinIndex: number): string | null {
+  const instructions = candidate.instructions ?? [];
+  const meters = new Map<string, number>();
+  instructions.forEach((instruction, order) => {
+    const name = instruction.roadName?.trim() ?? "";
+    if (name === "" || instruction.geometryIndex === undefined) return;
+    const to = instructions[order + 1]?.geometryIndex ?? candidate.geometry.length - 1;
+    const from = Math.max(joinIndex, instruction.geometryIndex);
+    if (to <= from) return;
+    meters.set(name, (meters.get(name) ?? 0) + distanceAlong(candidate.geometry.slice(from, to + 1), to - from));
+  });
+  return [...meters].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
 function numericEvidence(
@@ -275,6 +295,7 @@ export function createLiveSuggestionQuery(deps: {
   let generation = Math.max(1, Date.now());
   const now = deps.now ?? (() => new Date().toISOString());
   const shownAt = new Map<string, number>();
+  const refusedAt = new Map<string, number>();
 
   return {
     async propose(
@@ -315,11 +336,14 @@ export function createLiveSuggestionQuery(deps: {
       if (signal.aborted) throw signal.reason;
       if (roads !== null && roads.length > 0) {
         const nowMs = Date.parse(now());
-        const passed = new Set([...shownAt].filter(([, at]) => nowMs - at < SHOWN_AGAIN_MS).map(([name]) => name));
+        const since = (when: ReadonlyMap<string, number>, ms: number) => [...when].filter(([, at]) => nowMs - at < ms).map(([key]) => key);
+        const passed = new Set([...since(shownAt, SHOWN_AGAIN_MS), ...since(refusedAt, ASKED_AGAIN_MS)]);
+        const leadMeters = Math.max(LEAD_METERS, (position.speedMps ?? 0) * LEAD_SECONDS);
         const paved = loaded.document.intent.surface.preference === "pavement" || loaded.document.intent.surface.preference === "mostly-pavement";
         const wanted = paved ? roads.filter((road) => road.layerId !== "gravel") : roads;
         for (const road of goodRoadsAhead(wanted, here, heading, passed).slice(0, ROADS_TRIED)) {
           if (disliked.has(road.id)) continue;
+          const key = road.name ?? road.id;
           const planningGeneration = ++generation;
           const planned = await buildProviderRequest(
             buildGoodRoadIntent({ document: loaded.document, origin: here, road: road.line, accuracyMeters: position.accuracyMeters!, at: position.observedAt! }),
@@ -339,6 +363,8 @@ export function createLiveSuggestionQuery(deps: {
           const answer = await deps.provider.candidates(planned.request, signal);
           if (signal.aborted) throw signal.reason;
           const candidate = answer.candidates.find(validCandidate);
+          // Refused until shown otherwise; a good answer below takes this back.
+          refusedAt.set(key, nowMs);
           if (candidate === undefined || shareRidden(candidate.geometry, road.line) < MINIMUM_SHARE_RIDDEN) continue;
           const joinIndex = nearestGeometryIndex(candidate.geometry, road.line[0]!);
           if (joinIndex === null) continue;
@@ -349,7 +375,7 @@ export function createLiveSuggestionQuery(deps: {
           const suggestion = await storedSuggestion({
             candidate,
             suggestionId: road.id,
-            label: road.name,
+            label: road.name ?? nameRidden(candidate, joinIndex) ?? (road.detail.startsWith("Gravel") ? "Gravel road" : "Twisty road"),
             decisionIndex: turnIndex === undefined ? joinIndex : Math.min(turnIndex, joinIndex),
             currentHeadingDegrees: heading,
             planningGeneration,
@@ -360,7 +386,10 @@ export function createLiveSuggestionQuery(deps: {
             wayThereMeters,
           });
           if (suggestion === null || suggestion.requiresUTurn) continue;
-          shownAt.set(road.name, nowMs);
+          refusedAt.delete(key);
+          // Too late for this turn; the next look may find another way in.
+          if (suggestion.distanceToDecisionMeters < leadMeters) continue;
+          shownAt.set(key, nowMs);
           return [suggestion];
         }
         return [];

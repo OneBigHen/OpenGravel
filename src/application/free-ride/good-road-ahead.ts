@@ -16,7 +16,8 @@ import type { Coordinate } from "@/domain/ride/types";
 
 export interface GoodRoadAhead {
   readonly id: string;
-  readonly name: string;
+  /** `null` when the map's list has no name for it; the routed way there may. */
+  readonly name: string | null;
   /** "Twisty · 4.1 mi": how the road rides, and how much of it is left from where the rider joins. */
   readonly detail: string;
   /** The road from where the rider would join it, in the direction they would ride it. */
@@ -27,6 +28,8 @@ export interface GoodRoadAhead {
 
 /** Shorter than this and a road is over before it was worth turning for. */
 const SHORTEST_METERS = 1.25 * METERS_PER_MILE;
+/** Dirt comes in shorter pieces around here, and a rider who wants it takes them. */
+const SHORTEST_GRAVEL_METERS = 0.7 * METERS_PER_MILE;
 /** Longer than this a road is no better a reason to turn. */
 const LONG_ENOUGH_METERS = 6 * METERS_PER_MILE;
 /** Nearer than this there is no time to read the card; the rider may be on it already. */
@@ -39,7 +42,7 @@ const LONGEST_WAY_PER_ROAD = 1.25;
 const HALF_WORTH_METERS = 3 * METERS_PER_MILE;
 /** Ahead, or a turn off to the side: never back the way the rider came. */
 const AHEAD_DEGREES = 65;
-/** What the layer calls a road the map has no name for: nothing to say out loud. */
+/** What the layer calls a road the map has no name for. */
 const NAMELESS = new Set(["Twisty road", "Gravel road", "Dirt road", "Back road with dirt", ""]);
 
 export function angleBetween(left: number, right: number): number {
@@ -52,7 +55,7 @@ function lengthOf(line: readonly Coordinate[]): number {
   return meters;
 }
 
-/** Best first. `passed` holds road names the rider was already shown. */
+/** Best first. `passed` holds the names (or ids) of roads the rider was already shown. */
 export function goodRoadsAhead(
   features: readonly InfoFeature[],
   here: Coordinate,
@@ -62,7 +65,9 @@ export function goodRoadsAhead(
   const best = new Map<string, { readonly worth: number; readonly road: GoodRoadAhead }>();
   for (const feature of features) {
     if (feature.geometry.type !== "LineString" || feature.weight === null) continue;
-    if (NAMELESS.has(feature.name) || passed.has(feature.name)) continue;
+    const name = NAMELESS.has(feature.name) ? null : feature.name;
+    const key = name ?? feature.id;
+    if (passed.has(key)) continue;
     const whole = feature.geometry.coordinates.map(([lon, lat]) => ({ lon, lat }));
     let join = 0;
     for (let index = 1; index < whole.length; index += 1) {
@@ -77,19 +82,19 @@ export function goodRoadsAhead(
     const lengthMeters = lengthOf(line);
     const awayMeters = haversine(here, entry);
     if (
-      lengthMeters < SHORTEST_METERS || awayMeters < NEAREST_METERS || awayMeters > FARTHEST_METERS ||
+      lengthMeters < (feature.layerId === "gravel" ? SHORTEST_GRAVEL_METERS : SHORTEST_METERS) || awayMeters < NEAREST_METERS || awayMeters > FARTHEST_METERS ||
       awayMeters > Math.max(NEAR_ANYWAY_METERS, lengthMeters * LONGEST_WAY_PER_ROAD) ||
       angleBetween(bearingBetween(here, entry), headingDegrees) > AHEAD_DEGREES
     ) continue;
     // The two lists are rated on their own scales: bends to about 1,500, gravel to 1.
     const rating = feature.layerId === "gravel" ? 0.6 + 0.4 * Math.min(1, Math.max(0, feature.weight)) : Math.min(1.25, feature.weight / 1_200);
     const worth = (rating * Math.min(LONG_ENOUGH_METERS, lengthMeters)) / (1 + awayMeters / HALF_WORTH_METERS);
-    if ((best.get(feature.name)?.worth ?? 0) >= worth) continue;
+    if ((best.get(key)?.worth ?? 0) >= worth) continue;
     const words = feature.layerId === "gravel" ? "Gravel" : feature.detail?.split(" · ")[0] ?? "Twisty";
-    best.set(feature.name, {
+    best.set(key, {
       worth,
       road: {
-        id: feature.id, name: feature.name, line, lengthMeters, awayMeters,
+        id: feature.id, name, line, lengthMeters, awayMeters,
         detail: `${words} · ${(lengthMeters / METERS_PER_MILE).toFixed(1)} mi`,
       },
     });

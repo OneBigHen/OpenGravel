@@ -30,8 +30,12 @@ describe("goodRoadsAhead", () => {
     expect(names([road("One mile, five away", north(-75, 40.072, 1.4)), road("Four miles, four away", north(-75, 40.058, 4))])).toEqual(["Four miles, four away"]);
   });
 
-  it("leaves out nameless roads and ones the rider was already shown", () => {
-    expect(names([road("Twisty road", north(-75, 40.02, 3)), road("Seen", north(-75, 40.02, 3))], ["Seen"])).toEqual([]);
+  it("keeps a road the list has no name for, and leaves out ones the rider was already shown", () => {
+    expect(names([road("Dirt road", north(-75, 40.012, 0.9), 0.4, "gravel"), road("Seen", north(-75, 40.02, 3))], ["Seen"])).toEqual([null]);
+  });
+
+  it("takes shorter dirt than bends", () => {
+    expect(names([road("Dirt", north(-75, 40.012, 0.9), 0.4, "gravel"), road("Bends", north(-75, 40.012, 0.9))])).toEqual(["Dirt"]);
   });
 
   it("joins a road it meets in the middle, and rides the longer way out", () => {

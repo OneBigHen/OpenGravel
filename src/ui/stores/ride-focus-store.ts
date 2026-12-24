@@ -160,14 +160,16 @@ const REROUTE_MESSAGE_MS = 10_000;
 /** A taken opportunity finishes once the rider is back within this of its end… */
 const EXCURSION_END_METERS = 40;
 /** …having first been at least this far from it. */
+const EXCURSION_ARM_METERS = 80;
+/** How often a Free Ride looks for the next good road: a turn found late is a turn missed. */
+const LOOK_AHEAD_MS = 15_000;
 /** The way home is measured again after this far and this long: a plan is not free. */
-const WAY_HOME_STEP_METERS = 3_000;
-const WAY_HOME_STEP_MS = 120_000;
+const WAY_HOME_STEP_METERS = 1_600;
+const WAY_HOME_STEP_MS = 60_000;
 /** This near, the rider knows the way. */
 const WAY_HOME_NEAR_METERS = 1_500;
 /** Faster than this the rider has left without the ride they were offered. */
 const OFFER_RODE_OFF_MPS = 5;
-const EXCURSION_ARM_METERS = 80;
 /**
  * Finish waits for the points still queued for storage, and gives up only when
  * none has been stored for this long. A fixed wait refused to save a whole ride
@@ -1545,7 +1547,7 @@ export function createRideFocusStore(
       if (positionKey === lastSuggestionPositionKey) return;
       lastSuggestionPositionKey = positionKey;
       const instant = Date.parse(now());
-      if (instant - lastSuggestionQueryAt < 30_000) return;
+      if (instant - lastSuggestionQueryAt < LOOK_AHEAD_MS) return;
       lastSuggestionQueryAt = instant;
 
       suggestionAbort?.abort();

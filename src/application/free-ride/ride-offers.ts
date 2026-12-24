@@ -51,6 +51,8 @@ export const OFFER_CATALOG_RADIUS_METERS = 40_000;
 /** Home closer than this is not worth an offer: the rider knows the way. */
 export const OFFER_HOME_MIN_METERS = 8_000;
 export const OFFER_LOOP_MINUTES = [45, 90] as const;
+/** Nobody who set off without a plan is looking for the whole day: past this, every mile counts against a route. */
+const OFFER_HALF_DAY_KM = 110;
 
 /** Metres from `point` to the nearest vertex of `line` (lines are dense enough). */
 export function nearestPointMeters(line: readonly Coordinate[], point: Coordinate): number {
@@ -81,7 +83,8 @@ function bearingDegrees(from: Coordinate, to: Coordinate): number {
 
 /**
  * Candidates best first. A shared route scores by how close it is, whether it
- * lies the way the rider is already heading, and how curvy it is; loops fill
+ * lies the way the rider is already heading, how curvy it is, and whether it
+ * takes the whole day; loops fill
  * in between; home comes last unless it is the only thing left. Every skip of
  * a kind pushes that kind further down. Skipped ids never come back.
  */
@@ -102,7 +105,8 @@ export function rankRideOffers(input: {
     if (history.skippedIds.has(id)) continue;
     const joinMeters = nearestPointMeters(route.line, position);
     if (!Number.isFinite(joinMeters) || joinMeters > OFFER_CATALOG_RADIUS_METERS) continue;
-    let score = 100 - (joinMeters / 1_000) * 2 + curvyWeight(route.curvatureSummary, route.distanceKm) * 10;
+    let score = 100 - (joinMeters / 1_000) * 2 + curvyWeight(route.curvatureSummary, route.distanceKm) * 10 -
+      Math.max(0, (route.distanceKm ?? 0) - OFFER_HALF_DAY_KM) * 0.35;
     if (headingDegrees !== null && joinMeters > 500) {
       const nearest = route.line.reduce((best, vertex) =>
         haversine(vertex, position) < haversine(best, position) ? vertex : best);

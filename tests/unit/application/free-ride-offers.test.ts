@@ -37,6 +37,15 @@ function route(id: string, eastKm: number, extra: Partial<OfferCatalogRoute> = {
 }
 
 describe("ride offers: ranking", () => {
+  it("offers an afternoon before a whole day", () => {
+    const ranked = rankRideOffers({
+      position: HERE, headingDegrees: null, home: null, history: EMPTY_OFFER_HISTORY,
+      catalog: [route("all-day", 1, { distanceKm: 240 }), route("afternoon", 6, { distanceKm: 90 })],
+    }).map(({ id }) => id);
+    expect(ranked[0]).toBe("catalog:afternoon");
+    expect(ranked.indexOf("loop:45")).toBeLessThan(ranked.indexOf("catalog:all-day"));
+  });
+
   it("puts a nearby curvy shared route first, then loops, and home last", () => {
     const offers = rankRideOffers({
       position: HERE,
