@@ -1089,6 +1089,9 @@ export function RideFocus({
     Not before the ride begins, though: from the driveway the way is the few feet
     to the route, and a new route would throw away the ride just picked.
   */
+  // Before the first match the same needle stands beside "Head to the route".
+  const where = headBack ?? (toRoute !== null && navigation?.position.coordinate != null
+    ? whereLine(availableRouteLine, navigation.position.coordinate, navigation.position.headingDegrees) : null);
   const besideStart = toRoute !== null && headBack !== null && headBack.meters <= BESIDE_ROUTE_METERS;
   const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart && !findingStart && !(next && farFromStart !== null);
   // Stopped at the end of the ride: the one thing left to do sits on the card.
@@ -1097,6 +1100,7 @@ export function RideFocus({
     ((guidance.maneuver.glyph === "arrive" && guidance.maneuver.distanceText === "Now") || (remainingMeters !== null && remainingMeters <= ARRIVED_METERS)) &&
     (navigation.position.speedMps ?? 0) < ARRIVED_SPEED_MPS;
   const doneText = rideDoneText(recordingHud);
+  const towardsStart = toRoute !== null && !findingStart && where?.degrees != null;
   // The reroute's own status lives inside the card as one small line (never a pill).
   // While the way to a far-off start is found the card says only that, as its one line.
   const cardTitle = findingStart ? rerouteMessage : toRoute;
@@ -1173,6 +1177,7 @@ export function RideFocus({
             data-kind={guidance.kind}
             /* Not on the line yet is one plain column: there is no arrow to draw. */
             data-reason={guidance.kind !== "suspended" ? undefined : cardTitle !== null ? "to-route" : guidance.reason}
+            data-towards={towardsStart || undefined}
             data-compact={guidance.kind === "suspended" ? "true" : undefined}
             data-size={nextTurnSize === "small" ? "small" : undefined}
             /*
@@ -1329,9 +1334,9 @@ export function RideFocus({
                   way the route is, and the one thing to tap if the rider would
                   rather have a new route from here.
                 */}
-                {cardTitle === null ? (
+                {cardTitle === null || towardsStart ? (
                   <span className="og-ride__maneuver-symbol">
-                    <WhereGlyph degrees={headBack?.degrees ?? null} />
+                    <WhereGlyph degrees={where?.degrees ?? null} />
                   </span>
                 ) : null}
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">
@@ -1360,6 +1365,7 @@ export function RideFocus({
               </>
             ) : (
               <>
+                {towardsStart ? <span className="og-ride__maneuver-symbol"><WhereGlyph degrees={where.degrees} /></span> : null}
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">
                   <span data-testid={gpsUnavailable ? "ride-warning-gps-unavailable" : undefined}>{cardTitle ?? guidance.text}</span>
                 </p>

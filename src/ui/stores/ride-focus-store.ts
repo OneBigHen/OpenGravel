@@ -1893,6 +1893,7 @@ export function createRideFocusStore(
       }
 
       const routeLine = await loadRouteLine(plan.routeGeometryRef);
+      if (!stillBound(applied.state)) { set(guided ? { rerouteBusy: false, rerouteMessage: null } : { returnBusy: false, freeRideStatusMessage: null }); return; }
       await syncNavigationEngine(applied.state);
       const boundNavigation = controller.navigationState() ?? deriveSessionNavigation(applied.state, { now: now() });
       const routeScene = buildRideScene({
@@ -2018,10 +2019,21 @@ export function createRideFocusStore(
       return line;
     }
 
-    /** Loads the active route line the pointer named, once, and says when it did not. */
+    /** Whether the ride still follows the route it had in `state`. */
+    function stillBound(state: RideSessionState): boolean {
+      const now = controller.snapshot();
+      return running && now?.sessionId === state.sessionId && now.plan.route?.routeId === state.plan.route?.routeId;
+    }
+
+    let lineLoads = 0;
+    /**
+     * Loads the active route line the pointer named, once, and says when it did not.
+     * A slow read never puts an older line back over the one asked for after it.
+     */
     async function loadRouteLine(ref: GeometryRef | null): Promise<readonly Coordinate[] | null> {
+      const load = ++lineLoads;
       const line = await resolveRouteLine(ref);
-      if (!running) return line;
+      if (!running || load !== lineLoads) return line;
       set({ routeLine: line ?? NO_COORDINATES, routeLineAvailable: line !== null });
       return line;
     }
@@ -2618,6 +2630,8 @@ export function createRideFocusStore(
           return;
         }
         const routeLine = await loadRouteLine(plan.routeGeometryRef);
+        // Another route was bound while this line was read: that one leads now.
+        if (!stillBound(applied.state)) { set({ returnBusy: false, freeRideStatusMessage: null }); return; }
         await syncNavigationEngine(applied.state);
         const boundNavigation = controller.navigationState() ?? deriveSessionNavigation(applied.state, { now: now() });
         const routeScene = buildRideScene({
@@ -2781,6 +2795,8 @@ export function createRideFocusStore(
         }
         plannedFrom = { sessionId: state.sessionId, coordinate: navigation.position.coordinate };
         const routeLine = await loadRouteLine(plan.routeGeometryRef);
+        // Another route was bound while this line was read: that one leads now.
+        if (!stillBound(applied.state)) { if (rerouteAbort === null) set({ rerouteBusy: false, findingStart: false, rerouteMessage: null }); return; }
         await syncNavigationEngine(applied.state);
         const boundNavigation = controller.navigationState() ?? deriveSessionNavigation(applied.state, { now: now() });
         rerouteMessageAt = Date.parse(now());

@@ -31,15 +31,15 @@ function clock(): { now(): string; advance(ms: number): void } {
 
 function source(): {
   readonly source: PositionSource;
-  fix(eastMeters: number, observedAt: string): void;
+  fix(eastMeters: number, observedAt: string, northMeters?: number): void;
   deviation(offRoute: boolean): void;
 } {
   let observer: PositionSourceObserver | null = null;
   return {
     source: { permission: async () => "granted", watch: (next) => { observer = next; return { stop: () => undefined }; } },
-    fix(eastMeters, observedAt) {
+    fix(eastMeters, observedAt, northMeters = 0) {
       observer?.position({
-        coordinate: { lon: START_LON + eastMeters / METERS_PER_DEGREE_LON, lat: LAT },
+        coordinate: { lon: START_LON + eastMeters / METERS_PER_DEGREE_LON, lat: LAT + northMeters / 111_195 },
         observedAt,
         accuracyMeters: 5,
         headingDegrees: 90,
@@ -233,6 +233,31 @@ describe("a surface prompt never cuts off a turn", () => {
     await flushing;
     expect(events).toEqual(["turn:Ridge Road", "text:Gravel ahead."]);
     await engine.stop();
+  });
+});
+
+describe("a turn still being spoken stops when the rider leaves the route", () => {
+  it.each(["the web matcher", "a native source"])("as judged by %s", async (judge) => {
+    const cancel = vi.fn();
+    const speech: SpeechPort = { speak: () => new Promise<void>(() => undefined), cancel };
+    const { time, bindingA, controller, positions } = await guidedRide();
+    const engine = createRideNavigationEngine({
+      session: controller, route: routeFor(bindingA, "instr_left_behind"), positionSource: positions.source, speech, now: time.now,
+    });
+    await engine.start();
+    time.advance(1_000);
+    positions.fix(450, time.now());
+    await Promise.resolve();
+    expect(cancel).not.toHaveBeenCalled();
+    if (judge === "a native source") positions.deviation(true);
+    else for (let step = 1; step <= 12 && controller.snapshot()?.offRouteState !== "off-route"; step += 1) {
+      time.advance(1_000);
+      positions.fix(450, time.now(), step * 40);
+      await Promise.resolve();
+    }
+    expect(controller.snapshot()?.offRouteState).toBe("off-route");
+    expect(cancel).toHaveBeenCalled();
+    void engine.stop();
   });
 });
 

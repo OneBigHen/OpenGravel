@@ -138,6 +138,10 @@ public enum OpenGravelRouteMapper {
             let text = road.map { "Continue onto \($0)" } ?? "Continue straight"
             return Cue(text: text, banner: road ?? "Continue", type: .continue, modifier: .straight)
         case .turn, .arrive:
+            // No road named: the ride's own line doubles back. Said as what it does, never as an order.
+            if maneuver.maneuver == .uturn, road == nil {
+                return Cue(text: "The route turns back", banner: "The route turns back", type: .turn, modifier: .uTurn)
+            }
             let (verb, modifier) = turnWords(maneuver.maneuver)
             let text = road.map { "\(verb) onto \($0)" } ?? verb
             return Cue(text: text, banner: road ?? verb, type: .turn, modifier: modifier)

@@ -10,6 +10,7 @@
  */
 
 import type { ProviderCandidate, ProviderRouteRequest } from "@/application/planner/route-provider";
+import { TURN_BACK_CHECK } from "@/application/ride-session/guided-reroute";
 import { chainage, nearestAlong, pointAlong } from "@/application/ride-session/rejoin-splice";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
@@ -22,6 +23,8 @@ export interface FakeConnectorOptions {
   readonly speedMps?: number;
   /** Extra seconds added to every connector (to force the "too slow" fallback). */
   readonly extraSeconds?: number;
+  /** The planned road may not be ridden backwards: the way back to a point behind goes this much further. */
+  readonly oneWayExtraMeters?: number;
 }
 
 export interface FakeConnectorProvider {
@@ -117,7 +120,14 @@ export function createFakeConnectorProvider(options: FakeConnectorOptions): Fake
       const isConnector = haversine(onLine.coordinate, request.destination) < 5 && along < (chain.at(-1) as number) - 1;
       let geometry: Coordinate[];
       let instructions: RouteInstruction[];
-      if (isConnector) {
+      if (request.requestId.endsWith(TURN_BACK_CHECK)) {
+        // Back along the planned road, as a two-way road allows.
+        const from = nearestAlong(options.line, chain, request.origin);
+        const behind = options.line.filter((_, index) => (chain[index] as number) > along && (chain[index] as number) < from).reverse();
+        geometry = [request.origin, ...behind, request.destination];
+        const meters = pathMeters(geometry) + (options.oneWayExtraMeters ?? 0);
+        instructions = [{ text: "Head back", type: "depart", geometryIndex: 0, distanceMeters: meters, durationSeconds: meters / speed }];
+      } else if (isConnector) {
         const segmentStart = chain[onLine.segmentIndex] as number;
         const before = pointAlong(options.line, chain, Math.max(segmentStart, along - 150)).coordinate;
         const detours = request.avoidPolygons.flatMap((ring) => roundRing(request.origin, before, ring));

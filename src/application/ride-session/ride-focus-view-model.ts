@@ -587,8 +587,8 @@ function maneuverCopy(
       const action =
         instruction.maneuver === null
           ? "Turn"
-          // With no road named it is the ride's own line doubling back: what it does, not a promise about the spot.
-          : instruction.maneuver === "uturn" && !instruction.roadName?.trim() ? "Turn back" : MANEUVER_ACTION[instruction.maneuver] ?? "Turn";
+          // With no road named it is the ride's own line doubling back: what it does, never an order to turn round there.
+          : instruction.maneuver === "uturn" && !instruction.roadName?.trim() ? "The route turns back" : MANEUVER_ACTION[instruction.maneuver] ?? "Turn";
       return { actionText: action, roadPreposition: "onto" };
     }
   }

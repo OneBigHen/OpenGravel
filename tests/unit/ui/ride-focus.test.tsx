@@ -50,6 +50,7 @@ import { asSessionInstructionId } from "@/domain/ride-session/ids";
 import type { SessionNavigationState } from "@/domain/ride-session/navigation";
 import {
   instructionIssuedEvent,
+  modeChangedEvent,
   offRouteChangedEvent,
   positionUpdatedEvent,
 } from "@/domain/ride-session/create";
@@ -815,6 +816,7 @@ async function offRouteHarness(options: {
   readonly position?: "fresh" | "poor";
   readonly reroutePlanner?: GuidedReroutePlanner;
   readonly ridePacks?: RidePackLookup;
+  readonly readRouteLine?: RideFocusStoreOptions["readRouteLine"];
 } = {}): Promise<Harness> {
   const harnessed = await harness({
     position: options.position ?? "fresh",
@@ -828,6 +830,7 @@ async function offRouteHarness(options: {
     }),
     ...(options.reroutePlanner === undefined ? {} : { reroutePlanner: options.reroutePlanner }),
     ...(options.ridePacks === undefined ? {} : { ridePacks: options.ridePacks }),
+    ...(options.readRouteLine === undefined ? {} : { readRouteLine: options.readRouteLine }),
   });
   await act(async () => {
     await harnessed.controller.dispatch(offRouteChangedEvent("off-route", NOW));
@@ -843,6 +846,8 @@ describe("starting a little way off the line", () => {
       routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
     }) });
     expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
+    // Which way, on the same needle as off the route.
+    expect(screen.getByTestId("ride-where-glyph")).toHaveAttribute("data-known", "true");
     expect(screen.queryByText(/Finding you on the route/)).toBeNull();
     expect(screen.queryByTestId("ride-off-route-actions")).toBeNull();
   });
@@ -1010,6 +1015,26 @@ describe("off the route: the recovery is on the card (DV-10)", () => {
     expect(hosts.hosts[0]?.fits.length).toBe(fits);
     // The distance to the ride, not to the point 2 miles on where the plans join.
     expect(store.getState().rerouteMessage).toBe("Back on your ride in 0.2 mi");
+  });
+
+  it("a slow read of an older line never comes back over the newer route", async () => {
+    const newer: readonly Coordinate[] = [{ lon: -75.44, lat: 40.14 }, { lon: -75.41, lat: 40.1 }];
+    let slow: (line: readonly Coordinate[]) => void = () => undefined;
+    const { store, controller } = await offRouteHarness({
+      reroutePlanner: { plan: vi.fn(async () => WAY_BACK) },
+      readRouteLine: async (ref) => ref === "geo_way_back" ? new Promise((resolve) => { slow = resolve; }) : ref === "geo_newer" ? newer : LINE,
+    });
+    let first: Promise<void> = Promise.resolve();
+    await act(async () => {
+      first = store.getState().reroute(undefined, { automatic: true });
+      await waitFor(() => expect(controller.snapshot()?.plan.route?.routeId).toBe("route_way_back"));
+      await controller.dispatch(modeChangedEvent("guided", NOW, { planningGeneration: 42, routeId: asRouteCandidateId("route_newer") }));
+      slow(LINE);
+      await first;
+    });
+    expect(store.getState().rerouteBusy).toBe(false);
+    expect(store.getState().rerouteMessage).toBeNull();
+    expect(controller.snapshot()?.plan.route?.routeId).toBe("route_newer");
   });
 
   it("leaves a map the rider is reading alone when the ride re-plans by itself", async () => {
@@ -3668,7 +3693,7 @@ describe("the redesigned ride screen (/?ui=next)", () => {
     expect(await near({ kind: "roundabout", maneuver: null, exitNumber: 2 })).toBe("Take the 2nd exit onto Bake Oven Rd");
     expect(await near({ kind: "turn", maneuver: "uturn" })).toBe("Make a U-turn onto Bake Oven Rd");
     // A track that doubles back names no road: said as what the ride does.
-    expect(await near({ kind: "turn", maneuver: "uturn", roadName: null })).toBe("Turn back");
+    expect(await near({ kind: "turn", maneuver: "uturn", roadName: null })).toBe("The route turns back");
   });
 
   it("leaves today's turn card alone", async () => {

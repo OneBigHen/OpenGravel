@@ -31,12 +31,20 @@ const MAX_UNKNOWN_SHARE = 0.5;
 /** Said where the router knows no turns: "Continue on the line on the map". */
 export const UNROUTED_ROAD = "the line on the map";
 /** Said where the ride itself doubles back. It is what the track does, not a promise that a U-turn is allowed there. */
-export const TRACK_TURNS_BACK = "The track turns back";
-/** A real turnaround runs back over its own road this far, and this near to it. */
-const BACK_METERS = [60, 100, 150] as const;
+export const TRACK_TURNS_BACK = "The route turns back";
+/** A real turnaround runs back over its own road this far, and this near to it: from the tip on, or it is a block ridden round. */
+const BACK_METERS = [15, 30, 60, 100, 150] as const;
 const BACK_APART_METERS = 12;
-/** Two recordings of one road can sit further apart: enough only where the router says U-turn too. */
-const BACK_APART_CONFIRMED_METERS = 25;
+/** Where the router says U-turn too, a shorter one counts, and so do two recordings that sit further apart. */
+const BACK_CONFIRMED = [{ metres: [15, 30], apart: BACK_APART_METERS }, { metres: [60, 100, 150], apart: 25 }] as const;
+/** Two turnarounds this close undo each other: one bad fix, or a wobble at a stop. */
+const BACK_AND_ON_METERS = 400;
+/** The matcher's own detour ends where its two ways stop lying on each other. */
+const SPUR_APART_METERS = 10;
+/** At a narrow fork the two ways lie together this far past the junction. */
+const SPUR_BASE_METERS = 30;
+/** The line has to bend this much where the matcher overshot, or there is no turn there. */
+const REAL_BEND_DEGREES = 35;
 /** A turn this close to a corner of the line sits on it; otherwise the line gets a point there. */
 const SAME_POINT_METERS = 10;
 
@@ -92,10 +100,13 @@ function cornerNear({ along }: Measured, at: number): number {
 }
 
 /** Whether the line runs back over itself from `at`. A hairpin's two legs spread; a turnaround's do not. */
-function turnsBackAt({ line, along }: Measured, at: number, apart: number): boolean {
+function turnsBackAt({ line, along }: Measured, at: number, metres: readonly number[], apart: number): boolean {
   const tip = pointAt(line, along, at);
-  return at >= BACK_METERS[0] && along.at(-1)! - at >= BACK_METERS[0] && BACK_METERS.every((meters) => {
-    if (at < meters || along.at(-1)! - at < meters) return true;
+  const room = Math.min(at, along.at(-1)! - at);
+  // The ends of the ride may cut the longer looks short, never the first real one.
+  if (room < Math.min(60, metres.at(-1)!)) return false;
+  return metres.every((meters) => {
+    if (room < meters) return true;
     const [before, after] = [pointAt(line, along, at - meters), pointAt(line, along, at + meters)];
     return haversine(before, after) <= apart && haversine(tip, before) > meters * 0.6;
   });
@@ -106,9 +117,29 @@ function turnarounds(rider: Measured): readonly number[] {
   const out: number[] = [];
   for (let index = 1; index < rider.line.length - 1; index += 1) {
     const at = rider.along[index]!;
-    if (at - (out.at(-1) ?? -Infinity) > BACK_METERS[0] && turnsBackAt(rider, at, BACK_APART_METERS)) out.push(at);
+    if (at - (out.at(-1) ?? -Infinity) > 60 && turnsBackAt(rider, at, BACK_METERS, BACK_APART_METERS)) out.push(at);
   }
-  return out;
+  // Back and on again at once goes nowhere: neither is a turnaround.
+  return out.filter((at, index) => !(at - (out[index - 1] ?? -Infinity) < BACK_AND_ON_METERS || (out[index + 1] ?? Infinity) - at < BACK_AND_ON_METERS));
+}
+
+/** How far the matcher's path lies on itself either side of its U-turn: the side trip it made up. */
+function spurAround(path: Measured, at: number): number {
+  const room = Math.min(at, path.along.at(-1)! - at);
+  let reach = 0;
+  for (let meters = 5; meters <= room; meters += 5) {
+    if (haversine(pointAt(path.line, path.along, at - meters), pointAt(path.line, path.along, at + meters)) > SPUR_APART_METERS) break;
+    reach = meters;
+  }
+  return reach;
+}
+
+/** Degrees the line bends at `at`, clockwise. */
+function bendAt({ line, along }: Measured, at: number): number {
+  const here = pointAt(line, along, at);
+  const heading = (from: Coordinate, to: Coordinate): number =>
+    (Math.atan2((to.lon - from.lon) * Math.cos((here.lat * Math.PI) / 180), to.lat - from.lat) * 180) / Math.PI;
+  return ((heading(here, pointAt(line, along, at + LOOK_METERS)) - heading(pointAt(line, along, at - LOOK_METERS), here) + 540) % 360) - 180;
 }
 
 /**
@@ -278,31 +309,53 @@ export function turnsAlongLine(
   const { pairs, gapEnds } = walk;
 
   const kept: { readonly at: number; readonly turn: RouteInstruction }[] = [];
-  const back = [...turnarounds(rider)];
+  const own = turnarounds(rider);
+  const back: number[] = [];
+  const isBack = (turn: RouteInstruction): boolean => turn.maneuver === "uturn" || /^make a u-?turn\b/i.test(turn.text);
+  const places = matched.instructions.flatMap((turn) => {
+    const at = turn.geometryIndex === undefined ? undefined : path.along[turn.geometryIndex];
+    return at === undefined || turn.type === "finish" || turn.type === "via" ? [] : [{ turn, at }];
+  });
   let pair = 0;
-  for (const turn of matched.instructions) {
-    if (turn.geometryIndex === undefined || turn.type === "finish" || turn.type === "via") continue;
-    const pathAt = path.along[turn.geometryIndex];
-    if (pathAt === undefined) continue;
+  const near = (pathAt: number): { readonly from: number; readonly to: number } => {
     while (pair < pairs.length - 1 && pairs[pair + 1]!.path <= pathAt) pair += 1;
-    const from = Math.max(kept.at(-1)?.at ?? 0, (pairs[pair]?.rider ?? 0) - LOOK_METERS);
-    const to = (pairs[pair + 1]?.rider ?? total) + LOOK_METERS;
-    // A matcher's U-turn is mostly its own detour: it counts only where the rider's own line doubles back too.
-    if (turn.maneuver === "uturn" || /^make a u-?turn\b/i.test(turn.text)) {
-      const near = rider.along.find((at, index) => index > 0 && at >= from - STEP_REACH_METERS && at <= to + STEP_REACH_METERS
-        && haversine(rider.line[index]!, path.line[turn.geometryIndex!]!) <= STEP_METERS && turnsBackAt(rider, at, BACK_APART_CONFIRMED_METERS));
-      if (near !== undefined && !back.some((at) => Math.abs(at - near) <= STEP_REACH_METERS)) back.push(near);
-      continue;
-    }
+    return { from: Math.max(kept.at(-1)?.at ?? 0, (pairs[pair]?.rider ?? 0) - LOOK_METERS), to: (pairs[pair + 1]?.rider ?? total) + LOOK_METERS };
+  };
+  // The matcher's own side trips, each with the road it came back to. None of their turns are the ride's.
+  const spurs = places.filter(({ turn }) => isBack(turn)).flatMap(({ at }) => {
+    const { from, to } = near(at);
+    const tip = pointAt(path.line, path.along, at);
+    const ridden = rider.along.find((place, index) => index > 0 && place >= from - STEP_REACH_METERS && place <= to + STEP_REACH_METERS
+      && haversine(rider.line[index]!, tip) <= STEP_METERS && BACK_CONFIRMED.some(({ metres, apart }) => turnsBackAt(rider, place, metres, apart)));
+    if (ridden !== undefined) { back.push(ridden); return []; }
+    const reach = spurAround(path, at);
+    return [{ from: at - reach - 5, to: at + reach + 5, base: at + reach }];
+  });
+  pair = 0;
+  for (const { turn, at: pathAt } of places) {
+    if (isBack(turn)) continue;
+    const spur = spurs.find(({ from, to }) => pathAt >= from && pathAt <= to);
+    // Where it overshot a corner, the way back in names the road the ride really takes there.
+    if (spur !== undefined && pathAt < spur.base - SPUR_BASE_METERS) continue;
+    const { from, to } = near(pathAt);
     const at = placeOn(
-      rider, path.line[turn.geometryIndex]!,
-      pointAt(path.line, path.along, pathAt - LOOK_METERS), pointAt(path.line, path.along, pathAt + LOOK_METERS),
+      rider, pointAt(path.line, path.along, pathAt),
+      spur === undefined ? pointAt(path.line, path.along, pathAt - LOOK_METERS) : null, pointAt(path.line, path.along, pathAt + LOOK_METERS),
       LOOK_METERS, from, to,
     );
-    if (at !== null) kept.push({ at: Math.max(kept.at(-1)?.at ?? 0, cornerNear(rider, at)), turn });
+    if (at === null) continue;
+    const bend = spur === undefined ? null : bendAt(rider, at);
+    if (bend !== null && Math.abs(bend) < REAL_BEND_DEGREES) continue;
+    const side = bend === null ? null : bend < 0 ? "left" : "right";
+    kept.push({
+      at: Math.max(kept.at(-1)?.at ?? 0, cornerNear(rider, at)),
+      turn: side === null ? turn : { ...turn, type: "turn", maneuver: side, text: `Turn ${side}${turn.roadName ? ` onto ${turn.roadName}` : ""}` },
+    });
   }
-  if (kept.length === 0) return null;
+  // The line's own turnaround, unless the router's turns already take the rider through it.
+  for (const at of own) if (!back.some((known) => Math.abs(known - at) <= STEP_REACH_METERS) && !kept.some((entry) => Math.abs(entry.at - at) <= LOOK_METERS && entry.turn.type !== "continue")) back.push(at);
   for (const at of back) kept.push({ at, turn: { text: TRACK_TURNS_BACK, type: "turn", maneuver: "uturn", distanceMeters: 0, durationSeconds: 0 } });
+  if (kept.length === 0) return null;
   for (const at of gapEnds) {
     kept.push({ at, turn: { text: `Continue on ${UNROUTED_ROAD}`, type: "continue", roadName: UNROUTED_ROAD, distanceMeters: 0, durationSeconds: 0 } });
   }

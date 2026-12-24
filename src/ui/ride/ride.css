@@ -248,11 +248,11 @@
   padding-right: 48px;
 }
 
-.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"]) {
+.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"], [data-towards]) {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"]) :is(.og-ride__maneuver-suspended, .og-ride__off-route-distance, .og-ride__off-route-actions) {
+.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"], [data-towards]) :is(.og-ride__maneuver-suspended, .og-ride__off-route-distance, .og-ride__off-route-actions) {
   grid-column: 1;
   grid-row: auto;
 }
@@ -2511,13 +2511,13 @@
 
 .og-ride__style[open] > .og-ride__sheet-row { margin-bottom: 8px; }
 
-.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"]) .og-ride__off-route-distance {
+.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"], [data-towards]) .og-ride__off-route-distance {
   grid-column: 1;
   grid-row: auto;
   padding-right: 48px;
 }
 
-.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"]) .og-ride__off-route-actions {
+.og-ride__maneuver[data-kind="suspended"][data-compact="true"]:not([data-reason="off-route"], [data-towards]) .og-ride__off-route-actions {
   grid-column: 1;
   grid-row: auto;
 }
