@@ -656,6 +656,7 @@ the primary button.
 - 2026-12-24: **Three rides, one glance.** Cards and lines carry the same letter and time. A card says its time, the one thing the rider asked for (miles unpaved, or miles of bends), the miles nobody measured, and the road as a strip; the most of what was asked for is bold. Rides and their lines swap together, "Checking more roads" is a spinner and one quiet card, and a ride being touched is never swapped out.
 - 2026-12-24: **An unknown surface is never rounded away.** Any unknown metre is said on the card, the heading, the details, the saved ride, and dashed on the map. "Gravel" is only said of gravel; the rest is "unpaved". No gravel at all says so, with one measured offer from a longer ride. Weather stands above the elevation chart, and a flood watch is called a watch.
 - 2026-12-24: **Turning the phone re-frames the rides**, unless the rider had moved the map. Half open, the rides end above the search row, not behind it.
+- 2026-12-24: **Back by a time.** The question takes a time to be back (or sunset) instead of a length, with stops and spare minutes said apart. Each ride then says what is left over ("24 min spare", amber when it eats the spare or is late) from its own seconds; "+15 min stop" and the clock moving on are arithmetic and never plan again. A ride with no known time says nothing. The question's button stays in reach however long the question gets.
 
 ## Open proposals
 

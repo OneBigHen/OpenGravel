@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { DEFAULT_RESERVE_MINUTES, loopAskFor, nextClockTime, RESERVE_CHOICES, ridingMinutes, STOP_CHOICES, suggestedHomeBy, type HomeBy } from "@/application/planner/home-by";
+import { clockWords, dayWords, toLocalField } from "@/application/planner/leave-time";
+import { formatDuration } from "@/application/planner/measurements";
 import { RIDE_HOURS, ROAD_TASTES, type RoadTaste } from "@/application/planner/ride-set";
 import { Icon } from "@/ui/next/icons";
 import { LeavePicker } from "@/ui/next/LeavePicker";
@@ -12,13 +15,62 @@ export interface RideAsk {
   readonly taste: RoadTaste;
   /** When to leave, or `null` for now. */
   readonly leaveAt: string | null;
+  /** When to be back; the ride's length then follows from it. `null`: `minutes` is the length asked for. */
+  readonly homeBy: HomeBy | null;
 }
 
 const TASTES = Object.keys(ROAD_TASTES) as RoadTaste[];
 
+/** A row of minutes to pick one of. */
+function MinutesRow({ name, legend, choices, value, onChange }: {
+  readonly name: string;
+  readonly legend: string;
+  readonly choices: readonly number[];
+  readonly value: number;
+  readonly onChange: (minutes: number) => void;
+}) {
+  // One tap on "+15 min stop" can make a number that is not on the list.
+  const all = choices.includes(value) ? choices : [...choices, value].sort((a, b) => a - b);
+  return (
+    <fieldset className="og-next__choices" data-kind="minutes">
+      <legend>{legend}</legend>
+      {all.map((minutes) => (
+        <label key={minutes}><input type="radio" name={name} checked={value === minutes} onChange={() => onChange(minutes)} /><span>{minutes}<span className="og-next__mi">{"\u00a0"}min</span></span></label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Back by a time: the time itself, or the sunset, with stops and reserve said apart, and what is left to ride. */
+function BackBy({ home, leaveMs, sunset, onChange }: {
+  readonly home: HomeBy;
+  readonly leaveMs: number;
+  readonly sunset: string | null;
+  readonly onChange: (home: HomeBy) => void;
+}) {
+  const dark = sunset !== null && Date.parse(sunset) > leaveMs ? sunset : null;
+  const left = ridingMinutes(home, leaveMs);
+  const day = dayWords(home.at, leaveMs);
+  return (
+    <div className="og-next__back" data-testid="next-back-by">
+      <div className="og-next__back-at">
+        <input type="time" aria-label="Back by" data-testid="next-back-by-time" value={toLocalField(home.at).slice(11)}
+          onChange={(event) => { const at = nextClockTime(event.target.value, leaveMs); if (at !== null) onChange({ ...home, at }); }} />
+        {dark === null ? null : <button type="button" aria-pressed={home.at === dark} data-testid="next-back-by-dark" onClick={() => onChange({ ...home, at: dark })}>Sunset {clockWords(dark)}</button>}
+      </div>
+      <MinutesRow name="og-next-stops" legend="Stops" choices={STOP_CHOICES} value={home.stopMinutes} onChange={(stopMinutes) => onChange({ ...home, stopMinutes })} />
+      <MinutesRow name="og-next-reserve" legend="Spare" choices={RESERVE_CHOICES} value={home.reserveMinutes} onChange={(reserveMinutes) => onChange({ ...home, reserveMinutes })} />
+      <p className="og-next__told" role="status" data-testid="next-back-by-left">{loopAskFor(home, leaveMs) === null
+        ? "That leaves no time for a ride. Pick a later time." : `Up to ${formatDuration(left * 60)} of riding${home.stopMinutes === 0 ? "" : `, ${home.stopMinutes} min of stops`}${home.reserveMinutes === 0 ? "" : `, ${home.reserveMinutes} min in hand`}${day === "Today" ? "" : `. Back ${day.toLowerCase()}`}.`}</p>
+    </div>
+  );
+}
+
 /** The one question the home asks: how long, and what kind of road. */
-export function AskPanel({ ask, onAsk, onDraw, onFreeRide, onClose }: {
+export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }: {
   readonly ask: RideAsk;
+  /** Sunset on the day a ride leaves (`null` is now), or `null` when that is not known. */
+  readonly sunsetFor: (leaveAt: string | null) => string | null;
   readonly onAsk: (ask: RideAsk) => void;
   /** A blank map with the pen already in hand. */
   readonly onDraw: () => void;
@@ -27,6 +79,11 @@ export function AskPanel({ ask, onAsk, onDraw, onFreeRide, onClose }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(ask);
+  // Read once: the minutes left must not tick under a thumb.
+  const [openedMs] = useState(() => Date.now());
+  const leaveMsOf = (leaveAt: string | null): number => (leaveAt === null ? openedMs : Date.parse(leaveAt));
+  const leaveMs = leaveMsOf(draft.leaveAt);
+  const { homeBy } = draft;
   useEffect(() => {
     const dialog = ref.current;
     if (dialog === null) return;
@@ -42,9 +99,12 @@ export function AskPanel({ ask, onAsk, onDraw, onFreeRide, onClose }: {
         <fieldset className="og-next__choices" data-kind="time">
           <legend>Time</legend>
           {RIDE_HOURS.map((minutes) => (
-            <label key={minutes}><input type="radio" name="og-next-time" checked={draft.minutes === minutes} onChange={() => setDraft({ ...draft, minutes })} /><span>{minutes / 60} h</span></label>
+            <label key={minutes}><input type="radio" name="og-next-time" checked={homeBy === null && draft.minutes === minutes} onChange={() => setDraft({ ...draft, minutes, homeBy: null })} /><span>{minutes / 60} h</span></label>
           ))}
+          <label data-wide><input type="radio" name="og-next-time" data-testid="next-ask-back-by" checked={homeBy !== null}
+            onChange={() => setDraft({ ...draft, homeBy: { at: suggestedHomeBy(leaveMs), stopMinutes: 0, reserveMinutes: DEFAULT_RESERVE_MINUTES } })} /><span>Back by a time</span></label>
         </fieldset>
+        {homeBy === null ? null : <BackBy home={homeBy} leaveMs={leaveMs} sunset={sunsetFor(draft.leaveAt)} onChange={(home) => setDraft({ ...draft, homeBy: home })} />}
         <fieldset className="og-next__choices" data-kind="road">
           <legend>Roads</legend>
           {TASTES.map((taste) => (
@@ -52,8 +112,10 @@ export function AskPanel({ ask, onAsk, onDraw, onFreeRide, onClose }: {
               <span><strong>{ROAD_TASTES[taste].label}</strong>{ROAD_TASTES[taste].note}</span></label>
           ))}
         </fieldset>
-        <LeavePicker name="next-ask-leave" legend="Leave" leaveAt={draft.leaveAt} onChange={(leaveAt) => setDraft({ ...draft, leaveAt })} />
-        <button type="button" className="og-next__go" data-testid="next-ask-go" onClick={() => onAsk(draft)}>Show rides</button>
+        <LeavePicker name="next-ask-leave" legend="Leave" leaveAt={draft.leaveAt} onChange={(leaveAt) => setDraft({ ...draft, leaveAt,
+          // The same clock time, on the day the ride now leaves.
+          homeBy: homeBy === null ? null : { ...homeBy, at: nextClockTime(toLocalField(homeBy.at).slice(11), leaveMsOf(leaveAt)) ?? homeBy.at } })} />
+        <div className="og-next__ask-foot"><button type="button" className="og-next__go" data-testid="next-ask-go" disabled={homeBy !== null && loopAskFor(homeBy, leaveMs) === null} onClick={() => onAsk(draft)}>Show rides</button></div>
         <div className="og-next__also">
           <button type="button" onClick={onDraw}><Icon name="draw" />Draw a route</button>
           <Link href="/rides"><Icon name="file" />Open a GPX</Link>

@@ -78,6 +78,7 @@ describe("the numbers on a ride's card", () => {
     expect(measuredSurface(ride({ gravel: 24.4 }))).toEqual({ value: "24", unit: "mi gravel" });
     // Gravel and dirt together are neither: they are what is not paved.
     expect(measuredSurface(ride({ gravel: 1, dirt: 1.5 }))).toEqual({ value: "2.5", unit: "mi unpaved (1 gravel)" });
+    expect(measuredSurface(ride({ gravel: 15, dirt: 0.2 }))).toEqual({ value: "15", unit: "mi unpaved (mostly gravel)" });
     expect(measuredSurface(ride({}))).toEqual({ value: null, unit: "all paved" });
     // Pavement read from the kind of road is not pavement somebody saw.
     expect(measuredSurface({ ...ride({}), inferred: 3 * MILE })).toEqual({ value: null, unit: "paved" });

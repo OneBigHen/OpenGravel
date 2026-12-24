@@ -10,13 +10,32 @@
 .og-next__nums [data-best] { font-weight: 700; color: var(--og-ink); }
 .og-next__pager .og-next__nums { flex-direction: column; align-items: start; align-self: start; gap: 2px; }
 .og-next__pager .og-next__nums b { font-size: var(--og-text-headline); }
+.og-next__nums [data-tone="fits"] { color: var(--og-ink); font-weight: 700; }
+.og-next__nums [data-tone="warn"] { color: var(--og-warn); font-weight: 700; }
 .og-next__strip { align-self: end; width: 100%; height: 6px; }
 .og-next__strip path { fill: none; stroke: var(--og-surface-paved); stroke-width: 6; vector-effect: non-scaling-stroke; }
 .og-next__strip :is([data-surface="gravel"], [data-surface="dirt"]) { stroke: var(--og-map-gold); }
 .og-next__strip [data-surface="unknown"] { stroke: var(--og-surface-unknown); stroke-dasharray: 2 2; }
 .og-next__nums small { margin-top: 1px; font-size: var(--og-text-caption); font-weight: 600; }
+/* Back by a time: the one line under the rides, and its part of the question. */
+.og-next__clock { display: flex; align-items: center; gap: 8px; padding: 6px 16px 0; }
+.og-next .og-next__clock button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--og-ink-2); font: inherit; font-size: var(--og-text-meta); line-height: 1.25; text-align: left; }
+.og-next .og-next__clock b { color: var(--og-ink); }
+.og-next .og-next__clock button + button { flex: none; margin-left: auto; padding: 0 14px; border-radius: var(--og-radius-card); background: var(--og-surface-2); color: var(--og-ink); font-weight: 700; }
+.og-next__choices [data-wide] { grid-column: 1 / -1; }
+.og-next__choices[data-kind="time"] [data-wide] > span { min-height: 48px; font-size: var(--og-text-body); }
+.og-next__choices[data-kind="minutes"] { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 8px; padding-left: 76px; }
+.og-next__choices[data-kind="minutes"] legend { float: left; width: 72px; margin: 0 0 0 -76px; font-size: var(--og-text-meta); line-height: 44px; }
+/* However long the question gets, its answer is in reach. */
+.og-next__ask-foot { position: sticky; z-index: 1; bottom: 0; margin: 12px -16px 0; padding: 0 16px calc(var(--og-safe-bottom) + 10px); background: var(--og-surface); }
+.og-next__ask .og-next__ask-foot .og-next__go { margin-top: 8px; }
+.og-next__choices[data-kind="minutes"] label > span { min-height: 44px; padding: 0 4px; justify-content: center; font-weight: 700; color: var(--og-ink); }
+.og-next__back-at { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
+.og-next__ask .og-next__back-at > * { min-width: 0; white-space: nowrap; height: 52px; padding: 0 14px; border-radius: var(--og-radius-control); background: var(--og-surface-2); color: var(--og-ink); font: 700 var(--og-text-body)/1 var(--og-face-body); }
+.og-next__ask .og-next__back-at input { -webkit-appearance: none; appearance: none; border: 1px solid var(--og-line-strong); background: var(--og-surface); }
+.og-next__ask .og-next__back-at [aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 2px var(--og-selected-ring); }
 @media (max-width: 360px) {
   .og-next--home .og-next__pager .og-next__card { padding-inline: 7px; }
-  .og-next__pager .og-next__mi { display: none; }
+  .og-next__pager .og-next__mi, .og-next__choices .og-next__mi { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .og-next .og-next__pager .og-next__card--wait { animation: none; } }
