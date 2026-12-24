@@ -19,7 +19,7 @@ import { drawnRoutesKey, sceneExtent } from "@/application/map/build-map-scene";
 import type { MapIntent, MapObjectRef, MapPointAction } from "@/application/map/types";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { selectedOfflineRoute } from "@/application/offline/selected-offline-route";
-import { leavesLater, leaveWords } from "@/application/planner/leave-time";
+import { endWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { fullName, minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
@@ -322,6 +322,10 @@ export function NextPlanner({
   // Asking again changes nothing here, so the rider gets rides we do have.
   const outside = viewModel.failed && startError === null && session.error?.code === "outside-coverage";
   const refusal = rideHandoff.outcome === "refused" && !rideStart.resuming ? rideHandoff.message : null;
+  // Leaving now, from here: when it is over. A later or faraway start has a clock of its own.
+  const seconds = ride?.card.durationSeconds;
+  const endsAt = minute === null || later !== null || toStart !== null || rideStart.resuming || seconds === undefined ? null
+    : endWords(loop, Date.parse(minute) + seconds * 1000);
   // Anything to say brings the home back; a ride still being read is not refused yet.
   const handing = mounted && handingOver && problem === null && (refusal === null || rides.length === 0);
 
@@ -395,7 +399,8 @@ export function NextPlanner({
           <div className="og-next__act">
             {ride !== undefined ? <>
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
-                {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</button>
+                {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}
+                {endsAt === null || rideStart.state === "starting" ? null : <small data-testid="next-ends-at">{endsAt}</small>}</button>
               <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={shareName} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}

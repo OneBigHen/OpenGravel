@@ -31,7 +31,7 @@ test("a new ride never runs into the one still open, and one tap goes back to it
   await placeEndpoint(page, "start", RIDE_FIXTURE_DESTINATION);
   await placeEndpoint(page, "finish", RIDE_FIXTURE_START);
   await pressPlan(page);
-  await expect(start).toHaveText("Start", { timeout: 20_000 });
+  await expect(start).toHaveText(/^Start/, { timeout: 20_000 });
   await start.click();
   const back = page.getByTestId("open-ride-back");
   await expect(back).toBeVisible();
