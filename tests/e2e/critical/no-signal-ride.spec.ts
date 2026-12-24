@@ -111,7 +111,7 @@ test("a ride kept for no signal rides in airplane mode: map, line and turns, and
       await page.waitForTimeout(1_200);
     }
     await expect(page.getByTestId("ride-maneuver")).toHaveAttribute("data-reason", "off-route", { timeout: 20_000 });
-    await expect(page.getByTestId("ride-guidance-state")).toHaveText(/Head back|Turn around/);
+    await expect(page.getByTestId("ride-guidance-state")).toHaveText(/Off your route|Route is/);
     await expect(page.getByTestId("ride-reroute-now")).toHaveCount(0);
     await page.waitForTimeout(5_000);
     expect(reroutes).toEqual([]);

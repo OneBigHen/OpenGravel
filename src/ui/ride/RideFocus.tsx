@@ -89,7 +89,7 @@ import { RideOfferCard } from "@/ui/ride/RideOfferCard";
 import { RoadAheadCard } from "@/ui/ride/RoadAheadCard";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
 import { RideCard } from "@/ui/ride/RideCard";
-import { headBackDirection, TO_ROUTE_START_WINDOW_SECONDS, toRouteText, trackGuidance } from "@/application/ride-session/head-back";
+import { TO_ROUTE_START_WINDOW_SECONDS, toRouteText, trackGuidance, whereLine, whereText } from "@/application/ride-session/head-back";
 import { formatManeuverDistance, rideDoneText } from "@/application/ride-session/ride-focus-view-model";
 import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
@@ -271,6 +271,16 @@ function ManeuverGlyph({
       data-glyph={glyph}
     >
       <path d={MANEUVER_GLYPH_PATHS[glyph]} />
+    </svg>
+  );
+}
+
+/** Where the line lies, as a compass needle in a ring: it must never pass for a turn arrow. A ring alone when the direction is unknown. */
+function WhereGlyph({ degrees }: { readonly degrees: number | null }) {
+  return (
+    <svg className="og-ride__maneuver-glyph" viewBox="0 0 48 48" aria-hidden="true" data-testid="ride-where-glyph" data-known={degrees !== null}>
+      <circle cx="24" cy="24" r="20" strokeDasharray="2 6.4" />
+      {degrees === null ? <circle cx="24" cy="24" r="4" /> : <path d="M24 11l9 24-9-6-9 6z" style={{ fill: "currentColor" }} transform={`rotate(${Math.round(degrees)} 24 24)`} />}
     </svg>
   );
 }
@@ -1045,12 +1055,12 @@ export function RideFocus({
   };
 
   const rerouteFixGood = position.quality === "fresh-good";
-  // Which way the route is, from the rider's own heading (never guessed: with no
-  // heading the card says where, not left or right).
+  // Where the route is, from the rider's own heading (with none, no side is named).
+  // Never a maneuver: only the router's way back knows a road that goes there.
   const offRouteHere = terminal === null && guidance.kind === "suspended" && guidance.reason === "off-route";
   const headBack =
     offRouteHere && navigation?.position.coordinate != null
-      ? headBackDirection(availableRouteLine, navigation.position.coordinate, navigation.position.headingDegrees)
+      ? whereLine(availableRouteLine, navigation.position.coordinate, navigation.position.headingDegrees)
       : null;
   // Starting a ride a little way off the line (a parking lot, a driveway): the
   // matcher has not placed the rider yet, so say where the route is instead of
@@ -1058,7 +1068,7 @@ export function RideFocus({
   // match and on a good fix: a mid-ride wobble keeps the neutral line.
   const secondsSinceStart = navigation?.position.observedAt == null ? null : (Date.parse(navigation.position.observedAt) - Date.parse(navigation.startedAt)) / 1000;
   // A reload forgets whether this ride was ever on its line. Only a screen that saw
-  // the start may say "Head to the route"; the rest keep "Turn around" (Codex review).
+  // the start may say "Head to the route"; the rest say where it is (Codex review).
   if (!sawStart && secondsSinceStart !== null && secondsSinceStart <= TO_ROUTE_START_WINDOW_SECONDS) setSawStart(true);
   const toRoute = toRouteText({
     locating: terminal === null && guidance.kind === "suspended" && guidance.reason === "locating",
@@ -1101,14 +1111,7 @@ export function RideFocus({
   const turnWordsHidden = next && guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
     (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn"));
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
-  // A stop's name is not a road to head back to, and an unnamed road has nothing to say.
-  const headBackRoad = navigation?.instruction?.kind === "arrive" ? null : navigation?.instruction?.roadName?.trim() || null;
-  const headBackText =
-    headBack?.glyph === "uturn"
-      ? "Turn around"
-      : headBackRoad === null
-        ? "Head back to the route"
-        : `Head back to ${headBackRoad}`;
+  const headBackText = headBack === null || headBack.side === null ? "Off your route" : whereText("Route", headBack.side);
 
   /*
     Is it recording? Every ride records from Start now (R3-2), so a guided
@@ -1155,7 +1158,7 @@ export function RideFocus({
         {terminal !== null ? null : followingBreadcrumb ? (
           <div className="og-ride__maneuver" data-testid="breadcrumb-guidance" role="status" aria-live="polite">
             {track === null ? <p className="og-ride__maneuver-action">Waiting for location</p> : <>
-              <span className="og-ride__maneuver-symbol"><ManeuverGlyph glyph={track.glyph} /></span>
+              <span className="og-ride__maneuver-symbol">{track.glyph === undefined ? <WhereGlyph degrees={track.towards} /> : <ManeuverGlyph glyph={track.glyph} />}</span>
               <p className="og-ride__maneuver-distance">{formatDistance(track.meters)}</p>
               <p className="og-ride__maneuver-action" data-testid={trackLeft ? "breadcrumb-off-line" : undefined}>{track.text}</p>
             </>}
@@ -1326,7 +1329,7 @@ export function RideFocus({
                 */}
                 {cardTitle === null ? (
                   <span className="og-ride__maneuver-symbol">
-                    <ManeuverGlyph glyph={headBack?.glyph ?? "straight"} />
+                    <WhereGlyph degrees={headBack?.degrees ?? null} />
                   </span>
                 ) : null}
                 <p className="og-ride__maneuver-suspended" data-testid="ride-guidance-state">

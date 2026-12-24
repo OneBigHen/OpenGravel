@@ -30,6 +30,13 @@ const MAX_MISSED_SHARE = 0.15;
 const MAX_UNKNOWN_SHARE = 0.5;
 /** Said where the router knows no turns: "Continue on the line on the map". */
 export const UNROUTED_ROAD = "the line on the map";
+/** Said where the ride itself doubles back. It is what the track does, not a promise that a U-turn is allowed there. */
+export const TRACK_TURNS_BACK = "The track turns back";
+/** A real turnaround runs back over its own road this far, and this near to it. */
+const BACK_METERS = [60, 100, 150] as const;
+const BACK_APART_METERS = 12;
+/** Two recordings of one road can sit further apart: enough only where the router says U-turn too. */
+const BACK_APART_CONFIRMED_METERS = 25;
 /** A turn this close to a corner of the line sits on it; otherwise the line gets a point there. */
 const SAME_POINT_METERS = 10;
 
@@ -82,6 +89,26 @@ function cornerNear({ along }: Measured, at: number): number {
   const index = segmentAt(along, at);
   const nearest = at - along[index]! <= along[index + 1]! - at ? along[index]! : along[index + 1]!;
   return Math.abs(nearest - at) <= SAME_POINT_METERS ? nearest : at;
+}
+
+/** Whether the line runs back over itself from `at`. A hairpin's two legs spread; a turnaround's do not. */
+function turnsBackAt({ line, along }: Measured, at: number, apart: number): boolean {
+  const tip = pointAt(line, along, at);
+  return at >= BACK_METERS[0] && along.at(-1)! - at >= BACK_METERS[0] && BACK_METERS.every((meters) => {
+    if (at < meters || along.at(-1)! - at < meters) return true;
+    const [before, after] = [pointAt(line, along, at - meters), pointAt(line, along, at + meters)];
+    return haversine(before, after) <= apart && haversine(tip, before) > meters * 0.6;
+  });
+}
+
+/** Every place the rider's own line doubles back. */
+function turnarounds(rider: Measured): readonly number[] {
+  const out: number[] = [];
+  for (let index = 1; index < rider.line.length - 1; index += 1) {
+    const at = rider.along[index]!;
+    if (at - (out.at(-1) ?? -Infinity) > BACK_METERS[0] && turnsBackAt(rider, at, BACK_APART_METERS)) out.push(at);
+  }
+  return out;
 }
 
 /**
@@ -251,16 +278,22 @@ export function turnsAlongLine(
   const { pairs, gapEnds } = walk;
 
   const kept: { readonly at: number; readonly turn: RouteInstruction }[] = [];
+  const back = [...turnarounds(rider)];
   let pair = 0;
   for (const turn of matched.instructions) {
     if (turn.geometryIndex === undefined || turn.type === "finish" || turn.type === "via") continue;
-    // The line itself shows where it doubles back; a matcher's U-turn is mostly its own detour.
-    if (turn.maneuver === "uturn" || /^make a u-?turn\b/i.test(turn.text)) continue;
     const pathAt = path.along[turn.geometryIndex];
     if (pathAt === undefined) continue;
     while (pair < pairs.length - 1 && pairs[pair + 1]!.path <= pathAt) pair += 1;
     const from = Math.max(kept.at(-1)?.at ?? 0, (pairs[pair]?.rider ?? 0) - LOOK_METERS);
     const to = (pairs[pair + 1]?.rider ?? total) + LOOK_METERS;
+    // A matcher's U-turn is mostly its own detour: it counts only where the rider's own line doubles back too.
+    if (turn.maneuver === "uturn" || /^make a u-?turn\b/i.test(turn.text)) {
+      const near = rider.along.find((at, index) => index > 0 && at >= from - STEP_REACH_METERS && at <= to + STEP_REACH_METERS
+        && haversine(rider.line[index]!, path.line[turn.geometryIndex!]!) <= STEP_METERS && turnsBackAt(rider, at, BACK_APART_CONFIRMED_METERS));
+      if (near !== undefined && !back.some((at) => Math.abs(at - near) <= STEP_REACH_METERS)) back.push(near);
+      continue;
+    }
     const at = placeOn(
       rider, path.line[turn.geometryIndex]!,
       pointAt(path.line, path.along, pathAt - LOOK_METERS), pointAt(path.line, path.along, pathAt + LOOK_METERS),
@@ -269,6 +302,7 @@ export function turnsAlongLine(
     if (at !== null) kept.push({ at: Math.max(kept.at(-1)?.at ?? 0, cornerNear(rider, at)), turn });
   }
   if (kept.length === 0) return null;
+  for (const at of back) kept.push({ at, turn: { text: TRACK_TURNS_BACK, type: "turn", maneuver: "uturn", distanceMeters: 0, durationSeconds: 0 } });
   for (const at of gapEnds) {
     kept.push({ at, turn: { text: `Continue on ${UNROUTED_ROAD}`, type: "continue", roadName: UNROUTED_ROAD, distanceMeters: 0, durationSeconds: 0 } });
   }

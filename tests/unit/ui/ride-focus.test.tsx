@@ -863,7 +863,7 @@ describe("starting a little way off the line", () => {
     expect(screen.queryAllByTestId("ride-reroute-now")).toHaveLength(offered);
   });
 
-  it("keeps Turn around / Head back for a ride reopened off the line, long after its start", async () => {
+  it("says where the route is for a ride reopened off the line, long after its start", async () => {
     const databaseName = freshDatabaseName();
     const first = await harness({ databaseName, position: "none" });
     const sessionId = first.controller.snapshot()!.sessionId;
@@ -945,10 +945,10 @@ describe("off the route: the recovery is on the card (DV-10)", () => {
     const { store } = await offRouteHarness({ reroutePlanner: { plan } });
 
     expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-kind", "suspended");
-    // The same card says what to do next, in plain words: no heading is known
-    // here, so it names the road and never guesses left or right.
-    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head back to /);
-    expect(screen.queryByText(/Off the route/)).toBeNull();
+    // The same card says what to do next, in plain words: where the route is,
+    // never a turn nobody checked.
+    expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent("Route is ahead");
+    expect(screen.queryByTestId("ride-maneuver-glyph")).toBeNull();
     // The engine's own measurement, in the maneuver card's feet/mile rule.
     expect(screen.getByTestId("ride-off-route-distance")).toHaveTextContent("200 ft off route");
 
@@ -3425,7 +3425,7 @@ describe("no signal (R3-7)", () => {
       await act(async () => { tick(); });
 
       expect(store.getState()).toMatchObject({ noSignal: true, rerouteAvailable: false });
-      expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head back to /);
+      expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent("Route is ahead");
       expect(screen.queryByTestId("ride-reroute-now")).toBeNull();
       expect(await screen.findByText("No signal, kept ride")).toBeInTheDocument();
 
@@ -3655,7 +3655,7 @@ describe("the redesigned ride screen (/?ui=next)", () => {
   it("near a plain turn the eye gets the road alone; a roundabout exit and a U-turn keep their words", async () => {
     setUiLayout("next");
     const harnessed = await harness({ position: "fresh" });
-    const near = async (facts: { kind: "turn" | "roundabout"; maneuver: "left" | "uturn" | null; exitNumber?: number }): Promise<string> => {
+    const near = async (facts: { kind: "turn" | "roundabout"; maneuver: "left" | "uturn" | null; exitNumber?: number; roadName?: null }): Promise<string> => {
       await act(async () => {
         await harnessed.controller.dispatch(instructionIssuedEvent({
           instructionId: nextInstructionId(), roadName: "Bake Oven Road", distanceMeters: 200, targetStopId: null, ...facts,
@@ -3667,6 +3667,8 @@ describe("the redesigned ride screen (/?ui=next)", () => {
     expect(await near({ kind: "turn", maneuver: "left" })).toBe("Bake Oven Rd");
     expect(await near({ kind: "roundabout", maneuver: null, exitNumber: 2 })).toBe("Take the 2nd exit onto Bake Oven Rd");
     expect(await near({ kind: "turn", maneuver: "uturn" })).toBe("Make a U-turn onto Bake Oven Rd");
+    // A track that doubles back names no road: said as what the ride does.
+    expect(await near({ kind: "turn", maneuver: "uturn", roadName: null })).toBe("Turn back");
   });
 
   it("leaves today's turn card alone", async () => {
