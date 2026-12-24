@@ -16,7 +16,7 @@ import { knownEvidence, unknownEvidence, type EvidenceSource, type EvidenceValue
 import type { Coordinate } from "@/domain/ride/types";
 
 import { dedupeRecords } from "./dedupe";
-import { boxesIntersect, indexRoute, matchRecord } from "./match";
+import { boxesIntersect, indexRoute, matchDesignated, matchRecord } from "./match";
 import { inSeason, roadAuthorityEffect } from "./policy";
 import type { RoadAuthoritySource } from "./road-authority-source";
 import type { BoundingBox, RoadAuthorityGeometry, RoadAuthorityRecord, RoadAuthoritySnapshot, RoadAuthoritySourceInfo } from "./types";
@@ -150,6 +150,9 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
     (sourceId) => precedence.get(sourceId) ?? Number.MAX_SAFE_INTEGER,
   );
 
+  const designated = records.flatMap((record) => record.kind === "motor-vehicle-designation" && record.geometry.type === "line"
+    ? [{ record, rule: `${record.sourceId}|${JSON.stringify(record.motorcycleAccess)}`, line: record.geometry.coordinates }] : []);
+
   return {
     at,
     sources: outcomes,
@@ -201,10 +204,11 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
       let accessUncertain = false;
       const seen = new Set<string>();
       const roadOf = new WeakMap<object, string>();
+      const designations = new Map(matchDesignated(route, designated).map((match, index) => [designated[index]!.record, match]));
       for (const record of records) {
         const recordAuthority = authority.get(record.sourceId);
         if (recordAuthority === undefined) continue;
-        const match = matchRecord(route, record.geometry);
+        const match = designations.get(record) ?? matchRecord(route, record.geometry);
         if (match.strength === "none") continue;
         if (record.kind === "motor-vehicle-designation" && match.strength === "traverses") {
           accessRidden = true;
