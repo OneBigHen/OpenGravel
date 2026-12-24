@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createRoadAuthorityCoordinator } from "@/application/route-intelligence/coordinator";
-import { noticeText, stoppingNotices, type LineCheck } from "@/application/route-intelligence/line-check";
+import { noticeText, stoppingNotices, stopsInShort, type LineCheck, type LineNotice } from "@/application/route-intelligence/line-check";
 import type { RoadAuthoritySource } from "@/application/route-intelligence/road-authority-source";
 import type { RoadAuthorityRecord } from "@/application/route-intelligence/types";
 import { handleRideCheck } from "@/server/ride-check/handler";
@@ -44,6 +44,30 @@ describe("a ready-made ride held against the road authorities", () => {
       source("access", [{ kind: "motor-vehicle-designation", geometry: line, roadName: "Forest Road", motorcycleAccess: { status: "closed", seasons: null } } as Partial<RoadAuthorityRecord>]),
     ])).json()) as LineCheck;
     expect(check.notices.map(({ code }) => code)).toEqual(["access-prohibited", "road-work-on-route"]);
+  });
+
+  it("says where the ride meets the shut road, and what a way around must stay off", async () => {
+    const check = (await (await ask([source("closures", [{}])])).json()) as LineCheck;
+    expect(check.blocks).toHaveLength(1);
+    const { fromMeters, toMeters, avoid } = check.blocks![0]!;
+    expect(fromMeters).toBeGreaterThan(780);
+    expect(toMeters).toBeLessThan(920);
+    expect(avoid).toHaveLength(1);
+    // A long closed road is one stretch with several spots on it, none at its ends, where open roads meet it.
+    const road = { type: "line" as const, coordinates: [{ lon: -75.695, lat: 40.1 }, { lon: -75.685, lat: 40.1 }] };
+    const long = (await (await ask([source("access", [{ kind: "motor-vehicle-designation", geometry: road, roadName: "Forest Road", motorcycleAccess: { status: "closed", seasons: null } } as Partial<RoadAuthorityRecord>])])).json()) as LineCheck;
+    expect(long.blocks).toHaveLength(1);
+    expect(long.blocks![0]!.avoid.length).toBeGreaterThan(2);
+    for (const ring of long.blocks![0]!.avoid) for (const { lon } of ring) { expect(lon).toBeGreaterThan(-75.695); expect(lon).toBeLessThan(-75.685); }
+    // Road work is news, not a stop.
+    expect(((await (await ask([source("closures", [{ kind: "work-zone", description: "One lane." }])])).json()) as LineCheck).blocks).toBeUndefined();
+  });
+
+  it("puts every stop in one short line", () => {
+    const at = (code: LineNotice["code"], mile?: number): LineNotice => ({ code, message: "x", ...(mile === undefined ? {} : { mile }) });
+    expect(stopsInShort([at("road-closure-reported", 48.8), at("access-prohibited", 66.4)])).toBe("Closed at mile 49, motorcycles not allowed at mile 66.");
+    expect(stopsInShort([at("road-closed", 0.8), at("road-closed", 30), at("road-closed", 12), at("road-closed", 50)])).toBe("Closed at mile 0.8, 12, 30 and 1 more.");
+    expect(stopsInShort([at("road-closed", 5), at("road-closed")])).toBeNull();
   });
 
   it("is unknown, never clear, when the feed did not answer", async () => {

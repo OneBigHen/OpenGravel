@@ -257,6 +257,8 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
     router.push("/");
   }
 
+  const bikeLimits = useCallback(() => snapshotOf(activeGarageBike(garageStorage.read())), [garageStorage]);
+
   /** Keep a catalog ride in My rides without leaving the page it was read on. */
   async function saveRide(entry: CatalogEntry): Promise<void> {
     const garage = garageStorage.read();
@@ -283,6 +285,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
           entry={detail}
           variants={detailVariants}
           activeBike={bike}
+          bikeLimits={bikeLimits}
           onUse={(entry, useOptions) => openRideFromExplore(entry, useOptions?.fromAfar === undefined ? {} : { fromAfar: useOptions.fromAfar })}
           onRideToStart={(entry) => openRideFromExplore(entry, { fromHere: true })}
           onSave={saveRide}

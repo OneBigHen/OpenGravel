@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { isPlanningInFlight } from "@/application/planner/planner-view-model";
+import type { WayAround } from "@/application/planner/ride-around";
 import type { PlanningSessionSnapshot } from "@/application/planner/planning-session";
 import {
   ANOTHER_RIDE_OPEN,
@@ -37,8 +38,8 @@ export function usePlannerStartRide(input: {
   readonly sketchError: string | null;
   readonly session: PlanningSessionSnapshot;
   readonly document: RideDocument;
-  /** Asked before every start, by hand or by itself. False: not now, and the caller says why. */
-  readonly mayStart?: () => Promise<boolean>;
+  /** Asked before every start, by hand or by itself. False: not now, and the caller says why. A way around is ridden instead of the ride's own line. */
+  readonly mayStart?: () => Promise<boolean | WayAround>;
 }): {
   readonly rideStart: PlannerRideStart;
   readonly handleStartPressed: () => void;
@@ -57,11 +58,12 @@ export function usePlannerStartRide(input: {
     if (rideActions === undefined || rideHandoff.outcome !== "ready") return;
     setRideStart({ state: "starting", message: null });
     try {
-      if (mayStart !== undefined && !(await mayStart())) {
+      const may = mayStart === undefined || (await mayStart());
+      if (may === false) {
         setRideStart({ state: "idle", message: null });
         return;
       }
-      const outcome = await rideActions.start(rideHandoff.request);
+      const outcome = await rideActions.start(rideHandoff.request, may === true ? undefined : may);
       if (outcome.outcome === "rejected") {
         setRideStart({ state: "idle", message: outcome.message, blockedByOpenRide: outcome.message === ANOTHER_RIDE_OPEN });
         return;

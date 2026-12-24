@@ -43,6 +43,25 @@ test.describe("a library ride's page in the redesign", () => {
     await expect(page.getByTestId("next-ride-lead")).toContainText(name, { timeout: 20_000 });
   });
 
+  test("Start stops at a closed road until the rider has read it", async ({ page }) => {
+    const unknown = { value: null, status: "unknown", confidence: null, provenance: [] };
+    await page.route("**/api/ride-check", (route) => route.fulfill({ json: { closures: unknown, access: unknown, notices: [{ code: "road-closure-reported", message: "Mill Road reported closed: bridge out.", mile: 12 }] } }));
+    await openRide(page);
+    await expect(page.locator("#ride-page-warning")).toContainText("Mile 12: Mill Road reported closed");
+    await page.getByTestId("ride-page-start").click();
+    const gate = page.getByTestId("road-gate");
+    await expect(gate).toContainText("Mill Road reported closed");
+    await expect(page.getByTestId("road-gate-none")).toBeVisible();
+    await page.getByTestId("road-gate-no").click();
+    await expect(gate).toHaveCount(0);
+    await expect(page.getByTestId("ride-page-start")).toBeEnabled();
+    await page.getByTestId("ride-page-start").click();
+    await page.getByTestId("road-gate-anyway").click();
+    // Said once: the home it passes through does not ask the same thing again.
+    await expect(page).toHaveURL(/\/ride$/, { timeout: 60_000 });
+    await expect(page.getByTestId("ride-focus")).toBeVisible();
+  });
+
   test("Start never runs over a ride that is still open", async ({ page }) => {
     await openRide(page);
     await page.getByTestId("ride-page-start").click();

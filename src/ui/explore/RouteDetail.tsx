@@ -10,7 +10,7 @@ import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
 import { approachLabel } from "@/application/ride-session/approach-request";
 import { exploreReturnHref, peekListPosition } from "@/ui/explore/list-position";
 import { staticRouteMapUrl } from "@/application/map/static-map";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 
 import { RoadLocationMap } from "@/ui/explore/RoadLocationMap";
@@ -27,7 +27,7 @@ import {
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
 
-import type { CatalogEntry, CatalogVariantSummary } from "@/application/explore/catalog";
+import { createExploreDerivative, type CatalogEntry, type CatalogVariantSummary } from "@/application/explore/catalog";
 import { formatDistance as formatMiles } from "@/application/planner/measurements";
 import {
   buildPlannedRouteGpx,
@@ -59,8 +59,12 @@ import { RouteCommunity } from "@/ui/explore/RouteCommunity";
 import { RemoveRoute, ShareWithEveryone } from "@/ui/explore/RouteCommunityActions";
 import { AlsoOnLine } from "@/ui/credit/AlsoOnLine";
 import { RideCreditLine } from "@/ui/credit/RideCreditLine";
-import { noticeText, stoppingNotices } from "@/application/route-intelligence/line-check";
+import { noticeText, stoppingNotices, stopsInShort } from "@/application/route-intelligence/line-check";
+import { entryAround } from "@/application/planner/ride-around";
+import type { BikeConstraintSnapshot } from "@/domain/ride/types";
 import { useLineCheck } from "@/ui/explore/use-line-check";
+import { RoadGate, aroundCost } from "@/ui/next/RoadGate";
+import { useRoadGate } from "@/ui/next/useRoadGate";
 import { libraryWorth, RideMore, RideWorth, worthEyebrow } from "@/ui/explore/RideWorth";
 import { RouteStory } from "@/ui/explore/RouteStory";
 import { routeFacts, type RideFact } from "@/ui/explore/route-facts";
@@ -91,6 +95,8 @@ export interface RouteDetailProps {
   readonly preparation?: RoutePreparation;
   /** The rider's active garage bike; the truth and fuel lines use it (EX-02, RS-01). */
   readonly activeBike?: (LongTripBike & RideTruthBike) | null;
+  /** The bike a way around a closed road has to suit. */
+  readonly bikeLimits?: () => BikeConstraintSnapshot;
   readonly preparationProviders?: RegisteredPreparationProviders;
   /** The live map the route is drawn on (towns, roads, terrain); absent falls back to an image. */
   readonly map?: ExploreMapConfig;
@@ -359,6 +365,7 @@ export function RouteDetail({
   preparation: providedPreparation,
   preparationProviders,
   activeBike,
+  bikeLimits,
   map,
   mapboxToken,
 }: RouteDetailProps) {
@@ -540,6 +547,9 @@ export function RouteDetail({
   const lineCheck = useLineCheck(entry.id, entry.geometry, fullGeometry && entry.libraryDetail?.kind !== "area");
   const notices = lineCheck === null || lineCheck === "checking" ? [] : lineCheck.notices;
   const stopping = lineCheck === null || lineCheck === "checking" ? [] : stoppingNotices(lineCheck);
+  // Only a ride somebody else drew can lead onto a shut road: ours are planned around them.
+  const rideIntent = useCallback(() => createExploreDerivative(entry, undefined, bikeLimits?.()).intent, [entry, bikeLimits]);
+  const gate = useRoadGate(next && fullGeometry && entry.libraryDetail?.kind !== "area" ? entry.geometry : null, rideIntent);
   const truth = storedRideTruth({
     check: lineCheck,
     surfaceSummary: entry.surfaceSummary,
@@ -561,6 +571,12 @@ export function RouteDetail({
     } finally {
       setBusy(null);
     }
+  }
+
+  /** Start, once the roads are known to be open or the rider has chosen what to do about them. */
+  async function start(ride: (entry: CatalogEntry) => Promise<void> | void): Promise<void> {
+    const answer = await gate.ask();
+    if (answer !== false) await ride(answer === true ? entry : entryAround(entry, answer));
   }
 
   const noMatchedRoads = entry.roadDetails === undefined || entry.roadDetails.length === 0;
@@ -769,15 +785,16 @@ export function RouteDetail({
     const live = map !== undefined && libraryPlace === null && !(entry.referenceTrack === true && entry.bounds === null && lineHasNoPoints(entry));
     const ridable = ridesHere;
     const startsHere = ridable && libraryRide?.kind !== "area" && onRideToStart !== undefined;
-    const open = (): Promise<void> | void => (toStartLabel === null ? onUse(entry) : onUse(entry, { fromAfar: toStartMeters }));
+    const open = (ride: CatalogEntry = entry): Promise<void> | void => (toStartLabel === null ? onUse(ride) : onUse(ride, { fromAfar: toStartMeters }));
     const farStart = !startsHere || toStartLabel === null ? null : `${toStartLabel.replace(/^.* · /, "")} away. Start guides you there first.`;
     // A followed track was never planned on today's roads: said right under Start, where the rider decides.
     const trackYear = entry.libraryDetail?.track.year ?? null;
     const unchecked = !ridable || entry.referenceTrack !== true ? null
       : `${trackYear === null ? "A shared track" : `Track from ${trackYear}`}: some roads may have changed since.`;
-    // Only the first of what may stop the ride: the rest waits under "The road".
+    // One road in the authorities' words; several, or one with a way around it, in short. "The road" has them all.
+    const short = stopping.length > 1 || gate.around != null ? stopsInShort(stopping) : null;
     const stops = !ridable || stopping.length === 0 ? null
-      : `${noticeText(stopping[0]!)}${stopping.length === 1 ? "" : ` ${stopping.length - 1} more below.`}`;
+      : `${short ?? noticeText(stopping[0]!)}${gate.around == null ? "" : ` A way around ${aroundCost(gate.around)}.`}`;
     const note = [farStart, unchecked].filter((part) => part !== null).join("\n");
     const curves = rideFacts.find((fact) => fact.key === "curvature")?.text ?? null;
     return (
@@ -789,8 +806,8 @@ export function RouteDetail({
         primary={!ridable ? placeAction : (
           <button type="button" className="og-next__go" data-testid={startsHere ? "ride-page-start" : "ride-this"} aria-busy={busy === "start"} disabled={busy !== null || !fullGeometry}
             aria-describedby={[stops === null ? "" : "ride-page-warning", note === "" ? "" : "ride-page-note"].filter((part) => part !== "").join(" ") || undefined}
-            onClick={() => void runAction("start", () => (startsHere ? onRideToStart(entry) : open()))}>
-            {busy === "start" ? "Getting it ready…" : startsHere ? "Start" : entry.referenceTrack === true ? "Follow this track" : "Ride this"}
+            onClick={() => void runAction("start", () => start(startsHere ? onRideToStart : open))}>
+            {busy === "start" ? lineCheck === "checking" ? "Checking the roads…" : "Getting it ready…" : startsHere ? "Start" : entry.referenceTrack === true ? "Follow this track" : "Ride this"}
           </button>
         )}
         save={canSave && ridable ? (
@@ -801,7 +818,7 @@ export function RouteDetail({
         note={note === "" ? null : note}
         farStart={farStart !== null}
         problem={saved ? null : status}
-        overlay={selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}
+        overlay={<>{gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}{selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}</>}
       >
         {fullGeometry ? <RideClimbs entry={entry} source={registry.elevationProfile} /> : null}
         <RoutePreparationSection variant="brief" preparation={preparation} />
@@ -811,7 +828,7 @@ export function RouteDetail({
         {roadsPart}
         {variantsPart}
         {entry.source === "catalog" ? <RouteCommunity routeId={entry.id} /> : null}
-        {startsHere ? <button type="button" className="og-next__row" data-testid="ride-page-open" disabled={busy !== null || !fullGeometry} onClick={() => void runAction("use", open)}>
+        {startsHere ? <button type="button" className="og-next__row" data-testid="ride-page-open" disabled={busy !== null || !fullGeometry} onClick={() => void runAction("use", () => open())}>
           <Icon name="draw" />{busy === "use" ? "Opening…" : "Change stops or see other rides"}</button> : null}
         {canExport ? <button type="button" className="og-next__row" disabled={busy !== null} onClick={exportGpx}><Icon name="file" />Export GPX</button> : null}
         {fullGeometry && (entry.source === "personal" || entry.source === "import") ? <ShareWithEveryone name={entry.name} geometry={entry.geometry} /> : null}

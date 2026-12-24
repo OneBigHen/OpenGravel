@@ -31,6 +31,8 @@ import {
   startBreadcrumbFromPlanner,
   ANOTHER_RIDE_OPEN,
   startRideFromHandoff,
+  requestAround,
+  type RideAround,
   type RideHandoffRequest,
   type RideStartOutcome,
 } from "@/application/ride-session/ride-focus-handoff";
@@ -343,7 +345,7 @@ export function PlannerClient({
   }, [rideSessions]);
 
   const startRide = useCallback(
-    async (request: RideHandoffRequest): Promise<RideStartOutcome> => {
+    async (request: RideHandoffRequest, around?: RideAround): Promise<RideStartOutcome> => {
       // The route being ridden is the one on screen: a better one that is still
       // on its way must not swap it afterwards.
       const shownRoute = planningSessionStore.getState().snapshot.selectedRouteId;
@@ -364,7 +366,8 @@ export function PlannerClient({
       const outcome = await startRideFromHandoff({
         controller: rideSessions.controller,
         pointer: rideSessions.pointer,
-        request: await startTurns.join(request),
+        request: await startTurns.join(around === undefined ? request : requestAround(request, around,
+          (await geometryStore.put({ kind: "line", coordinates: [...around.line] }, { kind: "route", now: new Date().toISOString() })).geometryRef)),
         now: new Date().toISOString(),
         existingSessionId,
         recording: recordingWorkflow,
@@ -380,7 +383,7 @@ export function PlannerClient({
       }
       return outcome;
     },
-    [planningSessionStore, recordingWorkflow, rideInProgress, rideSessions, router, startTurns],
+    [geometryStore, planningSessionStore, recordingWorkflow, rideInProgress, rideSessions, router, startTurns],
   );
   const recordRide = useCallback(
     async (document: RideDocument) => {

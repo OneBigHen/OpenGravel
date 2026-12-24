@@ -345,9 +345,26 @@ export type RecordingPreparationOutcome =
   | { readonly outcome: "ready" }
   | { readonly outcome: "rejected"; readonly message: string };
 
+/** A ride's line with its shut stretches replaced. */
+export interface RideAround {
+  readonly line: readonly Coordinate[];
+  readonly addedSeconds: number;
+}
+
+/** The same ride on another line: turns, limits and surface measured along the old one do not hold for it. */
+export function requestAround(request: RideHandoffRequest, around: RideAround, routeGeometryRef: GeometryRef): RideHandoffRequest {
+  const { rideId, rideRevision, route, itinerary, routeDurationSeconds, plannedName } = request;
+  return {
+    rideId, rideRevision, route, itinerary, routeGeometryRef,
+    ...(routeDurationSeconds === undefined ? {} : { routeDurationSeconds: routeDurationSeconds + around.addedSeconds }),
+    ...(plannedName === undefined ? {} : { plannedName }),
+  };
+}
+
 /** Typed planner actions that cross into physical RideSession ownership. */
 export interface PlannerRideActions {
-  readonly start: (request: RideHandoffRequest) => Promise<RideStartOutcome>;
+  /** `around`: the line to ride instead of the ride's own, with the time it adds. */
+  readonly start: (request: RideHandoffRequest, around?: RideAround) => Promise<RideStartOutcome>;
   readonly record: (document: RideDocument) => Promise<RecordingPreparationOutcome>;
   readonly freeRide: (document: RideDocument) => Promise<RideStartOutcome>;
   readonly startBreadcrumb?: (document: RideDocument) => Promise<RideStartOutcome>;

@@ -15,9 +15,9 @@ import type { Coordinate } from "@/domain/ride/types";
 import type { RoadAuthorityGeometry } from "./types";
 
 /** A route point within this of a record's line rides that road. */
-const ON_ROAD_METERS = 20;
+export const ON_ROAD_METERS = 20;
 /** A point record this close to the route is on it. */
-const NEAR_POINT_METERS = 30;
+export const NEAR_POINT_METERS = 30;
 /**
  * A designated road (game lands, state and national forest) counts as ridden
  * only this near and for this long. Pennsylvania's map draws a thousand closed
