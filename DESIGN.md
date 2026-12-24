@@ -612,6 +612,9 @@ the primary button.
 - 2026-12-23 Before the first rides land the map stands at riding distance around the rider, not on their street.
 - 2026-12-23 With a ride on the map, "Where to?" asks one thing first: a new trip, or a stop on this ride. A stop is looked
   for along the ride and each place says its mile. New trip stays the default; "Add a stop" in the details opens on the other.
+- 2026-12-23 The Library opens on rides near where this phone last was, or last planned from. When nobody knows, it asks
+  first, with the states under it; the country's best rides come after and are called that. A day's ride goes before a
+  seven-hour one.
 
 ## Open proposals
 
