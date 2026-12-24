@@ -485,6 +485,8 @@ export interface RideFocusStoreOptions {
   readonly createNavigationEngine?: (
     state: RideSessionState,
     routeLine: readonly Coordinate[],
+    /** The line was just planned from where the rider is, so they are at its start. */
+    routeStartsHere: boolean,
   ) => RideNavigationEngine;
   /** Projects the store-owned active engine without copying its authority into the composition root. */
   readonly telemetryFromEngine?: (
@@ -1978,10 +1980,11 @@ export function createRideFocusStore(
       }
       if (finishingRecording) return;
       if (navigationEngine === null) {
-        const engine = createNavigationEngine(state, line);
+        const routeId = state.plan.route?.routeId ?? null;
+        const engine = createNavigationEngine(state, line, navigationEngineRouteId !== null && routeId !== null && navigationEngineRouteId !== routeId);
         navigationEngine = engine;
         navigationEngineKey = desiredKey;
-        navigationEngineRouteId = state.plan.route?.routeId ?? null;
+        navigationEngineRouteId = routeId;
         const started = await engine.start();
         if (!started) {
           // Keep no dead engine: the next sync retries instead of reusing a
@@ -2316,7 +2319,7 @@ export function createRideFocusStore(
           if (coordinates === null || coordinates.length < 2) throw new Error("Wait for at least two saved GPS points before going back.");
           const saved = await options.saveBacktrack({ rideId: state.plan.rideId, coordinates, now: now() });
           const latest = controller.snapshot();
-          if (latest === null || latest.sessionId !== state.sessionId || latest.recordingId !== state.recordingId || latest.activity === "paused" || latest.activity === "completed") throw new Error("The ride changed. Try Back to start again.");
+          if (latest === null || latest.sessionId !== state.sessionId || latest.recordingId !== state.recordingId || latest.activity === "paused" || latest.activity === "completed") throw new Error("The ride changed. Try going back again.");
           if (latest.activity !== "track") {
             const changed = await changeRoute(modeChangedEvent("track", now()), latest,
               { routeGeometryRef: saved.geometryRef, breadcrumbWaypoints: saved.waypoints });

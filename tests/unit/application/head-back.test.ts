@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { headBackDirection, toRouteText } from "@/application/ride-session/head-back";
+import { headBackDirection, toRouteText, trackGuidance } from "@/application/ride-session/head-back";
 
 /** A road running due north along lon -75.0; the rider sits 150 m east of it. */
 const LINE = [
@@ -66,5 +66,24 @@ describe("toRouteText: starting a little way off the line", () => {
     expect(toRouteText({ ...base, locating: false, offRoute: true, formatDistance: () => "now" })).toBe("Finding you on the route…");
     // Off the line is judged from 35 m, so 38 m must not fall back to "Head back".
     expect(toRouteText({ ...base, locating: false, offRoute: true, position: { lon: -74.99955, lat: 40.005 } })).toMatch(/^Head to the route/);
+  });
+});
+
+describe("trackGuidance: riding a track that has no turns of its own", () => {
+  // South down one road, then west.
+  const line = [{ lon: -75.0, lat: 40.01 }, { lon: -75.0, lat: 40.0 }, { lon: -75.02, lat: 40.0 }];
+  const base = { line, headingDegrees: 180, alongMeters: 0, nextAlongMeters: 2_800, nextName: "Start", offLine: false };
+
+  it("points along the track and counts down the track itself, never a compass bearing", () => {
+    expect(trackGuidance({ ...base, position: line[0]! })).toEqual({ glyph: "straight", meters: 2_800, text: "Follow the track to Start" });
+    expect(trackGuidance({ ...base, position: line[1]!, alongMeters: 1_112 })?.glyph).toBe("right");
+    expect(trackGuidance({ ...base, position: line[0]!, headingDegrees: 0 })?.text).toBe("Turn around to Start");
+  });
+
+  it("says where the track is to a rider who has left it", () => {
+    const east = { lon: -74.998, lat: 40.005 };
+    expect(trackGuidance({ ...base, position: east, offLine: true })?.text).toBe("The track is on your right");
+    expect(trackGuidance({ ...base, position: east, headingDegrees: 90, offLine: true })?.text).toBe("Turn around, the track is behind you");
+    expect(trackGuidance({ ...base, position: east, headingDegrees: null, offLine: true })?.text).toBe("Head back to the track");
   });
 });

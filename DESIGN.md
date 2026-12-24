@@ -638,6 +638,9 @@ the primary button.
   a stop on the way; on a loop the home suggested it is still somewhere to go. The Library leads with rides within a
   morning's reach before better ones farther off, and its map opens on the rider's region when it holds rides.
   "Draw a route" opens where the rider moved the map.
+- 2026-12-24 Riding a track back, the card shows an arrow, the miles left on the track and "Follow the track to Start";
+  off it, which side it is on. Never a compass bearing. "Back the way I came" drops the ride the rider is on, so on a
+  guided ride it takes a second tap that says so.
 
 ## Open proposals
 

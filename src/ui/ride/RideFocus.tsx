@@ -89,7 +89,7 @@ import { RideOfferCard } from "@/ui/ride/RideOfferCard";
 import { RoadAheadCard } from "@/ui/ride/RoadAheadCard";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
 import { RideCard } from "@/ui/ride/RideCard";
-import { headBackDirection, TO_ROUTE_START_WINDOW_SECONDS, toRouteText } from "@/application/ride-session/head-back";
+import { headBackDirection, TO_ROUTE_START_WINDOW_SECONDS, toRouteText, trackGuidance } from "@/application/ride-session/head-back";
 import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
 import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
@@ -148,7 +148,6 @@ import type { RideSafety } from "@/application/safety/ride-safety";
 import { RIDE_METRIC_PRESETS, RIDE_METRIC_REGISTRY } from "@/application/ride-metrics/registry";
 import type { SpotifyPlayerPort } from "@/application/ride-session/ports/spotify-player";
 import type { StoreApi } from "zustand/vanilla";
-import { bearingTo } from "@/domain/breadcrumb/route";
 import { haversine } from "@/domain/geometry/analysis";
 import { RECORDING_STOP_ASK_MS, recordingRowCopy, stopFollowingHint } from "@/ui/ride/recording-row";
 
@@ -409,6 +408,8 @@ export function RideFocus({
   const [mapInsets, setMapInsets] = useState<MapInsets>(NO_INSETS);
   /** Free Ride's "Loop from here" is choosing how long (UX rework 2). */
   const [choosingLoop, setChoosingLoop] = useState(false);
+  /** Going back the way they came drops the ride they are on, so it takes a second tap. */
+  const [leavingRide, setLeavingRide] = useState(false);
   const [insetsReady, setInsetsReady] = useState(false);
   /** The rider opened the sheet (DV-10); some states hold it open by themselves. */
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -619,6 +620,7 @@ export function RideFocus({
   const availableRouteLine = routeLineAvailability(routeLineAvailable, routeLine);
   // The finder ends with its sheet, and never outlives the ride.
   if (finding && (!sheetVisible || terminal !== null)) setFinding(false);
+  if (leavingRide && !sheetVisible) setLeavingRide(false);
   const noSignalRide = useNoSignalRide(store, availableRouteLine, ridePacks);
   // OGV#13: only a guided ride's own route is worth prefetching landmarks,
   // fuel and events along — Free Ride has no fixed line to search a corridor
@@ -732,7 +734,7 @@ export function RideFocus({
       });
       return {
       ...projected,
-      routes: breadcrumbWaypoints === null || recordedLine.length < 2 || navigation?.recordingId === null ? projected.routes : [...projected.routes, { id: asRouteCandidateId("route_recording"), role: null, geometry: recordedLine, state: "travelled" as const }],
+      routes: breadcrumbWaypoints === null || recordedLine.length < 2 || navigation?.recordingId === null ? projected.routes : [{ id: asRouteCandidateId("route_recording"), role: null, geometry: recordedLine, state: "travelled" as const }, ...projected.routes],
       // Optional like the rest of `MapScene`: a ride with nothing to show
       // along it stays exactly the scene it was before OGV#13.
       ...(rideInterest.scenePlaces.length === 0 ? {} : { places: rideInterest.scenePlaces }),
@@ -943,6 +945,11 @@ export function RideFocus({
   const breadcrumbPosition = navigation?.position.quality === "fresh-good" || navigation?.position.quality === "fresh-poor" ? navigation.position.coordinate : null;
   const breadcrumbAlong = progress.fraction === null || breadcrumbWaypoints === null ? 0 : progress.fraction * (breadcrumbWaypoints.at(-1)?.distanceAlongMeters ?? 0);
   const nextBreadcrumb = breadcrumbWaypoints === null ? null : breadcrumbWaypoints.find((point, index) => index > 0 && point.distanceAlongMeters > breadcrumbAlong + 15) ?? breadcrumbWaypoints.at(-1) ?? null;
+  const trackLeft = navigation?.offRouteState === "off-route";
+  const track = !followingBreadcrumb || breadcrumbPosition === null || nextBreadcrumb === null ? null : trackGuidance({
+    line: availableRouteLine, position: breadcrumbPosition, headingDegrees: navigation?.position.headingDegrees ?? null,
+    alongMeters: breadcrumbAlong, nextAlongMeters: nextBreadcrumb.distanceAlongMeters, nextName: nextBreadcrumb.name || "the next waypoint", offLine: trackLeft,
+  });
   const critical = warnings.filter((warning) => warning.severity === "critical");
   const gpsUnavailable = critical.some((warning) => warning.id === "gps-unavailable");
   // A blocked location keeps its Retry row even while an older fix still reads
@@ -1143,10 +1150,10 @@ export function RideFocus({
       <header ref={topRef} className="og-ride__top">
         {terminal !== null ? null : followingBreadcrumb ? (
           <div className="og-ride__maneuver" data-testid="breadcrumb-guidance" role="status" aria-live="polite">
-            {breadcrumbPosition === null || nextBreadcrumb === null ? <p className="og-ride__maneuver-action">Waiting for location</p> : <>
-              <p className="og-ride__maneuver-distance">{formatDistance(haversine(breadcrumbPosition, nextBreadcrumb.coordinate))}</p>
-              <p className="og-ride__maneuver-action">{Math.round(bearingTo(breadcrumbPosition, nextBreadcrumb.coordinate)) % 360}° to {nextBreadcrumb.name || "next waypoint"}</p>
-              {navigation?.offRouteState === "off-route" || navigation?.offRouteState === "rejoining" ? <p className="og-ride__off-route-distance" data-testid="breadcrumb-off-line">Off the line · return to the route</p> : null}
+            {track === null ? <p className="og-ride__maneuver-action">Waiting for location</p> : <>
+              <span className="og-ride__maneuver-symbol"><ManeuverGlyph glyph={track.glyph} /></span>
+              <p className="og-ride__maneuver-distance">{formatDistance(track.meters)}</p>
+              <p className="og-ride__maneuver-action" data-testid={trackLeft ? "breadcrumb-off-line" : undefined}>{track.text}</p>
             </>}
           </div>
         ) : (routeless && guidance.kind === "waiting" && position.tone === "good") || startAlone ? null : (
@@ -1999,7 +2006,7 @@ export function RideFocus({
               <strong data-testid="recording-average-speed">{recording.averageSpeedText}</strong>
             </div>
             <p data-testid="recording-elapsed">{recording.elapsedTimeText} total</p></>}
-            {terminal === null ? <button type="button" className="og-ride__action" data-testid="breadcrumb-back-to-start" disabled={backtrackBusy || recordedLine.length < 2 || navigation?.activity === "paused"} onClick={() => void store.getState().backToStart()}>{backtrackBusy ? "Preparing return…" : "Back to start"}</button> : null}
+            {terminal === null ? <button type="button" className="og-ride__action" data-testid="breadcrumb-back-to-start" disabled={backtrackBusy || recordedLine.length < 2 || navigation?.activity === "paused"} onClick={() => { if (navigation?.activity === "guided" && !leavingRide) { setLeavingRide(true); return; } setLeavingRide(false); void store.getState().backToStart(); }}>{backtrackBusy ? "Preparing return…" : leavingRide ? "Leave this ride and go back" : "Back the way I came"}</button> : null}
             {recording.waitingForFix && terminal === null ? <p role="status">Waiting for the first GPS fix.</p> : null}
             {recording.saveWarningText === null ? null : (
               <div className="og-ride__recording-warning" role="alert" data-testid="recording-save-warning">

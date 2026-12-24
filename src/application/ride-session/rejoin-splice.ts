@@ -438,6 +438,21 @@ export interface RejoinChoiceContext {
   readonly plannedSeconds: (fromMeters: number, toMeters: number) => number;
   /** Good metres (bends or dirt) on the planned line between two points along it. */
   readonly goodMeters: (fromMeters: number, toMeters: number) => number;
+  /** How far the rider gets before they can act on a new turn; 0 when they stand still. */
+  readonly reactionMeters?: number;
+}
+
+/** A way back whose first turn is already gone means another miss and another new route. */
+const TURN_TOO_SOON_MINUTES = 4;
+
+/** Metres from the start of a connector to the first thing the rider has to do. */
+function firstTurnMeters(connector: ConnectorRoute): number {
+  let along = 0;
+  for (const instruction of connector.instructions ?? []) {
+    if (instruction.type !== "continue" && instruction.type !== "depart" && along > 0) return along;
+    along += instruction.distanceMeters;
+  }
+  return Infinity;
 }
 
 /**
@@ -459,7 +474,8 @@ export function chooseRejoin(
   const value = (option: RejoinOption): number => {
     const seconds = option.connector.durationSeconds + context.plannedSeconds(option.target.alongMeters, furthest);
     const skippedKm = context.goodMeters(earliest.target.alongMeters, option.target.alongMeters) / 1000;
-    return -(seconds / 60) * GOOD_KM_PER_MINUTE - skippedKm;
+    const tooSoon = firstTurnMeters(option.connector) < (context.reactionMeters ?? 0) ? TURN_TOO_SOON_MINUTES : 0;
+    return -(seconds / 60 + tooSoon) * GOOD_KM_PER_MINUTE - skippedKm;
   };
   let best = earliest;
   let bestValue = value(earliest);

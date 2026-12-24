@@ -5,6 +5,7 @@
  * answers. Pure: no clock, no map, no store.
  */
 
+import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
 export type HeadBackGlyph = "left" | "right" | "straight" | "uturn";
@@ -70,6 +71,49 @@ export function headBackDirection(
           ? "left"
           : "right";
   return { glyph, meters: best.meters };
+}
+
+/** The road ahead along a track, far enough on to say which way it goes. */
+const TRACK_LOOK_AHEAD_METERS = 50;
+
+/**
+ * Following a recorded or drawn track, which has no turns of its own: the arrow
+ * says which way it goes from here, or where it is when the rider is off it.
+ * A compass bearing ("77° to Start") is no use at a junction.
+ */
+export function trackGuidance(input: {
+  readonly line: readonly Coordinate[];
+  readonly position: Coordinate;
+  readonly headingDegrees: number | null;
+  readonly alongMeters: number;
+  /** Metres along the line of the place it leads to next, and its name. */
+  readonly nextAlongMeters: number;
+  readonly nextName: string;
+  readonly offLine: boolean;
+}): { readonly glyph: HeadBackGlyph; readonly meters: number; readonly text: string } | null {
+  if (input.offLine) {
+    const back = headBackDirection(input.line, input.position, input.headingDegrees);
+    if (back === null) return null;
+    const text = back.glyph === "uturn" ? "Turn around, the track is behind you"
+      : back.glyph === "straight" ? "Head back to the track" : `The track is on your ${back.glyph}`;
+    return { ...back, text };
+  }
+  const meters = Math.max(0, input.nextAlongMeters - input.alongMeters);
+  const ahead = pointOnLine(input.line, Math.min(input.nextAlongMeters, input.alongMeters + TRACK_LOOK_AHEAD_METERS));
+  const glyph = ahead === null ? "straight" : headBackDirection([ahead, ahead], input.position, input.headingDegrees)?.glyph ?? "straight";
+  return { glyph, meters, text: glyph === "uturn" ? `Turn around to ${input.nextName}` : `Follow the track to ${input.nextName}` };
+}
+
+function pointOnLine(line: readonly Coordinate[], alongMeters: number): Coordinate | null {
+  let left = alongMeters;
+  for (let index = 1; index < line.length; index += 1) {
+    const from = line[index - 1]!;
+    const to = line[index]!;
+    const length = haversine(from, to);
+    if (left <= length) return length === 0 ? to : { lon: from.lon + (to.lon - from.lon) * (left / length), lat: from.lat + (to.lat - from.lat) * (left / length) };
+    left -= length;
+  }
+  return line.at(-1) ?? null;
 }
 
 /** Closer than this, a rider not yet placed is only the matcher settling. */
