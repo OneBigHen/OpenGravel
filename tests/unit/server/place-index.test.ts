@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { oneEditApart, openPlaceIndex, plainWords, type PlaceIndex } from "@/server/geocoding/place-index";
+import { handleGeocodeAlong, searchAlong } from "@/server/geocoding/along-search";
 import { handleGeocodeSearch } from "@/server/geocoding/handler";
 import { handleStopsAlong } from "@/server/map-layers/along";
 import { stopsProvider } from "@/server/map-layers/providers";
@@ -176,6 +177,29 @@ describe("stops from our own place index", () => {
     const { body } = await handleStopsAlong({ layer: "fuel", line }, { env: env(), fetch: refuse });
     expect(body).toMatchObject({ available: true, stops: [{ feature: { name: "Shell", detail: "6391 Route 309, Slatington" } }, { feature: { name: "Sunoco", layerId: "fuel" } }] });
     expect((await handleStopsAlong({ layer: "fuel", line: [[-76.4, 40.9], [-76.3, 41]] }, { env: env(), fetch: refuse })).body).toEqual({ available: true, stops: [] });
+  });
+
+  it("answers a rider's own words along the ride they have, by the mile", async () => {
+    const ask = async (body: unknown, found: PlaceIndex | null = index) => handleGeocodeAlong(new Request("https://og.test/api/geocode/along", { method: "POST", body: JSON.stringify(body) }), { index: () => found, env: {} });
+    const line = [[-75.99, 40.5], [-75.99, 40.6], [-75.8, 40.7], [-75.49, 40.65]];
+    const { places } = await (await ask({ q: "wawa", line })).json() as { places: { context: string; alongMeters: number }[] };
+    // Hamburg first, Whitehall at the far end; East Side is nowhere near the road.
+    expect(places.map((place) => place.context)).toEqual([expect.stringContaining("Hamburg"), expect.stringContaining("Whitehall")]);
+    expect(places[0]!.alongMeters).toBeGreaterThan(5_000);
+    expect(places[1]!.alongMeters).toBeGreaterThan(40_000);
+    expect(await (await ask({ q: "wawa", line: [[-76.4, 40.9], [-76.3, 41]] })).json()).toEqual({ places: [] });
+    expect((await ask({ q: "wawa", line }, null)).status).toBe(503);
+    expect((await ask({ q: "w", line })).status).toBe(400);
+    expect((await ask({ q: "wawa" })).status).toBe(400);
+  });
+
+  it("spreads what it lists over the whole ride, not all in the first town", () => {
+    const pumps = Array.from({ length: 40 }, (_, at) => ({ id: `p${at}`, label: `Pump ${at}`, name: `Pump ${at}`, context: "", provider: "og", coordinate: { lat: 40 + (at < 30 ? at / 3000 : (at - 29) / 11), lon: -75 } }));
+    const found = searchAlong(() => pumps, "gas", [[-75, 40], [-75, 41]]);
+    expect(found.length).toBeLessThanOrEqual(10);
+    expect(found.filter((place) => place.coordinate.lat < 40.02)).toHaveLength(2);
+    expect(found.at(-1)!.coordinate.lat).toBeGreaterThan(40.8);
+    expect(found.map((place) => place.alongMeters)).toEqual([...found.map((place) => place.alongMeters!)].sort((a, b) => a - b));
   });
 
   it("never says there is no fuel on ground the file doesn't cover", async () => {

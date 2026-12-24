@@ -610,6 +610,8 @@ the primary button.
 - 2026-12-23 A ride keeps its shape when its stops or its time change: the same roads with the stop worked in stand first, and
   other rides through the stop stand beside it. Taking the stop off gives the ride back.
 - 2026-12-23 Before the first rides land the map stands at riding distance around the rider, not on their street.
+- 2026-12-23 With a ride on the map, "Where to?" asks one thing first: a new trip, or a stop on this ride. A stop is looked
+  for along the ride and each place says its mile. New trip stays the default; "Add a stop" in the details opens on the other.
 
 ## Open proposals
 

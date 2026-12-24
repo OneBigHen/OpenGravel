@@ -478,4 +478,37 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await roads.getByRole("button", { name: /Ride Swamp Creek Road/ }).click();
     await expect(page.getByTestId("next-ask-open")).toContainText("Via Swamp Creek Rd");
   });
+
+  test("with a ride on the map, a place can be a stop on it", async ({ page }) => {
+    const looked: { q: string; line: [number, number][] }[] = [];
+    await page.route("**/api/geocode/along", async (route) => {
+      const body = route.request().postDataJSON() as { q: string; line: [number, number][] };
+      looked.push(body);
+      const [lon, lat] = body.line[Math.floor(body.line.length / 2)]!;
+      await route.fulfill({ json: { places: body.q === "wawa" ? [{ id: "og:1", label: "Wawa, Ottsville, PA", name: "Wawa", context: "8 Durham Rd, Ottsville, PA", coordinate: { lat, lon }, provider: "opengravel", kind: "shop", alongMeters: 20_000 }] : [] } });
+    });
+    const asked: { request: RoutePlanRequestBody["request"]; keepLine?: unknown[] }[] = [];
+    page.on("request", (request) => { if (request.url().includes("/api/route-plan") && request.method() === "POST") asked.push(request.postDataJSON() as (typeof asked)[number]); });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    const where = page.getByTestId("next-where");
+    await expect(where.getByRole("button", { name: "New trip" })).toHaveAttribute("aria-pressed", "true");
+    await where.getByRole("button", { name: "Back to the map" }).click();
+    // "Add a stop" in the details opens the same search, already on the ride.
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-add-stop").click();
+    await expect(where.getByRole("button", { name: "Stop on this ride" })).toHaveAttribute("aria-pressed", "true");
+    // Nothing on the ride by that name: said, and the ordinary answers stand under it.
+    await where.getByRole("combobox").fill("hawk");
+    await expect(where.getByRole("status").filter({ hasText: "None on this ride" })).toBeVisible();
+    await expect(where.getByRole("option").first()).toContainText("Hawk Mountain");
+    await where.getByRole("combobox").fill("wawa");
+    await expect(where.getByRole("option")).toContainText("Mile 12");
+    await where.getByRole("option").click();
+    await expect(where).toHaveCount(0);
+    await expect(page.getByTestId("next-ask-open")).toContainText("Via Wawa");
+    expect(looked.at(-1)!.line.length).toBeGreaterThan(1);
+    await expect.poll(() => asked.at(-1)?.request.stops.length).toBe(1);
+  });
 });
