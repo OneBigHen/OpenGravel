@@ -1,6 +1,6 @@
 /* Keep this stretch: mint is the kept road and nothing else, always with a dot, a name and its miles. */
 :root { --og-kept: rgb(15 107 77); --og-on-kept: rgb(255 255 255); --og-map-kept: rgb(143 240 200); }
-:root[data-theme="night"] { --og-kept: rgb(143 240 200); --og-on-kept: rgb(15 43 33); --og-map-kept: rgb(22 196 140); }
+:root[data-theme="night"] { --og-kept: rgb(38 208 152); --og-on-kept: rgb(8 33 24); --og-map-kept: rgb(38 208 152); }
 .og-next .og-next__clock .og-next__keep { display: flex; flex: 0 1 auto; align-items: center; gap: 7px; min-width: 0; margin-left: auto; padding: 0 14px 0 12px; border-radius: var(--og-radius-pill); background: var(--og-surface-2); color: var(--og-ink); font-weight: 700; }
 .og-next__keep span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .og-next .og-next__clock .og-next__keep b { flex: none; color: var(--og-ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -9,6 +9,7 @@
 .og-next .og-next__clock .og-next__keep[data-kept] b { color: inherit; }
 .og-next__keep[data-kept] i { background: currentColor; }
 .og-next .og-next__clock .og-next__keep:first-child { margin-left: 0; }
+.og-next .og-next__clock .og-next__keep + button { flex: none; padding: 0 14px; }
 .og-next__nums [data-kept] { display: flex; align-items: center; gap: 4px; }
 .og-next__nums [data-kept]::before { content: ""; flex: none; width: 8px; height: 8px; border: 2px solid currentColor; border-radius: var(--og-radius-pill); }
 .og-next__nums [data-kept="kept"]::before { background: var(--og-map-kept); border-color: var(--og-map-kept); }

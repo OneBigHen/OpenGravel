@@ -367,6 +367,42 @@ function unmeasurableReason(
   return null;
 }
 
+/** Every time the route comes within `toleranceMeters` of a point: how far along it is nearest, in riding order. */
+function passesBy(point: Coordinate, line: readonly Coordinate[], toleranceMeters: number): readonly number[] {
+  const passes: number[] = [];
+  let walked = 0;
+  let open: { at: number; off: number } | null = null;
+  for (let index = 0; index + 1 < line.length; index += 1) {
+    const [start, end] = [line[index]!, line[index + 1]!];
+    const meters = haversine(start, end);
+    const foot = projectOnSegment(point, start, end);
+    const off = haversine(point, foot.point);
+    if (off <= toleranceMeters) {
+      if (open === null || off < open.off) open = { at: walked + meters * foot.fraction, off };
+    } else if (open !== null) {
+      passes.push(open.at);
+      open = null;
+    }
+    walked += meters;
+  }
+  return open === null ? passes : [...passes, open.at];
+}
+
+/**
+ * Whether the route really comes by the anchors one after the other. The
+ * nearest *later vertex* of {@link anchorsInOrder} exists for almost any order
+ * on a loop, so a loop taking a road backwards counted as taking it forwards.
+ */
+function ridesInOrder(passes: readonly (readonly number[])[]): boolean {
+  let reached = Number.NEGATIVE_INFINITY;
+  for (const at of passes) {
+    const next = at.find((along) => along > reached);
+    if (next === undefined) return false;
+    reached = next;
+  }
+  return true;
+}
+
 type DirectionVerdict = "honored" | "violated" | "unverifiable";
 
 /**
@@ -382,15 +418,11 @@ function directionVerdict(
 ): DirectionVerdict {
   if (span.direction === "either") return "honored";
   if (span.anchorRefs.length < 2) return "unverifiable";
-  const anchorsResolve = span.anchorRefs.every(
-    (anchor) =>
-      distanceToLineMeters(anchor, route.geometry) <= policy.onRouteToleranceMeters,
-  );
-  if (!anchorsResolve) return "unverifiable";
-  const traversal = anchorTraversalDirection(span.anchorRefs, route.geometry);
-  if (traversal === "both") return "honored";
-  if (traversal === "unmatched") return "unverifiable";
-  return traversal === span.direction ? "honored" : "violated";
+  const passes = span.anchorRefs.map((anchor) => passesBy(anchor, route.geometry, policy.onRouteToleranceMeters));
+  if (passes.some((at) => at.length === 0)) return "unverifiable";
+  const backwards = [...passes].reverse();
+  if (ridesInOrder(span.direction === "forward" ? passes : backwards)) return "honored";
+  return ridesInOrder(span.direction === "forward" ? backwards : passes) ? "violated" : "unverifiable";
 }
 
 const COVERED_DIRECTION_UNKNOWN =

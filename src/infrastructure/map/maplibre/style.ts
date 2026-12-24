@@ -913,7 +913,7 @@ export function keptStretchLayers(palette: MapPalette): readonly MapLayerSpec[] 
       type: "circle",
       source: MAP_SOURCE_IDS.roadSpans,
       filter: equals("kind", "end"),
-      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 5, 15, 8], "circle-color": palette.kept, "circle-stroke-color": palette.ink, "circle-stroke-width": 2.5 },
+      paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 4, 12, 6, 15, 8], "circle-color": palette.kept, "circle-stroke-color": palette.ink, "circle-stroke-width": 2.5 },
     },
   ];
 }
@@ -1167,6 +1167,12 @@ export function nightScrimLayer(): MapLayerSpec {
   };
 }
 
+/** On the ride's line, under its arrows and everything written on it. */
+function withKept(routes: readonly MapLayerSpec[], kept: readonly MapLayerSpec[]): readonly MapLayerSpec[] {
+  const at = routes.findIndex(({ id }) => id === MAP_LAYER_IDS.routeArrow);
+  return at < 0 ? [...routes, ...kept] : [...routes.slice(0, at), ...kept, ...routes.slice(at)];
+}
+
 /** Every non-basemap layer, in draw order. */
 export function overlayLayers(palette: MapPalette): readonly MapLayerSpec[] {
   return [
@@ -1178,8 +1184,7 @@ export function overlayLayers(palette: MapPalette): readonly MapLayerSpec[] {
     ...avoidPreviewLayers(palette),
     ...roadSpanLayers(palette),
     ...roadSpanPreviewLayers(palette),
-    ...routeLayers(palette),
-    ...keptStretchLayers(palette),
+    ...withKept(routeLayers(palette), keptStretchLayers(palette)),
     ...changedSpanLayers(palette),
     ...pointLayers(palette),
     ...riderPositionLayers(palette),

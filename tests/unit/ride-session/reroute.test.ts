@@ -333,6 +333,39 @@ describe("buildRerouteRequest for a loop with its line ahead", () => {
     expect(shaping).not.toContainEqual({ lon: -75.75, lat: 40 });
   });
 
+  describe("with a road the rider keeps", () => {
+    const kept = (anchorRefs: readonly Coordinate[]) => ({ id: "span_kept" as RoadSpanId, mode: "must" as const, direction: "forward" as const, geometryRef: asGeometryRef("geo_kept"), anchorRefs });
+    const loop = (anchorRefs: readonly Coordinate[], stops: readonly StopPoint[] = []): RideIntent => ({ ...rideIntent(), shape: "loop", finish: null, stops, shaping: [], roadSpans: [kept(anchorRefs)] });
+    const ask = async (authoredIntent: RideIntent, alongMeters: number, remainingStopIds: readonly StopId[] = []) => {
+      const built = await buildRerouteRequest({ currentPosition: { lon: -75.69, lat: 40.02 }, authoredIntent, remainingStopIds, completedStopIds: [], aheadLine: lineAhead(loopLine, alongMeters) }, requestContext());
+      if (!built.ok) throw new Error("no request");
+      return built.request;
+    };
+    const TOP: readonly Coordinate[] = [{ lon: -75.72, lat: 40.1 }, { lon: -75.75, lat: 40.1 }, { lon: -75.78, lat: 40.1 }];
+
+    it("still rides through what is left of it, and never makes it a reason for no way back", async () => {
+      const request = await ask(loop(TOP), 11_000);
+      expect(request.roadSpans).toEqual([]);
+      for (const place of TOP) expect(request.shaping).toContainEqual(place);
+      const [first, last] = [request.shaping.findIndex((point) => point.lon === -75.72), request.shaping.findIndex((point) => point.lon === -75.78)];
+      expect(last - first).toBe(2);
+    });
+
+    it("asks only for the part not ridden yet, and for none of it once it is behind", async () => {
+      // Halfway along the top: 8.5 + 11.1 km to the corner, then 4.3 km on.
+      const half = await ask(loop(TOP), 23_900);
+      expect(half.shaping).not.toContainEqual(TOP[0]);
+      expect(half.shaping).toContainEqual(TOP[2]);
+      const past = await ask(loop(TOP), 30_000);
+      for (const place of TOP) expect(past.shaping).not.toContainEqual(place);
+    });
+
+    it("keeps its places before a stop that comes after it", async () => {
+      const request = await ask(loop(TOP, [stop(FUEL, { lon: -75.8, lat: 40.05 })]), 11_000, [FUEL]);
+      expect(request.stops).toEqual([...TOP, { lon: -75.8, lat: 40.05 }]);
+    });
+  });
+
   it("anchors only after the last remaining stop, since stops are ridden first", () => {
     const ahead = lineAhead(loopLine, 5_000);
     const topLeftCorner: Coordinate = { lon: -75.8, lat: 40.1 };

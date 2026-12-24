@@ -132,6 +132,7 @@ function turnInBend(bend: { readonly startMeters: number; readonly endMeters: nu
 import { RideInterestCard } from "@/ui/ride/RideInterestCard";
 import { RideInterestPanel } from "@/ui/ride/RideInterestPanel";
 import { RideBreakLine, createBreakMemory, rideMovingMinutes } from "@/ui/ride/RideBreakLine";
+import { useKeptRoad, type KeptRoadReader } from "@/ui/ride/useKeptRoad";
 import { useRideInterest } from "@/ui/ride/useRideInterest";
 import { useNoSignalRide, type RidePackLookup } from "@/ui/ride/useNoSignalRide";
 import { RideNoSignalChip, RideNoSignalRows } from "@/ui/ride/RideNoSignal";
@@ -156,6 +157,8 @@ export interface RideFocusProps {
   readonly store: StoreApi<RideFocusStore>;
   /** Kept rides (R3-7): with no signal, says whether this line is one. */
   readonly ridePacks?: RidePackLookup;
+  /** The road the rider kept in this ride, drawn on its line. */
+  readonly readKeptRoad?: KeptRoadReader;
   /** The renderer factory, supplied by the composition root (05 §2). */
   readonly mapHostFactory: MapHostFactory;
   readonly basemap?: BasemapMode;
@@ -347,6 +350,7 @@ export function RideFocus({
   exitHref = "/",
   usableRangeMiles = null,
   ridePacks,
+  readKeptRoad,
 }: RideFocusProps) {
   const status = useStore(store, (state) => state.status);
   const statusMessage = useStore(store, (state) => state.statusMessage);
@@ -721,6 +725,7 @@ export function RideFocus({
     return ahead === null ? null : { ...ahead, along };
   }, [progressFraction, routeBendList, routeMeters]);
 
+  const keptRoad = useKeptRoad(navigation?.plan.rideId ?? null, readKeptRoad);
   const scene = useMemo(
     () => {
       const projected = buildRideScene({
@@ -746,12 +751,13 @@ export function RideFocus({
       });
       return {
       ...projected,
+      roadSpans: keptRoad,
       routes: breadcrumbWaypoints === null || recordedLine.length < 2 || navigation?.recordingId === null ? projected.routes : [{ id: asRouteCandidateId("route_recording"), role: null, geometry: recordedLine, state: "travelled" as const }, ...projected.routes],
       // Optional like the rest of `MapScene`: a ride with nothing to show
       // along it stays exactly the scene it was before OGV#13.
       ...(rideInterest.scenePlaces.length === 0 ? {} : { places: rideInterest.scenePlaces }),
     }; },
-    [availableRouteLine, breadcrumbWaypoints, liveSuggestion, navigation, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
+    [availableRouteLine, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
   );
 
   const selectRideInterest = rideInterest.select;

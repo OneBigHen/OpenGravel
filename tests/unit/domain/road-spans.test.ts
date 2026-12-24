@@ -204,6 +204,22 @@ describe("road-span direction matrix", () => {
   });
 });
 
+describe("road-span direction on a loop", () => {
+  const corners: readonly Coordinate[] = [{ lon: -76.5, lat: 40.2 }, { lon: -76.4, lat: 40.2 }, { lon: -76.4, lat: 40.3 }, { lon: -76.5, lat: 40.3 }, { lon: -76.5, lat: 40.2 }];
+  const loop = corners.flatMap((from, index) => { const to = corners[index + 1]; return to === undefined ? [from] : Array.from({ length: 20 }, (_, step) => ({ lon: from.lon + ((to.lon - from.lon) * step) / 20, lat: from.lat + ((to.lat - from.lat) * step) / 20 })); });
+  const side = loop.slice(24, 37);
+  const kept = span({ direction: "forward", geometry: side, anchorRefs: [side[0]!, side[6]!, side[12]!] });
+
+  it("tells the two ways round apart, though a loop comes near everything twice in vertex order", () => {
+    expect(evaluateRoadSpan(kept, { geometry: loop }).status).toBe("satisfied");
+    expect(evaluateRoadSpan(kept, { geometry: [...loop].reverse() })).toMatchObject({ status: "conflict", note: expect.stringContaining("wrong direction") });
+  });
+
+  it("honors it when the loop takes the road back first and then the right way", () => {
+    expect(evaluateRoadSpan(kept, { geometry: [...[...side].reverse(), ...loop] }).status).toBe("satisfied");
+  });
+});
+
 describe("road-span coverage threshold", () => {
   /** 100 equal 5 m segments (≈500 m) so coverage moves in exact 1 % steps. */
   const BOUNDARY_SPAN = northLine(40, 100, 5);
