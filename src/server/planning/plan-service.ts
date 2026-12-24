@@ -112,10 +112,14 @@ const FIRST_ANSWER_LOOP_SEEDS = 3;
  */
 const RIDER_SEARCH_CALLS = 2;
 const RIDER_SEARCH_DEADLINE_MS = 12_000;
-/** A Mixed loop's gravel lead must be at least this unpaved to replace a paved pick. */
-const MIXED_LOOP_MIN_UNPAVED = 0.08;
+/** A Mixed loop's gravel lead has at least this much of it, and replaces a pick that has less. */
+const MIXED_LOOP_MIN_GRAVEL_METERS = 1_600;
 /** The dirt-loop atlas probes' own deadline. */
 const ATLAS_DEADLINE_MS = 12_000;
+/** Tours looked for beside the lanes: a rider waits no longer for them than for a slow plan. */
+const EARLY_TOUR_DEADLINE_MS = 8_000;
+/** How fast loops through gravel country really ride, for tours planned before any loop is measured (12 towns, 2026-12-23: best of 10 to 15). */
+const EARLY_TOUR_PACE_METERS_PER_SECOND = 12;
 
 /** The alternatives pass after fast-first converged on one ride. */
 
@@ -153,7 +157,9 @@ import { parseRoutePlanRequestBody, type ValidationIssue } from "./validation";
 import {
   funRouteMeasurement,
   runFunGenerators,
+  type FunCandidateVerifier,
   type FunGeneratorReport,
+  type ProductionRoute,
 } from "@/application/planner/atlas-generators";
 
 /**
@@ -652,7 +658,7 @@ async function candidateSource(input: {
   /** The alternatives pass after a fast-first attempt: exactly these lanes. */
   readonly lanesOverride?: readonly CandidateLane[];
   /** Asked of the dirt-seeking profile's lane only; the others look for good roads of any surface. */
-  readonly dirtShare?: number;
+  readonly dirtLane?: { readonly share: number; readonly prize?: LoopPrize };
 }): Promise<
   | {
       readonly ok: true;
@@ -715,7 +721,10 @@ async function candidateSource(input: {
       requestFor: (profile) =>
         fastFirst
           ? { ...request, profile, options: { ...request.options, includeAlternatives: false } }
-          : { ...request, profile, ...(profile === DIRT_PROFILE && input.dirtShare !== undefined ? { options: { ...request.options, targetUnpavedShare: input.dirtShare } } : {}) },
+          : { ...request, profile, ...(profile === DIRT_PROFILE && input.dirtLane !== undefined ? {
+              options: { ...request.options, targetUnpavedShare: input.dirtLane.share },
+              ...(request.discovery === undefined || input.dirtLane.prize === undefined ? {} : { discovery: { ...request.discovery, prize: input.dirtLane.prize } }),
+            } : {}) },
       provider: input.provider,
       signal: input.signal,
       ...(fastFirst ? { concurrency: lanes.length } : {}),
@@ -747,13 +756,16 @@ const PRIZE_ROUND_TRIP_KM_PER_MINUTE = 0.5;
 const DIRT_PROFILE = "motorcycle_adventure";
 const MIXED_LOOP_DIRT_SHARE = 0.4;
 
+type LoopPrize = NonNullable<NonNullable<ProviderRouteRequest["discovery"]>["prize"]>;
+
 /**
  * The prize search for a Curvy, Dirt or mixed loop's full plan (bench 2026-12-13):
  * each engine seed heads one of the three ways the prize index rates best,
  * instead of a random way, and the loop keeps to the connected road network
  * beyond its start. It changes where the engine looks, never what the planner
  * accepts: every returned loop is measured and ranked as before. "Try another
- * loop" (a variation) and a Fast ride let the engine choose, as before.
+ * loop" (a variation) takes the best ways the earlier asks did not, and leaves
+ * it to the engine once those run out. A Fast ride lets the engine choose.
  *
  * A Balanced loop (`country`) also keeps out of the towns, and its quick first
  * answer looks the same ways, so that is not a ride through streets the full
@@ -764,11 +776,11 @@ const MIXED_LOOP_DIRT_SHARE = 0.4;
 function prizeLoopFor(
   request: ProviderRouteRequest,
   index: PrizeIndexPort,
-): { readonly kind: PrizeKind; readonly country: boolean; readonly prize: NonNullable<NonNullable<ProviderRouteRequest["discovery"]>["prize"]> } | null {
+): { readonly kind: PrizeKind; readonly country: boolean; readonly prize: LoopPrize; readonly dirtPrize?: LoopPrize } | null {
   const discovery = request.discovery;
   // A rider who chose "Which way?" gets exactly that way, as before.
   // A loop through the rider's stops goes where the stops are.
-  if (discovery === undefined || request.stops.length > 0 || (discovery.variation ?? 0) > 0 || discovery.headingDegrees !== undefined) return null;
+  if (discovery === undefined || request.stops.length > 0 || discovery.headingDegrees !== undefined) return null;
   // Fast stays the plain fastest loop, whatever the bike or surface.
   if (request.options.roadCharacter === "efficient") return null;
   // A rider who chose pavement is never pulled onto dirt, even on a dual-sport bike.
@@ -784,20 +796,22 @@ function prizeLoopFor(
   // would land off the connected roads (off the map's edge) is not tried.
   const roundTripKm = prizeRoundTripDistanceMeters(PRIZE_ROUND_TRIP_KM_PER_MINUTE, discovery.targetMinutes) / 1_000;
   const reaches = (bearing: number): boolean => roundTripReaches(index, request.origin, bearing, roundTripKm);
-  const best = prizeLoopHeadings({ index, origin: request.origin, targetMinutes: discovery.targetMinutes, kind, avoidTowns: country, count: PRIZE_LOOP_SEEDS, reaches });
-  if (best.length === 0) return null;
-  return {
-    kind,
-    country,
-    prize: {
+  const prizeOf = (sought: PrizeKind): LoopPrize | null => {
+    const best = prizeLoopHeadings({ index, origin: request.origin, targetMinutes: discovery.targetMinutes, kind: sought, avoidTowns: country, count: PRIZE_LOOP_SEEDS, repeat: discovery.variation ?? 0, reaches });
+    return best.length === 0 ? null : {
       // Every seed keeps a bearing: where the index found fewer good ways
       // than seeds, the rest split the widest gap left between them.
       seedHeadings: spreadHeadings(best, PRIZE_LOOP_SEEDS, reaches, country ? (bearing) => roundTripOpenness(index, request.origin, bearing, roundTripKm) : undefined),
       connectedRoadsOnly: true,
       roundTripKmPerMinute: PRIZE_ROUND_TRIP_KM_PER_MINUTE,
-      ...(kind === "dirt" ? { unmappedDirtFactor: PRIZE_UNMAPPED_DIRT_FACTOR } : {}),
-    },
+      ...(sought === "dirt" ? { unmappedDirtFactor: PRIZE_UNMAPPED_DIRT_FACTOR } : {}),
+    };
   };
+  const prize = prizeOf(kind);
+  if (prize === null) return null;
+  // "Some gravel" looks for it where the gravel is, on the one lane that asks for it.
+  const dirtPrize = kind === "mixed" ? prizeOf("dirt") : null;
+  return { kind, country, prize, ...(dirtPrize === null ? {} : { dirtPrize }) };
 }
 
 /** A 36 minute ride is no answer to "2 hours", nor is a 4 hour one, while another ride is near it. The leader is never dropped. */
@@ -907,6 +921,35 @@ async function planRideAttempt(
   let source: Awaited<ReturnType<typeof candidateSource>>;
   // A Curvy or Dirt loop steered by the prize index (`prizeLoopFor`).
   let prizeLoopPlanned = false;
+  // Atlas tours string known gravel roads together. They run for dirt loops
+  // only, on their own router-call budget (default 2, at most 4) so they never
+  // starve the phase 1 knee search.
+  const atlas = deps.gravelAtlas ?? gravelAtlasFromEnv(riderEnv);
+  let atlasReport: FunGeneratorReport | null = null;
+  let atlasConsidered = 0;
+  const atlasCallBudget = Math.max(0, Math.min(4, Number.isSafeInteger(Number(riderEnv["OGV_ATLAS_CALLS"])) && (riderEnv["OGV_ATLAS_CALLS"] ?? "").trim() !== "" ? Number(riderEnv["OGV_ATLAS_CALLS"]) : 2));
+  const atlasEnabled = fullPlan && riderEnabled && atlasCallBudget > 0 && riderEnv["OGV_DIRT_LOOP_GENERATORS"] === "on" && loopDirtTarget(parsed.value.request) > 0 && parsed.value.request.stops.length === 0;
+  // A tour is held to the planner's own gate, which is only ready once the
+  // first loops are in; a tour found sooner waits for it here.
+  let checkTour!: (gate: FunCandidateVerifier) => void;
+  const tourGate = new Promise<FunCandidateVerifier>((resolve) => { checkTour = resolve; });
+  const findTours = async (production: readonly ProductionRoute[], early = false): Promise<FunGeneratorReport | null> => {
+    const { request } = parsed.value;
+    if (!atlasEnabled || request.discovery === undefined) return null;
+    const radius = (request.discovery.targetMinutes + request.discovery.toleranceMinutes) * 60 * 8 / 2;
+    const corridors = corridorsInReachableEllipse(atlas, request.origin, request.destination, radius, "dirt");
+    atlasConsidered = corridors.length;
+    const calls = early ? atlasCallBudget * 2 : atlasCallBudget;
+    return runFunGenerators({
+      context: { request, production, paceMetersPerSecond: EARLY_TOUR_PACE_METERS_PER_SECOND },
+      generators: createAtlasGenerators(corridors, calls), provider,
+      budget: { maxProviderCalls: calls, deadlineMs: early ? EARLY_TOUR_DEADLINE_MS : ATLAS_DEADLINE_MS },
+      firstOnly: early,
+      allocation: "fixed", signal, duplicateSimilarityThreshold: ROUTE_POLICY.duplicateSimilarityThreshold,
+      verify: async candidate => (await tourGate)(candidate),
+    });
+  };
+  let earlyTours: Promise<FunGeneratorReport | null> | null = null;
   if (oneWave) {
     const request = parsed.value.request;
     const graph = provider.graph === undefined ? null : await provider.graph(signal);
@@ -952,6 +995,16 @@ async function planRideAttempt(
     }
     const loopRequest = parsed.value.request;
     prizeLoopPlanned = prizeLoop !== null && loopRequest.discovery !== undefined;
+    // "Some gravel" takes the atlas tours as well (12 towns, 2026-12-23: 6 to 11
+    // miles of gravel where the prize lanes found 0 to 4), asked beside the
+    // lanes so the rider does not wait for one after the other. A Curvy or Dirt
+    // prize loop goes without: on the 18 bench loops (2026-12-13) no tour was
+    // ever picked or won, and each cost two router calls.
+    if (prizeLoop?.kind === "mixed" && atlasEnabled) {
+      earlyTours = findTours([], true);
+      // Read further down; a plan that ends before that must not leave it unhandled.
+      earlyTours.catch(() => undefined);
+    }
     const plainSource = () => candidateSource({
       fixture, provider,
       request: { ...loopRequest, options: { ...loopRequest.options, includeAlternatives } },
@@ -962,7 +1015,7 @@ async function planRideAttempt(
       provider,
       // A prize loop runs the two lanes that held every bench win (`prizeLoopLanes`).
       ...(prizeLoopPlanned && fullPlan ? {
-        ...(prizeLoop?.kind === "mixed" ? { dirtShare: MIXED_LOOP_DIRT_SHARE } : {}),
+        ...(prizeLoop?.kind === "mixed" ? { dirtLane: { share: MIXED_LOOP_DIRT_SHARE, ...(prizeLoop.dirtPrize === undefined ? {} : { prize: prizeLoop.dirtPrize }) } } : {}),
         lanesOverride: prizeLoopLanes(resolveLanes({ capabilities: provider.capabilities(), intent, requestedProfile: loopRequest.profile, includeAlternatives })),
       } : {}),
       request: prizeLoop === null || loopRequest.discovery === undefined
@@ -995,17 +1048,6 @@ async function planRideAttempt(
   if (!source.ok) return { ok: false, error: source.error };
   let candidates = source.candidates;
   let laneDiagnostics = source.lanes;
-  const atlas = deps.gravelAtlas ?? gravelAtlasFromEnv(riderEnv);
-  let atlasReport: FunGeneratorReport | null = null;
-  let atlasConsidered = 0;
-  // Atlas tours run for dirt loops only, which is how production has run them.
-  // A prize loop goes without: on the 18 bench loops (2026-12-13) no atlas
-  // tour was ever picked or won (every one retraced a dead end or ran long),
-  // and each cost two router calls.
-  const atlasEnabled = riderEnv["OGV_DIRT_LOOP_GENERATORS"] === "on" && loopDirtTarget(parsed.value.request) > 0 && !prizeLoopPlanned && parsed.value.request.stops.length === 0;
-  // Atlas probes have their own router-call budget (default 2, at most 4) so
-  // they never starve the phase 1 knee search.
-  const atlasCallBudget = Math.max(0, Math.min(4, Number.isSafeInteger(Number(riderEnv["OGV_ATLAS_CALLS"])) && (riderEnv["OGV_ATLAS_CALLS"] ?? "").trim() !== "" ? Number(riderEnv["OGV_ATLAS_CALLS"]) : 2));
   const balancedFun = riderEnabled && parsed.value.request.options.roadCharacter === "balanced" && !seeksDirt(parsed.value.request.options);
   const requestOptions = parsed.value.request.options;
   // Geometry fun selection is Curvy-only. In the 2026-10-25 benchmark it
@@ -1146,30 +1188,17 @@ async function planRideAttempt(
   };
   await breathe();
   let pipeline = rankPool(candidates);
-  if (fullPlan && riderEnabled && atlasEnabled && pipeline.candidates.length > 0 && atlasCallBudget > 0) {
-    const request = parsed.value.request;
-    const wantsDirt = loopDirtTarget(request) > 0 || request.options.surfacePreference === "dirt-preferred" || (request.options.targetUnpavedShare ?? 0) > 0 || request.options.bike?.category === "dual-sport";
-    if (wantsDirt) {
-      const fastest = Math.min(...pipeline.candidates.map(candidate => candidate.durationSeconds));
-      const radius = request.discovery === undefined ? Math.max(5_000, fastest * 0.35 * 15) : (request.discovery.targetMinutes + request.discovery.toleranceMinutes) * 60 * 8 / 2;
-      const corridors = corridorsInReachableEllipse(atlas, request.origin, request.destination, radius, "dirt");
-      atlasConsidered = corridors.length;
-      atlasReport = await runFunGenerators({
-        context: { request, production: pipeline.candidates.map((candidate, index) => ({ id: `production:${index}`, geometry: candidate.geometry, measurement: funRouteMeasurement(candidate) })) },
-        generators: createAtlasGenerators(corridors, atlasCallBudget), provider,
-        budget: { maxProviderCalls: atlasCallBudget, deadlineMs: ATLAS_DEADLINE_MS },
-        allocation: "fixed", signal, duplicateSimilarityThreshold: ROUTE_POLICY.duplicateSimilarityThreshold,
-        verify: async candidate => {
-          const own = await assessRoads([candidate]);
-          const checked = rank([candidate], value => own?.evaluate(value.geometry) ?? null);
-          return checked.candidates[0] === undefined ? { eligible: false, codes: checked.diagnostics.flatMap(item => item.eligibilityCode === undefined ? [] : [item.eligibilityCode]) } : { eligible: true, measurement: funRouteMeasurement(checked.candidates[0]) };
-        },
-      });
-      riderCalls += atlasReport.providerCallsUsed;
-      if (atlasReport.pool.length > 0) {
-        candidates = [...candidates, ...atlasReport.pool.map(entry => entry.candidate)];
-        roads = await assessRoads(candidates); pipeline = rankPool(candidates);
-      }
+  checkTour(async candidate => {
+    const own = await assessRoads([candidate]);
+    const checked = rank([candidate], value => own?.evaluate(value.geometry) ?? null);
+    return checked.candidates[0] === undefined ? { eligible: false, codes: checked.diagnostics.flatMap(item => item.eligibilityCode === undefined ? [] : [item.eligibilityCode]) } : { eligible: true, measurement: funRouteMeasurement(checked.candidates[0]) };
+  });
+  if (pipeline.candidates.length > 0 && earlyTours === null && !prizeLoopPlanned) {
+    atlasReport = await findTours(pipeline.candidates.map((candidate, index) => ({ id: `production:${index}`, geometry: candidate.geometry, measurement: funRouteMeasurement(candidate) })));
+    riderCalls += atlasReport?.providerCallsUsed ?? 0;
+    if (atlasReport !== null && atlasReport.pool.length > 0) {
+      candidates = [...candidates, ...atlasReport.pool.map(entry => entry.candidate)];
+      roads = await assessRoads(candidates); pipeline = rankPool(candidates);
     }
   }
   let riderKneeSelected = false;
@@ -1311,19 +1340,33 @@ async function planRideAttempt(
     }
   }
   // Mixed asks a loop for some dirt, half of Dirt OK's share (DESIGN.md), but
-  // Balanced picks on bends alone and led with a paved loop even when the atlas
-  // had found a gravel one (live QA 2026-12-13: 1% unpaved). The gravel loop
-  // closest to the share leads; the paved pick stays one of the choices.
-  // A loop with a chosen direction keeps the heading ranking's pick.
-  if (fullPlan && riderEnabled && atlasReport !== null && loopHeading === undefined && parsed.value.request.options.surfacePreference === "mixed" && loopDirtTarget(parsed.value.request) > 0) {
+  // Balanced picks on bends alone and led with a paved loop even when a gravel
+  // one had been found (live QA 2026-12-13: 1% unpaved; owner 2026-12-23: three
+  // paved rides for "Some gravel"). The loop with the most of it, up to that
+  // share, leads; the paved pick stays one of the choices.
+  // A loop with a chosen direction keeps the heading ranking's pick. A rider who
+  // asked for bends or backroads first only gets an atlas tour put ahead of them.
+  if (fullPlan && riderEnabled && loopHeading === undefined && requestOptions.surfacePreference === "mixed" && loopDirtTarget(parsed.value.request) > 0 && parsed.value.request.stops.length === 0) {
+    const { discovery } = parsed.value.request;
     const want = loopDirtTarget(parsed.value.request);
-    const shareOf = (candidate: ProviderCandidate): number => observedUnpavedShare(candidate) ?? 0;
-    const gravel = atlasReport.pool.map(entry => entry.candidate)
-      .filter(candidate => shareOf(candidate) >= MIXED_LOOP_MIN_UNPAVED)
-      .sort((a, b) => Math.abs(shareOf(a) - want) - Math.abs(shareOf(b) - want))[0];
+    if (earlyTours !== null) {
+      // Only read now, so the tours were looked for while the rest was planned.
+      atlasReport = await earlyTours;
+      riderCalls += atlasReport?.providerCallsUsed ?? 0;
+      if (atlasReport !== null && atlasReport.pool.length > 0) {
+        candidates = [...candidates, ...atlasReport.pool.map(entry => entry.candidate)];
+        roads = await assessRoads(candidates);
+      }
+      if (signal.aborted) throw signal.reason;
+    }
+    const gravelOf = (candidate: ProviderCandidate): number => Math.min(want, observedUnpavedShare(candidate) ?? 0) * candidate.distanceMeters;
+    const inTime = (candidate: ProviderCandidate): boolean => discovery !== undefined && Math.abs(candidate.durationSeconds / 60 - discovery.targetMinutes) <= discovery.toleranceMinutes;
+    const pool = requestOptions.roadCharacter === "balanced" ? eligibleFrom(candidates) : (atlasReport?.pool ?? []).map(entry => entry.candidate);
+    const gravel = pool.filter(candidate => inTime(candidate) && gravelOf(candidate) >= MIXED_LOOP_MIN_GRAVEL_METERS)
+      .sort((a, b) => gravelOf(b) - gravelOf(a))[0];
     const shownLine = pipeline.candidates[pipeline.roles["best-ride"] ?? pipeline.selectedIndex ?? 0]?.geometry;
     const shown = shownLine === undefined ? undefined : candidates.find(candidate => sameLine(candidate.geometry, shownLine));
-    if (gravel !== undefined && (shown === undefined || shareOf(shown) < MIXED_LOOP_MIN_UNPAVED)) {
+    if (gravel !== undefined && (shown === undefined || gravelOf(shown) < gravelOf(gravel) * (requestOptions.roadCharacter === "balanced" ? 0.5 : 0) || gravelOf(shown) < MIXED_LOOP_MIN_GRAVEL_METERS)) {
       await breathe();
       const selected = preferBestRide(gravel, candidates, candidate => roads?.evaluate(candidate.geometry) ?? null);
       if (selected !== null && selected.candidates.length > 1) {

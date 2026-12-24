@@ -62,6 +62,8 @@ const TOWN_CELL_METERS = 16_000;
 const TOWN_WORTH = 0.1;
 /** Different directions must differ by at least this much. */
 const MIN_HEADING_GAP_DEGREES = 60;
+/** A repeat ask looks at least this far aside from every way an earlier ask took. */
+const REPEAT_GAP_DEGREES = 25;
 
 export interface PrizeLoopHeadingInput {
   readonly index: PrizeIndexPort;
@@ -72,6 +74,11 @@ export interface PrizeLoopHeadingInput {
   readonly avoidTowns?: boolean;
   /** How many directions to return at most (one per engine seed). */
   readonly count: number;
+  /**
+   * How many times this same loop was already asked for ("Try another loop").
+   * Each repeat gets the best ways the earlier asks did not take.
+   */
+  readonly repeat?: number;
   /**
    * Whether the engine can start a loop along a bearing (see
    * `roundTripReaches`). A bearing it cannot is skipped for the next best.
@@ -198,8 +205,9 @@ interface ScoredLoop {
 
 /**
  * Up to `count` start bearings for a loop of `targetMinutes`, best first and
- * at least 60° apart. Empty when the index has nothing near the start (the
- * caller then lets the engine choose, as before).
+ * at least 60° apart. Empty when the index has nothing near the start, or no
+ * way left that an earlier ask did not take (the caller then lets the engine
+ * choose).
  */
 export function prizeLoopHeadings(input: PrizeLoopHeadingInput): readonly number[] {
   if (!input.index.availability().available || !(input.targetMinutes > 0) || input.count < 1) return [];
@@ -225,13 +233,20 @@ export function prizeLoopHeadings(input: PrizeLoopHeadingInput): readonly number
     }
   }
   loops.sort((a, b) => b.score - a.score);
-  const headings: number[] = [];
-  for (const loop of loops) {
-    if (loop.score <= 0) break;
-    const bearing = Math.round(loop.bearing) % 360;
-    if (input.reaches !== undefined && !input.reaches(bearing)) continue;
-    if (headings.every((heading) => angleBetween(heading, bearing) >= MIN_HEADING_GAP_DEGREES)) headings.push(bearing);
-    if (headings.length >= input.count) break;
+  const taken: number[] = [];
+  let headings: number[] = [];
+  for (let ask = 0; ask <= (input.repeat ?? 0); ask += 1) {
+    headings = [];
+    for (const loop of loops) {
+      if (loop.score <= 0) break;
+      const bearing = Math.round(loop.bearing) % 360;
+      if (taken.some((heading) => angleBetween(heading, bearing) < REPEAT_GAP_DEGREES)) continue;
+      if (input.reaches !== undefined && !input.reaches(bearing)) continue;
+      if (headings.every((heading) => angleBetween(heading, bearing) >= MIN_HEADING_GAP_DEGREES)) headings.push(bearing);
+      if (headings.length >= input.count) break;
+    }
+    if (headings.length === 0) break;
+    taken.push(...headings);
   }
   return headings;
 }

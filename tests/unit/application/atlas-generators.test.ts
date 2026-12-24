@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   createAtlasGenerators,
   forgetSpurRoads,
+  runFunGenerators,
   type AtlasGeneratorId,
   type FunGeneratorContext,
   type FunRouteMeasurement,
@@ -463,4 +464,58 @@ it("leaves the existing short-loop behavior of paved backroad probes unchanged",
   ], loop, request => candidate(request, { durationSeconds: 35 * 60 }));
   expect(result.requests).toHaveLength(1);
   expect(result.execution.note).toBe("loop-shortfall");
+});
+
+describe("tours for \"Some gravel\" and for asking again", () => {
+  beforeEach(() => forgetSpurRoads());
+  const loop: ProviderRouteRequest = { ...REQUEST, destination: ORIGIN, discovery: { targetMinutes: 60, toleranceMinutes: 9 } };
+  // Long enough that an hour holds one of them, not all.
+  const near = (id: string, lon: number, lat = 40.51) => corridor(id, { lengthMeters: 24_000, geometry: line({ lon, lat }, { lon: lon + 0.03, lat: lat + 0.04 }, { lon: lon + 0.06, lat }) });
+  const roads = () => [near("east", -75.49), near("further-east", -75.43), near("west", -75.57), near("north", -75.53, 40.55)];
+  const first = (variation?: number, calls?: number) =>
+    createAtlasGenerators(roads(), calls)[0]!.propose(context(variation === undefined ? loop : { ...loop, discovery: { ...loop.discovery!, variation } }));
+
+  it("asks again with gravel roads the first tour did not take", () => {
+    const [again] = first(1);
+    expect(again).toBeDefined();
+    expect(again!.sourceIds.some(id => first()[0]!.sourceIds.includes(id))).toBe(false);
+  });
+
+  it("strings the same roads differently when there are no others", () => {
+    const few = roads().slice(0, 2).map(road => ({ ...road, lengthMeters: 8000 }));
+    const tour = (variation: number) => createAtlasGenerators(few)[0]!.propose(context({ ...loop, discovery: { ...loop.discovery!, variation } }))[0];
+    expect(tour(1)).toBeDefined();
+    expect(tour(1)!.id).not.toBe(tour(0)!.id);
+  });
+
+  it("spends more calls on a second search that shares no road with the first", () => {
+    expect(first(undefined, 4)).toHaveLength(1);
+    const [one, two] = first(undefined, 8);
+    expect(one!.maxProviderCalls + two!.maxProviderCalls).toBeLessThanOrEqual(8);
+    expect(two!.sourceIds.some(id => one!.sourceIds.includes(id))).toBe(false);
+  });
+
+  it("looks for both at once, and does not wait for the second when the first is good", async () => {
+    let asked = 0;
+    let dropped = 0;
+    const report = await runFunGenerators({
+      context: context(loop, []),
+      generators: createAtlasGenerators(roads(), 8),
+      provider: {
+        id: "test",
+        capabilities: () => ({ profiles: [], supportsAlternatives: true, supportsAvoidPolygons: true }),
+        candidates: (request, signal) => {
+          asked += 1;
+          if (asked === 1) return Promise.resolve({ candidates: [candidate(request, { durationSeconds: 3600 })] });
+          return new Promise((_resolve, reject) => signal.addEventListener("abort", () => { dropped += 1; reject(new Error("aborted")); }));
+        },
+      },
+      budget: { maxProviderCalls: 8, deadlineMs: 5_000 },
+      allocation: "fixed", signal: new AbortController().signal, duplicateSimilarityThreshold: 0.8, firstOnly: true,
+      verify: async () => ({ eligible: true, measurement: measurement() }),
+    });
+    expect(asked).toBe(2);
+    expect(dropped).toBe(1);
+    expect(report.pool).toHaveLength(1);
+  });
 });

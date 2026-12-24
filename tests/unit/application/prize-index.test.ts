@@ -87,6 +87,17 @@ describe("prize loop headings", () => {
     }
   });
 
+  it("looks other ways each time the same loop is asked for again, until none is left", () => {
+    const index = syntheticIndex(() => 400);
+    const ask = (repeat: number) => prizeLoopHeadings({ index, origin: START, targetMinutes: 120, kind: "dirt", count: 3, repeat });
+    const first = ask(0);
+    const again = ask(1);
+    expect(first).toHaveLength(3);
+    expect(again.length).toBeGreaterThan(0);
+    for (const way of again) for (const taken of first) expect(angleBetween(way, taken)).toBeGreaterThanOrEqual(25);
+    expect(ask(50)).toEqual([]);
+  });
+
   it("gives nothing when there is nothing to collect", () => {
     expect(prizeLoopHeadings({ index: syntheticIndex(() => 0), origin: START, targetMinutes: 180, kind: "dirt", count: 3 })).toEqual([]);
     expect(prizeLoopHeadings({ index: prizeIndexFromCells(new Map()), origin: START, targetMinutes: 180, kind: "curvy", count: 3 })).toEqual([]);
