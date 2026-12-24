@@ -361,8 +361,8 @@ test.describe("the redesigned home", () => {
     await hold("Ride here");
     // A way to a place, not a loop: nothing to ask "other rides" of.
     await expect(page.getByTestId("next-other")).toHaveCount(0);
-    // The ride on screen goes along with the question, so it is not swapped for another.
-    const asked = page.waitForRequest((request) => request.url().endsWith("/api/route-plan"));
+    // The ride on screen goes along with the question, so it is not swapped for another. The ride before may still be asking for its others.
+    const asked = page.waitForRequest((request) => request.url().endsWith("/api/route-plan") && (request.postDataJSON() as RoutePlanRequestBody).request.stops.length > 0);
     await hold("Add as a stop");
     const { request } = (await asked).postDataJSON() as RoutePlanRequestBody;
     expect(request.stops).toHaveLength(1);
