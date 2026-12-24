@@ -55,17 +55,15 @@ function numeric(
     : null;
 }
 
-function tollState(
-  value: string | number | boolean | null,
-): boolean | null {
-  if (value === null || value === "") return null;
-  if (typeof value === "boolean") return value;
-  const normalized = String(value).toLowerCase();
-  if (normalized === "no" || normalized === "false" || normalized === "0") {
-    return false;
-  }
-  return true;
+/** `hgv` is a toll for trucks: a motorcycle rides past it. */
+const NO_TOLL_FOR_BIKES: ReadonlySet<string> = new Set(["no", "false", "0", "hgv"]);
+
+function tollState(value: unknown): boolean | null {
+  const said = value === null || value === undefined ? "" : String(value).toLowerCase();
+  return said === "" || said === MISSING ? null : !NO_TOLL_FOR_BIKES.has(said);
 }
+
+export const isTollForBikes = (value: unknown): boolean => tollState(value) === true;
 
 function sameRoadRun(
   left: ProviderRoadRun,
@@ -175,8 +173,7 @@ export function summarizeRoadDetails(
     else surfaceRuns.push([meters, surfaceKey]);
     const ratio = curvature[step];
     add(curvatureMeters, typeof ratio === "number" && Number.isFinite(ratio) ? ratio.toFixed(2) : MISSING, meters);
-    const tollValue = label(toll[step] ?? null);
-    if (tollValue !== "no" && tollValue !== MISSING) tollMeters += meters;
+    if (isTollForBikes(toll[step])) tollMeters += meters;
 
     const rawCurvature = numeric(curvature[step] ?? null);
     const stepTimeMilliseconds = timeMilliseconds[step] ?? null;

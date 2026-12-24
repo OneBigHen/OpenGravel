@@ -618,6 +618,8 @@ the primary button.
 - 2026-12-23 A ready-made ride is held against today's closures, road work and roads shut to motorcycles when its page
   opens. What can stop the ride stands under Start, in the warning colour and with its mile; the rest is under "The road".
   Nobody could tell stays "not checked", never clear.
+- 2026-12-24 Rides stay off toll roads until the rider says otherwise. When that costs a trip five miles and ten minutes or
+  more, the sheet names the toll road, says the miles, and takes it with one tap; the same tap takes it off again.
 
 ## Open proposals
 
