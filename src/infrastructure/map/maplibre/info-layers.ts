@@ -181,8 +181,11 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
           ["zoom"],
           8,
           ["match", ["get", "layerId"], "rider-picked", 1, "road-history", 1.2, "contours", ["get", "weight"], "live-traffic", 2.5, "trails", 1.4, 1.5],
+          // Riding zooms: a dirt road has to read from the handlebar, not only from a desk.
+          12,
+          ["match", ["get", "layerId"], "rider-picked", 1.8, "road-history", 2.4, "contours", ["get", "weight"], "live-traffic", 4.8, "trails", 2.5, "gravel", 4.4, 2.8],
           14,
-          ["match", ["get", "layerId"], "rider-picked", 2.2, "road-history", 3, "contours", ["get", "weight"], "live-traffic", 6, "trails", 3, 3.5],
+          ["match", ["get", "layerId"], "rider-picked", 2.2, "road-history", 3, "contours", ["get", "weight"], "live-traffic", 6, "trails", 3, "gravel", 5.5, 3.5],
         ],
         // Rider-picked outlines recede: in a dense library (south-east PA) a
         // hundred plum loops at zoom 10 buried the map (QA 2026-12-15).

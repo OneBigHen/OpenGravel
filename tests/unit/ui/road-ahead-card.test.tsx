@@ -35,4 +35,11 @@ describe("the good road ahead", () => {
     render(<RoadAheadCard suggestion={{ ...geigelHill, road: { detail: "Very twisty", awayMeters: 1_600 } }} distanceMeters={1_600} onTake={vi.fn()} />);
     expect(screen.queryByText(/starts in/)).toBeNull();
   });
+
+  it("counts the last stretch in feet, then says now", () => {
+    const { rerender } = render(<RoadAheadCard suggestion={geigelHill} distanceMeters={150} onTake={vi.fn()} />);
+    expect(screen.getByTestId("free-ride-suggestion-distance").textContent).toMatch(/in 500 ft$/);
+    rerender(<RoadAheadCard suggestion={geigelHill} distanceMeters={10} onTake={vi.fn()} />);
+    expect(screen.getByTestId("free-ride-suggestion-distance").textContent).toMatch(/ now$/);
+  });
 });
