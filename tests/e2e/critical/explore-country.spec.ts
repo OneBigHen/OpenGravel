@@ -120,7 +120,7 @@ test("the Dirt chip hides the twisty ride from the map and from the list", async
 
 test("a rider whose place is known sees the rides around them first, and Back closes the filters", async ({ page }) => {
   await page.context().grantPermissions(["geolocation"]);
-  await page.context().setGeolocation({ latitude: 35.6, longitude: -83.6 });
+  await page.context().setGeolocation({ latitude: 35.6, longitude: -82.9 });
   await page.goto("/explore");
   await expect(page.getByTestId("routes-pill")).toBeVisible();
   // The page learns the place, and leads with the rides near it.

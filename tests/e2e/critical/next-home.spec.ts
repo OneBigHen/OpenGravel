@@ -562,6 +562,7 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await expect.poll(() => asked.at(-1)?.request.stops.length).toBe(1);
   });
   test("on a trip, a town typed as a stop is the town, and Gas is a stop on the way", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/api/geocode/along", async (route) => {
       const body = route.request().postDataJSON() as { q: string; line: [number, number][] };
       const [lon, lat] = body.line[Math.floor(body.line.length / 2)]!;
@@ -593,6 +594,7 @@ test.describe("a rider's own ride on the redesigned home", () => {
   });
 
   test("the phone's Back closes what is open before it leaves", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/settings");
     await openNext(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });

@@ -61,13 +61,13 @@ const STRIP_GAP = 8;
 const REGION_ZOOM = 6.8;
 const REGION_KM = 130;
 
-/** The rider's own region, when it holds a few of these rides; otherwise the whole country says where they are. */
+/** The rider's own region, when it holds more than one of these rides; otherwise the whole country says where they are. */
 function regionAround(near: readonly [number, number] | undefined, rows: readonly IndexRow[]): { readonly lat: number; readonly lon: number; readonly zoom: number } | null {
   if (near === undefined) return null;
   let found = 0;
   for (const row of rows) {
     if (row.p !== null && kmBetween(near, row.p) <= REGION_KM) found += 1;
-    if (found >= 3) return { lat: near[0], lon: near[1], zoom: REGION_ZOOM };
+    if (found >= 2) return { lat: near[0], lon: near[1], zoom: REGION_ZOOM };
   }
   return null;
 }
