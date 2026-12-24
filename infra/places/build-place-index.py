@@ -106,12 +106,14 @@ for name, subtype, region, population, prominence, hier, lon, lat in sorted(db.e
         towns[(int(lat / CELL), int(lon / CELL))].append((lat, lon, name, county, code, population or 0))
 
 
-def nearest_town(lat, lon):
+def nearest_town(lat, lon, within=None):
     row, col = int(lat / CELL), int(lon / CELL)
     best = None
     for dy in range(-3, 4):
         for dx in range(-3, 4):
             for t in towns.get((row + dy, col + dx), ()):
+                if within and t[4] != within:
+                    continue
                 miles = math.hypot((t[0] - lat) * 69, (t[1] - lon) * 69 * math.cos(math.radians(lat)))
                 # A big town reaches further than a hamlet.
                 reach = miles - min(2.0, 0.35 * math.log10(max(t[5], 10)))
@@ -207,6 +209,27 @@ for (name, town, county, code), parts in roads.items():
     parts.sort(key=lambda p: (p[1], p[2]))
     klass, lat, lon = parts[len(parts) // 2]
     rows.append((RANK.get(klass, .07) + min(.03, .002 * len(parts)), name, "road", "Road", "road", town, county, code, "", "", lat, lon))
+
+# --- numbered roads: one row for each number in each town, with what it is called there ----
+SIGNS = {"US:I": "I-", "US:US": "US ", **{f"US:{code}": f"{code} " for code in STATE_NAME}}
+numbered_roads = defaultdict(list)
+for name, klass, lon, lat, network, ref in db.execute(f"select name,class,lon,lat,network,ref from '{work}/numbered.parquet'").fetchall():
+    if network not in SIGNS or not re.fullmatch(r"\d{1,4}[A-Z]?", ref):
+        continue
+    # A state's road along its border belongs to its own side of the river.
+    town, county, code = nearest_town(lat, lon, network[3:] if network[3:] in STATE_NAME else None)
+    if town:
+        numbered_roads[(SIGNS[network] + ref, town, county, code)].append((klass, lat, lon, name))
+for (sign, town, county, code), parts in numbered_roads.items():
+    parts.sort(key=lambda p: (p[1], p[2]))
+    klass, lat, lon, _ = parts[len(parts) // 2]
+    called = defaultdict(int)
+    for part in parts:
+        # "Route 611" is the number again, not a name.
+        if part[3] and not re.search(r"\d", part[3]):
+            called[part[3]] += 1
+    local = max(called, key=called.get) if called else ""
+    rows.append((RANK.get(klass, .1) + .03, sign, "", "Road", "road", town, county, code, local, "", lat, lon))
 
 rows.sort(key=lambda r: -r[0])
 con = sqlite3.connect(out)

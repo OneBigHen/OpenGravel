@@ -56,6 +56,11 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Hersheypark", "Theme park", "sight", "Hershey", "PA", "", "", 40.29, -76.65, 0.6],
   ["Hershey Park", "Park", "park", "Phoenixville", "PA", "", "", 40.13, -75.55, 0.2],
   ["US Highway 15", "Road", "road", "White Deer", "PA", "", "", 41.07, -76.87, 0.15],
+  ["PA 611", "Road", "road", "Stroudsburg", "PA", "North 9th Street", "", 40.985, -75.195, 0.19],
+  ["PA 100", "Road", "road", "Macungie", "PA", "Main Street", "", 40.52, -75.55, 0.18],
+  ["US 202", "Road", "road", "New Hope", "PA", "Lower York Road", "", 40.36, -74.98, 0.19],
+  ["New Hope", "Town", "town", "Bucks County", "PA", "", "", 40.364, -74.951, 0.7],
+  ["I-78", "Road", "road", "Hamburg", "PA", "", "", 40.55, -75.98, 0.19],
   ["US 15 Tioga Welcome Center", "Visitor center", "sight", "Tioga", "PA", "", "", 41.93, -77.13, 0.4],
   ["Molecule 32", "Hair salon", "place", "King of Prussia", "PA", "", "", 40.09, -75.38, 0.2],
 ];
@@ -126,14 +131,19 @@ describe("our own place index", () => {
   it("knows a place by what people call it", () => {
     expect(names("lehigh valley airport")[0]).toBe("Lehigh Valley International Airport, Airport · Catasauqua, PA");
     expect(names("bake oven rd")[0]).toBe("Bake Oven Road, Germansville, PA");
-    for (const typed of ["rt 611", "rte 611", "route 611"]) expect(names(typed)[0]).toBe("Route 611, Stroudsburg, PA");
+    for (const typed of ["rt 611", "rte 611", "route 611"]) expect(names(typed)[0]).toBe("PA 611, Stroudsburg, PA · North 9th Street");
     expect(names("mt pocono")[0]).toBe("Mount Pocono, Monroe County, PA");
     expect(names("longwood gardens")[0]).toBe("Longwood Gardens, Park · Kennett Square, PA");
   });
 
   it("answers a road number with that road, never a business with the number in its name", () => {
     expect(names("us 15").map((name) => name.split(",")[0])).toEqual(["US Highway 15"]);
-    expect(names("pa 611")[0]).toBe("Route 611, Stroudsburg, PA");
+    // The name on the sign, once, and what it is called in that town.
+    expect(names("pa 611")).toEqual(["PA 611, Stroudsburg, PA · North 9th Street"]);
+    expect(names("route 100")[0]).toBe("PA 100, Macungie, PA · Main Street");
+    expect(names("i 78")[0]).toBe("I-78, Hamburg, PA");
+    expect(names("us 202 new hope").slice(0, 2)).toEqual(["US 202, New Hope, PA · Lower York Road", "New Hope, Bucks County, PA"]);
+    expect(index.search("us 100", HOME).sure).toBe(false);
     expect(index.search("pa 32", HOME).sure).toBe(false);
   });
 

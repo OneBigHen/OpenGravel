@@ -43,16 +43,15 @@ test("Just ride enables suggestions and Head Home binds a fresh return to the se
   // segments. It is still one route; a lingering preview has a different id.
   await expectDrawnScene(page, { uniqueRoutes: "1" });
   await expect.poll(async () => (await readDrawnScene(page)).selected).not.toBe("none");
-  const returnExtent = await settledExtent(page);
   // The fixture return line spans this full box. Requiring a close fit catches a
   // camera that still frames the default regional extent even though the line is
-  // technically inside that much larger view.
-  expect(returnExtent.minLon).toBeLessThanOrEqual(-75.44);
-  expect(returnExtent.minLat).toBeLessThanOrEqual(40.1308);
-  expect(returnExtent.maxLon).toBeGreaterThanOrEqual(-75.4322);
-  expect(returnExtent.maxLat).toBeGreaterThanOrEqual(40.1412);
-  // The ride map is full-bleed under its chrome (DV-10), so the fitted view
-  // reaches a little past the line on every side.
-  expect(returnExtent.maxLon - returnExtent.minLon).toBeLessThan(0.07);
-  expect(returnExtent.maxLat - returnExtent.minLat).toBeLessThan(0.07);
+  // technically inside that much larger view. The ride map is full-bleed under
+  // its chrome (DV-10), so the fitted view reaches a little past the line on
+  // every side; the camera then goes back to following the rider, so wait for
+  // the overview instead of reading whatever is on screen in one instant.
+  await expect.poll(async () => {
+    const seen = await settledExtent(page);
+    return seen.minLon <= -75.44 && seen.minLat <= 40.1308 && seen.maxLon >= -75.4322 && seen.maxLat >= 40.1412
+      && seen.maxLon - seen.minLon < 0.07 && seen.maxLat - seen.minLat < 0.07;
+  }, { timeout: 15_000 }).toBe(true);
 });
