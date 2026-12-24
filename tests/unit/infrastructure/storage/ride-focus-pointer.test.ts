@@ -37,6 +37,15 @@ afterEach(() => {
 });
 
 describe("ride focus pointer storage", () => {
+  it("keeps the picked ride's name and refuses a malformed one", () => {
+    const pointer = createLocalStorageRideFocusPointer();
+    const plannedName = { title: null, finish: { label: "Doylestown, PA", coordinate: { lat: 40.31, lon: -75.13 } } };
+    pointer.write({ ...POINTER, plannedName });
+    expect(pointer.read()).toMatchObject({ status: "found", pointer: { plannedName } });
+    localStorage.setItem(RIDE_FOCUS_POINTER_KEY, JSON.stringify({ version: 1, ...POINTER, plannedName: { title: 4, finish: "x" } }));
+    expect(pointer.read().status).toBe("corrupt");
+  });
+
   it("round-trips the session identity and the route line's handle", () => {
     const pointer = createLocalStorageRideFocusPointer();
     const guidancePointer = {

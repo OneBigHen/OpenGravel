@@ -747,8 +747,11 @@ export function createRideFocusStore(
       ? cached.pointer.acceptedSuggestionGeometryRefs ?? [] : [];
     const attachedRefs = controller.routePresentation()?.acceptedSuggestionGeometryRefs ?? [];
     const refs = [...new Set([...oldRefs, ...attachedRefs, ...(acceptedRef === undefined ? [] : [acceptedRef])])].slice(-512);
+    // A new way round is still the ride they picked; a ride accepted on the way is another one.
+    const planned = cached.status === "found" && cached.pointer.sessionId === state.sessionId ? cached.pointer.plannedName : undefined;
     const next = {
       ...route,
+      ...(planned === undefined || acceptedRef !== undefined ? {} : { plannedName: planned }),
       sessionId: state.sessionId,
       rideId: state.plan.rideId,
       updatedAt: event.at,

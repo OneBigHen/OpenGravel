@@ -185,6 +185,15 @@ describe("buildRideHandoff", () => {
     expect(buildRideHandoff({ ...input, sketchPreview: true })).toMatchObject({ code: "sketch-preview" });
   });
 
+  it("carries what the rider picked, so the finished ride has a name", () => {
+    const base = document();
+    const finish = { ...base.intent.finish!, label: "Doylestown, PA" };
+    const ready = buildRideHandoff({ document: { ...base, title: null, intent: { ...base.intent, finish } }, bundle: bundle(), selectedCandidate: candidate(), hasRouteLine: true });
+    expect(ready).toMatchObject({ outcome: "ready", request: { plannedName: { title: null, finish: { label: "Doylestown, PA", coordinate: finish.coordinate } } } });
+    const looped = buildRideHandoff({ document: { ...base, title: null, intent: { ...base.intent, shape: "loop", finish } }, bundle: bundle(), selectedCandidate: candidate(), hasRouteLine: true });
+    expect(looped.outcome === "ready" ? looped.request.plannedName : "refused").toBeUndefined();
+  });
+
   it("carries the engine's surface runs, in metres, for the ride's surface line (N2)", () => {
     const withSurface: RouteCandidate = {
       ...candidate(),

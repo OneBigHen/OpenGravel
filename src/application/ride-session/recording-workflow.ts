@@ -2,6 +2,7 @@
 
 import { previewLine } from "@/application/library/library-service";
 import { RIDE_CARD_MAX_POINTS, rideCardSurface, type RideRecap } from "@/application/ride-metrics/ride-card";
+import { rideName } from "@/application/ride-metrics/ride-name";
 import { movingAverageSpeedMps } from "@/domain/recording/telemetry";
 import type { LibraryServicePort, SavedRecordedRide } from "@/application/library/library-service";
 import type { RecordingRepositoryPort } from "@/application/persistence/recording-repository";
@@ -75,7 +76,7 @@ export interface RideRecordingWorkflow {
 }
 
 export interface RideRecordingWorkflowOptions {
-  readonly localHighlights?: (trace: readonly Coordinate[]) => Pick<RideRecap, "town" | "road">;
+  readonly localHighlights?: (trace: readonly Coordinate[]) => Pick<RideRecap, "town" | "road"> & { readonly endTown?: string | null };
   readonly session: RideSessionController;
   readonly pointer: RideFocusPointerPort;
   readonly recordings: RecordingRepositoryPort;
@@ -341,11 +342,18 @@ export function createRideRecordingWorkflow(
       }
       const { telemetry } = recording.snapshot();
       const pointed = options.pointer.read();
-      const runs = pointed.status === "found" && pointed.pointer.sessionId === options.session.snapshot()?.sessionId
-        ? pointed.pointer.surfaceRuns : null;
-      let highlights: Pick<RideRecap, "town" | "road"> = { town: null, road: null };
-      try { highlights = options.localHighlights?.(coordinates) ?? highlights; }
-      catch { /* An optional cache must never block sealing a ride. */ }
+      const plan = pointed.status === "found" && pointed.pointer.sessionId === options.session.snapshot()?.sessionId ? pointed.pointer : null;
+      const runs = plan === null ? null : plan.surfaceRuns;
+      let highlights: Pick<RideRecap, "name" | "town" | "road"> = { town: null, road: null };
+      try {
+        const seen = options.localHighlights?.(coordinates);
+        if (seen !== undefined) highlights = { town: seen.town, road: seen.road };
+        const name = rideName({
+          trace: coordinates, riddenMeters: telemetry.acceptedDistanceMeters, instructions: plan?.instructions,
+          road: highlights.road?.name ?? null, town: highlights.town, endTown: seen?.endTown ?? null, planned: plan?.plannedName,
+        });
+        if (name !== null) highlights = { ...highlights, name };
+      } catch { /* An optional cache must never block sealing a ride. */ }
       // The live breadcrumb buffer contains only the last 10,000 fixes. Sample the complete
       // sealed trace for the poster, exactly as My rides does when it reopens it.
       recapLine = previewLine(coordinates, RIDE_CARD_MAX_POINTS);

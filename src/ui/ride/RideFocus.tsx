@@ -1669,7 +1669,7 @@ export function RideFocus({
               headline="Ride finished"
               doneHref="/rides?tab=ridden"
               onGpx={exportRideGpx}
-              exitHref={exitHref}
+              {...(next ? {} : { exitHref }) /* The new look's way home is the X beside "Ride summary"; a second one filled a row. */}
             />
             {exportError === null ? null : (
               <p className="og-ride__error" role="alert" data-testid="ride-summary-export-error">

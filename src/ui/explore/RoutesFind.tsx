@@ -140,7 +140,7 @@ export function RoutesResults({ title, rows, sources, origin, near, onClear }: {
   const count = `${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "ride" : "rides"}`;
   // Near me's sentence already says how many; saying it twice read "99 rides. 99 rides start…".
   const note = near === null
-    ? `${count}. Best rides first.`
+    ? `${count}. ${origin === undefined ? "Best rides" : "Rides you can reach"} first.`
     : near.radiusMiles === null
       ? `Fewer than 5 rides start within 75 mi, so these are the nearest ${rows.length}.`
       : `${rows.length} ${rows.length === 1 ? "ride starts" : "rides start"} within ${near.radiusMiles} mi, best first.`;

@@ -82,6 +82,8 @@ export interface RideCardNumbers {
 
 /** Unit-independent, local-only facts kept beside a recording. Geometry stays in its own store. */
 export interface RideRecap {
+  /** What the ride is called until the rider names it: "Souderton Rd loop", "Hatboro to New Hope". Absent on older rides. */
+  readonly name?: string | null;
   readonly town: string | null;
   readonly road: RiddenCurvyRoad | null;
   readonly startedAt: string | null;
@@ -461,7 +463,7 @@ export function storedRideFacts(input: Pick<BuildStoredRideCardInput, "title" | 
   const recap = usableRecap(input.recap);
   if (recap === undefined) return { title: input.title, summary: input.summary };
   return {
-    title: isDefaultTitle(input.title) ? recap.town ?? input.title : input.title,
+    title: isDefaultTitle(input.title) ? recap.name ?? recap.town ?? input.title : input.title,
     summary: { ...input.summary, distanceMeters: recap.distanceMeters, movingSeconds: recap.movingMs / 1_000 },
   };
 }
@@ -479,7 +481,7 @@ export function buildStoredRideCard(input: BuildStoredRideCardInput): RideCard {
   const surface = recap?.surface ?? { dirtMeters: 0, pavedMeters: 0, unknownMeters: meters, dirtShare: null };
   return {
     // The rider's own name wins; the town only replaces the default name.
-    title: titleOf(isDefaultTitle(input.title) ? (recap?.town ?? input.title) : input.title, date),
+    title: titleOf(isDefaultTitle(input.title) ? (recap?.name ?? recap?.town ?? input.title) : input.title, date),
     date: date ?? "Ride",
     startedAt,
     endedAt: recap?.endedAt ?? null,
