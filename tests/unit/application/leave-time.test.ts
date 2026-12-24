@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clockWords, dayWords, fromLocalField, leavesLater, leaveWords, nextMorning, toLocalField } from "@/application/planner/leave-time";
+import { clockWords, dayWords, endWords, fromLocalField, leavesLater, leaveWords, nextMorning, toLocalField } from "@/application/planner/leave-time";
 
 /** Local times throughout: the words are the phone's own clock, whatever zone the test runs in. */
 const local = (day: number, hour: number, minute = 0): Date => new Date(2026, 11, day, hour, minute);
@@ -32,4 +32,10 @@ describe("when a ride leaves", () => {
     expect(fromLocalField(toLocalField(at))).toBe(at);
     expect(fromLocalField("")).toBeNull();
   });
+});
+
+it("says when a ride is over: to the minute for a trip, to five for a loop", () => {
+  const at = new Date(2026, 11, 23, 22, 26, 40).getTime();
+  expect(endWords(false, at)).toBe("Arrive 10:27 PM");
+  expect(endWords(true, at)).toBe("Home ~10:25 PM");
 });

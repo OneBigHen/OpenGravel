@@ -294,7 +294,7 @@ test.describe("the redesigned home", () => {
     await page.getByRole("radio", { name: "3 h" }).check();
     await page.getByTestId("next-ask-go").click();
     await expect(page.getByTestId("next-ask-open")).toContainText("3 h");
-    await expect(start).toHaveText("Start", { timeout: 20_000 });
+    await expect(start).toHaveText(/^Start.*Home ~\d/, { timeout: 20_000 });
     await expect(start).toBeEnabled();
     await start.click();
     await expect(page.getByRole("alert").filter({ hasText: "still open" })).toBeVisible();

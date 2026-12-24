@@ -394,7 +394,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       id: `og:${row.id}`,
       label: [row.name, row.kind === "town" ? row.region : area].filter((part) => part !== "").join(", "),
       name: row.name,
-      // Eight Wawas: only the street tells them apart, so it comes first and what they are is left out.
+      // Eight Wawas, or the pizza asked for: the street tells them apart, so it comes first and what they are is left out.
       context: (oneOfMany && row.street !== "" ? [`${row.street}, ${area}`] : [what, area, row.street]).filter((part) => part !== "").join(" · "),
       coordinate: { lat: row.lat, lon: row.lon },
       provider: "opengravel",
@@ -410,12 +410,12 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   const inCells = (names: readonly string[], kind: StopKind, limit: number, keep: (row: Row) => boolean = () => true, anyWord: readonly string[] = []): IndexedPlace[] =>
     oneListingEach(rowsFor(`more:"k${kind}"${anyWord.length === 0 ? "" : ` AND {name more}:(${anyWord.map((word) => `"${word}"`).join(" OR ")})`} AND cells:(${names.join(" OR ")})`, limit).filter((row) => isReal(row) && keep(row)).map((row) => ({ row, fit: 1, miles: null, score: 0 }))).map(indexed);
 
-  const answer = (rows: readonly Scored[], sure: boolean): PlaceIndexAnswer => {
+  const answer = (rows: readonly Scored[], sure: boolean, typeSaid = false): PlaceIndexAnswer => {
     const listed = oneListingEach(rows.slice(0, 40));
     const shown = dedupePlaces(listed.map((entry) => placeOf(entry))).slice(0, 8);
     const places = shown.map((place) => {
       const entry = listed.find(({ row }) => `og:${row.id}` === place.id);
-      return entry !== undefined && shown.some((other) => other !== place && other.name === place.name) ? placeOf(entry, true) : place;
+      return entry !== undefined && (typeSaid || shown.some((other) => other !== place && other.name === place.name)) ? placeOf(entry, true) : place;
     });
     return { places, sure };
   };
@@ -428,7 +428,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     if (kind !== null && bias !== undefined) {
       const exact = MIXED_KINDS.has(kind) ? ofType(here, bias) : [];
       const rows = exact.length > 0 ? exact : nearest(kind, bias);
-      if (rows.length > 0) return answer(rows, true);
+      if (rows.length > 0) return answer(rows, true, exact.length > 0);
     }
 
     const dealers = bias === undefined ? [] : dealersOf(here, bias).slice(0, 5);
@@ -438,7 +438,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     }
 
     const typeOf = bias === undefined ? [] : ofType(here, bias);
-    if (typeOf.length > 0) return answer(typeOf, true);
+    if (typeOf.length > 0) return answer(typeOf, true, true);
 
     // "wawa lehighton", "gas near jim thorpe", "campground hyner pa": what, and the town to look around.
     const parts = here.split(" ");

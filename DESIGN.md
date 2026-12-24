@@ -603,6 +603,8 @@ the primary button.
 - 2026-12-23 Asking again takes the next-best ways and other gravel roads, not a random direction.
 - 2026-12-23 A word for a kind of place ("pizza", "diner", "pharmacy", "covered bridge") lists the nearest of it, by type
   or name. Results that share a name start with their street, the one thing that tells them apart.
+- 2026-12-23 The Start button says when the ride is over: "Home ~10:50 PM" for a loop, "Arrive 8:36 PM" for a trip. Only for
+  a ride that leaves now from here; it takes no extra room.
 
 ## Open proposals
 

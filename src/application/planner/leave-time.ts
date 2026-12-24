@@ -39,6 +39,13 @@ export function leaveWords(iso: string, nowMs: number): string {
   return `${dayWords(iso, nowMs)} ${clockWords(iso)}`;
 }
 
+/** When a ride that leaves now is over. A loop is ridden for fun, stops and all, so it only gets a rounded time. */
+export function endWords(loop: boolean, endMs: number): string {
+  const step = loop ? 5 * 60_000 : 60_000;
+  const at = clockWords(new Date(Math.round(endMs / step) * step).toISOString());
+  return loop ? `Home ~${at}` : `Arrive ${at}`;
+}
+
 /** An instant as a `datetime-local` field holds it, and back. An empty or broken field is `null`. */
 export function toLocalField(iso: string): string {
   const at = new Date(iso);
