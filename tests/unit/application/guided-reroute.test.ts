@@ -1,9 +1,10 @@
+import type { Coordinate } from "@/domain/ride/types";
 import { describe, expect, it, vi } from "vitest";
 
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
 import type { ProviderRouteRequest } from "@/application/planner/route-provider";
 import { createGuidedReroutePlanner } from "@/application/ride-session/guided-reroute";
-import { chainage, nearestAlong, pointAlong } from "@/application/ride-session/rejoin-splice";
+import { chainage, metersToPlannedLine, nearestAlong, pointAlong } from "@/application/ride-session/rejoin-splice";
 import type { RouteInstruction } from "@/domain/route/types";
 import { createRideDocument } from "@/domain/ride/create";
 import type { PointId } from "@/domain/ride/ids";
@@ -105,6 +106,16 @@ describe("createGuidedReroutePlanner", () => {
   });
 });
 
+describe("metersToPlannedLine", () => {
+  it("says how soon the rider is on their ride, not where the plans join", () => {
+    const at = (east: number, north: number): Coordinate => ({ lon: -75 + east / 85_000, lat: 40 + north / 111_195 });
+    const line = [at(0, 0), at(3_000, 0)];
+    // Round a block for 300 m, then 2 km along the ride to the join point.
+    const geometry = [at(400, 100), at(200, 100), at(200, 0), at(1_000, 0), at(2_200, 0), at(3_000, 0)];
+    expect(metersToPlannedLine({ geometry, joinIndex: 4 }, line)).toBeCloseTo(300, -1);
+  });
+});
+
 describe("createGuidedReroutePlanner: rejoin the planned line (RM-6)", () => {
   const LAT = 40.5;
   const lonPerMeter = 1 / (111_320 * Math.cos((LAT * Math.PI) / 180));
@@ -147,6 +158,8 @@ describe("createGuidedReroutePlanner: rejoin the planned line (RM-6)", () => {
     expect(result.status).toBe("planned");
     if (result.status !== "planned") return;
     expect(result.rejoin).toMatchObject({ routerCalls: port.requests.length, closureChecked: false });
+    expect(result.rejoin!.backOnRideMeters).toBeGreaterThan(0);
+    expect(result.rejoin!.backOnRideMeters).toBeLessThanOrEqual(result.rejoin!.connectorMeters);
     const stored = await geometry.get(result.routeGeometryRef);
     const spliced = stored?.payload.kind === "line" ? stored.payload.coordinates : [];
     // The earliest target, 0.8 km beyond the rider's nearest point (9 km): the tail is the planned line from there.

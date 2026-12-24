@@ -970,6 +970,37 @@ describe("off the route: the recovery is on the card (DV-10)", () => {
     expect(within(row).getByRole("link", { name: "Switch", hidden: true })).toBeInTheDocument();
   });
 
+  const WAY_BACK: GuidedRerouteResult = {
+    status: "planned",
+    route: { planningGeneration: 41, routeId: asRouteCandidateId("route_way_back") },
+    routeGeometryRef: "geo_way_back" as GeometryRef,
+    durationSeconds: 1_800,
+    distanceMeters: 16_400,
+    rejoin: { connectorMeters: 3_380, backOnRideMeters: 322, routerCalls: 3, closureChecked: true },
+  };
+
+  it("keeps the street view on a missed turn: a new line never zooms out to the whole ride", async () => {
+    const { store, hosts } = await offRouteHarness({ reroutePlanner: { plan: vi.fn(async () => WAY_BACK) } });
+    await act(async () => store.getState().recenter());
+    const fits = hosts.hosts[0]?.fits.length ?? 0;
+    const token = store.getState().rideCamera?.token ?? 0;
+    await act(async () => { await store.getState().reroute(undefined, { automatic: true }); });
+    expect(store.getState().follow).toBe(true);
+    expect(store.getState().rideCamera?.token).toBeGreaterThan(token);
+    expect(hosts.hosts[0]?.fits.length).toBe(fits);
+    // The distance to the ride, not to the point 2 miles on where the plans join.
+    expect(store.getState().rerouteMessage).toBe("Back on your ride in 0.2 mi");
+  });
+
+  it("leaves a map the rider is reading alone when the ride re-plans by itself", async () => {
+    const { store, hosts } = await offRouteHarness({ reroutePlanner: { plan: vi.fn(async () => WAY_BACK) } });
+    act(() => hosts.hosts[0]?.emit({ type: "camera-changed" }));
+    const fits = hosts.hosts[0]?.fits.length ?? 0;
+    await act(async () => { await store.getState().reroute(undefined, { automatic: true }); });
+    expect(store.getState()).toMatchObject({ follow: false, cameraHeld: true });
+    expect(hosts.hosts[0]?.fits.length).toBe(fits);
+  });
+
   it("refuses the reroute on a fix that is not fresh-good, with the reason on the button", async () => {
     const plan = vi.fn(async () => ({ status: "unavailable" as const, reason: "gps" as const }));
     await offRouteHarness({ position: "poor", reroutePlanner: { plan } });

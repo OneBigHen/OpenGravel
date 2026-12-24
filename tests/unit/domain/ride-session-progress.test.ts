@@ -214,6 +214,19 @@ describe("route guidance source", () => {
     expect(track.trackFollowing).toBe(true);
   });
 
+  it("says the first real turn when it is close, not the road the line starts on", () => {
+    const route = (firstTurn: number): ProgressRoute => ({
+      mode: "guided",
+      geometry: [metres(0, 0), metres(firstTurn, 0), metres(firstTurn, 2_000)],
+      maneuvers: [
+        { instructionId: asSessionInstructionId("instruction_start"), kind: "continue", maneuver: null, roadName: "East County Line Rd", atDistanceMeters: 0, targetStopId: null },
+        { instructionId: asSessionInstructionId("instruction_turn"), kind: "turn", maneuver: "right", roadName: "Lincoln Ave", atDistanceMeters: firstTurn, targetStopId: null },
+      ],
+    });
+    expect(match(route(90), fix(2, 0, 0)).nextManeuver?.roadName).toBe("Lincoln Ave");
+    expect(match(route(900), fix(2, 0, 0)).nextManeuver?.roadName).toBe("East County Line Rd");
+  });
+
   it("reports the following maneuver and the gap between the two", () => {
     const first = {
       instructionId: asSessionInstructionId("instr_pair_0"),

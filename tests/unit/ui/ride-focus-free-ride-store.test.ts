@@ -340,6 +340,7 @@ describe("Ride Focus Free Ride actions", () => {
     ride.store.getState().recenter();
     expect(ride.store.getState().follow).toBe(true);
     const cameraTokenBeforeReturn = ride.store.getState().cameraToken;
+    const followTokenBeforeReturn = ride.store.getState().rideCamera?.token ?? 0;
     ride.advance();
     await ride.store.getState().headHome();
     expect(planHome).toHaveBeenCalledWith(expect.objectContaining({
@@ -352,7 +353,9 @@ describe("Ride Focus Free Ride actions", () => {
     });
     expect(ride.writes.at(-1)).toMatchObject({ routeGeometryRef: "geo_home" });
     expect(ride.store.getState().follow).toBe(true);
-    expect(ride.store.getState().cameraToken).toBeGreaterThan(cameraTokenBeforeReturn);
+    // The street view stays: the way home is followed, not shown from above.
+    expect(ride.store.getState().cameraToken).toBe(cameraTokenBeforeReturn);
+    expect(ride.store.getState().rideCamera?.token).toBeGreaterThan(followTokenBeforeReturn);
     expect(ride.store.getState().routeLine).toEqual(LINE);
 
     ride.store.getState().stop();

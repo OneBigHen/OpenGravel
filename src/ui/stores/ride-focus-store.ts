@@ -375,7 +375,7 @@ export interface RideFocusStoreActions {
    * Plans a new route from the rider's position to the stops still ahead and
    * the finish, through `detour` first when given, and binds it.
    */
-  reroute(detour?: RerouteDetour, options?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report" }): Promise<void>;
+  reroute(detour?: RerouteDetour, options?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report"; readonly automatic?: boolean }): Promise<void>;
   /** The phone lost or found its network; with none, no reroute is asked for. */
   setNoSignal(noSignal: boolean): void;
   /** Completes a guided segment in a Free Ride without ending the session. */
@@ -1182,7 +1182,7 @@ export function createRideFocusStore(
       });
       if (verdict === "closer") plannedFrom = { sessionId, coordinate: position.coordinate };
       if (verdict !== "plan") return;
-      void get().reroute();
+      void get().reroute(undefined, { automatic: true });
     }
 
     /**
@@ -1955,11 +1955,22 @@ export function createRideFocusStore(
       return line;
     }
 
-    /** One declarative fit to drawn ride geometry; the host applies measured HUD insets. */
+    /**
+     * The ride just got a new line. A rider the camera is following keeps the
+     * street view: on a missed turn the next street matters, and the whole ride
+     * from above hid it behind a black map while the card said "turn now".
+     * Otherwise the whole line is shown until the rider moves on from there.
+     */
     function requestRideFit(scene: ReturnType<typeof buildRideScene>, preserveFollow: boolean): void {
       if (scene.routes.length === 0) return;
-      followedAt = get().viewModel?.mapPosition?.coordinate ?? followedAt;
       lastCameraKey = null;
+      if (preserveFollow && get().rideCamera !== null) {
+        followRider(get().viewModel, true);
+        return;
+      }
+      followedAt = get().viewModel?.mapPosition?.coordinate ?? followedAt;
+      // Riding on brings the street view back; a pan still hands the map over.
+      autoFollowArmed = true;
       set({
         follow: preserveFollow,
         cameraToken: get().cameraToken + 1,
@@ -2583,7 +2594,7 @@ export function createRideFocusStore(
         });
       },
 
-      async reroute(detour?: RerouteDetour, rerouteOptions?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report" }): Promise<void> {
+      async reroute(detour?: RerouteDetour, rerouteOptions?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report"; readonly automatic?: boolean }): Promise<void> {
         const wholeRoute = rerouteOptions?.wholeRoute === true;
         if (!running || reroutePlanner === undefined || get().noSignal) return;
         const state = controller.snapshot();
@@ -2695,13 +2706,15 @@ export function createRideFocusStore(
           rerouteMessage: plan.stop !== undefined
             ? `${plan.stop.label} added · ${plan.stop.addedSeconds < 60 ? "no extra time" : `${Math.round(plan.stop.addedSeconds / 60)} min longer`}${plan.stop.closureChecked ? "" : " · closures not checked"}`
             : plan.rejoin !== undefined
-            ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride in ${formatDistance(plan.rejoin.connectorMeters)}${plan.rejoin.closureChecked ? "" : " · closures not checked"}`
+            ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride in ${formatDistance(plan.rejoin.backOnRideMeters)}${plan.rejoin.closureChecked ? "" : " · closures not checked"}`
             : `${plan.approachMeters !== undefined
                 ? `${formatDistance(plan.approachMeters)} to the start`
                 : `${rerouteOptions?.reason === "report" ? "Around the spot you marked" : detour === undefined ? "New route" : `Via ${detour.label}`} · ${formatDistance(plan.distanceMeters)} to go`}`,
         });
         refresh();
-        // Show the rider the new line, then keep following them along it.
+        // Nobody asked for this one, and the rider is reading the map: it stays
+        // theirs, and snaps back by itself like after any other pan.
+        if (rerouteOptions?.automatic === true && get().cameraHeld) return;
         requestRideFit(
           buildRideScene({
             routeId: boundNavigation.plan.route?.routeId ?? null,

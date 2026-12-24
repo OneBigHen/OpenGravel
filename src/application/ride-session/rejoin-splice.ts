@@ -18,6 +18,7 @@
  * a full replan. It never approximates.
  */
 
+import { nearestOnLine } from "@/application/map/ride-camera";
 import { haversine } from "@/domain/geometry/analysis";
 import { measureRoadBends } from "@/domain/geometry/road-bends";
 import type { Coordinate } from "@/domain/ride/types";
@@ -495,6 +496,22 @@ export interface SplicedRoute {
   readonly joinIndex: number;
   /** Metres of new road before the rejoin point (the connector). */
   readonly connectorMeters: number;
+}
+
+/**
+ * Metres until the rider is on their own ride again. The rejoin point can sit
+ * well down the planned road (the router needs room to join it cleanly), but
+ * the rider is back on the ride from the first metre they share with it: a
+ * way back round one block is 0.2 miles, not the 2 miles to the join.
+ */
+export function metersToPlannedLine(spliced: Pick<SplicedRoute, "geometry" | "joinIndex">, line: readonly Coordinate[]): number {
+  let first = spliced.joinIndex;
+  while (first > 0) {
+    const near = nearestOnLine(line, spliced.geometry[first - 1] as Coordinate);
+    if (near === null || near.meters > REJOIN_ON_LINE_METERS) break;
+    first -= 1;
+  }
+  return chainage(spliced.geometry)[first] ?? 0;
 }
 
 function isFinishInstruction(instruction: RouteInstruction): boolean {

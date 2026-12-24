@@ -81,6 +81,22 @@ test.describe("the redesigned library", () => {
     await expect(page.getByTestId("next-go-back")).toHaveCount(0);
   });
 
+  test("the X on a ride goes back to the plain map, and one tap undoes it", async ({ page }) => {
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
+    await page.goto("/?ui=next");
+    const lead = page.getByTestId("next-ride-lead");
+    await expect(page.getByTestId("next-other")).toBeAttached({ timeout: 20_000 });
+    const name = await lead.locator("strong").innerText();
+    await page.getByTestId("next-close").click();
+    await expect(lead).toHaveCount(0);
+    await expect(page.getByTestId("next-find-rides")).toBeEnabled();
+    await expect(page.getByTestId("next-close")).toHaveCount(0);
+    await page.getByTestId("next-go-back").click();
+    await expect(lead).toContainText(name, { timeout: 20_000 });
+    await expect(page.getByTestId("next-go-back")).toHaveCount(0);
+  });
+
   test("a ride saved on the new home opens as saved, not as a second copy to save", async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
