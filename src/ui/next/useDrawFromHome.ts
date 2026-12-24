@@ -9,12 +9,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 
+import type { MapExtent } from "@/application/map/build-map-scene";
 import { clearToBlank } from "@/ui/next/useRideAsk";
 import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 import type { PlanningSessionStore } from "@/ui/stores/planning-session-store";
 import type { RideDocumentStore } from "@/ui/stores/ride-document-store";
 
 export type DrawKind = "new" | "extend";
+
+/** The part of a full-screen map a sheet over its lower `share` leaves in view. */
+export function aboveSheet(extent: MapExtent, share: number): MapExtent {
+  const covered = Math.min(0.8, Math.max(0, Number.isFinite(share) ? share : 0));
+  return { ...extent, minLat: extent.minLat + (extent.maxLat - extent.minLat) * covered };
+}
 
 export function useDrawFromHome({ rideDocumentStore, planningSessionStore, riding, open, setEditing, onNoPlanner }: {
   readonly rideDocumentStore: RideDocumentStore;
@@ -25,12 +32,12 @@ export function useDrawFromHome({ rideDocumentStore, planningSessionStore, ridin
   readonly open: () => Promise<unknown>;
   readonly setEditing: (editing: boolean) => void;
   readonly onNoPlanner: (failed: boolean) => void;
-}): { readonly draw: (kind: DrawKind) => void; readonly penOut: boolean } {
+}): { readonly draw: (kind: DrawKind, view?: MapExtent) => void; readonly penOut: boolean } {
   const penOut = useStore(plannerUiStore, (state) => state.activeTool === "sketch");
   const stop = useRef<(() => void) | null>(null);
   const [trip, setTrip] = useState<{ readonly entry: string | null; readonly revision: number; readonly sketch: string | null } | null>(null);
 
-  const draw = useCallback((kind: DrawKind): void => {
+  const draw = useCallback((kind: DrawKind, view?: MapExtent): void => {
     onNoPlanner(false);
     void open().then(async () => {
       // A ride still being ridden stays itself: the drawing goes on a copy.
@@ -42,6 +49,9 @@ export function useDrawFromHome({ rideDocumentStore, planningSessionStore, ridin
       // The drawing the pen starts from: a new one starts from none, whatever the last ride had.
       setTrip({ entry: kind === "new" ? entry : null, revision, sketch: rideDocumentStore.getState().document.intent.sketch?.id ?? null });
       plannerUiStore.getState().requestPen(kind);
+      // A rider who moved the map to draw there finds the pen there, not back at their own dot.
+      plannerUiStore.getState().setCameraUserOwned(false);
+      if (view !== undefined) plannerUiStore.getState().requestFit(view);
       // The planner brings its own map: the home's being ready says nothing about it.
       plannerUiStore.getState().setMapLoadStatus({ state: "loading", reason: null });
       setEditing(true);

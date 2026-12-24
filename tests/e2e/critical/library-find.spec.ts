@@ -135,6 +135,8 @@ for (const size of SIZES) {
       });
 
       test("the map view keeps the whole country in sight and fills the room under it with the best rides", async ({ page }) => {
+        // Nobody knows where this rider is, so the map shows everywhere there are rides.
+        await page.context().clearPermissions();
         await open(page, "/explore?view=map");
         await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready");
         const strip = page.getByTestId("best-strip");

@@ -13,10 +13,8 @@
  * Three things are deliberately not guesses:
  *
  * - **The date.** `calculateSunset` reads the UTC calendar date of what it is
- *   given and puts its crossing back inside that same UTC date, which for the
- *   Americas is a day off from the rider's own evening: a 10 AM ET start is
- *   compared with *last night's* sunset and the whole ride reads as dark, and
- *   after 8 PM ET the UTC date has already rolled over. `sunsetOnDepartureDay`
+ *   given, and after 8 PM ET that date has already rolled over to tomorrow.
+ *   `sunsetOnDepartureDay`
  *   resolves the rider's own solar-local day from longitude, which is why it is
  *   the helper used here (and the tests pin both directions of that trap).
  * - **The sunset's own drift.** Sunset is not one instant for a long ride: it

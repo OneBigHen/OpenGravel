@@ -209,13 +209,17 @@ export function setAppearanceMode(mode: AppearanceMode): void {
 /**
  * The pre-paint script: resolves the stored mode, sets data-theme and the
  * theme colour. Auto uses the sun's theme kept for the rider's place while it
- * is still current, else the phone's light/dark switch.
+ * is still current. After that it works out for itself whether the sun is up
+ * there (to a minute or two of the app's own answer): falling back to the phone
+ * flashed a bright map at every rider who came back after dark. Only a phone
+ * whose place is not known yet follows its light/dark switch.
  * Kept in plain ES5 because it runs before any bundle.
  */
 export const APPEARANCE_BOOT_SCRIPT = `(function(){
 var K=${JSON.stringify(APPEARANCE_STORAGE_KEY)},S=${JSON.stringify(APPEARANCE_SUN_STORAGE_KEY)},C=${JSON.stringify(THEME_COLOR)};
 function mode(){try{var m=localStorage.getItem(K);return m==="day"||m==="night"?m:"auto"}catch(e){return "auto"}}
-function sun(){try{var v=JSON.parse(localStorage.getItem(S)||"null");return v&&(v.theme==="day"||v.theme==="night")&&typeof v.until==="number"&&v.until>Date.now()?v.theme:null}catch(e){return null}}
+function sun(){try{var v=JSON.parse(localStorage.getItem(S)||"null");return v&&(v.theme==="day"||v.theme==="night")&&typeof v.until==="number"&&v.until>Date.now()?v.theme:v&&v.theme?up(+v.lat,+v.lon,Date.now()):null}catch(e){return null}}
+function up(a,o,n){var R=Math.PI/180,d=n/864e5-10957.5,g=(357.529+.98560028*d)*R,l=(280.459+.98564736*d+1.915*Math.sin(g)+.02*Math.sin(2*g))*R,e=23.439*R,x=Math.asin(Math.sin(e)*Math.sin(l)),h=(280.46061837+360.98564736629*d+o)*R-Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l)),v=Math.sin(a*R)*Math.sin(x)+Math.cos(a*R)*Math.cos(x)*Math.cos(h);return v!==v?null:v>-.01454?"day":"night"}
 var q=window.matchMedia?window.matchMedia("(prefers-color-scheme: light)"):null;
 function apply(){var m=mode(),t=m==="auto"?(sun()||(q&&q.matches?"day":"night")):m;document.documentElement.dataset.theme=t;var ms=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<ms.length;i++)ms[i].setAttribute("content",C[t]);}
 apply();window.__ogThemeBooted=1;

@@ -216,6 +216,17 @@ describe("the sun at the rider's own coordinate", () => {
     expect(sunState(coordinate, Date.parse("2026-09-21T08:00:00.000Z"))).toBe("night");
   });
 
+  it("answers on a summer evening and out West, where sunset is past midnight UTC", () => {
+    const places = [{ lat: 40.6, lon: -75.4, offset: 4 }, { lat: 25.8, lon: -80.2, offset: 4 }, { lat: 47.6, lon: -122.3, offset: 7 }];
+    for (const { offset, ...place } of places) {
+      const at = (hour: number): number => Date.UTC(2026, 5, 15, hour + offset);
+      expect([1, 4, 8, 13, 19, 23].map((hour) => sunState(place, at(hour)))).toEqual(["night", "night", "day", "day", "day", "night"]);
+      const sunset = Date.parse(calculateSunset(place, new Date(at(12)).toISOString())!.sunset);
+      expect(sunset).toBeGreaterThan(at(20));
+      expect(sunset).toBeLessThan(at(21) + 1_800_000);
+    }
+  });
+
   it("says unknown — never day — where the calculation cannot answer", () => {
     // Polar day: the sun never sets, so there is no crossing to compare against.
     expect(sunState({ lat: 78, lon: 15 }, Date.parse("2026-06-21T12:00:00.000Z"))).toBeNull();

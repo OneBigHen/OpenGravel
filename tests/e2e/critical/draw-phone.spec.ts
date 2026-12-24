@@ -100,6 +100,21 @@ test.describe("drawing a route on a phone", () => {
     await expect(plannerMap(page)).toHaveAttribute("data-map-scene", /sketch:1,/);
   });
 
+  test("the pen opens where the rider moved the map, not back at their dot", async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    const middle = (extent: { minLon: number; maxLon: number }) => (extent.minLon + extent.maxLon) / 2;
+    const width = (extent: { minLon: number; maxLon: number }) => extent.maxLon - extent.minLon;
+    const home = await settledExtent(page);
+    for (let swipe = 0; swipe < 2; swipe += 1) await stroke(page, cdp, { x: 320, y: 260 }, { x: 60, y: 260 });
+    const moved = await settledExtent(page, 3);
+    expect(middle(moved) - middle(home)).toBeGreaterThan(width(home));
+    await openPen(page);
+    const pen = await settledExtent(page, 3);
+    expect(Math.abs(middle(pen) - middle(moved))).toBeLessThan(width(moved) * 0.1);
+    expect(width(pen) / width(moved)).toBeGreaterThan(0.7);
+    expect(width(pen) / width(moved)).toBeLessThan(1.5);
+  });
+
   test("Cancel brings back the ride that was there", async ({ page }) => {
     const lead = await page.getByTestId("next-ride-lead").innerText();
     const cdp = await page.context().newCDPSession(page);

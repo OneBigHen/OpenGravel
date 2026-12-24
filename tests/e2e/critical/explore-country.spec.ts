@@ -117,3 +117,20 @@ test("the Dirt chip hides the twisty ride from the map and from the list", async
   await page.goto(`/explore?view=list&here=-82.6,35.3,-81.4,36.3&type=dirt`);
   await expect(page.getByTestId("routes-here-title")).toHaveText("0 rides here");
 });
+
+test("a rider whose place is known sees the rides around them first, and Back closes the filters", async ({ page }) => {
+  await page.context().grantPermissions(["geolocation"]);
+  await page.context().setGeolocation({ latitude: 35.6, longitude: -82.9 });
+  await page.goto("/explore");
+  await expect(page.getByTestId("routes-pill")).toBeVisible();
+  // The page learns the place, and leads with the rides near it.
+  await expect(page.getByText(/\d+ mi away/).first()).toBeVisible();
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await expect(page.locator("#og-explore-filters")).toHaveAttribute("data-open", "true");
+  await expect(page.getByTestId("routes-pill")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator("#og-explore-filters")).toHaveAttribute("data-open", "false");
+  await expect(page).toHaveURL(/\/explore/);
+  await page.getByTestId("routes-pill").click();
+  await expect.poll(() => zoomOf(page)).toBeGreaterThan(5.5);
+});

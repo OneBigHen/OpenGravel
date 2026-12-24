@@ -29,7 +29,8 @@ function dayOfYear(date: Date): number {
 type SolarEvent = "sunrise" | "sunset";
 
 /**
- * One horizon crossing in UTC, using NOAA's sunrise/sunset approximation.
+ * One horizon crossing, on the observer's own calendar day named by the date
+ * part of `departureAt`, using NOAA's sunrise/sunset approximation.
  *
  * `event` picks which side of noon the hour angle is read from: sunset keeps
  * the afternoon estimate, sunrise the morning one. The result is a fact, not a
@@ -81,7 +82,9 @@ function solarEvent(
 
   const hourAngle = (event === "sunrise" ? -1 : 1) * degrees(Math.acos(cosineHourAngle)) / 15;
   const localMeanTime = hourAngle + rightAscension - (0.06571 * approximateTime) - 6.622;
-  const utcHour = normalizedHours(localMeanTime - longitudeHour);
+  // The hour is wrapped on the observer's clock, never on UTC's: a June sunset in Pennsylvania is past
+  // midnight UTC, and wrapping there put it a day early, before its own sunrise.
+  const utcHour = normalizedHours(localMeanTime) - longitudeHour;
   const crossing = new Date(Date.UTC(year, month, day) + utcHour * 3_600_000);
   return {
     at: crossing.toISOString(),
@@ -153,10 +156,9 @@ export function sunState(coordinate: Coordinate, nowMs: number): SunState | null
 /**
  * One horizon crossing on the rider's own day at `coordinate`.
  *
- * `calculateSunset`/`calculateSunrise` work on the UTC calendar date, which for
- * the Americas is the *previous* evening for a morning departure (a 10 AM EDT
- * start got last night's sunset, and every western long ride then looked like
- * it finished in the dark). The departure's solar-local day is found from
+ * `calculateSunset`/`calculateSunrise` read the date part of what they are given,
+ * which for the Americas is tomorrow's once the evening is past midnight UTC. The
+ * departure's solar-local day is found from
  * longitude, and of the crossings computed for the neighbouring UTC dates the
  * one nearest that day's morning (`sunrise`) or late afternoon (`sunset`) wins.
  */

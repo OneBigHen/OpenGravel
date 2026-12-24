@@ -359,7 +359,9 @@ export function usePlannerPlaces(input: {
       const result = state.dispatch(currentLocationStartCommand(state.document, outcome));
       if (result.outcome === "applied") {
         settleEndpointPlacement(plannerUiStore, "start");
-        plannerUiStore.getState().requestFit(searchFitExtent(result.document));
+        // With the pen out on ground the rider picked, the fix marks them but never moves the map.
+        const { activeTool, fitRequest } = plannerUiStore.getState();
+        if (activeTool !== "sketch" || fitRequest === null) plannerUiStore.getState().requestFit(searchFitExtent(result.document));
       }
     }).catch(() => { settled = true; }).finally(() => setOpening(false));
     return () => {

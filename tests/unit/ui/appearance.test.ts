@@ -28,6 +28,30 @@ afterEach(() => {
 });
 
 describe("appearance", () => {
+  it("opens in the sun's own look long after the kept answer ran out, all year and across the country", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {} }));
+    let asked = 0;
+    let apart = 0;
+    for (const place of [STATE_COLLEGE, { lat: 25.8, lon: -80.2 }, { lat: 47.6, lon: -122.3 }]) {
+      for (let day = 0; day < 365; day += 9) {
+        for (let hour = 0; hour < 24; hour += 0.7) {
+          const now = Date.parse("2026-01-01T00:00:00Z") + (day * 24 + hour) * 3_600_000;
+          const real = sunTheme(place, now);
+          if (real === null) continue;
+          localStorage.setItem(APPEARANCE_SUN_STORAGE_KEY, JSON.stringify({ ...place, theme: "day", until: now - 1 }));
+          vi.spyOn(Date, "now").mockReturnValue(now);
+          new Function(APPEARANCE_BOOT_SCRIPT)();
+          vi.mocked(Date.now).mockRestore();
+          asked += 1;
+          if (document.documentElement.dataset["theme"] !== real.theme) apart += 1;
+        }
+      }
+    }
+    expect(asked).toBeGreaterThan(4_000);
+    // Only the odd moment within a minute or two of sunrise or sunset may differ.
+    expect(apart / asked).toBeLessThan(0.005);
+  });
+
   it("Auto follows the phone until the rider's place is known; Day and Night are fixed", () => {
     expect(resolveTheme("auto", true)).toBe("day");
     expect(resolveTheme("auto", false)).toBe("night");

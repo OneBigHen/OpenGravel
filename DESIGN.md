@@ -633,6 +633,11 @@ the primary button.
   Done (at the thumb) are on screen; one finger draws, two move the map. Done comes home with the ride, which starts
   where the line starts; Cancel brings back the ride that was there. The line is read as loosely as it was drawn: a
   finger on a zoomed-out map means the roads near it, not the side streets under it. The bar reads the miles and time.
+- 2026-12-24 The phone's Back closes the topmost thing over the map (search, ride question, share, details, the
+  Library's filters) and leaves the page only when nothing is open. On a trip, a kind of stop (Gas, Food) is offered as
+  a stop on the way; on a loop the home suggested it is still somewhere to go. The Library leads with rides within a
+  morning's reach before better ones farther off, and its map opens on the rider's region when it holds rides.
+  "Draw a route" opens where the rider moved the map.
 
 ## Open proposals
 

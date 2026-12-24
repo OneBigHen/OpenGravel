@@ -561,4 +561,65 @@ test.describe("a rider's own ride on the redesigned home", () => {
     expect(looked.at(-1)!.line.length).toBeGreaterThan(1);
     await expect.poll(() => asked.at(-1)?.request.stops.length).toBe(1);
   });
+  test("on a trip, a town typed as a stop is the town, and Gas is a stop on the way", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route("**/api/geocode/along", async (route) => {
+      const body = route.request().postDataJSON() as { q: string; line: [number, number][] };
+      const [lon, lat] = body.line[Math.floor(body.line.length / 2)]!;
+      await route.fulfill({ json: { places: [{ id: "og:9", label: "Easton Nails, PA", name: body.q === "easton" ? "Easton Nails" : "Sunoco", context: "1 Main St", coordinate: { lat, lon }, provider: "opengravel", kind: "shop", alongMeters: 9_000 }] } });
+    });
+    await page.route("**/api/geocode?*", async (route) => {
+      const q = new URL(route.request().url()).searchParams.get("q");
+      if (q !== "easton") return route.fallback();
+      return route.fulfill({ json: { places: [{ id: "og:2", label: "Easton, PA", name: "Easton", context: "Northampton County, PA", coordinate: { lat: 40.6884, lon: -75.2207 }, provider: "opengravel", kind: "town" }] } });
+    });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    await page.getByTestId("next-place-search").fill("hawk");
+    await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    await expect(page.getByTestId("next-ask-open")).toContainText("Hawk Mountain", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+
+    const where = page.getByTestId("next-where");
+    await page.getByTestId("next-where-open").click();
+    await expect(where.getByRole("button", { name: "New trip" })).toHaveAttribute("aria-pressed", "true");
+    await where.getByRole("group", { name: "Nearby" }).getByRole("button", { name: "Gas" }).click();
+    await expect(where.getByRole("button", { name: "Stop on this ride" })).toHaveAttribute("aria-pressed", "true");
+    await expect(where.getByRole("option").first()).toContainText("Sunoco");
+    await where.getByRole("combobox").fill("easton");
+    await expect(where.getByRole("option").first()).toContainText("Easton");
+    await expect(where.getByRole("option").first()).not.toContainText("Nails");
+    await expect(where.getByRole("option").nth(1)).toContainText("Easton Nails");
+  });
+
+  test("the phone's Back closes what is open before it leaves", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/settings");
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    const home = page.getByTestId("next-planner");
+    await page.getByTestId("next-where-open").click();
+    await expect(page.getByTestId("next-where")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId("next-where")).toHaveCount(0);
+    await expect(home).toBeVisible();
+    // Two deep: the search opened from the details closes first, then the details.
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await expect(home).toHaveAttribute("data-sheet", "full");
+    await page.getByTestId("next-add-stop").click();
+    await expect(page.getByTestId("next-where")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByTestId("next-where")).toHaveCount(0);
+    await expect(home).toHaveAttribute("data-sheet", "full");
+    await page.goBack();
+    await expect(home).toHaveAttribute("data-sheet", "low");
+    // Closed by its own button, a sheet leaves no dead press behind.
+    await page.getByTestId("next-where-open").click();
+    await page.getByTestId("next-where").getByRole("button", { name: "Back to the map" }).click();
+    await expect(page.getByTestId("next-where")).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/settings/);
+  });
 });

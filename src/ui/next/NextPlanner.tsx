@@ -12,10 +12,10 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useStore } from "zustand";
 
-import { drawnRoutesKey, sceneExtent } from "@/application/map/build-map-scene";
+import { drawnRoutesKey, sceneExtent, type MapExtent } from "@/application/map/build-map-scene";
 import type { MapIntent, MapObjectRef, MapPointAction } from "@/application/map/types";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { selectedOfflineRoute } from "@/application/offline/selected-offline-route";
@@ -40,6 +40,8 @@ import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { Icon } from "@/ui/next/icons";
 import { RideCard, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
+import { useBackCloses } from "@/ui/hooks/use-back-closes";
+import { aboveSheet } from "@/ui/next/useDrawFromHome";
 import { askAgain, askLabel, askOf, firstAsk, isBlank, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
 import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
@@ -74,7 +76,8 @@ type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspacePr
   /** Opens today's planner on this same ride. */
   readonly onEdit: () => void;
   /** Opens it with the pen armed: a new drawing, or more of this one. */
-  readonly onDraw: (kind: "new" | "extend") => void;
+  /** `view` is the ground on screen, when the rider moved the map there themselves. */
+  readonly onDraw: (kind: "new" | "extend", view?: MapExtent) => void;
 };
 
 function SaveButton({ name, onKeep, onSaved, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & {
@@ -106,6 +109,7 @@ export function NextPlanner({
   const snapshot = useStore(planningSessionStore, (state) => state.snapshot);
   const geometry = useStore(planningSessionStore, (state) => state.geometry);
   const cameraUserOwned = useStore(plannerUiStore, (state) => state.cameraUserOwned);
+  const seen = useRef<MapExtent | null>(null);
   const insets = useStore(plannerUiStore, (state) => state.insets);
   const mapLoad = useStore(plannerUiStore, (state) => state.mapLoadStatus);
   const mapRetryToken = useStore(plannerUiStore, (state) => state.mapRetryToken);
@@ -312,8 +316,12 @@ export function NextPlanner({
   const [asking, setAsking] = useState(false);
   /** The search is open: for somewhere to go, or for a stop on the ride. */
   const [finding, setFinding] = useState<"trip" | "stop" | null>(null);
-  const inRide = useMemo(() => document.intent.stops.flatMap(({ label }) => label ?? []), [document.intent.stops]);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
+  useBackCloses([
+    ...(sharing !== null ? [() => setSharing(null)] : []), ...(finding !== null ? [() => setFinding(null)] : []), ...(asking ? [() => setAsking(false)] : []),
+    ...(level !== "low" && !wide ? [() => setLevel("low")] : []),
+  ]);
+  const inRide = useMemo(() => document.intent.stops.flatMap(({ label }) => label ?? []), [document.intent.stops]);
   const shareName = fullName(words[chosen]);
   const shareSource = useMemo(() => (activeRoute === null || shareName === "" ? null : {
     ...shareSourceFromRide(document, { segments: [activeRoute.geometry] }, { distanceMeters: activeRoute.distanceMeters, durationSeconds: activeRoute.durationSeconds }, null),
@@ -350,7 +358,7 @@ export function NextPlanner({
       <div className="og-next__map">
         {handing ? null : <LayeredMap layers={layers} mapStyleInSheet scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" basemap={basemap}
           onPointAction={onHold} pointRows={ride === undefined ? HOLD_ROWS : HOLD_ROWS_ON_A_RIDE} {...(spotNames === undefined ? {} : { spotNames })}
-          insets={insets} fitKey={fitKey} fitExtent={fitExtent} rideRevision={document.revision} retryToken={mapRetryToken}
+          insets={insets} fitKey={fitKey} fitExtent={fitExtent} onViewport={(extent) => { seen.current = extent; }} rideRevision={document.revision} retryToken={mapRetryToken}
           onLoadStatus={(status) => plannerUiStore.getState().setMapLoadStatus(status)}
           {...(assetBasePath === undefined ? {} : { assetBasePath })} />}
       </div>
@@ -442,10 +450,10 @@ export function NextPlanner({
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
       {finding !== null && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => setFinding(null)}
         roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(null); joinRoad(entry, exit, name); } }}
-        ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop",
+        ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", onTheWay: !loop || document.title !== null,
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); joinStop(place.coordinate, place.name); } }}
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setLevel("low"); void goTo(place); }} /> : null}
-      {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new"); }}
+      {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
         onFreeRide={freeRide === undefined ? undefined : () => {
           setAsking(false);

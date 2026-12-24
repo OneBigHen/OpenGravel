@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import type { MapHost } from "@/application/map/map-host";
 import type { MapScene } from "@/application/map/types";
-import { sortBest, type LibraryChip, type RouteLibrary } from "@/application/route-library/client";
+import { kmBetween, sortBest, type LibraryChip, type RouteLibrary } from "@/application/route-library/client";
 import { bestNear } from "@/application/route-library/discover";
 import type { IndexRow } from "@/application/route-library/types";
 import { PlannerMap } from "@/ui/map/PlannerMap";
@@ -28,6 +28,8 @@ export interface RoutesMapProps extends ExploreMapConfig {
   readonly standoutOnly: boolean;
   /** Where the map opens; the whole country when absent. */
   readonly camera: RoutesCamera | null;
+  /** The rider's place as [lat, lon], when known: with no camera, the map opens on their region. */
+  readonly near?: readonly [number, number];
   /** The view settled: the numbers the address bar and the "rides here" pill need. */
   readonly onView: (view: MapView) => void;
   readonly onOpen: (id: string) => void;
@@ -55,6 +57,21 @@ const GROUP_ZOOM_STEP = 2;
 const COUNTRY_CENTRE = [39, -96] as const;
 /** Air between the strip and the country above it, in pixels. */
 const STRIP_GAP = 8;
+/** About a hundred miles across on a phone: the rides a day can reach. */
+const REGION_ZOOM = 6.8;
+const REGION_KM = 130;
+
+/** The rider's own region, when it holds more than one of these rides; otherwise the whole country says where they are. */
+function regionAround(near: readonly [number, number] | undefined, rows: readonly IndexRow[]): { readonly lat: number; readonly lon: number; readonly zoom: number } | null {
+  if (near === undefined) return null;
+  let found = 0;
+  for (const row of rows) {
+    if (row.p !== null && kmBetween(near, row.p) <= REGION_KM) found += 1;
+    if (found >= 2) return { lat: near[0], lon: near[1], zoom: REGION_ZOOM };
+  }
+  return null;
+}
+
 /** The Map / List pill and its margins, from the bottom of the map. */
 const PILL_ZONE = 72;
 
@@ -64,14 +81,14 @@ const PILL_ZONE = 72;
  * pinned to the map (so they are real, labelled, thumb-sized controls); the
  * lines and dots are map layers (routes-overlay.ts).
  */
-export function RoutesMap({ library, rows, chips, standoutOnly, camera, onView, onOpen, hostFactory, basemap, assetBasePath, className, strip = false }: RoutesMapProps) {
+export function RoutesMap({ library, rows, chips, standoutOnly, camera, near, onView, onOpen, hostFactory, basemap, assetBasePath, className, strip = false }: RoutesMapProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const bubbleRef = useRef<HTMLDivElement | null>(null);
   const [host, setHost] = useState<MapHost | null>(null);
   const [view, setView] = useState<MapView | null>(null);
   const [pickedIds, setPickedIds] = useState<readonly string[]>([]);
   const [pickedIndex, setPickedIndex] = useState(0);
-  const [initial] = useState(() => camera);
+  const [initial] = useState(() => camera ?? regionAround(near, rows));
   const [linesDrawn, setLinesDrawn] = useState(0);
   const stripRef = useRef<HTMLDivElement | null>(null);
   const [stripHeight, setStripHeight] = useState<number | null>(null);
@@ -92,7 +109,7 @@ export function RoutesMap({ library, rows, chips, standoutOnly, camera, onView, 
 
   useEffect(() => { handlers.current.onView = onView; }, [onView]);
 
-  // The map opens on the whole country, or where the address bar says it was.
+  // The map opens where the address bar says it was, else around the rider, else on the whole country.
   useLayoutEffect(() => {
     const frame = frameRef.current;
     if (frame !== null) setSize({ width: frame.clientWidth, height: frame.clientHeight });

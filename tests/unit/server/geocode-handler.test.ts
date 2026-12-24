@@ -43,6 +43,13 @@ describe("GET /api/geocode", () => {
     expect(dependencies.search).toHaveBeenCalledWith("Jim Thorpe", { lat: 40.6, lon: -75.5 }, expect.anything());
   });
 
+  it("puts the door a rider typed above the city it stands in", async () => {
+    const city: PlaceMatch = { ...PLACE, id: "t:1", label: "Washington, DC", name: "Washington" };
+    const door: PlaceMatch = { ...PLACE, id: "t:2", label: "1600 Pennsylvania Avenue Northwest, Washington, DC", name: "1600 Pennsylvania Avenue Northwest" };
+    const response = await handleGeocodeSearch(new Request("http://x/api/geocode?q=1600%20Pennsylvania%20Ave%20NW%2C%20Washington%20DC"), deps({ search: async () => [city, door] }));
+    expect((await response.json() as { places: PlaceMatch[] }).places.map((place) => place.id)).toEqual(["t:2", "t:1"]);
+  });
+
   it("uses the deployment's default bias when the client sends none", async () => {
     const dependencies = deps({ defaultBias: { lat: 40.62, lon: -75.47 } });
     await handleGeocodeSearch(new Request("http://x/api/geocode?q=Easton"), dependencies);
