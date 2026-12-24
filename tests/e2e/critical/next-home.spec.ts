@@ -419,6 +419,8 @@ test.describe("the redesigned home", () => {
       await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "constraint-conflict", message: "No eligible route honors your 1 road span.", recoverable: true } }) });
     });
     await openNext(page);
+    // A first ride is asked for quickly and the rest after it: both are in before the tap that must ask for nothing.
+    await expect.poll(() => asked.some(({ request }) => request.options.includeAlternatives === true), { timeout: 20_000 }).toBe(true);
     await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
     const plans = asked.length;
     const line = await cards(page).first().getAttribute("data-route-id");
