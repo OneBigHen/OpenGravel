@@ -124,7 +124,7 @@ describe("keeping a ride", () => {
     const record = packs.rows.get("ride_a")!;
     expect(record.instructions).toHaveLength(1);
     expect(record.surfaceRuns).toEqual([{ from: 0, to: 500, kind: "gravel" }]);
-    expect(await service.keptRides()).toEqual([{ rideId: "ride_a", title: "Rothrock loop", keptAt: "2026-11-14T14:14:00.000Z", bytes: expected * 1_000 }]);
+    expect(await service.keptRides()).toEqual([{ rideId: "ride_a", title: "Rothrock loop", keptAt: "2026-11-14T14:14:00.000Z", bytes: expected * 1_000, turns: true }]);
     expect((await service.keptPackForLine(LINE))?.rideId).toBe("ride_a");
   });
 
