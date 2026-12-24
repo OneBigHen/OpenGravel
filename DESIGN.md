@@ -657,6 +657,7 @@ the primary button.
 - 2026-12-24: **An unknown surface is never rounded away.** Any unknown metre is said on the card, the heading, the details, the saved ride, and dashed on the map. "Gravel" is only said of gravel; the rest is "unpaved". No gravel at all says so, with one measured offer from a longer ride. Weather stands above the elevation chart, and a flood watch is called a watch.
 - 2026-12-24: **Turning the phone re-frames the rides**, unless the rider had moved the map. Half open, the rides end above the search row, not behind it.
 - 2026-12-24: **Back by a time.** The question takes a time to be back (or sunset) instead of a length, with stops and spare minutes said apart. Each ride then says what is left over ("24 min spare", amber when it eats the spare or is late) from its own seconds; "+15 min stop" and the clock moving on are arithmetic and never plan again. A ride with no known time says nothing. The question's button stays in reach however long the question gets.
+- 2026-12-24: **What is kept is said.** A ride kept for no signal says "map, track and turns", or "map and track, no turns yet". Stopping it at any moment leaves nothing kept. A recording that cannot be ridden again says why on its own row, and the ride on the map stays.
 
 ## Open proposals
 

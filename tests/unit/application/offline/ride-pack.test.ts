@@ -118,7 +118,7 @@ describe("keeping a ride", () => {
     const service = createRidePackService({ loadRide: async (id) => source(id), tiles, packs, now: () => "2026-11-14T14:14:00.000Z" });
     const outcome = await service.keepRide("ride_a", { onProgress: (p) => progress.push(p.done) });
     const expected = rideCorridorTiles(LINE).length;
-    expect(outcome).toEqual({ status: "kept", bytes: expected * 1_000, tiles: expected });
+    expect(outcome).toEqual({ status: "kept", turns: true, bytes: expected * 1_000, tiles: expected });
     expect(progress.at(-1)).toBe(expected);
     expect(await service.rideIsKept("ride_a")).toBe(true);
     const record = packs.rows.get("ride_a")!;
@@ -209,10 +209,10 @@ describe("a kept GPX and its turns", () => {
     line: [...LINE.slice(0, 2), { lon: -77.845, lat: 40.7325 }, ...LINE.slice(2)],
     instructions: [{ text: "Turn left", distanceMeters: 100, durationSeconds: 10, type: "turn", maneuver: "left", geometryIndex: 2 }],
   };
-  const bare = (turns?: Promise<LineTurns | null>): KeepSource => ({ rideId: "gpx", title: "Friend", line: LINE, ...(turns === undefined ? {} : { turns }) });
+  const bare = (turns?: KeepSource["turns"]): KeepSource => ({ rideId: "gpx", title: "Friend", line: LINE, ...(turns === undefined ? {} : { turns }) });
 
   it("keeps the turns, and is still the same kept ride once Start has joined them to the line", async () => {
-    const service = createRidePackService({ loadRide: async () => bare(Promise.resolve(TURNS)), tiles: fakeTiles(), packs: fakePacks() });
+    const service = createRidePackService({ loadRide: async () => bare(async () => TURNS), tiles: fakeTiles(), packs: fakePacks() });
     expect((await service.keepRide("gpx")).status).toBe("kept");
     expect((await service.keptPackForLine(LINE))?.turns).toEqual(TURNS);
     expect((await service.keptPackForLine(TURNS.line))?.rideId).toBe("gpx");
@@ -220,10 +220,52 @@ describe("a kept GPX and its turns", () => {
     expect(await service.keptPackForLine(LINE.slice(0, -1))).toBeNull();
     expect(await service.keptPackForLine([...LINE, { lon: -77.7, lat: 40.9 }])).toBeNull();
     expect(await service.keptPackForLine([...LINE].reverse())).toBeNull();
+    // Through all its points, but by way of another valley: not the ride that was kept.
+    expect(await service.keptPackForLine([...LINE.slice(0, 2), { lon: -77.845, lat: 40.76 }, ...LINE.slice(2)])).toBeNull();
+    expect((await service.keptRides())[0]?.turns).toBe(true);
+  });
+
+  it("stopping it at 100%, while only the turns are missing, leaves nothing kept", async () => {
+    const tiles = fakeTiles();
+    const packs = fakePacks();
+    const stop = new AbortController();
+    let asked: AbortSignal | undefined;
+    let answer: (turns: LineTurns) => void = () => undefined;
+    const service = createRidePackService({
+      loadRide: async () => bare((signal) => { asked = signal; return new Promise((resolve) => { answer = resolve; }); }), tiles, packs,
+    });
+    const outcome = await service.keepRide("gpx", { signal: stop.signal, onProgress: ({ turnsLeft }) => { if (turnsLeft) stop.abort(); } });
+    answer(TURNS);
+    expect(outcome).toMatchObject({ status: "failed", reason: "cancelled" });
+    expect(asked?.aborted).toBe(true);
+    expect(packs.rows.size).toBe(0);
+    expect(tiles.kept.size).toBe(0);
+  });
+
+  it("stopping it while it is being written puts back what was there", async () => {
+    const tiles = fakeTiles();
+    const packs = fakePacks();
+    const stop = new AbortController();
+    const put = packs.put;
+    packs.put = async (record) => { await put(record); stop.abort(); };
+    const service = createRidePackService({ loadRide: async () => bare(), tiles, packs });
+    expect(await service.keepRide("gpx", { signal: stop.signal })).toMatchObject({ reason: "cancelled" });
+    expect(packs.rows.size).toBe(0);
+    expect(tiles.kept.size).toBe(0);
+  });
+
+  it("does not wait forever for the turns: the map and the track are kept, and it says the turns are not", async () => {
+    let asked: AbortSignal | undefined;
+    const service = createRidePackService({
+      loadRide: async () => bare((signal) => { asked = signal; return new Promise(() => undefined); }), tiles: fakeTiles(), packs: fakePacks(), turnsWaitMs: 20,
+    });
+    expect(await service.keepRide("gpx")).toMatchObject({ status: "kept", turns: false });
+    expect(asked?.aborted).toBe(true);
+    expect((await service.keptRides())[0]?.turns).toBe(false);
   });
 
   it("is kept without turns when they cannot be had, and takes them later", async () => {
-    const service = createRidePackService({ loadRide: async () => bare(Promise.reject(new Error("busy"))), tiles: fakeTiles(), packs: fakePacks() });
+    const service = createRidePackService({ loadRide: async () => bare(async () => { throw new Error("busy"); }), tiles: fakeTiles(), packs: fakePacks() });
     expect((await service.keepRide("gpx")).status).toBe("kept");
     expect((await service.keptPackForLine(LINE))?.turns).toBeUndefined();
     await service.keepTurns(LINE, TURNS);

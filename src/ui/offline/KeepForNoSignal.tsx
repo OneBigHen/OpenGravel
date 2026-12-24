@@ -19,8 +19,8 @@ import "./keep-for-no-signal.css";
 type KeepState =
   | { readonly kind: "checking" }
   | { readonly kind: "off"; readonly message: string | null }
-  | { readonly kind: "keeping"; readonly percent: number }
-  | { readonly kind: "kept"; readonly bytes: number };
+  | { readonly kind: "keeping"; readonly percent: number; readonly turnsLeft: boolean }
+  | { readonly kind: "kept"; readonly bytes: number; readonly turns: boolean };
 
 export interface KeepForNoSignalProps {
   readonly rideId: string;
@@ -40,7 +40,7 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
       if (!live) return;
       if (!kept) { setState({ kind: "off", message: null }); return; }
       const summary = (await service.keptRides()).find((ride) => ride.rideId === rideId);
-      if (live) setState(summary === undefined ? { kind: "off", message: null } : { kind: "kept", bytes: summary.bytes });
+      if (live) setState(summary === undefined ? { kind: "off", message: null } : { kind: "kept", bytes: summary.bytes, turns: summary.turns });
     })();
     return () => {
       live = false;
@@ -62,14 +62,14 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
     }
     const controller = new AbortController();
     abort.current = controller;
-    setState({ kind: "keeping", percent: 0 });
+    setState({ kind: "keeping", percent: 0, turnsLeft: false });
     const outcome = await service.keepRide(rideId, {
       signal: controller.signal,
-      onProgress: ({ done, total }) => setState({ kind: "keeping", percent: total === 0 ? 0 : Math.floor((done / total) * 100) }),
+      onProgress: ({ done, total, turnsLeft = false }) => setState({ kind: "keeping", percent: total === 0 ? 0 : Math.floor((done / total) * 100), turnsLeft }),
     });
     abort.current = null;
     if (outcome.status === "kept" && (await service.rideIsKept(rideId))) {
-      setState({ kind: "kept", bytes: outcome.bytes });
+      setState({ kind: "kept", bytes: outcome.bytes, turns: outcome.turns });
     } else {
       setState({ kind: "off", message: outcome.status === "failed" && outcome.reason !== "cancelled" ? outcome.message : null });
     }
@@ -78,8 +78,8 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
 
   const on = state.kind === "kept" || state.kind === "keeping";
   const detail =
-    state.kind === "kept" ? `Kept, ${formatKeptSize(state.bytes)}`
-      : state.kind === "keeping" ? `Keeping… ${state.percent}%`
+    state.kind === "kept" ? `Kept, ${formatKeptSize(state.bytes)}: ${state.turns ? "map, track and turns" : "map and track, no turns yet"}`
+      : state.kind === "keeping" ? (state.turnsLeft ? "Map and track saved. Getting the turns…" : `Keeping… ${state.percent}%`)
         : state.kind === "off" ? state.message
           : null;
 

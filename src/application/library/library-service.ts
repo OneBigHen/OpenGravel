@@ -32,6 +32,14 @@ export interface NamedRide {
   readonly savedAt: string;
 }
 
+/** This ride has no line to open. The message is for the rider; nothing was changed. */
+export class RideLineUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RideLineUnavailableError";
+  }
+}
+
 export class UniqueRideAlreadyExistsError extends Error {
   readonly title: string | null;
 
@@ -742,13 +750,22 @@ export class LibraryService implements LibraryServicePort {
     const intent = record.document.intent;
     const breadcrumb = intent.breadcrumb != null;
     const line = breadcrumb ? null : await this.savedLine(record);
+    // Said before anything is made: the ride on the map and the recording both stay as they are.
+    if (line === null && !breadcrumb) {
+      if (record.recordedTrack !== undefined) {
+        throw new RideLineUnavailableError(await this.readLine(record.recordedTrack.geometryRef) === null
+          ? "The track of this ride is not on this phone, so it can't be ridden again."
+          : "This recording is too short to ride again. It stays in your rides.");
+      }
+      if (record.freeRideSummary !== undefined) throw new RideLineUnavailableError("No track was kept for this ride, so it can't be ridden again.");
+      if (record.importData !== undefined && !routedAlongRoads(record)) throw new RideLineUnavailableError("The track of this ride is not on this phone, so it can't be opened.");
+    }
     const own = line !== null && record.recordedTrack !== undefined ? asRiddenRoute(record.document, line.geometry) : record.document;
     const source = line?.origin === "import" && loopEnds(line.geometry) ? asImportedLoop(own) : own;
     const title = record.recordedTrack === undefined ? record.document.title
       : storedRideFacts({ title: record.document.title ?? "", summary: record.recordedTrack.summary, recap: record.recordedTrack.recap }).title;
     const document = await this.createDerivative("ride", rideId, source, { title });
-    const lineMissing = line === null && !breadcrumb && record.importData === undefined &&
-      record.recordedTrack === undefined && record.freeRideSummary === undefined;
+    const lineMissing = line === null && !breadcrumb && record.importData === undefined;
     return { document, line, lineMissing };
   }
 
@@ -776,8 +793,11 @@ export class LibraryService implements LibraryServicePort {
     if (trace === null) return null;
     const geometry: Coordinate[] = [trace[0]!];
     for (const point of trace) if (lineDistance([geometry.at(-1)!, point]) >= RIDDEN_POINT_METERS) geometry.push(point);
+    // It ends where the rider did, however short the last bit was.
+    const end = trace.at(-1)!;
+    if (lineDistance([geometry.at(-1)!, end]) > 0) geometry.push(end);
     const distanceMeters = lineDistance(geometry);
-    if (geometry.length < 2 || !finitePositive(distanceMeters)) return null;
+    if (geometry.length < 2 || !(distanceMeters >= MIN_RIDDEN_METERS)) return null;
     const seconds = track.recap === undefined ? track.summary.movingSeconds : track.recap.movingMs / 1_000;
     return { origin: "import", geometry, distanceMeters, durationSeconds: finitePositive(seconds) ? seconds : null, evidence: {} };
   }
@@ -788,7 +808,7 @@ export class LibraryService implements LibraryServicePort {
       // "Route along roads" asked the planner for a new road route; that ask stands.
       // A SwitchBack import also carries shaping anchors, but only as a summary
       // of its track: the rider never asked for a new route, so it opens on its own line.
-      if (record.document.intent.shaping.length > 0 && record.document.provenance.source !== "SwitchBack") return null;
+      if (routedAlongRoads(record)) return null;
       const coordinates: Coordinate[] = [];
       for (const track of importData.tracks) {
         for (const segment of track.segments) {
@@ -914,6 +934,13 @@ export class LibraryService implements LibraryServicePort {
 
 /** Points of a trace closer together than this are one place: a red light, a gas stop. */
 const RIDDEN_POINT_METERS = 12;
+/** A recording shorter than this went nowhere: a pocket start, a tap in the driveway. */
+const MIN_RIDDEN_METERS = 160;
+
+/** An import the rider asked to have routed along roads is planned, not followed. */
+function routedAlongRoads(record: RideRecord): boolean {
+  return record.document.intent.shaping.length > 0 && record.document.provenance.source !== "SwitchBack";
+}
 
 function loopEnds(geometry: readonly Coordinate[]): boolean {
   const first = geometry[0];

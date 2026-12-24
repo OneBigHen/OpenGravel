@@ -109,11 +109,12 @@ function coordinates(value: unknown): readonly Coordinate[] | null {
 }
 
 /** `/api/line-turns`; no answer is `null`, and turns that are not whole are none. */
-export async function fetchLineFacts(line: readonly Coordinate[], fetcher: typeof fetch = fetch): Promise<LineFacts | null> {
+export async function fetchLineFacts(line: readonly Coordinate[], fetcher: typeof fetch = fetch, signal?: AbortSignal): Promise<LineFacts | null> {
   const response = await fetcher("/api/line-turns", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ line: line.map(({ lon, lat }) => [lon, lat]) }),
+    ...(signal === undefined ? {} : { signal }),
   });
   if (!response.ok) return null;
   const body = (await response.json()) as { readonly instructions?: unknown; readonly line?: unknown; readonly evidence?: unknown };
