@@ -128,7 +128,7 @@ describe("createLiveSuggestionQuery", () => {
     const west: InfoFeature = { ...creek, id: "curvy:2", name: "Behind Road", geometry: { type: "LineString", coordinates: [[-77.04, 40], [-77.05, 40.01], [-77.06, 40.02], [-77.07, 40.03]] } };
     const line = [[-77, 40], [-76.98, 40], [-76.96, 40], [-76.95, 40.01], [-76.94, 40.02], [-76.93, 40.03]].map(([lon, lat]) => ({ lon: lon!, lat: lat! }));
 
-    function ask(roads: readonly InfoFeature[] | null, geometry = line, turnIndex = 2) {
+    function ask(roads: readonly InfoFeature[] | null, geometry = line, turnIndex = 2, text = "Turn left onto Creek Road") {
       const requests: ProviderRouteRequest[] = [];
       const provider = {
         id: "api", capabilities: () => ({ profiles: [], supportsAlternatives: true, supportsAvoidPolygons: true }),
@@ -137,7 +137,7 @@ describe("createLiveSuggestionQuery", () => {
           requests.push(next);
           return { candidates: [{
             providerId: "api", profile: "motorcycle", geometry, distanceMeters: 8_000, durationSeconds: 600,
-            instructions: [{ text: "Turn left onto Creek Road", type: "turn", maneuver: "left" as const, geometryIndex: turnIndex, distanceMeters: 100, durationSeconds: 10, roadName: "Creek Road" }],
+            instructions: [{ text, type: "turn", maneuver: "left" as const, geometryIndex: turnIndex, distanceMeters: 100, durationSeconds: 10, roadName: "Creek Road" }],
           }] };
         }),
       };
@@ -153,7 +153,7 @@ describe("createLiveSuggestionQuery", () => {
       const [road] = await propose();
       expect(requests).toHaveLength(1);
       expect(requests[0]?.destination).toEqual({ lon: -76.93, lat: 40.03 });
-      expect(requests[0]?.shaping[0]).toEqual({ lon: -76.96, lat: 40 });
+      expect(requests[0]?.shaping[0]?.lon).toBeCloseTo(-76.96, 2);
       expect(road).toMatchObject({ id: "curvy:1", label: "Creek Road", entry: { lon: -76.96, lat: 40 }, requiresUTurn: false });
       expect(road?.road?.detail).toMatch(/^Twisty · \d\.\d mi$/);
       // East, then north-east: a left, however the road bent on the way there.
@@ -169,6 +169,10 @@ describe("createLiveSuggestionQuery", () => {
       const near = { ...creek, geometry: { type: "LineString" as const, coordinates: [[-76.99, 40], [-76.98, 40.01], [-76.97, 40.02], [-76.96, 40.03]] as const } };
       const { propose } = ask([near], [[-77, 40], [-76.9985, 40], [-76.99, 40], [-76.98, 40.01], [-76.97, 40.02], [-76.96, 40.03]].map(([lon, lat]) => ({ lon: lon!, lat: lat! })), 1);
       expect(await propose()).toEqual([]);
+    });
+
+    it("drops a road that takes a U-turn to ride", async () => {
+      expect(await ask([creek], line, 2, "Make a U-turn onto Creek Road").propose()).toEqual([]);
     });
 
     it("says nothing rather than a road that is only a turn, or one already shown", async () => {

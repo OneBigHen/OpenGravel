@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGoodRoadIntent, buildLiveSuggestionIntent } from "@/application/free-ride/suggestion-request";
+import { haversine } from "@/domain/geometry/analysis";
 import { newRideId, type ShapingId, type StopId } from "@/domain/ride/ids";
 import type { RideDocument } from "@/domain/ride/types";
 
@@ -78,7 +79,10 @@ describe("buildGoodRoadIntent", () => {
     expect(next.shape).toBe("destination");
     expect(next.start?.coordinate).toEqual({ lon: -77, lat: 40 });
     expect(next.finish?.coordinate).toEqual(road[2]);
-    expect(next.shaping.map((point) => point.coordinate)).toEqual([road[0], road[1]]);
+    // A little way in, not the drawn end: that one can overshoot the junction and cost a U-turn.
+    const [onto, along] = next.shaping.map((point) => point.coordinate);
+    expect(haversine(onto!, road[0]!)).toBeCloseTo(80, 0);
+    expect(along).toEqual(road[1]);
     expect(next.stops).toEqual([]);
     expect(next.sketch).toBeNull();
     expect(next.surface).toEqual(document.intent.surface);

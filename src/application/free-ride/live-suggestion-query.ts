@@ -118,6 +118,11 @@ function distanceAlong(
   return meters;
 }
 
+/** The router says a U-turn in words only; no road is worth making one on a bike in traffic. */
+function turnsRound(candidate: ProviderCandidate): boolean {
+  return candidate.instructions?.some(({ text, maneuver }) => maneuver === "uturn" || /^make a u-?turn\b/i.test(text)) === true;
+}
+
 /** The road name most of the route carries from `joinIndex` on: a list without names still gets a real one. */
 function nameRidden(candidate: ProviderCandidate, joinIndex: number): string | null {
   const instructions = candidate.instructions ?? [];
@@ -385,7 +390,7 @@ export function createLiveSuggestionQuery(deps: {
             road,
             wayThereMeters,
           });
-          if (suggestion === null || suggestion.requiresUTurn) continue;
+          if (suggestion === null || suggestion.requiresUTurn || turnsRound(candidate)) continue;
           refusedAt.delete(key);
           // Too late for this turn; the next look may find another way in.
           if (suggestion.distanceToDecisionMeters < leadMeters) continue;
