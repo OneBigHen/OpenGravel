@@ -780,6 +780,49 @@ describe("the map point menu", () => {
     } finally { style.remove(); }
   });
 
+  it("heads a held spot with its name and distance, and never invents one", async () => {
+    const reverse = vi.fn().mockResolvedValueOnce({ id: "a", label: "", name: "Near Kingwood", context: "Hunterdon County, NJ", coordinate: press.coordinate, provider: "og" }).mockRejectedValueOnce(new Error("down"));
+    const { factory } = await renderMap({ onPointAction: vi.fn(), spotNames: { reverse, from: { lon: -75.2, lat: 40.095 } } });
+    act(() => factory.hosts[0]?.emit(press));
+    expect(screen.getByTestId("map-point-name")).toHaveTextContent("This spot10 mi away");
+    await screen.findByText("Near Kingwood");
+    expect(screen.getByTestId("map-point-name")).toHaveTextContent("Near KingwoodHunterdon County, NJ · 10 mi away");
+    act(() => factory.hosts[0]?.emit({ ...press, coordinate: { lon: -75.2, lat: 40.0949 } }));
+    await settle();
+    expect(screen.getByTestId("map-point-name")).toHaveTextContent("This spot50 ft away");
+  });
+
+  it("opens the same menu from a name tapped on the map, and hands that name on", async () => {
+    const reverse = vi.fn();
+    const onPointAction = vi.fn();
+    const at = { lon: -75.21, lat: 40.69 };
+    const tap = { type: "map-click", coordinate: press.coordinate, label: { name: "Easton", at, pixel: { x: 10, y: 20 } } } as const;
+    const { factory, onIntent } = await renderMap({ onPointAction, spotNames: { reverse } });
+    act(() => factory.hosts[0]?.emit(tap));
+    expect(screen.getByTestId("map-point-name")).toHaveTextContent("Easton");
+    fireEvent.click(screen.getByRole("button", { name: "Loop from here" }));
+    expect(onPointAction).toHaveBeenCalledWith("loop", at, "Easton");
+    expect(reverse).not.toHaveBeenCalled();
+    expect(onIntent).not.toHaveBeenCalledWith(tap);
+  });
+
+  it("opens on the ride's own line too, held there", async () => {
+    const onPointAction = vi.fn();
+    const { factory, onIntent } = await renderMap({ onPointAction, spotNames: { reverse: vi.fn().mockResolvedValue(null) } });
+    act(() => factory.hosts[0]?.emit({ type: "object-click", source: "long-press", ref: { kind: "route", routeId: "a" as never }, coordinate: press.coordinate, pixel: press.pixel }));
+    fireEvent.click(screen.getByRole("button", { name: "Add stop here" }));
+    expect(onPointAction).toHaveBeenCalledWith("stop", press.coordinate);
+    expect(onIntent).not.toHaveBeenCalled();
+  });
+
+  it("leaves a tapped name a plain tap where the screen names no spots", async () => {
+    const { factory, onIntent } = await renderMap({ onPointAction: vi.fn() });
+    const tap = { type: "map-click", coordinate: press.coordinate, label: { name: "Easton", at: press.coordinate, pixel: { x: 10, y: 20 } } } as const;
+    act(() => factory.hosts[0]?.emit(tap));
+    expect(screen.queryByTestId("map-point-menu")).toBeNull();
+    expect(onIntent).toHaveBeenCalledWith(tap);
+  });
+
   it("hands What's here to the place sheet without a ride edit", async () => {
     const onPointAction = vi.fn();
     const { factory, onIntent } = await renderMap({ onPointAction });

@@ -251,11 +251,14 @@ export function NextPlanner({
     }),
     onRideThisRoute: (id: string) => { router.push(`/explore/${encodeURIComponent(id)}`); },
   }), [mapLayers, ride, joinStop, joinRoad, start, router]);
-  const onHold = useCallback((action: MapPointAction, at: Coordinate): void => {
+  const spotFrom = riderPosition?.coordinate ?? start ?? undefined;
+  const placeSearch = composerSearch?.port;
+  const spotNames = useMemo(() => (placeSearch === undefined ? undefined : { reverse: placeSearch.reverse, ...(spotFrom === undefined ? {} : { from: spotFrom }) }), [placeSearch, spotFrom]);
+  const onHold = useCallback((action: MapPointAction, at: Coordinate, name?: string): void => {
     setLevel("low");
-    if (action === "finish") void goTo(at);
+    if (action === "finish") void goTo(name === undefined ? at : { id: `map:${name}`, label: name, name, context: "", coordinate: at, provider: "map" });
     else if (action === "loop") void ask(askAgain(document), "any", at);
-    else if (action === "stop") joinStop(at);
+    else if (action === "stop") joinStop(at, name);
   }, [goTo, ask, joinStop, document, setLevel]);
 
   // --- start ----------------------------------------------------------------
@@ -308,7 +311,7 @@ export function NextPlanner({
   // A named ride says its name on its card; the pill then only offers others.
   const askWords = askLabel(minute === null ? { ...currentAsk, leaveAt: null } : currentAsk, Date.parse(minute ?? ""));
   const via = viewModel.itinerary.find((row) => row.kind === "stop")?.label;
-  const title = document.title !== null ? "Find other rides" : loop && via !== undefined ? `Via ${via}` : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
+  const title = document.title !== null ? "Find other rides" : loop && via !== undefined ? (via.startsWith("Near ") ? via : `Via ${via}`) : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
   const waiting = restoring || opening || locating || setting || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
@@ -334,7 +337,7 @@ export function NextPlanner({
       <h1 className="og-visually-hidden">OpenGravel</h1>
       <div className="og-next__map">
         {handing ? null : <LayeredMap layers={layers} mapStyleInSheet scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" basemap={basemap}
-          onPointAction={onHold} pointRows={ride === undefined ? HOLD_ROWS : HOLD_ROWS_ON_A_RIDE}
+          onPointAction={onHold} pointRows={ride === undefined ? HOLD_ROWS : HOLD_ROWS_ON_A_RIDE} {...(spotNames === undefined ? {} : { spotNames })}
           insets={insets} fitKey={fitKey} fitExtent={fitExtent} rideRevision={document.revision} retryToken={mapRetryToken}
           onLoadStatus={(status) => plannerUiStore.getState().setMapLoadStatus(status)}
           {...(assetBasePath === undefined ? {} : { assetBasePath })} />}
@@ -423,7 +426,7 @@ export function NextPlanner({
       {sharing !== null && shareSource !== null && shareService !== undefined ? (sharing === "panel"
         ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
-      {finding && composerSearch !== undefined ? <WhereTo search={composerSearch} from={riderPosition?.coordinate ?? start ?? undefined} onClose={() => setFinding(false)}
+      {finding && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => setFinding(false)}
         roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(false); joinRoad(entry, exit, name); } }}
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(false); setLevel("low"); void goTo(place); }} /> : null}
       {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onEdit={onEdit}

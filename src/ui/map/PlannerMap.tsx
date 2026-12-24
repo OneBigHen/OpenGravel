@@ -56,6 +56,7 @@
 
 import { getUiLayout } from "@/ui/stores/ui-layout";
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
+import { MapSpotName, type SpotNames } from "@/ui/map/MapSpotName";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Coordinate } from "@/domain/ride/types";
@@ -143,11 +144,14 @@ export const TOOL_MOVE_HINTS: Readonly<Record<"start" | "finish", string>> = {
   finish: "Tap the map to move your destination.",
 };
 
-type PointMenuIntent = Extract<MapIntent, { type: "map-long-press" }>;
+type PointMenuIntent = Extract<MapIntent, { type: "map-long-press" }> & { readonly name?: string };
 
 export interface PlannerMapProps {
   readonly directionsWhenEmpty?: boolean;
-  readonly onPointAction?: (action: MapPointAction, coordinate: Coordinate) => void;
+  /** `name` is the map's own name for the spot, when the rider tapped one. */
+  readonly onPointAction?: (action: MapPointAction, coordinate: Coordinate, name?: string) => void;
+  /** Heads the hold menu with where the spot is, and opens the same menu from a name tapped on the map. */
+  readonly spotNames?: SpotNames;
   /** The rows a hold offers, in order, and what this screen calls them; every row under its own name when absent. */
   readonly pointRows?: Partial<Readonly<Record<MapPointAction, string>>>;
   readonly longPressEnabled?: boolean;
@@ -376,6 +380,7 @@ export function PlannerMap({
   directionsWhenEmpty = false,
   onPointAction,
   pointRows,
+  spotNames,
   longPressEnabled = onPointAction !== undefined,
   addStopDisabledReason = null,
   hostFactory,
@@ -444,6 +449,8 @@ export function PlannerMap({
   }
   const longPressEnabledRef = useRef(longPressEnabled);
   useEffect(() => { longPressEnabledRef.current = longPressEnabled; }, [longPressEnabled]);
+  const namesSpotsRef = useRef(false);
+  useEffect(() => { namesSpotsRef.current = spotNames !== undefined; }, [spotNames]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<MapHost | null>(null);
   /** The camera the instrument column is showing (05 §9). */
@@ -646,6 +653,16 @@ export function PlannerMap({
         // Lifting the finger that held the map nudges the camera and, on iOS,
         // fires a late tap; neither is the rider dismissing the menu it opened.
         const settling = performance.now() - menuOpenedAtRef.current < MENU_SETTLE_MS;
+        if (namesSpotsRef.current && longPressEnabledRef.current && activeToolRef.current === "pan") {
+          // Where every spot has a name, the ride's own line held is a spot like any other.
+          const spot = intent.type === "map-click" && intent.label !== undefined ? { coordinate: intent.label.at, pixel: intent.label.pixel, name: intent.label.name }
+            : intent.type === "object-click" && intent.source === "long-press" && intent.pixel !== undefined ? { coordinate: intent.coordinate, pixel: intent.pixel } : null;
+          if (spot !== null) {
+            menuOpenedAtRef.current = performance.now();
+            setPointMenu({ type: "map-long-press", authorityFeatureId: null, ...spot });
+            return;
+          }
+        }
         if (!settling && (intent.type === "camera-changed" || intent.type === "gesture-cancel" ||
             intent.type === "object-click" || intent.type === "map-click")) setPointMenu(null);
         intentRef.current(intent);
@@ -962,9 +979,9 @@ export function PlannerMap({
 
       {pointMenu !== null && longPressEnabled && activeTool === "pan" ? (
         <MapPointMenu intent={pointMenu} scene={scene} container={containerRef}
-          directionsWhenEmpty={directionsWhenEmpty} insets={insets} addStopDisabledReason={addStopDisabledReason} rows={pointRows}
+          directionsWhenEmpty={directionsWhenEmpty} insets={insets} addStopDisabledReason={addStopDisabledReason} rows={pointRows} names={spotNames}
           onClose={() => setPointMenu(null)}
-          onAction={(action) => { onPointAction?.(action, pointMenu.coordinate); setPointMenu(null); }}
+          onAction={(action) => { if (pointMenu.name === undefined) onPointAction?.(action, pointMenu.coordinate); else onPointAction?.(action, pointMenu.coordinate, pointMenu.name); setPointMenu(null); }}
           onEmergency={() => { setEmergencyAt(pointMenu.coordinate); setPointMenu(null); }} />
       ) : null}
 
@@ -1138,7 +1155,7 @@ const POINT_ROWS = [
   { action: "info", label: "What's here?", path: "M12 11v6M12 7v1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" },
 ] as const;
 
-function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopDisabledReason, rows, onAction, onEmergency, onClose }: {
+function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopDisabledReason, rows, names, onAction, onEmergency, onClose }: {
   readonly intent: PointMenuIntent;
   readonly scene: MapScene;
   readonly directionsWhenEmpty: boolean;
@@ -1146,6 +1163,7 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
   readonly insets: MapInsets;
   readonly addStopDisabledReason: string | null;
   readonly rows: Partial<Readonly<Record<MapPointAction, string>>> | undefined;
+  readonly names: SpotNames | undefined;
   readonly onAction: (action: MapPointAction) => void;
   /** Opens the emergency card for the pressed point. */
   readonly onEmergency: () => void;
@@ -1221,6 +1239,7 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
     <span ref={spot} className="og-map-point-menu__spot" data-testid="map-point-spot" aria-hidden="true" />
     <div ref={ref} className="og-map-point-menu" role="dialog" aria-modal="true" aria-label="Plan here"
       data-testid="map-point-menu" onPointerDown={() => { pressedInside.current = true; }}>
+      {names === undefined ? null : <MapSpotName at={intent.coordinate} name={intent.name} names={names} />}
       {(rows === undefined ? POINT_ROWS : Object.keys(rows).flatMap((action) => POINT_ROWS.filter((row) => row.action === action))).map((row) => {
         const reason = row.action === "stop" ? addStopDisabledReason : null;
         return <button key={row.action} type="button" className="og-map-point-menu__row"

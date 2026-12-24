@@ -521,11 +521,14 @@ export type MapPointAction = "start" | "stop" | "finish" | "loop" | "info" | "br
 
 export type MapIntent =
   | { readonly type: "map-long-press"; readonly coordinate: Coordinate; readonly pixel: { readonly x: number; readonly y: number }; readonly authorityFeatureId: string | null }
-  | { readonly type: "map-click"; readonly coordinate: Coordinate }
+  /** `label` is the name printed on the base map under the tap, at the place it names. */
+  | { readonly type: "map-click"; readonly coordinate: Coordinate; readonly label?: { readonly name: string; readonly at: Coordinate; readonly pixel: { readonly x: number; readonly y: number } } }
   | {
       readonly type: "object-click";
       /** A held selected road offers its actions without implicit placement. */
       readonly source?: "long-press";
+      /** Where on the map a held road was held. */
+      readonly pixel?: { readonly x: number; readonly y: number };
       readonly ref: MapObjectRef;
       readonly coordinate: Coordinate;
     }
