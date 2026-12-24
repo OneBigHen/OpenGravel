@@ -108,10 +108,16 @@ export function useRideSheet(onRest: (coveredPx: number, level: SheetLevel, shee
       follow: (x, y, at) => follow(TOUCH, x, y, at),
       end,
     });
+    // Half open, the details run on below the edge of the screen: the Tab key going there opens the rest.
+    const reach = (event: FocusEvent): void => {
+      if (levelRef.current === "mid" && event.target instanceof HTMLElement && event.target.matches(":focus-visible") && event.target.getBoundingClientRect().bottom > window.innerHeight) setLevel("full");
+    };
+    body?.addEventListener("focusin", reach);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", letGo);
     window.addEventListener("pointercancel", letGo);
     return () => {
+      body?.removeEventListener("focusin", reach);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", letGo);
       window.removeEventListener("pointercancel", letGo);

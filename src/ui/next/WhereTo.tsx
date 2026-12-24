@@ -76,7 +76,7 @@ export function WhereTo({ search, from, roads, ride, onGo, onClose }: {
       onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="og-next__where-body">
         <button type="button" className="og-next__where-back" aria-label="Back to the map" onClick={onClose}><Icon name="back" /></button>
-        <PlaceSearchField slot="finish" testIdPrefix="next-place" placeholder="Where to?" autoFocus search={port} onPick={joining && ride !== undefined ? ride.onJoin : onGo}
+        <PlaceSearchField slot="finish" testIdPrefix="next-place" placeholder={joining ? "Add a stop" : "Where to?"} autoFocus search={port} onPick={joining && ride !== undefined ? ride.onJoin : onGo}
           mark={(kind) => <Icon name={MARKS[kind] ?? "pin"} />}
           {...(stop === undefined ? {} : { restoredQuery: stop })} {...(from === undefined ? {} : { from })}
           {...(near === undefined ? {} : { bias: near })} {...(search.remembered === undefined ? {} : { remembered: search.remembered })} />

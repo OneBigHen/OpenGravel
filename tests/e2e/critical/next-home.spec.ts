@@ -497,6 +497,12 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await where.getByRole("button", { name: "Back to the map" }).click();
     // "Add a stop" in the details opens the same search, already on the ride.
     await page.getByTestId("next-grip").click();
+    await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "mid");
+    // Below the edge of the half-open sheet: the Tab key opens the rest, and never scrolls the whole screen.
+    await page.getByTestId("next-ask-open").focus();
+    for (let tab = 0; tab < 40 && await page.getByTestId("next-planner").getAttribute("data-sheet") !== "full"; tab += 1) await page.keyboard.press("Tab");
+    await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "full");
+    expect(await page.getByTestId("next-planner").evaluate((home) => home.scrollTop)).toBe(0);
     await page.getByTestId("next-add-stop").click();
     await expect(where.getByRole("button", { name: "Stop on this ride" })).toHaveAttribute("aria-pressed", "true");
     // Nothing on the ride by that name: said, and the ordinary answers stand under it.
@@ -508,6 +514,7 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await where.getByRole("option").click();
     await expect(where).toHaveCount(0);
     await expect(page.getByTestId("next-ask-open")).toContainText("Via Wawa");
+    await expect(page.getByTestId("next-ask-open")).toBeInViewport();
     expect(looked.at(-1)!.line.length).toBeGreaterThan(1);
     await expect.poll(() => asked.at(-1)?.request.stops.length).toBe(1);
   });
