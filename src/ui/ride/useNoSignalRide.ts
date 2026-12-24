@@ -38,14 +38,15 @@ export function useNoSignalRide(
     };
   }, [store]);
   const noSignal = useStore(store, (state) => state.noSignal);
-  const [kept, setKept] = useState<RidePackRecord | null>(null);
+  const [found, setFound] = useState<{ readonly line: readonly Coordinate[]; readonly pack: RidePackRecord | null } | null>(null);
   useEffect(() => {
     if (!noSignal || ridePacks === undefined || line.length < 2) return;
     let live = true;
-    void ridePacks.keptPackForLine(line).then((pack) => { if (live) setKept(pack); }, () => { if (live) setKept(null); });
+    void ridePacks.keptPackForLine(line).then((pack) => { if (live) setFound({ line, pack }); }, () => { if (live) setFound({ line, pack: null }); });
     return () => { live = false; };
   }, [noSignal, ridePacks, line]);
-  // A lookup from before signal came back, or for another line, is never shown.
+  // Only the lookup made for this very line counts. The service compares the lines themselves: one with
+  // its turns joined has more points and is the same ride, and one with as many points can be another.
   const active = noSignal && ridePacks !== undefined && line.length >= 2;
-  return { noSignal, kept: active && kept !== null && kept.line.length === line.length ? kept : null };
+  return { noSignal, kept: active && found?.line === line ? found.pack : null };
 }

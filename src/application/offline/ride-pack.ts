@@ -167,7 +167,7 @@ export interface KeepSource {
   readonly surfaceRuns?: readonly SurfaceRunSpan[];
   readonly speedLimits?: readonly SpeedLimitSpan[];
   /** Turns for a line that has none of its own (a GPX), asked for while the map downloads. */
-  readonly turns?: Promise<LineTurns | null>;
+  readonly turns?: (signal: AbortSignal) => Promise<LineTurns | null>;
 }
 
 /** One kept ride on the device. */
@@ -194,6 +194,8 @@ export interface KeptRideSummary {
   readonly title: string;
   readonly keptAt: string;
   readonly bytes: number;
+  /** Whether its turns are on the device too, or only its map and line. */
+  readonly turns: boolean;
 }
 
 /** The tiles' half: Cache Storage in the browser. */
@@ -232,13 +234,15 @@ export class RideTileError extends Error {
 export type KeepFailure = "no-line" | "too-long" | "not-covered" | "storage-full" | "network" | "cancelled";
 
 export type KeepOutcome =
-  | { readonly status: "kept"; readonly bytes: number; readonly tiles: number }
+  | { readonly status: "kept"; readonly bytes: number; readonly tiles: number; readonly turns: boolean }
   | { readonly status: "failed"; readonly reason: KeepFailure; readonly message: string };
 
 export interface KeepProgress {
   readonly done: number;
   readonly total: number;
   readonly bytes: number;
+  /** The map is on the device; only the turns are still asked for. */
+  readonly turnsLeft?: boolean;
 }
 
 export const KEEP_MESSAGES: Readonly<Record<KeepFailure, string>> = {
@@ -261,10 +265,15 @@ export interface RidePackServiceDeps {
   readonly basePath?: string;
   /** Downloads at once; a weak phone connection is not flooded. */
   readonly concurrency?: number;
+  readonly turnsWaitMs?: number;
 }
 
 /** A first guess at a tile's size, only to refuse a keep that cannot fit. */
 const ESTIMATED_TILE_BYTES = 40_000;
+/** Once the map is in, the turns get this much longer. The ride is worth keeping without them. */
+export const TURNS_WAIT_MS = 15_000;
+/** An added point sits on the road between the line's own points, or it is another ride. */
+const ADDED_POINT_METERS = 3;
 
 export interface RidePackService {
   keepRide(rideId: string, options?: { readonly onProgress?: (progress: KeepProgress) => void; readonly signal?: AbortSignal }): Promise<KeepOutcome>;
@@ -279,19 +288,77 @@ export interface RidePackService {
   keepTurns(line: readonly Coordinate[], turns: LineTurns): Promise<void>;
 }
 
+/** A line read back from the router's answer has its points to about a centimetre. */
+const SAME_POINT_METERS = 0.5;
+
 /**
  * Whether `line` is `kept` with points added between its own, as a line gets when
- * turns are joined to it (`turnsAlongLine`). It is the same ride on the same map.
+ * turns are joined to it (`turnsAlongLine`). It is the same ride on the same map:
+ * every point of its own is there, and the added ones only ever go on, never back.
  */
 function isSameLineWithTurns(kept: readonly Coordinate[], line: readonly Coordinate[]): boolean {
-  if (line.length <= kept.length) return false;
+  if (line.length < kept.length) return false;
   let next = 0;
+  let reached = 0;
   for (const point of line) {
     const own = kept[next];
-    if (own !== undefined && point.lon === own.lon && point.lat === own.lat) next += 1;
-    else if (next === 0 || own === undefined) return false;
+    if (own !== undefined && ontoSegment(point, own, own).off <= SAME_POINT_METERS) { next += 1; reached = 0; continue; }
+    if (next === 0) return false;
+    const { off, along } = ontoSegment(point, kept[next - 1]!, own ?? kept[next - 1]!);
+    if (off > ADDED_POINT_METERS || along < reached - SAME_POINT_METERS) return false;
+    reached = along;
   }
   return next === kept.length;
+}
+
+/** How far a point is off a piece of the line, and how far along that piece. */
+function ontoSegment(point: Coordinate, from: Coordinate, to: Coordinate): { readonly off: number; readonly along: number } {
+  const perDegree = EARTH_CIRCUMFERENCE_METERS / 360;
+  const across = perDegree * Math.cos((from.lat * Math.PI) / 180);
+  const [px, py] = [(point.lon - from.lon) * across, (point.lat - from.lat) * perDegree];
+  const [dx, dy] = [(to.lon - from.lon) * across, (to.lat - from.lat) * perDegree];
+  const length = dx * dx + dy * dy;
+  const share = length === 0 ? 0 : Math.min(1, Math.max(0, (px * dx + py * dy) / length));
+  return { off: Math.hypot(px - dx * share, py - dy * share), along: Math.sqrt(length) * share };
+}
+
+/** Whether a kept ride can call its turns with no signal. */
+function hasTurns(pack: Pick<RidePackRecord, "instructions" | "turns">): boolean {
+  return (pack.instructions?.length ?? 0) > 0 || (pack.turns?.instructions.length ?? 0) > 0;
+}
+
+/** The answer, or `null` once the rider stops waiting or `waitMs` is up. */
+async function withinTime<T>(answer: Promise<T | null>, waitMs: number, signal: AbortSignal | undefined): Promise<T | null> {
+  if (signal?.aborted) return null;
+  let give: (value: null) => void = () => undefined;
+  const stop = (): void => give(null);
+  const over = new Promise<null>((resolve) => { give = resolve; });
+  const timer = setTimeout(stop, waitMs);
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    return await Promise.race([answer, over]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", stop);
+  }
+}
+
+const changed = new Set<() => void>();
+/** Told when a kept ride is given its turns after it was kept. */
+export function onKeptTurns(listener: () => void): () => void {
+  changed.add(listener);
+  return () => { changed.delete(listener); };
+}
+
+/**
+ * One keep at a time on this page. One that is stopped takes its tiles away
+ * again, and another that had just counted on them would be kept with holes.
+ */
+let keeping: Promise<unknown> = Promise.resolve();
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const mine = keeping.then(job, job);
+  keeping = mine.catch(() => undefined);
+  return mine;
 }
 
 export function createRidePackService(deps: RidePackServiceDeps): RidePackService {
@@ -313,8 +380,9 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
   }
 
   return {
-    async keepRide(rideId, options = {}) {
+    keepRide: (rideId, options = {}) => inTurn(async () => {
       const failed = (reason: KeepFailure): KeepOutcome => ({ status: "failed", reason, message: KEEP_MESSAGES[reason] });
+      if (options.signal?.aborted) return failed("cancelled");
       const source = await deps.loadRide(rideId).catch(() => null);
       if (source === null || !validLine(source.line)) return failed("no-line");
       const tiles = rideCorridorTiles(source.line).map((tile) => rideTilePath(tile, basePath));
@@ -327,6 +395,11 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       const fetched: string[] = [];
       let bytes = 0;
       let done = 0;
+      // Asked while the map downloads, and let go as soon as the rider stops or it takes too long.
+      const asking = new AbortController();
+      const stopAsking = (): void => asking.abort();
+      options.signal?.addEventListener("abort", stopAsking, { once: true });
+      const answer = source.turns === undefined || options.signal?.aborted ? null : source.turns(asking.signal).catch(() => null);
       const queue = [...tiles];
       const missingSet = new Set(missing);
       let failure: KeepFailure | null = null;
@@ -365,12 +438,24 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         }
       }
       if (failure === null && (await deps.tiles.missing(tiles)).length > 0) failure = "network";
-      if (failure !== null) {
-        // Stays off: nothing half-kept is left behind under this ride's name.
+      // Stays off: nothing half-kept is left behind under this ride's name.
+      const giveUp = async (reason: KeepFailure): Promise<KeepOutcome> => {
+        stopAsking();
         await deps.tiles.remove(await unsharedTiles(rideId, fetched)).catch(() => undefined);
-        return failed(failure);
-      }
-      const turns = await source.turns?.catch(() => null);
+        return failed(reason);
+      };
+      if (options.signal?.aborted) failure = "cancelled";
+      if (failure !== null) return giveUp(failure);
+      if (answer !== null) options.onProgress?.({ done, total: tiles.length, bytes, turnsLeft: true });
+      const found = answer === null ? null : await withinTime(answer, deps.turnsWaitMs ?? TURNS_WAIT_MS, options.signal);
+      // Turns on any other line would lead the rider somewhere they did not keep.
+      const turns = found !== null && isSameLineWithTurns(source.line, found.line) ? found : null;
+      stopAsking();
+      options.signal?.removeEventListener("abort", stopAsking);
+      if (options.signal?.aborted) return giveUp("cancelled");
+      // While the turns were asked for, letting go of another ride can have taken a shared tile.
+      if ((await deps.tiles.missing(tiles)).length > 0) return giveUp("network");
+      const before = await deps.packs.get(rideId).catch(() => null);
       const record: RidePackRecord = {
         version: 1,
         rideId,
@@ -381,18 +466,22 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         ...(source.instructions === undefined ? {} : { instructions: source.instructions }),
         ...(source.surfaceRuns === undefined ? {} : { surfaceRuns: source.surfaceRuns }),
         ...(source.speedLimits === undefined ? {} : { speedLimits: source.speedLimits }),
-        ...(turns == null ? {} : { turns }),
+        ...(turns === null ? {} : { turns }),
         tiles,
         bytes,
       };
       try {
         await deps.packs.put(record);
       } catch (error) {
-        await deps.tiles.remove(await unsharedTiles(rideId, fetched)).catch(() => undefined);
-        return failed(isQuota(error) ? "storage-full" : "network");
+        return giveUp(isQuota(error) ? "storage-full" : "network");
       }
-      return { status: "kept", bytes: record.bytes, tiles: tiles.length };
-    },
+      if (options.signal?.aborted) {
+        // Stopped while it was being written: what was there before is put back.
+        await (before === null ? deps.packs.delete(rideId) : deps.packs.put(before)).catch(() => undefined);
+        return giveUp("cancelled");
+      }
+      return { status: "kept", bytes: record.bytes, tiles: tiles.length, turns: hasTurns(record) };
+    }),
 
     async dropRide(rideId) {
       const pack = await deps.packs.get(rideId);
@@ -415,7 +504,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       const kept: KeptRideSummary[] = [];
       for (const pack of packs) {
         if (await complete(pack).catch(() => false)) {
-          kept.push({ rideId: pack.rideId, title: pack.title, keptAt: pack.keptAt, bytes: pack.bytes });
+          kept.push({ rideId: pack.rideId, title: pack.title, keptAt: pack.keptAt, bytes: pack.bytes, turns: hasTurns(pack) });
         }
       }
       return kept.sort((a, b) => b.keptAt.localeCompare(a.keptAt));
@@ -435,7 +524,11 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       if (!validLine(line)) return;
       const key = rideLineKey(line);
       for (const pack of await deps.packs.list().catch(() => [] as readonly RidePackRecord[])) {
-        if (pack.lineKey === key && pack.instructions === undefined) await deps.packs.put({ ...pack, turns });
+        if (pack.lineKey !== key || pack.instructions !== undefined || !isSameLineWithTurns(pack.line, turns.line)) continue;
+        // Read again right before writing: a ride the rider just let go does not come back.
+        if ((await deps.packs.get(pack.rideId))?.lineKey !== key) continue;
+        await deps.packs.put({ ...pack, turns });
+        changed.forEach((listener) => listener());
       }
     },
   };

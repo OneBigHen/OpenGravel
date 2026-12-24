@@ -15,8 +15,8 @@ describe("Settings: rides kept for no signal", () => {
 
   it("lists each kept ride with its size, and Remove takes it off the phone", async () => {
     let kept = [
-      { rideId: "ride_a", title: "Rothrock loop", keptAt: "2026-11-14T14:00:00.000Z", bytes: 2_700_000 },
-      { rideId: "ride_b", title: "Pine Creek", keptAt: "2026-11-13T14:00:00.000Z", bytes: 1_500_000 },
+      { rideId: "ride_a", title: "Rothrock loop", keptAt: "2026-11-14T14:00:00.000Z", bytes: 2_700_000, turns: true },
+      { rideId: "ride_b", title: "Pine Creek", keptAt: "2026-11-13T14:00:00.000Z", bytes: 1_500_000, turns: true },
     ];
     const dropRide = vi.fn(async (rideId: string) => { kept = kept.filter((ride) => ride.rideId !== rideId); });
     render(<KeptRidesSection service={{ keptRides: vi.fn(async () => kept), dropRide }} />);

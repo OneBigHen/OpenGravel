@@ -17,6 +17,7 @@ import { useResolvedTheme } from "@/ui/appearance/use-appearance";
 import {
   type LibraryServicePort,
   type RideSummary,
+  RideLineUnavailableError,
 } from "@/application/library/library-service";
 import { DRAFT_DIRTY_STORAGE_KEY } from "@/application/persistence/local-data-keys";
 import {
@@ -260,7 +261,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   }));
   const roadProgress = roadProgressCache.reader === roadProgressReader ? roadProgressCache.entries : {};
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const [openFailed, setOpenFailed] = useState<string | null>(null);
+  const [openFailed, setOpenFailed] = useState<{ readonly rideId: string; readonly why: string } | null>(null);
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // A deleted ride stays recoverable for a few seconds (RS-09): it leaves the
@@ -550,8 +551,8 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
     setBusy(ride.rideId);
     try {
       await openSavedRide(ride.rideId, { approach: true });
-    } catch {
-      setOpenFailed(ride.rideId);
+    } catch (error) {
+      setOpenFailed({ rideId: ride.rideId, why: error instanceof RideLineUnavailableError ? error.message : "Could not open this ride. Try again." });
     } finally {
       setBusy(null);
     }
@@ -577,8 +578,8 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
         await openSavedRide(ride.rideId);
       }
       setPendingOpen(null);
-    } catch {
-      setOpenFailed(ride.rideId);
+    } catch (error) {
+      setOpenFailed({ rideId: ride.rideId, why: error instanceof RideLineUnavailableError ? error.message : "Could not open this ride. Try again." });
     } finally {
       setBusy(null);
     }
@@ -703,8 +704,8 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           );
         })()}
 
-        {openFailed === ride.rideId ? (
-          <p className="og-library__reason" role="alert">Could not open this ride. Try again.</p>
+        {openFailed?.rideId === ride.rideId ? (
+          <p className="og-library__reason" role="alert">{openFailed.why}</p>
         ) : null}
 
         {isPendingOpen ? (

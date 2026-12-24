@@ -553,6 +553,43 @@ describe("LibraryService planned-route geometry", () => {
       expect((await repository.loadRideRecord(saved.rideId))?.recordedTrack?.summary.pointCount).toBe(trace.length);
     });
 
+    const recorded = async (trace: readonly { readonly lon: number; readonly lat: number }[]) => {
+      const repository = createRideRepository({ database: database() });
+      const geometryStore = createMemoryGeometryStore();
+      const service = createLibraryService(repository, { now: () => LATER, geometryStore });
+      const saved = await service.saveRecorded({
+        recordingId: "rec_short" as never,
+        coordinates: trace,
+        timestamps: trace.map((_, index) => `2026-07-22T10:0${index}:00.000Z`),
+        summary: { distanceMeters: 5, elapsedSeconds: 60, movingSeconds: 10, pointCount: trace.length },
+      });
+      return { repository, geometryStore, service, saved };
+    };
+
+    it("a ridden ride ends where the rider did, even when the last bit is 4 metres", async () => {
+      const trace = [{ lon: -75.1, lat: 40.18 }, { lon: -75.2, lat: 40.2 }, { lon: -75.2 + 5e-5, lat: 40.2 }];
+      const { service, saved } = await recorded(trace);
+      const opened = await service.openSavedRide(saved.rideId);
+      expect(opened.line?.geometry).toEqual(trace);
+      expect(opened.document.intent.finish?.coordinate).toEqual(trace[2]);
+    });
+
+    it("a 4-metre recording says why it can't be ridden again, and nothing new becomes the draft", async () => {
+      const { repository, service, saved } = await recorded([{ lon: -75.1, lat: 40.18 }, { lon: -75.1 + 5e-5, lat: 40.18 }]);
+      const saves = vi.spyOn(repository, "saveRide");
+      await expect(service.openSavedRide(saved.rideId)).rejects.toThrow("too short to ride again");
+      expect(saves).not.toHaveBeenCalled();
+      expect((await repository.loadRideRecord(saved.rideId))?.recordedTrack).toBeDefined();
+    });
+
+    it("a recording whose track is gone says so, and nothing new becomes the draft", async () => {
+      const { repository, geometryStore, service, saved } = await recorded([{ lon: -75.1, lat: 40.18 }, { lon: -75.2, lat: 40.2 }]);
+      vi.spyOn(geometryStore, "get").mockResolvedValue(null);
+      const saves = vi.spyOn(repository, "saveRide");
+      await expect(service.openSavedRide(saved.rideId)).rejects.toThrow("not on this phone");
+      expect(saves).not.toHaveBeenCalled();
+    });
+
     it("opens an imported loop track as its own line, as a loop from its start", async () => {
       const repository = createRideRepository({ database: database() });
       const geometryStore = createMemoryGeometryStore();

@@ -62,7 +62,7 @@ test("a ride kept for no signal rides in airplane mode: map, line and turns, and
   const toggle = row.getByRole("switch", { name: "Keep for no signal" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
-  await expect(row.locator('[data-testid^="keep-no-signal-status-"]')).toHaveText(/^Kept, \d+ (KB|MB)$/, { timeout: 60_000 });
+  await expect(row.locator('[data-testid^="keep-no-signal-status-"]')).toHaveText(/^Kept, \d+ (KB|MB): map, track and turns$/, { timeout: 60_000 });
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 30_000 }).toBe(true);
 
