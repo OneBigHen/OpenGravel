@@ -311,7 +311,7 @@ export function NextPlanner({
   // A named ride says its name on its card; the pill then only offers others.
   const askWords = askLabel(minute === null ? { ...currentAsk, leaveAt: null } : currentAsk, Date.parse(minute ?? ""));
   const via = viewModel.itinerary.find((row) => row.kind === "stop")?.label;
-  const title = document.title !== null ? "Find other rides" : loop && via !== undefined ? `Via ${via}` : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
+  const title = document.title !== null ? "Find other rides" : loop && via !== undefined ? (via.startsWith("Near ") ? via : `Via ${via}`) : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
   const waiting = restoring || opening || locating || setting || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
