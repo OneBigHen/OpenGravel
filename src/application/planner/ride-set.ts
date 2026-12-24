@@ -126,6 +126,14 @@ function placeName(label: string | null): string | null {
   return name === "" || /^-?\d+\.\d+/.test(name) ? null : name;
 }
 
+/** A loop by its first stop: "Via Baptistown", "Near Stockton", "Via Sandy Ridge Rd". The town, the state and a house number only fill the space. */
+export function viaWords(label: string): string {
+  const name = placeName(label) ?? label;
+  if (name.startsWith("Near ")) return name;
+  const road = shortRoad(name);
+  return `Via ${road === name ? name : road.replace(/^\d+[A-Za-z]? /, "")}`;
+}
+
 /** Whole minutes a ride leaving now gets home after sunset; `null` when it is home in the light or unknown. */
 export function minutesAfterDark(sunsetIso: string | null, nowMs: number, seconds: number | undefined): number | null {
   const sunset = sunsetIso === null ? Number.NaN : Date.parse(sunsetIso);
