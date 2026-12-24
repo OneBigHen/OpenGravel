@@ -11,8 +11,8 @@ import type { RouteInstruction } from "@/domain/route/types";
 
 /** Ending this close to the start is a loop. */
 const LOOP_CLOSES_METERS = 1_000;
-/** Shorter than this is a trip round the block: it keeps the town's name. */
-const WORTH_NAMING_METERS = 5_000;
+/** A loop shorter than this is a trip round the block: it keeps the town's name. */
+const LOOP_WORTH_NAMING_METERS = 5_000;
 /** The planned road names the ride only when the plan was ridden, not when it was given up early. */
 const RODE_THE_PLAN = 0.9;
 
@@ -33,11 +33,12 @@ export interface RideNameInput {
 export function rideName(input: RideNameInput): string | null {
   const start = input.trace[0];
   const end = input.trace.at(-1);
-  if (start === undefined || end === undefined || input.riddenMeters < WORTH_NAMING_METERS) return null;
+  if (start === undefined || end === undefined ) return null;
   const plannedMeters = (input.instructions ?? []).reduce((sum, step) => sum + step.distanceMeters, 0);
   const rodeThePlan = plannedMeters > 0 && input.riddenMeters >= plannedMeters * RODE_THE_PLAN;
   if (rodeThePlan && input.planned?.title) return input.planned.title;
   if (haversine(start, end) <= LOOP_CLOSES_METERS) {
+    if (input.riddenMeters < LOOP_WORTH_NAMING_METERS) return null;
     const road = (rodeThePlan ? namedRoads(input.instructions)[0] : undefined) ?? input.road;
     return road === null ? null : `${shortRoad(road)} loop`;
   }

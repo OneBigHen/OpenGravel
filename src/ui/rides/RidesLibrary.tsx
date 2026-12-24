@@ -520,10 +520,10 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
     }
   }
 
-  async function openRide(ride: RideSummary): Promise<void> {
+  async function openRide(ride: RideSummary, again = false): Promise<void> {
     // A ridden ride opens as the same card the ride ended with, right here:
-    // opening it in the planner would turn proof of a ride into a new draft.
-    if (ride.recordedTrack !== undefined) {
+    // only "Ride again" puts its line back on the map, as a new ride.
+    if (ride.recordedTrack !== undefined && !again) {
       setCardRide((current) => (current === ride.rideId ? null : ride.rideId));
       return;
     }
@@ -826,7 +826,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                   <div className="og-rides__confirm" role="status">
                     <p>The ride on your map stays as it is.</p>
                     <div className="og-rides__confirm-actions">
-                      <button type="button" className="og-primary" onClick={() => void openRide(ride)}>
+                      <button type="button" className="og-primary" onClick={() => void openRide(ride, true)}>
                         Confirm open
                       </button>
                       <button type="button" className="og-secondary" onClick={() => setPendingOpen(null)}>
@@ -877,7 +877,14 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                   </div>
                 ) : null}
 
-                {ride.recordedTrack && !isRenaming && (
+                {/* On the new look the row itself opens the recap, so its button is the thing the recap cannot do. */}
+                {ride.recordedTrack && !isRenaming && next ? (
+                  <button className="og-secondary og-rides__to-start" type="button" data-testid={`ride-again-${ride.rideId}`}
+                    aria-label={`Ride ${title} again`} disabled={busy === ride.rideId} onClick={() => void openRide(ride, true)}>
+                    {busy === ride.rideId ? "Opening…" : "Ride again"}
+                  </button>
+                ) : null}
+                {ride.recordedTrack && !isRenaming && !next && (
                   <button className="og-secondary og-recap-open" type="button" data-testid="ride-recap"
                     aria-label={`Recap for ${title}`} onClick={(event) => { recapOpener.current = event.currentTarget; void openRide(ride); }}>
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

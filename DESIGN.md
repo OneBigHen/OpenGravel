@@ -645,6 +645,8 @@ the primary button.
   one button, Save ride. No last turn, no "then" line: the ride is over.
 - 2026-12-24 A finished ride is named after what it was: the Library ride's own name, "Souderton Rd loop", or "Hatboro to
   Doylestown". The start town alone names only a short ride. On the new look the finish card has one way out, the X.
+- 2026-12-24 A ridden ride can be ridden again: "Ride again" under its row puts its own trace on the map, with turns.
+  The row itself still opens the recap, so on the new look the separate Recap button is gone.
 
 ## Open proposals
 

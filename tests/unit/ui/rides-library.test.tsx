@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { getUiLayout, setUiLayout } from "@/ui/stores/ui-layout";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RidesLibrary } from "@/ui/rides/RidesLibrary";
@@ -123,6 +124,35 @@ describe("RidesLibrary", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions for Recorded ride" }));
     expect(screen.getByRole("menuitem", { name: "Download GPX" })).toBeEnabled();
     expect(screen.queryByRole("menuitem", { name: "Other formats" })).not.toBeInTheDocument();
+  });
+
+  it("on the new look a ridden ride can be ridden again, and the row still opens the recap", async () => {
+    const recorded: RideSummary = {
+      ...RIDE,
+      rideId: "ride_recorded_rec_again" as RideSummary["rideId"],
+      title: "Souderton Rd loop",
+      type: "recorded",
+      provenanceType: "recorded",
+      recordedTrack: {
+        summary: { distanceMeters: 24_140, elapsedSeconds: 5_400, movingSeconds: 4_800, pointCount: 900 },
+        previewGeometry: [{ lon: -75.5, lat: 40 }, { lon: -75.4, lat: 40.1 }],
+      },
+    };
+    const open = vi.fn();
+    const before = getUiLayout();
+    setUiLayout("next");
+    try {
+      render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([recorded]) })} onOpen={open} />);
+      const again = await screen.findByRole("button", { name: "Ride Souderton Rd loop again" });
+      expect(screen.queryByTestId("ride-recap")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Open Souderton Rd loop" }));
+      expect(await screen.findByTestId("ride-card")).toBeInTheDocument();
+      expect(open).not.toHaveBeenCalled();
+      fireEvent.click(again);
+      await waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining({ rideId: recorded.rideId })));
+    } finally {
+      act(() => setUiLayout(before));
+    }
   });
 
   it("opens a ridden ride as the same ride card, here, without making it a draft", async () => {
