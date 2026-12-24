@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
-import { fullName, headsToward, minutesAfterDark, namedRoads, rideOrder, rideSetWords, type RideSetEntry } from "@/application/planner/ride-set";
+import { fullName, headsToward, minutesAfterDark, namedRoads, rideOrder, rideSetWords, type RideSetEntry, viaWords } from "@/application/planner/ride-set";
 import type { RouteInstruction } from "@/domain/route/types";
 
 const START = { lon: -75.8, lat: 40.7 };
@@ -94,3 +94,11 @@ describe("which cards, in what order", () => {
     expect(rideOrder({ before: ["x", "a", "b"], offered, chosen: "e", picked: true, most: 3 })).toEqual(["a", "b", "e"]);
   });
 });
+
+it.each([
+  ["Baptistown, NJ", "Via Baptistown"],
+  ["Near Stockton, Hunterdon County, NJ", "Near Stockton"],
+  ["142 Sandy Ridge Mount Airy Road, Delaware, NJ", "Via Sandy Ridge Mount Airy Rd"],
+  ["Swamp Creek Road", "Via Swamp Creek Rd"],
+  ["1 Fish Cafe, Easton, PA", "Via 1 Fish Cafe"],
+])("names a loop by its stop: %s", (label, words) => { expect(viaWords(label)).toBe(words); });

@@ -39,7 +39,7 @@ import { createRideRecordingWorkflow } from "@/application/ride-session/recordin
 import { createRecordingRepository } from "@/infrastructure/storage/recording-repository";
 import { createRideSessionController } from "@/application/ride-session/ride-session-controller";
 import { markRideHandoff } from "@/infrastructure/storage/ride-handoff-marker";
-import { createMapLibreHost } from "@/infrastructure/map/maplibre/host";
+import { createMapLibreHost, fetchMapEngine } from "@/infrastructure/map/maplibre/host";
 import { createAppPreparationProviders } from "@/app/preparation-providers";
 import { createHttpPlacesSource } from "@/infrastructure/places/http-places-source";
 import { createBrowserPositionSource } from "@/infrastructure/ride/browser-position-source";
@@ -117,6 +117,8 @@ export interface PlannerClientProps {
 const askLineFacts = askOncePerLine((line) => fetchLineFacts(line));
 
 // Each look is its own bundle, so nobody waits for the one they are not looking at.
+// The map is the screen: its engine is on its way while the page wakes up.
+fetchMapEngine();
 const loadWorkspace = () => import("@/ui/planner/PlannerWorkspace").then((mod) => mod.PlannerWorkspace);
 const PlannerWorkspace = dynamic(loadWorkspace);
 const NextPlanner = dynamic(() => import("@/ui/next/NextPlanner").then((mod) => mod.NextPlanner));

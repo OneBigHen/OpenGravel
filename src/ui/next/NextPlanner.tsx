@@ -22,7 +22,7 @@ import { selectedOfflineRoute } from "@/application/offline/selected-offline-rou
 import { endWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { formatDuration } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
-import { fullName, minutesAfterDark, rideOrder, rideSetWords } from "@/application/planner/ride-set";
+import { fullName, minutesAfterDark, rideOrder, rideSetWords, viaWords } from "@/application/planner/ride-set";
 import { waypointsFromIntent } from "@/application/library/library-service";
 import { settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
@@ -223,7 +223,12 @@ export function NextPlanner({
   const shown = useMemo(() => (openingRides.length === 0 ? drawn : { ...drawn, showcase: true, routes: openingRides }), [drawn, openingRides]);
   const here = riderPosition?.coordinate ?? null;
   const drawnKey = useMemo(() => drawnRoutesKey(drawn), [drawn]);
-  const fitExtent = useMemo(() => (start === null && drawnKey === null ? (here === null ? OPENING_EXTENT : aroundExtent(here)) : sceneExtent(drawn)), [drawn, drawnKey, start, here]);
+  // A start with nothing else yet is shown with the country a ride from it covers: not its street, only to be thrown away when the rides land.
+  const alone = drawnKey === null && drawn.points.length < 2;
+  const fitExtent = useMemo(() => {
+    const middle = alone ? start ?? here : null;
+    return middle !== null ? aroundExtent(middle) : alone ? OPENING_EXTENT : sceneExtent(drawn);
+  }, [drawn, alone, start, here]);
   const fitKey = cameraUserOwned ? null : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}${here === null ? "" : ":here"}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
 
   const onIntent = useCallback((intent: MapIntent): void => {
@@ -311,7 +316,7 @@ export function NextPlanner({
   // A named ride says its name on its card; the pill then only offers others.
   const askWords = askLabel(minute === null ? { ...currentAsk, leaveAt: null } : currentAsk, Date.parse(minute ?? ""));
   const via = viewModel.itinerary.find((row) => row.kind === "stop")?.label;
-  const title = document.title !== null ? "Find other rides" : loop && via !== undefined ? (via.startsWith("Near ") ? via : `Via ${via}`) : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
+  const title = document.title !== null ? "Find other rides" : loop && via !== undefined ? viaWords(via) : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
   const waiting = restoring || opening || locating || setting || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);

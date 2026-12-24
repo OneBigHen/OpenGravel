@@ -447,7 +447,7 @@ test.describe("a rider's own ride on the redesigned home", () => {
     }).toPass({ timeout: 20_000 });
     // A real click: it fails while the ride panel lies over the road's card.
     await ride.click({ timeout: 3_000 });
-    await expect(page.getByTestId("next-ask-open")).toContainText("Via Swamp Creek Road");
+    await expect(page.getByTestId("next-ask-open")).toContainText("Via Swamp Creek Rd");
     // In at one end and out at the other, and still a loop of the time asked.
     await expect.poll(() => asked.at(-1)?.stops.length).toBe(2);
     expect(asked.at(-1)!.discovery).toBeDefined();
@@ -476,6 +476,6 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await expect(roads).toBeHidden();
     await page.getByTestId("next-where").getByRole("combobox").fill("");
     await roads.getByRole("button", { name: /Ride Swamp Creek Road/ }).click();
-    await expect(page.getByTestId("next-ask-open")).toContainText("Via Swamp Creek Road");
+    await expect(page.getByTestId("next-ask-open")).toContainText("Via Swamp Creek Rd");
   });
 });

@@ -136,6 +136,8 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
     await page.waitForLoadState("networkidle");
     await expect(page.getByText(/offline areas/i).first()).toBeVisible();
     await expect(page.getByText(/spots you reported/i).first()).toBeVisible();
+    // The offline copy is fetched after the page, and the line about it changes once it is in.
+    await expect(page.getByTestId("offline-shell-disclosure")).toContainText("without signal.", { timeout: 60_000 });
     await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
     await page.evaluate(() => document.fonts.ready);
   },
