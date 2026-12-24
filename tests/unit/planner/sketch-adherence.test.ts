@@ -132,3 +132,22 @@ describe("runCandidatePipeline — sketch adherence", () => {
     ).toBe(false);
   });
 });
+
+describe("runCandidatePipeline — which way leads for a drawn ride", () => {
+  const cut: ProviderCandidate = {
+    ...candidate([...line(0, 0, 1_000, 2_000), ...line(1_000, 2_000, 4_000, 0).slice(1)]),
+    distanceMeters: 5_840, durationSeconds: 400, providerMetadata: { fingerprint: "fp_cut" },
+  };
+  const drawn: ProviderCandidate = { ...candidate(CORRIDOR), durationSeconds: 900, providerMetadata: { fingerprint: "fp_drawn" } };
+  const lead = (result: ReturnType<typeof run>) => result.candidates[result.roles["best-ride"] ?? result.selectedIndex ?? 0]?.fingerprint;
+
+  it("leads with the one closest to the drawing, and keeps the quicker one as a choice", () => {
+    const result = run([cut, drawn], CORRIDOR);
+    expect(result.candidates).toHaveLength(2);
+    expect(lead(result)).toBe("fp_drawn");
+  });
+
+  it("changes nothing for a ride nobody drew", () => {
+    expect(lead(run([cut, drawn]))).toBe("fp_cut");
+  });
+});

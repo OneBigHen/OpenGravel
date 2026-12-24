@@ -81,7 +81,7 @@ const CHUNK_BAND_MARGIN_METERS = 1_500;
  * How much one meter of the drawing left unfollowed costs against one meter of
  * extra riding, when choosing between a chunk's first answer and its repair.
  */
-const STRAY_COST_FACTOR = 3;
+const STRAY_COST_FACTOR = 4;
 
 /**
  * What one out-and-back spur costs, in meters, when choosing between answers:

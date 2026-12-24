@@ -54,7 +54,7 @@ import type {
   RouteWarning,
 } from "@/domain/route/types";
 import { deepFreeze } from "@/domain/util/freeze";
-import { sketchStraySections, sketchTolerances } from "@/domain/sketch/snap";
+import { drawingMisfitMeters, sketchStraySections, sketchTolerances } from "@/domain/sketch/snap";
 import {
   loopHeadingPreferredIndexes,
   type LoopHeadingPreference,
@@ -685,7 +685,7 @@ export function runCandidatePipeline(
   const budgetPreferred = input.recommendationDetourCap === undefined || input.discoveryTimebox !== undefined ? null :
     new Set(candidates.flatMap((candidate, index) => candidate.durationSeconds <= recommendationBaseline * input.recommendationDetourCap! ? [index] : []));
   const selectionPreferred =
-    intersectPreferred(headingPreferred, timeboxPreferred) ?? budgetPreferred;
+    drawnPreferredIndexes(candidates, input.sketch) ?? intersectPreferred(headingPreferred, timeboxPreferred) ?? budgetPreferred;
   const maximumScore = candidates.reduce(
     (maximum, candidate) => Math.max(maximum, rankingValue(candidates.indexOf(candidate))),
     0,
@@ -779,7 +779,7 @@ export function runCandidatePipeline(
   // higher-scoring loop is still a choice, but never the recommendation.
   const keptInBox = timeboxPreferredIndexes(kept, input.discoveryTimebox);
   const keptOnHeading = loopHeadingPreferredIndexes(kept, input.loopHeading);
-  const keptPreferred = intersectPreferred(keptOnHeading, keptInBox);
+  const keptPreferred = drawnPreferredIndexes(kept, input.sketch) ?? intersectPreferred(keptOnHeading, keptInBox);
   const recommendationPick = hasRecommendation
     ? kept.map((candidate, index) => ({ index, value: boundedRecommendation(candidates.indexOf(candidate)) }))
       .filter(entry => entry.value !== null && (keptPreferred === null || keptPreferred.has(entry.index)))
@@ -865,6 +865,25 @@ export function intersectPreferred(
   if (timebox === null) return heading;
   const both = new Set([...heading].filter((index) => timebox.has(index)));
   return both.size > 0 ? both : timebox;
+}
+
+/** A route this much further from the drawing than the closest one still counts as following it. */
+const DRAWN_MISFIT_FACTOR = 1.15;
+const DRAWN_MISFIT_SLACK_METERS = 25;
+
+/**
+ * The candidates that follow the drawing about as closely as any does. A rider
+ * who drew the ride asked for that ride: a curvier one that cuts its corner is
+ * a choice beside it, never the answer. `null` without a drawing.
+ */
+export function drawnPreferredIndexes(
+  candidates: readonly { readonly geometry: readonly Coordinate[] }[],
+  sketch: CandidatePipelineInput["sketch"],
+): ReadonlySet<number> | null {
+  if (sketch === undefined || sketch.corridor.length < 2 || candidates.length === 0) return null;
+  const misfits = candidates.map((candidate) => drawingMisfitMeters(candidate.geometry, sketch.corridor));
+  const limit = Math.min(...misfits) * DRAWN_MISFIT_FACTOR + DRAWN_MISFIT_SLACK_METERS;
+  return new Set(misfits.flatMap((misfit, index) => (misfit <= limit ? [index] : [])));
 }
 
 /**

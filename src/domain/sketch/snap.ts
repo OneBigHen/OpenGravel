@@ -327,7 +327,8 @@ function headingAt(
   const before = pointAlong(line, cumulative, Math.max(0, along - windowMeters));
   const after = pointAlong(line, cumulative, Math.min(total, along + windowMeters));
   if (haversine(before, after) < 10) return null;
-  return Math.round(bearingDegrees(before, after));
+  // The router takes 0 up to, never including, 360: one line drawn due north refused the whole ride.
+  return Math.round(bearingDegrees(before, after)) % 360;
 }
 
 export interface ShapeAwareAnchorOptions {
@@ -610,6 +611,20 @@ export function routeShareNearLine(
     if (index.nearest(sample).distanceMeters <= toleranceMeters) near += 1;
   }
   return near / samples.length;
+}
+
+/**
+ * How far a route and a drawing are apart on average, in meters, both ways: the
+ * drawing the route misses, and the riding the drawing never asked for.
+ */
+export function drawingMisfitMeters(route: readonly Coordinate[], drawing: readonly Coordinate[], stepMeters = 100): number {
+  const mean = (from: readonly Coordinate[], to: readonly Coordinate[]): number => {
+    const samples = sampleLine(from, stepMeters);
+    if (samples.length === 0 || to.length === 0) return Number.POSITIVE_INFINITY;
+    const index = createLineIndex(to);
+    return samples.reduce((sum, sample) => sum + index.nearest(sample).distanceMeters, 0) / samples.length;
+  };
+  return mean(drawing, route) + mean(route, drawing);
 }
 
 /** One stretch of the drawing the route does not follow. */

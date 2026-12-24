@@ -935,8 +935,8 @@
   .og-planner .og-planner__map-slot > .og-editbar[data-mode="drawing"] { display: grid; top: auto; right: var(--og-space-3); bottom: max(var(--og-safe-bottom), var(--og-space-3)); left: var(--og-space-3); }
   .og-planner__map-slot > .og-editbar[data-mode="drawing"] .og-editbar__btn { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 0; }
   .og-planner__map-slot > .og-editbar[data-mode="drawing"] .og-editbar__btn--go { flex-grow: 1.6; }
-  /* The insets hold still under the pen, so the map's credit would hang where the sheet's edge was. */
-  .og-planner__map-slot:has(> .og-editbar[data-mode="drawing"]) .maplibregl-ctrl-bottom-right { bottom: 124px !important; }
+  /* With the sheet and the button column gone, the map's credit sits just above the pen's bar. */
+  .og-planner:has(.og-editbar[data-mode="drawing"]) .og-planner__map-slot:has(> .og-editbar[data-mode="drawing"]) .og-map .maplibregl-ctrl-bottom-right { top: auto; bottom: calc(max(var(--og-safe-bottom), var(--og-space-3)) + 112px) !important; }
   /* A finger down before the map is up must not scroll or refresh the page. */
   .og-planner__map-slot:has(> .og-editbar[data-mode="drawing"]) .og-map { touch-action: none; }
 }

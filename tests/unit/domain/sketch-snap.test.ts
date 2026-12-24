@@ -327,3 +327,10 @@ describe("a line drawn zoomed out", () => {
     expect(sketchTolerances(1e9).bandMeters).toBe(900);
   });
 });
+
+describe("a line drawn due north", () => {
+  it("is heading 0, never the 360 the router refuses", () => {
+    const north = Array.from({ length: 101 }, (_value, index) => at(-index * 0.2, index * 100));
+    for (const anchor of shapeAwareSketchAnchors(north, { maxAnchors: 400 }).slice(1, -1)) expect(anchor.heading).toBe(0);
+  });
+});
