@@ -405,7 +405,9 @@ test.describe("the redesigned home", () => {
       asked.push(route.request().postDataJSON() as RoutePlanRequestBody);
       if (!refuse) {
         // The canned rides are a mile long: the same shapes at the size of a ride, so there is a part of one to keep.
-        const response = await route.fetch();
+        // The canned router refuses roads it does not know. Asked for rides along the kept one, it gives the same rides again: they do go along it.
+        const ask = asked.at(-1)!;
+        const response = await route.fetch({ postData: JSON.stringify({ ...ask, request: { ...ask.request, roadSpans: [], stops: [] } }) });
         const body = await response.json() as RoutePlanSuccessBody;
         if (!response.ok() || body.bundle === undefined) { await route.fulfill({ response }); return; }
         const candidates = body.bundle.candidates.map((candidate) => {
