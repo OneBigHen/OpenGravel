@@ -12,7 +12,7 @@ import type { ComposerPlaceSearch } from "@/ui/planner/usePlannerPlaces";
 
 type Mark = Parameters<typeof Icon>[0]["name"];
 const MARKS: Readonly<Record<string, Mark>> = {
-  town: "town", gas: "gas", coffee: "coffee", treat: "coffee", food: "food", bar: "food", beer: "food", camp: "camp", lodging: "lodging",
+  town: "town", gas: "gas", coffee: "coffee", treat: "coffee", food: "food", bar: "food", beer: "food", shop: "shop", camp: "camp", lodging: "lodging",
   view: "view", peak: "view", park: "park", moto: "moto", road: "ride", home: "home", saved: "star", recent: "recent",
 };
 

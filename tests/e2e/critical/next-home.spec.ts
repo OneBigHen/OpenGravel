@@ -463,6 +463,9 @@ test.describe("a rider's own ride on the redesigned home", () => {
     const roads = page.getByTestId("next-good-roads");
     // One it can name; a road with no name is nothing to choose by.
     await expect(roads.getByRole("listitem")).toHaveCount(1);
+    // How far away it is has to be read whole, not run off the screen (live, 2026-12-23).
+    const away = (await roads.locator(".og-place-search__miles").boundingBox())!;
+    expect(away.x + away.width).toBeLessThanOrEqual(page.viewportSize()!.width - 8);
     await page.getByTestId("next-where").getByRole("combobox").fill("gas");
     await expect(roads).toBeHidden();
     await page.getByTestId("next-where").getByRole("combobox").fill("");

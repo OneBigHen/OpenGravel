@@ -40,6 +40,11 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Harley-Davidson of Quantico", "Motorcycle dealer", "moto", "Dumfries", "VA", "", "Harley-Davidson", 38.56, -77.33, 0.43],
   ["Keystone Harley-Davidson", "Motorcycle dealer", "moto", "Whitehall", "PA", "", "", 40.67, -75.51, 0.38],
   ["Harleysville", "Town", "town", "Montgomery County", "PA", "", "", 40.28, -75.39, 0.7],
+  ["Rizzo's Pizza Palace of Pizza", "Pizza restaurant", "food", "Philadelphia", "PA", "1 Broad St", "", 39.95, -75.16, 0.3, "food restaurant"],
+  ["Antonio's", "Pizza restaurant", "food", "Slatington", "PA", "8 Main St", "", 40.75, -75.61, 0.3, "food restaurant"],
+  ["Tony's Pizza", "Italian restaurant", "food", "Lehighton", "PA", "3 Main St", "", 40.832, -75.712, 0.3, "food restaurant"],
+  ["Verona", "Pizza restaurant", "food", "Tamaqua", "PA", "9 Main St", "", 40.8, -75.97, 0.3, "food restaurant"],
+  ["Pizza Dental", "General dentistry", "place", "Slatington", "PA", "", "", 40.71, -75.8, 0.1],
   ["Longwood Gardens", "Park", "park", "Kennett Square", "PA", "", "", 39.872, -75.672, 0.34],
   ["Beer Garden at Longwood Gardens", "Beer garden", "beer", "Kennett Square", "PA", "", "Longwood Gardens", 39.873, -75.676, 0.43],
   ["Mount Pocono", "Town", "town", "Monroe County", "PA", "", "", 41.12, -75.36, 0.7],
@@ -80,6 +85,10 @@ describe("our own place index", () => {
     expect(names("jim th")[0]).toBe("Jim Thorpe, Carbon County, PA");
     expect(names("jim thrope")[0]).toBe("Jim Thorpe, Carbon County, PA");
     expect(names("lehighton pa")[0]).toBe("Lehighton, Carbon County, PA");
+    // A kind of food is the nearest of it, by what it serves or by its name, not the best-fitting name in Philadelphia.
+    expect(names("pizza").map((name) => name.split(",")[0])).toEqual(["Tony's Pizza", "Antonio's", "Verona", "Rizzo's Pizza Palace of Pizza"]);
+    // One Wawa after another: the street comes first, so a phone never cuts it off.
+    expect(names("wawa").filter((name) => name.startsWith("Wawa, 2985"))).toEqual(["Wawa, 2985 MacArthur Rd, Whitehall, PA"]);
     expect(names("denver")[0]).toBe("Denver, City · CO");
     expect(names("denver colorado")[0]).toBe("Denver, City · CO");
     expect(index.search("fort washington", HOME).places).toEqual([]);
