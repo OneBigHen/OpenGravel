@@ -993,7 +993,7 @@ describe("Explore UI", () => {
     expect(context?.trafficCorridor?.at(-1)).toEqual(geometry.at(-1));
   });
 
-  it("shows the truth about a curated ride, and no long-trip checklist", () => {
+  it("shows the truth about a curated ride, and no long-trip checklist", async () => {
     const longEntry: CatalogEntry = {
       ...entry,
       id: "long-fixture",
@@ -1031,7 +1031,7 @@ describe("Explore UI", () => {
     expect(screen.queryByText("Long-trip considerations")).toBeNull();
     const truth = screen.getByTestId("ride-truth");
     expect(truth).toHaveTextContent("Surface unknown");
-    expect(truth).toHaveTextContent("Closures not checked for this ride");
+    expect(await within(truth).findByText("Closures not checked for this ride")).toBeInTheDocument();
     // No bike was supplied, so the bike line says so rather than guessing one.
     expect(truth).toHaveTextContent("Not checked for your bike: no bike selected");
     // Nothing knows this ride's tank and no gas answer loaded, so no fuel line
@@ -1630,7 +1630,7 @@ describe("Explore UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove for everyone" }));
 
     expect(await screen.findByText(/Removed for everyone/)).toBeInTheDocument();
-    const posts = fetcher.mock.calls.filter((call) => call[1]?.method === "POST");
+    const posts = fetcher.mock.calls.filter((call) => call[1]?.method === "POST" && !String(call[0]).includes("/api/ride-check"));
     expect(posts).toHaveLength(1);
     expect(JSON.parse(String(posts[0]?.[1]?.body))).toMatchObject({ ownerToken });
   });

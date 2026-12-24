@@ -12,11 +12,12 @@
  * source that covers the route can read as "no closures".
  */
 
+import { boxesIntersect, indexRoute } from "@/domain/geometry/line-index";
 import { knownEvidence, unknownEvidence, type EvidenceSource, type EvidenceValue } from "@/domain/evidence/types";
 import type { Coordinate } from "@/domain/ride/types";
 
 import { dedupeRecords } from "./dedupe";
-import { boxesIntersect, indexRoute, matchDesignated, matchRecord } from "./match";
+import { matchDesignated, matchRecord } from "./match";
 import { inSeason, roadAuthorityEffect } from "./policy";
 import type { RoadAuthoritySource } from "./road-authority-source";
 import type { BoundingBox, RoadAuthorityGeometry, RoadAuthorityRecord, RoadAuthoritySnapshot, RoadAuthoritySourceInfo } from "./types";
@@ -43,6 +44,8 @@ export interface RoadAuthorityVerdict {
   /** Every rejecting record, before copy deduplication; used to locate a blocked approach. */
   readonly blockedRoads?: readonly { readonly code: RoadAuthorityFailureCode; readonly geometry: RoadAuthorityGeometry }[];
   readonly warnings: readonly { readonly code: RoadAuthorityWarningCode; readonly message: string }[];
+  /** Where each message above lies, before same-road copy is folded together. */
+  readonly places?: readonly { readonly message: string; readonly geometry: RoadAuthorityGeometry }[];
   readonly evidence: {
     /** 0 = checked and clear … 1 = closed; unknown unless every covering source answered. */
     readonly closures: EvidenceValue<number>;
@@ -160,6 +163,7 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
       const failures: { code: RoadAuthorityFailureCode; message: string }[] = [];
       const blockedRoads: NonNullable<RoadAuthorityVerdict["blockedRoads"]>[number][] = [];
       const warnings: { code: RoadAuthorityWarningCode; message: string }[] = [];
+      const places: NonNullable<RoadAuthorityVerdict["places"]>[number][] = [];
       if (geometry.length < 2) {
         return {
           failures,
@@ -227,6 +231,7 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
         const key = `${effect.code}:${effect.message}`;
         if (seen.has(key)) continue;
         seen.add(key);
+        places.push({ message: effect.message, geometry: record.geometry });
         if (effect.effect === "reject") {
           failures.push({ code: effect.code, message: effect.message });
           if (effect.code === "road-closed") { closureRisk = 1; closedBy = outcomes.find((outcome) => outcome.info.id === record.sourceId); }
@@ -299,7 +304,7 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
                     ...knownEvidence(1, evidenceSource(access.covering[0]!.info, access.covering[0]!.snapshot.fetchedAt, "access")),
                     provenance: access.covering.map((outcome) => evidenceSource(outcome.info, outcome.snapshot.fetchedAt, "access")),
                   };
-      return { failures, blockedRoads, warnings, evidence: { closures: closureEvidence, access: accessEvidence } };
+      return { failures, blockedRoads, warnings, places, evidence: { closures: closureEvidence, access: accessEvidence } };
     },
   };
 }

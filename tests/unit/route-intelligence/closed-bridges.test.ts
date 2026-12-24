@@ -26,6 +26,7 @@ const list = (doFetch: ReturnType<typeof vi.fn>, more: Partial<Parameters<typeof
 
 describe("what the state calls a road", () => {
   it("keeps the road's name and drops its number", () => {
+    expect(roadNameOf("MCCORMICK RD")).toBe("McCormick Road");
     expect(roadNameOf("T-471 GOLF ROAD")).toBe("Golf Road");
     expect(roadNameOf("CREEK ROAD(T542)")).toBe("Creek Road");
     expect(roadNameOf("T-706, BARTA RD")).toBe("Barta Road");

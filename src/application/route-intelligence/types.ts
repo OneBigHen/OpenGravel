@@ -8,6 +8,7 @@
  * OpenGravel policy (`policy.ts`), never the provider's claim.
  */
 
+import type { BoundingBox } from "@/domain/geometry/line-index";
 import type { Coordinate } from "@/domain/ride/types";
 
 /** How much a source's word counts, per §5. */
@@ -32,12 +33,7 @@ export type CapabilityFamily =
   | "rider-services"
   | "destination";
 
-export interface BoundingBox {
-  readonly west: number;
-  readonly south: number;
-  readonly east: number;
-  readonly north: number;
-}
+export type { BoundingBox };
 
 /** What a road-authority record describes. */
 export type RoadAuthorityKind =

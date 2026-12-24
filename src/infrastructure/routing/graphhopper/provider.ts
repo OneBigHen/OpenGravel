@@ -45,7 +45,7 @@ import type {
   RouteCandidateProvider,
 } from "@/application/planner/route-provider";
 import type { Coordinate } from "@/domain/ride/types";
-import { boundingBoxOf, indexRoute, padBox } from "@/application/route-intelligence/match";
+import { boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
 import { haversine } from "@/domain/geometry/analysis";
 import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import { GRAPHHOPPER_ENGINE_PROFILES } from "./profiles";

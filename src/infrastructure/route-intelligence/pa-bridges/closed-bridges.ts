@@ -70,7 +70,7 @@ function titled(text: string): string {
   const words = text.split(" ");
   return words
     .map((word, index) => (index === words.length - 1 ? WORDS[word.toUpperCase().replace(/\.$/, "")] : undefined)
-      ?? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      ?? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase().replace(/^c([a-z]{4,})$/, (rest, name: string) => (/^mc/i.test(word) ? `c${name.charAt(0).toUpperCase()}${name.slice(1)}` : rest)))
     .join(" ");
 }
 
@@ -304,7 +304,7 @@ export function createPaClosedBridgesSource(list: ClosedBridgeList): RoadAuthori
             kind: "closure" as const,
             geometry: { type: "point" as const, coordinate: bridge.coordinate, withinMeters: ON_BRIDGE_METERS },
             roadName: bridge.road,
-            description: `Pennsylvania lists its bridge over ${bridge.over} as closed.`,
+            description: `Pennsylvania lists ${bridge.road === null ? "the" : "its"} bridge over ${bridge.over} as closed.`,
             validFrom: null,
             validUntil: null,
             allLanesClosed: true,

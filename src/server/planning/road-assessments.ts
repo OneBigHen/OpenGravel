@@ -6,7 +6,7 @@ import {
   type RoadAuthorityAssessment,
   type RoadAuthorityCoordinator,
 } from "@/application/route-intelligence/coordinator";
-import { boundingBoxOf, boxesIntersect, padBox } from "@/application/route-intelligence/match";
+import { boundingBoxOf, boxesIntersect, padBox } from "@/domain/geometry/line-index";
 import type { BoundingBox } from "@/application/route-intelligence/types";
 
 type Lines = readonly { readonly geometry: readonly Coordinate[] }[];

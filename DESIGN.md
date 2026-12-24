@@ -615,6 +615,9 @@ the primary button.
 - 2026-12-23 The Library opens on rides near where this phone last was, or last planned from. When nobody knows, it asks
   first, with the states under it; the country's best rides come after and are called that. A day's ride goes before a
   seven-hour one.
+- 2026-12-23 A ready-made ride is held against today's closures, road work and roads shut to motorcycles when its page
+  opens. What can stop the ride stands under Start, in the warning colour and with its mile; the rest is under "The road".
+  Nobody could tell stays "not checked", never clear.
 
 ## Open proposals
 

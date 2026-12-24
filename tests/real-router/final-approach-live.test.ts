@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { createGraphHopperProvider } from "@/infrastructure/routing/graphhopper/provider";
 import { createRoadAuthorityCoordinator } from "@/application/route-intelligence/coordinator";
 import { roadAuthoritySourcesFromEnv } from "@/server/planning/road-authority";
-import { boundingBoxOf, padBox } from "@/application/route-intelligence/match";
+import { boundingBoxOf, padBox } from "@/domain/geometry/line-index";
 import { handleRoutePlanRequest } from "@/server/planning/route-handler";
 import { planRide } from "@/server/planning/plan-service";
 import { haversine } from "@/domain/geometry/analysis";

@@ -111,7 +111,7 @@ test("a followed track starts from its own page too, and says first that nobody 
   const start = page.getByTestId("ride-page-start");
   await expect(start).toBeEnabled({ timeout: 30_000 });
   await expect(page.locator("#ride-page-note")).toContainText("Start guides you there first.");
-  await expect(page.locator("#ride-page-note")).toContainText("Track from 2012, not checked against today's roads.");
+  await expect(page.locator("#ride-page-note")).toContainText("Track from 2012: some roads may have changed since.");
   await expect(page.locator("#ride-page-note")).toBeInViewport({ ratio: 1 });
   await start.click();
   // The home between the two pages already looks like the ride.

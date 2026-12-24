@@ -59,6 +59,8 @@ import { RouteCommunity } from "@/ui/explore/RouteCommunity";
 import { RemoveRoute, ShareWithEveryone } from "@/ui/explore/RouteCommunityActions";
 import { AlsoOnLine } from "@/ui/credit/AlsoOnLine";
 import { RideCreditLine } from "@/ui/credit/RideCreditLine";
+import { noticeText, stoppingNotices } from "@/application/route-intelligence/line-check";
+import { useLineCheck } from "@/ui/explore/use-line-check";
 import { libraryWorth, RideMore, RideWorth, worthEyebrow } from "@/ui/explore/RideWorth";
 import { RouteStory } from "@/ui/explore/RouteStory";
 import { routeFacts, type RideFact } from "@/ui/explore/route-facts";
@@ -535,7 +537,11 @@ export function RouteDetail({
           },
         }),
   });
+  const lineCheck = useLineCheck(entry.id, entry.geometry, fullGeometry && entry.libraryDetail?.kind !== "area");
+  const notices = lineCheck === null || lineCheck === "checking" ? [] : lineCheck.notices;
+  const stopping = lineCheck === null || lineCheck === "checking" ? [] : stoppingNotices(lineCheck);
   const truth = storedRideTruth({
+    check: lineCheck,
     surfaceSummary: entry.surfaceSummary,
     distanceMeters: entry.distanceKm === null ? null : entry.distanceKm * 1000,
     bike: activeBike ?? undefined,
@@ -765,10 +771,13 @@ export function RouteDetail({
     const startsHere = ridable && libraryRide?.kind !== "area" && onRideToStart !== undefined;
     const open = (): Promise<void> | void => (toStartLabel === null ? onUse(entry) : onUse(entry, { fromAfar: toStartMeters }));
     const farStart = !startsHere || toStartLabel === null ? null : `${toStartLabel.replace(/^.* · /, "")} away. Start guides you there first.`;
-    // A followed track was never checked as a road ride: said right under Start, where the rider decides.
+    // A followed track was never planned on today's roads: said right under Start, where the rider decides.
     const trackYear = entry.libraryDetail?.track.year ?? null;
     const unchecked = !ridable || entry.referenceTrack !== true ? null
-      : `${trackYear === null ? "A shared track" : `Track from ${trackYear}`}, not checked against today's roads.`;
+      : `${trackYear === null ? "A shared track" : `Track from ${trackYear}`}: some roads may have changed since.`;
+    // Only the first of what may stop the ride: the rest waits under "The road".
+    const stops = !ridable || stopping.length === 0 ? null
+      : `${noticeText(stopping[0]!)}${stopping.length === 1 ? "" : ` ${stopping.length - 1} more below.`}`;
     const note = [farStart, unchecked].filter((part) => part !== null).join("\n");
     const curves = rideFacts.find((fact) => fact.key === "curvature")?.text ?? null;
     return (
@@ -779,7 +788,7 @@ export function RouteDetail({
         share={<ShareRouteButton name={entry.name} round />}
         primary={!ridable ? placeAction : (
           <button type="button" className="og-next__go" data-testid={startsHere ? "ride-page-start" : "ride-this"} aria-busy={busy === "start"} disabled={busy !== null || !fullGeometry}
-            aria-describedby={note === "" ? undefined : "ride-page-note"}
+            aria-describedby={[stops === null ? "" : "ride-page-warning", note === "" ? "" : "ride-page-note"].filter((part) => part !== "").join(" ") || undefined}
             onClick={() => void runAction("start", () => (startsHere ? onRideToStart(entry) : open()))}>
             {busy === "start" ? "Getting it ready…" : startsHere ? "Start" : entry.referenceTrack === true ? "Follow this track" : "Ride this"}
           </button>
@@ -788,6 +797,7 @@ export function RouteDetail({
           <button type="button" className="og-next__square" data-testid="ride-page-save" aria-pressed={saved} aria-label={saved ? "Saved to your library" : "Save this ride"} disabled={busy !== null}
             onClick={() => { if (!saved) void runAction("save", saveRide); }}><Icon name="save" /></button>
         ) : null}
+        warning={stops}
         note={note === "" ? null : note}
         farStart={farStart !== null}
         problem={saved ? null : status}
@@ -795,7 +805,7 @@ export function RouteDetail({
       >
         {fullGeometry ? <RideClimbs entry={entry} source={registry.elevationProfile} /> : null}
         <RoutePreparationSection variant="brief" preparation={preparation} />
-        {libraryRide?.kind === "area" ? null : <RideRoad truth={truth} worth={worth} />}
+        {libraryRide?.kind === "area" ? null : <RideRoad truth={truth} worth={worth} notices={notices} />}
         {fullGeometry ? <RideGas entry={entry} source={mapLayersSource} usableRangeMiles={fuelUsableMiles} /> : null}
         {aboutPart}
         {roadsPart}
@@ -846,7 +856,10 @@ export function RouteDetail({
             longer than the tank. Unknown reads as unknown. A trail area is a
             place, not a line, so its facts block carries the truth instead. */}
         {libraryRide?.kind === "area" ? null : (
-          <RideTruthLines truth={truth} fuel={fuel} riderReports={false} />
+          <>
+            <RideTruthLines truth={truth} fuel={fuel} riderReports={false} />
+            {notices.map((notice) => <p key={notice.message} className="og-truth__line" data-truth="notice">{noticeText(notice)}</p>)}
+          </>
         )}
         {showHeaderMeta ? (
           <p className="og-route-detail__meta" data-testid="route-meta">

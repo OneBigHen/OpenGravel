@@ -17,6 +17,7 @@
 import { bikeFitFacts, surfaceShares } from "@/application/roads/engine-road-evidence";
 import { isUsableEvidence, type EvidenceSource } from "@/domain/evidence/types";
 import type { RouteEvidence } from "@/domain/route/types";
+import type { LineCheck } from "@/application/route-intelligence/line-check";
 
 import { surfaceFacts, type SurfaceShares } from "./surface-facts";
 
@@ -335,16 +336,16 @@ export function withRiderReportSentence(
  *
  * The catalog states unpaved mileage as prose ("Mostly paved · 2.1 mi gravel")
  * rather than as an evidence bundle. Only the mileage it measured is printed;
- * the "Mostly" prefix is the catalog's own summary, not a number. A closure is
- * a check somebody has to run, so the third line claims "Checked today" only
- * when the caller says one did, and otherwise says it was not checked here.
+ * the "Mostly" prefix is the catalog's own summary, not a number. The third
+ * line says what the road authorities answered for this line, and that it was
+ * not checked when they did not.
  */
 export interface StoredRideTruthInput {
   readonly surfaceSummary?: string | undefined;
   readonly distanceMeters?: number | null | undefined;
   readonly bike?: RideTruthBike | undefined;
-  /** True only when a closure check actually ran for this ride today. */
-  readonly closuresCheckedToday?: boolean | undefined;
+  /** What the road authorities said about this line; `null` or absent when nobody could tell. */
+  readonly check?: LineCheck | "checking" | null | undefined;
 }
 
 interface StoredSurface {
@@ -394,19 +395,22 @@ function storedBikeLine(summary: string | undefined, bike: RideTruthBike | undef
   return { tone: "unknown", text: "Rough sections not checked for your bike yet" };
 }
 
-/**
- * The three lines a curated ride page shows, in the same order as a plan. A
- * ready-made line is ridden as it is, never planned, so no closure check runs on
- * it later either: the page must not promise one.
- */
+function storedCheckedLine(check: StoredRideTruthInput["check"]): RideTruthLine {
+  if (check === "checking") return { tone: "unknown", text: "Checking for closures…" };
+  if (check === null || check === undefined) return checkedLine({});
+  // A planned route is never offered over these; a ready-made one is ridden as it is, so it is told.
+  if (check.notices.some(({ code }) => code === "access-prohibited") && !check.notices.some(({ code }) => code === "road-closed" || code === "road-closure-reported")) {
+    return { tone: "bad", text: "Part of this ride is closed to motorcycles today" };
+  }
+  return checkedLine({ evidence: { closures: check.closures, access: check.access }, warnings: check.notices });
+}
+
+/** The three lines a curated ride page shows, in the same order as a plan. */
 export function storedRideTruth(input: StoredRideTruthInput): RideTruth {
-  const checked: RideTruthLine = input.closuresCheckedToday === true
-    ? { tone: "good", text: "Checked today" }
-    : { tone: "unknown", text: "Closures not checked for this ride" };
   return [
     storedSurfaceLine(input.surfaceSummary),
     storedBikeLine(input.surfaceSummary, input.bike),
-    checked,
+    storedCheckedLine(input.check),
   ];
 }
 

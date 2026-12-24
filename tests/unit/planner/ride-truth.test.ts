@@ -17,7 +17,8 @@ import {
   type RideTruthLine,
 } from "@/application/planner/ride-truth";
 import type { EngineSurfaceMix } from "@/application/roads/engine-road-evidence";
-import { unavailableEvidence, type EvidenceSource, type EvidenceStatus, type EvidenceValue } from "@/domain/evidence/types";
+import type { LineCheck } from "@/application/route-intelligence/line-check";
+import { knownEvidence, unavailableEvidence, unknownEvidence, type EvidenceSource, type EvidenceStatus, type EvidenceValue } from "@/domain/evidence/types";
 import type { RouteEvidence } from "@/domain/route/types";
 
 const MI = 1609.344;
@@ -483,14 +484,29 @@ describe("a curated ride's truth", () => {
     expect(bike).toEqual({ tone: "unknown", text: "Not checked for your bike: surface not measured" });
   });
 
-  it("claims checked today only when a closure check actually ran", () => {
-    const [, , checked] = storedRideTruth({
+  describe("what the road authorities said about its line", () => {
+    const source = { id: "nj", label: "NJ work zones", category: "other" as const, authoritativeFor: ["closures"], observedAt: "2026-12-23T14:00:00.000Z" };
+    const said = (check: Partial<LineCheck> | "checking" | null) => storedRideTruth({
       surfaceSummary: "Paved",
-      distanceMeters: TWENTY_MI,
-      bike: TOURING,
-      closuresCheckedToday: true,
+      check: check === null || check === "checking" ? check
+        : { closures: knownEvidence(0, source), access: unknownEvidence("none ridden"), notices: [], ...check },
+    })[2];
+
+    it("says when it was checked and that nothing was found, as a plan does", () => {
+      expect(said({})).toMatchObject({ tone: "good", text: expect.stringMatching(/^Checked .*no closures on this route$/) });
     });
-    expect(checked).toEqual({ tone: "good", text: "Checked today" });
+    it("never reads as clear while nobody has answered, or nobody could", () => {
+      expect(said("checking")).toEqual({ tone: "unknown", text: "Checking for closures…" });
+      expect(said(null)).toEqual({ tone: "unknown", text: "Closures not checked for this ride" });
+      expect(said({ closures: unknownEvidence("No closure feed covers this route. Checked: PennDOT closed bridges.") }))
+        .toEqual({ tone: "unknown", text: "Checked for closed PA bridges, not every closure" });
+    });
+    it("says a closure, and a road shut to motorcycles, in the bad tone", () => {
+      expect(said({ closures: knownEvidence(0.9, source), notices: [{ code: "road-closure-reported", message: "" }] }))
+        .toEqual({ tone: "bad", text: "A road closure was reported on this route" });
+      expect(said({ notices: [{ code: "access-prohibited", message: "" }] }))
+        .toEqual({ tone: "bad", text: "Part of this ride is closed to motorcycles today" });
+    });
   });
 });
 

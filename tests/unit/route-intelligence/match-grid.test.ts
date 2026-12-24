@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { indexRoute, matchRecord } from "@/application/route-intelligence/match";
+import { matchRecord } from "@/application/route-intelligence/match";
+import { indexRoute } from "@/domain/geometry/line-index";
 import { pointToSegmentDistanceMeters } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
