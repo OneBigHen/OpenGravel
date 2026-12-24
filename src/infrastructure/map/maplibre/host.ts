@@ -407,7 +407,12 @@ interface MapLibreMap {
       | { x: number; y: number }
       | readonly [readonly [number, number], readonly [number, number]],
     options?: { layers?: readonly string[] },
-  ): readonly { readonly layer: { readonly id: string }; readonly properties?: Record<string, unknown> | null }[];
+  ): readonly {
+    readonly layer: { readonly id: string; readonly type?: string };
+    readonly sourceLayer?: string;
+    readonly geometry?: { readonly type: string; readonly coordinates?: unknown };
+    readonly properties?: Record<string, unknown> | null;
+  }[];
   fitBounds(
     bounds: readonly [readonly [number, number], readonly [number, number]],
     options?: Record<string, unknown>,
@@ -694,6 +699,11 @@ const PLACE_HIT_LAYERS = [
   MAP_LAYER_IDS.placePill,
   MAP_LAYER_IDS.placeDot,
 ] as const;
+
+/** Base-map tile layers whose points are places to go: OpenMapTiles, Protomaps and Mapbox names. */
+const NAMED_SOURCE_LAYERS: ReadonlySet<string> = new Set(["place", "poi", "park", "mountain_peak", "places", "pois", "place_label", "poi_label"]);
+/** A state's or a country's name sits on no particular spot. */
+const NAMES_AN_AREA: ReadonlySet<string> = new Set(["continent", "country", "state", "province", "region", "county", "ocean"]);
 
 function isPlaceSymbolLayer(id: string): boolean {
   return id === MAP_LAYER_IDS.placePill || id === MAP_LAYER_IDS.placeSelected;
@@ -2455,6 +2465,21 @@ export async function createMapLibreHost(
     return typeof id === "string" ? (id as PlaceId) : null;
   }
 
+  /** The base map's own name under a tap: a town, a park, a summit or a business. */
+  function labelAt(map: MapLibreMap, pixel: { readonly x: number; readonly y: number }): Extract<MapIntent, { type: "map-click" }>["label"] | null {
+    const hits = map.queryRenderedFeatures([[pixel.x - 6, pixel.y - 6], [pixel.x + 6, pixel.y + 6]]);
+    for (const { layer, sourceLayer, geometry, properties } of hits) {
+      if (layer.type !== "symbol" || geometry?.type !== "Point" || !NAMED_SOURCE_LAYERS.has(sourceLayer ?? "")) continue;
+      if (NAMES_AN_AREA.has(String(properties?.["class"] ?? properties?.["kind"]))) continue;
+      const name = properties?.["name:en"] ?? properties?.["name_en"] ?? properties?.["name"];
+      const [lon, lat] = Array.isArray(geometry.coordinates) ? geometry.coordinates as readonly unknown[] : [];
+      if (typeof name !== "string" || name === "" || typeof lon !== "number" || typeof lat !== "number") continue;
+      const { x, y } = map.project([lon, lat]);
+      return { name, at: { lon, lat }, pixel: { x, y } };
+    }
+    return null;
+  }
+
   /** The map-layer feature under a tap, with a finger-sized box around it. */
   function infoFeatureAt(
     map: MapLibreMap,
@@ -2666,6 +2691,11 @@ export async function createMapLibreHost(
       const near = choiceNear(map, pixel);
       if (near !== null) {
         emit({ type: "object-click", ref: near, coordinate });
+        return;
+      }
+      const label = labelAt(map, pixel);
+      if (label !== null) {
+        emit({ ...intent, label });
         return;
       }
     }

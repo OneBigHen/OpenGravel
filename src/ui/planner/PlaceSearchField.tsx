@@ -32,7 +32,7 @@ import {
 import { readQuery, RIDE_DESCRIPTION_MAX_LENGTH } from "@/application/advisor/ride-description";
 import { placeKey, type RememberedPlace } from "@/application/geocoding/place-memory";
 import { withoutTrailingUsState } from "@/application/geocoding/us-states";
-import { METERS_PER_MILE, formatDistance } from "@/application/planner/measurements";
+import { formatAway } from "@/application/planner/measurements";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -372,9 +372,7 @@ export function PlaceSearchField({
   const activeId = showList ? options[activeIndex]?.id : undefined;
   const milesTo = (place: PlaceMatch): ReactNode => {
     if (from === undefined) return null;
-    const meters = haversine(from, place.coordinate);
-    // Around the corner: "0 mi" tells a rider nothing.
-    return <span className="og-place-search__miles">{meters < 0.1 * METERS_PER_MILE ? `${Math.max(1, Math.round(meters / 15.24)) * 50} ft` : formatDistance(meters)}</span>;
+    return <span className="og-place-search__miles">{formatAway(haversine(from, place.coordinate))}</span>;
   };
   const noun = slot === "start" ? "start" : "destination";
 

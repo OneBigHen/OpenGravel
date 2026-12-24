@@ -352,6 +352,7 @@ test.describe("the redesigned home", () => {
       await page.waitForTimeout(750);
       await page.getByTestId("planner-map").click({ button: "right", position: { x: 120, y: 330 } });
       await expect(page.getByTestId("map-point-spot")).toBeVisible();
+      await expect(page.getByTestId("map-point-name")).toContainText(" away");
       await page.getByTestId("map-point-menu").getByRole("button", { name: row }).click();
       await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     };

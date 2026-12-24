@@ -1518,6 +1518,26 @@ describe("MapLibreHost — the pointer stream belongs to a drawing tool (05 §4)
     host.dispose();
   });
 
+  it("says which printed name a tap on open map landed on, and never a state's", async () => {
+    const { host, map, intents } = await loaded();
+    const tap = (): void => {
+      map.getCanvasContainer().dispatchEvent(pointerEvent("pointerdown", { x: 10, y: 10 }));
+      map.getCanvasContainer().dispatchEvent(pointerEvent("pointerup", { x: 10, y: 10 }));
+    };
+    const printed = (sourceLayer: string, properties: Record<string, unknown>, type = "symbol") => ({
+      layer: { id: "base", type }, sourceLayer, properties, geometry: { type: "Point", coordinates: [-75.21, 40.69] },
+    });
+    fake.state.queryFeatures = [
+      printed("place", { name: "Pennsylvania", class: "state" }),
+      printed("poi", { name: "A dot" }, "circle"),
+      printed("transportation_name", { name: "Main St" }),
+      printed("place", { name: "Easton", class: "city" }),
+    ];
+    tap();
+    expect(intents).toEqual([{ type: "map-click", coordinate: COORDINATE, label: { name: "Easton", at: { lon: -75.21, lat: 40.69 }, pixel: { x: 10, y: 20 } } }]);
+    host.dispose();
+  });
+
   it("lets a place pill consume a tap before any ride object under it", async () => {
     fake.state.glyphs = "https://tiles.example/fonts/{fontstack}/{range}.pbf";
     const { host, map, intents } = await loaded();

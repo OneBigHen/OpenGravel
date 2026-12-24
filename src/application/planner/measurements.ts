@@ -52,6 +52,11 @@ export function formatDistance(meters: number): string {
   return `${miles >= 10 ? Math.round(miles) : Number(miles.toFixed(1))} mi`;
 }
 
+/** How far off a place is: as a distance, and in feet around the corner, where "0 mi" says nothing. */
+export function formatAway(meters: number): string {
+  return isKnownMeasurement(meters) && meters < 0.1 * METERS_PER_MILE ? `${Math.max(1, Math.round(meters / 15.24)) * 50} ft` : formatDistance(meters);
+}
+
 /**
  * The difference between the displayed whole-minute estimates: `0` when they
  * match, `null` when either duration is unmeasured.
