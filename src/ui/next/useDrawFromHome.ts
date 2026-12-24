@@ -42,6 +42,8 @@ export function useDrawFromHome({ rideDocumentStore, planningSessionStore, ridin
       // The drawing the pen starts from: a new one starts from none, whatever the last ride had.
       setTrip({ entry: kind === "new" ? entry : null, revision, sketch: rideDocumentStore.getState().document.intent.sketch?.id ?? null });
       plannerUiStore.getState().requestPen(kind);
+      // The planner brings its own map: the home's being ready says nothing about it.
+      plannerUiStore.getState().setMapLoadStatus({ state: "loading", reason: null });
       setEditing(true);
     }, () => onNoPlanner(true));
   }, [onNoPlanner, open, riding, rideDocumentStore, planningSessionStore, setEditing]);
