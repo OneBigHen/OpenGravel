@@ -96,6 +96,7 @@ import { meanWindArrowDirectionDeg } from "@/application/map-layers/wind";
 import { clampInsetsToViewport, type MapInsets } from "@/application/map/insets";
 import type { RideCamera } from "@/application/map/ride-camera";
 import { metersPerPixelAt } from "@/application/map/scale";
+import { SKETCH_FINGER_PIXELS, SKETCH_POINTER_PIXELS } from "@/domain/sketch/snap";
 import {
   isDraggablePointRef,
   type ChangedSpanScene,
@@ -2593,7 +2594,9 @@ export async function createMapLibreHost(
       canvasContainer.setPointerCapture(event.pointerId);
     }
     if (gestureControlsPointer(interaction)) {
-      emit({ type: "pointer-down", pointerId: event.pointerId, coordinate, ref });
+      const slackMeters = interaction.activeTool !== "sketch" ? Number.NaN
+        : metersPerPixelAt(map.getZoom?.() ?? Number.NaN, coordinate.lat) * (event.pointerType === "touch" ? SKETCH_FINGER_PIXELS : SKETCH_POINTER_PIXELS);
+      emit({ type: "pointer-down", pointerId: event.pointerId, coordinate, ref, ...(Number.isFinite(slackMeters) ? { slackMeters } : {}) });
     }
   }
 

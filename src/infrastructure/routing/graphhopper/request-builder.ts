@@ -56,6 +56,7 @@ import {
   SKETCH_OUTSIDE_BAND_PRIORITY,
   sketchAnchorHeadings,
   sketchCorridorBand,
+  sketchTolerances,
 } from "@/domain/sketch/snap";
 
 /**
@@ -689,7 +690,7 @@ function sketchViaPoints(request: ProviderRouteRequest): GraphHopperWirePoint[] 
   // Each anchor snaps to a road running the way the rider drew, so a noisy
   // anchor lands on the drawn road rather than a side street (OGV-D-285).
   const corridor = request.sketch?.corridor ?? [];
-  const headings = corridor.length >= 2 ? sketchAnchorHeadings(corridor, interior) : [];
+  const headings = corridor.length >= 2 ? sketchAnchorHeadings(corridor, interior, request.sketch?.slackMeters) : [];
   return interior.map((point, index) => {
     const heading = headings[index];
     return {
@@ -787,7 +788,7 @@ export function createGraphHopperRequest(
   // The drawn corridor as a band the route is held to (OGV-D-285). A round trip
   // carries no sketch (it is refused above), so the band is point-to-point only.
   const sketchBand = roundTrip === undefined
-    ? sketchCorridorBand(options.sketchBand ?? request.sketch?.corridor ?? [])
+    ? sketchCorridorBand(options.sketchBand ?? request.sketch?.corridor ?? [], sketchTolerances(request.sketch?.slackMeters).bandMeters)
     : [];
   const sketchFeatures: GraphHopperAreaFeature[] = sketchBand.length === 0
     ? []

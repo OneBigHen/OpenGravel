@@ -40,10 +40,11 @@ export async function previewSketchIntent(input: {
   readonly document: RideDocument;
   readonly strokes: readonly (readonly Coordinate[])[];
   readonly endpointPolicy: SketchEndpointPolicy;
+  readonly slackMeters?: number | undefined;
   readonly geometryStore: GeometryStore;
 }): Promise<SketchPreview | null> {
   if (sketchTraceIssue(input.strokes) !== null) return null;
-  const draft = buildSketchDraft(input.strokes, input.endpointPolicy);
+  const draft = buildSketchDraft(input.strokes, input.endpointPolicy, input.slackMeters);
   if (draft === null) return null;
   const refs: GeometryRef[] = [];
   for (const stroke of draft.strokes) {

@@ -261,6 +261,8 @@ export interface SketchIntent {
   readonly corridorRef: GeometryRef;
   readonly topologyHints: readonly SketchTopologyHint[];
   readonly endpointPolicy: SketchEndpointPolicy;
+  /** How much ground the finger covered when it drew this, in meters; absent on older drawings. */
+  readonly slackMeters?: number;
 }
 
 /**

@@ -38,6 +38,7 @@ import type { GeometryRef, SketchId } from "@/domain/ride/ids";
 import { newCommandId, newSketchId } from "@/domain/ride/ids";
 import type { RideCommand, RideCommandResult } from "@/domain/ride/commands";
 import type { Coordinate, RideDocument, SketchIntent } from "@/domain/ride/types";
+import { MAX_SKETCH_SLACK_METERS } from "@/domain/sketch/snap";
 import type { SketchEndpointPolicy } from "@/domain/sketch/types";
 import {
   MAX_SKETCH_STROKES,
@@ -78,6 +79,8 @@ export interface AuthorSketchInput {
    */
   readonly strokes: readonly (readonly Coordinate[])[];
   readonly endpointPolicy: SketchEndpointPolicy;
+  /** How much ground the finger covered at the zoom it drew at. */
+  readonly slackMeters?: number | undefined;
   readonly geometryStore: GeometryStore;
   /** The document store's one mutation entry; the caller owns the container. */
   readonly dispatch: (command: RideCommand) => RideCommandResult;
@@ -138,6 +141,7 @@ interface SketchDraft {
 export function buildSketchDraft(
   strokes: readonly (readonly Coordinate[])[],
   endpointPolicy: SketchEndpointPolicy,
+  slackMeters?: number,
 ): SketchDraft | null {
   const drawn = strokes
     .filter((stroke) => stroke.length >= 2)
@@ -152,6 +156,7 @@ export function buildSketchDraft(
       id: newSketchId(),
       topologyHints: corridor.topologyHints.slice(0, MAX_SKETCH_TOPOLOGY_HINTS),
       endpointPolicy,
+      ...(slackMeters === undefined || !(slackMeters > 0) ? {} : { slackMeters: Math.round(Math.min(slackMeters, MAX_SKETCH_SLACK_METERS)) }),
     },
   };
 }
@@ -176,7 +181,7 @@ export async function authorSketch(
   const issue = sketchTraceIssue(input.strokes);
   if (issue !== null) return { outcome: "rejected", message: issue };
 
-  const draft = buildSketchDraft(input.strokes, input.endpointPolicy);
+  const draft = buildSketchDraft(input.strokes, input.endpointPolicy, input.slackMeters);
   if (draft === null) {
     return {
       outcome: "rejected",

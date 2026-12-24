@@ -1198,6 +1198,7 @@ async function planRideAttempt(
             corridor:
               parsed.value.request.sketch.corridor ??
               parsed.value.request.sketch.anchors,
+            slackMeters: parsed.value.request.sketch.slackMeters,
           },
         }),
   });

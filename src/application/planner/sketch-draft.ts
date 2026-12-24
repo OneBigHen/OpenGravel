@@ -43,6 +43,8 @@ export interface SketchDraftState {
   /** The stroke under the pointer, or `null` between gestures. */
   readonly active: readonly Coordinate[] | null;
   readonly undone: readonly (readonly Coordinate[])[];
+  /** The loosest any of it was drawn: how much ground the finger covered at that zoom. */
+  readonly slackMeters?: number;
 }
 
 /** The resting draft: nothing drawn, nothing undone. */
@@ -64,10 +66,11 @@ function isUsable(coordinate: Coordinate): boolean {
 export function beginSketchStroke(
   draft: SketchDraftState,
   coordinate: Coordinate,
+  slackMeters = 0,
 ): SketchDraftState {
   if (!isUsable(coordinate)) return draft;
   const finished = finishSketchStroke(draft);
-  return { strokes: finished.strokes, active: [copy(coordinate)], undone: [] };
+  return { strokes: finished.strokes, active: [copy(coordinate)], undone: [], slackMeters: Math.max(finished.slackMeters ?? 0, slackMeters) };
 }
 
 /** One pointer position from the drag, or the draft unchanged when it is noise. */
@@ -98,9 +101,9 @@ export function finishSketchStroke(
   const active = appended.active;
   if (active === null) return appended;
   if (active.length < MIN_SKETCH_STROKE_POINTS) {
-    return { strokes: appended.strokes, active: null, undone: appended.undone };
+    return { ...appended, active: null };
   }
-  return { strokes: [...appended.strokes, active], active: null, undone: [] };
+  return { ...appended, strokes: [...appended.strokes, active], active: null, undone: [] };
 }
 
 /**
@@ -121,6 +124,7 @@ export function undoSketchedStroke(draft: SketchDraftState): SketchDraftState {
   const last = draft.strokes[draft.strokes.length - 1];
   if (last === undefined) return draft;
   return {
+    ...draft,
     strokes: draft.strokes.slice(0, -1),
     active: null,
     undone: [...draft.undone, last],
@@ -132,6 +136,7 @@ export function redoSketchStroke(draft: SketchDraftState): SketchDraftState {
   const last = draft.undone[draft.undone.length - 1];
   if (last === undefined) return draft;
   return {
+    ...draft,
     strokes: [...draft.strokes, last],
     active: draft.active,
     undone: draft.undone.slice(0, -1),

@@ -193,6 +193,8 @@ export interface ProviderSketch {
    * the wire only so an older client stays valid; the builder always sends it.
    */
   readonly corridor?: readonly Coordinate[];
+  /** How much ground the finger covered at the zoom it drew at; absent means traced close in. */
+  readonly slackMeters?: number;
   readonly endpointPolicy: SketchEndpointPolicy;
   /** True when the trace's own endpoints came within the loop threshold. */
   readonly nearLoop: boolean;

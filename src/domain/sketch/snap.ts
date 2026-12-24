@@ -75,11 +75,51 @@ export const SKETCH_ANCHOR_MIN_SPACING_METERS = 800;
 /** How far either side of an anchor its drawn heading is measured over. */
 export const SKETCH_HEADING_WINDOW_METERS = 100;
 
+/** How far off a finger, and a mouse or a pen, lands from the road it means, in screen pixels. */
+export const SKETCH_FINGER_PIXELS = 12;
+export const SKETCH_POINTER_PIXELS = 6;
+
+/** The fewest legs a loosely drawn ride is cut into, so a small loop is never read as "straight back". */
+const SKETCH_LOOSE_MIN_LEGS = 9;
+
+/** The loosest a drawing is read, in meters: beyond it a line says nothing about roads. */
+export const MAX_SKETCH_SLACK_METERS = 900;
+
 /** Route distance from the drawing at which a stretch counts as strayed. */
 export const SKETCH_STRAY_TOLERANCE_METERS = 150;
 
 /** The shortest strayed stretch worth repairing or telling the rider about. */
 export const SKETCH_STRAY_MIN_LENGTH_METERS = 400;
+
+/** What a drawing's own scale allows: how loosely its line is read. */
+export interface SketchTolerances {
+  readonly bandMeters: number;
+  readonly bendMeters: number;
+  readonly minSpacingMeters: number;
+  readonly maxSpacingMeters: number;
+  readonly headingWindowMeters: number;
+  readonly strayMeters: number;
+}
+
+/**
+ * The tolerances for a line drawn with a finger that covers `slackMeters` of
+ * ground. The constants above fit a line traced close in; drawn across a whole
+ * day ride on a phone, the same finger is hundreds of meters off, and holding the
+ * router to it sent the ride up side streets. Factors measured on ten Pennsylvania
+ * rides redrawn with a hand's wobble (2026-12-24): at zoom 10 the ride came out
+ * 1.30x the drawn one before, 1.07x with these; traced close in, nothing changes.
+ */
+export function sketchTolerances(slackMeters = 0): SketchTolerances {
+  const slack = Number.isFinite(slackMeters) ? Math.min(MAX_SKETCH_SLACK_METERS, Math.max(0, slackMeters)) : 0;
+  return {
+    bandMeters: Math.max(SKETCH_CORRIDOR_BAND_METERS, slack),
+    bendMeters: Math.max(SKETCH_ANCHOR_BEND_TOLERANCE_METERS, slack * 1.5),
+    minSpacingMeters: Math.max(SKETCH_ANCHOR_MIN_SPACING_METERS, slack * 20),
+    maxSpacingMeters: Math.max(SKETCH_ANCHOR_MAX_SPACING_METERS, slack * 60),
+    headingWindowMeters: Math.max(SKETCH_HEADING_WINDOW_METERS, slack * 2),
+    strayMeters: Math.max(SKETCH_STRAY_TOLERANCE_METERS, slack),
+  };
+}
 
 /** One via point derived from the drawing, with the direction it was drawn in. */
 export interface SketchAnchor {
@@ -281,19 +321,20 @@ function headingAt(
   line: readonly Coordinate[],
   cumulative: readonly number[],
   along: number,
+  windowMeters: number = SKETCH_HEADING_WINDOW_METERS,
 ): number | null {
   const total = cumulative[cumulative.length - 1] ?? 0;
-  const before = pointAlong(line, cumulative, Math.max(0, along - SKETCH_HEADING_WINDOW_METERS));
-  const after = pointAlong(line, cumulative, Math.min(total, along + SKETCH_HEADING_WINDOW_METERS));
+  const before = pointAlong(line, cumulative, Math.max(0, along - windowMeters));
+  const after = pointAlong(line, cumulative, Math.min(total, along + windowMeters));
   if (haversine(before, after) < 10) return null;
-  return Math.round(bearingDegrees(before, after));
+  // The router takes 0 up to, never including, 360: one line drawn due north refused the whole ride.
+  return Math.round(bearingDegrees(before, after)) % 360;
 }
 
 export interface ShapeAwareAnchorOptions {
   readonly maxAnchors: number;
-  readonly bendToleranceMeters?: number;
-  readonly maxSpacingMeters?: number;
-  readonly minSpacingMeters?: number;
+  /** How much ground the finger that drew this covered ({@link sketchTolerances}). */
+  readonly slackMeters?: number | undefined;
 }
 
 /** Keeps positions at least `spacing` apart, walking from the start. */
@@ -336,9 +377,12 @@ export function shapeAwareSketchAnchors(
   if (line.length < 2 || total <= 0) return line.length < 2 ? ends.slice(0, 1) : ends;
 
   const maxAnchors = Math.max(2, Math.trunc(options.maxAnchors));
-  const bendTolerance = options.bendToleranceMeters ?? SKETCH_ANCHOR_BEND_TOLERANCE_METERS;
-  const maxSpacing = options.maxSpacingMeters ?? SKETCH_ANCHOR_MAX_SPACING_METERS;
-  const minSpacing = options.minSpacingMeters ?? SKETCH_ANCHOR_MIN_SPACING_METERS;
+  const tolerances = sketchTolerances(options.slackMeters);
+  const { headingWindowMeters } = tolerances;
+  const most = Math.max(SKETCH_ANCHOR_MIN_SPACING_METERS, total / SKETCH_LOOSE_MIN_LEGS);
+  const minSpacing = Math.min(tolerances.minSpacingMeters, most);
+  const maxSpacing = Math.max(SKETCH_ANCHOR_MAX_SPACING_METERS, Math.min(tolerances.maxSpacingMeters, most * 1.5));
+  const bendTolerance = tolerances.bendMeters;
 
   const bends = simplifyIndices(line, bendTolerance).map((index) => cumulative[index] ?? 0);
   const candidates: number[] = [];
@@ -367,7 +411,7 @@ export function shapeAwareSketchAnchors(
     ends[0] as SketchAnchor,
     ...interior.map((along) => ({
       at: pointAlong(line, cumulative, along),
-      heading: headingAt(line, cumulative, along),
+      heading: headingAt(line, cumulative, along, headingWindowMeters),
       alongMeters: along,
     })),
     ends[1] as SketchAnchor,
@@ -481,6 +525,7 @@ export function createLineIndex(line: readonly Coordinate[]): LineIndex {
 export function locateInOrder(
   line: readonly Coordinate[],
   points: readonly Coordinate[],
+  strayMeters: number = SKETCH_STRAY_TOLERANCE_METERS,
 ): { readonly distanceMeters: number; readonly alongMeters: number }[] {
   const index = createLineIndex(line);
   let floor = Number.NEGATIVE_INFINITY;
@@ -488,7 +533,7 @@ export function locateInOrder(
     const hit = index.nearest(point, floor);
     // A point far off the drawing (an authored endpoint the sketch does not
     // reach) says nothing about progress along it.
-    if (hit.distanceMeters <= SKETCH_STRAY_TOLERANCE_METERS) floor = hit.alongMeters;
+    if (hit.distanceMeters <= strayMeters) floor = hit.alongMeters;
     return hit;
   });
 }
@@ -502,14 +547,16 @@ export function locateInOrder(
 export function sketchAnchorHeadings(
   corridor: readonly Coordinate[],
   anchors: readonly Coordinate[],
+  slackMeters?: number,
 ): (number | null)[] {
   const line = corridor.filter(usable);
   if (line.length < 2) return anchors.map(() => null);
   const cumulative = cumulativeMeters(line);
-  return locateInOrder(line, anchors).map((hit) =>
-    hit.distanceMeters > SKETCH_STRAY_TOLERANCE_METERS
+  const { strayMeters, headingWindowMeters } = sketchTolerances(slackMeters);
+  return locateInOrder(line, anchors, strayMeters).map((hit) =>
+    hit.distanceMeters > strayMeters
       ? null
-      : headingAt(line, cumulative, hit.alongMeters),
+      : headingAt(line, cumulative, hit.alongMeters, headingWindowMeters),
   );
 }
 
@@ -564,6 +611,20 @@ export function routeShareNearLine(
     if (index.nearest(sample).distanceMeters <= toleranceMeters) near += 1;
   }
   return near / samples.length;
+}
+
+/**
+ * How far a route and a drawing are apart on average, in meters, both ways: the
+ * drawing the route misses, and the riding the drawing never asked for.
+ */
+export function drawingMisfitMeters(route: readonly Coordinate[], drawing: readonly Coordinate[], stepMeters = 100): number {
+  const mean = (from: readonly Coordinate[], to: readonly Coordinate[]): number => {
+    const samples = sampleLine(from, stepMeters);
+    if (samples.length === 0 || to.length === 0) return Number.POSITIVE_INFINITY;
+    const index = createLineIndex(to);
+    return samples.reduce((sum, sample) => sum + index.nearest(sample).distanceMeters, 0) / samples.length;
+  };
+  return mean(drawing, route) + mean(route, drawing);
 }
 
 /** One stretch of the drawing the route does not follow. */
@@ -801,7 +862,9 @@ export function reviewSketchLeg(
   corridor: readonly Coordinate[],
   fromAlongMeters: number,
   toAlongMeters: number,
+  slackMeters?: number,
 ): SketchLegVerdict {
+  const { strayMeters, headingWindowMeters } = sketchTolerances(slackMeters);
   const line = corridor.filter(usable);
   if (leg.length < 2 || line.length < 2 || toAlongMeters - fromAlongMeters <= 0) return { kind: "ok" };
   const legLength = cumulativeMeters(leg).at(-1) ?? 0;
@@ -818,14 +881,14 @@ export function reviewSketchLeg(
     const along = fromAlongMeters + (span * sample) / count;
     const at = pointAlong(line, cumulative, along);
     const distance = index.nearest(at).distanceMeters;
-    if (distance > SKETCH_STRAY_TOLERANCE_METERS) strayed += span / count;
+    if (distance > strayMeters) strayed += span / count;
     if (worst === null || distance > worst.distance) worst = { at, along, distance };
   }
   if (worst === null || strayed < SKETCH_STRAY_MIN_LENGTH_METERS) return { kind: "ok" };
   return {
     kind: "stray",
     at: worst.at,
-    heading: headingAt(line, cumulative, worst.along),
+    heading: headingAt(line, cumulative, worst.along, headingWindowMeters),
     alongMeters: worst.along,
   };
 }
