@@ -20,7 +20,8 @@ const withUnknown = (unit: string, unknown: string | null): string => (unknown =
 function looseWord({ gravel, dirt }: SurfaceMeters): string {
   if (!(dirt > 0)) return "gravel";
   const known = milesWords(gravel);
-  return known === "0" || known === "<0.1" ? "unpaved" : `unpaved (${known} gravel)`;
+  if (known === "0" || known === "<0.1") return "unpaved";
+  return known === milesWords(gravel + dirt) ? "unpaved (mostly gravel)" : `unpaved (${known} gravel)`;
 }
 
 /** A measured ride. Miles nobody measured are always said beside the ones somebody did, however few. */

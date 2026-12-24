@@ -3,8 +3,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { LOCATE_FAILURE_COPY, type LocateOutcome } from "@/application/geocoding/locate-once";
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { defaultLoopToleranceMinutes, DEFAULT_LOOP_MINUTES } from "@/application/planner/build-plan-request";
-import { leavesLater, leaveWords } from "@/application/planner/leave-time";
-import { ROAD_TASTES, tasteOf } from "@/application/planner/ride-set";
+import { homeByOf, isOver, loopAskFor, setHomeBy, type HomeBy } from "@/application/planner/home-by";
+import { clockWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
+import { RIDE_HOURS, ROAD_TASTES, tasteOf } from "@/application/planner/ride-set";
 import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertion";
 import { haversine } from "@/domain/geometry/analysis";
 import type { RideCommand } from "@/domain/ride/commands";
@@ -23,14 +24,23 @@ export function isOwn(document: RideDocument): boolean {
   return document.title !== null || !isBlank(document);
 }
 
+/** Said when the time to be back leaves no room for a ride. */
+const TOO_LATE = "There is no time left for a ride before you need to be back. Pick a later time.";
+
 /** What a first-time rider is offered: two hours, and gravel only on a bike that takes it. */
 export function firstAsk(document: RideDocument): RideAsk {
-  return { minutes: 120, taste: document.intent.bike.maintainedGravel === "avoid" ? "curvy" : "mixed", leaveAt: leavesLater(document.intent.departure, Date.now()) };
+  return { minutes: 120, taste: document.intent.bike.maintainedGravel === "avoid" ? "curvy" : "mixed", leaveAt: leavesLater(document.intent.departure, Date.now()), homeBy: null };
 }
 
 export function askOf(document: RideDocument): RideAsk {
   const { time } = document.intent;
-  return { minutes: time.kind === "budget" ? time.targetMinutes : DEFAULT_LOOP_MINUTES, taste: tasteOf(document.intent), leaveAt: leavesLater(document.intent.departure, Date.now()) };
+  const now = Date.now();
+  const leaveAt = leavesLater(document.intent.departure, now);
+  const home = homeByOf(String(document.rideId));
+  const minutes = time.kind === "budget" ? time.targetMinutes : DEFAULT_LOOP_MINUTES;
+  // Once the time to be back has gone by, the ride is asked for by its length again, a length on the list.
+  const over = home !== null && isOver(home, leaveAt === null ? now : Date.parse(leaveAt));
+  return { minutes: over ? RIDE_HOURS.reduce<number>((best, each) => (Math.abs(each - minutes) < Math.abs(best - minutes) ? each : best), RIDE_HOURS[0]) : minutes, taste: tasteOf(document.intent), leaveAt, homeBy: over ? null : home };
 }
 
 /** What the rider last asked for, or what a first-time rider is offered. */
@@ -97,6 +107,8 @@ export interface ReplacedRide {
   /** The revision it stood at, so its own line answers again and not a new plan of it. */
   readonly from: number;
   readonly revision: number;
+  /** When it had to be back. */
+  readonly home: HomeBy | null;
 }
 
 /**
@@ -149,6 +161,7 @@ export function useRideAsk(input: {
   /** Runs commands as one step a rider can take back when they replace a ride of the rider's own. */
   const recorder = useCallback(() => {
     const { document: before } = rideDocumentStore.getState();
+    const home = homeByOf(String(before.rideId));
     let steps = 0;
     return {
       run(build: (current: RideDocument) => RideCommand): void {
@@ -158,7 +171,7 @@ export function useRideAsk(input: {
       /** `same`: the ride stays itself, so there is none to go back to. */
       done(same = false): void {
         const { revision } = rideDocumentStore.getState().document;
-        setReplaced((last) => isOwn(before) && !same ? { name: before.title ?? "your ride", steps, revision, from: before.revision }
+        setReplaced((last) => isOwn(before) && !same ? { name: before.title ?? "your ride", steps, revision, from: before.revision, home }
           : last !== null && last.revision === before.revision ? { ...last, steps: last.steps + steps, revision } : null);
       },
     };
@@ -166,8 +179,11 @@ export function useRideAsk(input: {
 
   const ask = useCallback(async (wanted: RideAsk, heading: LoopHeading = "any", from?: Fix | Coordinate): Promise<void> => {
     setFailure(null);
+    // Back by a time: how long the ride may be follows from when it leaves, and is worked out afresh each time.
+    const lengthNow = () => (wanted.homeBy === null ? { minutes: wanted.minutes, toleranceMinutes: defaultLoopToleranceMinutes(wanted.minutes) }
+      : loopAskFor(wanted.homeBy, Math.max(Date.now(), wanted.leaveAt === null ? 0 : Date.parse(wanted.leaveAt))));
+    if (lengthNow() === null) { setFailure(TOO_LATE); return; }
     await leaveOpenRide();
-    const toleranceMinutes = defaultLoopToleranceMinutes(wanted.minutes);
     const asked = rideDocumentStore.getState().document;
     const own = isOwn(asked);
     const { start } = asked.intent;
@@ -180,18 +196,23 @@ export function useRideAsk(input: {
       setFailure(LOCATE_FAILURE_COPY[fix.code]);
       return;
     }
+    // Finding the rider can take a while, and the deadline does not wait for it.
+    const length = lengthNow();
+    if (length === null) { setFailure(TOO_LATE); return; }
+    const { minutes, toleranceMinutes } = length;
     const { run, done } = recorder();
     if (spot !== null) run((current) => loopFromCommand(current, spot));
-    else if (fix?.status === "located") run((current) => surpriseLoopCommand(current, fix, { heading: "north", targetMinutes: wanted.minutes, toleranceMinutes }));
+    else if (fix?.status === "located") run((current) => surpriseLoopCommand(current, fix, { heading: "north", targetMinutes: minutes, toleranceMinutes }));
     else if (own && start !== null) run((current) => loopFromCommand(current, start.coordinate));
     const taste = ROAD_TASTES[wanted.taste];
     run((current) => rideShapeCommand(current, "loop"));
-    run((current) => loopTimeCommand(current, wanted.minutes, toleranceMinutes));
+    run((current) => loopTimeCommand(current, minutes, toleranceMinutes));
     run((current) => roadCharacterCommand(current, taste.roadCharacter));
     run((current) => surfacePreferenceCommand(current, taste.surface));
     run((current) => loopHeadingCommand(current, heading));
     run((current) => departureCommand(current, departureAt(wanted.leaveAt)));
     done();
+    setHomeBy(String(rideDocumentStore.getState().document.rideId), wanted.homeBy);
     if (rideDocumentStore.getState().document.intent.start !== null) begin();
   }, [rideDocumentStore, leaveOpenRide, locate, recorder, begin]);
 
@@ -211,6 +232,8 @@ export function useRideAsk(input: {
       ? { ...directionsCommand(current, { coordinate: place, label: "", provider: "map" }, fix), finish: placeFinishCommand(current, place).point } as RideCommand
       : directionsCommand(current, { ...place, placeId: place.id }, fix)));
     done();
+    // The way to a place has its own arrival, and no loop to be back from.
+    setHomeBy(String(rideDocumentStore.getState().document.rideId), null);
     begin();
   }, [rideDocumentStore, leaveOpenRide, locate, recorder, begin]);
 
@@ -288,6 +311,7 @@ export function useRideAsk(input: {
     if (replaced === null) return;
     setFailure(null);
     for (let step = 0; step < replaced.steps; step += 1) rideDocumentStore.getState().undo();
+    setHomeBy(String(rideDocumentStore.getState().document.rideId), replaced.home);
     setReplaced(null);
     begin(replaced.from);
   }, [replaced, rideDocumentStore, begin]);
@@ -339,9 +363,11 @@ export function useRideAsk(input: {
     await leaveOpenRide();
     opened.current = true;
     const { document: before } = rideDocumentStore.getState();
+    const home = homeByOf(String(before.rideId));
     const steps = clearToBlank(rideDocumentStore);
+    setHomeBy(String(rideDocumentStore.getState().document.rideId), null);
     plannerUiStore.getState().setCameraUserOwned(false);
-    setReplaced(name === "" || steps === 0 ? null : { name, steps, revision: rideDocumentStore.getState().document.revision, from: before.revision });
+    setReplaced(name === "" || steps === 0 ? null : { name, steps, revision: rideDocumentStore.getState().document.revision, from: before.revision, home });
   }, [leaveOpenRide, planningSessionStore, plannerUiStore, rideDocumentStore]);
 
   const otherWay = useCallback((): void => {
@@ -354,7 +380,8 @@ export function useRideAsk(input: {
 
 export function askLabel(ask: RideAsk, nowMs: number): string {
   const hours = ask.minutes / 60;
-  const length = `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
-  // The day matters more than the kind of road, and a phone has no room for both.
-  return ask.leaveAt === null ? `${length} · ${ROAD_TASTES[ask.taste].label}` : `${leaveWords(ask.leaveAt, nowMs)} · ${length}`;
+  const length = ask.homeBy !== null ? `By ${clockWords(ask.homeBy.at)}` : `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
+  // The day, or the time to be back, matters more than the kind of road, and a phone has no room for both.
+  if (ask.leaveAt === null && ask.homeBy !== null) return length;
+  return ask.leaveAt === null ? `${length} · ${ROAD_TASTES[ask.taste].label}` : `${leaveWords(ask.leaveAt, nowMs)} · ${length.replace(/^By/, "by")}`;
 }

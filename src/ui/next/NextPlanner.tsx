@@ -20,7 +20,9 @@ import { drawnRoutesKey, sceneExtent, type MapExtent } from "@/application/map/b
 import type { MapIntent, MapObjectRef, MapPointAction } from "@/application/map/types";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { selectedOfflineRoute } from "@/application/offline/selected-offline-route";
-import { endWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
+import { fitWords, homeByOf, homeFit, isOver, ONE_STOP_MINUTES, setHomeBy, stoppedMinutes, subscribeHomeBy } from "@/application/planner/home-by";
+import { lingerSeconds } from "@/application/planner/arrive-by";
+import { clockWords, dayWords, endWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { formatDuration, METERS_PER_MILE } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { fullName, minutesAfterDark, rideOrder, rideSetWords, tasteOf, viaWords } from "@/application/planner/ride-set";
@@ -28,7 +30,7 @@ import { waypointsFromIntent } from "@/application/library/library-service";
 import { longestUnpaved, onLine, stretchExtent, type Stretch } from "@/application/planner/stretch-extent";
 import { milesWords } from "@/application/planner/surface-facts";
 import { chainage, pointAlong } from "@/application/ride-session/rejoin-splice";
-import { settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
+import { distanceToRideStartMeters, needsApproach, settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
 import { buildSketchCorridor } from "@/application/planner/sketch-corridor";
@@ -177,8 +179,10 @@ export function NextPlanner({
   // While more may come the first ride is already A, so it never changes its look when they do.
   const lettered = rides.length > 1 || planning;
   const none = useMemo(() => (planning ? null : noGravel(rides.map(({ card }) => card), taste, loop)), [planning, rides, taste, loop]);
+  const { rideId } = document;
+  const noted = useSyncExternalStore(subscribeHomeBy, () => homeByOf(String(rideId)), () => null);
   // Never offered in place of a ride with the rider's own places in it.
-  const more = useMoreGravel(document, none !== null && !isOwn(document));
+  const more = useMoreGravel(document, none !== null && !isOwn(document) && noted === null);
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
@@ -201,9 +205,21 @@ export function NextPlanner({
   const chosenMeters = ride?.card.distanceMeters;
   useEffect(() => { if (missed && !restoring) void leaveAt(null, exactLine, chosenLine); }, [missed, restoring, exactLine, leaveAt, chosenLine]);
   // A ride that starts far away has its own clock, from its start.
-  const { rideId } = document;
   const leavesNow = document.intent.departure.kind === "now";
   const toStart = useMemo(() => (leavesNow ? toStartLine(String(rideId)) : null), [leavesNow, rideId]);
+  // Back by a time: what is left over on each ride, from its own seconds and the clock. Nothing is planned again for it.
+  // A ride whose start is far away has no known time home, so it never says it fits.
+  // Leaving now counts from the end of this minute, so the clock never gives a rider time they do not have.
+  const leavesMs = leaving === null ? null : Date.parse(leaving) + (later === null ? 60_000 : 0);
+  const due = loop && leavesMs !== null && noted !== null && !isOver(noted, leavesMs) ? noted : null;
+  const farStart = toStart !== null || (leavesNow && start !== null && riderPosition !== null && needsApproach(distanceToRideStartMeters(riderPosition.coordinate, start)));
+  const home = farStart ? null : due;
+  const standing = useMemo(() => lingerSeconds(document.intent.stops), [document.intent.stops]);
+  const fitOf = (seconds: number | undefined) => (home === null || leavesMs === null ? null : homeFit(home, leavesMs, seconds, standing));
+  const stopped = home === null ? 0 : stoppedMinutes(home, standing);
+  const fits = rides.map(({ card }) => fitOf(card.durationSeconds));
+  const fit = fits[chosen] ?? null;
+  const sunsetFor = useCallback((leaveAt: string | null): string | null => (start === null ? null : sunsetOnDepartureDay(start, leaveAt ?? new Date().toISOString())?.sunset ?? null), [start]);
   const warningFor = (seconds: number | undefined): string | null => {
     const late = leaving === null ? null : minutesAfterDark(sunset, Date.parse(leaving), seconds);
     const end = loop ? "Home" : "There";
@@ -357,7 +373,7 @@ export function NextPlanner({
     // Asked to start by itself from its own page: from here on it waits for the rider's Start.
     if (answer === false) settleAutoStart(String(rideDocumentStore.getState().document.rideId));
     return answer;
-  }, [askRoads, inProgress, riding, rideDocumentStore]);
+  }, [askRoads, inProgress, riding, rideDocumentStore, setStartError]);
   const { rideStart, handleStartPressed } = usePlannerStartRide({ rideActions, rideHandoff, sketchPanelProps: NO_SKETCH, sketchError: null, session, document, mayStart });
   const freeRide = rideActions?.freeRide;
 
@@ -405,8 +421,9 @@ export function NextPlanner({
   const refusal = rideHandoff.outcome === "refused" && !rideStart.resuming ? rideHandoff.message : null;
   // Leaving now, from here: when it is over. A later or faraway start has a clock of its own.
   const seconds = ride?.card.durationSeconds;
-  const endsAt = minute === null || later !== null || toStart !== null || rideStart.resuming || seconds === undefined ? null
-    : endWords(loop, Date.parse(minute) + seconds * 1000);
+  const endsAt = minute === null || toStart !== null || rideStart.resuming || seconds === undefined ? null
+    : fit !== null ? `Home ~${clockWords(new Date(fit.homeMs).toISOString())}`
+      : later !== null ? null : endWords(loop, Date.parse(minute) + (seconds + standing) * 1000);
   // Anything to say brings the home back; a ride still being read is not refused yet.
   const handing = mounted && handingOver && problem === null && gate.question === null && (refusal === null || rides.length === 0);
 
@@ -457,13 +474,14 @@ export function NextPlanner({
                   {ride.card.distanceMeters === undefined ? null : <span>{`${tripMiles(ride.card.distanceMeters)} mi`}</span>}
                   {words[chosen]!.via === null ? null : <span>{words[chosen]!.via}</span>}
                   <span>{surfaceLine(ride.card).replace(/^[a-z]/, (letter) => letter.toUpperCase())}</span>
+                  {fit === null || home === null || fit.verdict === "fits" ? null : <span data-testid="next-fit" data-tone="warn">{fitWords(fit, home)}</span>}
                   {warningFor(ride.card.durationSeconds) === null ? words[chosen]!.reason === "" ? null : <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
                   {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
                 </span>
               </button>}
               <div className="og-next__pager" role="group" aria-label="Rides to choose from" data-testid="next-rides">
                 {rides.map(({ card }, index) => (
-                  <RideCard key={card.routeId} card={card} letter={lettered ? rideLetter(index) : null} fact={facts[index]!} best={index === best} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
+                  <RideCard key={card.routeId} card={card} letter={lettered ? rideLetter(index) : null} fact={facts[index]!} best={index === best} fit={fits[index] ?? null} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
                     onChoose={() => { if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
                 ))}
                 {planning && rides.length < MAX_ROUTE_CARDS ? <span className="og-next__card og-next__card--wait" aria-hidden="true">Checking more roads</span> : null}
@@ -476,8 +494,14 @@ export function NextPlanner({
               <p>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (ownRide ? "Not planned yet." : openingRides.length > 0 ? "New loops from your door, or tap one of the best on the map." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
+          {due === null || rides.length === 0 ? null : <div className="og-next__clock" data-testid="next-clock">
+            <button type="button" onClick={() => setAsking(true)}>Back by <b>{clockWords(due.at)}</b>{leaving === null || dayWords(due.at, Date.parse(leaving)) === "Today" ? "" : ` ${dayWords(due.at, Date.parse(leaving)).toLowerCase()}`}{home === null ? ". The ride to its start is not counted" : stopped === 0 ? "" : `, ${stopped}\u00a0min\u00a0stopped`}</button>
+            {home === null ? null : fits.every((each) => each?.verdict === "late")
+              ? <button type="button" data-testid="next-clock-shorter" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Shorter rides</button>
+              : <button type="button" data-testid="next-clock-stop" onClick={() => setHomeBy(String(rideId), { ...home, stopMinutes: stopped + ONE_STOP_MINUTES })}>+{ONE_STOP_MINUTES} min stop</button>}
+          </div>}
           {none !== null ? <p className="og-next__none" data-testid="next-no-gravel"><span>{none}</span>
-            {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt" }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}
+            {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt", homeBy: null }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
           {mapLoad.state === "failed" ? <button type="button" className="og-next__problem" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button> : null}
@@ -516,7 +540,7 @@ export function NextPlanner({
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); joinStop(place.coordinate, place.name); } }}
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setLevel("low"); void goTo(place); }} /> : null}
       {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
-      {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
+      {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
         onFreeRide={freeRide === undefined ? undefined : () => {
           setAsking(false);

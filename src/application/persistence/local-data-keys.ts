@@ -48,5 +48,8 @@ export const RIDER_REPORTS_STORAGE_KEY = "og-rider-reports";
 /** The last Things list and the rough spot it was for, so reopening is instant (`use-things.ts`). */
 export const THINGS_STORAGE_KEY = "og-things";
 
+/** When the rider wants to be back from the ride being planned (`home-by.ts`). */
+export const HOME_BY_STORAGE_KEY = "og-home-by";
+
 /** Roughly where the rider last was or planned from, for rides near them in the Library (`last-place.ts`). */
 export const LAST_PLACE_STORAGE_KEY = "og-last-place";

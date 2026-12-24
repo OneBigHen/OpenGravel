@@ -353,6 +353,51 @@ test.describe("the redesigned home", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
+  test("back by a time: every ride says what is left, a stop is counted without planning again, and a reload keeps it", async ({ page }) => {
+    let asked = 0;
+    page.on("request", (request) => { if (request.url().endsWith("/api/route-plan")) asked += 1; });
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-ask-back-by").check({ force: true });
+    // Twenty minutes from now there is no ride to be had, and the panel says so instead of asking for one.
+    const clock = (minutes: number) => page.evaluate((ahead) => new Date(Date.now() + ahead * 60_000).toTimeString().slice(0, 5), minutes);
+    await page.getByTestId("next-back-by-time").fill(await clock(20));
+    await expect(page.getByTestId("next-back-by-left")).toContainText("no time for a ride");
+    await expect(page.getByTestId("next-ask-go")).toBeDisabled();
+    await page.getByTestId("next-back-by-time").fill(await clock(150));
+    await expect(page.getByTestId("next-back-by-left")).toContainText("of riding, 10 min in hand");
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-ask-open")).toContainText(/^By \d/);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    const spare = async (): Promise<number> => {
+      const text = await cards(page).first().innerText();
+      const [, hours, minutes, only, word] = /(?:(\d+):(\d\d)|(\d+) min),? (spare|late|tight)/.exec(text)!;
+      return (hours === undefined ? Number(only) : Number(hours) * 60 + Number(minutes)) * (word === "late" ? -1 : 1);
+    };
+    const before = await spare();
+    const plans = asked;
+    await page.getByTestId("next-clock-stop").click();
+    await expect(page.getByTestId("next-clock")).toContainText("15 min stopped");
+    // The clock may have ticked over in between.
+    expect([15, 16]).toContain(before - await spare());
+    await expect(page.getByTestId("next-ends-at")).toContainText("Home ~");
+    await page.reload();
+    await expect(page.getByTestId("next-clock")).toContainText("15 min stopped", { timeout: 20_000 });
+    expect(asked).toBe(plans);
+    // Closing the ride forgets the time with it, and going back brings both back.
+    await page.getByTestId("next-close").click();
+    await expect(page.getByTestId("next-ask-open")).not.toContainText(/^By/);
+    await page.getByRole("button", { name: /^Go back to/ }).click();
+    await expect(page.getByTestId("next-clock")).toContainText("15 min stopped", { timeout: 20_000 });
+    // A length asked for instead ends it.
+    await page.getByTestId("next-ask-open").click();
+    await page.locator("input[name=og-next-time]").nth(1).check({ force: true });
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-clock")).toHaveCount(0);
+    await expect(page.getByTestId("next-ask-open")).toContainText("2 h");
+  });
+
   test("turning the phone keeps the rides in view", async ({ page }) => {
     await openNext(page);
     await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
