@@ -7,7 +7,7 @@
 .og-next :is(.og-map__look, .og-map__bottom-left, .og-elevation__expand), .og-next:not(.og-next--home) .og-map__cluster { display: none; }
 .og-next .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .og-next :is(button, a, input):focus-visible, .og-next__choices :focus-visible + span { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: var(--og-focus-offset); }
-.og-next__top button, button.og-next__resume, .og-next__sheet :is(.og-next__x, .og-next__find, .og-next__to, .og-next__grip, .og-next__lead, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row, .og-next__toll button), .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.og-next__top button, button.og-next__resume, .og-next__sheet :is(.og-next__x, .og-next__find, .og-next__to, .og-next__grip, .og-next__lead, .og-next__card, .og-next__go, .og-next__second, .og-next__square, .og-next__problem, .og-next__row), .og-next__toll button, .og-next__ask button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
 .og-next .maplibregl-ctrl-bottom-right { right: auto; left: 12px; }
 .og-next__top { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 10px) 14px auto; display: flex; gap: 8px; transition: opacity var(--og-dur-base); }
 .og-next[data-sheet="full"] .og-next__top { opacity: 0; pointer-events: none; visibility: hidden; }

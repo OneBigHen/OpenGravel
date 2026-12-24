@@ -16,7 +16,7 @@ import { searchHydrated } from "./search-helpers";
  */
 const MONTPELIER = { latitude: 44.260106, longitude: -72.575388 };
 const STOWE = { lat: 44.469698, lon: -72.802607 };
-const LABEL = "Basic route — OpenGravel's curvy and gravel tuning covers PA, NJ and NY only.";
+const LABEL = "Basic route — OpenGravel's curvy and gravel tuning covers the Mid-Atlantic only, New York to northern Virginia.";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, geolocation: MONTPELIER, permissions: ["geolocation"] });
 

@@ -25,7 +25,7 @@ Three changes to the proposed angle:
 ## 2. Honest audit
 
 **Works today (verified):**
-- Production is live on `536bee5`, health OK, both routers up. Coverage is Pennsylvania plus New Jersey only (router box `-80.59,38.78` to `-73.91,42.28`).
+- *(Update 2026-12-24: the live router covers the Mid-Atlantic, box `-80.73,38.20` to `-70.55,42.94`; see milestone 13.)* Production is live on `536bee5`, health OK, both routers up. Coverage is Pennsylvania plus New Jersey only (router box `-80.59,38.78` to `-73.91,42.28`).
 - Planner with four ride styles, loops, dirt loops (on in production), draw-a-route, avoid areas, GPX in/out, share links, 112 real rider routes in Explore (`data/catalog/routes.json.gz`).
 - Web ride screen with turn cards, voice, reroute, recording, screen kept awake (`src/ui/ride/RideFocus.tsx`, `src/application/ride-session/`).
 - "Will my bike make it" has a real base: a garage with per-bike gravel and rough-track limits, enforced as a hard rule (`src/application/planner/rider-road-eligibility.ts`).
@@ -66,7 +66,7 @@ Three lanes run side by side: **Routing** (R), **Ride and phone** (P), **Look** 
 | 10 | L | **Rider map style, free.** Our own day and night map: gravel drawn as gravel, twisty roads stand out, quiet clutter. No Mapbox needed | Google shows no road surface. This is the "most beautiful, free" ask | Shots at 5 fixed places, 3 zooms, 2 themes; browser test sees zero Mapbox requests on the default setup; owner picks in a blind A/B | Sonnet · docker-dev · M |
 | 11 | R | **Will my bike make it?** One line per route: "Fine for your bike: 12 mi gravel, 0.8 mi rough track, 2 mi unknown", worst stretch one tap away | Neither rival knows your bike | Unit tests over 6 routes and 3 bikes; shots of the line | DeepSeek · docker-dev · M |
 | 12 | R | **Gates and closures you can see, plus one-tap report.** "Checked today: 5 sources" on the route; a big "gate closed / road bad" button while riding that reroutes your next plan | Fresher than either rival where it matters | Live-router test with a known closure; browser test: report a road, plan again, the road is avoided | DeepSeek for the screen, Codex Sol for routing · docker-dev · M |
-| 13 | R | **Mid-Atlantic coverage** (stretch): add NY, MD, DE, WV, VA, which covers the Mid-Atlantic BDR | More of where the owner's riders go | Router reports the new box; 10 new regional rides with zero trust failures; planning time still inside the bar | Codex Sol · Windows PC build · L (needs an owner call on production memory) |
+| 13 | R | **Mid-Atlantic coverage** (stretch): add NY, MD, DE, WV, VA, which covers the Mid-Atlantic BDR | More of where the owner's riders go | Router reports the new box; 10 new regional rides with zero trust failures; planning time still inside the bar | Codex Sol · Windows PC build · L (needs an owner call on production memory). **Router live 2026-12-24**, memory-mapped in about 1 GB; Virginia only down to about 38.2° N. Scorecard 15/20 against 16/20 on the old map, no trust failures: the State College to Rothrock loop is the one lost |
 | 14 | L | **National ride library: find a great ride anywhere in the country and follow it.** Explore shows rides across all 51 states (state counts, clusters, then lines), opens any one on its ride page, with credit and source link | Rivals cover the country; we only covered PA/NJ | Unit tests for the client store and filters; browser test on the fixture pack at 390 x 844; shots at 390 x 844 and 320 x 568, Day and Night | Sonnet · GitHub CI · L |
 
 Rough timing: weeks 1–2 do 1, 2, 3 and start 6. Weeks 3–6 do 4, 5, 9. Weeks 6–10 do 7, 8, 10. Weeks 10–13 do 11, 12, then 13 if memory allows.
@@ -156,7 +156,7 @@ Tried and dropped: one correction per seed and no dead-end re-asks saved three m
 ## 6. Top risks, and what not to build
 
 1. **Breadth creep returns.** It is the proven failure here. The freeze list and the WIP limit are the fix. Owner confirmed on 2026-11-10: hiking is frozen for 90 days.
-2. **The production box is full.** 8 GB, swap 96% used, app plus two routers. Milestone 13 cannot land there as is. Stopping the hiking router would free about 1 GB.
+2. **The production box is full.** 8 GB, swap 96% used, app plus two routers. Milestone 13 cannot land there as is. Stopping the hiking router would free about 1 GB. *(Solved 2026-12-24: the graph is read from disk pages, about 0.9 GB instead of 2.6 GB. Disk is now the tight part.)*
 3. **Apple.** No TestFlight without the paid programme. Public release of a web-wrapper app can be rejected as too thin, so stay on internal TestFlight for these 90 days. The Mac has about 14 GB free and is on a small charger.
 4. **Maps bill and terms.** The best-looking maps today come from Mapbox's free tier through a non-Mapbox renderer. A public launch can exhaust the quota, and the terms should be read. Milestone 10 removes the dependency.
 5. **Rider route licence.** Closed 2026-11-11: the owner confirmed full permission to show the 112 catalog routes (Explore and the map), with the source credit kept on each.

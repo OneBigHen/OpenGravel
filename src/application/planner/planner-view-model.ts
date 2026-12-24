@@ -545,7 +545,7 @@ const ERROR_COPY: Readonly<Record<PlanningErrorCode, string>> = {
   // in one quiet line (no exclamation, no blame, no "oops").
   "no-route": "No legal route to this destination — try another point.",
   // Only loops are refused here; a ride to a place still gets a plain route.
-  "outside-coverage": "We make loops in and around Pennsylvania and New Jersey. A ride to a place works anywhere.",
+  "outside-coverage": "We make loops in the Mid-Atlantic, New York to northern Virginia. A ride to a place works anywhere.",
   "provider-unavailable": "The routing service is unavailable right now.",
   "constraint-conflict": "Your constraints leave no eligible route.",
 };

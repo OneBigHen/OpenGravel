@@ -28,14 +28,14 @@ export type BasicRouteReason = "outside-coverage" | "router-down";
 export const BASIC_POLICY_VERSION = "basic-v1";
 
 export const BASIC_ROUTE_COPY: Readonly<Record<BasicRouteReason, string>> = {
-  "outside-coverage": "Basic route — OpenGravel's curvy and gravel tuning covers PA, NJ and NY only.",
+  "outside-coverage": "Basic route — OpenGravel's curvy and gravel tuning covers the Mid-Atlantic only, New York to northern Virginia.",
   "router-down": "Basic route — OpenGravel's own planner didn't answer, so curvy and gravel tuning wasn't applied.",
 };
 
 export const BASIC_LOOP_COPY =
-  "Loops are planned only in PA, NJ and NY for now. Pick a destination to get a basic route here.";
+  "Loops are planned only in the Mid-Atlantic for now, New York to northern Virginia. Pick a destination to get a basic route here.";
 export const BASIC_ROAD_CHOICES_COPY =
-  "Must-ride and avoid-road choices work only in PA, NJ and NY. Remove them to get a basic route here.";
+  "Must-ride and avoid-road choices work only in the Mid-Atlantic, New York to northern Virginia. Remove them to get a basic route here.";
 
 /** Every point the ride asks the router to reach, in the builder's order. */
 export function ridePoints(request: ProviderRouteRequest): readonly Coordinate[] {

@@ -431,7 +431,7 @@ describe("buildPlannerViewModel — route cards", () => {
   });
 
   it("states a basic route's label as a sentence and a badge", () => {
-    const message = "Basic route — OpenGravel's curvy and gravel tuning covers PA, NJ and NY only.";
+    const message = "Basic route — OpenGravel's curvy and gravel tuning covers the Mid-Atlantic only, New York to northern Virginia.";
     const route = { ...BEST, warnings: [{ id: "provider:basic-routing", code: "basic-routing", severity: "info" as const, message }] };
     const vm = buildPlannerViewModel(input({ session: session("ready", {
       committedBundle: bundle([route], BEST_ID), selectedRouteId: BEST_ID,

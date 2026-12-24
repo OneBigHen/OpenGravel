@@ -405,7 +405,7 @@ export function NextPlanner({
             <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating || (opening && !restoring) ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : "Finding good rides…"}</strong><i /><i /></div>
           ) : (
             <div className="og-next__blank" data-testid="next-empty"><strong>{outside ? "No loops here yet" : problem !== null ? "No rides yet" : ownRide ? "Your ride" : "Rides from where you are"}</strong>
-              <p>{outside ? "We make them in and around Pennsylvania and New Jersey. Good rides near you:" : problem ?? (ownRide ? "Not planned yet." : openingRides.length > 0 ? "New loops from your door, or tap one of the best on the map." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
+              <p>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (ownRide ? "Not planned yet." : openingRides.length > 0 ? "New loops from your door, or tap one of the best on the map." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}

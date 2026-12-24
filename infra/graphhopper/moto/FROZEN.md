@@ -1,5 +1,12 @@
 # The frozen new road map (round 2b)
 
+> **Not the live map since 2026-12-24.** Production runs the wider Mid-Atlantic build of the same
+> profiles, extension and jar: `/var/lib/opengravel/router/midatl-2026-12-24` on docker-stable, box
+> `-80.73,38.20` to `-70.55,42.94`, switched on by the systemd drop-in `v3-midatl.conf`. The map
+> below stays on that machine as the way back: delete the drop-in, `systemctl daemon-reload`,
+> restart `og-graphhopper`. `config-v2.yml` has since gained the two memory-map lines, so its hash
+> below is the 2026-11-13 one.
+
 Frozen 2026-11-13. No profile number changes without a new decision. Built on the Windows PC
 (WSL) at `/mnt/wsl/ogv-data/ghbuild-moto-v2/graph-v2-r2`, from commit `0a18f5d7` of the old
 `routing/rm2` branch. The profile files in this folder were compared with the files that map was

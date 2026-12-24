@@ -11,7 +11,7 @@ import { chooseLoop, directionsTo } from "../critical/search-helpers";
  * Screenshot baselines (world-class round, package 1): "the app cannot
  * quietly get uglier".
  *
- * Eleven screens, a phone and a desktop, day and night, on the fixture map
+ * Twelve screens, a phone and a desktop, day and night, on the fixture map
  * and fixture routes. Every picture is compared pixel for pixel against the
  * checked-in baseline under `baselines.spec.ts-snapshots/`. A design change
  * updates the baseline in the same PR, with a DESIGN.md decision-log line.
@@ -39,10 +39,12 @@ async function coldLoad(page: Page): Promise<void> {
 }
 
 /**
- * Rain already on the dirt is read from the server's real clock, not the page's pinned one, so a live
- * answer would change the picture from run to run. Every shot sees the same soaking instead.
+ * No picture may wait on a live forecast or show one: a slow weather service once left "Checking the
+ * forecast…" in a shot. Every shot sees the service down, except rain already on the dirt, which is
+ * the same soaking each time (it is read from the server's real clock, not the page's pinned one).
  */
-async function pinRecentRain(page: Page): Promise<void> {
+async function pinWeather(page: Page): Promise<void> {
+  await page.route(/\/api\/weather(\/|\?|$)/, (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
   await page.route("**/api/weather/recent-rain", async (route) => {
     const asked = JSON.parse(route.request().postData() ?? "{}") as { points?: unknown[] };
     const readings = (asked.points ?? []).map(() => ({ inches48h: 0.9, hoursSinceRain: 3 }));
@@ -118,6 +120,13 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
     await expect(page.locator('html[data-ride-fixture="held"]')).toBeAttached({ timeout: 30_000 });
     await page.waitForTimeout(2_200);
   },
+  // The home riders open: rides from where they stand, one tap from Start.
+  "next-home": async (page) => {
+    await page.goto("/?ui=next");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
+    await expect(page.locator(".og-next__card--wait")).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId("next-planner").getByText("Finding good rides…")).toHaveCount(0);
+  },
   explore: async (page) => {
     await page.goto("/explore");
     await expect(page.getByRole("heading", { name: "Explore" }).first()).toBeVisible();
@@ -172,7 +181,7 @@ for (const device of DEVICES) {
           // would show Night chrome under a "light" name.
           const look = theme === "dark" ? "night" : "day";
           await page.addInitScript((value) => { try { window.localStorage.setItem("og-appearance", value); } catch { /* storage off */ } }, look);
-          await pinRecentRain(page);
+          await pinWeather(page);
           // Every screen starts at the same pinned moment. The ride screen's position feed needs time to
           // pass, so its clock starts there and runs on; the others stand still.
           if (state === "active-ride") await page.clock.install({ time: FIXED_TIME });
@@ -227,7 +236,7 @@ async function drawAt(browser: Browser, device: Device, theme: (typeof THEMES)[n
   });
   try {
     const page = await context.newPage();
-    await pinRecentRain(page);
+    await pinWeather(page);
     const look = theme === "dark" ? "night" : "day";
     await page.addInitScript((value) => { try { window.localStorage.setItem("og-appearance", value); } catch { /* storage off */ } }, look);
     await page.clock.setFixedTime(when);
@@ -273,8 +282,8 @@ async function looksTheSame(a: Buffer, b: Buffer): Promise<boolean> {
 
 for (const theme of THEMES) {
   test.describe(`any hour ${theme}`, () => {
-    for (const state of Object.keys(STATES).filter((name) => !["active-ride", "route-sheet-expanded", "loop-planned", "planner-error"].includes(name))) {
-      // (Those three redraw their own animated or slow-settling content between two browsers; they are
+    for (const state of Object.keys(STATES).filter((name) => !["active-ride", "route-sheet-expanded", "loop-planned", "planner-error", "next-home"].includes(name))) {
+      // (These redraw their own animated or slow-settling content between two browsers; they are
       // pinned by the gallery's own clock instead, and their pair check is a follow-up.)
       test(`${state} looks the same at 2 pm and 4 am`, async ({ browser }, testInfo) => {
         const device = DEVICES[0];

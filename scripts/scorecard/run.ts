@@ -94,7 +94,7 @@ async function riderLineFor(ride: Ride, request: ProviderRouteRequest, router: R
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const set = args.includes('--set') ? args[args.indexOf('--set') + 1] : 'tuning';
-  if (set !== 'tuning' && set !== 'holdout' && set !== 'nj') throw new Error('--set must be tuning, nj or holdout');
+  if (set !== 'tuning' && set !== 'holdout' && set !== 'nj' && set !== 'regional') throw new Error('--set must be tuning, nj, regional or holdout');
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--set') i++;
     else if (!['--refresh-authority', '--refresh-rider-lines', '--freeze-threshold'].includes(args[i]!)) throw new Error(`Unknown argument: ${args[i]}`);
@@ -104,8 +104,10 @@ async function main(): Promise<void> {
   const raw = await readFile('tests/scorecard/rides.json', 'utf8');
   const manifestSha256 = createHash('sha256').update(raw).digest('hex');
   const manifest = JSON.parse(raw) as { rideDate: string; notes: string[]; tuning: Ride[]; nj: Ride[]; holdout: Ride[] };
-  const rides = manifest[set];
-  const expected = set === 'nj' ? 10 : 20;
+  const rides = set === 'regional'
+    ? (JSON.parse(await readFile('tests/scorecard/regional-rides.json', 'utf8')) as { regional: Ride[] }).regional
+    : manifest[set];
+  const expected = set === 'nj' || set === 'regional' ? 10 : 20;
   if (rides.length !== expected || new Set(rides.map(r => r.requestId)).size !== expected) throw new Error(`Expected ${expected} rides with unique request IDs`);
   if (!freeze && FROZEN_CURVY_THRESHOLD.manifestSha256 !== manifestSha256) throw new Error('The frozen Curvy threshold was set for a different rides.json. Re-freeze it deliberately with: npm run scorecard -- --freeze-threshold');
   const baseUrl = process.env.GRAPHHOPPER_URL ?? 'http://127.0.0.1:8989';
