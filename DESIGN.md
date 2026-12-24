@@ -606,7 +606,7 @@ the primary button.
 - 2026-12-23 The Start button says when the ride is over: "Home ~10:50 PM" for a loop, "Arrive 8:36 PM" for a trip. Only for
   a ride that leaves now from here; it takes no extra room.
 - 2026-12-23 A held spot says where it is: its name and how far away, above what can be done there. A town, park or business
-  name tapped on the map opens the same menu. A spot nobody can name reads "This spot".
+  name tapped on the map opens the same menu, and so does the ride's own line held. A spot nobody can name reads "This spot".
 
 ## Open proposals
 

@@ -2363,7 +2363,7 @@ export async function createMapLibreHost(
       const ref = grabAt(map, pixel);
       if (before.ownership?.routePress) emit({ type: "gesture-cancel" });
       if (ref?.kind === "route" && ref.routeId === latestScene?.selectedRouteId) {
-        emit({ type: "object-click", coordinate: effect.coordinate, ref, source: "long-press" });
+        emit({ type: "object-click", coordinate: effect.coordinate, ref, source: "long-press", pixel });
       } else {
         const layers = INFO_HIT_LAYERS.filter((id) => map.getLayer(id) !== undefined);
         const box: [[number, number], [number, number]] = [[pixel.x - 8, pixel.y - 8], [pixel.x + 8, pixel.y + 8]];
@@ -2658,7 +2658,8 @@ export async function createMapLibreHost(
         if (pressedRef !== null) emit({ type: "object-click", coordinate, ref: pressedRef });
       } else if (!moved && pressedRef?.kind === "route") {
         // A held line released without moving is still the road menu.
-        emit({ type: "object-click", coordinate, ref: pressedRef, source: "long-press" });
+        const { x, y } = attempt?.map.project([coordinate.lon, coordinate.lat]) ?? { x: 0, y: 0 };
+        emit({ type: "object-click", coordinate, ref: pressedRef, source: "long-press", pixel: { x, y } });
       }
       pressedRef = null;
     }

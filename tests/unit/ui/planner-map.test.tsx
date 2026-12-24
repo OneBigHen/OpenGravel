@@ -806,6 +806,15 @@ describe("the map point menu", () => {
     expect(onIntent).not.toHaveBeenCalledWith(tap);
   });
 
+  it("opens on the ride's own line too, held there", async () => {
+    const onPointAction = vi.fn();
+    const { factory, onIntent } = await renderMap({ onPointAction, spotNames: { reverse: vi.fn().mockResolvedValue(null) } });
+    act(() => factory.hosts[0]?.emit({ type: "object-click", source: "long-press", ref: { kind: "route", routeId: "a" as never }, coordinate: press.coordinate, pixel: press.pixel }));
+    fireEvent.click(screen.getByRole("button", { name: "Add stop here" }));
+    expect(onPointAction).toHaveBeenCalledWith("stop", press.coordinate);
+    expect(onIntent).not.toHaveBeenCalled();
+  });
+
   it("leaves a tapped name a plain tap where the screen names no spots", async () => {
     const { factory, onIntent } = await renderMap({ onPointAction: vi.fn() });
     const tap = { type: "map-click", coordinate: press.coordinate, label: { name: "Easton", at: press.coordinate, pixel: { x: 10, y: 20 } } } as const;

@@ -653,11 +653,15 @@ export function PlannerMap({
         // Lifting the finger that held the map nudges the camera and, on iOS,
         // fires a late tap; neither is the rider dismissing the menu it opened.
         const settling = performance.now() - menuOpenedAtRef.current < MENU_SETTLE_MS;
-        if (intent.type === "map-click" && intent.label !== undefined && namesSpotsRef.current && longPressEnabledRef.current && activeToolRef.current === "pan") {
-          const { name, at, pixel } = intent.label;
-          menuOpenedAtRef.current = performance.now();
-          setPointMenu({ type: "map-long-press", coordinate: at, pixel, authorityFeatureId: null, name });
-          return;
+        if (namesSpotsRef.current && longPressEnabledRef.current && activeToolRef.current === "pan") {
+          // Where every spot has a name, the ride's own line held is a spot like any other.
+          const spot = intent.type === "map-click" && intent.label !== undefined ? { coordinate: intent.label.at, pixel: intent.label.pixel, name: intent.label.name }
+            : intent.type === "object-click" && intent.source === "long-press" && intent.pixel !== undefined ? { coordinate: intent.coordinate, pixel: intent.pixel } : null;
+          if (spot !== null) {
+            menuOpenedAtRef.current = performance.now();
+            setPointMenu({ type: "map-long-press", authorityFeatureId: null, ...spot });
+            return;
+          }
         }
         if (!settling && (intent.type === "camera-changed" || intent.type === "gesture-cancel" ||
             intent.type === "object-click" || intent.type === "map-click")) setPointMenu(null);

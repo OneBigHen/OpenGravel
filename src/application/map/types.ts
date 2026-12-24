@@ -527,6 +527,8 @@ export type MapIntent =
       readonly type: "object-click";
       /** A held selected road offers its actions without implicit placement. */
       readonly source?: "long-press";
+      /** Where on the map a held road was held. */
+      readonly pixel?: { readonly x: number; readonly y: number };
       readonly ref: MapObjectRef;
       readonly coordinate: Coordinate;
     }
