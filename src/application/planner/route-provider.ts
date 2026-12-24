@@ -154,6 +154,9 @@ export const MAX_PROVIDER_SKETCH_ANCHORS = MAX_SKETCH_REQUEST_ANCHORS;
  */
 export const MAX_PROVIDER_SKETCH_CORRIDOR_POINTS = 2_000;
 
+/** A kept ride's own line, leaving a request room for avoid areas beside it. */
+export const MAX_PROVIDER_KEPT_LINE_POINTS = 1_200;
+
 /** The most topology hints one sketch carries (04 §19, 05 §19). */
 export const MAX_PROVIDER_SKETCH_TOPOLOGY_HINTS = 64;
 
@@ -178,6 +181,12 @@ export interface ProviderSketchTopologyHint {
 export interface ProviderSketch {
   /** Shape-aware via points, at most {@link MAX_PROVIDER_SKETCH_ANCHORS}. */
   readonly anchors: readonly Coordinate[];
+  /**
+   * Per stop, how many anchors come before it. Set by the server when it follows
+   * a ride with stops on it (`keep-ride`); never read from the wire. Absent: the
+   * stops come first.
+   */
+  readonly stopsAfter?: readonly number[];
   /**
    * The simplified corridor: the band the router follows and the adherence
    * reference, fitted to {@link MAX_PROVIDER_SKETCH_CORRIDOR_POINTS}. Optional on
@@ -233,6 +242,12 @@ export interface ProviderRouteRequest {
    * distinguished by the builder's `unresolvedRefs`, never by an empty sketch.
    */
   readonly sketch?: ProviderSketch;
+  /**
+   * The ride the rider had when they changed its stops or its time: that ride,
+   * with the stops as they are now, is the first answer (`keep-ride`). Never
+   * sent with a sketch.
+   */
+  readonly keepLine?: readonly Coordinate[];
   readonly options: ProviderRouteOptions;
   /**
    * Planning-time loop discovery context. A provider may use this to propose

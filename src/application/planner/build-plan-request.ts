@@ -51,6 +51,7 @@ export const DEFAULT_PROVIDER_PROFILE = "motorcycle";
  * the port so the resolver and the validator name the same bound.
  */
 import {
+  MAX_PROVIDER_KEPT_LINE_POINTS,
   MAX_PROVIDER_SKETCH_CORRIDOR_POINTS,
   MAX_PROVIDER_SKETCH_TOPOLOGY_HINTS,
   MAX_PROVIDER_SPAN_CORRIDOR_POINTS,
@@ -103,6 +104,11 @@ export interface PlanRequestContext {
   readonly extraAvoidRings?: readonly (readonly Coordinate[])[];
   /** "Try another loop" count for this ride; 0 or absent is the first ask. */
   readonly loopVariation?: number;
+  /**
+   * The line of the ride on screen, when the rider only changed something about
+   * it (a stop, its time): that same ride is the first answer (`keep-ride`).
+   */
+  readonly keepLine?: readonly Coordinate[];
   /** Correlation id for one provider call; minted when omitted. */
   readonly requestId?: string;
   /** Whether the caller wants alternative candidates in this call (06 §5). */
@@ -467,6 +473,9 @@ export async function buildProviderRequest(
     avoidPolygons,
     roadSpans,
     ...(sketchResolution.sketch === null ? {} : { sketch: sketchResolution.sketch }),
+    // A drawn or pinned ride already says where it goes.
+    ...(context.keepLine === undefined || context.keepLine.length < 2 || intent.sketch !== null || intent.shaping.length > 0 || roadSpans.length > 0
+      ? {} : { keepLine: resampleSketchCorridor(context.keepLine, MAX_PROVIDER_KEPT_LINE_POINTS) }),
     ...(wantsLoopDiscovery(intent, origin, destination)
       ? { discovery: loopDiscovery(intent, context.loopVariation) }
       : {}),

@@ -163,7 +163,7 @@ export interface EligibilityInput {
 export const MINIMUM_ROUTE_DISTANCE_METERS = 50;
 
 /** Two consecutive points closer than this are the same point. */
-const DUPLICATE_POINT_TOLERANCE_METERS = 0.5;
+export const DUPLICATE_POINT_TOLERANCE_METERS = 0.5;
 
 /** A loop must return within this distance of its start (06 §8 endpoint snap). */
 const LOOP_ENDPOINT_TOLERANCE_METERS = 25;

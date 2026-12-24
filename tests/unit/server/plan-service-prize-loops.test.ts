@@ -314,3 +314,56 @@ describe("prize loops", () => {
     expect(seen.some(asked => asked.discovery !== undefined && asked.discovery.prize === undefined)).toBe(true);
   });
 });
+
+describe("a ride whose stops changed", () => {
+  const mirrored: ProviderCandidate = { ...farms, geometry: farms.geometry.map((point) => ({ ...point, lat: 2 * fixture.start.lat - point.lat })) };
+  const stop = farms.geometry[Math.floor(farms.geometry.length / 2)]!;
+  /** The router finds the rider's own ride only when it is asked to follow it. */
+  async function plan(request: ProviderRouteRequest, own: ProviderCandidate | null = farms) {
+    const seen: ProviderRouteRequest[] = [];
+    const provider: RouteCandidateProvider = {
+      id: "test",
+      capabilities: () => ({ profiles: ALL_PROFILES, supportsAlternatives: true, supportsAvoidPolygons: true }),
+      graph: async () => ({ encodedValues: ["og_through", "og_curve"] }),
+      candidates: async (asked) => {
+        seen.push(asked);
+        if (asked.sketch === undefined) return { candidates: [mirrored] };
+        if (own === null) throw new Error("no way along it");
+        return { candidates: [own] };
+      },
+    };
+    const result = await planRide(
+      { identity: { rideId: "ride_keep", rideRevision: 1, planningGeneration: 1 }, request },
+      { provider, gravelAtlas: noAtlas, prizeIndex: northernIndex(), env, roadAuthority: null },
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    const { candidates, selectedRouteId } = result.bundle;
+    return { seen, candidates, lead: candidates.find((candidate) => candidate.id === selectedRouteId)?.geometry };
+  }
+  const kept: ProviderRouteRequest = { ...loopRequest("balanced"), stops: [stop], keepLine: farms.geometry.filter((_, at) => at % 2 === 0) };
+  const quick = (request: ProviderRouteRequest): ProviderRouteRequest => ({ ...request, options: { ...request.options, includeAlternatives: false } });
+
+  it("leads with that same ride, and still offers others", async () => {
+    const { seen, candidates, lead } = await plan(kept);
+    expect(lead).toEqual(farms.geometry);
+    expect(candidates.length).toBeGreaterThan(1);
+    const follow = seen.find((asked) => asked.sketch !== undefined)!;
+    expect(follow.stops).toEqual([stop]);
+    expect(follow.discovery).toBeUndefined();
+  });
+
+  it("answers first with that ride alone, and looks for nothing else", async () => {
+    const { seen, lead } = await plan(quick(kept));
+    expect(lead).toEqual(farms.geometry);
+    expect(seen.every((asked) => asked.sketch !== undefined)).toBe(true);
+  });
+
+  it("gives the ride back when its last stop goes", async () => {
+    expect((await plan({ ...kept, stops: [] })).lead).toEqual(farms.geometry);
+  });
+
+  it("plans a ride through the stop as before when that ride cannot be had", async () => {
+    expect((await plan(kept, null)).lead).toEqual(mirrored.geometry);
+    expect((await plan(quick(kept), null)).lead).toEqual(mirrored.geometry);
+  });
+});

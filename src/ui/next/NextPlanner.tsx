@@ -166,7 +166,8 @@ export function NextPlanner({
   // Once the time to leave has gone by the ride leaves now, and is checked for now.
   const missed = document.intent.departure.kind === "future" && minute !== null && later === null;
   const exactLine = isExactLineCandidate(selectedCandidate ?? undefined);
-  useEffect(() => { if (missed && !restoring) void leaveAt(null, exactLine); }, [missed, restoring, exactLine, leaveAt]);
+  const chosenLine = ride?.line ?? NO_LINE;
+  useEffect(() => { if (missed && !restoring) void leaveAt(null, exactLine, chosenLine); }, [missed, restoring, exactLine, leaveAt, chosenLine]);
   // A ride that starts far away has its own clock, from its start.
   const { rideId } = document;
   const leavesNow = document.intent.departure.kind === "now";
@@ -239,7 +240,6 @@ export function NextPlanner({
 
   // --- the map's own things: its layers, and a finger held on it -------------
   const mapLayers = preparationProviders?.mapLayers;
-  const chosenLine = ride?.line ?? NO_LINE;
   const air = start ?? riderPosition?.coordinate ?? null;
   const joinStop = useCallback((at: Coordinate, name?: string): void => { setLevel("low"); void addStop(at, chosenLine, name); }, [addStop, chosenLine, setLevel]);
   const joinRoad = useCallback((entry: Coordinate, exit: Coordinate, name: string): void => { setLevel("low"); void rideRoad(entry, exit, name, chosenLine); }, [rideRoad, chosenLine, setLevel]);
@@ -418,7 +418,7 @@ export function NextPlanner({
         </div>
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
-            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine); }} onEdit={onEdit}
+            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit}
             onAddStop={joinStop} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id); }} /> : null}
         </div>
       </section>

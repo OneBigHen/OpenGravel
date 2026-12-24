@@ -163,6 +163,11 @@ export interface BeginPlanningInput {
   readonly rideRevision: number;
   readonly intent: RideIntent;
   readonly versions: PlanRequestVersions;
+  /**
+   * The line of the ride on screen, when the rider only changed something about
+   * it (a stop, its time): that same ride is the first answer (`keep-ride`).
+   */
+  readonly keepLine?: readonly Coordinate[];
 }
 
 /**
@@ -885,6 +890,7 @@ class PlanningSessionController implements PlanningController {
           : { profileFor: this.requestContext.profileFor }),
         includeAlternatives: this.requestContext.includeAlternatives ?? true,
         loopVariation: run.loopVariation,
+        ...(input.keepLine === undefined ? {} : { keepLine: input.keepLine }),
       });
     } catch {
       // A throwing geometry resolver is an infrastructure problem, not an
