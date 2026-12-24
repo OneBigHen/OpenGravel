@@ -94,6 +94,8 @@ function strong(value: LiveSuggestionEvidence[keyof LiveSuggestionEvidence] | un
 
 /** Why it is worth it, from evidence the route scorer already produced; unknown says nothing. */
 export function opportunityReasons(suggestion: LiveSuggestionCandidate): readonly string[] {
+  // A rated road says how it rides; the scorer's guesses add nothing to that.
+  if (suggestion.road !== undefined) return [suggestion.road.detail];
   const evidence = suggestion.evidence;
   if (evidence === undefined) return [];
   const reasons: string[] = [];
@@ -118,8 +120,10 @@ export function spokenOpportunity(suggestion: LiveSuggestionCandidate, distanceT
   const direction = opportunityDirection(suggestion.headingDeltaDegrees);
   const distance = spokenDistance(distanceToDecisionMeters);
   const where = distance === "now" ? `${direction} now` : `${direction} in ${distance}`;
-  const details = [...opportunityReasons(suggestion)];
-  if (suggestion.durationSeconds !== undefined && Number.isFinite(suggestion.durationSeconds)) {
+  const details = suggestion.road === undefined
+    ? [...opportunityReasons(suggestion)]
+    : [suggestion.road.detail.replace(" · ", ", ").replace(/ mi$/, " miles")];
+  if (suggestion.road === undefined && suggestion.durationSeconds !== undefined && Number.isFinite(suggestion.durationSeconds)) {
     const minutes = Math.max(1, Math.round(suggestion.durationSeconds / 60));
     details.push(`about ${minutes} minute${minutes === 1 ? "" : "s"}`);
   }

@@ -95,4 +95,9 @@ describe("ride camera (DV-10)", () => {
     });
     expect(turning.zoom).toBeGreaterThan(openRoad.zoom);
   });
+
+  it("stands back on a Free Ride so the good roads around are on the map", () => {
+    const riding = { position: EAST[0]!, headingDegrees: 90, speedMps: 15, routeLine: [], maneuverMeters: null, previousBearing: null };
+    expect(rideCameraFor({ ...riding, roaming: true }).zoom).toBe(rideCameraFor(riding).zoom - 2);
+  });
 });

@@ -621,6 +621,18 @@ the primary button.
 - 2026-12-24 Rides stay off toll roads until the rider says otherwise. When that costs a trip five miles and ten minutes or
   more, the sheet names the toll road, says the miles, and takes it with one tap; the same tap takes it off again.
 
+- 2026-12-24 Settings is rows, not cards: a plain heading and rows a hairline apart, like the Library, on a plain page (no
+  contour sheet). Map style joins Day / Night under Display as the same segmented control, feedback is a row that opens
+  its form, and there is no row for a unit that can't be changed.
+
+- 2026-12-24 Free Ride answers three questions at a glance and stays out of the way: which good road is next (one line and
+  one button in the top header, never over the rider's arrow), what is around (the map stands two levels further back, rated
+  roads lit and tappable with "Ride this road"), and how far is home (a small pill, bottom left, that takes you there). An
+  offer nobody asked for goes when the rider sets off without it.
+- 2026-12-24 "Draw a route" hands the rider the pen on a blank map. On a phone only the map and Undo, Clear, Cancel,
+  Done (at the thumb) are on screen; one finger draws, two move the map. Done comes home with the ride, which starts
+  where the line starts; Cancel brings back the ride that was there.
+
 ## Open proposals
 
 (none)

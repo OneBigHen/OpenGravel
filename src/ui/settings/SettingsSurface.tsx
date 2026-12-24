@@ -326,13 +326,20 @@ export function SettingsSurface({
           {editorOpen && editingId === null ? bikeEditor() : null}
         </SettingsGroup>
 
-        <SettingsGroup id="settings-home-title" label="Home" hint="Where Free Ride’s Head Home takes you.">
+        <SettingsGroup id="settings-home-title" label="Home">
           <div className="og-settings__row">
             <span className="og-settings__row-text">
-              <span className="og-settings__row-label">Home</span>
+              <span className="og-settings__row-label" data-testid="settings-home-status">{homeSaved ? (homeLabel ?? "Saved on this device") : "Not set"}</span>
+              <span className="og-settings__row-meta">{homeSaved ? "Head Home takes you here" : "Set it and Head Home takes you there"}</span>
             </span>
-            <span className="og-settings__row-value" data-testid="settings-home-status">{homeSaved ? (homeLabel ?? "Saved on this device") : "Not set"}</span>
+            {/* Only a saved home can be cleared: a greyed "Clear" beside "Not set" read as broken. */}
+            {homeSaved ? (
+              <button className="og-settings__row-action" type="button" aria-label="Clear home" data-testid="settings-clear-home" disabled={homeBusy || onClearHome === undefined} onClick={() => onClearHome?.()}>Clear</button>
+            ) : null}
           </div>
+          {onSearchHome === undefined || onPickHome === undefined ? null : (
+            <HomeSearch onSearch={onSearchHome} onPick={onPickHome} />
+          )}
           <SettingsRowButton
             label={homeBusy ? "Getting location…" : "Use current location"}
             onClick={() => onUseCurrentLocationAsHome?.()}
@@ -340,77 +347,51 @@ export function SettingsSurface({
             chevron={false}
             testId="settings-save-home"
           />
-          {/* Only a saved home can be cleared: a greyed "Clear" under "Not set" read as broken. */}
-          {homeSaved ? <SettingsRowButton
-            label="Clear home"
-            onClick={() => onClearHome?.()}
-            disabled={homeBusy || onClearHome === undefined}
-            chevron={false}
-            testId="settings-clear-home"
-          /> : null}
           {homeFeedback === null ? null : (
             <p className="og-settings__home-feedback" role="status" data-testid="settings-home-feedback">{homeFeedback}</p>
-          )}
-          {onSearchHome === undefined || onPickHome === undefined ? null : (
-            <HomeSearch onSearch={onSearchHome} onPick={onPickHome} />
           )}
         </SettingsGroup>
 
         <SettingsGroup id="settings-display-title" label="Display">
           <AppearanceRow />
+          <div className="og-settings__row">
+            <span className="og-settings__row-text"><span className="og-settings__row-label">Map style</span></span>
+            <div className="og-settings__segmented" role="radiogroup" aria-label="Map style">
+              {[{ label: "Map", satellite: false }, { label: "Satellite", satellite: true }].map((choice) => (
+                <button key={choice.label} type="button" role="radio" className="og-settings__segment" aria-checked={satellitePreferred === choice.satellite} onClick={() => onSatellitePreferredChange?.(choice.satellite)}>
+                  {choice.label}
+                </button>
+              ))}
+            </div>
+          </div>
           {showNavScreen ? <NavScreenRow /> : null}
           {showLiveActivity ? <LiveActivityRow /> : null}
         </SettingsGroup>
 
-        <SettingsGroup id="settings-map-title" label="Map style">
-          <div className="og-settings__row">
-            <span className="og-settings__row-text">
-              <span className="og-settings__row-label" id="settings-map-style-label">Style</span>
-            </span>
-            <div className="og-settings__row-control">
-              <select
-                aria-labelledby="settings-map-style-label"
-                value={satellitePreferred ? "satellite" : "map"}
-                onChange={(event) => onSatellitePreferredChange?.(event.target.value === "satellite")}
-              >
-                <option value="map">Map</option>
-                <option value="satellite">Satellite</option>
-              </select>
-            </div>
-          </div>
-        </SettingsGroup>
+        {ridePacks === undefined ? null : <KeptRidesSection service={ridePacks} />}
 
-        <SettingsGroup id="settings-data-title" label="Units and data" hint="Rides stay on this device.">
-          <div className="og-settings__row" data-testid="settings-units">
-            <span className="og-settings__row-text">
-              <span className="og-settings__row-label">Distance</span>
-            </span>
-            <span className="og-settings__row-value">miles</span>
-          </div>
+        {offlineRegions !== null ? <OfflineMapsSection regions={offlineRegions} /> : null}
+
+        <SettingsGroup id="settings-data-title" label="Your data" hint="Rides stay on this device.">
           <RiderReportsSection refreshKey={deleteResult} />
           <SettingsRowButton label="Export all data" onClick={() => onExport?.()} disabled={onExport === undefined} chevron={false} />
           {statusMessage ? <p className="og-settings__card-block og-settings__note" role="status">{statusMessage}</p> : null}
           <DangerZone onDeleteAll={onDeleteAll} deleteResult={deleteResult} />
         </SettingsGroup>
 
-        <FeedbackSection />
-
         <InstallSection />
-
-        {ridePacks === undefined ? null : <KeptRidesSection service={ridePacks} />}
-
-        {offlineRegions !== null ? <OfflineMapsSection regions={offlineRegions} /> : null}
 
         <SettingsGroup
           id="settings-more-title"
           label="More"
-          hint="Planning activity, Ask, traffic cameras, Spotify and usage data."
           testId="settings-more"
         >
+          <FeedbackSection />
           {/* The rider asked for a ride. This group stays shut until they ask
               for the rest, so the page leads with bikes, Home and the map. */}
           <SettingsRowButton
-            label={moreOpen ? "Hide more settings" : "Show more settings"}
+            label="More settings"
+            meta="Activity, Ask, traffic cameras, Spotify, usage data"
             expanded={moreOpen}
             ariaLabel={moreOpen ? "Hide more settings" : "Show more settings"}
             onClick={() => setMoreOpen((open) => !open)}

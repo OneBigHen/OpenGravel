@@ -63,7 +63,8 @@ export async function previewSketchIntent(input: {
     corridorRef: corridor.geometryRef,
   };
   return {
-    intent: { ...input.document.intent, sketch },
+    // As `sketch.commit` will leave it: a round trip cannot carry a drawn line.
+    intent: { ...input.document.intent, shape: input.document.intent.shape === "loop" ? "destination" : input.document.intent.shape, sketch },
     geometryRefs: [...refs, corridor.geometryRef],
   };
 }

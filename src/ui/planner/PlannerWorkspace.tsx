@@ -724,7 +724,7 @@ export function PlannerWorkspace({
 
   const upgradeToast = useRouteUpgradeToast({
     document,
-    snapshot: planningSnapshot,
+    snapshot: activeTool === "sketch" ? { ...planningSnapshot, upgrade: null } : planningSnapshot, // under the pen a better preview has nothing to undo
     onUndo: (routeId) => planningSessionStore.getState().selectRoute(routeId),
   });
   const hikeActivity = usePlannerHikeActivity(document, rideDocumentStore, planningSessionStore, session, selectedCandidate, activeTool === "sketch", sketchPanelProps), plannedHike = usePlannedHikeSummary(hikeActivity, plannerUiStore, breadcrumbBar);
@@ -749,7 +749,7 @@ export function PlannerWorkspace({
       locateMe={locateMe}
       glance={mapGlance(glance.map)}
       topSearch={placeFlow.top} activity={hikeActivity}
-      editBar={{ scene, activeTool, placementTool, sketch: sketchPanelProps, breadcrumb: breadcrumbBar, onAddStop: stopsPanelProps.onAddStop, onCancelPlacement: () => plannerUiStore.getState().cancelPlacement() }}
+      editBar={{ scene, activeTool, placementTool, sketch: sketchPanelProps, soFar: selectedCandidate, mapReady: mapLoadStatus.state !== "loading", breadcrumb: breadcrumbBar, onAddStop: stopsPanelProps.onAddStop, onCancelPlacement: () => plannerUiStore.getState().cancelPlacement() }}
       map={{
         scene: { ...scene, places: placeFlow.pins },
         onViewport: placeFlow.onViewport,
@@ -781,7 +781,7 @@ export function PlannerWorkspace({
           sheetHeadRef={sheetHeadRef}
           sheetHeadHeight={sheetHeadHeight}
           glance={dockGlance(glance.dock)}
-          editBar={{ scene, activeTool, placementTool, sketch: sketchPanelProps, breadcrumb: breadcrumbBar, onAddStop: stopsPanelProps.onAddStop, onCancelPlacement: () => plannerUiStore.getState().cancelPlacement() }}
+          editBar={{ scene, activeTool, placementTool, sketch: sketchPanelProps, soFar: selectedCandidate, mapReady: mapLoadStatus.state !== "loading", breadcrumb: breadcrumbBar, onAddStop: stopsPanelProps.onAddStop, onCancelPlacement: () => plannerUiStore.getState().cancelPlacement() }}
           sheetDetent={sheetDetent}
           viewModel={viewModel}
           status={{

@@ -10,8 +10,8 @@ import { newRouteCandidateId } from "@/domain/route/ids";
 import type { SessionNavigationState } from "@/domain/ride-session/navigation";
 import type { LiveSuggestionCandidate } from "./live-suggestions";
 import {
+  buildGoodRoadIntent,
   buildLiveSuggestionIntent,
-  buildNetworkSuggestionIntent,
 } from "./suggestion-request";
 import {
   isUsableEvidence,
@@ -25,11 +25,8 @@ import {
 import { haversine } from "@/domain/geometry/analysis";
 import type { RouteInstruction } from "@/domain/route/types";
 import type { Coordinate } from "@/domain/ride/types";
-import {
-  findFreeRideNetworkOpportunities,
-  freeRideFragmentTraversalRatio,
-  type FreeRideNetworkIndex,
-} from "./network-opportunities";
+import type { InfoFeature } from "@/application/map-layers/types";
+import { angleBetween, goodRoadsAhead, shareRidden, type GoodRoadAhead } from "./good-road-ahead";
 
 export interface LiveSuggestionRouteProvider {
   beginAttempt(identity: {
@@ -43,114 +40,20 @@ export interface LiveSuggestionRouteProvider {
   ): Promise<ProviderCandidateSet>;
 }
 
-const NETWORK_MINIMUM_TRAVERSAL_RATIO = 0.6;
-const NETWORK_MINIMUM_CATALOG_UTILITY = 0.6;
-const NETWORK_MINIMUM_CATALOG_CONFIDENCE = 0.65;
-const NETWORK_PROBE_DEADLINE_MS = 2_500;
-const MPS_TO_MPH = 2.2369362921;
-
-export interface LiveSuggestionNetworkPolicy {
-  readonly minimumExpectedUtility?: number;
-  readonly minimumConfidence?: number;
-  readonly probeDeadlineMs?: number;
-}
-
-interface ResolvedLiveSuggestionNetworkPolicy {
-  readonly minimumExpectedUtility: number;
-  readonly minimumConfidence: number;
-  readonly probeDeadlineMs: number;
-}
-
-function resolvedNetworkPolicy(
-  policy: LiveSuggestionNetworkPolicy | undefined,
-): ResolvedLiveSuggestionNetworkPolicy {
-  const minimumExpectedUtility =
-    policy?.minimumExpectedUtility ?? NETWORK_MINIMUM_CATALOG_UTILITY;
-  const minimumConfidence =
-    policy?.minimumConfidence ?? NETWORK_MINIMUM_CATALOG_CONFIDENCE;
-  const probeDeadlineMs =
-    policy?.probeDeadlineMs ?? NETWORK_PROBE_DEADLINE_MS;
-
-  return {
-    minimumExpectedUtility:
-      Number.isFinite(minimumExpectedUtility) &&
-      minimumExpectedUtility >= 0 &&
-      minimumExpectedUtility <= 1
-        ? minimumExpectedUtility
-        : NETWORK_MINIMUM_CATALOG_UTILITY,
-    minimumConfidence:
-      Number.isFinite(minimumConfidence) &&
-      minimumConfidence >= 0 &&
-      minimumConfidence <= 1
-        ? minimumConfidence
-        : NETWORK_MINIMUM_CATALOG_CONFIDENCE,
-    probeDeadlineMs:
-      Number.isFinite(probeDeadlineMs) &&
-      probeDeadlineMs > 0 &&
-      probeDeadlineMs <= 10_000
-        ? probeDeadlineMs
-        : NETWORK_PROBE_DEADLINE_MS,
-  };
-}
-
-async function optionalNetworkProbe(
-  provider: LiveSuggestionRouteProvider,
-  request: ProviderRouteRequest,
-  callerSignal: AbortSignal,
-  deadlineMs: number,
-): Promise<ProviderCandidateSet | null> {
-  if (callerSignal.aborted) throw callerSignal.reason;
-
-  const deadline = new AbortController();
-  const combined = AbortSignal.any([callerSignal, deadline.signal]);
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
-  const answer = provider
-    .candidates(request, combined)
-    .then(
-      (value) => ({ kind: "answer" as const, value }),
-      (error) => ({ kind: "error" as const, error }),
-    );
-  const timeout = new Promise<{ readonly kind: "timeout" }>((resolve) => {
-    timer = setTimeout(() => {
-      deadline.abort(new Error("optional network probe deadline exceeded"));
-      resolve({ kind: "timeout" });
-    }, deadlineMs);
-  });
-
-  try {
-    const result = await Promise.race([answer, timeout]);
-    if (callerSignal.aborted) throw callerSignal.reason;
-    return result.kind === "answer" ? result.value : null;
-  } finally {
-    if (timer !== null) clearTimeout(timer);
-  }
-}
-
-/**
- * Resolves the optional network catalogue within the same deadline as the
- * probe. A slow or failing loader means "no network hint", never a delay to
- * the projected-ahead fallback.
- */
-async function optionalNetworkLoad(
-  load: () => FreeRideNetworkIndex | null | Promise<FreeRideNetworkIndex | null>,
-  deadlineMs: number,
-): Promise<FreeRideNetworkIndex | null> {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), deadlineMs);
-  });
-  try {
-    return await Promise.race([
-      Promise.resolve()
-        .then(load)
-        .catch(() => null),
-      timeout,
-    ]);
-  } finally {
-    if (timer !== null) clearTimeout(timer);
-  }
-}
+/** A routed answer has to ride at least this much of the road it was asked for. */
+const MINIMUM_SHARE_RIDDEN = 0.6;
+/** Getting to the road may take this many times the straight line, plus a block or two. */
+const LONGEST_WAY_THERE = 1.6;
+const WAY_THERE_SLACK_METERS = 800;
+/** Roads the router is asked about before this look ahead gives up. */
+const ROADS_TRIED = 2;
+/** A road the rider was shown and did not take is not shown again for this long. */
+const SHOWN_AGAIN_MS = 20 * 60_000;
+/** A road the router had no good way to (over the river, say) is left alone for this long. */
+const ASKED_AGAIN_MS = 3 * 60_000;
+/** The turn has to be this far off, in time and in metres: enough to hear it, look and brake. */
+const LEAD_SECONDS = 12;
+const LEAD_METERS = 200;
 
 function bearingDegrees(
   from: { lon: number; lat: number },
@@ -215,6 +118,26 @@ function distanceAlong(
   return meters;
 }
 
+/** The router says a U-turn in words only; no road is worth making one on a bike in traffic. */
+function turnsRound(candidate: ProviderCandidate): boolean {
+  return candidate.instructions?.some(({ text, maneuver }) => maneuver === "uturn" || /^make a u-?turn\b/i.test(text)) === true;
+}
+
+/** The road name most of the route carries from `joinIndex` on: a list without names still gets a real one. */
+function nameRidden(candidate: ProviderCandidate, joinIndex: number): string | null {
+  const instructions = candidate.instructions ?? [];
+  const meters = new Map<string, number>();
+  instructions.forEach((instruction, order) => {
+    const name = instruction.roadName?.trim() ?? "";
+    if (name === "" || instruction.geometryIndex === undefined) return;
+    const to = instructions[order + 1]?.geometryIndex ?? candidate.geometry.length - 1;
+    const from = Math.max(joinIndex, instruction.geometryIndex);
+    if (to <= from) return;
+    meters.set(name, (meters.get(name) ?? 0) + distanceAlong(candidate.geometry.slice(from, to + 1), to - from));
+  });
+  return [...meters].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 function numericEvidence(
   value: EvidenceValue<unknown> | undefined,
   reason: string,
@@ -256,25 +179,16 @@ function nearestGeometryIndex(
   return Number.isFinite(bestDistance) ? bestIndex : null;
 }
 
-function roadNameNear(
-  instructions: readonly RouteInstruction[] | undefined,
-  geometryIndex: number,
-): string | null {
-  const named = (instructions ?? [])
-    .filter(
-      (instruction) =>
-        instruction.geometryIndex !== undefined &&
-        instruction.geometryIndex >= geometryIndex &&
-        instruction.roadName !== undefined &&
-        instruction.roadName.trim().length > 0,
-    )
-    .sort(
-      (left, right) =>
-        (left.geometryIndex ?? Number.MAX_SAFE_INTEGER) -
-        (right.geometryIndex ?? Number.MAX_SAFE_INTEGER),
-    )[0]?.roadName?.trim();
-
-  return named ?? null;
+/** The first point of the line some 25 m on from `index`, one way or the other: past the kinks a junction is drawn with. */
+function pointAway(geometry: readonly Coordinate[], index: number, step: 1 | -1): Coordinate | null {
+  const at = geometry[index];
+  if (at === undefined) return null;
+  let last: Coordinate | null = null;
+  for (let next = index + step; next >= 0 && next < geometry.length; next += step) {
+    last = geometry[next]!;
+    if (haversine(at, last) >= 25) return last;
+  }
+  return last;
 }
 
 async function storedSuggestion(input: {
@@ -287,6 +201,9 @@ async function storedSuggestion(input: {
   readonly geometry: GeometryStore;
   readonly rideHistory: readonly PersonalRideTrace[] | null;
   readonly now: () => string;
+  readonly road?: GoodRoadAhead;
+  /** Along the route, to where the good road starts. */
+  readonly wayThereMeters?: number;
 }): Promise<LiveSuggestionCandidate | null> {
   const entry = input.candidate.geometry[input.decisionIndex];
   const afterDecision = input.candidate.geometry[input.decisionIndex + 1];
@@ -307,11 +224,14 @@ async function storedSuggestion(input: {
     { kind: "line", coordinates: input.candidate.geometry },
     { kind: "route", now: input.now() },
   );
-  const decisionHeading = bearingDegrees(entry, afterDecision);
+  // The turn as the rider meets it: a road that bends on the way there must not
+  // turn a left into "ahead". With nothing before it, it is measured from now.
+  const before = pointAway(input.candidate.geometry, input.decisionIndex, -1);
   const delta = headingDelta(
-    decisionHeading,
-    input.currentHeadingDegrees,
+    bearingDegrees(entry, pointAway(input.candidate.geometry, input.decisionIndex, 1) ?? afterDecision),
+    before === null ? input.currentHeadingDegrees : bearingDegrees(before, entry),
   );
+  const setsOff = pointAway(input.candidate.geometry, 0, 1) ?? afterDecision;
   const serverNovelty = numericEvidence(
     input.candidate.assessment?.evidence.novelty,
     "Ride history is unknown.",
@@ -338,7 +258,9 @@ async function storedSuggestion(input: {
     routeGeometryRef: geometry.geometryRef,
     durationSeconds: input.candidate.durationSeconds,
     headingDeltaDegrees: delta,
-    requiresUTurn: Math.abs(delta) > 120,
+    requiresUTurn: Math.abs(delta) > 120 ||
+      angleBetween(bearingDegrees(input.candidate.geometry[0]!, setsOff), input.currentHeadingDegrees) > 120,
+    ...(input.road === undefined ? {} : { road: { detail: input.road.detail, awayMeters: input.wayThereMeters ?? input.road.awayMeters } }),
     ...(input.candidate.instructions === undefined
       ? {}
       : { instructions: input.candidate.instructions }),
@@ -368,27 +290,17 @@ export function createLiveSuggestionQuery(deps: {
   /** Local-only ride history. Nothing returned here crosses the route API. */
   readonly rideHistory?: () => Promise<readonly PersonalRideTrace[]>;
   /**
-   * Optional local/trusted directed corridor network.
-   *
-   * Failure to load it falls back to projected-ahead discovery. It is a search
-   * accelerator, never required ride truth.
+   * The rated roads around here, or `null` where there is no list (or it could
+   * not be read). With a list, only its roads are suggested: silence says "keep
+   * going" better than a road picked for being a turn.
    */
-  readonly network?: () =>
-    | FreeRideNetworkIndex
-    | null
-    | Promise<FreeRideNetworkIndex | null>;
-  readonly recentNetworkSegmentIds?: () => readonly string[];
-  /**
-   * In-motion interruption threshold. This is deliberately stricter than the
-   * network catalogue itself: a weak/uncertain hint should remain quiet rather
-   * than consume rider attention.
-   */
-  readonly networkPolicy?: LiveSuggestionNetworkPolicy;
+  readonly goodRoads?: (here: Coordinate, signal: AbortSignal) => Promise<readonly InfoFeature[] | null>;
   readonly now?: () => string;
 }) {
   let generation = Math.max(1, Date.now());
   const now = deps.now ?? (() => new Date().toISOString());
-  const networkPolicy = resolvedNetworkPolicy(deps.networkPolicy);
+  const shownAt = new Map<string, number>();
+  const refusedAt = new Map<string, number>();
 
   return {
     async propose(
@@ -422,117 +334,73 @@ export function createLiveSuggestionQuery(deps: {
           : await deps.rideHistory().catch(() => null);
       if (signal.aborted) throw signal.reason;
 
-      // Preferred search: a directed, forward, rejoinable road-network
-      // opportunity. This spends one provider call and returns immediately when
-      // it verifies the proposed corridor on the routed geometry.
-      if (deps.network !== undefined) {
-        // One deadline covers the whole optional phase (catalogue load and
-        // provider probe) so the fallback is never late by more than it.
-        const networkPhaseStartedAt = Date.now();
-        const network = await optionalNetworkLoad(
-          deps.network,
-          networkPolicy.probeDeadlineMs,
-        );
-        if (signal.aborted) throw signal.reason;
-
-        if (network !== null) {
-          const speedMph =
-            navigation.position.speedMps === null
-              ? undefined
-              : navigation.position.speedMps * MPS_TO_MPH;
-          const opportunities = findFreeRideNetworkOpportunities(
-            network,
-            navigation.position.coordinate,
-            navigation.position.headingDegrees,
-            speedMph,
-            new Set(deps.recentNetworkSegmentIds?.() ?? []),
-          );
-          const opportunity = opportunities.find(
-            (candidate) =>
-              !disliked.has(candidate.id) &&
-              candidate.expectedUtility >=
-                networkPolicy.minimumExpectedUtility &&
-              candidate.confidence >=
-                networkPolicy.minimumConfidence,
-          );
-
-          if (opportunity !== undefined) {
-            const planningGeneration = ++generation;
-            const intent = buildNetworkSuggestionIntent({
-              document: loaded.document,
-              opportunity,
-              accuracyMeters: navigation.position.accuracyMeters,
-              at: navigation.position.observedAt,
-            });
-            const planned = await buildProviderRequest(intent, {
-              requestId: `free-network-suggestion-${planningGeneration}`,
+      const position = navigation.position;
+      const here = position.coordinate!;
+      const heading = position.headingDegrees!;
+      const roads = await deps.goodRoads?.(here, signal).catch(() => null) ?? null;
+      if (signal.aborted) throw signal.reason;
+      if (roads !== null && roads.length > 0) {
+        const nowMs = Date.parse(now());
+        const since = (when: ReadonlyMap<string, number>, ms: number) => [...when].filter(([, at]) => nowMs - at < ms).map(([key]) => key);
+        const passed = new Set([...since(shownAt, SHOWN_AGAIN_MS), ...since(refusedAt, ASKED_AGAIN_MS)]);
+        const leadMeters = Math.max(LEAD_METERS, (position.speedMps ?? 0) * LEAD_SECONDS);
+        const paved = loaded.document.intent.surface.preference === "pavement" || loaded.document.intent.surface.preference === "mostly-pavement";
+        const wanted = paved ? roads.filter((road) => road.layerId !== "gravel") : roads;
+        for (const road of goodRoadsAhead(wanted, here, heading, passed).slice(0, ROADS_TRIED)) {
+          if (disliked.has(road.id)) continue;
+          const key = road.name ?? road.id;
+          const planningGeneration = ++generation;
+          const planned = await buildProviderRequest(
+            buildGoodRoadIntent({ document: loaded.document, origin: here, road: road.line, accuracyMeters: position.accuracyMeters!, at: position.observedAt! }),
+            {
+              requestId: `free-good-road-${planningGeneration}`,
               includeAlternatives: false,
-              resolveGeometry: async (ref) =>
-                (await deps.geometry.get(ref))?.payload ?? null,
-            });
-
-            // Missing rider-authored geometry weakens constraints for both the
-            // network query and the fallback, so stay quiet.
-            if (!planned.ok || planned.unresolvedRefs.length > 0) return [];
-
-            const remainingMs =
-              networkPolicy.probeDeadlineMs -
-              (Date.now() - networkPhaseStartedAt);
-            if (remainingMs > 0) {
-              deps.provider.beginAttempt({
-                rideId: navigation.plan.rideId,
-                rideRevision: navigation.plan.rideRevision,
-                planningGeneration,
-              });
-            }
-            const answer =
-              remainingMs <= 0
-                ? null
-                : await optionalNetworkProbe(
-                    deps.provider,
-                    planned.request,
-                    signal,
-                    remainingMs,
-                  );
-            if (signal.aborted) throw signal.reason;
-
-            const candidate = answer?.candidates.find(validCandidate);
-            if (
-              candidate !== undefined &&
-              freeRideFragmentTraversalRatio(
-                candidate.geometry,
-                opportunity.routeFragment,
-              ) >= NETWORK_MINIMUM_TRAVERSAL_RATIO
-            ) {
-              const decisionIndex = nearestGeometryIndex(
-                candidate.geometry,
-                opportunity.via[0]!,
-              );
-              if (decisionIndex !== null) {
-                const suggestion = await storedSuggestion({
-                  candidate,
-                  suggestionId: opportunity.id,
-                  label:
-                    roadNameNear(candidate.instructions, decisionIndex) ??
-                    "Suggested road",
-                  decisionIndex,
-                  currentHeadingDegrees:
-                    navigation.position.headingDegrees,
-                  planningGeneration,
-                  geometry: deps.geometry,
-                  rideHistory,
-                  now,
-                });
-                if (suggestion !== null) return [suggestion];
-              }
-            }
-          }
+              resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null,
+            },
+          );
+          // A constraint the rider drew that can't be read would be dropped: stay quiet instead.
+          if (!planned.ok || planned.unresolvedRefs.length > 0) return [];
+          deps.provider.beginAttempt({
+            rideId: navigation.plan.rideId,
+            rideRevision: navigation.plan.rideRevision,
+            planningGeneration,
+          });
+          const answer = await deps.provider.candidates(planned.request, signal);
+          if (signal.aborted) throw signal.reason;
+          const candidate = answer.candidates.find(validCandidate);
+          // Refused until shown otherwise; a good answer below takes this back.
+          refusedAt.set(key, nowMs);
+          if (candidate === undefined || shareRidden(candidate.geometry, road.line) < MINIMUM_SHARE_RIDDEN) continue;
+          const joinIndex = nearestGeometryIndex(candidate.geometry, road.line[0]!);
+          if (joinIndex === null) continue;
+          const wayThereMeters = distanceAlong(candidate.geometry, joinIndex);
+          if (wayThereMeters > road.awayMeters * LONGEST_WAY_THERE + WAY_THERE_SLACK_METERS) continue;
+          // The next thing to do is the first turn on the way there, not the road's own start.
+          const turnIndex = actionableInstruction(candidate.instructions, candidate.geometry.length)?.geometryIndex;
+          const suggestion = await storedSuggestion({
+            candidate,
+            suggestionId: road.id,
+            label: road.name ?? nameRidden(candidate, joinIndex) ?? (road.detail.startsWith("Gravel") ? "Gravel road" : "Twisty road"),
+            decisionIndex: turnIndex === undefined ? joinIndex : Math.min(turnIndex, joinIndex),
+            currentHeadingDegrees: heading,
+            planningGeneration,
+            geometry: deps.geometry,
+            rideHistory,
+            now,
+            road,
+            wayThereMeters,
+          });
+          if (suggestion === null || suggestion.requiresUTurn || turnsRound(candidate)) continue;
+          refusedAt.delete(key);
+          // Too late for this turn; the next look may find another way in.
+          if (suggestion.distanceToDecisionMeters < leadMeters) continue;
+          shownAt.set(key, nowMs);
+          return [suggestion];
         }
+        return [];
       }
 
-      // Stable fallback: today's projected-ahead request with engine
-      // alternatives. The network experiment can fail without making Free Ride
-      // less useful than the existing product.
+      // No list here: ask the router what lies ahead, with its alternatives.
       const intent = buildLiveSuggestionIntent({
         document: loaded.document,
         origin: navigation.position.coordinate,

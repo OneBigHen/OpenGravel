@@ -33,6 +33,8 @@ export interface RideCameraInput {
   readonly routeLine: readonly Coordinate[];
   /** Metres to the next maneuver, or `null` when there is none. */
   readonly maneuverMeters: number | null;
+  /** Free Ride: stand back far enough to see the good roads around, not just this street. */
+  readonly roaming?: boolean;
   /** The bearing the camera had, kept when nothing better is known. */
   readonly previousBearing: number | null;
 }
@@ -48,6 +50,9 @@ const ROUTE_LOOKAHEAD_METERS = 60;
 const ROUTE_NEAR_METERS = 80;
 /** Close enough to a turn to zoom in on it. */
 const TURN_ZOOM_METERS = 250;
+
+/** Two levels out: about three miles of road ahead at town speed, five on the open road. */
+const ROAMING_ZOOM_OUT = 2;
 
 /** `zoom` for a speed: street level in town, further ahead on open road. */
 export function zoomForSpeed(speedMps: number | null): number {
@@ -122,7 +127,7 @@ export function rideCameraFor(input: RideCameraInput): RideCamera {
     ? ((input.headingDegrees % 360) + 360) % 360
     : null;
   const bearing = course ?? routeBearingAt(input.routeLine, input.position) ?? input.previousBearing;
-  let zoom = zoomForSpeed(input.speedMps);
+  let zoom = zoomForSpeed(input.speedMps) - (input.roaming === true ? ROAMING_ZOOM_OUT : 0);
   if (input.maneuverMeters !== null && input.maneuverMeters < TURN_ZOOM_METERS) zoom = Math.max(zoom, 16.8);
   return { center: input.position, bearing, zoom, pitch: RIDE_CAMERA_PITCH };
 }

@@ -17,11 +17,11 @@ export interface RideAsk {
 const TASTES = Object.keys(ROAD_TASTES) as RoadTaste[];
 
 /** The one question the home asks: how long, and what kind of road. */
-export function AskPanel({ ask, onAsk, onEdit, onFreeRide, onClose }: {
+export function AskPanel({ ask, onAsk, onDraw, onFreeRide, onClose }: {
   readonly ask: RideAsk;
   readonly onAsk: (ask: RideAsk) => void;
-  /** Opens today's planner on the same ride, for what this screen does not do yet. */
-  readonly onEdit: () => void;
+  /** A blank map with the pen already in hand. */
+  readonly onDraw: () => void;
   readonly onFreeRide: (() => void) | undefined;
   readonly onClose: () => void;
 }) {
@@ -55,7 +55,7 @@ export function AskPanel({ ask, onAsk, onEdit, onFreeRide, onClose }: {
         <LeavePicker name="next-ask-leave" legend="Leave" leaveAt={draft.leaveAt} onChange={(leaveAt) => setDraft({ ...draft, leaveAt })} />
         <button type="button" className="og-next__go" data-testid="next-ask-go" onClick={() => onAsk(draft)}>Show rides</button>
         <div className="og-next__also">
-          <button type="button" onClick={onEdit}><Icon name="draw" />Draw a route</button>
+          <button type="button" onClick={onDraw}><Icon name="draw" />Draw a route</button>
           <Link href="/rides"><Icon name="file" />Open a GPX</Link>
           {onFreeRide === undefined ? null : <button type="button" onClick={onFreeRide}><Icon name="here" />Free ride</button>}
         </div>

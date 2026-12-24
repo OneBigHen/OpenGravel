@@ -52,7 +52,7 @@ export interface SketchPanelProps {
    * Snap-as-you-go (OGV-D-285): `snapping` while the drawing so far is being
    * routed, `snapped` once the map shows it on roads, `null` before a lift.
    */
-  readonly snapStatus?: "snapping" | "snapped" | null;
+  readonly snapStatus?: "snapping" | "snapped" | "failed" | null;
   readonly onStartDrawing: () => void;
   /** Re-open the committed drawing to carry on from its end. */
   readonly onExtend?: () => void;
@@ -121,7 +121,9 @@ function DrawingActions(props: SketchPanelProps): React.JSX.Element {
 
       {props.snapStatus === undefined || props.snapStatus === null ? null : (
         <p className="og-sketch__near-loop" data-testid="sketch-snap-status" aria-live="polite">
-          {props.snapStatus === "snapping"
+          {props.snapStatus === "failed"
+            ? "No roads found for that line. Undo it and try again."
+            : props.snapStatus === "snapping"
             ? "Snapping to roads…"
             : "On the roads you drew. Keep drawing, or tap Done."}
         </p>

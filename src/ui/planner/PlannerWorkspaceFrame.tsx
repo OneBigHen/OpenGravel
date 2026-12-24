@@ -249,7 +249,7 @@ export function PlannerWorkspaceFrame({
           {tripMode ? trip : desktop ? null : topSearch}
           {activity === undefined ? null : <HikeActivityControls {...activity} />}
           {glance}
-          {editBar === undefined || desktop || (phone && compact && editBar.breadcrumb?.editing !== true && document.intent.breadcrumb == null && (document.intent.finish !== null || hasDrawnRoute)) ? null : <PlannerMapEditBar {...editBar} />}
+          {editBar === undefined || desktop || (phone && compact && editBar.activeTool !== "sketch" && editBar.breadcrumb?.editing !== true && document.intent.breadcrumb == null && (document.intent.finish !== null || hasDrawnRoute)) ? null : <PlannerMapEditBar {...editBar} />}
           {retryingMap ? (
             <span className="og-map__retrying" data-testid="map-retry-chip" role="status">
               Retrying the map…

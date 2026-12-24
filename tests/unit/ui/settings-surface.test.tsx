@@ -80,15 +80,12 @@ describe("settings surface", () => {
     }));
   });
 
-  it("exposes local data actions and an honest miles-only units setting", () => {
+  it("exposes local data actions and says where they live", () => {
     const onExport = vi.fn();
     const onDelete = vi.fn();
     render(<SettingsSurface garage={createGarage()} onGarageChange={vi.fn()} onExport={onExport} onDeleteAll={onDelete} />);
-    const units = screen.getByTestId("settings-units");
-    expect(units).toHaveTextContent("Distance");
-    expect(units).toHaveTextContent("miles");
-    // Miles are the only unit, so the page states the fact instead of offering dead controls.
-    expect(screen.queryByLabelText("Distance units")).not.toBeInTheDocument();
+    // Miles are the only unit, so there is no row that looks like a choice.
+    expect(screen.queryByText("Distance")).not.toBeInTheDocument();
     expect(screen.getByText(/^Rides stay on this device\.$/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Export all data" }));
     expect(onExport).toHaveBeenCalledOnce();
@@ -170,21 +167,21 @@ describe("settings surface", () => {
 
   it("is a list of labelled groups, one row container each", () => {
     render(<SettingsSurface garage={createGarage()} onGarageChange={vi.fn()} onExport={vi.fn()} onDeleteAll={vi.fn()} />);
-    // Small uppercase group labels (design system v2 §6), not a card per setting.
     const labels = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
     expect(labels[0]).toBe("Your bikes");
-    expect(labels).toEqual(expect.arrayContaining(["Your bikes", "Home", "Display", "Map style", "Units and data", "Feedback", "More"]));
+    expect(labels).toEqual(expect.arrayContaining(["Your bikes", "Home", "Display", "Your data", "More"]));
     for (const heading of screen.getAllByRole("heading", { level: 2 })) {
       expect(heading).toHaveClass("og-settings__group-label");
-      expect(heading.closest("section")?.querySelectorAll(".og-settings__card")).toHaveLength(1);
+      expect(heading.closest("section")?.querySelectorAll(".og-settings__rows")).toHaveLength(1);
     }
     // Day / Night is three choices inside its own row.
     const dayNight = screen.getByRole("radiogroup", { name: "Day / Night" });
     expect(within(dayNight).getAllByRole("radio")).toHaveLength(3);
     expect(dayNight.closest(".og-settings__row")).not.toBeNull();
+    expect(within(screen.getByRole("radiogroup", { name: "Map style" })).getByRole("radio", { name: "Map" })).toBeChecked();
     // "Add bike" closes the bike group's rows.
     const bikes = screen.getByRole("heading", { name: "Your bikes" }).closest("section");
-    const rows = [...(bikes?.querySelectorAll(".og-settings__card > *") ?? [])];
+    const rows = [...(bikes?.querySelectorAll(".og-settings__rows > *") ?? [])];
     expect(rows.at(-1)).toHaveTextContent("Add bike");
   });
 

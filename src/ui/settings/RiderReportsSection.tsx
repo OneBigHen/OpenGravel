@@ -1,6 +1,6 @@
 "use client";
 
-/** Settings → Units and data → "Spots you reported". Private to this device; each can be removed. */
+/** Settings → Your data → "Spots you reported". Private to this device; each can be removed. */
 
 import { useEffect, useState } from "react";
 
@@ -23,7 +23,7 @@ export function RiderReportsSection({ refreshKey }: { readonly refreshKey?: unkn
     <div className="og-settings__card-block" data-testid="settings-rider-reports">
       <p className="og-settings__row-label" data-testid="settings-rider-reports-title">Spots you reported ({reports.length})</p>
       {reports.length === 0 ? (
-        <p className="og-settings__note">None. Your plans avoid a spot only after you mark it while riding. Spots stay on this device.</p>
+        <p className="og-settings__note">Mark a bad spot while riding and your plans avoid it.</p>
       ) : (
         <>
           <div>

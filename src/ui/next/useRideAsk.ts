@@ -47,6 +47,17 @@ export function isBlank({ intent }: RideDocument): boolean {
   return intent.finish === null && intent.stops.length === 0 && intent.shaping.length === 0 && intent.sketch === null && intent.breadcrumb == null;
 }
 
+/** Clears the ride to a blank map and says how many undos bring it back. */
+export function clearToBlank(store: RideDocumentStore): number {
+  let steps = 0;
+  // Clearing a trip keeps where the rider is as its start; a second one clears that too.
+  for (let left = store.getState().document; steps < 2 && (left.intent.start !== null || !isBlank(left)); left = store.getState().document) {
+    if (store.getState().dispatch(clearRideCommand(left)).outcome !== "applied") break;
+    steps += 1;
+  }
+  return steps;
+}
+
 type Fix = Extract<LocateOutcome, { status: "located" }>;
 
 /** Farther than this from where last time's loops start, "from where you are" is not true any more. */
@@ -328,12 +339,7 @@ export function useRideAsk(input: {
     await leaveOpenRide();
     opened.current = true;
     const { document: before } = rideDocumentStore.getState();
-    let steps = 0;
-    // Clearing a trip keeps where the rider is as its start; a second one clears that too.
-    for (let left: RideDocument = before; steps < 2 && (left.intent.start !== null || !isBlank(left)); left = rideDocumentStore.getState().document) {
-      if (rideDocumentStore.getState().dispatch(clearRideCommand(left)).outcome !== "applied") break;
-      steps += 1;
-    }
+    const steps = clearToBlank(rideDocumentStore);
     plannerUiStore.getState().setCameraUserOwned(false);
     setReplaced(name === "" || steps === 0 ? null : { name, steps, revision: rideDocumentStore.getState().document.revision, from: before.revision });
   }, [leaveOpenRide, planningSessionStore, plannerUiStore, rideDocumentStore]);

@@ -21,6 +21,7 @@ import { useState, useSyncExternalStore } from "react";
 
 import type { PointerTool } from "@/application/map/interaction";
 import type { MapScene } from "@/application/map/types";
+import { formatDistance, formatDuration } from "@/application/planner/measurements";
 import { sketchDraftStrokeCount } from "@/application/planner/sketch-draft";
 import type { SketchPanelProps } from "@/ui/planner/SketchPanel";
 import type { PlacementTool } from "@/ui/stores/planner-ui-store";
@@ -56,10 +57,14 @@ export interface MapEditBarProps {
   readonly hasWork?: boolean;
   /** True while the pen owns the map. */
   readonly drawing: boolean;
+  /** False while the map is still loading: a line drawn on it now would be lost. */
+  readonly mapReady?: boolean;
   /** True while the next tap places a stop. */
   readonly placingStop: boolean;
   readonly strokes: number;
-  readonly snapStatus: "snapping" | "snapped" | null;
+  readonly snapStatus: "snapping" | "snapped" | "failed" | null;
+  /** The drawn ride so far, "23 mi · 58 min": read while drawing, never stale while the next line is snapped. */
+  readonly soFar?: string | undefined;
   /** True on a coarse pointer (touch), where the line is grabbed by a hold. */
   readonly touch: boolean;
   readonly onDraw: () => void;
@@ -119,16 +124,20 @@ export function MapEditBar(props: MapEditBarProps) {
   }
 
   if (drawing) {
+    const opening = props.mapReady === false && props.strokes === 0;
     const status =
-      props.snapStatus === "snapping"
+      opening ? "Getting the map ready…"
+        : props.snapStatus === "failed"
+        ? "No roads found for that. Undo and try again"
+        : props.snapStatus === "snapping"
         ? "Finding roads…"
         : props.strokes === 0
-          ? hiking ? "Trace your hike on the map" : "Trace your ride on the map"
+          ? hiking ? "Trace your hike on the map" : props.touch ? "Draw with one finger. Two move the map" : "Trace your ride on the map"
           : props.snapStatus === "snapped"
-            ? "On roads. Keep drawing or tap Done"
+            ? props.soFar === undefined ? "On roads. Keep drawing or tap Done" : `On roads: ${props.soFar}`
             : "Keep drawing, or tap Done";
     return (
-      <div className="og-editbar" data-mode="drawing" data-testid="map-edit-bar" role="toolbar" aria-label="Drawing">
+      <div className="og-editbar" data-mode="drawing" data-map-ready={!opening} data-testid="map-edit-bar" role="toolbar" aria-label="Drawing">
         <p className="og-editbar__status" aria-live="polite">
           <span className="og-editbar__pulse" aria-hidden="true" />
           {status}
@@ -272,6 +281,9 @@ export interface PlannerMapEditBarProps {
   readonly activeTool: PointerTool;
   readonly placementTool: PlacementTool;
   readonly sketch: Omit<SketchPanelProps, "drawing" | "committed" | "hasAuthoredEndpoints">;
+  /** The ride the drawing has made so far. */
+  readonly soFar?: { readonly distanceMeters: number; readonly durationSeconds: number } | null | undefined;
+  readonly mapReady?: boolean;
   readonly onAddStop: () => void;
   readonly onCancelPlacement: () => void;
 }
@@ -282,6 +294,8 @@ export function PlannerMapEditBar({
   activeTool,
   placementTool,
   sketch,
+  soFar,
+  mapReady = true,
   onAddStop,
   onCancelPlacement,
   breadcrumb,
@@ -294,9 +308,11 @@ export function PlannerMapEditBar({
       hasRoute={scene.routes.some((route) => route.geometry.length >= 2)}
       hasWork={scene.routes.length > 0 || scene.points.some((point) => point.kind !== "start") || (breadcrumb?.count ?? 0) > 0}
       drawing={activeTool === "sketch"}
+      mapReady={mapReady}
       placingStop={placementTool === "place-stop"}
       strokes={sketchDraftStrokeCount(sketch.draft)}
       snapStatus={sketch.snapStatus ?? null}
+      soFar={soFar == null ? undefined : `${formatDistance(soFar.distanceMeters)} · ${formatDuration(soFar.durationSeconds)}`}
       touch={touch}
       onDraw={sketch.onStartDrawing}
       onAddStop={onAddStop}

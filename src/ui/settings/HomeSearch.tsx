@@ -42,12 +42,11 @@ export function HomeSearch({
         void search();
       }}
     >
-      <label className="og-settings__field">
-        Or find it by name
-        <span className="og-settings__home-search-row">
+      <div className="og-settings__home-search-row">
           <input
             type="search"
             value={query}
+            aria-label="Town or address for Home"
             placeholder="Town or address"
             data-testid="settings-home-query"
             onChange={(event) => setQuery(event.target.value)}
@@ -55,8 +54,7 @@ export function HomeSearch({
           <button className="og-settings__button og-settings__button--quiet" type="submit" disabled={busy || query.trim().length < 2}>
             {busy ? "Finding…" : "Find"}
           </button>
-        </span>
-      </label>
+      </div>
       {results === null ? null : results.length === 0 ? (
         <p className="og-settings__note" role="status">No places found. Try a town name.</p>
       ) : (

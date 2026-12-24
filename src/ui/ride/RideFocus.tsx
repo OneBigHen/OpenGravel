@@ -86,9 +86,9 @@ import {
 } from "@/application/export/gpx-export";
 import { MapZoomControls } from "@/ui/map/MapControls";
 import { RideOfferCard } from "@/ui/ride/RideOfferCard";
+import { RoadAheadCard } from "@/ui/ride/RoadAheadCard";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
 import { RideCard } from "@/ui/ride/RideCard";
-import { opportunityDirection, opportunityReasons } from "@/application/free-ride/opportunity";
 import { headBackDirection, TO_ROUTE_START_WINDOW_SECONDS, toRouteText } from "@/application/ride-session/head-back";
 import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
 import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
@@ -350,6 +350,7 @@ export function RideFocus({
   const liveSuggestion = useStore(store, (state) => state.liveSuggestion);
   const rideOffer = useStore(store, (state) => state.rideOffer);
   const rideOfferBusy = useStore(store, (state) => state.rideOfferBusy);
+  const wayHome = useStore(store, (state) => state.wayHome);
   const rideOffersAvailable = useStore(store, (state) => state.rideOffersAvailable);
   const liveSuggestionDistance = useStore(store, (state) => state.liveSuggestionDistanceMeters);
   const returnBusy = useStore(store, (state) => state.returnBusy);
@@ -816,12 +817,20 @@ export function RideFocus({
     },
   };
 
+  // Out with no route, any good road on the map is one tap from being ridden.
+  const mapLayers = mapLayersSource === undefined ? undefined : {
+    source: mapLayersSource,
+    ...(navigation?.activity !== "free" ? {} : {
+      rideRoadReference: navigation.position.coordinate,
+      onRideRoad: (entry: Coordinate, exit: Coordinate, name: string): void => { void store.getState().rideRoad(entry, exit, name); },
+    }),
+  };
   const map = (
     <div ref={mapSlotRef} className="og-ride__map" data-testid="ride-map-slot">
       {placesSource === undefined ? (
         <LayeredMap
           {...mapProps}
-          layers={mapLayersSource === undefined ? undefined : { source: mapLayersSource }}
+          layers={mapLayers}
           label="Ride map with the route you are following and your current position"
           activeTool="pan"
           dimmed={false}
@@ -831,7 +840,7 @@ export function RideFocus({
           {...mapProps}
           source={placesSource}
           controls={terminal === null}
-          layers={mapLayersSource === undefined ? undefined : { source: mapLayersSource }}
+          layers={mapLayers}
         />
       )}
       {mapReady ? null : <RouteOutline line={availableRouteLine} />}
@@ -1446,53 +1455,30 @@ export function RideFocus({
             {alerts.length > 1 ? <span className="og-ride__alert-more"> +{alerts.length - 1}</span> : null}
           </button>
         )}
+
+        {/*
+          COPILOT §5: one card, one action, where a turn would be: a Free Ride has
+          no turn to show, and here it never covers the rider. Doing nothing means
+          no, so there is no "Later". A critical alert outranks an optional road,
+          and so does the open menu.
+        */}
+        {rideOffer !== null && !sheetVisible && terminal === null && alert === null ? (
+          <RideOfferCard
+            key={rideOffer.id}
+            summary={rideOffer.summary}
+            shownAt={rideOffer.shownAt}
+            lifetimeMs={rideOffer.lifetimeMs}
+            onTake={(): void => { void store.getState().acceptRideOffer(); }}
+            onSkip={(): void => store.getState().skipRideOffer()}
+          />
+        ) : liveSuggestion !== null && !sheetVisible && terminal === null && alert === null ? (
+          <RoadAheadCard
+            suggestion={liveSuggestion}
+            distanceMeters={liveSuggestionDistance ?? liveSuggestion.distanceToDecisionMeters}
+            onTake={(): void => { void store.getState().acceptLiveSuggestion(); }}
+          />
+        ) : null}
       </header>
-
-      {/*
-        COPILOT §5: one small card, one action. Doing nothing means no, so
-        there is no "Later"; a critical alert outranks an optional road, and so
-        does the open menu: Emergency and End ride are never under a card.
-      */}
-      {rideOffer === null || sheetVisible || terminal !== null || alert !== null ? null : (
-        <RideOfferCard
-          key={rideOffer.id}
-          summary={rideOffer.summary}
-          shownAt={rideOffer.shownAt}
-          lifetimeMs={rideOffer.lifetimeMs}
-          onTake={(): void => { void store.getState().acceptRideOffer(); }}
-          onSkip={(): void => store.getState().skipRideOffer()}
-        />
-      )}
-
-      {liveSuggestion === null || sheetVisible || rideOffer !== null || terminal !== null || alert !== null ? null : (
-        <div className="og-ride__suggestion og-ride__floating-card" data-testid="free-ride-suggestion" role="status">
-          <p className="og-ride__suggestion-head">
-            <strong data-testid="free-ride-suggestion-label">{liveSuggestion.label}</strong>
-            {" · "}
-            <span data-testid="free-ride-suggestion-distance">
-              {opportunityDirection(liveSuggestion.headingDeltaDegrees)} in{" "}
-              {formatDistance(liveSuggestionDistance ?? liveSuggestion.distanceToDecisionMeters)}
-            </span>
-          </p>
-          {(() => {
-            const details = [...opportunityReasons(liveSuggestion)];
-            if (liveSuggestion.durationSeconds !== undefined) {
-              details.push(formatDuration(Math.max(60, liveSuggestion.durationSeconds)));
-            }
-            return details.length === 0 ? null : (
-              <p className="og-ride__suggestion-why" data-testid="free-ride-suggestion-why">{details.join(" · ")}</p>
-            );
-          })()}
-          <button
-            type="button"
-            className="og-ride__action og-ride__action--primary og-ride__suggestion-take"
-            data-testid="free-ride-accept-suggestion"
-            onClick={(): void => { void store.getState().acceptLiveSuggestion(); }}
-          >
-            Take
-          </button>
-        </div>
-      )}
 
       {/* OGV#13: a tapped ride-interest pin, wherever the rider tapped it from. */}
       {rideInterest.selectedPoint === null || terminal !== null ? null : (
@@ -1512,7 +1498,12 @@ export function RideFocus({
         and the voice on or off.
       */}
       <div className="og-ride__float">
-        {terminal !== null || ((speedShown || position.speedText === null) && speedLimit === null) ? <span /> : (
+        {terminal === null && navigation?.activity === "free" && wayHome !== null ? (
+          <button type="button" className="og-ride__way-home" data-testid="ride-way-home" disabled={returnBusy} onClick={(): void => { void store.getState().headHome(); }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5M6.5 10v9h11v-9" /></svg>
+            <span><strong>{returnBusy ? "Planning…" : formatDuration(wayHome.durationSeconds)}</strong> {wayHome.savedHome ? "home" : "back to the start"}</span>
+          </button>
+        ) : terminal !== null || ((speedShown || position.speedText === null) && speedLimit === null) ? <span /> : (
           <div className="og-ride__speeds">
             {speedShown || position.speedText === null ? null : (
               <p

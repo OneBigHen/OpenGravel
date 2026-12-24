@@ -211,11 +211,12 @@ async function startDrawing(page: Page): Promise<void> {
   await page.getByTestId("map-edit-draw").click();
 }
 
-test("OG-05: while a drawing is snapped the summary shows skeletons, not numbers", async ({ page }) => {
+test("OG-05: a drawing says its miles and time, and never old ones while the next line is snapped", async ({ page }) => {
   await startDrawing(page);
   await drawStroke(page, 0.32);
-  await expect(page.getByTestId("map-edit-bar")).toContainText("On roads", { timeout: 30_000 });
-  await expect(page.locator(".og-phone-summary__time")).toBeVisible();
+  // On a phone the pen has the screen to itself, so the bar carries the numbers.
+  const measured = /On roads: [\d.]+ mi · \d/;
+  await expect(page.getByTestId("map-edit-bar")).toContainText(measured, { timeout: 30_000 });
 
   // Hold the next snap so the in-between state can be read.
   await page.route("**/api/route-plan", async (route) => {
@@ -224,18 +225,16 @@ test("OG-05: while a drawing is snapped the summary shows skeletons, not numbers
   });
   await drawStroke(page, 0.42);
   await expect(page.getByTestId("map-edit-bar")).toContainText("Finding roads", { timeout: 10_000 });
-  await expect(page.getByTestId("summary-computing")).toBeVisible();
-  await expect(page.locator(".og-phone-summary__time")).toHaveCount(0);
-  await expect(page.locator(".og-phone-summary__arrive")).toHaveCount(0);
+  await expect(page.getByTestId("map-edit-bar")).not.toContainText(" mi");
   // The answer lands and the numbers come back.
-  await expect(page.locator(".og-phone-summary__time")).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("summary-computing")).toHaveCount(0);
+  await expect(page.getByTestId("map-edit-bar")).toContainText(measured, { timeout: 30_000 });
 });
 
-test("OG-02: Start on a drawing keeps the drawing and starts the ride", async ({ page }) => {
+test("OG-02: Done, then Start rides the drawing", async ({ page }) => {
   await startDrawing(page);
   await drawStroke(page, 0.32);
   await expect(page.getByTestId("map-edit-bar")).toContainText("On roads", { timeout: 30_000 });
+  await page.getByTestId("map-edit-done").click();
 
   const start = page.getByTestId("start-ride");
   await expect(start).toBeEnabled();

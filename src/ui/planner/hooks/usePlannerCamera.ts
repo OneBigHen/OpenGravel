@@ -190,6 +190,9 @@ export function usePlannerCamera(input: {
       const mapSlot = mapSlotRef.current;
       const dock = dockRef.current;
       if (mapSlot === null || dock === null) return;
+      // Under the pen the map holds still: new insets would replay the last fit,
+      // throwing away a two-finger pan and moving the roads from the finger.
+      if (plannerUiStore.getState().activeTool === "sketch") return;
       const header = headerRef.current;
       // The wide tier's ride inspector floats over the map's right side.
       const inspector = inspectorOf(mapSlot);

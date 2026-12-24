@@ -2543,7 +2543,8 @@ export async function createMapLibreHost(
     // only a stationary hold claims the marker and disables native panning.
     const stoppingCamera = map.isMoving?.() === true;
     if (stoppingCamera) map.stop?.();
-    const consumed = stoppingCamera || performance.now() < quietUntil;
+    // The pen always draws: a map still gliding from the last pinch stops under it, and the line starts there.
+    const consumed = interaction.activeTool !== "sketch" && (stoppingCamera || performance.now() < quietUntil);
     // Renderer queries are canvas-relative; gesture distances remain in client
     // pixels. Mixing them can miss the pin and grab the line beneath it instead.
     const [x, y] = pixelAt(map, event);

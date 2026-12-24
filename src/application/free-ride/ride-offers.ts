@@ -51,6 +51,8 @@ export const OFFER_CATALOG_RADIUS_METERS = 40_000;
 /** Home closer than this is not worth an offer: the rider knows the way. */
 export const OFFER_HOME_MIN_METERS = 8_000;
 export const OFFER_LOOP_MINUTES = [45, 90] as const;
+/** Nobody who set off without a plan is looking for the whole day: past this, every mile counts against a route. */
+const OFFER_HALF_DAY_KM = 110;
 
 /** Metres from `point` to the nearest vertex of `line` (lines are dense enough). */
 export function nearestPointMeters(line: readonly Coordinate[], point: Coordinate): number {
@@ -81,7 +83,8 @@ function bearingDegrees(from: Coordinate, to: Coordinate): number {
 
 /**
  * Candidates best first. A shared route scores by how close it is, whether it
- * lies the way the rider is already heading, and how curvy it is; loops fill
+ * lies the way the rider is already heading, how curvy it is, and whether it
+ * takes the whole day; loops fill
  * in between; home comes last unless it is the only thing left. Every skip of
  * a kind pushes that kind further down. Skipped ids never come back.
  */
@@ -102,7 +105,8 @@ export function rankRideOffers(input: {
     if (history.skippedIds.has(id)) continue;
     const joinMeters = nearestPointMeters(route.line, position);
     if (!Number.isFinite(joinMeters) || joinMeters > OFFER_CATALOG_RADIUS_METERS) continue;
-    let score = 100 - (joinMeters / 1_000) * 2 + curvyWeight(route.curvatureSummary, route.distanceKm) * 10;
+    let score = 100 - (joinMeters / 1_000) * 2 + curvyWeight(route.curvatureSummary, route.distanceKm) * 10 -
+      Math.max(0, (route.distanceKm ?? 0) - OFFER_HALF_DAY_KM) * 0.35;
     if (headingDegrees !== null && joinMeters > 500) {
       const nearest = route.line.reduce((best, vertex) =>
         haversine(vertex, position) < haversine(best, position) ? vertex : best);
@@ -213,7 +217,8 @@ export interface RideOfferTiming {
 
 /** Below this the rider is stopped: offers come quickly and wait longer. */
 export const OFFER_STOPPED_SPEED_MPS = 2;
-export const OFFER_MOVING_COOLDOWN_MS = 180_000;
+/** Standing this long after riding is a break; less may be a red light. */
+export const OFFER_BREAK_MS = 90_000;
 export const OFFER_STOPPED_COOLDOWN_MS = 8_000;
 export const OFFER_MOVING_LIFETIME_MS = 20_000;
 export const OFFER_STOPPED_LIFETIME_MS = 60_000;
@@ -382,7 +387,9 @@ export function rideOfferTiming(input: {
   readonly speedMps: number | null;
   readonly nowMs: number;
   readonly lastOfferEndedAtMs: number | null;
-  /** The rider asked for an offer: no cooldown. */
+  /** When they last rode; `null` before they have set off. */
+  readonly lastRodeAtMs: number | null;
+  /** The rider asked for an offer: any time, no cooldown. */
   readonly requested: boolean;
 }): RideOfferTiming {
   if (input.speedMps === null || !Number.isFinite(input.speedMps)) {
@@ -390,9 +397,11 @@ export function rideOfferTiming(input: {
   }
   const stopped = input.speedMps < OFFER_STOPPED_SPEED_MPS;
   const lifetimeMs = stopped ? OFFER_STOPPED_LIFETIME_MS : OFFER_MOVING_LIFETIME_MS;
-  if (input.requested || input.lastOfferEndedAtMs === null) return { mayOffer: true, lifetimeMs };
-  const cooldown = stopped ? OFFER_STOPPED_COOLDOWN_MS : OFFER_MOVING_COOLDOWN_MS;
-  return { mayOffer: input.nowMs - input.lastOfferEndedAtMs >= cooldown, lifetimeMs };
+  if (input.requested) return { mayOffer: true, lifetimeMs };
+  // A whole ride is a choice for the kerb. On the move only a good road ahead speaks up.
+  const standing = stopped && (input.lastRodeAtMs === null || input.nowMs - input.lastRodeAtMs >= OFFER_BREAK_MS);
+  const cooled = input.lastOfferEndedAtMs === null || input.nowMs - input.lastOfferEndedAtMs >= OFFER_STOPPED_COOLDOWN_MS;
+  return { mayOffer: standing && cooled, lifetimeMs };
 }
 
 /** Parses `/api/catalog` routes into offer routes; anything malformed is dropped. */

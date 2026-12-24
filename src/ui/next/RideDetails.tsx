@@ -16,7 +16,7 @@ import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
 /** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel. */
-export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit }: {
+export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing }: {
   readonly card: RouteCardVm;
   readonly route: PlannerActiveRoute;
   readonly document: RideDocument;
@@ -34,6 +34,8 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   /** A ride with its own places is asked here when it leaves; a loop is asked with the rest of its question. */
   readonly asksWhen: boolean;
   readonly onEdit: () => void;
+  /** Takes the pen up again where a drawn ride ends. */
+  readonly onKeepDrawing: () => void;
 }) {
   const { bike } = document.intent;
   const range = bike.fuelRangeMiles;
@@ -44,6 +46,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   const between = stops.flatMap(({ ref, label }) => (ref.kind === "stop" ? [{ id: ref.stopId, label }] : []));
   return (
     <>
+      {document.intent.sketch === null ? null : <button type="button" className="og-next__row" onClick={onKeepDrawing} data-testid="next-keep-drawing"><Icon name="draw" />Keep drawing</button>}
       {between.length === 0 ? null : (
         <section aria-label="Stops">
           {between.map(({ id, label }) => (

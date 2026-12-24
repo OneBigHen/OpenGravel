@@ -27,6 +27,7 @@ import { createLiveActivitySync, type LiveActivityInput } from "@/application/na
 import { followingManeuverOf, liveManeuverOf } from "@/application/ride-session/ride-focus-view-model";
 import { haptic } from "@/infrastructure/native/native-feel";
 import { createClientFreeRideServices } from "@/application/free-ride/client-services";
+import { createGoodRoadsAround } from "@/application/free-ride/good-roads-around";
 import { parseOfferCatalog } from "@/application/free-ride/ride-offers";
 import {
   deriveLiveSuggestionWorkload,
@@ -240,7 +241,10 @@ export function RideClient({
         const entries = await library.listExploreRides?.() ?? [];
         return personalRideHistory(entries);
       },
+      goodRoads: createGoodRoadsAround(createHttpMapLayersSource(assetBasePath === undefined ? {} : { basePath: assetBasePath })),
     });
+    // Its own planner: measuring the way home must never cancel one the rider asked for.
+    const { returnPlanner: wayHomePlanner } = createClientFreeRideServices({ rides, geometry, providerFactory: createClientRouteCandidateProvider });
     const evaluateSuggestion = (
       navigation: NonNullable<ReturnType<typeof sessions.navigationState>>,
       lastSuggestionAt: string | null,
@@ -261,7 +265,7 @@ export function RideClient({
           novelty: unknownEvidence<number>("Ride history evidence is unknown."),
         },
       },
-      policy: { minimumMovingSpeedMps: 2, maximumAheadDeltaDegrees: 75, cooldownMs: 120_000 },
+      policy: { minimumMovingSpeedMps: 2, maximumAheadDeltaDegrees: 115, cooldownMs: 45_000 },
     }, signal);
     // Free Ride opportunities speak through the same voice as turns, and fall
     // silent with it when the rider mutes (COPILOT §6).
@@ -300,6 +304,7 @@ export function RideClient({
       },
       evaluateLiveSuggestion: evaluateSuggestion,
       returnPlanner,
+      estimateWayHome: (input) => getActivityMode() === "hike" ? Promise.resolve(null) : wayHomePlanner.estimate(input),
       reroutePlanner: createGuidedReroutePlanner({
         rides,
         geometry,
@@ -458,7 +463,7 @@ export function RideClient({
       },
     });
     return { rides, store, library, activitySync, safety };
-  }, [fixturePosition, homeLocation, pointer, localRoads]);
+  }, [assetBasePath, fixturePosition, homeLocation, pointer, localRoads]);
 
   useEffect(() => {
     safety.restore();
