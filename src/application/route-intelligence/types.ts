@@ -86,7 +86,12 @@ export interface MotorcycleAccess {
 
 export type RoadAuthorityGeometry =
   | { readonly type: "line"; readonly coordinates: readonly Coordinate[] }
-  | { readonly type: "point"; readonly coordinate: Coordinate };
+  | {
+      readonly type: "point";
+      readonly coordinate: Coordinate;
+      /** How near a route must pass to be on it, when the source is surer than a report by the roadside. */
+      readonly withinMeters?: number;
+    };
 
 export interface RoadAuthorityRecord {
   readonly sourceId: string;
@@ -124,6 +129,11 @@ export interface RoadAuthoritySourceInfo {
    * (designations such as MVUM).
    */
   readonly facet: "closures" | "access";
+  /**
+   * True when the source knows only one kind of closure (closed bridges). What
+   * it reports counts, but its silence never reads as "no closures".
+   */
+  readonly partial?: true;
   /**
    * Where this source can speak at all. Outside it the source says nothing,
    * which is unknown, never clear.

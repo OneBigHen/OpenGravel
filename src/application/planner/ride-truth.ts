@@ -269,6 +269,7 @@ function checkedLine(input: RideTruthInput): RideTruthLine {
     // No feed for the area is not a failure: saying "did not answer" on every
     // ride read as something broken (live QA, 2026-12-12). Still never "open".
     const reason = closures.reason ?? "";
+    if (/^No closure feed covers .*Checked: PennDOT closed bridges/.test(reason)) return { tone: "unknown", text: "Checked for closed PA bridges, not every closure" };
     if (/^No closure feed covers this route/.test(reason)) return { tone: "unknown", text: "No closure feed for this area" };
     if (/^No closure feed covers all of this route/.test(reason)) return { tone: "unknown", text: "Closures checked on part of this route only" };
     return { tone: "unknown", text: "Couldn't check closures right now" };

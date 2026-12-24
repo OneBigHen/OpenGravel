@@ -211,6 +211,7 @@ function matchRequest(
     shaping: [],
     profile: input.profile,
     avoidPolygons: [],
+    tracesLine: true,
     options: {
       includeAlternatives: false,
       avoidHighways: false,

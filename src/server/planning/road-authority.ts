@@ -4,7 +4,7 @@
  * Off unless `OGV_ROAD_AUTHORITY=on`: no deployment needs a new credential or
  * network dependency to plan (§17). When on, the sources that need no key
  * (USFS MVUM, PA Game Commission roads, PA DCNR seasonal forest roads,
- * NJ Fish & Wildlife WMA roads, and every keyless state WZDx feed in the
+ * NJ Fish & Wildlife WMA roads, PennDOT's closed bridges, and every keyless state WZDx feed in the
  * USDOT registry) are live; the Pennsylvania Turnpike WZDx feed is composed
  * only when `PTC_WZDX_API_KEY` is set, so a deployment without the key never
  * asks for it and never reports it as a failure.
@@ -19,10 +19,19 @@ import {
 } from "@/application/route-intelligence/coordinator";
 import type { RoadAuthoritySource } from "@/application/route-intelligence/road-authority-source";
 import type { AuthorityFeedSnapshot } from "@/application/route-intelligence/types";
+import type { Coordinate } from "@/domain/ride/types";
 import { createDcnrSeasonalRoadsSource } from "@/infrastructure/route-intelligence/pa-dcnr/dcnr-seasonal-source";
 import { createPgcSeasonalRoadsSource } from "@/infrastructure/route-intelligence/pa-pgc/pgc-source";
+import {
+  createClosedBridgeList,
+  createPaClosedBridgesSource,
+  type ClosedBridgeList,
+  type ClosedBridgeSnapshot,
+} from "@/infrastructure/route-intelligence/pa-bridges/closed-bridges";
 import { createNjWmaRoadsSource } from "@/infrastructure/route-intelligence/nj-wma/wma-road-source";
 import { createMvumSource } from "@/infrastructure/route-intelligence/usfs-mvum/mvum-source";
+import { graphHopperUrlFromEnv } from "@/infrastructure/routing/graphhopper/config";
+import { roadNameAt } from "@/infrastructure/routing/graphhopper/road-name-at";
 import { createWzdxRegistrySource, type WzdxRegistryListing, type WzdxRegistryStore } from "@/infrastructure/route-intelligence/wzdx/wzdx-registry-source";
 import { createWzdxSource } from "@/infrastructure/route-intelligence/wzdx/wzdx-source";
 
@@ -62,10 +71,49 @@ function wzdxStore(directory: string): WzdxRegistryStore {
   };
 }
 
+const userAgentFrom = (env: Env): string => env["NWS_USER_AGENT"]?.trim() || "OpenGravel (route intelligence)";
+const cacheDirectoryFrom = (env: Env): string | null => env["OGV_ROAD_AUTHORITY_CACHE_DIR"]?.trim() || null;
+const isOn = (env: Env): boolean => env["OGV_ROAD_AUTHORITY"]?.trim().toLowerCase() === "on";
+
+let sharedBridges: { readonly directory: string | null; readonly list: ClosedBridgeList } | null = null;
+
+/** One list for the closure check and the router, so a ride is planned and checked against the same bridges. */
+function closedBridges(env: Env): ClosedBridgeList {
+  const directory = cacheDirectoryFrom(env);
+  if (sharedBridges === null || sharedBridges.directory !== directory) {
+    sharedBridges = {
+      directory,
+      list: createClosedBridgeList({
+        userAgent: userAgentFrom(env),
+        roadNameAt: (at) => roadNameAt(graphHopperUrlFromEnv(env), at),
+        ...(directory === null ? {} : { store: fileStore<ClosedBridgeSnapshot>(directory, "pa-bridges") }),
+      }),
+    };
+  }
+  return sharedBridges.list;
+}
+
+/** The first plan after a start waits at most this long for the list. */
+const CLOSED_BRIDGES_WAIT_MS = 1_000;
+
+/** Bridges the router must go round, or `undefined` where road authority is off. */
+export function closedBridgeSpotsFromEnv(env: Env): (() => Promise<readonly Coordinate[]>) | undefined {
+  if (!isOn(env)) return undefined;
+  const list = closedBridges(env);
+  return async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const answer = await Promise.race([
+      list.read(),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), CLOSED_BRIDGES_WAIT_MS); }),
+    ]);
+    clearTimeout(timer);
+    return answer?.snapshot.bridges.map((bridge) => bridge.coordinate) ?? [];
+  };
+}
+
 export function roadAuthoritySourcesFromEnv(env: Env): readonly RoadAuthoritySource[] {
-  const userAgent = env["NWS_USER_AGENT"]?.trim() || "OpenGravel (route intelligence)";
-  const cacheDirectory = env["OGV_ROAD_AUTHORITY_CACHE_DIR"]?.trim();
-  const directory = cacheDirectory === undefined || cacheDirectory === "" ? null : cacheDirectory;
+  const userAgent = userAgentFrom(env);
+  const directory = cacheDirectoryFrom(env);
   const ptcKey = env["PTC_WZDX_API_KEY"]?.trim();
   const sources: RoadAuthoritySource[] = [
     createMvumSource({
@@ -75,6 +123,7 @@ export function roadAuthoritySourcesFromEnv(env: Env): readonly RoadAuthoritySou
     createPgcSeasonalRoadsSource(),
     createDcnrSeasonalRoadsSource(),
     createNjWmaRoadsSource(),
+    createPaClosedBridgesSource(closedBridges(env)),
     // Every keyless state feed in the USDOT registry (NJ, NY, MD, DE, NC,
     // New England and ~20 more).
     createWzdxRegistrySource({
@@ -111,8 +160,7 @@ export function roadAuthorityFromEnv(env: Env): RoadAuthorityCoordinator | null 
     env["PTC_WZDX_API_KEY"] === undefined ? "" : "ptc",
   ].join("|");
   if (shared?.key !== key) {
-    const on = env["OGV_ROAD_AUTHORITY"]?.trim().toLowerCase() === "on";
-    shared = { key, coordinator: on ? createRoadAuthorityCoordinator({ sources: roadAuthoritySourcesFromEnv(env) }) : null };
+    shared = { key, coordinator: isOn(env) ? createRoadAuthorityCoordinator({ sources: roadAuthoritySourcesFromEnv(env) }) : null };
   }
   return shared.coordinator;
 }

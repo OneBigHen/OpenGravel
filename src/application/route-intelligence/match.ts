@@ -190,7 +190,7 @@ export function matchDesignated(route: RouteIndex, roads: readonly DesignatedRoa
 
 export function matchRecord(route: RouteIndex, geometry: RoadAuthorityGeometry): RouteMatch {
   if (geometry.type === "point") {
-    const near = route.passesWithin(geometry.coordinate, NEAR_POINT_METERS);
+    const near = route.passesWithin(geometry.coordinate, geometry.withinMeters ?? NEAR_POINT_METERS);
     return { strength: near ? "touches" : "none", overlapMeters: 0 };
   }
   if (geometry.coordinates.length < 2) return { strength: "none", overlapMeters: 0 };
