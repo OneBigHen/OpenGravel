@@ -1,0 +1,86 @@
+"use client";
+
+/**
+ * "Draw a route" on the home: the planner comes up with the pen already armed
+ * on a blank map, and the home comes back once the drawn ride is on roads.
+ * Cancel puts back the ride that was there, so a drawing never replaces it.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useStore } from "zustand";
+
+import { clearToBlank } from "@/ui/next/useRideAsk";
+import { plannerUiStore } from "@/ui/stores/planner-ui-store";
+import type { PlanningSessionStore } from "@/ui/stores/planning-session-store";
+import type { RideDocumentStore } from "@/ui/stores/ride-document-store";
+
+export type DrawKind = "new" | "extend";
+
+export function useDrawFromHome({ rideDocumentStore, planningSessionStore, riding, open, setEditing, onNoPlanner }: {
+  readonly rideDocumentStore: RideDocumentStore;
+  readonly planningSessionStore: PlanningSessionStore;
+  /** Whether this ride is being ridden right now. */
+  readonly riding: (rideId: string) => Promise<boolean>;
+  /** Fetches the planner that holds the pen. */
+  readonly open: () => Promise<unknown>;
+  readonly setEditing: (editing: boolean) => void;
+  readonly onNoPlanner: (failed: boolean) => void;
+}): { readonly draw: (kind: DrawKind) => void; readonly penOut: boolean } {
+  const penOut = useStore(plannerUiStore, (state) => state.activeTool === "sketch");
+  const stop = useRef<(() => void) | null>(null);
+  const [trip, setTrip] = useState<{ readonly entry: string | null; readonly revision: number; readonly sketch: string | null } | null>(null);
+
+  const draw = useCallback((kind: DrawKind): void => {
+    onNoPlanner(false);
+    void open().then(async () => {
+      // A ride still being ridden stays itself: the drawing goes on a copy.
+      if (await riding(String(rideDocumentStore.getState().document.rideId))) await rideDocumentStore.getState().keepMyCopy();
+      const { revision, history } = rideDocumentStore.getState().document;
+      const entry = history.entries[history.cursor]?.entryId ?? null;
+      if (kind === "new") planningSessionStore.getState().cancel();
+      if (kind === "new") clearToBlank(rideDocumentStore);
+      // The drawing the pen starts from: a new one starts from none, whatever the last ride had.
+      setTrip({ entry: kind === "new" ? entry : null, revision, sketch: rideDocumentStore.getState().document.intent.sketch?.id ?? null });
+      plannerUiStore.getState().requestPen(kind);
+      setEditing(true);
+    }, () => onNoPlanner(true));
+  }, [onNoPlanner, open, riding, rideDocumentStore, planningSessionStore, setEditing]);
+
+  useEffect(() => {
+    if (trip === null) return;
+    const home = (): void => { stop.current?.(); stop.current = null; setTrip(null); setEditing(false); };
+    const unsubscribe = plannerUiStore.subscribe((now, before) => {
+      if (before.activeTool !== "sketch" || now.activeTool === "sketch") return;
+      unsubscribe();
+      // After the planner's own Done or Cancel has finished what it does.
+      queueMicrotask(() => {
+        const { document } = rideDocumentStore.getState();
+        if ((document.intent.sketch?.id ?? null) === trip.sketch) {
+          // Cancelled: the ride that was here comes back, with its own line.
+          // Back to the step the ride stood at: the planner may have added its own since (the phone's location).
+          const at = (): string | null => { const { history } = rideDocumentStore.getState().document; return history.entries[history.cursor]?.entryId ?? null; };
+          let undone = false;
+          while (trip.entry !== null && at() !== trip.entry && rideDocumentStore.getState().undo() !== null) undone = true;
+          const back = rideDocumentStore.getState().document;
+          home();
+          if (undone) void planningSessionStore.getState().begin({ rideId: back.rideId, rideRevision: back.revision, intent: back.intent, backTo: trip.revision });
+          return;
+        }
+        // Done: home once the line is on roads. A failed plan stays here, where the drawing can be fixed.
+        const arrived = (): boolean => {
+          const { snapshot } = planningSessionStore.getState();
+          const bundle = snapshot.committedBundle;
+          if (snapshot.error !== null) { stop.current?.(); setTrip(null); return true; }
+          if (bundle === null || bundle.rideId !== document.rideId || bundle.rideRevision !== document.revision) return false;
+          home();
+          return true;
+        };
+        if (!arrived()) stop.current = planningSessionStore.subscribe(() => { arrived(); });
+      });
+    });
+    return unsubscribe;
+  }, [trip, rideDocumentStore, planningSessionStore, setEditing]);
+  useEffect(() => () => stop.current?.(), []);
+
+  return { draw, penOut };
+}

@@ -56,7 +56,7 @@ export type SketchPanelProjection = Omit<
 >;
 
 /** Where snap-as-you-go stands for the draft on screen (OGV-D-285). */
-export type SketchSnapStatus = "snapping" | "snapped" | null;
+export type SketchSnapStatus = "snapping" | "snapped" | "failed" | null;
 
 export interface PlannerSketchAuthoring {
   readonly draft: SketchDraftState;
@@ -114,6 +114,8 @@ export function usePlannerSketch(input: {
     if (planning.identity.planningGeneration === latest && isPlanningInFlight(planning.phase)) {
       return "snapping";
     }
+    // Said out loud: a preview that fails leaves the map looking as if nothing happened.
+    if (planning.identity.planningGeneration === latest && planning.error !== null) return "failed";
     return isSketchPreviewBundle(planning.committedBundle ?? planning.lastGoodBundle, previewGenerations)
       ? "snapped"
       : null;
@@ -190,11 +192,10 @@ export function usePlannerSketch(input: {
     if (ui.activeTool === "sketch") return;
     discardPreviewPayloads();
     ui.resetSketchPreviewGenerations();
-    ui.setSketchEndpointPolicy(
-      document.intent.start === null && document.intent.finish === null
-        ? "derive"
-        : "preserve-existing",
-    );
+    // Where the phone happens to be is not an end the rider chose: with only
+    // that, the ride starts and finishes where the line does.
+    const chosenStart = document.intent.start !== null && document.intent.start.provenance.type !== "gps";
+    ui.setSketchEndpointPolicy(chosenStart || document.intent.finish !== null ? "preserve-existing" : "derive");
     ui.setSketchTool(true);
     // The drawing bar floats over the map: keep the sheet out of the way.
     ui.setSheetDetent("peek");
@@ -223,6 +224,13 @@ export function usePlannerSketch(input: {
     ui.setSketchTool(true);
     ui.setSketchDraft({ strokes, active: null, undone: [] });
   }, [discardPreviewPayloads, document, geometryStore, plannerUiStore]);
+  const penRequest = useStore(plannerUiStore, (state) => state.penRequest);
+  useEffect(() => {
+    if (penRequest === null) return;
+    plannerUiStore.getState().requestPen(null);
+    if (penRequest === "extend") void extend();
+    else startDrawing();
+  }, [penRequest, extend, startDrawing, plannerUiStore]);
   const undo = useCallback((): void => {
     const ui = plannerUiStore.getState();
     ui.setSketchDraft(undoSketchedStroke(ui.sketchDraft));

@@ -59,7 +59,7 @@ export interface MapEditBarProps {
   /** True while the next tap places a stop. */
   readonly placingStop: boolean;
   readonly strokes: number;
-  readonly snapStatus: "snapping" | "snapped" | null;
+  readonly snapStatus: "snapping" | "snapped" | "failed" | null;
   /** True on a coarse pointer (touch), where the line is grabbed by a hold. */
   readonly touch: boolean;
   readonly onDraw: () => void;
@@ -120,10 +120,12 @@ export function MapEditBar(props: MapEditBarProps) {
 
   if (drawing) {
     const status =
-      props.snapStatus === "snapping"
+      props.snapStatus === "failed"
+        ? "No roads found for that. Undo and try again"
+        : props.snapStatus === "snapping"
         ? "Finding roads…"
         : props.strokes === 0
-          ? hiking ? "Trace your hike on the map" : "Trace your ride on the map"
+          ? hiking ? "Trace your hike on the map" : props.touch ? "Draw with one finger. Two move the map" : "Trace your ride on the map"
           : props.snapStatus === "snapped"
             ? "On roads. Keep drawing or tap Done"
             : "Keep drawing, or tap Done";

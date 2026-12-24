@@ -1179,6 +1179,17 @@ describe("sketch commands", () => {
     expect(cleared.document.intent.sketch).toBeNull();
   });
 
+  it("a drawing over a generated loop is ridden end to end, from the line's own start", () => {
+    const here: RidePoint = { id: newPointId(), kind: "start", coordinate: COORD_A, provenance: { type: "gps", accuracyMeters: 8, observedAt: NOW } };
+    const picked: RidePoint = { ...here, provenance: MAP };
+    const draw = (start: RidePoint, endpointPolicy: SketchIntent["endpointPolicy"]) => {
+      const document = fixture({ shape: "loop", start });
+      return expectApplied(applyRideCommand(document, { ...base(document), type: "sketch.commit", sketch: sketch({ endpointPolicy }) })).document.intent;
+    };
+    expect(draw(here, "derive")).toMatchObject({ shape: "destination", start: null });
+    expect(draw(picked, "preserve-existing")).toMatchObject({ shape: "destination", start: picked });
+  });
+
   it("treats committing an identical sketch as a no-op", () => {
     const existing = sketch();
     const document = fixture({ sketch: existing });

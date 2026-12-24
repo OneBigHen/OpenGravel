@@ -724,7 +724,7 @@ export function PlannerWorkspace({
 
   const upgradeToast = useRouteUpgradeToast({
     document,
-    snapshot: planningSnapshot,
+    snapshot: activeTool === "sketch" ? { ...planningSnapshot, upgrade: null } : planningSnapshot, // under the pen a better preview has nothing to undo
     onUndo: (routeId) => planningSessionStore.getState().selectRoute(routeId),
   });
   const hikeActivity = usePlannerHikeActivity(document, rideDocumentStore, planningSessionStore, session, selectedCandidate, activeTool === "sketch", sketchPanelProps), plannedHike = usePlannedHikeSummary(hikeActivity, plannerUiStore, breadcrumbBar);

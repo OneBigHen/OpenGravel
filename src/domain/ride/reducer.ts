@@ -864,7 +864,12 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
     }
 
     case "sketch.commit":
-      return applyChange({ ...intent, sketch: command.sketch, ...noBreadcrumb(intent) }, true);
+      // A drawn line is ridden end to end: the router's round trip cannot carry
+      // one, so a loop that is drawn over is no longer a generated loop.
+      // Nor is where the phone happened to be its start, when the line has its own.
+      return applyChange({ ...intent, shape: intent.shape === "loop" ? "destination" : intent.shape,
+        start: command.sketch.endpointPolicy === "derive" && intent.start?.provenance.type === "gps" ? null : intent.start,
+        sketch: command.sketch, ...noBreadcrumb(intent) }, true);
 
     case "sketch.clear":
       return applyChange({ ...intent, sketch: null }, true);

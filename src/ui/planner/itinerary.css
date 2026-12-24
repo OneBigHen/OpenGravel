@@ -928,26 +928,13 @@
   }
 }
 
-/* Drawing on a phone: the toolbar stops short of the Layers / 3D / Locate
-   column (it sat under 3D, which covered Done), so Undo, Clear and Cancel show
-   as icons; their words stay as the accessible names. */
+/* Drawing on a phone: the map and the pen's own bar, under the thumb. The
+   sheet, the From / To card and the tabs step aside until Done or Cancel. */
 @media (max-width: 760px) {
-  .og-planner .og-planner__map-slot > .og-editbar[data-mode="drawing"] {
-    right: calc(var(--og-space-4) + var(--og-touch) + var(--og-space-2));
-  }
-  .og-planner__map-slot > .og-editbar[data-mode="drawing"] .og-editbar__btn:not(.og-editbar__btn--go) {
-    min-width: var(--og-touch);
-    padding: 0;
-    justify-content: center;
-  }
-  .og-planner__map-slot > .og-editbar[data-mode="drawing"] .og-editbar__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
+  .og-planner:has(.og-editbar[data-mode="drawing"]) :is(.og-planner__dock, .og-trip, .og-top-search, .og-near-rides, .og-planner__nav-shell) { display: none; }
+  .og-planner .og-planner__map-slot > .og-editbar[data-mode="drawing"] { display: grid; top: auto; right: var(--og-space-3); bottom: max(var(--og-safe-bottom), var(--og-space-3)); left: var(--og-space-3); }
+  .og-planner__map-slot > .og-editbar[data-mode="drawing"] .og-editbar__btn { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 0; }
+  .og-planner__map-slot > .og-editbar[data-mode="drawing"] .og-editbar__btn--go { flex-grow: 1.6; }
 }
 
 /* The breadcrumb tools are one compact glass card that stops short of the

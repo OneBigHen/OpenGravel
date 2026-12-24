@@ -58,6 +58,7 @@ import { createShareRepository } from "@/infrastructure/storage/share-repository
 import { createPublishedShareRepository } from "@/infrastructure/storage/published-share-repository";
 import type { AdvisorProposalClient } from "@/application/advisor/ports/advisor-proposal-client";
 import { useActivityMode } from "@/ui/stores/activity-mode";
+import { useDrawFromHome } from "@/ui/next/useDrawFromHome";
 import { useUiLayout } from "@/ui/stores/ui-layout";
 import { RideAdvisorProvider, type AdvisorAppliedNext } from "@/ui/planner/RideAdvisor";
 import { isPlanningInFlight, nextPlacementTarget } from "@/application/planner/planner-view-model";
@@ -454,6 +455,7 @@ export function PlannerClient({
   // The home stays up until the planner is really here: with no signal on a first visit it may not come.
   const [noPlanner, setNoPlanner] = useState(false);
   const edit = useCallback((): void => { setNoPlanner(false); loadWorkspace().then(() => setEditing(true), () => setNoPlanner(true)); }, []);
+  const { draw, penOut } = useDrawFromHome({ rideDocumentStore, planningSessionStore, riding: rideInProgress, open: loadWorkspace, setEditing, onNoPlanner: setNoPlanner });
   // The old planner is a second away, not in everyone's first download; fetched once the home is up, so it is there with no signal too.
   useEffect(() => { const timer = window.setTimeout(() => { loadWorkspace().catch(() => undefined); }, 4_000); return () => window.clearTimeout(timer); }, []);
   // One set of props for both faces of the planner: they draw the same ride.
@@ -485,12 +487,12 @@ export function PlannerClient({
       <InstalledOfflineAreasProvider regions={offlineRegions}>
         <RidePacksProvider value={ridePacks}>
           {next && !editing ? (
-            <NextPlanner {...planner} onEdit={edit} />
+            <NextPlanner {...planner} onEdit={edit} onDraw={draw} />
           ) : (
             <PlannerWorkspace {...planner} />
           )}
           {next && !editing && noPlanner ? <button type="button" className="og-next-return" role="alert" onClick={edit}>That needs a signal the first time. Try again</button> : null}
-          {next && editing ? <button type="button" className="og-next-return" data-testid="next-return" onClick={() => setEditing(false)}>Done, show my ride</button> : null}
+          {next && editing && !penOut ? <button type="button" className="og-next-return" data-testid="next-return" onClick={() => setEditing(false)}>Done, show my ride</button> : null}
         </RidePacksProvider>
       </InstalledOfflineAreasProvider>
     </RideAdvisorProvider>

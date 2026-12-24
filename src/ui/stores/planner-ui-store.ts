@@ -215,6 +215,9 @@ export interface PlannerUiState {
    */
   readonly sketchEndpointPolicy: SketchEndpointPolicy;
   readonly setSketchEndpointPolicy: (policy: SketchEndpointPolicy) => void;
+  /** The home asked for the pen: the planner arms it as soon as it is up. */
+  readonly penRequest: "new" | "extend" | null;
+  readonly requestPen: (request: "new" | "extend" | null) => void;
   /** The sketch validator's refusal, shown in the panel, or `null`. */
   readonly sketchError: string | null;
   readonly setSketchError: (message: string | null) => void;
@@ -417,6 +420,8 @@ export function createPlannerUiStore(
     sketchEndpointPolicy: "derive",
     setSketchEndpointPolicy: (policy: SketchEndpointPolicy): void =>
       set({ sketchEndpointPolicy: policy }),
+    penRequest: null,
+    requestPen: (penRequest): void => set({ penRequest }),
     sketchError: null,
     setSketchError: (message: string | null): void => set({ sketchError: message }),
     sketchPreviewGenerations: [],

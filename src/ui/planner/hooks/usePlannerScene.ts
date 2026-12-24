@@ -105,6 +105,10 @@ export function usePlannerScene(input: MapSceneInput & { readonly routeCards?: r
       placementTool !== "idle" ||
       (selectedObject?.kind === "point" &&
         document.intent.shaping.some((anchor) => anchor.id === selectedObject.pointId));
-    return sceneAtRest(projected, editing);
+    const shown = sceneAtRest(projected, editing);
+    // Under the pen only the road the line snapped to is shown: other options and
+    // their labels would sit on top of the drawing.
+    if (activeTool !== "sketch" || shown.selectedRouteId === null) return shown;
+    return { ...shown, routes: shown.routes.filter((route) => route.id === shown.selectedRouteId).map((route) => ({ ...route, label: undefined })) };
   }, [document, session, selectedObject, preview, previewArea, previewSpan, previewSketch, changedSpan, readGeometry, riderPosition, daylight, routeNames, refineEditing, activeTool, placementTool]);
 }

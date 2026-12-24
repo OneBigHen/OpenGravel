@@ -27,6 +27,7 @@ import { waypointsFromIntent } from "@/application/library/library-service";
 import { settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
+import { buildSketchCorridor } from "@/application/planner/sketch-corridor";
 import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
@@ -72,6 +73,8 @@ const AT_REST = { refineEditing: false, activeTool: "pan", placementTool: "idle"
 type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspaceProps, "rideDocumentStore" | "planningSessionStore">> & {
   /** Opens today's planner on this same ride. */
   readonly onEdit: () => void;
+  /** Opens it with the pen armed: a new drawing, or more of this one. */
+  readonly onDraw: (kind: "new" | "extend") => void;
 };
 
 function SaveButton({ name, onKeep, onSaved, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & {
@@ -94,7 +97,7 @@ function SaveButton({ name, onKeep, onSaved, ...input }: Omit<Parameters<typeof 
 
 export function NextPlanner({
   rideDocumentStore, planningSessionStore, mapHostFactory, basemap = "empty", libraryService, assetBasePath, geometryStore,
-  rideActions, places, shareService, preparationProviders, bikes = [], onEdit,
+  rideActions, places, shareService, preparationProviders, bikes = [], onEdit, onDraw,
 }: NextPlannerProps) {
   const router = useRouter();
   const document = useStore(rideDocumentStore, (state) => state.document);
@@ -108,17 +111,19 @@ export function NextPlanner({
   const mapRetryToken = useStore(plannerUiStore, (state) => state.mapRetryToken);
   const { placeNameFor, riderPosition, locateMe, locateStart, quietFix, opening, composerSearch } = usePlannerPlaces({ document, rideDocumentStore, plannerUiStore, places });
   const { session, showingSketchPreview } = usePlannerVisibleSession({ document, snapshot, plannerUiStore });
-  const { readGeometry } = usePlannerGeometryCache({ document, geometryStore, sessionGeometry: geometry });
+  const { readGeometry, sketchStrokeGeometry } = usePlannerGeometryCache({ document, geometryStore, sessionGeometry: geometry });
   const { activeRoute, selectedCandidate } = usePlannerActiveRoute({ session, geometry });
+  // A drawn ride has no authored ends: its line supplies them.
+  const sketchDerivedEndpoints = useMemo(() => (document.intent.sketch === null || sketchStrokeGeometry.length === 0 ? null : buildSketchCorridor(sketchStrokeGeometry).derivedEndpoints), [document.intent.sketch, sketchStrokeGeometry]);
   // The rides on the cards, in the order they stand.
   const [order, setOrder] = useState<readonly RouteCandidateId[]>([]);
-  const { viewModel } = usePlannerViewModel({ heldRouteIds: order, document, session, sketchDerivedEndpoints: null, placeNameFor, routeLine: activeRoute, bikes });
+  const { viewModel } = usePlannerViewModel({ heldRouteIds: order, document, session, sketchDerivedEndpoints, placeNameFor, routeLine: activeRoute, bikes });
   const { markRevisionAttempted } = usePlannerAnswerLifecycle({
     document, session: snapshot, geometry, routeCardCount: viewModel.routeCards.length,
     restored: restoreStatus.state === "restored", planningSessionStore, plannerUiStore,
   });
   const restoring = restoreStatus.state === "loading";
-  const plan = usePlanCommand({ document, markRevisionAttempted, planningSessionStore, restoreSettled: !restoring });
+  const plan = usePlanCommand({ document, markRevisionAttempted, planningSessionStore, restoreSettled: !restoring, sketchDerivedEndpoints });
   const scene = usePlannerScene({ document, session, uiState: { selectedObject: null }, preview: null, readGeometry, riderPosition }, AT_REST);
 
   const planning = isPlanningInFlight(session.phase);
@@ -160,7 +165,7 @@ export function NextPlanner({
 
   // "Home after dark" is arithmetic, so every card can say it before any forecast lands.
   const minute = useMinuteClock(rides.length > 0 || document.intent.departure.kind === "future");
-  const start = document.intent.start?.coordinate ?? null;
+  const start = document.intent.start?.coordinate ?? sketchDerivedEndpoints?.start ?? null;
   const later = minute === null ? null : leavesLater(document.intent.departure, Date.parse(minute));
   const leaving = later ?? minute;
   const sunset = useMemo(() => (leaving === null || start === null ? null : sunsetOnDepartureDay(start, leaving)?.sunset ?? null), [leaving, start]);
@@ -269,8 +274,8 @@ export function NextPlanner({
 
   // --- start ----------------------------------------------------------------
   const rideHandoff = useMemo(() => buildRideHandoff({
-    document, bundle, selectedCandidate, hasRouteLine: activeRoute !== null, sketchPreview: showingSketchPreview, sketchDerivedEndpoints: null,
-  }), [document, bundle, selectedCandidate, activeRoute, showingSketchPreview]);
+    document, bundle, selectedCandidate, hasRouteLine: activeRoute !== null, sketchPreview: showingSketchPreview, sketchDerivedEndpoints,
+  }), [document, bundle, selectedCandidate, activeRoute, showingSketchPreview, sketchDerivedEndpoints]);
   const offlineRoute = useMemo(() => selectedOfflineRoute(document, session, geometry), [document, session, geometry]);
   const [rideOpen, setRideOpen] = useState(false);
   useEffect(() => {
@@ -318,7 +323,7 @@ export function NextPlanner({
   // A named ride says its name on its card; the pill then only offers others.
   const askWords = askLabel(minute === null ? { ...currentAsk, leaveAt: null } : currentAsk, Date.parse(minute ?? ""));
   const via = viewModel.itinerary.find((row) => row.kind === "stop")?.label;
-  const title = document.title !== null ? "Find other rides" : loop && via !== undefined ? viaWords(via) : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
+  const title = document.title !== null || document.intent.sketch !== null ? "Find other rides" : loop && via !== undefined ? viaWords(via) : loop || document.intent.start === null ? askWords : viewModel.finishLabel;
   const waiting = restoring || opening || locating || setting || planning || (bundle !== null && stale && session.error === null && viewModel.canPlan);
   // A ride with its own places is planned as it is, never swapped for a loop.
   const ownRide = !isBlank(document);
@@ -427,7 +432,7 @@ export function NextPlanner({
         </div>
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
-            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit}
+            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit} onKeepDrawing={() => onDraw("extend")}
             onAddStop={joinStop} onFindStop={composerSearch === undefined ? undefined : () => setFinding("stop")} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id); }} /> : null}
         </div>
       </section>
@@ -440,7 +445,7 @@ export function NextPlanner({
         ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop",
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); joinStop(place.coordinate, place.name); } }}
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setLevel("low"); void goTo(place); }} /> : null}
-      {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onEdit={onEdit}
+      {asking ? <AskPanel ask={currentAsk} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new"); }}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
         onFreeRide={freeRide === undefined ? undefined : () => {
           setAsking(false);

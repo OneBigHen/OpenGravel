@@ -629,6 +629,9 @@ the primary button.
   one button in the top header, never over the rider's arrow), what is around (the map stands two levels further back, rated
   roads lit and tappable with "Ride this road"), and how far is home (a small pill, bottom left, that takes you there). An
   offer nobody asked for goes when the rider sets off without it.
+- 2026-12-24 "Draw a route" hands the rider the pen on a blank map. On a phone only the map and Undo, Clear, Cancel,
+  Done (at the thumb) are on screen; one finger draws, two move the map. Done comes home with the ride, which starts
+  where the line starts; Cancel brings back the ride that was there.
 
 ## Open proposals
 
