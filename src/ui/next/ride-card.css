@@ -36,6 +36,6 @@
 .og-next__ask .og-next__back-at [aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 2px var(--og-selected-ring); }
 @media (max-width: 360px) {
   .og-next--home .og-next__pager .og-next__card { padding-inline: 7px; }
-  .og-next__pager .og-next__mi, .og-next__choices .og-next__mi { display: none; }
+  .og-next__pager .og-next__mi { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .og-next .og-next__pager .og-next__card--wait { animation: none; } }

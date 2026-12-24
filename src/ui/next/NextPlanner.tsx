@@ -20,9 +20,9 @@ import { drawnRoutesKey, sceneExtent, type MapExtent } from "@/application/map/b
 import type { MapIntent, MapObjectRef, MapPointAction } from "@/application/map/types";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { selectedOfflineRoute } from "@/application/offline/selected-offline-route";
-import { fitWords, homeByOf, homeFit, ONE_STOP_MINUTES, setHomeBy, subscribeHomeBy } from "@/application/planner/home-by";
+import { fitWords, homeByOf, homeFit, isOver, ONE_STOP_MINUTES, setHomeBy, stoppedMinutes, subscribeHomeBy } from "@/application/planner/home-by";
 import { lingerSeconds } from "@/application/planner/arrive-by";
-import { clockWords, endWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
+import { clockWords, dayWords, endWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { formatDuration, METERS_PER_MILE } from "@/application/planner/measurements";
 import { MAX_ROUTE_CARDS, isPlanningInFlight } from "@/application/planner/planner-view-model";
 import { fullName, minutesAfterDark, rideOrder, rideSetWords, tasteOf, viaWords } from "@/application/planner/ride-set";
@@ -30,7 +30,7 @@ import { waypointsFromIntent } from "@/application/library/library-service";
 import { longestUnpaved, onLine, stretchExtent, type Stretch } from "@/application/planner/stretch-extent";
 import { milesWords } from "@/application/planner/surface-facts";
 import { chainage, pointAlong } from "@/application/ride-session/rejoin-splice";
-import { settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
+import { distanceToRideStartMeters, needsApproach, settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
 import { buildSketchCorridor } from "@/application/planner/sketch-corridor";
@@ -179,8 +179,10 @@ export function NextPlanner({
   // While more may come the first ride is already A, so it never changes its look when they do.
   const lettered = rides.length > 1 || planning;
   const none = useMemo(() => (planning ? null : noGravel(rides.map(({ card }) => card), taste, loop)), [planning, rides, taste, loop]);
+  const { rideId } = document;
+  const noted = useSyncExternalStore(subscribeHomeBy, () => homeByOf(String(rideId)), () => null);
   // Never offered in place of a ride with the rider's own places in it.
-  const more = useMoreGravel(document, none !== null && !isOwn(document) && homeByOf(String(document.rideId)) === null);
+  const more = useMoreGravel(document, none !== null && !isOwn(document) && noted === null);
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
@@ -203,15 +205,18 @@ export function NextPlanner({
   const chosenMeters = ride?.card.distanceMeters;
   useEffect(() => { if (missed && !restoring) void leaveAt(null, exactLine, chosenLine); }, [missed, restoring, exactLine, leaveAt, chosenLine]);
   // A ride that starts far away has its own clock, from its start.
-  const { rideId } = document;
   const leavesNow = document.intent.departure.kind === "now";
   const toStart = useMemo(() => (leavesNow ? toStartLine(String(rideId)) : null), [leavesNow, rideId]);
   // Back by a time: what is left over on each ride, from its own seconds and the clock. Nothing is planned again for it.
   // A ride whose start is far away has no known time home, so it never says it fits.
-  const noted = useSyncExternalStore(subscribeHomeBy, () => homeByOf(String(rideId)), () => null);
-  const home = loop && toStart === null && leaving !== null && noted !== null && Date.parse(noted.at) > Date.parse(leaving) ? noted : null;
+  // Leaving now counts from the end of this minute, so the clock never gives a rider time they do not have.
+  const leavesMs = leaving === null ? null : Date.parse(leaving) + (later === null ? 60_000 : 0);
+  const due = loop && leavesMs !== null && noted !== null && !isOver(noted, leavesMs) ? noted : null;
+  const farStart = toStart !== null || (leavesNow && start !== null && riderPosition !== null && needsApproach(distanceToRideStartMeters(riderPosition.coordinate, start)));
+  const home = farStart ? null : due;
   const standing = useMemo(() => lingerSeconds(document.intent.stops), [document.intent.stops]);
-  const fitOf = (seconds: number | undefined) => (home === null || leaving === null ? null : homeFit(home, Date.parse(leaving), seconds, standing));
+  const fitOf = (seconds: number | undefined) => (home === null || leavesMs === null ? null : homeFit(home, leavesMs, seconds, standing));
+  const stopped = home === null ? 0 : stoppedMinutes(home, standing);
   const fits = rides.map(({ card }) => fitOf(card.durationSeconds));
   const fit = fits[chosen] ?? null;
   const sunsetFor = useCallback((leaveAt: string | null): string | null => (start === null ? null : sunsetOnDepartureDay(start, leaveAt ?? new Date().toISOString())?.sunset ?? null), [start]);
@@ -368,7 +373,7 @@ export function NextPlanner({
     // Asked to start by itself from its own page: from here on it waits for the rider's Start.
     if (answer === false) settleAutoStart(String(rideDocumentStore.getState().document.rideId));
     return answer;
-  }, [askRoads, inProgress, riding, rideDocumentStore]);
+  }, [askRoads, inProgress, riding, rideDocumentStore, setStartError]);
   const { rideStart, handleStartPressed } = usePlannerStartRide({ rideActions, rideHandoff, sketchPanelProps: NO_SKETCH, sketchError: null, session, document, mayStart });
   const freeRide = rideActions?.freeRide;
 
@@ -489,11 +494,11 @@ export function NextPlanner({
               <p>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (ownRide ? "Not planned yet." : openingRides.length > 0 ? "New loops from your door, or tap one of the best on the map." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
-          {home === null || rides.length === 0 ? null : <div className="og-next__clock" data-testid="next-clock">
-            <button type="button" onClick={() => setAsking(true)}>Back by <b>{clockWords(home.at)}</b>{home.stopMinutes === 0 ? "" : `, ${home.stopMinutes} min stopped`}</button>
-            {fits.every((each) => each?.verdict === "late")
+          {due === null || rides.length === 0 ? null : <div className="og-next__clock" data-testid="next-clock">
+            <button type="button" onClick={() => setAsking(true)}>Back by <b>{clockWords(due.at)}</b>{leaving === null || dayWords(due.at, Date.parse(leaving)) === "Today" ? "" : ` ${dayWords(due.at, Date.parse(leaving)).toLowerCase()}`}{home === null ? ". The ride to its start is not counted" : stopped === 0 ? "" : `, ${stopped}\u00a0min\u00a0stopped`}</button>
+            {home === null ? null : fits.every((each) => each?.verdict === "late")
               ? <button type="button" data-testid="next-clock-shorter" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Shorter rides</button>
-              : <button type="button" data-testid="next-clock-stop" onClick={() => setHomeBy(String(rideId), { ...home, stopMinutes: home.stopMinutes + ONE_STOP_MINUTES })}>+{ONE_STOP_MINUTES} min stop</button>}
+              : <button type="button" data-testid="next-clock-stop" onClick={() => setHomeBy(String(rideId), { ...home, stopMinutes: stopped + ONE_STOP_MINUTES })}>+{ONE_STOP_MINUTES} min stop</button>}
           </div>}
           {none !== null ? <p className="og-next__none" data-testid="next-no-gravel"><span>{none}</span>
             {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt", homeBy: null }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}

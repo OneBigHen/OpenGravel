@@ -93,7 +93,7 @@ export function RideCard({ card, letter, fact, best, fit, words, warning, chosen
   const unknown = unknownMilesWords(card.surfaceMeters);
   const asked = fact.value === null ? fact.unit : `${fact.value} ${fact.unit}`;
   const length = formatDistance(card.distanceMeters ?? Number.NaN);
-  const spare = fit === null ? null : `${formatDuration(Math.abs(fit.spareMinutes) * 60)} ${fit.verdict === "late" ? "late" : "to spare"}`;
+  const spare = fit === null ? null : `${formatDuration(Math.abs(fit.spareMinutes) * 60)} ${fit.verdict === "late" ? "late" : fit.verdict === "tight" ? "to spare, less than you wanted" : "to spare"}`;
   const label = [letter === null ? null : `Ride ${letter}`, words.name, words.via, formatDuration(card.durationSeconds ?? Number.NaN), length,
     // What the rides are compared by is said too, unless the surface or the length already says it.
     /bends/.test(fact.unit) ? asked : null, surface, spare, warning ?? words.reason].filter(Boolean).join(", ");

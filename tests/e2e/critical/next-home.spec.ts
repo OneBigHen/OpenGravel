@@ -372,7 +372,7 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
     const spare = async (): Promise<number> => {
       const text = await cards(page).first().innerText();
-      const [, hours, minutes, only, word] = /(?:(\d+):(\d\d)|(\d+) min) (spare|late)/.exec(text)!;
+      const [, hours, minutes, only, word] = /(?:(\d+):(\d\d)|(\d+) min),? (spare|late|tight)/.exec(text)!;
       return (hours === undefined ? Number(only) : Number(hours) * 60 + Number(minutes)) * (word === "late" ? -1 : 1);
     };
     const before = await spare();
@@ -385,6 +385,11 @@ test.describe("the redesigned home", () => {
     await page.reload();
     await expect(page.getByTestId("next-clock")).toContainText("15 min stopped", { timeout: 20_000 });
     expect(asked).toBe(plans);
+    // Closing the ride forgets the time with it, and going back brings both back.
+    await page.getByTestId("next-close").click();
+    await expect(page.getByTestId("next-ask-open")).not.toContainText(/^By/);
+    await page.getByRole("button", { name: /^Go back to/ }).click();
+    await expect(page.getByTestId("next-clock")).toContainText("15 min stopped", { timeout: 20_000 });
     // A length asked for instead ends it.
     await page.getByTestId("next-ask-open").click();
     await page.locator("input[name=og-next-time]").nth(1).check({ force: true });

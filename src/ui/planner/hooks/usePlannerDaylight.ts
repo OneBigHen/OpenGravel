@@ -47,16 +47,25 @@ function clockTick(): void {
   for (const listener of clockListeners) listener();
 }
 
+/** A phone that slept, or a page brought back, has missed its ticks. */
+function clockWake(): void {
+  if (document.visibilityState === "visible") clockTick();
+}
+
 function subscribeToClock(listener: () => void): () => void {
   clockListeners.add(listener);
   if (clockTimer === null) {
     clockSnapshot = new Date().toISOString();
     clockTimer = window.setInterval(clockTick, NOW_REFRESH_MS);
+    document.addEventListener("visibilitychange", clockWake);
+    window.addEventListener("pageshow", clockWake);
   }
   return () => {
     clockListeners.delete(listener);
     if (clockListeners.size === 0 && clockTimer !== null) {
       window.clearInterval(clockTimer);
+      document.removeEventListener("visibilitychange", clockWake);
+      window.removeEventListener("pageshow", clockWake);
       clockTimer = null;
       clockSnapshot = null;
     }

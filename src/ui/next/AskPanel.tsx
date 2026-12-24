@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import { DEFAULT_RESERVE_MINUTES, loopAskFor, nextClockTime, RESERVE_CHOICES, ridingMinutes, STOP_CHOICES, suggestedHomeBy, type HomeBy } from "@/application/planner/home-by";
+import { DEFAULT_RESERVE_MINUTES, loopAskFor, nextClockTime, RESERVE_CHOICES, STOP_CHOICES, suggestedHomeBy, withDeparture, type HomeBy } from "@/application/planner/home-by";
 import { clockWords, dayWords, toLocalField } from "@/application/planner/leave-time";
 import { formatDuration } from "@/application/planner/measurements";
 import { RIDE_HOURS, ROAD_TASTES, type RoadTaste } from "@/application/planner/ride-set";
@@ -35,7 +35,7 @@ function MinutesRow({ name, legend, choices, value, onChange }: {
     <fieldset className="og-next__choices" data-kind="minutes">
       <legend>{legend}</legend>
       {all.map((minutes) => (
-        <label key={minutes}><input type="radio" name={name} checked={value === minutes} onChange={() => onChange(minutes)} /><span>{minutes}<span className="og-next__mi">{"\u00a0"}min</span></span></label>
+        <label key={minutes}><input type="radio" name={name} checked={value === minutes} onChange={() => onChange(minutes)} /><span>{minutes}<span className="og-visually-hidden"> min</span></span></label>
       ))}
     </fieldset>
   );
@@ -49,19 +49,19 @@ function BackBy({ home, leaveMs, sunset, onChange }: {
   readonly onChange: (home: HomeBy) => void;
 }) {
   const dark = sunset !== null && Date.parse(sunset) > leaveMs ? sunset : null;
-  const left = ridingMinutes(home, leaveMs);
-  const day = dayWords(home.at, leaveMs);
+  const loop = loopAskFor(home, leaveMs);
+  const day = home.at === "" ? "Today" : dayWords(home.at, leaveMs);
   return (
     <div className="og-next__back" data-testid="next-back-by">
       <div className="og-next__back-at">
-        <input type="time" aria-label="Back by" data-testid="next-back-by-time" value={toLocalField(home.at).slice(11)}
-          onChange={(event) => { const at = nextClockTime(event.target.value, leaveMs); if (at !== null) onChange({ ...home, at }); }} />
-        {dark === null ? null : <button type="button" aria-pressed={home.at === dark} data-testid="next-back-by-dark" onClick={() => onChange({ ...home, at: dark })}>Sunset {clockWords(dark)}</button>}
+        <input type="time" aria-label="Back by" data-testid="next-back-by-time" value={home.at === "" ? "" : toLocalField(home.at).slice(11)}
+          onChange={(event) => onChange({ at: nextClockTime(event.target.value, leaveMs) ?? "", stopMinutes: home.stopMinutes, reserveMinutes: home.reserveMinutes })} />
+        {dark === null ? null : <button type="button" aria-pressed={home.dark === true} data-testid="next-back-by-dark" onClick={() => onChange({ ...home, at: dark, dark: true })}>Sunset {clockWords(dark)}</button>}
       </div>
       <MinutesRow name="og-next-stops" legend="Stops" choices={STOP_CHOICES} value={home.stopMinutes} onChange={(stopMinutes) => onChange({ ...home, stopMinutes })} />
       <MinutesRow name="og-next-reserve" legend="Spare" choices={RESERVE_CHOICES} value={home.reserveMinutes} onChange={(reserveMinutes) => onChange({ ...home, reserveMinutes })} />
-      <p className="og-next__told" role="status" data-testid="next-back-by-left">{loopAskFor(home, leaveMs) === null
-        ? "That leaves no time for a ride. Pick a later time." : `Up to ${formatDuration(left * 60)} of riding${home.stopMinutes === 0 ? "" : `, ${home.stopMinutes} min of stops`}${home.reserveMinutes === 0 ? "" : `, ${home.reserveMinutes} min in hand`}${day === "Today" ? "" : `. Back ${day.toLowerCase()}`}.`}</p>
+      <p className="og-next__told" role="status" data-testid="next-back-by-left">{home.at === "" ? "Pick a time to be back." : loop === null
+        ? "That leaves no time for a ride. Pick a later time." : `Up to ${formatDuration((loop.minutes + loop.toleranceMinutes) * 60)} of riding${home.stopMinutes === 0 ? "" : `, ${home.stopMinutes} min of stops`}${home.reserveMinutes === 0 ? "" : `, ${home.reserveMinutes} min in hand`}${day === "Today" ? "" : `. Back ${day.toLowerCase()}`}.`}</p>
     </div>
   );
 }
@@ -113,8 +113,7 @@ export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }:
           ))}
         </fieldset>
         <LeavePicker name="next-ask-leave" legend="Leave" leaveAt={draft.leaveAt} onChange={(leaveAt) => setDraft({ ...draft, leaveAt,
-          // The same clock time, on the day the ride now leaves.
-          homeBy: homeBy === null ? null : { ...homeBy, at: nextClockTime(toLocalField(homeBy.at).slice(11), leaveMsOf(leaveAt)) ?? homeBy.at } })} />
+          homeBy: homeBy === null ? null : withDeparture(homeBy, leaveMs, leaveMsOf(leaveAt), sunsetFor(leaveAt)) })} />
         <div className="og-next__ask-foot"><button type="button" className="og-next__go" data-testid="next-ask-go" disabled={homeBy !== null && loopAskFor(homeBy, leaveMs) === null} onClick={() => onAsk(draft)}>Show rides</button></div>
         <div className="og-next__also">
           <button type="button" onClick={onDraw}><Icon name="draw" />Draw a route</button>
