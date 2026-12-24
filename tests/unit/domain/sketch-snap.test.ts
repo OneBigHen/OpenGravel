@@ -19,6 +19,7 @@ import {
   sketchAnchorHeadings,
   sketchCorridorBand,
   sketchStraySections,
+  sketchTolerances,
   sliceLineByAlong,
   stitchSketchLines,
 } from "@/domain/sketch/snap";
@@ -299,5 +300,30 @@ describe("spurCount", () => {
     const route = [...straight(2_000, 10), at(2_000, 20), at(2_000, 40), at(2_000, 20), ...straight(4_000, 10).slice(201)];
     expect(spurCount(route)).toBe(1);
     expect(spurCount(straight(4_000, 10))).toBe(0);
+  });
+});
+
+describe("a line drawn zoomed out", () => {
+  it("reads a line traced close in exactly as before", () => {
+    expect(sketchTolerances(40)).toEqual(sketchTolerances());
+    expect(shapeAwareSketchAnchors(straight(20_000), { maxAnchors: 400, slackMeters: 40 }))
+      .toEqual(shapeAwareSketchAnchors(straight(20_000), { maxAnchors: 400 }));
+  });
+
+  it("asks for fewer places, further apart, so a wobble is not a side street", () => {
+    const close = shapeAwareSketchAnchors(straight(100_000), { maxAnchors: 400 });
+    const loose = shapeAwareSketchAnchors(straight(100_000), { maxAnchors: 400, slackMeters: 700 });
+    expect(loose.length).toBeLessThan(close.length / 3);
+    expect(sketchTolerances(700).bandMeters).toBe(700);
+  });
+
+  it("still cuts a small loop into several legs, never straight back to its start", () => {
+    const loop = Array.from({ length: 101 }, (_value, index) => at(3_000 * Math.cos((index / 100) * 2 * Math.PI), 3_000 * Math.sin((index / 100) * 2 * Math.PI)));
+    expect(shapeAwareSketchAnchors(loop, { maxAnchors: 400, slackMeters: 700 }).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("treats a nonsense scale as a close one, and caps an enormous one", () => {
+    expect(sketchTolerances(Number.NaN)).toEqual(sketchTolerances());
+    expect(sketchTolerances(1e9).bandMeters).toBe(900);
   });
 });

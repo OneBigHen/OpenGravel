@@ -548,6 +548,8 @@ export type MapIntent =
        * on, and the workspace may not query the renderer.
        */
       readonly ref: MapObjectRef | null;
+      /** How much ground the finger or pointer covers at this zoom, in meters. */
+      readonly slackMeters?: number;
     }
   | { readonly type: "pointer-move"; readonly pointerId: number; readonly coordinate: Coordinate }
   | { readonly type: "pointer-up"; readonly pointerId: number; readonly coordinate: Coordinate }

@@ -39,6 +39,7 @@ import type {
   RoutePlanRequestBody,
 } from "@/application/planner/ports/route-plan-contract";
 import type { Coordinate } from "@/domain/ride/types";
+import { MAX_SKETCH_SLACK_METERS } from "@/domain/sketch/snap";
 
 /** v1 bounds (23 §14). `MAX_STOPS` is the pinned v1 product bound. */
 export const MAX_STOPS = 8;
@@ -515,6 +516,10 @@ function sketchIssues(
       "a sketch corridor",
     );
   }
+  const slack = value["slackMeters"];
+  if (slack !== undefined && (!isFiniteNumber(slack) || slack < 0 || slack > MAX_SKETCH_SLACK_METERS)) {
+    issues.push(issue("invalid-value", "request.sketch.slackMeters", `must be from 0 to ${MAX_SKETCH_SLACK_METERS} meters`));
+  }
   const policy = value["endpointPolicy"];
   if (policy !== "derive" && policy !== "preserve-existing") {
     issues.push(
@@ -814,6 +819,7 @@ function toSketch(value: unknown): ProviderSketch | undefined {
   return {
     anchors: toCoordinateList(value["anchors"]),
     ...(corridor === undefined ? {} : { corridor: toCoordinateList(corridor) }),
+    ...(value["slackMeters"] === undefined ? {} : { slackMeters: value["slackMeters"] as number }),
     endpointPolicy: value["endpointPolicy"] as ProviderSketch["endpointPolicy"],
     nearLoop: value["nearLoop"] as boolean,
     topologyHints: (value["topologyHints"] as readonly unknown[]).map((hint) => {

@@ -359,6 +359,7 @@ async function resolveSketch(
   // dropped (OGV-D-285).
   const anchors = shapeAwareSketchAnchors(corridor, {
     maxAnchors: MAX_SKETCH_REQUEST_ANCHORS,
+    slackMeters: declared.slackMeters,
   }).map((anchor) => anchor.at);
   const sketch: ProviderSketch = {
     anchors,
@@ -368,6 +369,7 @@ async function resolveSketch(
     topologyHints: topologyHints.slice(0, MAX_PROVIDER_SKETCH_TOPOLOGY_HINTS),
     derivedEndpoints: endpoints,
     corridor: resampleSketchCorridor(corridor, MAX_PROVIDER_SKETCH_CORRIDOR_POINTS),
+    ...(declared.slackMeters === undefined ? {} : { slackMeters: declared.slackMeters }),
   };
   return { sketch, endpoints, unresolved };
 }

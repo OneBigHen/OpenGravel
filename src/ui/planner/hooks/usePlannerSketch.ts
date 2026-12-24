@@ -66,7 +66,7 @@ export interface PlannerSketchAuthoring {
   readonly nearLoop: boolean | null;
   readonly panelProps: SketchPanelProjection;
   cancelInFlightStroke(): void;
-  beginStroke(coordinate: Coordinate): void;
+  beginStroke(coordinate: Coordinate, slackMeters?: number): void;
   appendPoint(coordinate: Coordinate): void;
   finishStroke(coordinate: Coordinate): void;
 }
@@ -152,6 +152,7 @@ export function usePlannerSketch(input: {
         document: current,
         strokes,
         endpointPolicy: ui.sketchEndpointPolicy,
+        slackMeters: scheduled.slackMeters,
         geometryStore,
       }).then((preview) => {
         if (preview === null) return;
@@ -222,7 +223,7 @@ export function usePlannerSketch(input: {
     ui.resetSketchPreviewGenerations();
     ui.setSketchEndpointPolicy(sketch.endpointPolicy);
     ui.setSketchTool(true);
-    ui.setSketchDraft({ strokes, active: null, undone: [] });
+    ui.setSketchDraft({ strokes, active: null, undone: [], ...(sketch.slackMeters === undefined ? {} : { slackMeters: sketch.slackMeters }) });
   }, [discardPreviewPayloads, document, geometryStore, plannerUiStore]);
   const penRequest = useStore(plannerUiStore, (state) => state.penRequest);
   useEffect(() => {
@@ -264,6 +265,7 @@ export function usePlannerSketch(input: {
       document,
       strokes,
       endpointPolicy: ui.sketchEndpointPolicy,
+      slackMeters: ui.sketchDraft.slackMeters,
       geometryStore,
       dispatch: (command) => rideDocumentStore.getState().dispatch(command),
     });
@@ -325,10 +327,10 @@ export function usePlannerSketch(input: {
     ui.setSketchDraft(cancelSketchStroke(ui.sketchDraft));
   }, [plannerUiStore]);
   const beginStroke = useCallback(
-    (coordinate: Coordinate): void => {
+    (coordinate: Coordinate, slackMeters?: number): void => {
       stopPreviewTimer();
       const ui = plannerUiStore.getState();
-      ui.setSketchDraft(beginSketchStroke(ui.sketchDraft, coordinate));
+      ui.setSketchDraft(beginSketchStroke(ui.sketchDraft, coordinate, slackMeters));
       ui.setSketchError(null);
     },
     [plannerUiStore, stopPreviewTimer],

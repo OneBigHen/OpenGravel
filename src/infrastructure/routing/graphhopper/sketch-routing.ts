@@ -28,6 +28,7 @@ import {
   locateInOrder,
   reviewSketchLeg,
   sketchStraySections,
+  sketchTolerances,
   sliceLineByAlong,
   spurCount,
   stitchSketchLines,
@@ -184,6 +185,7 @@ function repairChunk(
   placed: readonly PlacedPoint[],
   path: GraphHopperPath,
   corridor: readonly Coordinate[],
+  slackMeters: number | undefined,
 ): { readonly points: PlacedPoint[]; readonly dropped: number; readonly added: number } | null {
   const line = coordinates(path);
   const indices = snappedIndices(path, line);
@@ -205,7 +207,7 @@ function repairChunk(
     const to = placed[index] as PlacedPoint;
     if (from.along === null || to.along === null || to.along <= from.along) continue;
     const leg = line.slice(indices[index - 1], (indices[index] as number) + 1);
-    const verdict = reviewSketchLeg(leg, corridor, from.along, to.along);
+    const verdict = reviewSketchLeg(leg, corridor, from.along, to.along, slackMeters);
     if (verdict.kind === "detour") {
       // Both ends are suspect; the joins stay so the chunks still meet.
       for (const end of [index - 1, index]) {
@@ -314,7 +316,9 @@ export async function routeSketch(input: {
   readonly signal?: AbortSignal;
 }): Promise<SketchRoutingResult> {
   const corridor = input.request.sketch?.corridor ?? [];
-  const located = corridor.length >= 2 ? locateInOrder(corridor, input.wirePoints) : null;
+  const slackMeters = input.request.sketch?.slackMeters;
+  const { strayMeters } = sketchTolerances(slackMeters);
+  const located = corridor.length >= 2 ? locateInOrder(corridor, input.wirePoints, strayMeters) : null;
   const placed: PlacedPoint[] = input.wirePoints.map((point, index) => ({
     point,
     along: located?.[index]?.alongMeters ?? null,
@@ -394,7 +398,7 @@ export async function routeSketch(input: {
       const cost = (answer: SketchChunkAnswer): number =>
         (answer.path.distance ?? 0) +
         STRAY_COST_FACTOR *
-          sketchStraySections(coordinates(answer.path), band, { minLengthMeters: 0 })
+          sketchStraySections(coordinates(answer.path), band, { minLengthMeters: 0, toleranceMeters: strayMeters })
             .reduce((sum, section) => sum + section.lengthMeters, 0) +
         SPUR_COST_METERS * spurCount(coordinates(answer.path));
       let current = first;
@@ -403,7 +407,7 @@ export async function routeSketch(input: {
       // repaired answer is reviewed once more (owner, 2026-11-13: a drawn route
       // still zigzagged after one repair). Every round must be cheaper.
       for (let round = 0; round < MAX_REPAIR_ROUNDS; round += 1) {
-        const repair = repairChunk(points, current.path, corridor);
+        const repair = repairChunk(points, current.path, corridor, slackMeters);
         if (repair === null) break;
         let next: SketchChunkAnswer;
         try {

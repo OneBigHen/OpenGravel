@@ -156,3 +156,13 @@ describe("sketchDraft — preview and commit shape", () => {
     expect(sketchDraftStrokes(drawn)[0]).toEqual([A, B]);
   });
 });
+
+describe("how loosely a drawing was made", () => {
+  it("keeps the loosest zoom across strokes, undo and redo, and forgets it on Clear", () => {
+    const far = finishSketchStroke(appendSketchPoint(beginSketchStroke(EMPTY_SKETCH_DRAFT, A, 700), B));
+    const near = finishSketchStroke(appendSketchPoint(beginSketchStroke(far, B, 40), C));
+    expect(near.slackMeters).toBe(700);
+    expect(redoSketchStroke(undoSketchedStroke(near)).slackMeters).toBe(700);
+    expect(clearSketchDraft().slackMeters).toBeUndefined();
+  });
+});

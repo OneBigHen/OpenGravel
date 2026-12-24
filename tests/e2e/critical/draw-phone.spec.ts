@@ -91,7 +91,7 @@ test.describe("drawing a route on a phone", () => {
     await expect(plannerMap(page)).toHaveAttribute("data-map-scene", /sketch:1,/);
     // The line is the ride: where the phone stands is not marked as its start.
     await expect(plannerMap(page)).toHaveAttribute("data-map-scene", /points:0,/);
-    expect(posted.filter(Boolean).at(-1)).toMatchObject({ endpointPolicy: "derive" });
+    expect(posted.filter(Boolean).at(-1)).toMatchObject({ endpointPolicy: "derive", slackMeters: expect.any(Number) });
 
     // Starting another drawing and thinking better of it keeps the drawn ride.
     await openPen(page);

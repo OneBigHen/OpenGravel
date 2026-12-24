@@ -51,7 +51,7 @@ export function usePlannerMapIntentController(input: {
   };
   readonly sketch: {
     readonly cancelInFlightStroke: () => void;
-    readonly beginStroke: (coordinate: Coordinate) => void;
+    readonly beginStroke: (coordinate: Coordinate, slackMeters?: number) => void;
     readonly appendPoint: (coordinate: Coordinate) => void;
     readonly finishStroke: (coordinate: Coordinate) => void;
   };
@@ -130,7 +130,7 @@ export function usePlannerMapIntentController(input: {
 
       if (intent.type === "pointer-down") {
         if (ui.activeTool === "sketch") {
-          beginSketchStroke(intent.coordinate);
+          beginSketchStroke(intent.coordinate, intent.slackMeters);
           return;
         }
         if (ui.activeTool === "road-span-select") {

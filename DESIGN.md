@@ -631,7 +631,8 @@ the primary button.
   offer nobody asked for goes when the rider sets off without it.
 - 2026-12-24 "Draw a route" hands the rider the pen on a blank map. On a phone only the map and Undo, Clear, Cancel,
   Done (at the thumb) are on screen; one finger draws, two move the map. Done comes home with the ride, which starts
-  where the line starts; Cancel brings back the ride that was there.
+  where the line starts; Cancel brings back the ride that was there. The line is read as loosely as it was drawn: a
+  finger on a zoomed-out map means the roads near it, not the side streets under it. The bar reads the miles and time.
 
 ## Open proposals
 

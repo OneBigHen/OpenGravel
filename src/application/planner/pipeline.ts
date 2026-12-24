@@ -54,7 +54,7 @@ import type {
   RouteWarning,
 } from "@/domain/route/types";
 import { deepFreeze } from "@/domain/util/freeze";
-import { sketchStraySections } from "@/domain/sketch/snap";
+import { sketchStraySections, sketchTolerances } from "@/domain/sketch/snap";
 import {
   loopHeadingPreferredIndexes,
   type LoopHeadingPreference,
@@ -165,7 +165,7 @@ export interface CandidatePipelineInput {
    * builder that could not resolve one reports it on its own channel
    * (`unresolvedRefs`), so a candidate is never marked down for a missing trace.
    */
-  readonly sketch?: { readonly corridor: readonly Coordinate[] };
+  readonly sketch?: { readonly corridor: readonly Coordinate[]; readonly slackMeters?: number | undefined };
   /** Optional per-candidate traffic integration; absent keeps the old cost. */
   readonly trafficCostFor?: (candidate: ProviderCandidate) => TrafficCostSignal | null;
   /** Evidence supplied by an application-owned enrichment port for this path. */
@@ -309,7 +309,7 @@ function sketchContribution(
     },
     warning:
       verdict.warning === null
-        ? unfollowedSketchWarning(geometry, sketch.corridor)
+        ? unfollowedSketchWarning(geometry, sketch.corridor, sketch.slackMeters)
         : {
             id: "sketch:deviation",
             code: "sketch-deviation",
@@ -330,8 +330,9 @@ function sketchContribution(
 function unfollowedSketchWarning(
   geometry: readonly Coordinate[],
   corridor: readonly Coordinate[],
+  slackMeters?: number,
 ): RouteWarning | null {
-  const sections = sketchStraySections(geometry, corridor);
+  const sections = sketchStraySections(geometry, corridor, { toleranceMeters: sketchTolerances(slackMeters).strayMeters });
   if (sections.length === 0) return null;
   const meters = sections.reduce((sum, section) => sum + section.lengthMeters, 0);
   const where = sections.length === 1 ? "one place" : `${sections.length} places`;
