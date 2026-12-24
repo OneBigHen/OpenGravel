@@ -35,7 +35,7 @@ import { rideRevisedEvent, sessionAbandonedEvent } from "@/domain/ride-session/c
 
 import type { RideRecordingWorkflow } from "./recording-workflow";
 import type { RideSessionCommandResult, RideSessionController } from "./ride-session-controller";
-import type { RideFocusPointer, RideFocusPointerPort } from "@/application/persistence/ride-focus-pointer";
+import type { PlannedRideName, RideFocusPointer, RideFocusPointerPort } from "@/application/persistence/ride-focus-pointer";
 import type { RideRepositoryPort } from "@/application/persistence/ride-repository";
 import { SKETCH_PREVIEW_RIDE_REFUSAL } from "@/application/planner/sketch-preview";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
@@ -75,6 +75,8 @@ export interface RideHandoffRequest {
    * older answer — and the ride then shows no surface line at all.
    */
   readonly surfaceRuns?: readonly SurfaceRunSpan[];
+  /** What the rider picked, so the finished ride can carry its name. */
+  readonly plannedName?: PlannedRideName;
 }
 
 export type RideHandoffOutcome =
@@ -172,8 +174,17 @@ export function buildRideHandoff(input: RideHandoffInput): RideHandoffOutcome {
         ? {}
         : { speedLimits: selectedCandidate.speedLimits }),
       ...(surfaceRuns === null ? {} : { surfaceRuns }),
+      ...plannedNameOf(document),
     },
   };
+}
+
+function plannedNameOf(document: RideDocument): { readonly plannedName?: PlannedRideName } {
+  const title = document.title?.trim() || null;
+  const finish = document.intent.shape === "loop" ? null : document.intent.finish;
+  const label = finish?.label?.trim() ?? "";
+  if (title === null && (finish === null || label === "")) return {};
+  return { plannedName: { title, finish: finish === null || label === "" ? null : { label, coordinate: finish.coordinate } } };
 }
 
 /**
@@ -250,6 +261,7 @@ function pointerFor({ request, now }: StartRideFromHandoffInput, sessionId: Ride
     ...(request.instructions === undefined ? {} : { instructions: request.instructions }),
     ...(request.speedLimits === undefined ? {} : { speedLimits: request.speedLimits }),
     ...(request.surfaceRuns === undefined ? {} : { surfaceRuns: request.surfaceRuns }),
+    ...(request.plannedName === undefined ? {} : { plannedName: request.plannedName }),
     updatedAt: now,
   };
 }

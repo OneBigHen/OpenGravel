@@ -41,6 +41,14 @@ export interface BreadcrumbNavigationWaypoint {
   readonly distanceAlongMeters: number;
 }
 
+/** What the rider picked, kept so the finished ride can be named after it. */
+export interface PlannedRideName {
+  /** The ride's own name: a Library ride, a saved one. */
+  readonly title: string | null;
+  /** The place a one-way ride ends at, as the planner showed it. */
+  readonly finish: { readonly label: string; readonly coordinate: Coordinate } | null;
+}
+
 export interface RideFocusPointer {
   readonly version: 1;
   readonly sessionId: RideSessionId;
@@ -64,6 +72,7 @@ export interface RideFocusPointer {
    */
   readonly surfaceRuns?: readonly SurfaceRunSpan[];
   readonly breadcrumbWaypoints?: readonly BreadcrumbNavigationWaypoint[];
+  readonly plannedName?: PlannedRideName;
   /** Accepted suggestion plans retained for an unrecorded ride summary, never a GPS track. */
   readonly acceptedSuggestionGeometryRefs?: readonly GeometryRef[];
   /** Keeps a failed trace deletion recoverable after the session reference clears. */
@@ -97,6 +106,16 @@ export function rideFocusGeometryRefs(pointer: RideFocusPointerPort): readonly G
   if (read.status === "absent") return [];
   if (read.status !== "found") return null;
   return [...new Set([...(read.pointer.routeGeometryRef === null ? [] : [read.pointer.routeGeometryRef]), ...(read.pointer.acceptedSuggestionGeometryRefs ?? [])])];
+}
+
+function isPlannedName(value: unknown): value is PlannedRideName {
+  if (typeof value !== "object" || value === null) return false;
+  const { title, finish } = value as Record<string, unknown>;
+  if (title !== null && typeof title !== "string") return false;
+  if (finish === null) return true;
+  if (typeof finish !== "object") return false;
+  const { label, coordinate } = finish as { label?: unknown; coordinate?: Partial<Coordinate> | null };
+  return typeof label === "string" && Number.isFinite(coordinate?.lat) && Number.isFinite(coordinate?.lon);
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -137,6 +156,7 @@ export function isRideFocusPointer(value: unknown): value is RideFocusPointer {
       instructions.some((instruction) => !isRouteInstruction(instruction)))
   ) return false;
   if (parsed["speedLimits"] !== undefined && !isSpeedLimitSpans(parsed["speedLimits"])) return false;
+  if (parsed["plannedName"] !== undefined && !isPlannedName(parsed["plannedName"])) return false;
   if (parsed["surfaceRuns"] !== undefined && !isSurfaceRunSpans(parsed["surfaceRuns"])) return false;
   const waypoints = parsed["breadcrumbWaypoints"];
   if (waypoints !== undefined && (!Array.isArray(waypoints) || waypoints.length < 2 || waypoints.length > 2048 || waypoints.some((point: unknown) => {

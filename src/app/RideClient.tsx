@@ -225,6 +225,7 @@ export function RideClient({
       localHighlights: trace => ({
         road: localRoads.best(trace),
         town: trace[0] ? cachedTown(trace[0], createLocalStoragePlaceNames().load()) : null,
+        endTown: trace.length > 1 ? cachedTown(trace.at(-1)!, createLocalStoragePlaceNames().load()) : null,
       }),
       session: sessions,
       pointer,

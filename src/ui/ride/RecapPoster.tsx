@@ -12,7 +12,8 @@ const bike = "M2 27a10 10 0 1 0 20 0 10 10 0 1 0-20 0M6 27a6 6 0 1 0 12 0 6 6 0 
 
 function facts(card: RideCard) {
   const { dirtShare, unknownMeters } = card.surface;
-  const partial = unknownMeters > 1 && dirtShare !== null;
+  // Under a tenth of a mile reads "0.0 mi unknown", which says nothing.
+  const partial = unknownMeters > 80 && dirtShare !== null;
   const dirt = dirtShare === null ? null : { value: String(Math.round(100 * dirtShare)), unit: "%" };
   const stats: { id: string; label: string; stat: RideStatText | null }[] = [
     { id: "miles", label: "Distance", stat: card.numbers.distance },

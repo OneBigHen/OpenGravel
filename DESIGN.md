@@ -643,6 +643,8 @@ the primary button.
   guided ride it takes a second tap that says so.
 - 2026-12-24 Stopped within 40 m of the end, the card says "You made it" with the miles and moving time just ridden and
   one button, Save ride. No last turn, no "then" line: the ride is over.
+- 2026-12-24 A finished ride is named after what it was: the Library ride's own name, "Souderton Rd loop", or "Hatboro to
+  Doylestown". The start town alone names only a short ride. On the new look the finish card has one way out, the X.
 
 ## Open proposals
 
