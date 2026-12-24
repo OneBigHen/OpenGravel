@@ -531,6 +531,28 @@ describe("LibraryService planned-route geometry", () => {
       expect(opened.lineMissing).toBe(true);
     });
 
+    it("opens a ridden ride to ride again: its own trace, without the dots of a stop", async () => {
+      const repository = createRideRepository({ database: database() });
+      const service = createLibraryService(repository, { now: () => LATER, geometryStore: createMemoryGeometryStore() });
+      const stop = { lon: -75.2, lat: 40.2 };
+      const trace = [{ lon: -75.1, lat: 40.18 }, stop, { lon: stop.lon + 2e-5, lat: stop.lat }, stop, { lon: -75.3, lat: 40.3 }];
+      const saved = await service.saveRecorded({
+        recordingId: "rec_again" as never,
+        coordinates: trace,
+        timestamps: trace.map((_, index) => `2026-07-22T10:0${index}:00.000Z`),
+        summary: { distanceMeters: 21_000, elapsedSeconds: 1_500, movingSeconds: 1_200, pointCount: trace.length },
+      });
+
+      const opened = await service.openSavedRide(saved.rideId);
+
+      expect(opened.document.rideId).not.toBe(saved.rideId);
+      expect(opened.line).toMatchObject({ origin: "import", geometry: [trace[0], stop, trace[4]], durationSeconds: 1_200 });
+      expect(opened.document.intent.start?.coordinate).toEqual(trace[0]);
+      expect(opened.document.intent.finish?.coordinate).toEqual(trace[4]);
+      // The recording itself is proof of a ride: riding it again never touches it.
+      expect((await repository.loadRideRecord(saved.rideId))?.recordedTrack?.summary.pointCount).toBe(trace.length);
+    });
+
     it("opens an imported loop track as its own line, as a loop from its start", async () => {
       const repository = createRideRepository({ database: database() });
       const geometryStore = createMemoryGeometryStore();

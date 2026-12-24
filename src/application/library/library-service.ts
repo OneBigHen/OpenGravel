@@ -1,7 +1,7 @@
 import { RIDE_CARD_MAX_POINTS, storedRideFacts } from "@/application/ride-metrics/ride-card";
 import { deepFreeze } from "@/domain/util/freeze";
-import { newRideId, type GeometryRef, type RideId } from "@/domain/ride/ids";
-import type { RideDocument, RideIntent, RideProvenance } from "@/domain/ride/types";
+import { newPointId, newRideId, type GeometryRef, type RideId } from "@/domain/ride/ids";
+import type { RideDocument, RideIntent, RidePoint, RideProvenance } from "@/domain/ride/types";
 import type {
   LibrarySourceKind,
   PlannedRouteEnvelope,
@@ -742,10 +742,11 @@ export class LibraryService implements LibraryServicePort {
     const intent = record.document.intent;
     const breadcrumb = intent.breadcrumb != null;
     const line = breadcrumb ? null : await this.savedLine(record);
-    const source = line?.origin === "import" && loopEnds(line.geometry)
-      ? asImportedLoop(record.document)
-      : record.document;
-    const document = await this.createDerivative("ride", rideId, source, { title: record.document.title });
+    const own = line !== null && record.recordedTrack !== undefined ? asRiddenRoute(record.document, line.geometry) : record.document;
+    const source = line?.origin === "import" && loopEnds(line.geometry) ? asImportedLoop(own) : own;
+    const title = record.recordedTrack === undefined ? record.document.title
+      : storedRideFacts({ title: record.document.title ?? "", summary: record.recordedTrack.summary, recap: record.recordedTrack.recap }).title;
+    const document = await this.createDerivative("ride", rideId, source, { title });
     const lineMissing = line === null && !breadcrumb && record.importData === undefined &&
       record.recordedTrack === undefined && record.freeRideSummary === undefined;
     return { document, line, lineMissing };
@@ -767,6 +768,18 @@ export class LibraryService implements LibraryServicePort {
     const stored = await this.geometryStore.get(ref).catch(() => null);
     if (stored === null || stored.payload.kind !== "line" || stored.payload.coordinates.length < 2) return null;
     return stored.payload.coordinates;
+  }
+
+  /** A ridden ride, to ride again: its own trace without the dots a stop leaves behind. */
+  private async riddenLine(track: RecordedTrackEnvelope): Promise<SavedRideLine | null> {
+    const trace = await this.readLine(track.geometryRef);
+    if (trace === null) return null;
+    const geometry: Coordinate[] = [trace[0]!];
+    for (const point of trace) if (lineDistance([geometry.at(-1)!, point]) >= RIDDEN_POINT_METERS) geometry.push(point);
+    const distanceMeters = lineDistance(geometry);
+    if (geometry.length < 2 || !finitePositive(distanceMeters)) return null;
+    const seconds = track.recap === undefined ? track.summary.movingSeconds : track.recap.movingMs / 1_000;
+    return { origin: "import", geometry, distanceMeters, durationSeconds: finitePositive(seconds) ? seconds : null, evidence: {} };
   }
 
   private async savedLine(record: RideRecord): Promise<SavedRideLine | null> {
@@ -797,6 +810,7 @@ export class LibraryService implements LibraryServicePort {
         evidence: {},
       };
     }
+    if (record.recordedTrack !== undefined) return this.riddenLine(record.recordedTrack);
     const planned = record.plannedRoute;
     if (planned === undefined) return null;
     const geometry = await this.readLine(planned.geometryRef);
@@ -898,11 +912,23 @@ export class LibraryService implements LibraryServicePort {
   }
 }
 
+/** Points of a trace closer together than this are one place: a red light, a gas stop. */
+const RIDDEN_POINT_METERS = 12;
+
 function loopEnds(geometry: readonly Coordinate[]): boolean {
   const first = geometry[0];
   const last = geometry.at(-1);
   if (first === undefined || last === undefined || geometry.length < 3) return false;
   return lineDistance([first, last]) <= LOOP_ENDS_METERS;
+}
+
+/** A recording keeps no places, only its trace: the working copy starts and ends where the trace does. */
+function asRiddenRoute(document: RideDocument, geometry: readonly Coordinate[]): RideDocument {
+  const end = (kind: "start" | "finish", coordinate: Coordinate): RidePoint => ({
+    id: newPointId(), kind, coordinate: { lon: coordinate.lon, lat: coordinate.lat }, provenance: { type: "derived", reason: "Ridden ride endpoint" },
+  });
+  const intent = deepFreeze<RideIntent>({ ...document.intent, start: end("start", geometry[0]!), finish: end("finish", geometry.at(-1)!) });
+  return deepFreeze<RideDocument>({ ...document, intent, history: { ...document.history, baseIntent: intent } });
 }
 
 /**
