@@ -805,7 +805,7 @@ describe("Ride Focus reroute", () => {
     await ride.controller.dispatch({ type: "off-route.changed", at: new Date(BASE + 8_000).toISOString(), state: "off-route" } as never);
     ride.tick();
     await vi.waitFor(() => expect(plan).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(ride.store.getState().rerouteError).toBe("A new route couldn't be found right now. Keep riding toward the line."));
+    await vi.waitFor(() => expect(ride.store.getState().rerouteError).toBe("No new route found yet."));
 
     ride.tick();
     expect(plan).toHaveBeenCalledOnce();

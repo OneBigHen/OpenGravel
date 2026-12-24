@@ -13,7 +13,7 @@ import type { RideSessionEvent, RideSessionState } from "@/domain/ride-session/t
 import type { PlanRequestContext } from "@/application/planner/build-plan-request";
 import { buildRerouteRequest, rerouteOfferState } from "@/application/ride-session/reroute";
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
-import { createGuidedReroutePlanner } from "@/application/ride-session/guided-reroute";
+import { createGuidedReroutePlanner, TURN_BACK_CHECK } from "@/application/ride-session/guided-reroute";
 import {
   REJOIN_OFFSETS_METERS,
   bearingOf,
@@ -559,7 +559,8 @@ export async function reportRerouteViolations(
   }
   const ringSpan = ringSpanAlong(line, chain, ring, riderAlong);
   if (plan.status !== "planned") return { violations: [`${run.track.id}: no route around the reported spot (${plan.reason})`], joinAlong: null, ringLast: ringSpan?.lastMeters ?? null, spliced: [] };
-  if (provider.requests.some((request) => !request.avoidPolygons.some((polygon) => polygon.length === ring.length && polygon.every((point, index) => point.lon === ring[index]!.lon && point.lat === ring[index]!.lat)))) {
+  // The one question asked without the spot is whether the road just ridden may be ridden back; it is never guided on.
+  if (provider.requests.some((request) => !request.requestId.endsWith(TURN_BACK_CHECK) && !request.avoidPolygons.some((polygon) => polygon.length === ring.length && polygon.every((point, index) => point.lon === ring[index]!.lon && point.lat === ring[index]!.lat)))) {
     violations.push(`${run.track.id}: a reroute request did not carry the reported spot`);
   }
   if (plan.rejoin === undefined) violations.push(`${run.track.id}: the report replanned the whole ride instead of rejoining it`);

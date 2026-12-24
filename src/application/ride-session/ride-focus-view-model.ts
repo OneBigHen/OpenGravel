@@ -587,7 +587,8 @@ function maneuverCopy(
       const action =
         instruction.maneuver === null
           ? "Turn"
-          : MANEUVER_ACTION[instruction.maneuver] ?? "Turn";
+          // With no road named it is the ride's own line doubling back: what it does, never an order to turn round there.
+          : instruction.maneuver === "uturn" && !instruction.roadName?.trim() ? "The route turns back" : MANEUVER_ACTION[instruction.maneuver] ?? "Turn";
       return { actionText: action, roadPreposition: "onto" };
     }
   }
@@ -938,7 +939,7 @@ function guidanceOf(
     // One short line a glance can take (DV-10); the sheet has the detail.
     const text: Readonly<Record<GuidanceSuspendReason, string>> = {
       "not-moving": "Ride paused",
-      "off-route": "Off the route. Head back to the line.",
+      "off-route": "Off the route",
       locating: "Finding you on the route…",
       "gps-stale": "Waiting for a GPS fix…",
       "gps-unavailable": "No GPS fix yet. Looking…",

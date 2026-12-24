@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { detailsAlongLine, turnsAlongLine, UNROUTED_ROAD } from "@/application/planner/line-turns";
+import { detailsAlongLine, TRACK_TURNS_BACK, turnsAlongLine, UNROUTED_ROAD } from "@/application/planner/line-turns";
 import { askOncePerLine, createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
 import { surfaceMixLabel } from "@/application/roads/engine-road-evidence";
 import type { PlanningSessionSnapshot } from "@/application/planner/planning-session";
@@ -74,8 +74,63 @@ describe("turns along a line that came without any", () => {
     const got = turnsAlongLine(outAndBack, {
       geometry: outAndBack, instructions: [start, turn(2, "Turn left onto Zions Road", { maneuver: "left" }), finish(3)],
     })!;
-    expect(got.instructions[1]!.geometryIndex).toBe(2);
-    expect(got.instructions[0]!.distanceMeters).toBeCloseTo(3000, -1);
+    expect(got.instructions.map((step) => step.text)).toEqual(["Continue onto Pine Hill Road", TRACK_TURNS_BACK, "Turn left onto Zions Road", "Arrive at destination"]);
+    expect(got.instructions.map((step) => step.geometryIndex)).toEqual([0, 1, 2, 3]);
+    expect(got.instructions[0]!.distanceMeters).toBeCloseTo(2000, -1);
+    expect(got.instructions[1]!.distanceMeters).toBeCloseTo(1000, -1);
+  });
+
+  it("keeps the ride's own turnaround when the router names it, once, and when a recording wanders", () => {
+    const right = turn(3, "Turn left onto Zions Road", { maneuver: "left" });
+    const texts = (line: readonly Coordinate[]) => turnsAlongLine(line, {
+      geometry: [at(0, 0), at(0, 1500), at(0, 2000), at(0, 1000), at(1500, 1000)],
+      instructions: [start, turn(2, "Make a U-turn onto Pine Hill Road", { maneuver: "uturn" }), right, finish(4)],
+    })!.instructions.map((step) => step.text);
+    expect(texts([at(0, 0), at(0, 2000), at(0, 1000), at(1500, 1000)]).filter((text) => text === TRACK_TURNS_BACK)).toHaveLength(1);
+    // The way back was recorded 18 m to the side: only the router's word makes it a turnaround.
+    const wide = [at(0, 0), at(0, 1000), at(0, 1900), at(9, 2000), at(18, 1900), at(18, 1000), at(1500, 1000)];
+    expect(texts(wide)).toContain(TRACK_TURNS_BACK);
+  });
+
+  const says = (line: readonly Coordinate[], geometry = line, instructions = [start, finish(geometry.length - 1)]) =>
+    turnsAlongLine(line, { geometry, instructions })?.instructions.map((step) => step.text) ?? [];
+
+  it("does not call a small block, a bad fix or a wobble a turnaround", () => {
+    // Round a 20 m square and on: the legs touch at the corner, never along the road.
+    const square = [at(0, 0), at(0, 1000), at(20, 1000), at(20, 1020), at(0, 1020), at(0, 1000), at(-1000, 1000)];
+    expect(says(square)).not.toContain(TRACK_TURNS_BACK);
+    // One fix 70 m back down the road, then on as before.
+    const outlier = [at(0, 0), at(0, 1000), at(0, 930), at(0, 1010), at(0, 2000)];
+    expect(says(outlier)).not.toContain(TRACK_TURNS_BACK);
+  });
+
+  it("keeps a ride that is only out and back, and a short one the router confirms", () => {
+    const uturn = (index: number) => turn(index, "Make a U-turn onto Pine Hill Road", { maneuver: "uturn" });
+    const outAndBack = [at(0, 0), at(0, 2000), at(0, 0)];
+    expect(says(outAndBack, outAndBack, [uturn(1), finish(2)])).toEqual([expect.any(String), TRACK_TURNS_BACK, "Arrive at destination"]);
+    // 35 m up a lane to a viewpoint and back out of it.
+    const short = [at(0, 0), at(0, 1000), at(35, 1000), at(0, 1000), at(0, 2000)];
+    expect(says(short, short, [
+      start, turn(1, "Turn right onto Overlook Lane", { maneuver: "right" }), uturn(2), turn(3, "Turn right onto Pine Hill Road", { maneuver: "right" }), finish(4),
+    ])).toContain(TRACK_TURNS_BACK);
+  });
+
+  it("keeps the ride's own turn where the router overshot the corner", () => {
+    // It ran 80 m past the corner, turned round and came back to take it.
+    const got = turnsAlongLine(LINE, {
+      geometry: [at(0, 0), at(0, 2000), at(0, 2080), at(0, 2000), at(2000, 2000)],
+      instructions: [start, turn(2, "Make a U-turn onto Pine Hill Road", { maneuver: "uturn" }), turn(3, "Turn left onto West Penn Pike", { maneuver: "left", roadName: "West Penn Pike" }), finish(4)],
+    })!;
+    expect(got.instructions.map((step) => [step.text, step.maneuver])).toEqual([
+      ["Continue onto Pine Hill Road", undefined], ["Turn right onto West Penn Pike", "right"], ["Arrive at destination", undefined],
+    ]);
+  });
+
+  it("does not call a hairpin a turnaround", () => {
+    // Two legs of a switchback, 40 m apart after 150 m.
+    const hairpin = [at(0, 0), at(0, 2000), at(300, 1000), at(1500, 1000)];
+    const got = turnsAlongLine(hairpin, { geometry: hairpin, instructions: [start, turn(2, "Turn left onto Zions Road", { maneuver: "left" }), finish(3)] })!;
+    expect(got.instructions.map((step) => step.text)).not.toContain(TRACK_TURNS_BACK);
   });
 });
 

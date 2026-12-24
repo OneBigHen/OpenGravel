@@ -137,6 +137,10 @@ export interface RerouteBoundRoute {
 
 /** How far ahead of the last match the rider's nearest point on the line is looked for. */
 const NEAREST_AHEAD_WINDOW_METERS = 2_000;
+/** Asks the router whether the road just ridden may be ridden back; nothing of the answer is guided on. */
+export const TURN_BACK_CHECK = "turn-back-check";
+/** Its road back may start on the other carriageway of the same road, not around a block. */
+const TURN_BACK_SLACK_METERS = 120;
 /** A way back that adds more than this share of the time left is not worth it: replan instead. */
 const MAX_CONNECTOR_SHARE_OF_TIME_LEFT = 0.25;
 /** Off route again this close to the last way back's start: the rider rode away from it. */
@@ -493,13 +497,21 @@ export function createGuidedReroutePlanner(deps: {
       rideRevision: navigation.plan.rideRevision,
       planningGeneration,
     });
+    // The way back out was ridden the other way. Only the router knows whether it may be ridden back.
+    const mayTurn = turn === null ? Promise.resolve(true) : (async (): Promise<boolean> => {
+      const back = wayBetween(request, TURN_BACK_CHECK, position, turn.anchor);
+      const road = pickOf(await deps.provider.candidates({ ...back, avoidPolygons: back.avoidPolygons.filter((ring) => !pointInRing(position, ring)) }, signal));
+      return road !== undefined && road.distanceMeters <= turn.meters * 1.5 + TURN_BACK_SLACK_METERS;
+    })().catch(() => false);
     const answers = await Promise.allSettled(
       targets.map((target, index) => {
         const connectorRequest = wayBetween(request, `rejoin-${index}`, turn === null ? request.origin : turn.anchor, target.coordinate);
         return deps.provider.candidates(turn === null ? withRiderHeading(connectorRequest, navigation) : connectorRequest, signal);
       }),
     );
+    const turnAllowed = await mayTurn;
     if (signal.aborted) throw signal.reason;
+    if (!turnAllowed) return null;
 
     const options: { option: RejoinOption; spliced: SplicedRoute; candidate: ProviderCandidate }[] = [];
     answers.forEach((answer, index) => {

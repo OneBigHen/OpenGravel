@@ -1,23 +1,27 @@
 /**
- * Which way is the route? Off the line, the top card has to say it in one
- * glance ("Head back to Main St" / "Turn around"), so this turns the rider's
- * position, their direction of travel and the route line into one of four
- * answers. Pure: no clock, no map, no store.
+ * Where is the route? Off the line, the top card says it in one glance ("Route
+ * is behind you"), from the rider's position, their direction of travel and the
+ * route line. It states where the line is and never a maneuver: nothing here
+ * knows a river, a divider or a one-way road, so only the router's own way back
+ * may say "turn". Pure: no clock, no map, no store.
  */
 
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
-export type HeadBackGlyph = "left" | "right" | "straight" | "uturn";
+export type LineSide = "ahead" | "left" | "right" | "behind";
 
-export interface HeadBackDirection {
-  readonly glyph: HeadBackGlyph;
-  /** Straight-line metres to the nearest point of the route. */
+export interface LineWhereabouts {
+  /** Null while the direction of travel is unknown: a side is never guessed. */
+  readonly side: LineSide | null;
+  /** Degrees clockwise from the direction of travel to the nearest point of the line. */
+  readonly degrees: number | null;
+  /** Straight-line metres to that point. */
   readonly meters: number;
 }
 
 /** More than this far from the direction of travel is "behind you". */
-const TURN_AROUND_DEGREES = 120;
+const BEHIND_DEGREES = 120;
 /** Within this of the direction of travel is "ahead". */
 const AHEAD_DEGREES = 35;
 
@@ -25,17 +29,12 @@ function degrees(radians: number): number {
   return (radians * 180) / Math.PI;
 }
 
-/**
- * The glyph and distance to the nearest point of `line` from `position`, given
- * the rider's heading. With no heading (stopped, or no fix of travel) the way
- * back is "straight": the card still names the road, it just cannot say left
- * or right, and it never guesses.
- */
-export function headBackDirection(
+/** Where the nearest point of `line` lies for a rider at `position` travelling `headingDegrees`. */
+export function whereLine(
   line: readonly Coordinate[],
   position: Coordinate,
   headingDegrees: number | null,
-): HeadBackDirection | null {
+): LineWhereabouts | null {
   if (line.length < 2) return null;
   const cosLat = Math.cos((position.lat * Math.PI) / 180);
   const metersPerDegree = 111_320;
@@ -58,19 +57,17 @@ export function headBackDirection(
     if (best === null || meters < best.meters) best = { x, y, meters };
   }
   if (best === null) return null;
-  if (headingDegrees === null || !Number.isFinite(headingDegrees)) return { glyph: "straight", meters: best.meters };
+  if (headingDegrees === null || !Number.isFinite(headingDegrees)) return { side: null, degrees: null, meters: best.meters };
   // Compass bearing of the route's nearest point, then relative to travel.
   const bearing = (degrees(Math.atan2(best.x, best.y)) + 360) % 360;
   const relative = ((bearing - headingDegrees + 540) % 360) - 180;
-  const glyph: HeadBackGlyph =
-    Math.abs(relative) > TURN_AROUND_DEGREES
-      ? "uturn"
-      : Math.abs(relative) <= AHEAD_DEGREES
-        ? "straight"
-        : relative < 0
-          ? "left"
-          : "right";
-  return { glyph, meters: best.meters };
+  const side: LineSide = Math.abs(relative) > BEHIND_DEGREES ? "behind" : Math.abs(relative) <= AHEAD_DEGREES ? "ahead" : relative < 0 ? "left" : "right";
+  return { side, degrees: relative, meters: best.meters };
+}
+
+/** "Route is behind you": a fact about the line, for any name the line goes by. */
+export function whereText(name: string, side: LineSide): string {
+  return `${name} is ${side === "behind" ? "behind you" : side === "ahead" ? "ahead" : `on your ${side}`}`;
 }
 
 /** A track's direction is read over this much of it: GPS wobble is shorter. */
@@ -78,6 +75,10 @@ const TRACK_STEP_METERS = 30;
 /** A turn in the track is said this far ahead, about ten seconds at road speed. */
 const TRACK_TURN_METERS = 200;
 const TRACK_TURN_DEGREES = 50;
+
+/** The way the track itself goes (`glyph`), or where it is (`towards`, degrees from the direction of travel). */
+export type TrackGuidance = { readonly meters: number; readonly text: string } & (
+  { readonly glyph: "left" | "right" | "straight" } | { readonly glyph?: undefined; readonly towards: number | null });
 
 /**
  * Following a recorded or drawn track, which has no turns of its own: the arrow
@@ -93,13 +94,11 @@ export function trackGuidance(input: {
   readonly nextAlongMeters: number;
   readonly nextName: string;
   readonly offLine: boolean;
-}): { readonly glyph: HeadBackGlyph; readonly meters: number; readonly text: string } | null {
+}): TrackGuidance | null {
   if (input.offLine) {
-    const back = headBackDirection(input.line, input.position, input.headingDegrees);
-    if (back === null) return null;
-    const text = back.glyph === "uturn" ? "Turn around, the track is behind you"
-      : back.glyph === "straight" ? "Head back to the track" : `The track is on your ${back.glyph}`;
-    return { ...back, text };
+    const where = whereLine(input.line, input.position, input.headingDegrees);
+    if (where === null) return null;
+    return { towards: where.degrees, meters: where.meters, text: where.side === null ? "Off the track" : whereText("The track", where.side) };
   }
   const meters = Math.max(0, input.nextAlongMeters - input.alongMeters);
   const towards = (from: number): number | null => {
@@ -109,8 +108,8 @@ export function trackGuidance(input: {
   };
   const now = towards(0);
   if (now === null) return { glyph: "straight", meters, text: `Follow the track to ${input.nextName}` };
-  if (input.headingDegrees !== null && Math.abs(turnBetween(input.headingDegrees, now)) > TURN_AROUND_DEGREES) {
-    return { glyph: "uturn", meters, text: `Turn around to ${input.nextName}` };
+  if (input.headingDegrees !== null && Math.abs(turnBetween(input.headingDegrees, now)) > BEHIND_DEGREES) {
+    return { towards: turnBetween(input.headingDegrees, now), meters, text: "The track runs the other way" };
   }
   for (let ahead = TRACK_STEP_METERS / 2; ahead <= Math.min(TRACK_TURN_METERS, meters - TRACK_STEP_METERS); ahead += 10) {
     const then = towards(ahead);
@@ -169,7 +168,7 @@ export function toRouteText(input: {
   // The flag lives in the screen, so a reload forgets it; the ride's own clock
   // does not (Codex review).
   if (input.offRoute !== true && (input.secondsSinceStart === null || !(input.secondsSinceStart <= TO_ROUTE_START_WINDOW_SECONDS))) return null;
-  const away = headBackDirection(input.line, input.position, null);
+  const away = whereLine(input.line, input.position, null);
   // Judged off the line, the matcher has settled: no minimum left to wait out.
   if (away === null || (input.offRoute !== true && !(away.meters > TO_ROUTE_MIN_METERS))) return null;
   const distance = input.formatDistance(away.meters);

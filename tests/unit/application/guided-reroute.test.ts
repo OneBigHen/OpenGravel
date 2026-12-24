@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
 import type { ProviderRouteRequest } from "@/application/planner/route-provider";
-import { createGuidedReroutePlanner } from "@/application/ride-session/guided-reroute";
+import { createGuidedReroutePlanner, TURN_BACK_CHECK } from "@/application/ride-session/guided-reroute";
 import { chainage, metersToPlannedLine, nearestAlong, pointAlong } from "@/application/ride-session/rejoin-splice";
 import type { RouteInstruction } from "@/domain/route/types";
 import { createRideDocument } from "@/domain/ride/create";
@@ -386,6 +386,28 @@ describe("createGuidedReroutePlanner: add a stop and keep the ride", () => {
     expect(result.status === "planned" && result.stop).toBeFalsy();
     expect(port.requests.at(-1)?.avoidPolygons).toHaveLength(1);
     expect((await planner.plan(input)).status === "planned").toBe(true);
+  });
+
+  it("turns back out of a closed spot only where the router allows riding that road back", async () => {
+    const store = createMemoryGeometryStore();
+    const ring = [at(14_800, -200), at(15_300, -200), at(15_300, 200), at(14_800, 200), at(14_800, -200)];
+    const stored = await store.put({ kind: "polygon", rings: [ring] } as never, { kind: "route", now: "2026-09-25T12:00:00.000Z" });
+    const avoiding = { ...ride, intent: { ...ride.intent, stops: [], avoidAreas: [{ id: "avoid_1", enabled: true, geometryRef: stored.geometryRef, label: "Closed" }] as never } };
+    const from = async (oneWayExtraMeters: number) => {
+      const port = createFakeConnectorProvider({ line, instructions, oneWayExtraMeters });
+      const result = await createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: avoiding })) } as never, geometry: store, provider: port }).plan({
+        navigation: rider(15_000, 0, { remainingStopIds: [] }), route: { line, alongMeters: 15_000, instructions }, reason: "report", signal,
+      });
+      return { port, result };
+    };
+    const twoWay = await from(0);
+    expect(twoWay.result).toMatchObject({ status: "planned", rejoin: expect.anything() });
+    const check = twoWay.port.requests.find((request) => request.requestId.endsWith(TURN_BACK_CHECK))!;
+    expect(check.origin).toEqual(at(15_000));
+    expect(check.avoidPolygons).toEqual([]);
+    // Round a block of 3 km to get back 200 m: the road may not be ridden backwards.
+    const oneWay = await from(3_000);
+    expect(oneWay.result.status === "planned" && oneWay.result.rejoin).toBeFalsy();
   });
 
   it("a full replan names the stop too, so the next missed turn still goes there", async () => {

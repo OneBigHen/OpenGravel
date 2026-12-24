@@ -182,6 +182,7 @@ export function createRideNavigationEngine(
     const state = offRoute ? "off-route" : "on-route";
     if (navigation.offRouteState === state) return;
     send(offRouteChangedEvent(state, now()));
+    if (offRoute) trackSpeech(speech.reset());
   }
 
   /**
@@ -294,6 +295,8 @@ export function createRideNavigationEngine(
     // "Return to the Route" state must be the same state that wakes rerouting.
     if (sourceOffRoute === null && navigation.offRouteState !== frame.offRouteState) {
       send(offRouteChangedEvent(frame.offRouteState, eventAt));
+      // A turn still being spoken belongs to a road the rider is no longer on.
+      if (frame.offRouteState === "off-route") trackSpeech(speech.reset());
     }
     if (
       options.route?.mode !== "guided" ||
