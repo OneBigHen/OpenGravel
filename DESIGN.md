@@ -647,6 +647,10 @@ the primary button.
   Doylestown". The start town alone names only a short ride. On the new look the finish card has one way out, the X.
 - 2026-12-24 A ridden ride can be ridden again: "Ride again" under its row puts its own trace on the map, with turns.
   The row itself still opens the recap, so on the new look the separate Recap button is gone.
+- 2026-12-24 The recap card and its shared picture show the real map under the ride, with its credit on it. The invented
+  contour lines are gone; with no signal the line stands on plain paper. Mapbox is asked for the area, never the line.
+- 2026-12-24 Ridden is read by month: this year's miles, rides and hours first, then each month with its own total. "Ride
+  again" is a plain plum text button, so a row stays one row.
 
 ## Open proposals
 

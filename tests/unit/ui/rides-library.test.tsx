@@ -155,6 +155,33 @@ describe("RidesLibrary", () => {
     }
   });
 
+  it("on the new look the ridden rides stand under their months, with what this year adds up to", async () => {
+    const ridden = (title: string, startedAt: string, miles: number): RideSummary => ({
+      ...RIDE, rideId: `ride_${title}` as RideSummary["rideId"], title, type: "recorded", provenanceType: "recorded",
+      recordedTrack: {
+        startedAt,
+        summary: { distanceMeters: miles * 1609.344, elapsedSeconds: 9_000, movingSeconds: 7_200, pointCount: 900 },
+        previewGeometry: [{ lon: -75.5, lat: 40 }, { lon: -75.4, lat: 40.1 }],
+      },
+    });
+    const year = new Date().getFullYear();
+    const before = getUiLayout();
+    setUiLayout("next");
+    try {
+      render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([
+        ridden("A", `${year}-01-05T12:00:00`, 60), ridden("B", `${year}-01-03T12:00:00`, 40), ridden("C", `${year - 1}-06-03T12:00:00`, 500),
+      ]) })} />);
+      const totals = await screen.findByTestId("ridden-year");
+      expect(totals).toHaveTextContent(`${year}100 mi2 rides4:00 h`);
+      expect(screen.getAllByTestId("ridden-month").map((month) => month.textContent)).toEqual(["January2 rides · 100 mi", `June ${year - 1}`]);
+      const january = screen.getByRole("list", { name: "Rides in January" });
+      expect(within(january).getAllByRole("listitem")).toHaveLength(2);
+      expect(within(january).getAllByTestId("recorded-ride-summary")[0]).toHaveTextContent(/^2:00 h · \w+ 5$/);
+    } finally {
+      act(() => setUiLayout(before));
+    }
+  });
+
   it("opens a ridden ride as the same ride card, here, without making it a draft", async () => {
     const recorded: RideSummary = {
       ...RIDE,

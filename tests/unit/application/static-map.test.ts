@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { encodePolyline, staticPointsMapUrl, staticRouteMapUrl } from "@/application/map/static-map";
+import { encodePolyline, staticPointsMapUrl, staticAreaMap, staticRouteMapUrl } from "@/application/map/static-map";
 
 describe("static route map", () => {
   it("encodes the polyline the way the API reads it", () => {
@@ -39,5 +39,36 @@ describe("static route map", () => {
     // One point: a town-level view around it.
     expect(staticPointsMapUrl([{ lon: -75.28, lat: 40.24 }], { token: "pk.t", width: 400, height: 170 })).toContain("/-75.28000,40.24000,11/");
     expect(staticPointsMapUrl([], { token: "pk.t", width: 400, height: 170 })).toBeNull();
+  });
+});
+
+describe("the map around a ride's own line", () => {
+  const line = [{ lon: -75.2, lat: 40.1 }, { lon: -74.8, lat: 40.2 }, { lon: -74.9, lat: 40.4 }];
+  const box = { width: 540, height: 270, padding: 30 };
+
+  it("fits the whole line inside the padding, as large as it goes", () => {
+    const area = staticAreaMap(line, { token: "pk.x", ...box })!;
+    const at = line.map(area.project);
+    for (const { x, y } of at) {
+      expect(x).toBeGreaterThanOrEqual(30); expect(x).toBeLessThanOrEqual(510);
+      expect(y).toBeGreaterThanOrEqual(29.9); expect(y).toBeLessThanOrEqual(240.1);
+    }
+    expect(Math.max(...at.map(({ y }) => y)) - Math.min(...at.map(({ y }) => y))).toBeGreaterThan(205);
+    // North is up, east is right.
+    expect(at[2]!.y).toBeLessThan(at[0]!.y);
+    expect(at[1]!.x).toBeGreaterThan(at[0]!.x);
+  });
+
+  it("asks Mapbox for a place, never for the ride", () => {
+    const { url } = staticAreaMap(line, { token: "pk.x", night: true, ...box })!;
+    expect(url).toMatch(/dark-v11\/static\/-75\.00000,40\.250\d+,[\d.]+\/540x270@2x\?/);
+    expect(url).not.toContain("path-");
+  });
+
+  it("still places the line without a token, and keeps a tiny ride at street level", () => {
+    const area = staticAreaMap([{ lon: -75, lat: 40 }, { lon: -75, lat: 40 }], { token: undefined, ...box })!;
+    expect(area.url).toBeNull();
+    expect(area.project({ lon: -75, lat: 40 })).toEqual({ x: 270, y: 135 });
+    expect(staticAreaMap([{ lon: -75, lat: 40 }], { token: "pk.x", ...box })).toBeNull();
   });
 });

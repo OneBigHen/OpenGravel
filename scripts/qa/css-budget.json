@@ -58,6 +58,7 @@
     "src/ui/ride/ride-stop-search.css": 161,
     "src/ui/ride/ride.css": 2806,
     "src/ui/rides/export-menu.css": 106,
+    "src/ui/rides/ridden.css": 6,
     "src/ui/rides/rides.css": 1044,
     "src/ui/safety/emergency.css": 348,
     "src/ui/settings/offline-maps.css": 202,

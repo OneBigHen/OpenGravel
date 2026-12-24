@@ -37,10 +37,12 @@
 .og-ride-card__line {
   fill: none;
   stroke: var(--og-route);
-  stroke-width: 5;
+  stroke-width: 6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.og-ride-card__line--casing { stroke: var(--og-surface); stroke-width: 11; }
+.og-ride-card__credit { fill: var(--og-ink); stroke: var(--og-surface); stroke-width: 4; paint-order: stroke; font-size: var(--og-text-caption); }
 .og-ride-card__plate dl {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -73,12 +75,7 @@
   letter-spacing: -.04em;
 }
 .og-ride-card__actions { display: flex; gap: var(--og-space-2); }
-.og-ride-card__actions .og-ride__action {
-  flex: 1 1 auto;
-  padding: var(--og-space-2);
-  font-size: var(--og-text-meta);
-  min-height: 48px;
-}
+.og-ride-card__actions .og-ride__action { flex: 1 1 auto; padding: var(--og-space-2); font-size: var(--og-text-meta); min-height: 48px; }
 .og-ride-card__actions .og-ride__action--primary { color: var(--og-on-primary); }
 .og-ride-card__message { margin: 0; color: var(--og-danger); font-size: var(--og-text-meta); }
 .og-ride__sheet:has(.og-ride-card) { max-height: calc(100dvh - var(--og-safe-top) - max(var(--og-ride-gap), var(--og-safe-bottom)) - var(--og-ride-strip-live-h) - 20px); }
