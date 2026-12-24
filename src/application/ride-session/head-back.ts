@@ -73,8 +73,11 @@ export function headBackDirection(
   return { glyph, meters: best.meters };
 }
 
-/** The road ahead along a track, far enough on to say which way it goes. */
-const TRACK_LOOK_AHEAD_METERS = 50;
+/** A track's direction is read over this much of it: GPS wobble is shorter. */
+const TRACK_STEP_METERS = 30;
+/** A turn in the track is said this far ahead, about ten seconds at road speed. */
+const TRACK_TURN_METERS = 200;
+const TRACK_TURN_DEGREES = 50;
 
 /**
  * Following a recorded or drawn track, which has no turns of its own: the arrow
@@ -99,9 +102,31 @@ export function trackGuidance(input: {
     return { ...back, text };
   }
   const meters = Math.max(0, input.nextAlongMeters - input.alongMeters);
-  const ahead = pointOnLine(input.line, Math.min(input.nextAlongMeters, input.alongMeters + TRACK_LOOK_AHEAD_METERS));
-  const glyph = ahead === null ? "straight" : headBackDirection([ahead, ahead], input.position, input.headingDegrees)?.glyph ?? "straight";
-  return { glyph, meters, text: glyph === "uturn" ? `Turn around to ${input.nextName}` : `Follow the track to ${input.nextName}` };
+  const towards = (from: number): number | null => {
+    const start = pointOnLine(input.line, input.alongMeters + from);
+    const end = pointOnLine(input.line, Math.min(input.nextAlongMeters, input.alongMeters + from + TRACK_STEP_METERS));
+    return start === null || end === null || haversine(start, end) < TRACK_STEP_METERS / 2 ? null : bearingDegrees(start, end);
+  };
+  const now = towards(0);
+  if (now === null) return { glyph: "straight", meters, text: `Follow the track to ${input.nextName}` };
+  if (input.headingDegrees !== null && Math.abs(turnBetween(input.headingDegrees, now)) > TURN_AROUND_DEGREES) {
+    return { glyph: "uturn", meters, text: `Turn around to ${input.nextName}` };
+  }
+  for (let ahead = TRACK_STEP_METERS / 2; ahead <= Math.min(TRACK_TURN_METERS, meters - TRACK_STEP_METERS); ahead += 10) {
+    const then = towards(ahead);
+    const turn = then === null ? 0 : turnBetween(now, then);
+    if (Math.abs(turn) >= TRACK_TURN_DEGREES) return { glyph: turn < 0 ? "left" : "right", meters: ahead, text: `Track turns ${turn < 0 ? "left" : "right"}` };
+  }
+  return { glyph: "straight", meters, text: `Follow the track to ${input.nextName}` };
+}
+
+function bearingDegrees(from: Coordinate, to: Coordinate): number {
+  return (degrees(Math.atan2((to.lon - from.lon) * Math.cos((from.lat * Math.PI) / 180), to.lat - from.lat)) + 360) % 360;
+}
+
+/** Signed degrees from one bearing to another, left negative. */
+function turnBetween(from: number, to: number): number {
+  return ((to - from + 540) % 360) - 180;
 }
 
 function pointOnLine(line: readonly Coordinate[], alongMeters: number): Coordinate | null {

@@ -76,7 +76,10 @@ describe("trackGuidance: riding a track that has no turns of its own", () => {
 
   it("points along the track and counts down the track itself, never a compass bearing", () => {
     expect(trackGuidance({ ...base, position: line[0]! })).toEqual({ glyph: "straight", meters: 2_800, text: "Follow the track to Start" });
-    expect(trackGuidance({ ...base, position: line[1]!, alongMeters: 1_112 })?.glyph).toBe("right");
+    const corner = trackGuidance({ ...base, position: { lon: -75.0, lat: 40.0009 }, alongMeters: 1_012 })!;
+    expect(corner).toMatchObject({ glyph: "right", text: "Track turns right" });
+    expect(corner.meters).toBeGreaterThan(60);
+    expect(corner.meters).toBeLessThan(105);
     expect(trackGuidance({ ...base, position: line[0]!, headingDegrees: 0 })?.text).toBe("Turn around to Start");
   });
 
