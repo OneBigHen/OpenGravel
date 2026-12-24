@@ -308,6 +308,8 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     await page.getByTestId("next-grip").click();
     await expect(page.getByTestId("next-ride-truth")).toBeVisible();
+    // Half open, the last rows are below the edge of the screen: up once more.
+    await page.getByTestId("next-grip").click();
     await page.getByRole("button", { name: /Change stops/ }).click();
     await expect(page.getByTestId("route-summary")).toBeVisible();
     await page.getByTestId("next-return").click();
@@ -480,6 +482,7 @@ test.describe("a rider's own ride on the redesigned home", () => {
   });
 
   test("with a ride on the map, a place can be a stop on it", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     const looked: { q: string; line: [number, number][] }[] = [];
     await page.route("**/api/geocode/along", async (route) => {
       const body = route.request().postDataJSON() as { q: string; line: [number, number][] };

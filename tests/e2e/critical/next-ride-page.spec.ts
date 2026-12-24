@@ -14,6 +14,13 @@ async function openRide(page: Page): Promise<void> {
   await expect(page.getByTestId("ride-page-start")).toBeEnabled();
 }
 
+/** The last row of the ride's page: the sheet all the way up, then the row. */
+async function openOnHome(page: Page): Promise<void> {
+  await page.getByTestId("ride-page-grip").click();
+  await page.getByTestId("ride-page-grip").click();
+  await page.getByTestId("ride-page-open").click();
+}
+
 test.describe("a library ride's page in the redesign", () => {
   test.use({ viewport: { width: 440, height: 956 }, hasTouch: true });
 
@@ -63,8 +70,7 @@ test.describe("a library ride's page in the redesign", () => {
 
   test("other pages never cost the ride on the home its line", async ({ page }) => {
     await openRide(page);
-    await page.getByTestId("ride-page-grip").click();
-    await page.getByTestId("ride-page-open").click();
+    await openOnHome(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     for (const path of ["/explore", "/settings", "/rides", "/passport"]) {
       await page.goto(path);
@@ -76,8 +82,7 @@ test.describe("a library ride's page in the redesign", () => {
 
   test("a ride whose line is gone from the phone is planned again, never stuck", async ({ page }) => {
     await openRide(page);
-    await page.getByTestId("ride-page-grip").click();
-    await page.getByTestId("ride-page-open").click();
+    await openOnHome(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     await page.goto("/settings");
     await dropLines(page);
@@ -132,6 +137,7 @@ test.describe("a library ride's page in the redesign", () => {
       new MutationObserver(() => document.querySelectorAll('[data-testid="next-ride-lead"] strong, .og-next__problem').forEach((element) => { const text = element.textContent ?? ""; if (!seen.includes(text)) seen.push(text); }))
         .observe(document.body, { subtree: true, childList: true, characterData: true });
     });
+    await page.getByTestId("ride-page-grip").click();
     await page.getByTestId("ride-page-open").click();
     await expect(page.getByTestId("next-ride-lead")).toContainText(name, { timeout: 20_000 });
     await expect(page.getByTestId("next-ride-lead")).toContainText(ground, { ignoreCase: true });
@@ -141,8 +147,7 @@ test.describe("a library ride's page in the redesign", () => {
 
   test("leaving at another time keeps the ride's own line", async ({ page }) => {
     await openRide(page);
-    await page.getByTestId("ride-page-grip").click();
-    await page.getByTestId("ride-page-open").click();
+    await openOnHome(page);
     const card = page.getByTestId("next-ride-card").first();
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     const [id, numbers] = [await card.getAttribute("data-route-id"), await card.locator(".og-next__nums").innerText()];
