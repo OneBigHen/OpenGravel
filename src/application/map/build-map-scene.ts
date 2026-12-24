@@ -275,6 +275,7 @@ function routeScenes(
   const marked = [document.intent.start, ...document.intent.stops, document.intent.finish]
     .filter((point) => point !== null)
     .map((point) => point.coordinate);
+  if (daylight?.sunsetAt != null) marked.push(daylight.sunsetAt);
   const anchors = labelled ? routeLabelAnchors(lines, marked) : [];
   return visible.map((candidate, index) => {
     const role = roleFor(bundle.roles, candidate.id);

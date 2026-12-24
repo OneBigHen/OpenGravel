@@ -10,7 +10,7 @@
  * drift apart.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createClientPlanningService } from "@/application/planner/client-planning-service";
 import type { RoutePlanIdentityWire } from "@/application/planner/ports/route-plan-contract";
@@ -449,5 +449,58 @@ describe("the first render of a reopened page", () => {
     expect(store.getInitialState().snapshot).toMatchObject({ phase: "idle", committedBundle: null, lastGoodBundle: null });
     // React compares snapshots by identity.
     expect(store.getInitialState()).toBe(store.getInitialState());
+  });
+});
+
+describe("a ride and its line appear together", () => {
+  it("shows nothing of a new answer until its lines are read, and shows it anyway when they never are", async () => {
+    vi.useFakeTimers();
+    try {
+      const base = createClientPlanningService({ fetcher: successFetcher().fetcher, now });
+      const open: (() => void)[] = [];
+      const store = createPlanningSessionStore({ service: { ...base, readGeometry: async (ref) => { await new Promise<void>((resolve) => { open.push(resolve); }); return base.readGeometry(ref); } } });
+      const bare: number[] = [];
+      store.subscribe(({ snapshot, geometry }) => { bare.push((snapshot.committedBundle?.candidates ?? []).filter(({ geometryRef }) => geometry[geometryRef] === undefined).length); });
+      const asked = store.getState().begin({ rideId: RIDE_ID, rideRevision: 1, intent: plannedIntent() });
+      await vi.advanceTimersByTimeAsync(200);
+      expect(store.getState().snapshot.committedBundle).toBeNull();
+      open.splice(0).forEach((read) => read());
+      await vi.advanceTimersByTimeAsync(0);
+      await asked;
+      expect(store.getState().snapshot.committedBundle?.candidates.length).toBeGreaterThan(0);
+      expect(bare.every((count) => count === 0)).toBe(true);
+
+      void store.getState().begin({ rideId: newRideId(), rideRevision: 1, intent: plannedIntent() });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(store.getState().snapshot.committedBundle).not.toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("shows the lines it has when one is stuck, asks for each once, and adds the late one when it comes", async () => {
+    vi.useFakeTimers();
+    try {
+      const base = createClientPlanningService({ fetcher: successFetcher().fetcher, now });
+      const asks: string[] = [];
+      let release = (): void => undefined;
+      const store = createPlanningSessionStore({ service: { ...base, readGeometry: async (ref) => {
+        asks.push(ref);
+        if (asks.length === 1) await new Promise<void>((resolve) => { release = resolve; });
+        return base.readGeometry(ref);
+      } } });
+      let ended = false;
+      void store.getState().begin({ rideId: RIDE_ID, rideRevision: 1, intent: plannedIntent() }).then(() => { ended = true; });
+      await vi.advanceTimersByTimeAsync(2_000);
+      const rides = store.getState().snapshot.committedBundle?.candidates ?? [];
+      expect(rides.length).toBeGreaterThan(1);
+      expect(rides.filter(({ geometryRef }) => store.getState().geometry[geometryRef] === undefined).map(({ geometryRef }) => geometryRef)).toEqual([asks[0]]);
+      expect(ended).toBe(true);
+      // Choosing a ride meanwhile is shown at once and reads nothing again.
+      store.getState().selectRoute(rides[1]!.id);
+      expect(store.getState().snapshot.selectedRouteId).toBe(rides[1]!.id);
+      expect(new Set(asks).size).toBe(asks.length);
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.getState().geometry[asks[0]!]).toBeDefined();
+    } finally { vi.useRealTimers(); }
   });
 });

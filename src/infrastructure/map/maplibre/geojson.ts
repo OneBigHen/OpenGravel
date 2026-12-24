@@ -27,7 +27,7 @@ import {
   isDrawableRoute,
 } from "@/application/map/drawable";
 import type { MapObjectRef, MapScene, PointScene, RouteScene } from "@/application/map/types";
-import { ROUTE_AFTER_SUNSET_FEATURE_STATE, ROUTE_OFF_ROUTE_FEATURE_STATE, ROUTE_STEEP_FEATURE_STATE, ROUTE_SUNSET_MARKER_FEATURE_STATE, ROUTE_SURFACE_FEATURE_STATE } from "@/application/map/types";
+import { ROUTE_AFTER_SUNSET_FEATURE_STATE, ROUTE_OFF_ROUTE_FEATURE_STATE, ROUTE_STEEP_FEATURE_STATE, ROUTE_SUNSET_MARKER_FEATURE_STATE, ROUTE_SURFACE_FEATURE_STATE, ROUTE_UNMEASURED_FEATURE_STATE } from "@/application/map/types";
 import type { PlaceScene } from "@/application/places/place-scene";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -150,6 +150,7 @@ export function routeFeatureCollection(scene: MapScene): GeoJsonFeatureCollectio
   afterSunsetFeatures(scene).forEach((feature, offset) => {
     features.push({ ...feature, id: bandId + bands.length + offset });
   });
+  for (const extra of [...unmeasuredFeatures(scene), ...noteFeatures(scene)]) features.push({ ...extra, id: features.length + scene.routes.length * 4 });
   return features.length === 0 ? EMPTY : { type: "FeatureCollection", features };
 }
 
@@ -316,6 +317,29 @@ function surfaceBandFeatures(scene: MapScene): readonly GeoJsonFeature[] {
     }
   }
   return features;
+}
+
+/** The stretches of the chosen line nobody measured, so the map can show them as unknown rather than as pavement. */
+function unmeasuredFeatures(scene: MapScene): readonly GeoJsonFeature[] {
+  return scene.routes.flatMap((route) => {
+    if (route.state !== "selected" || route.surface === undefined || !isDrawableRoute(route)) return [];
+    const at = cumulativeLengths(route.geometry);
+    return route.surface.flatMap((run) => {
+      const stretch = run.kind === "unknown" ? stretchBetween(route.geometry, at, run.from, run.to) : [];
+      return isDrawableLine(stretch) ? [{
+        type: "Feature" as const, id: 0, properties: { id: route.id, state: ROUTE_UNMEASURED_FEATURE_STATE },
+        geometry: { type: "LineString" as const, coordinates: line(stretch) },
+      }] : [];
+    });
+  });
+}
+
+/** A note stands on the map as a quiet tag, like the ones of the rides not picked. */
+function noteFeatures(scene: MapScene): readonly GeoJsonFeature[] {
+  return scene.routes.flatMap((route) => (route.note === undefined || !isDrawableRoute(route) ? [] : [{
+    type: "Feature" as const, id: 0, properties: { id: route.id, state: "alternative", tint: 0, label: route.note.text, quiet: true, note: true },
+    geometry: { type: "Point" as const, coordinates: position(route.note.at) },
+  }]));
 }
 
 /** The object ref a point scene selects by (a stop is its own brand). */

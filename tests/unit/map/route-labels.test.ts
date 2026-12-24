@@ -32,4 +32,11 @@ describe("route label anchors", () => {
     const [westAt] = routeLabelAnchors([west, east], [{ lon: 0, lat: 8.6 }]);
     expect(westAt?.lat).toBeLessThanOrEqual(6);
   });
+
+  it("keeps the names of two rides that hug each other apart", () => {
+    // Side by side the whole way, bulging at the same place.
+    const bulge = (shift: number) => line(Array.from({ length: 41 }, (_, i) => [Math.sin((i * Math.PI) / 40) * 0.1 + shift, 40 + i * 0.01] as [number, number]));
+    const [a, b] = routeLabelAnchors([bulge(0), bulge(0.004)]);
+    expect(Math.abs(a!.lat - b!.lat)).toBeGreaterThan(0.03);
+  });
 });

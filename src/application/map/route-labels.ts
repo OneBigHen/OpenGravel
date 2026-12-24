@@ -28,6 +28,15 @@ function spread(a: Coordinate, b: Coordinate): number {
   return dx * dx + dy * dy;
 }
 
+/** A name is wider than it is high, so two of them side by side need this much more room than one above the other. */
+const NAME_WIDTH = 2.5;
+/** Two names closer than this share of the map the rides cover would touch, and the map then drops one. */
+const NAMES_APART = 0.12;
+
+function room(a: Coordinate, b: Coordinate): number {
+  return spread({ lat: a.lat, lon: a.lon / NAME_WIDTH }, { lat: b.lat, lon: b.lon / NAME_WIDTH });
+}
+
 /**
  * The anchor for each line's label, in input order; `null` for a line too short
  * to carry one. Lines are compared by vertex position along them, which is
@@ -39,26 +48,30 @@ export function routeLabelAnchors(
   keepClear: readonly Coordinate[] = [],
 ): readonly (Coordinate | null)[] {
   const samples = lines.map((line) => sample(line, SAMPLES * 2));
-  return lines.map((line, index) => {
+  const all = samples.flat();
+  const far = (values: readonly number[]): number => Math.max(...values) - Math.min(...values);
+  const apart = all.length === 0 ? 0
+    : (NAMES_APART * Math.max(far(all.map(({ lat }) => lat)), far(all.map(({ lon }) => lon)) * Math.cos((all[0]!.lat * Math.PI) / 180))) ** 2;
+  /** Each line's places for a name, with how far each is from everything that is not this line. */
+  const places = lines.map((line, index) => {
     if (line.length < 2) return null;
-    const first = Math.floor((line.length - 1) * MIDDLE.from);
-    const last = Math.ceil((line.length - 1) * MIDDLE.to);
-    const candidates = sample(line.slice(first, last + 1), SAMPLES);
     const others = samples.filter((_, other) => other !== index);
     if (keepClear.length > 0) others.push(keepClear);
-    if (others.length === 0) return line[Math.floor((line.length - 1) / 2)]!;
-    let best = candidates[Math.floor(candidates.length / 2)]!;
-    let bestSpread = -1;
-    for (const point of candidates) {
-      let nearest = Number.POSITIVE_INFINITY;
-      for (const other of others) {
-        for (const vertex of other) nearest = Math.min(nearest, spread(point, vertex));
-      }
-      if (nearest > bestSpread) {
-        bestSpread = nearest;
-        best = point;
-      }
-    }
-    return { lat: best.lat, lon: best.lon };
+    if (others.length === 0) return [{ at: line[Math.floor((line.length - 1) / 2)]!, clear: 0 }];
+    const first = Math.floor((line.length - 1) * MIDDLE.from);
+    const last = Math.ceil((line.length - 1) * MIDDLE.to);
+    return sample(line.slice(first, last + 1), SAMPLES)
+      .map((at) => ({ at, clear: others.reduce((least, other) => other.reduce((nearest, vertex) => Math.min(nearest, spread(at, vertex)), least), Number.POSITIVE_INFINITY) }))
+      .sort((a, b) => b.clear - a.clear);
   });
+  // The ride with the best place of its own takes it; the others keep off its name.
+  const anchors: (Coordinate | null)[] = lines.map(() => null);
+  const named: Coordinate[] = [];
+  const turns = places.flatMap((spots, index) => (spots === null ? [] : [{ index, spots }])).sort((a, b) => b.spots[0]!.clear - a.spots[0]!.clear);
+  for (const { index, spots } of turns) {
+    const free = spots.find(({ at }) => named.every((name) => room(at, name) >= apart)) ?? spots[0]!;
+    named.push(free.at);
+    anchors[index] = { lat: free.at.lat, lon: free.at.lon };
+  }
+  return anchors;
 }

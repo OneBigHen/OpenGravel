@@ -60,14 +60,16 @@ function hourLabel(iso: string): string {
 }
 
 const HAZARDS: readonly (readonly [RegExp, string])[] = [
-  [/tornado/i, "Tornado"], [/hurricane|tropical/i, "Tropical"], [/thunderstorm/i, "Storms"], [/flood/i, "Flood"], [/\bice\b|freezing/i, "Ice"],
+  [/tornado/i, "Tornado"], [/hurricane|tropical/i, "Tropical"], [/thunderstorm/i, "Storm"], [/flood/i, "Flood"], [/\bice\b|freezing/i, "Ice"],
   [/snow|winter|blizzard/i, "Snow"], [/wind chill|cold/i, "Cold"], [/wind/i, "Wind"], [/heat/i, "Heat"], [/fog/i, "Fog"], [/smoke|air quality/i, "Smoke"],
-  [/fire|red flag/i, "Fire"], [/frost|freeze/i, "Frost"],
+  [/fire|red flag/i, "Fire"], [/freeze/i, "Freeze"], [/frost/i, "Frost"],
 ];
 
-/** An alert in the one word a phone's search bar has room for; the panel says it in full. */
+/** An alert in the two words a phone's search bar has room for, one over the other: a flood watch is not a flood. */
 export function hazardWord(event: string): string {
-  return HAZARDS.find(([pattern]) => pattern.test(event))?.[1] ?? "Alert";
+  const word = HAZARDS.find(([pattern]) => pattern.test(event))?.[1];
+  const kind = event.match(/\b(watch|warning|advisory|emergency)\s*$/i)?.[1]?.toLowerCase();
+  return word === undefined ? "Alert" : `${word} ${kind ?? "alert"}`;
 }
 
 /** The one thing to know next, most urgent first. */

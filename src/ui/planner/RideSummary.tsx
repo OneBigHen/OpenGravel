@@ -240,7 +240,7 @@ export function RideSummary({
   // Non-breaking spaces: "Climb" and its number never split across lines (live QA).
   if (elevation?.status === "ready") meta.push(`Climb\u00a0${formatFeet(elevation.profile.climbMeters).replace(" ", "\u00a0")}`);
   const showStretch = quick.onShowExtent === undefined ? undefined : (stretch: { readonly fromMeters: number; readonly toMeters: number }) => {
-    const extent = stretchExtent(geometry, stretch.fromMeters, stretch.toMeters);
+    const extent = stretchExtent(geometry, stretch.fromMeters, stretch.toMeters, card.distanceMeters);
     if (extent !== null) quick.onShowExtent?.(extent);
   };
   const unpavedStretch = longestUnpaved(card.surfaceRuns, card.distanceMeters);

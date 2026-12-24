@@ -144,6 +144,38 @@ export function pointAtShare(
   return best;
 }
 
+/** No road climbs like this from one sample to the next, and comes straight back down. */
+const NO_ROAD_PERCENT = 25;
+/** The hill over a tunnel, or a bad spot in the ground data, is at most this many samples wide. */
+const NOT_ROAD_SAMPLES = 3;
+
+/**
+ * The height of the road, where the ground data is not it: over a tunnel, or at
+ * a bad spot, the ground jumps up (or down) and straight back. The road runs
+ * between the two sides (a ride said "max 45%", QA 2026-12-24). For roads only:
+ * a trail can have a summit like that.
+ */
+export function roadHeights(samples: readonly ElevationSample[], elevationsMeters: readonly number[]): readonly number[] {
+  if (samples.length !== elevationsMeters.length) return elevationsMeters;
+  const heights = [...elevationsMeters];
+  const grade = (from: number, to: number): number => {
+    const run = samples[to]!.distanceMeters - samples[from]!.distanceMeters;
+    return run > 0 ? ((heights[to]! - heights[from]!) / run) * 100 : 0;
+  };
+  for (let side = 0; side < heights.length - 2; side += 1) {
+    const up = grade(side, side + 1);
+    if (Math.abs(up) < NO_ROAD_PERCENT) continue;
+    for (let back = side + 2; back <= Math.min(heights.length - 1, side + 1 + NOT_ROAD_SAMPLES); back += 1) {
+      const down = grade(back - 1, back);
+      if (Math.abs(down) < NO_ROAD_PERCENT || Math.sign(down) === Math.sign(up)) continue;
+      const slope = grade(side, back) / 100;
+      for (let index = side + 1; index < back; index += 1) heights[index] = heights[side]! + slope * (samples[index]!.distanceMeters - samples[side]!.distanceMeters);
+      break;
+    }
+  }
+  return heights;
+}
+
 /** The profile from samples and the source's answer; `null` if they disagree. */
 export function buildElevationProfile(
   samples: readonly ElevationSample[],

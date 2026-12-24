@@ -7,13 +7,25 @@ import type { MapExtent } from "@/application/map/build-map-scene";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
-/** `null` when the line is empty or the stretch is not on it. */
+/**
+ * A stretch is measured on the router's own length of the ride; the drawn line
+ * is a little shorter. This is how far along the drawn one the same spot is.
+ */
+export function onLine(lineMeters: number, rideMeters: number | undefined): number {
+  return rideMeters !== undefined && rideMeters > 0 && lineMeters > 0 ? lineMeters / rideMeters : 1;
+}
+
+/** `null` when the line is empty or the stretch is not on it. `rideMeters` is the length the stretch was measured on. */
 export function stretchExtent(
   line: readonly Coordinate[],
-  fromMeters: number,
-  toMeters: number,
+  startMeters: number,
+  endMeters: number,
+  rideMeters?: number,
 ): MapExtent | null {
-  if (line.length === 0 || !(toMeters >= fromMeters)) return null;
+  if (line.length === 0 || !(endMeters >= startMeters)) return null;
+  const scale = rideMeters === undefined ? 1 : onLine(line.reduce((sum, point, index) => (index === 0 ? 0 : sum + haversine(line[index - 1]!, point)), 0), rideMeters);
+  const fromMeters = startMeters * scale;
+  const toMeters = endMeters * scale;
   let walked = 0;
   let minLon = Infinity;
   let minLat = Infinity;
@@ -42,18 +54,25 @@ export function stretchExtent(
   return Number.isFinite(minLon) ? { minLon, minLat, maxLon, maxLat } : null;
 }
 
-/** The longest stretch whose kind is not paved or unknown, in metres. */
-export function longestUnpaved(
-  runs: readonly { readonly kind: string; readonly from: number; readonly to: number }[] | undefined,
-  distanceMeters: number | undefined,
-): { readonly fromMeters: number; readonly toMeters: number } | null {
+type SurfaceRuns = readonly { readonly kind: string; readonly from: number; readonly to: number }[] | undefined;
+export interface Stretch { readonly fromMeters: number; readonly toMeters: number }
+
+function longest(runs: SurfaceRuns, distanceMeters: number | undefined, counts: (kind: string) => boolean): Stretch | null {
   if (runs === undefined || distanceMeters === undefined || !(distanceMeters > 0)) return null;
-  let best: { fromMeters: number; toMeters: number } | null = null;
+  let best: Stretch | null = null;
+  let open = null as Stretch | null;
   for (const run of runs) {
-    if (run.kind === "paved" || run.kind === "unknown") continue;
-    const fromMeters = run.from * distanceMeters;
-    const toMeters = run.to * distanceMeters;
-    if (best === null || toMeters - fromMeters > best.toMeters - best.fromMeters) best = { fromMeters, toMeters };
+    // Gravel that turns to dirt is still one stretch off the pavement.
+    open = !counts(run.kind) ? null : { fromMeters: open?.fromMeters ?? run.from * distanceMeters, toMeters: run.to * distanceMeters };
+    if (open !== null && (best === null || open.toMeters - open.fromMeters > best.toMeters - best.fromMeters)) best = open;
   }
   return best;
 }
+
+/** The longest stretch whose kind is not paved or unknown, in metres. */
+export const longestUnpaved = (runs: SurfaceRuns, distanceMeters: number | undefined): Stretch | null =>
+  longest(runs, distanceMeters, (kind) => kind !== "paved" && kind !== "unknown");
+
+/** The longest stretch nobody measured, in metres. */
+export const longestUnknown = (runs: SurfaceRuns, distanceMeters: number | undefined): Stretch | null =>
+  longest(runs, distanceMeters, (kind) => kind === "unknown");

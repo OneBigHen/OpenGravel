@@ -159,7 +159,7 @@ describe("engineRoadEvidence", () => {
 describe("card labels", () => {
   it("names the mix and the curves in rider words", () => {
     const evidence = engineRoadEvidence(summary(), "mixed");
-    expect(surfaceMixLabel(evidence["surfaceMix"])).toBe("Mostly paved · 2 mi gravel");
+    expect(surfaceMixLabel(evidence["surfaceMix"])).toBe("Mostly paved · 2 mi gravel · 2 mi unknown");
     expect(curvatureLabel(evidence["curvature"])).toBe("4 mi of curves");
 
     const paved = engineRoadEvidence(
@@ -231,11 +231,37 @@ describe("surface runs", () => {
       }),
       "mixed",
     );
-    // Tagged and inferred paving merge; the 10 m sliver folds into the gravel before it.
-    expect(mix.runs?.map(([, kind]) => kind)).toEqual(["paved", "gravel", "unknown"]);
+    // Tagged and inferred paving merge; ten metres of asphalt are still asphalt.
+    expect(mix.runs?.map(([, kind]) => kind)).toEqual(["paved", "gravel", "paved", "unknown"]);
     const runs = surfaceRuns({ value: mix, status: "estimated", confidence: 0.8, provenance: [] });
     expect(runs?.[0]).toEqual({ kind: "paved", from: 0, to: expect.closeTo(0.6, 3) });
     expect(runs?.at(-1)?.to).toBeCloseTo(1, 6);
+  });
+
+  it("keeps a stretch of less than a metre that nobody measured", () => {
+    const mix = engineSurfaceMix(
+      summary({
+        totalMeters: 2_000.4,
+        surfaceByRoadClassMeters: { "asphalt|secondary": 2_000, "missing|unclassified": 0.4 },
+        surfaceRuns: [[1_000, "asphalt|secondary"], [0.4, "missing|unclassified"], [1_000, "asphalt|secondary"]],
+      }),
+      "mixed",
+    );
+    expect(mix.unknownMeters).toBe(0.4);
+    expect(mix.runs).toEqual([[1_000, "paved"], [0.4, "unknown"], [1_000, "paved"]]);
+    expect(surfaceMixLabel({ value: mix, status: "estimated", confidence: 0.8, provenance: [] })).toBe("Paved · <0.1 mi unknown");
+  });
+
+  it("folds slivers only in a ride with too many stretches, and still ends where the ride does", () => {
+    const mix = engineSurfaceMix(
+      summary({
+        totalMeters: 400 * 105,
+        surfaceRuns: Array.from({ length: 400 }, () => [[100, "asphalt|secondary"], [5, "gravel|track"]] as const).flat(),
+      }),
+      "mixed",
+    );
+    expect(mix.runs!.length).toBeLessThanOrEqual(120);
+    expect(mix.runs!.reduce((sum, [meters]) => sum + meters, 0)).toBeCloseTo(400 * 105, 0);
   });
 
   it("is absent for an answer without runs", () => {

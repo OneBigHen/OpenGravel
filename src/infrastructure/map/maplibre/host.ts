@@ -482,6 +482,7 @@ const ROUTE_LINE_LAYER_IDS: ReadonlySet<string> = new Set([
   MAP_LAYER_IDS.routeOffRouteSteep,
   MAP_LAYER_IDS.routeAfterSunset,
   MAP_LAYER_IDS.routeSurface,
+  MAP_LAYER_IDS.routeUnmeasured,
 ]);
 
 /**
@@ -490,6 +491,7 @@ const ROUTE_LINE_LAYER_IDS: ReadonlySet<string> = new Set([
  */
 const ROUTE_DETAIL_LAYER_IDS: readonly string[] = [
   MAP_LAYER_IDS.routeSurface,
+  MAP_LAYER_IDS.routeUnmeasured,
   MAP_LAYER_IDS.routeArrow,
 ];
 
@@ -914,6 +916,10 @@ export async function createMapLibreHost(
   let latestFit: { readonly extent: MapExtent; readonly insets: MapInsets } | null = null;
   /** The newest heading-up ride camera; set, it wins over `latestFit` (DV-10). */
   let latestFollow: { readonly camera: RideCamera; readonly insets: MapInsets } | null = null;
+  /** The insets as last measured, before they were clamped to the size the map had then. */
+  let measuredInsets: MapInsets | null = null;
+  /** The rider moved the map since the last fit: turning the phone keeps their view. */
+  let riderHasCamera = false;
   /** The follow camera tilted and turned the map; the next overview lays it flat. */
   let followTilted = false;
   /** The camera the previous attempt was showing, so a recovery does not jump. */
@@ -2785,6 +2791,7 @@ export async function createMapLibreHost(
    */
   function riderTookCamera(): void {
     latestFollow = null;
+    riderHasCamera = true;
     emit({ type: "camera-changed" });
   }
 
@@ -2933,6 +2940,32 @@ export async function createMapLibreHost(
     }
   }
 
+  function clampToMap(insets: MapInsets): MapInsets {
+    measuredInsets = insets;
+    return clampInsetsToViewport(insets, { width: container.clientWidth, height: container.clientHeight });
+  }
+
+  /**
+   * The map changed size: the phone was turned, or the window was dragged.
+   * The renderer hears of it a frame after the page does, so a fit asked for in
+   * between was worked out for the old shape, and put the ride behind the panel
+   * or zoomed out to half the country. Frame the same ground again for the new one.
+   */
+  function onMapResize(): void {
+    const current = attempt;
+    if (disposed || current === null || !current.styleReady || measuredInsets === null || riderHasCamera || stopFlyover !== null) return;
+    const clamped = clampToMap(measuredInsets);
+    if (latestFollow !== null) {
+      latestFollow = { camera: latestFollow.camera, insets: clamped };
+      runFollow(current, latestFollow.camera, clamped, false);
+    } else if (latestFit !== null) {
+      latestFit = { extent: latestFit.extent, insets: clamped };
+      attributionOffset = clamped.bottom;
+      placeAttribution();
+      runFit(current, latestFit.extent, clamped);
+    }
+  }
+
   function runFit(current: HostAttempt, extent: MapExtent, fitInsets: MapInsets): void {
     if (disposed || attempt !== current) return;
     current.viewportSettled = false;
@@ -3030,6 +3063,7 @@ export async function createMapLibreHost(
     current.map.off("moveend", onMoveEnd);
     for (const event of ["zoomend", "rotateend", "pitchend"]) current.map.off(event, onGestureEnd);
     current.map.off("move", onCameraMove);
+    current.map.off("resize", onMapResize);
     current.map.off("error", onMapError);
     current.map.off("sourcedata", onSourceData);
     current.map.off("sourcedataloading", onSourceLoading);
@@ -3483,6 +3517,7 @@ export async function createMapLibreHost(
     // it moves, not only when it settles: a rotation the rider is dragging must
     // be visible under the finger doing it (05 §9).
     map.on("move", onCameraMove);
+    map.on("resize", onMapResize);
     // The renderer's asynchronous failures (worker, style, source, tile) arrive
     // here and nowhere else. Without this listener a worker 404 leaves
     // `data-basemap` and `data-map-scene` present while nothing is drawn — the
@@ -3550,10 +3585,8 @@ export async function createMapLibreHost(
 
     fitBounds(extent: MapExtent, nextInsets: MapInsets): void {
       if (disposed) return;
-      const clamped = clampInsetsToViewport(nextInsets, {
-        width: container.clientWidth,
-        height: container.clientHeight,
-      });
+      const clamped = clampToMap(nextInsets);
+      riderHasCamera = false;
       attributionOffset = clamped.bottom;
       placeAttribution();
       // Kept, not just scheduled: a recovered renderer is handed the same request,
@@ -3567,10 +3600,8 @@ export async function createMapLibreHost(
 
     followCamera(camera: RideCamera, nextInsets: MapInsets): void {
       if (disposed) return;
-      const clamped = clampInsetsToViewport(nextInsets, {
-        width: container.clientWidth,
-        height: container.clientHeight,
-      });
+      const clamped = clampToMap(nextInsets);
+      riderHasCamera = false;
       latestFollow = { camera, insets: clamped };
       const current = attempt;
       if (current === null || !current.styleReady) return;
