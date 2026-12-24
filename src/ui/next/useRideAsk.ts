@@ -120,11 +120,11 @@ export function useRideAsk(input: {
   }, [locateStart]);
 
   /** Plans the ride as it now stands, once. */
-  const begin = useCallback((backTo?: number): void => {
+  const begin = useCallback((backTo?: number, keepLine?: readonly Coordinate[]): void => {
     const { document: ready } = rideDocumentStore.getState();
     markRevisionAttempted(ready.revision);
     plannerUiStore.getState().setCameraUserOwned(false);
-    void planningSessionStore.getState().begin({ rideId: ready.rideId, rideRevision: ready.revision, intent: ready.intent, ...(backTo === undefined ? {} : { backTo }) });
+    void planningSessionStore.getState().begin({ rideId: ready.rideId, rideRevision: ready.revision, intent: ready.intent, ...(backTo === undefined ? {} : { backTo }), ...(keepLine === undefined || keepLine.length < 2 ? {} : { keepLine }) });
   }, [rideDocumentStore, planningSessionStore, plannerUiStore, markRevisionAttempted]);
 
   /**
@@ -144,9 +144,10 @@ export function useRideAsk(input: {
         const state = rideDocumentStore.getState();
         if (state.dispatch(build(state.document)).outcome === "applied") steps += 1;
       },
-      done(): void {
+      /** `same`: the ride stays itself, so there is none to go back to. */
+      done(same = false): void {
         const { revision } = rideDocumentStore.getState().document;
-        setReplaced((last) => isOwn(before) ? { name: before.title ?? "your ride", steps, revision, from: before.revision }
+        setReplaced((last) => isOwn(before) && !same ? { name: before.title ?? "your ride", steps, revision, from: before.revision }
           : last !== null && last.revision === before.revision ? { ...last, steps: last.steps + steps, revision } : null);
       },
     };
@@ -202,6 +203,9 @@ export function useRideAsk(input: {
     begin();
   }, [rideDocumentStore, leaveOpenRide, locate, recorder, begin]);
 
+  /** The ride as it was before each of its stops, so taking one off gives that ride back. */
+  const without = useRef(new Map<string, readonly Coordinate[]>());
+
   /** A spot becomes a stop of the ride as it stands, where it falls along `line`. */
   const addStop = useCallback(async (coordinate: Coordinate, line: readonly Coordinate[], label?: string): Promise<void> => {
     setFailure(null);
@@ -209,10 +213,11 @@ export function useRideAsk(input: {
     const { run, done } = recorder();
     run((current) => {
       const command = insertStopCommand(current, coordinate, routeOrderInsertionBeforeId(current.intent.stops, line, coordinate));
+      without.current.set(command.stop.id, line);
       return label === undefined ? command : { ...command, stop: { ...command.stop, label } };
     });
     done();
-    begin();
+    begin(undefined, line);
   }, [leaveOpenRide, recorder, begin]);
 
   /** A road becomes part of the ride as it stands: in at one end and out at the other, where it falls along `line`. */
@@ -228,28 +233,34 @@ export function useRideAsk(input: {
     for (const [coordinate, label] of ends) {
       run((current) => {
         const command = insertStopCommand(current, coordinate, before);
+        without.current.set(command.stop.id, line);
         return { ...command, stop: { ...command.stop, label } };
       });
     }
     done();
-    if (ends.length > 0) begin();
+    if (ends.length > 0) begin(undefined, line);
   }, [leaveOpenRide, recorder, begin, rideDocumentStore]);
 
   const removeStop = useCallback(async (stopId: StopId): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { run, done } = recorder();
-    for (const id of leavingWith(rideDocumentStore.getState().document.intent.stops, stopId)) run((current) => removeStopCommand(current, id));
-    done();
-    begin();
+    const leaving = leavingWith(rideDocumentStore.getState().document.intent.stops, stopId);
+    const line = without.current.get(leaving[0]!);
+    for (const id of leaving) run((current) => removeStopCommand(current, id));
+    done(line !== undefined);
+    // The way to this stop is part of the ride as it was before every later one.
+    const at = [...without.current.keys()].indexOf(leaving[0]!);
+    if (line !== undefined) [...without.current.keys()].slice(at).forEach((id) => without.current.set(id, line));
+    begin(undefined, line);
   }, [leaveOpenRide, recorder, begin, rideDocumentStore]);
 
-  /** The same ride at another time. `sameLine`: its line is one someone made, so it stays; any other is planned for that time. */
-  const leaveAt = useCallback(async (at: string | null, sameLine: boolean): Promise<void> => {
+  /** The same ride at another time. `sameLine`: its line is one someone made, so it stays; any other is checked for that time and still leads. */
+  const leaveAt = useCallback(async (at: string | null, sameLine: boolean, line: readonly Coordinate[]): Promise<void> => {
     if (await riding()) return;
     const state = rideDocumentStore.getState();
     const before = state.document.revision;
-    if (state.dispatch(departureCommand(state.document, departureAt(at))).outcome === "applied") begin(sameLine ? before : undefined);
+    if (state.dispatch(departureCommand(state.document, departureAt(at))).outcome === "applied") begin(sameLine ? before : undefined, line);
   }, [riding, rideDocumentStore, begin]);
 
   const goBack = useCallback((): void => {

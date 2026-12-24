@@ -648,15 +648,21 @@ export function requestWirePoints(request: ProviderRouteRequest): GraphHopperWir
 
 /** The endpoint wire list a non-round-trip request starts from. */
 function endpointPoints(request: ProviderRouteRequest): GraphHopperWirePoint[] {
+  const stops: readonly GraphHopperWirePoint[] = request.stops.map((stop) => ({ lon: stop.lon, lat: stop.lat }));
+  const shaping = request.shaping.map((point) => ({ lon: point.lon, lat: point.lat }));
+  const drawn = sketchViaPoints(request);
+  const after = request.sketch?.stopsAfter;
+  // The first anchor is the origin, so `after` counts one more than the interior ones before a stop.
+  const between = after === undefined ? [...stops, ...shaping, ...drawn]
+    : [...drawn.flatMap((point, index) => [...stops.filter((_, at) => (after[at] ?? 0) - 1 === index), point]),
+      ...stops.filter((_, at) => (after[at] ?? 0) - 1 >= drawn.length)];
   return [
     {
       lon: request.origin.lon,
       lat: request.origin.lat,
       ...(request.originHeadingDegrees === undefined ? {} : { heading: request.originHeadingDegrees }),
     },
-    ...request.stops.map((stop) => ({ lon: stop.lon, lat: stop.lat })),
-    ...request.shaping.map((point) => ({ lon: point.lon, lat: point.lat })),
-    ...sketchViaPoints(request),
+    ...between,
     { lon: request.destination.lon, lat: request.destination.lat },
   ];
 }

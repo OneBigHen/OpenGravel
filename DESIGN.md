@@ -607,6 +607,8 @@ the primary button.
   a ride that leaves now from here; it takes no extra room.
 - 2026-12-23 A held spot says where it is: its name and how far away, above what can be done there. A town, park or business
   name tapped on the map opens the same menu, and so does the ride's own line held. A spot nobody can name reads "This spot".
+- 2026-12-23 A ride keeps its shape when its stops or its time change: the same roads with the stop worked in stand first, and
+  other rides through the stop stand beside it. Taking the stop off gives the ride back.
 
 ## Open proposals
 

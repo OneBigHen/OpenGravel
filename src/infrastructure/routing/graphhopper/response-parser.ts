@@ -26,6 +26,8 @@ import type {
   ProviderCandidate,
   ProviderInstruction,
 } from "@/application/planner/route-provider";
+import { haversine } from "@/domain/geometry/analysis";
+import { DUPLICATE_POINT_TOLERANCE_METERS } from "@/domain/route/eligibility";
 import type { Coordinate } from "@/domain/ride/types";
 
 import { speedLimitSpans, summarizeRoadDetails } from "./road-details";
@@ -330,14 +332,15 @@ export function parseGraphHopperPath(
     lon,
     lat,
   }));
-  // The engine repeats a point where a waypoint snaps onto a vertex. A repeated
-  // point is not a rideable step and eligibility rightly refuses it, so the
-  // adapter drops it here and remaps every index that pointed past it.
+  // The engine repeats a point where a waypoint snaps onto a vertex, exactly or a
+  // few centimetres off. That is not a rideable step and eligibility rightly
+  // refuses it, so the adapter drops it here, by eligibility's own measure, and
+  // remaps every index that pointed past it.
   const geometry: Coordinate[] = [];
   const indexMap: number[] = [];
   for (const point of raw) {
     const last = geometry.at(-1);
-    if (last === undefined || last.lon !== point.lon || last.lat !== point.lat) geometry.push(point);
+    if (last === undefined || haversine(last, point) >= DUPLICATE_POINT_TOLERANCE_METERS) geometry.push(point);
     indexMap.push(geometry.length - 1);
   }
   if (geometry.length < 2) {

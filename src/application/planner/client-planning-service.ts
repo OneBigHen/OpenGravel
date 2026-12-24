@@ -53,7 +53,7 @@ import { createRecentAnswers } from "@/infrastructure/routing/recent-answers";
 import { profileFor as graphHopperProfileFor } from "@/infrastructure/routing/graphhopper/profiles";
 import type { GeometryPayload } from "@/domain/geometry/types";
 import type { GeometryRef, RideId } from "@/domain/ride/ids";
-import type { RideIntent } from "@/domain/ride/types";
+import type { Coordinate, RideIntent } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { ProviderCandidate, RouteCandidateProvider } from "@/application/planner/route-provider";
 import { PA_NJ_ROUTE_POLICY_VNEXT_1 } from "@/domain/route/policy";
@@ -92,6 +92,11 @@ export interface ClientPlanningBeginInput {
    * answers it again, so the rider never gets a different ride.
    */
   readonly backTo?: number;
+  /**
+   * The line of the ride on screen, when the rider only changed something about
+   * it (a stop, its time): that same ride is the first answer (`keep-ride`).
+   */
+  readonly keepLine?: readonly Coordinate[];
 }
 
 /** The surface a store container consumes. */
@@ -381,6 +386,7 @@ export function createClientPlanningService(
         rideRevision: input.rideRevision,
         intent: input.intent,
         versions: options.versions ?? DEFAULT_CLIENT_PLAN_VERSIONS,
+        ...(input.keepLine === undefined ? {} : { keepLine: input.keepLine }),
       });
       // Ownership is moved synchronously inside `begin`, which is what makes
       // reading the generation back here the same generation the providers will

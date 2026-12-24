@@ -1,3 +1,4 @@
+import { fixedRequest, followRideRequest, rideWithStops, type WayThrough } from "@/application/planner/keep-ride";
 import { planHike } from "./hike-plan";
 import { geometryFunRecommendation } from "@/application/planner/geometry-fun";
 import { loopDirtTarget } from "@/application/planner/atlas-dirt-loops";
@@ -887,6 +888,22 @@ function coverageFromEnv(env: Readonly<Record<string, string | undefined>>): () 
   return reader;
 }
 
+/** The rider's own ride with its stops as they are now; `null` when it cannot be, and the ride is planned as before. */
+async function keepRide(request: ProviderRouteRequest, provider: RouteCandidateProvider, signal: AbortSignal): Promise<ProviderCandidate | null> {
+  if (request.keepLine === undefined) return null;
+  try {
+    const wayThrough: WayThrough = async (from, stop, to) => (await provider.candidates({
+      ...fixedRequest(request), requestId: `${request.requestId}:stop`, origin: from, destination: to, stops: [stop],
+    }, signal)).candidates[0]?.geometry ?? null;
+    const ride = await rideWithStops(request.keepLine, request.stops, wayThrough);
+    if (ride === null) return null;
+    return (await provider.candidates({ ...followRideRequest(request, ride), requestId: `${request.requestId}:kept` }, signal)).candidates[0] ?? null;
+  } catch {
+    if (signal.aborted) throw signal.reason;
+    return null;
+  }
+}
+
 async function planRideAttempt(
   input: PlanRideInput,
   deps: PlanServiceDeps = {},
@@ -950,6 +967,10 @@ async function planRideAttempt(
     });
   };
   let earlyTours: Promise<FunGeneratorReport | null> | null = null;
+  // A ride whose stops or time changed: that same ride, looked for beside the others.
+  const keptRide = fixture === null ? keepRide(parsed.value.request, provider, signal) : Promise.resolve(null);
+  // Read further down; a plan that ends before that must not leave it unhandled.
+  keptRide.catch(() => undefined);
   if (oneWave) {
     const request = parsed.value.request;
     const graph = provider.graph === undefined ? null : await provider.graph(signal);
@@ -983,6 +1004,8 @@ async function planRideAttempt(
       };
     });
     source = { ok: true, candidates: all.map(entry => entry.candidate), lanes };
+  } else if (!fullPlan && (await keptRide) !== null) {
+    source = { ok: true, candidates: [(await keptRide)!], lanes: [] };
   } else {
     const foundLoop = riderEnabled ? prizeLoopFor(parsed.value.request, deps.prizeIndex ?? prizeIndexFromEnv(riderEnv)) : null;
     const prizeLoop = fullPlan || foundLoop?.country === true ? foundLoop : null;
@@ -1045,8 +1068,10 @@ async function planRideAttempt(
       source = await candidateSource({ fixture, provider, request: asPlaced, intent, includeAlternatives, signal });
     }
   }
-  if (!source.ok) return { ok: false, error: source.error };
-  let candidates = source.candidates;
+  const kept = await keptRide;
+  if (!source.ok && kept === null) return { ok: false, error: source.error };
+  if (!source.ok) source = { ok: true, candidates: [], lanes: [] };
+  let candidates = kept === null || source.candidates.includes(kept) ? source.candidates : [kept, ...source.candidates];
   let laneDiagnostics = source.lanes;
   const balancedFun = riderEnabled && parsed.value.request.options.roadCharacter === "balanced" && !seeksDirt(parsed.value.request.options);
   const requestOptions = parsed.value.request.options;
@@ -1247,7 +1272,12 @@ async function planRideAttempt(
     const merged = rank([preferred, ...others.filter((candidate) => candidate !== preferred)], verdictFor);
     return merged.candidates.length > 0 ? merged : null;
   };
-  if (wave !== null && pipeline.candidates.length > 0) {
+  const own = kept === null ? null : preferBestRide(kept, candidates);
+  if (kept !== null && own?.candidates.some((candidate) => sameLine(candidate.geometry, kept.geometry)) === true) {
+    // The rider's own ride leads; no search may put another in its place.
+    preferredRoute = { candidate: kept, others: candidates };
+    pipeline = own; riderKneeSelected = true; preferredLeads = true;
+  } else if (wave !== null && pipeline.candidates.length > 0) {
     // Pick once, after the one rank: the wave's lines that passed every hard
     // gate, inside the ride budget, the most good miles.
     const kept = new Set(eligibleFrom(candidates, pipeline));
@@ -1395,7 +1425,7 @@ async function planRideAttempt(
       pipeline = rankPool(candidates);
     }
   }
-  if (fullPlan && riderEnabled && riderEnv["OGV_TRAFFIC_LIVE_AVOID"] !== "off" && pipeline.candidates.length > 0) {
+  if (fullPlan && riderEnabled && kept === null && riderEnv["OGV_TRAFFIC_LIVE_AVOID"] !== "off" && pipeline.candidates.length > 0) {
     const index = pipeline.roles["best-ride"] ?? 0;
     const chosen = pipeline.candidates[index]!;
     const refined = await refineRiderTraffic({ request: { ...parsed.value.request, profile: chosen.provider.profile, options: { ...parsed.value.request.options, riderModeFactor: riderFactor } }, candidate: { ...chosen, providerId: chosen.provider.providerId, profile: chosen.provider.profile }, provider, sample: riderTrafficSampler(riderEnv), signal });

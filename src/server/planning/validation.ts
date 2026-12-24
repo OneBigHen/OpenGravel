@@ -27,6 +27,7 @@ import type {
 import {
   MAX_PROVIDER_ROAD_SPANS,
   MAX_PROVIDER_SKETCH_ANCHORS,
+  MAX_PROVIDER_KEPT_LINE_POINTS,
   MAX_PROVIDER_SKETCH_CORRIDOR_POINTS,
   MAX_PROVIDER_SKETCH_TOPOLOGY_HINTS,
   MAX_PROVIDER_SPAN_ANCHORS,
@@ -566,6 +567,10 @@ function sketchIssues(
 /** The sketch half of the request geometry, next to the spans it resembles. */
 function requestSketchIssues(value: Record<string, unknown>, issues: ValidationIssue[]): void {
   sketchIssues(value["sketch"], issues);
+  if (value["keepLine"] !== undefined) {
+    boundedLineIssues(value["keepLine"], "request.keepLine", MAX_PROVIDER_KEPT_LINE_POINTS, issues, "a kept ride");
+    if (value["sketch"] !== undefined) issues.push(issue("invalid-value", "request.keepLine", "cannot be sent with a sketch"));
+  }
 }
 
 function discoveryIssues(
@@ -853,6 +858,7 @@ export function parseRoutePlanRequestBody(
     ? roadSpansSource.map(toRoadSpan)
     : undefined;
   const sketch = toSketch(requestSource["sketch"]);
+  const keepLine = requestSource["keepLine"];
   const discoverySource = requestSource["discovery"];
 
   const request: ProviderRouteRequest = {
@@ -875,6 +881,7 @@ export function parseRoutePlanRequestBody(
     // sent (the parsed request holds only the contract fields it was given).
     ...(roadSpans === undefined ? {} : { roadSpans }),
     ...(sketch === undefined ? {} : { sketch }),
+    ...(keepLine === undefined ? {} : { keepLine: toCoordinateList(keepLine) }),
     ...(isPlainObject(discoverySource)
       ? {
           discovery: {

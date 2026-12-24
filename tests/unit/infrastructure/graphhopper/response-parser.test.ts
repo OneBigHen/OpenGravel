@@ -289,12 +289,13 @@ describe("GraphHopper response parser", () => {
     expect(candidate.roadSummary?.roadRuns?.[0]?.durationSeconds).toBeNull();
   });
 
-  it("drops a repeated point the engine sends at a snapped waypoint, and remaps instructions", () => {
+  // Exactly, or a few centimetres off (three of four test rides with a stop, 2026-12-23).
+  it.each([-75, -75.000_001])("drops a repeated point the engine sends at a snapped waypoint, and remaps instructions (%f)", (again) => {
     const candidate = parseGraphHopperPath(
       {
         distance: 200,
         time: 20_000,
-        points: { coordinates: [[-75, 40], [-75, 40], [-74.999, 40], [-74.998, 40]] },
+        points: { coordinates: [[-75, 40], [again, 40], [-74.999, 40], [-74.998, 40]] },
         instructions: [
           { distance: 100, time: 10_000, sign: 0, text: "Continue", interval: [0, 2] },
           { distance: 100, time: 10_000, sign: 2, text: "Turn right", interval: [2, 3] },
