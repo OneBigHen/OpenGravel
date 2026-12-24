@@ -967,9 +967,9 @@ describe("off the route: the recovery is on the card (DV-10)", () => {
     });
     await waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
     // It is the store's own reroute, so its failure is the store's own copy.
-    expect(store.getState().rerouteError).toContain("Keep riding toward the line");
+    expect(store.getState().rerouteError).toBe("No new route found yet.");
     // The card carries the failure itself; there is no second banner.
-    expect(screen.getByTestId("ride-off-route-distance")).toHaveTextContent("Keep riding toward the line");
+    expect(screen.getByTestId("ride-off-route-distance")).toHaveTextContent("200 ft off route. No new route found yet.");
     expect(screen.queryByTestId("ride-toast")).toBeNull();
   });
 

@@ -2759,7 +2759,7 @@ export function createRideFocusStore(
             : rerouteOptions?.reason === "report"
               ? "Couldn't find a way around the spot you marked. Your route is unchanged and the spot is saved."
             : detour === undefined
-              ? "A new route couldn't be found right now. Keep riding toward the line."
+              ? "No new route found yet."
               : `A route via ${detour.label} couldn't be found right now.`;
           set({
             rerouteBusy: false, findingStart: false,

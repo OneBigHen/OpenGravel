@@ -279,8 +279,8 @@ function ManeuverGlyph({
 function WhereGlyph({ degrees }: { readonly degrees: number | null }) {
   return (
     <svg className="og-ride__maneuver-glyph" viewBox="0 0 48 48" aria-hidden="true" data-testid="ride-where-glyph" data-known={degrees !== null}>
-      <circle cx="24" cy="24" r="20" strokeDasharray="2 6.4" />
-      {degrees === null ? <circle cx="24" cy="24" r="4" /> : <path d="M24 11l9 24-9-6-9 6z" style={{ fill: "currentColor" }} transform={`rotate(${Math.round(degrees)} 24 24)`} />}
+      <circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="0.1 6.5" />
+      {degrees === null ? <circle cx="24" cy="24" r="4" fill="currentColor" /> : <path d="M24 10l9 25-9-6-9 6z" style={{ fill: "currentColor", strokeWidth: 2 }} transform={`rotate(${Math.round(degrees)} 24 24)`} />}
     </svg>
   );
 }
@@ -1102,7 +1102,9 @@ export function RideFocus({
   const cardTitle = findingStart ? rerouteMessage : toRoute;
   const cardNote = findingStart ? null : rerouteError ?? rerouteMessage;
   // "Head to the route · 100 ft" already says how far.
-  const offRouteNote = (offRouteText: string | null): string | null => cardNote ?? (cardTitle === null ? offRouteText : null);
+  // While the button says "Routing…" the line keeps to the distance.
+  const offRouteNote = (offRouteText: string | null): string | null =>
+    [cardTitle === null ? offRouteText : null, rerouteBusy && offRouteActionsShown ? null : cardNote].filter(Boolean).join(". ") || null;
   // The redesign asks one thing at a time: far from the start, only the start card asks.
   const startAlone = next && farFromStart !== null && terminal === null && position.tone === "good" &&
     guidance.kind === "suspended" && (guidance.reason === "off-route" || guidance.reason === "locating");
