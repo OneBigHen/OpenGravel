@@ -302,6 +302,11 @@ export interface RideFocusRecordingHud {
   readonly canRetrySave: boolean;
 }
 
+/** The ride just done, for the card at its end: "64 mi · 2 h 5 min moving". Null when nothing was measured. */
+export function rideDoneText(hud: RideFocusRecordingHud | null): string | null {
+  return hud === null || hud.waitingForFix || hud.movingSeconds < 60 ? null : `${hud.distanceText} · ${formatDuration(hud.movingSeconds)} moving`;
+}
+
 /** One control's availability, with the reason it is unavailable. */
 export interface RideFocusControl {
   readonly enabled: boolean;

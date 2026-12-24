@@ -480,8 +480,8 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
   const libraryRows = useMemo(() => {
     if (!libraryOn) return [];
     const chosen = filterRows(library.rows, { types: chips, ...(query.standout === true ? { standoutOnly: true } : {}), ...(query.state === undefined ? {} : { state: query.state }) });
-    return searchRows(chosen, query.search ?? "");
-  }, [libraryOn, library, chips, query.search, query.standout, query.state]);
+    return searchRows(chosen, query.search ?? "", hereOrigin);
+  }, [libraryOn, library, chips, query.search, query.standout, query.state, hereOrigin]);
   const nearResult = useMemo(() => (nearOn && hereOrigin !== undefined ? ridesNear(libraryRows, hereOrigin) : null), [nearOn, libraryRows, hereOrigin]);
   const libraryList = useMemo(() => {
     if (query.here !== undefined) return sortBest(filterRows(libraryRows, { bounds: query.here }), hereOrigin);

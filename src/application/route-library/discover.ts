@@ -1,3 +1,4 @@
+import { oneEditApart } from "@/domain/util/one-edit-apart";
 import { US_STATES } from "@/application/geocoding/us-states";
 
 import { hasLine, kmBetween, LIBRARY_CHIP_LABEL, sortBest, type LibraryChip } from "./client";
@@ -34,25 +35,45 @@ function words(text: string): readonly string[] {
   return text.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z0-9]+/).filter((word) => word !== "");
 }
 
+/** "jim thrope" is Jim Thorpe: words no ride has become the commonest one a letter away. Null when there is none. */
+function respelled(rows: readonly IndexRow[], tokens: readonly string[]): string | null {
+  const uses = new Map<string, number>();
+  for (const row of rows) for (const word of [...roadWords(row.n), ...row.st.flatMap((code) => words(stateName(code)))]) uses.set(word, (uses.get(word) ?? 0) + 1);
+  // Names are read with their road words shortened, so "drive" is counted here, and it is the likeliest slip.
+  for (const word of Object.keys(ROAD_WORDS)) uses.set(word, rows.length + 1);
+  const known = [...uses.keys()];
+  const meant = tokens.map((token) => {
+    if (token.length < 4 || /\d/.test(token) || known.some((word) => word.includes(token))) return token;
+    return known.filter((word) => word[0] === token[0] && oneEditApart(token, word)).sort((a, b) => uses.get(b)! - uses.get(a)!)[0] ?? token;
+  });
+  return meant.every((word, index) => word === tokens[index]) ? null : meant.join(" ");
+}
+
 /**
  * Rides whose name or state matches every word typed: a name that starts with
  * the text first, then one that contains it, then the rest; inside each, the
  * usual best-first order. A typed state name or code lists that whole state.
+ * When it is known where the rider is, the ride they can get to comes first:
+ * "river road" is the one nearby and not one in Louisiana.
  */
-export function searchRows(rows: readonly IndexRow[], text: string): readonly IndexRow[] {
-  const tokens = words(text);
+export function searchRows(rows: readonly IndexRow[], text: string, origin?: readonly [number, number]): readonly IndexRow[] {
+  const tokens = roadWords(text);
   if (tokens.length === 0) return rows;
   const wanted = stateFromText(text);
   const phrase = tokens.join(" ");
   const tier = new Map<string, number>();
   for (const row of rows) {
     if (wanted !== null && row.st.includes(wanted)) { tier.set(row.id, 3); continue; }
-    const name = words(row.n).join(" ");
+    const name = roadWords(row.n).join(" ");
     const places = row.st.flatMap((code) => [code.toLowerCase(), ...words(stateName(code))]);
     const every = tokens.every((token) => name.includes(token) || places.some((place) => place === token || (token.length >= 3 && place.startsWith(token))));
-    if (every) tier.set(row.id, name.startsWith(phrase) ? 0 : name.includes(phrase) ? 1 : 2);
+    if (every) tier.set(row.id, name.startsWith(phrase) && origin === undefined ? 0 : name.includes(phrase) ? 1 : 2);
   }
-  const found = sortBest(rows.filter((row) => tier.has(row.id)));
+  if (tier.size === 0) {
+    const meant = respelled(rows, tokens);
+    if (meant !== null) return searchRows(rows, meant, origin);
+  }
+  const found = sortBest(rows.filter((row) => tier.has(row.id)), origin);
   return [...found].sort((a, b) => tier.get(a.id)! - tier.get(b.id)!);
 }
 

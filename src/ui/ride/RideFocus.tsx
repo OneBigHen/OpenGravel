@@ -90,7 +90,7 @@ import { RoadAheadCard } from "@/ui/ride/RoadAheadCard";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
 import { RideCard } from "@/ui/ride/RideCard";
 import { headBackDirection, TO_ROUTE_START_WINDOW_SECONDS, toRouteText, trackGuidance } from "@/application/ride-session/head-back";
-import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
+import { formatManeuverDistance, rideDoneText } from "@/application/ride-session/ride-focus-view-model";
 import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { RideFocusManeuver } from "@/application/ride-session/ride-focus-view-model";
@@ -287,6 +287,8 @@ const REROUTE_FIX_REASON = "Rerouting needs a fresh, accurate GPS fix.";
 const BESIDE_ROUTE_METERS = 500;
 /** Slower than a walk at the destination: the rider has stopped, and can look down. */
 const ARRIVED_SPEED_MPS = 1.5;
+/** Stopped this close to the end of the line is there: a last turn a few feet before it is not worth asking for. */
+const ARRIVED_METERS = 40;
 
 /** Phone landscape: the card and strip share a left column, the map the rest. */
 const LANDSCAPE_QUERY = "(orientation: landscape) and (max-height: 500px)";
@@ -1081,9 +1083,10 @@ export function RideFocus({
   const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart && !findingStart && !(next && farFromStart !== null);
   // Stopped at the end of the ride: the one thing left to do sits on the card.
   const arrived =
-    terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.glyph === "arrive" && guidance.maneuver.atStop !== true &&
-    guidance.maneuver.distanceText === "Now" && navigation?.activity === "guided" &&
+    terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.atStop !== true && navigation?.activity === "guided" &&
+    ((guidance.maneuver.glyph === "arrive" && guidance.maneuver.distanceText === "Now") || (remainingMeters !== null && remainingMeters <= ARRIVED_METERS)) &&
     (navigation.position.speedMps ?? 0) < ARRIVED_SPEED_MPS;
+  const doneText = rideDoneText(recordingHud);
   // The reroute's own status lives inside the card as one small line (never a pill).
   // While the way to a far-off start is found the card says only that, as its one line.
   const cardTitle = findingStart ? rerouteMessage : toRoute;
@@ -1098,7 +1101,8 @@ export function RideFocus({
   const turnWordsHidden = next && guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
     (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn"));
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
-  const headBackRoad = navigation?.instruction?.roadName ?? null;
+  // A stop's name is not a road to head back to, and an unnamed road has nothing to say.
+  const headBackRoad = navigation?.instruction?.kind === "arrive" ? null : navigation?.instruction?.roadName?.trim() || null;
   const headBackText =
     headBack?.glyph === "uturn"
       ? "Turn around"
@@ -1172,7 +1176,7 @@ export function RideFocus({
               ("then" would otherwise be permanent clutter).
             */
             data-then={
-              guidance.kind === "maneuver" && guidance.maneuver.then !== null && nextTurnSize === "large" ? "true" : "false"
+              guidance.kind === "maneuver" && !arrived && guidance.maneuver.then !== null && nextTurnSize === "large" ? "true" : "false"
             }
             /*
               12 §17: a new maneuver and a suspended-guidance transition are the
@@ -1184,12 +1188,12 @@ export function RideFocus({
             {guidance.kind === "maneuver" ? (
               <>
                 <span className="og-ride__maneuver-symbol">
-                  <ManeuverGlyph glyph={guidance.maneuver.glyph} />
+                  <ManeuverGlyph glyph={arrived ? "arrive" : guidance.maneuver.glyph} />
                   {/*
                     A provider-stated roundabout exit, and only that: with no
                     number there is no badge, never a guessed "1st".
                   */}
-                  {guidance.maneuver.exitNumber === null || nextTurnSize === "small" ? null : (
+                  {arrived || guidance.maneuver.exitNumber === null || nextTurnSize === "small" ? null : (
                     <span
                       className="og-ride__maneuver-exit"
                       data-testid="ride-maneuver-exit"
@@ -1203,9 +1207,10 @@ export function RideFocus({
                     road name wraps under the distance rather than being cut. */}
                 <div className="og-ride__maneuver-turn">
                   <p className="og-ride__maneuver-distance" data-testid="ride-maneuver-distance">
-                    <TurnDistance text={guidance.maneuver.distanceText} />
+                    {arrived ? "You made it" : <TurnDistance text={guidance.maneuver.distanceText} />}
                   </p>
-                  <p className="og-ride__maneuver-action">
+                  {arrived && doneText !== null ? <p className="og-ride__maneuver-action" data-testid="ride-arrived-ride">{doneText}</p> : null}
+                  {arrived ? null : <p className="og-ride__maneuver-action">
                     {/* The arrow already shows a plain turn, so the eye gets the road alone. */}
                     <span className={turnWordsHidden ? "og-visually-hidden" : undefined}>{guidance.maneuver.actionText}</span>
                     {guidance.maneuver.roadName === null ? null : (
@@ -1214,7 +1219,7 @@ export function RideFocus({
                         {next ? shortRoad(guidance.maneuver.roadName) : guidance.maneuver.roadName}
                       </span>
                     )}
-                  </p>
+                  </p>}
                 </div>
                 {/*
                   The surface coming up, the card's second row: one line and a
@@ -1261,7 +1266,7 @@ export function RideFocus({
                   1 Hz card from reading two instructions, and the spoken
                   announcement still describes the maneuver being ridden now.
                 */}
-                {guidance.maneuver.then === null || nextTurnSize === "small" ? null : (
+                {arrived || guidance.maneuver.then === null || nextTurnSize === "small" ? null : (
                   <p
                     className="og-ride__maneuver-then"
                     data-testid="ride-maneuver-then"

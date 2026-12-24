@@ -641,6 +641,8 @@ the primary button.
 - 2026-12-24 Riding a track back, the card shows an arrow, the miles left on the track and "Follow the track to Start";
   off it, which side it is on. Never a compass bearing. "Back the way I came" drops the ride the rider is on, so on a
   guided ride it takes a second tap that says so.
+- 2026-12-24 Stopped within 40 m of the end, the card says "You made it" with the miles and moving time just ridden and
+  one button, Save ride. No last turn, no "then" line: the ride is over.
 
 ## Open proposals
 
