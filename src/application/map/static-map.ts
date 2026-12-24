@@ -97,3 +97,51 @@ export function staticPointsMapUrl(points: readonly Coordinate[], options: Stati
   return `https://api.mapbox.com/styles/v1/${options.night === true ? NIGHT_STYLE : STYLE}/static/${pins.join(",")}/${view}/${width}x${height}@2x`
     + `?${view === "auto" ? `padding=${padding}&` : ""}logo=false&attribution=false&access_token=${encodeURIComponent(options.token)}`;
 }
+
+/** Mapbox's world is 512 CSS pixels wide at zoom 0. */
+const WORLD_PIXELS = 512;
+/** Closer than this a short ride is a line on blank blocks. */
+const AREA_MAX_ZOOM = 15;
+
+export interface StaticAreaMap {
+  /** The map of the area alone; `null` without a token. The line is not in the request. */
+  readonly url: string | null;
+  /** Where a point of the ride falls on that picture, in its CSS pixels. */
+  readonly project: (point: Coordinate) => { readonly x: number; readonly y: number };
+}
+
+/**
+ * The map around a line, for a picture that draws the line itself: every point
+ * of it, over the real roads, instead of the {@link MAX_POINTS} a URL has room
+ * for. The recorded line stays on the device; Mapbox is asked for a place.
+ */
+export function staticAreaMap(
+  line: readonly Coordinate[],
+  options: { readonly token: string | undefined; readonly width: number; readonly height: number; readonly padding: number; readonly night?: boolean },
+): StaticAreaMap | null {
+  if (line.length < 2) return null;
+  const across = ({ lon }: Coordinate): number => (lon + 180) / 360;
+  const down = ({ lat }: Coordinate): number => {
+    const sin = Math.sin((lat * Math.PI) / 180);
+    return 0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI);
+  };
+  let [left, right, top, bottom] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const point of line) {
+    left = Math.min(left, across(point)); right = Math.max(right, across(point));
+    top = Math.min(top, down(point)); bottom = Math.max(bottom, down(point));
+  }
+  const { width, height, padding } = options;
+  const fit = Math.min((width - 2 * padding) / (right - left), (height - 2 * padding) / (bottom - top)) / WORLD_PIXELS;
+  // Rounded down, so the line never runs under the padding.
+  const zoom = Math.max(0, Math.min(AREA_MAX_ZOOM, Math.floor(Math.log2(fit) * 100) / 100));
+  const world = WORLD_PIXELS * 2 ** zoom;
+  const middle = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  const lon = (middle.x * 360 - 180).toFixed(5);
+  const lat = ((Math.atan(Math.sinh(Math.PI * (1 - 2 * middle.y))) * 180) / Math.PI).toFixed(5);
+  return {
+    url: options.token === undefined ? null
+      : `https://api.mapbox.com/styles/v1/${options.night === true ? NIGHT_STYLE : STYLE}/static/${lon},${lat},${zoom}/${width}x${height}@2x`
+        + `?logo=false&attribution=false&access_token=${encodeURIComponent(options.token)}`,
+    project: (point) => ({ x: (across(point) - middle.x) * world + width / 2, y: (down(point) - middle.y) * world + height / 2 }),
+  };
+}

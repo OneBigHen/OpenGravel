@@ -24,6 +24,7 @@ import "@/ui/explore/hike-explore.css";
 import "@/ui/explore/route-detail.css";
 import "@/ui/explore/library-ride.css";
 import "@/ui/rides/rides.css";
+import "@/ui/rides/ridden.css";
 import "@/ui/ride/ride.css";
 import "@/ui/ride/ride-card.css";
 import "@/ui/ride/ride-next.css";

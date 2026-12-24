@@ -1,0 +1,6 @@
+/* The Ridden list: the year, its months, and "Ride again". */
+.og-rides__again { display: block; min-height: 44px; margin: calc(-1 * var(--og-space-3)) 0 0 calc(64px + var(--og-space-3)); padding: 0 var(--og-space-4) 0 0; border: 0; background: none; color: var(--og-route); font: 700 var(--og-text-meta)/1 var(--og-face-body); cursor: pointer; }
+.og-ridden-year { display: flex; justify-content: space-between; align-items: baseline; margin: var(--og-space-3) 0; color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 600; white-space: nowrap; }
+.og-ridden-year b { color: var(--og-ink); font: 700 var(--og-text-title)/1 var(--og-face-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.og-ridden-month { display: flex; justify-content: space-between; align-items: baseline; margin: var(--og-space-4) 0 var(--og-space-2); font: 700 var(--og-text-body)/1.2 var(--og-face-display); }
+.og-ridden-month span { color: var(--og-ink-2); font: 600 var(--og-text-meta)/1.2 var(--og-face-body, inherit); font-variant-numeric: tabular-nums; }

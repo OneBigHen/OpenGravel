@@ -3,7 +3,7 @@
 /**
  * The ride card (R3-2): one solid card that ends a ride and lives on in My rides.
  *
- * The rider sees the line they rode, drawn in plum on the app's own picture, the
+ * The rider sees the line they rode, drawn in plum on the real map, the
  * ride's name and day, and the recording's stats: miles,
  * moving time, dirt miles and climb. A number the ride never recorded is an em
  * dash, never a zero — the same rule as everywhere else.
@@ -19,12 +19,13 @@
  * and on a page, and a picture of the ride must not depend on what is behind it.
  */
 
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 
 import { downloadExport } from "@/application/export/gpx-export";
 import type { RideCard as RideCardModel } from "@/application/ride-metrics/ride-card";
-import { RecapPoster, renderCardPng } from "./RecapPoster";
+import { useResolvedTheme } from "@/ui/appearance/use-appearance";
+import { RecapPoster, renderCardPng, useRecapMap } from "./RecapPoster";
 
 export interface RideCardProps {
   readonly card: RideCardModel;
@@ -63,6 +64,9 @@ export function RideCard({
 }: RideCardProps) {
   const [shareMessage, setShareMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const night = useResolvedTheme() === "night";
+  const map = useMemo(() => ({ token: process.env.NEXT_PUBLIC_MAPBOX_TOKEN || undefined, night }), [night]);
+  const mapImage = useRecapMap(card, map);
   // A server render cannot know whether this browser shares a file, so the
   // button's label comes from the browser's own answer, read once on the client
   // (the capability never changes while the card is open).
@@ -77,7 +81,7 @@ export function RideCard({
     setBusy(true);
     setShareMessage(null);
     try {
-      const blob = await renderCardPng(card);
+      const blob = await renderCardPng(card, map, mapImage);
       if (blob === null) {
         setShareMessage("This browser cannot make the picture.");
         return;
@@ -99,7 +103,7 @@ export function RideCard({
     } finally {
       setBusy(false);
     }
-  }, [busy, card]);
+  }, [busy, card, map, mapImage]);
 
   let done: ReactNode;
   if (onDone === undefined && doneHref !== undefined) {
@@ -125,7 +129,7 @@ export function RideCard({
       aria-label="Ride card"
     >
       {headline && <h2 className="og-ride-card__headline" data-testid="ride-card-headline" role="status">{headline}</h2>}
-      <RecapPoster card={card} />
+      <RecapPoster card={card} map={map} image={mapImage} />
       <div className="og-ride-card__actions">
         {done}
         <button type="button" className="og-ride__action" data-testid="ride-card-share" disabled={busy} onClick={() => void share()}>

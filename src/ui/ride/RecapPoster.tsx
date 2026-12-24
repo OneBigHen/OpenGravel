@@ -1,13 +1,14 @@
+import { useEffect, useState } from "react";
+
+import { staticAreaMap } from "@/application/map/static-map";
 import type { RideCard } from "@/application/ride-metrics/ride-card";
 import { distanceStat, durationStat, type RideStatText } from "@/application/ride-metrics/ride-summary";
-import { projectTrackPoints, toPolylinePoints } from "@/ui/rides/track-projection";
+import { toPolylinePoints } from "@/ui/rides/track-projection";
 
-const BOX = { width: 360, height: 180, padding: 18 };
-// Two contour fans and a small scrambler. Paths are shared with the exported picture.
-const contours = Array.from({ length: 14 }, (_, index) => {
-  const x = index * 12;
-  return `M${90 + x} -5 C${40 + x} 70 ${-50 + x} 10 ${-90 + x} 190 M${450 - x} -5 C${440 - x} 115 ${305 - x} 90 ${270 - x} 185`;
-});
+/** The map's own size: half the shared picture's, so its 2x image lands there pixel for pixel. */
+const BOX = { width: 540, height: 270, padding: 30 };
+const CREDIT = "© Mapbox © OpenStreetMap";
+const MAP_TIMEOUT_MS = 8_000;
 const bike = "M2 27a10 10 0 1 0 20 0 10 10 0 1 0-20 0M6 27a6 6 0 1 0 12 0 6 6 0 1 0-12 0M42 27a10 10 0 1 0 20 0 10 10 0 1 0-20 0M46 27a6 6 0 1 0 12 0 6 6 0 1 0-12 0M2 9l20 3q9-9 19-2l-3-6h-6V1h9l4 7h5v5h-3l7 15h-4l-8-14-4 13-6 4H22l-12-2 1-4 11-2-6-7-12-3Z";
 
 function facts(card: RideCard) {
@@ -32,9 +33,50 @@ function facts(card: RideCard) {
   return { stats, date, note, road: road ? `${card.road?.name} · ${road.value} ${road.unit}` : null };
 }
 
-export function RecapPoster({ card }: { card: RideCard }) {
+export interface RecapMap {
+  readonly token: string | undefined;
+  readonly night: boolean;
+}
+
+function drawnLine(card: RideCard, { token, night }: RecapMap) {
+  const area = staticAreaMap(card.line, { token, night, ...BOX });
+  return { url: area?.url ?? null, points: area === null ? [] : card.line.map(area.project) };
+}
+
+/**
+ * The map under a ride's line, fetched once for the card and its picture. It is
+ * `null` until it is in, and stays so with no signal: the line then stands on
+ * plain paper, never on scenery that is not there.
+ */
+export function useRecapMap(card: RideCard, map: RecapMap): HTMLImageElement | null {
+  const { url } = drawnLine(card, map);
+  const [loaded, setLoaded] = useState<{ readonly url: string; readonly image: HTMLImageElement } | null>(null);
+  useEffect(() => {
+    if (url === null) return;
+    const ended = new AbortController();
+    let objectUrl: string | null = null;
+    void (async () => {
+      try {
+        // Its own copy: an image straight from Mapbox would lock the canvas.
+        const answer = await fetch(url, { signal: AbortSignal.any([ended.signal, AbortSignal.timeout(MAP_TIMEOUT_MS)]) });
+        if (!answer.ok) return;
+        objectUrl = URL.createObjectURL(await answer.blob());
+        const image = new Image();
+        image.src = objectUrl;
+        await image.decode();
+        if (!ended.signal.aborted) setLoaded({ url, image });
+      } catch {
+        // No map: the line is drawn on its own.
+      }
+    })();
+    return () => { ended.abort(); if (objectUrl !== null) URL.revokeObjectURL(objectUrl); };
+  }, [url]);
+  return loaded !== null && loaded.url === url ? loaded.image : null;
+}
+
+export function RecapPoster({ card, map, image }: { card: RideCard; map: RecapMap; image: HTMLImageElement | null }) {
   const { stats, date, note, road } = facts(card);
-  const points = projectTrackPoints(card.line, card.line, BOX);
+  const { points } = drawnLine(card, map);
   const start = points[0];
   return <div className="og-ride-card__plate" data-testid="recap-poster">
     <header>
@@ -42,11 +84,14 @@ export function RecapPoster({ card }: { card: RideCard }) {
       <h3 data-testid="ride-card-title">{card.title}</h3>
     </header>
     {!start ? <p data-testid="ride-card-no-line">No line was recorded for this ride.</p> :
-      <svg viewBox="0 0 360 180" role="img" aria-label={`The line of ${card.title}, ${date}.`} data-testid="ride-card-line">
-        <g fill="none" stroke="var(--og-line)">{contours.map(d => <path key={d} d={d} />)}</g>
+      <svg viewBox={`0 0 ${BOX.width} ${BOX.height}`} role="img" aria-label={`The line of ${card.title}, ${date}.`} data-testid="ride-card-line" data-map={image !== null}>
+        {image && <image href={image.src} width={BOX.width} height={BOX.height} />}
+        <polyline className="og-ride-card__line og-ride-card__line--casing" points={toPolylinePoints(points)} />
         <polyline className="og-ride-card__line" points={toPolylinePoints(points)} />
-        <circle cx={start.x} cy={start.y} r="6" fill="var(--og-surface)" stroke="var(--og-ink)" strokeWidth="3" />
+        <circle cx={start.x} cy={start.y} r="8" fill="var(--og-surface)" stroke="var(--og-ink)" strokeWidth="4" />
+        {image && <text className="og-ride-card__credit" x={BOX.width - 8} y={BOX.height - 9} textAnchor="end">{CREDIT}</text>}
       </svg>}
+
     <dl>
       {stats.map(({ id, label, stat }) => <div key={id} data-testid={`ride-card-${id}`} data-unknown={stat === null || undefined}>
         <dt>{label}</dt>
@@ -63,8 +108,8 @@ export function RecapPoster({ card }: { card: RideCard }) {
   </div>;
 }
 
-/** Draw directly from local data and the active theme. No image requests or canvas taint. */
-export async function renderCardPng(card: RideCard): Promise<Blob | null> {
+/** Draw from local data, the active theme and the map already on the card. It asks for nothing itself. */
+export async function renderCardPng(card: RideCard, map: RecapMap, image: HTMLImageElement | null): Promise<Blob | null> {
   const canvas = document.createElement("canvas");
   canvas.width = 1080;
   canvas.height = 1350;
@@ -76,7 +121,7 @@ export async function renderCardPng(card: RideCard): Promise<Blob | null> {
   const secondary = token("ink-2");
   const surface = token("surface");
   const { date, stats, note, road } = facts(card);
-  const points = projectTrackPoints(card.line, card.line, BOX);
+  const { points } = drawnLine(card, map);
   ctx.scale(3, 3);
   ctx.fillStyle = surface;
   ctx.fillRect(0, 0, 360, 450);
@@ -90,29 +135,42 @@ export async function renderCardPng(card: RideCard): Promise<Blob | null> {
   ctx.save();
   ctx.translate(0, 76);
   ctx.beginPath();
-  ctx.rect(0, 0, BOX.width, BOX.height);
+  ctx.rect(0, 0, 360, 180);
   ctx.clip();
   ctx.fillStyle = token("surface-2");
-  ctx.fillRect(0, 0, BOX.width, BOX.height);
-  ctx.strokeStyle = token("line");
-  if (typeof Path2D !== "undefined") for (const d of contours) ctx.stroke(new Path2D(d));
+  ctx.fillRect(0, 0, 360, 180);
   const start = points[0];
   if (start) {
-    ctx.lineWidth = 5;
+    ctx.save();
+    ctx.scale(360 / BOX.width, 180 / BOX.height);
+    if (image) ctx.drawImage(image, 0, 0, BOX.width, BOX.height);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    ctx.strokeStyle = token("route");
     ctx.beginPath();
     ctx.moveTo(start.x, start.y);
     for (const point of points) ctx.lineTo(point.x, point.y);
+    ctx.lineWidth = 11;
+    ctx.strokeStyle = surface;
+    ctx.stroke();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = token("route");
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(start.x, start.y, 6, 0, 2 * Math.PI);
+    ctx.arc(start.x, start.y, 8, 0, 2 * Math.PI);
     ctx.fillStyle = surface;
     ctx.fill();
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 4;
     ctx.strokeStyle = ink;
     ctx.stroke();
+    if (image) {
+      ctx.font = `600 13px ${token("face-display") || "sans-serif"}`;
+      ctx.textAlign = "right";
+      ctx.strokeStyle = surface;
+      ctx.strokeText(CREDIT, BOX.width - 8, BOX.height - 9);
+      ctx.fillStyle = ink;
+      ctx.fillText(CREDIT, BOX.width - 8, BOX.height - 9);
+    }
+    ctx.restore();
   } else print("No line recorded", 20, 90, 14, 320, secondary);
   ctx.restore();
   stats.forEach(({ label, stat }, index) => {
