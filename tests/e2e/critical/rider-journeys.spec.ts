@@ -1,6 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+
+/** Opens the search and means it: a tap before the page is live is lost, so tap until its shortcuts show. */
+async function openSearch(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.getByPlaceholder("Search map").tap();
+    await expect(page.getByRole("region", { name: "Search and ride shortcuts" })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+}
 
 test("the idle map has one front door, with a discoverable loop and free ride", async ({ page }, info) => {
   await page.goto("/");
@@ -29,7 +37,7 @@ test("allowing location keeps the idle phone map free of a planner drawer", asyn
   // The GPS-only start has arrived, not just the initial empty HTML.
   await expect(page.getByTestId("clear-ride")).toBeAttached();
   await expect(page.getByTestId("planner-sheet")).toBeHidden();
-  await page.getByPlaceholder("Search map").tap();
+  await openSearch(page);
   await page.getByText("More ways to ride", { exact: true }).tap();
   await page.getByTestId("open-manual-planner").tap();
   await expect(page.getByTestId("planner-sheet")).toBeVisible();
@@ -74,7 +82,7 @@ test("a rider without a destination can preview a one-hour loop", async ({ page 
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/route-plan") requests.push(request.postDataJSON());
   });
-  await page.getByPlaceholder("Search map").tap();
+  await openSearch(page);
   await page.getByRole("button", { name: /Plan a loop/ }).tap();
   const time = page.getByRole("group", { name: "How long do you want to ride?" });
   await expect(time).toBeVisible();
@@ -90,7 +98,7 @@ test("a rider without a destination can preview a one-hour loop", async ({ page 
 
 test("Search leads to Explore and its Back link restores the rider's filter", async ({ page }, info) => {
   await page.goto("/");
-  await page.getByPlaceholder("Search map").tap();
+  await openSearch(page);
   await page.getByRole("region", { name: "Search and ride shortcuts" }).getByRole("link", { name: "Explore rides" }).tap();
   const list = page.getByRole("list", { name: "Explore routes" });
   await expect(list).toBeVisible();
@@ -117,7 +125,7 @@ test("My rides uses the same preview, then starts only after confirmation", asyn
   await page.getByRole("button", { name: "Save", exact: true }).tap();
   await expect(page.getByRole("status").filter({ hasText: "Saved to My rides." })).toBeVisible();
   await page.goto("/");
-  await page.getByPlaceholder("Search map").tap();
+  await openSearch(page);
   await page.getByRole("region", { name: "Search and ride shortcuts" }).getByRole("link", { name: "My rides" }).tap();
   const ride = page.getByRole("button", { name: `Open ${name}`, exact: true });
   await expect(ride).toBeVisible();
