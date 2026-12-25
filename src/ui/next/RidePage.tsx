@@ -27,7 +27,7 @@ import { Icon } from "@/ui/next/icons";
 import { clockLength, storedSurface } from "@/ui/next/ride-numbers";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
-import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
+import { hasSidePanel, useSidePanel } from "@/ui/planner/usePhonePlanner";
 
 const REST: MapInsets = { top: 88, right: 30, bottom: 320, left: 30 };
 
@@ -119,7 +119,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   const [moved, setMoved] = useState(false);
   const onMoved = useCallback((): void => setMoved(true), []);
   const onRest = useCallback((covered: number, at: SheetLevel, element: HTMLElement): void => {
-    const wide = !isPhoneViewport();
+    const wide = hasSidePanel();
     if (at === "full" && !wide) return;
     // A short phone has no room below the two round buttons: the ride goes between them.
     const short = window.innerHeight < 640;
@@ -129,7 +129,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
     setInsets((now) => (now.bottom === next.bottom && now.left === next.left && now.right === next.right ? now : next));
   }, []);
   const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, justDragged } = useRideSheet(onRest);
-  const wide = !usePhonePlanner();
+  const wide = useSidePanel();
   /** A tap on the map wants the map. */
   const onMapTap = useCallback((): void => setLevel("low"), [setLevel]);
   const open = level !== "low" || wide;
@@ -145,7 +145,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   const loop = start !== undefined && end !== undefined && haversine(start, end) < 400;
 
   return (
-    <main id="main" className="og-next og-ride-page" data-layout="next" data-testid="ride-page" data-sheet={level}>
+    <main id="main" className="og-next og-ride-page" data-layout="next" data-testid="ride-page" data-sheet={wide ? "low" : level}>
       <div className="og-next__map">
         {map === null ? stillMap : <RidePageMap entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} onTap={onMapTap} />}
       </div>
@@ -153,7 +153,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
         <Link className="og-next__round" href={back.href} scroll={backScroll} aria-label={back.label}><Icon name="back" /></Link>
         {share}
       </header>
-      <section ref={sheetRef} className="og-next__sheet" aria-label="This ride"
+      <section ref={sheetRef} className="og-next__sheet" data-side={wide || undefined} aria-label="This ride"
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
         {map !== null && moved ? <button type="button" className="og-next__round og-next__find" aria-label="Show the whole ride" onClick={() => setMoved(false)}><Icon name="frame" /></button> : null}
         <div ref={headRef} onPointerDown={onPointerDown}>

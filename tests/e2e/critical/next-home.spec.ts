@@ -144,7 +144,7 @@ test.describe("the redesigned home", () => {
     const line = Array.from({ length: 21 }, (_, step) => ({ lon: -76.4 + step * 0.05, lat: 40.8 }));
     await page.route("**/api/route-library/opening", (route) => route.fulfill({ json: { rides: [{ id, gravel: true, line: encodeLine(line) }] } }));
     await page.goto("/?ui=next");
-    await expect(page.getByTestId("next-empty")).toContainText("tap one of the best on the map");
+    await expect(page.getByTestId("next-empty")).toContainText("a ready-made ride on the map: road or gravel");
     await clickMapAtCoordinate(page, line[10]!);
     await expect(page).toHaveURL(new RegExp(`/explore/${id}$`));
   });
@@ -474,6 +474,59 @@ test.describe("the redesigned home", () => {
       // The whole width the map sees, in degrees: a loop of two hours is never half a country wide.
       await expect.poll(async () => Number(await page.locator("[data-map-zoom]").first().getAttribute("data-map-zoom")), { timeout: 10_000 }).toBeGreaterThan(7);
     }
+  });
+
+  test("a phone on its side has the ride beside its map, whatever was open before the turn", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await expect(cards(page).first()).toBeVisible();
+    // All the way open, then turned.
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "full");
+    const sheet = page.getByRole("region", { name: "Rides", exact: true });
+    for (const size of [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 568, height: 320 }]) {
+      await page.setViewportSize(size);
+      const panel = (await sheet.boundingBox())!;
+      expect(panel.x + panel.width, "the map keeps its side").toBeLessThan(size.width * 0.62);
+      const onMap = [page.getByTestId("next-where-open"), page.getByTestId("next-find"), page.getByRole("button", { name: /layers/i }).first()];
+      const boxes = [panel];
+      for (const control of onMap) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+        boxes.push((await control.boundingBox())!);
+      }
+      for (const [index, a] of boxes.entries()) for (const b of boxes.slice(index + 1)) {
+        expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y, `${size.width}: nothing on top of another`).toBe(true);
+      }
+      // The climb is a scroll away, and Start stays where the thumb is.
+      const start = page.getByTestId("start-ride");
+      await expect(start).toBeInViewport({ ratio: 1 });
+      await sheet.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+      expect(await sheet.evaluate((node) => node.scrollTop)).toBeGreaterThan(40);
+      await expect(start).toBeInViewport({ ratio: 1 });
+      await start.click({ trial: true });
+    }
+    // The weather opens to be read, and a swipe on the details leaves what was open alone.
+    await page.setViewportSize({ width: 844, height: 390 });
+    const air = page.locator(".og-next__air .og-conditions__pill");
+    if (await air.count() > 0) {
+      await air.click();
+      const weather = (await page.locator(".og-next__air .og-conditions__panel").boundingBox())!;
+      expect(weather.height).toBeGreaterThan(80);
+      expect(weather.y).toBeGreaterThanOrEqual(0);
+      await page.keyboard.press("Escape");
+    }
+    await page.getByTestId("next-details").evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const finger = (y: number) => new Touch({ identifier: 1, target: node, clientX: box.x + 40, clientY: y });
+      for (const [type, y] of [["touchstart", 150], ["touchmove", 220], ["touchmove", 320], ["touchend", 320]] as const) {
+        node.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [finger(y)], changedTouches: [finger(y)] }));
+      }
+    });
+    // Back upright, the details are as they were.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "full");
   });
 
   test("a new question plans that kind of ride", async ({ page }) => {

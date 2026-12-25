@@ -426,6 +426,8 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       layout: LINE_LAYOUT,
       paint: {
         "line-color": ["case", ["==", ["get", "showcase"], true], ["case", ["==", ["get", "tint"], 1], palette.trailBrown, palette.routePlum], palette.routeAlt],
+        // Told apart by shape too: gravel is broken, pavement is whole.
+        "line-dasharray": ["case", ["all", ["==", ["get", "showcase"], true], ["==", ["get", "tint"], 1]], ["literal", [2.2, 1.6]], ["literal", [1, 0]]],
         "line-width": 3,
         "line-opacity": ["case", ["==", ["get", "showcase"], true], 0.95, 0.6],
       },
@@ -620,9 +622,15 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "text-max-width": 14,
         "text-allow-overlap": false,
         "text-padding": 4,
+        // Far out a few ready-made rides stand well apart; the rest come as the rider zooms in.
+        "icon-padding": ["interpolate", ["linear"], ["zoom"],
+          7, ["case", ["==", ["get", "showcase"], true], ["literal", [12]], ["literal", [2]]],
+          8, ["case", ["==", ["get", "showcase"], true], ["literal", [6]], ["literal", [2]]],
+          10, ["literal", [2]]],
         // The chosen ride's tag carries a plum dot, the others a grey one.
         // Where the lines carry no colours of their own, neither do the tags.
         "icon-image": ["case",
+          ["==", ["get", "showcase"], true], ROUTE_TIME_IMAGE_IDS.other,
           ["==", ["get", "quiet"], true], ["case", equals("state", "selected"), ROUTE_TIME_IMAGE_IDS.picked, ROUTE_TIME_IMAGE_IDS.other],
           equals("state", "selected"), ROUTE_LABEL_IMAGE_IDS[0],
           alternativeTintMatch([ROUTE_LABEL_IMAGE_IDS[1], ROUTE_LABEL_IMAGE_IDS[2], ROUTE_LABEL_IMAGE_IDS[3]])],
@@ -630,7 +638,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "icon-text-fit-padding": [3, 8, 3, 8],
         // The chosen route's name wins a collision.
         // The dirt tag gives way to every ride's letter.
-        "symbol-sort-key": ["case", equals("state", "selected"), 0, equals("note", true), 2, 1],
+        "symbol-sort-key": ["case", equals("state", "selected"), 0, equals("note", true), 2, ["==", ["get", "showcase"], true], ["+", 3, ["get", "rank"]], 1],
       },
       paint: {
         "text-color": ["case", ["all", ["==", ["get", "quiet"], true], equals("state", "selected")], palette.paper, palette.ink],

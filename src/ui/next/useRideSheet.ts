@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 
 import type { MapIntent } from "@/application/map/types";
+import { hasSidePanel } from "@/ui/planner/usePhonePlanner";
 import { atTop, listenForPull, TAP_PX, TOUCH } from "@/ui/sheet/touch-pull";
 
 export type SheetLevel = "low" | "mid" | "full";
@@ -61,6 +62,8 @@ export function useRideSheet(onRest: (coveredPx: number, level: SheetLevel, shee
   }, [place]);
 
   const begin = useCallback((id: number, x: number, y: number, at: number): void => {
+    // At the side of the map it stands still: a swipe there only scrolls.
+    if (hasSidePanel()) return;
     drag.current = { id, x, y, from: topOf(levelRef.current), live: false, top: 0, last: y, at, speed: 0 };
   }, [topOf]);
   const onPointerDown = useCallback((event: PointerEvent<HTMLElement>): void => {
@@ -103,7 +106,7 @@ export function useRideSheet(onRest: (coveredPx: number, level: SheetLevel, shee
     // pull down from their top does, and everything else scrolls.
     const body = bodyRef.current;
     const stopPull = body === null ? undefined : listenForPull(body, {
-      takes: (target) => (levelRef.current === "mid" ? "any" : levelRef.current === "full" && atTop(target, body) ? "down" : null),
+      takes: (target) => (hasSidePanel() ? null : levelRef.current === "mid" ? "any" : levelRef.current === "full" && atTop(target, body) ? "down" : null),
       begin: (x, y, at) => begin(TOUCH, x, y, at),
       follow: (x, y, at) => follow(TOUCH, x, y, at),
       end,

@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { rideGpx } from "@/application/route-library/gpx-out";
 import { decodeIndex, INDEX_FORMAT } from "@/application/route-library/index-codec";
 import { decodeLine, encodeLine, simplifyLine, splitSegments } from "@/application/route-library/geometry";
-import { pickOpening, pickOpeningGravel, type OpeningRide } from "@/application/route-library/opening";
+import { mapName, pickOpening, pickOpeningGravel, type OpeningRide } from "@/application/route-library/opening";
 import type { CatalogEntry } from "@/application/explore/catalog";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -90,7 +90,7 @@ function openingRoads(): readonly OpeningRide[] {
     const rows = decodeIndex(JSON.parse(gunzipSync(index.body).toString("utf8")))?.rows ?? [];
     roads = { version, rides: pickOpening(rows).flatMap((row) => {
       const longest = splitSegments(packRide(row.id)?.line ?? "").sort((a, b) => b.length - a.length)[0];
-      return longest === undefined ? [] : [{ id: row.id, gravel: row.sf === "u" || row.sf === "m", line: openingLine(decodeLine(longest)) }];
+      return longest === undefined ? [] : [{ id: row.id, gravel: row.sf === "u" || row.sf === "m", name: mapName(row.n), miles: row.mi, kind: row.sf === "u" || row.sf === "m" ? "gravel" : row.t, line: openingLine(decodeLine(longest)) }];
     }) };
   }
   return roads.rides;
@@ -98,7 +98,7 @@ function openingRoads(): readonly OpeningRide[] {
 
 /** The rides on the map before we know where the rider is: few, real, and only their lines. A shared ride taken down is gone at once. */
 export function openingResponse(shared: readonly CatalogEntry[]): Response {
-  const rides = [...openingRoads(), ...pickOpeningGravel(shared).map((entry) => ({ id: entry.id, gravel: true, line: openingLine(entry.geometry) }))];
+  const rides = [...openingRoads(), ...pickOpeningGravel(shared).map((entry) => ({ id: entry.id, gravel: true, name: mapName(entry.name), miles: entry.distanceKm === null ? null : entry.distanceKm / 1.609344, kind: "gravel", line: openingLine(entry.geometry) }))];
   return Response.json({ rides }, { headers: { "cache-control": FIVE_MINUTES } });
 }
 

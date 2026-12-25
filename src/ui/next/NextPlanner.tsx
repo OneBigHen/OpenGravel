@@ -66,7 +66,7 @@ import type { PlannerWorkspaceProps } from "@/ui/planner/PlannerWorkspace";
 import { useOneTapSave } from "@/ui/planner/useOneTapSave";
 import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
 import { useRidePacks } from "@/ui/offline/ride-packs-context";
-import { isPhoneViewport, usePhonePlanner } from "@/ui/planner/usePhonePlanner";
+import { hasSidePanel, useSidePanel } from "@/ui/planner/usePhonePlanner";
 import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 
 const NearbyRides = dynamic(onDemand(() => import("@/ui/next/NearbyRides").then((mod) => mod.NearbyRides), null));
@@ -244,16 +244,16 @@ export function NextPlanner({
 
   // --- the sheet and the map share one screen -------------------------------
   const onRest = useCallback((covered: number, at: SheetLevel, element: HTMLElement): void => {
-    const wide = !isPhoneViewport();
+    const wide = hasSidePanel();
     const box = element.getBoundingClientRect();
-    if (!wide) element.parentElement?.style.setProperty("--og-next-covered", `${covered}px`);
+    element.parentElement?.style.setProperty("--og-next-covered", wide ? "44px" : `${covered}px`);
     if (at === "full" && !wide) return;
     plannerUiStore.getState().setInsets(wide
       ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
       : { top: at === "mid" ? 28 : 76, right: 30, bottom: Math.round(Math.min(covered + ABOVE_SHEET_PX, window.innerHeight - 140)), left: 30 });
   }, []);
   const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, justDragged } = useRideSheet(onRest);
-  const wide = !usePhonePlanner();
+  const wide = useSidePanel();
   const open = (level !== "low" || wide) && ride !== undefined;
 
   // Reading about a ride, or saving it, is choosing it: the search still running
@@ -298,9 +298,9 @@ export function NextPlanner({
       }),
   }), [scene, bare, noRide, only, order, rides, farEnds, note, shownId, lettered, keptScene]);
   // Nothing of the rider's own yet: the region's best rides stand on the map, each one a tap from its page.
-  const openingRides = useOpeningRides(noRide && order.length === 0);
-  const shown = useMemo(() => (openingRides.length === 0 ? drawn : { ...drawn, showcase: true, routes: openingRides }), [drawn, openingRides]);
   const here = riderPosition?.coordinate ?? null;
+  const openingRides = useOpeningRides(noRide && order.length === 0, here);
+  const shown = useMemo(() => (openingRides.length === 0 ? drawn : { ...drawn, showcase: true, routes: openingRides }), [drawn, openingRides]);
   const drawnKey = useMemo(() => drawnRoutesKey(drawn), [drawn]);
   // A start with nothing else yet is shown with the country a ride from it covers: not its street, only to be thrown away when the rides land.
   const alone = drawnKey === null && drawn.points.length < 2;
@@ -459,7 +459,7 @@ export function NextPlanner({
   const handing = mounted && handingOver && problem === null && gate.question === null && (refusal === null || rides.length === 0);
 
   return (
-    <main id="main" className="og-next og-next--home" data-testid="next-planner" data-sheet={level} data-ready={rides.length > 0}>
+    <main id="main" className="og-next og-next--home" data-testid="next-planner" data-sheet={wide ? "low" : level} data-ready={rides.length > 0}>
       <h1 className="og-visually-hidden">OpenGravel</h1>
       <div className="og-next__map">
         {handing ? null : <LayeredMap layers={layers} mapStyleInSheet scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" basemap={basemap}
@@ -479,7 +479,7 @@ export function NextPlanner({
       {rideOpen && (!rideStart.resuming || (ride === undefined && !restoring)) ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
         : replaced !== null && !waiting ? <button type="button" className="og-next__resume" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced}</span></button> : null}
 
-      <section ref={sheetRef} className="og-next__sheet" aria-label="Rides" onPointerDownCapture={() => keepShown.current()}
+      <section ref={sheetRef} className="og-next__sheet" data-side={wide || undefined} aria-label="Rides" onPointerDownCapture={() => keepShown.current()}
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
         <button ref={findRef} type="button" className="og-next__round og-next__find" data-testid="next-find"
           aria-label={away ? "Show all the rides" : "Show where I am"} disabled={locateMe?.locating === true}
@@ -524,7 +524,7 @@ export function NextPlanner({
             <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating || (opening && !restoring) ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : road !== null ? `Finding loops along ${road.name}…` : "Finding good rides…"}</strong><i /><i /></div>
           ) : (
             <div className="og-next__blank" data-testid="next-empty"><strong>{road !== null && !outside ? `${road.name} · ${milesWords(road.meters)} mi` : outside ? "No loops here yet" : problem !== null ? "No rides yet" : ownRide ? "Your ride" : "Rides from where you are"}</strong>
-              <p>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (road !== null ? "Loops from where you are, with this road in every one." : ownRide ? "Not planned yet." : openingRides.length > 0 ? "New loops from your door, or tap one of the best on the map." : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
+              <p>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (road !== null ? "Loops from where you are, with this road in every one." : ownRide ? "Not planned yet." : openingRides.length > 0 ? <>New loops from your door, or a ready-made ride on the map: <span className="og-next__key">road</span> or <span className="og-next__key" data-line="gravel">gravel</span>.</> : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
           {rides.length === 0 || (due === null && kept === null && suggested === null) || (exactLine && due === null) || rideStart.resuming ? null : <div className="og-next__clock">

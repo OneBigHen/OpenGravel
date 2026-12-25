@@ -53,6 +53,18 @@ export function useCompactPlanner(): boolean {
   return useSyncExternalStore(subscribeCompact, isCompactViewport, () => false);
 }
 
+/**
+ * Where the new home and a ride's page put their panel at the side of the map:
+ * any screen with the width for it, and every phone turned on its side, where a
+ * sheet from the bottom would leave no map. The same line is in `next.css`.
+ */
+const SIDE_PANEL_QUERY = "(min-width: 761px), (min-width: 560px) and (max-height: 500px)";
+const subscribeSidePanel = subscribeTo(SIDE_PANEL_QUERY);
+export function hasSidePanel(): boolean { return matches(SIDE_PANEL_QUERY); }
+export function useSidePanel(): boolean {
+  return useSyncExternalStore(subscribeSidePanel, hasSidePanel, () => true);
+}
+
 const MAP_FIRST_PHONE_QUERY = "(max-width: 760px) and (min-height: 501px)";
 const subscribeMapFirst = subscribeTo(MAP_FIRST_PHONE_QUERY);
 const isMapFirstPhone = (): boolean => matches(MAP_FIRST_PHONE_QUERY);

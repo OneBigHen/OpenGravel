@@ -792,6 +792,8 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
     ) : null
   );
 
+  // The redesign keeps Map in the head: floating, it always stood on somebody's ride.
+  const docked = next && canShowMap && phone;
   const pill = (label: string, patch: Partial<ExploreQuery>, testId: string, cls = ""): React.ReactNode => (
     <div className={`og-routes__pillbar ${cls}`.trim()}>
       <button type="button" className="og-routes__pill" data-testid={testId} onClick={() => updateQuery(patch, true)}>
@@ -845,6 +847,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
         <header className="og-explore__header">
           <div className="og-explore__heading-row">
             <div className="og-explore__heading"><h1 data-testid="routes-here-title">{libraryList.length} {libraryList.length === 1 ? "ride" : "rides"} here</h1></div>
+            {docked ? pill("Map", { view: "map", here: undefined }, "routes-pill", "og-routes__pillbar--docked") : null}
             <AppMenu className="og-page-menu" />
           </div>
           <div className="og-explore__quick" role="group" aria-label="Ride types">
@@ -853,7 +856,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
           </div>
         </header>
         <LibraryRows rows={libraryList} sources={library.sources} label="Rides in view" />
-        {canShowMap && phone ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
+        {canShowMap && phone && !next ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
       </main>
     );
   }
@@ -912,6 +915,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
           <span className="og-visually-hidden">Search</span>
           <input aria-label="Search routes" type="search" value={query.search ?? ""} onChange={(event) => updateQuery({ search: event.target.value || undefined })} placeholder={libraryOn ? "Search rides or a state" : "Search routes"} />
         </label>
+        {docked ? pill("Map", { view: "map", here: undefined }, "routes-pill", "og-routes__pillbar--docked") : null}
         {/* One row of chips at every width: the two decisions a rider makes
             while scanning (how far, how far from me), one surface choice, and
             "twisty". Everything else is one press away in Filters, which leads
@@ -1169,7 +1173,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
       </> : <ThingsFeed {...things} />}
       </div>
       {/* Nothing matched: no map of nothing, and no pill over "Clear filters". */}
-      {canShowMap && phone && lens === "ride" && !noMatch && !filtersOpen ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
+      {canShowMap && phone && !next && lens === "ride" && !noMatch && !filtersOpen ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
     </main>
   );
 }

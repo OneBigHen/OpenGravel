@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 
-import { askRoads } from "@/application/planner/road-gate";
+import { askRoads, roadsAskedAt } from "@/application/planner/road-gate";
 import type { LineCheck } from "@/application/route-intelligence/line-check";
+import { rememberRoadNews } from "@/ui/explore/library-road-news";
 import type { Coordinate } from "@/domain/ride/types";
 
 export type LineCheckState = LineCheck | "checking" | null;
@@ -18,7 +19,7 @@ export function useLineCheck(id: string, line: readonly Coordinate[], enabled: b
   useEffect(() => {
     if (!asks) return;
     let live = true;
-    void askRoads(line).then((roads) => { if (live) setAnswer({ id, line, check: roads.answered ? roads.check : null }); });
+    void askRoads(line).then((roads) => { if (roads.answered && roads.check !== null) rememberRoadNews(id, roads.check, roadsAskedAt(line) ?? Date.now()); if (live) setAnswer({ id, line, check: roads.answered ? roads.check : null }); });
     return () => { live = false; };
   }, [asks, id, line]);
   if (!asks) return null;
