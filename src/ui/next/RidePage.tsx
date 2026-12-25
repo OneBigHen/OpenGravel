@@ -162,7 +162,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
           <div className="og-ride-page__head">
             <h1 data-long={entry.name.length > 36 ? "" : undefined}>{entry.name}</h1>
             {rating === null && about.length === 0 && late === null ? null : <p className="og-next__facts" data-testid="ride-page-facts">
-              {late === null ? null : <span data-tone="warn">{`${loop ? "Home" : "There"} ${!farStart ? `${formatDuration(late * 60)} after sunset` : "after dark"}`}</span>}
+              {late === null ? null : <span data-tone="warn">{`${loop ? "Home" : "There"} ${!farStart && late <= 90 ? `${formatDuration(late * 60)} after sunset` : "after dark"}`}</span>}
               {rating === null ? null : <span data-testid="ride-page-rating"><b>{rating}</b></span>}
               {about.map((part) => <span key={part}>{part}</span>)}
             </p>}

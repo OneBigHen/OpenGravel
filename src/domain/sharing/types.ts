@@ -40,6 +40,8 @@ export interface ShareSource {
   readonly authorPseudonym: string | null;
   /** Whose route this is when the rider did not make it; always shared, never optional to the rider. */
   readonly credit?: RideCredit;
+  /** A stretch of road cut from a ride, not a ride: whoever gets it builds their own way to it. */
+  readonly miles?: true;
 }
 
 export const SHARE_SNAPSHOT_VERSION = 1;
@@ -64,4 +66,6 @@ export interface ShareSnapshot {
   readonly source: { readonly attribution: RideProvenance["type"] };
   /** The original author and source of a route that is someone else's work. */
   readonly credit?: RideCredit;
+  /** A stretch of road, not a ride. */
+  readonly miles?: true;
 }

@@ -8,7 +8,7 @@ export function RideThisButton({ snapshot, sourceId }: { readonly snapshot: Shar
   return (
     <>
       <button type="button" className="og-primary" data-testid="ride-this-shared" aria-busy={opening} disabled={opening} onClick={() => void open()}>
-        {opening ? "Opening this ride…" : "Ride this"}
+        {opening ? "Opening this ride…" : snapshot.miles === true ? "Build a ride around it" : "Ride this"}
       </button>
       {message === null ? null : <p className="og-planner__error" role="alert">{message}</p>}
     </>

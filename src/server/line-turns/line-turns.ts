@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 
 import { detailsAlongLine, turnsAlongLine, type LineFacts, type RoadsAlong } from "@/application/planner/line-turns";
+import { MAX_ROAD_UNDER_POINTS } from "@/application/planner/road-under";
 import { engineRoadEvidence } from "@/application/roads/engine-road-evidence";
 import { analyzeBends } from "@/domain/geometry/bends";
 import type { Coordinate } from "@/domain/ride/types";
@@ -73,6 +74,7 @@ function factsOf(line: readonly Coordinate[], path: GraphHopperPath): LineFacts 
   return {
     turns: turnsAlongLine(line, { geometry: matched.geometry, instructions: matched.instructions ?? [] }),
     evidence: evidence["surfaceMix"] === undefined ? null : evidence,
+    ...(line.length <= MAX_ROAD_UNDER_POINTS ? { road: matched.geometry } : {}),
   };
 }
 

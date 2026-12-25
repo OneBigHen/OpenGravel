@@ -7,6 +7,7 @@
 .og-next .og-next__clock .og-next__keep b { flex: none; color: var(--og-ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .og-next__keep i { flex: none; width: 12px; height: 12px; border: 2.5px solid currentColor; border-radius: var(--og-radius-pill); }
 .og-next .og-next__clock .og-next__keep[data-kept] { background: var(--og-kept); color: var(--og-on-kept); }
+.og-next__keep span::first-letter { text-transform: uppercase; }
 .og-next .og-next__clock .og-next__keep[data-kept] b { color: inherit; }
 .og-next__keep[data-kept] i { background: currentColor; }
 .og-next .og-next__clock .og-next__keep:first-child { margin-left: 0; }

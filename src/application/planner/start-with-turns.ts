@@ -102,7 +102,7 @@ export function createStartWithTurns(options: {
   };
 }
 
-function coordinates(value: unknown): readonly Coordinate[] | null {
+export function roadCoordinates(value: unknown): readonly Coordinate[] | null {
   if (!Array.isArray(value) || value.length < 2) return null;
   const line = (value as readonly unknown[]).map((pair) => (Array.isArray(pair) ? { lon: Number(pair[0]), lat: Number(pair[1]) } : null));
   return line.every((point) => point !== null && Number.isFinite(point.lon) && Number.isFinite(point.lat)) ? (line as Coordinate[]) : null;
@@ -118,7 +118,7 @@ export async function fetchLineFacts(line: readonly Coordinate[], fetcher: typeo
   });
   if (!response.ok) return null;
   const body = (await response.json()) as { readonly instructions?: unknown; readonly line?: unknown; readonly evidence?: unknown };
-  const points = coordinates(body.line);
+  const points = roadCoordinates(body.line);
   return {
     turns: points === null || !Array.isArray(body.instructions) || body.instructions.length === 0
       ? null : { line: points, instructions: body.instructions as readonly RouteInstruction[] },

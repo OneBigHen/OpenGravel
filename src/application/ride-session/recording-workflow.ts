@@ -2,6 +2,7 @@
 
 import { previewLine } from "@/application/library/library-service";
 import { RIDE_CARD_MAX_POINTS, rideCardSurface, type RideRecap } from "@/application/ride-metrics/ride-card";
+import { bestMilesOf } from "@/application/ride-metrics/best-miles";
 import { rideName } from "@/application/ride-metrics/ride-name";
 import { movingAverageSpeedMps } from "@/domain/recording/telemetry";
 import type { LibraryServicePort, SavedRecordedRide } from "@/application/library/library-service";
@@ -57,6 +58,8 @@ export interface RideRecordingWorkflowSnapshot extends RecordingControllerSnapsh
   readonly recapLine?: readonly Coordinate[] | undefined;
   readonly libraryCommitted: boolean;
   readonly sourceDeleted: boolean;
+  /** The library ride it was saved as, once it is. */
+  readonly savedRideId?: RideId | undefined;
 }
 
 export type RecordingStopResult = RecordingDiscardResult & {
@@ -77,6 +80,8 @@ export interface RideRecordingWorkflow {
 
 export interface RideRecordingWorkflowOptions {
   readonly localHighlights?: (trace: readonly Coordinate[]) => Pick<RideRecap, "town" | "road"> & { readonly endTown?: string | null };
+  /** The line that was being followed, as the ride screen holds it. */
+  readonly plannedLine?: () => readonly Coordinate[] | null;
   readonly session: RideSessionController;
   readonly pointer: RideFocusPointerPort;
   readonly recordings: RecordingRepositoryPort;
@@ -160,7 +165,7 @@ export function createRideRecordingWorkflow(
       const snapshot = recording?.snapshot();
       return snapshot === undefined
         ? null
-        : { ...snapshot, libraryCommitted, sourceDeleted, recap, recapLine };
+        : { ...snapshot, libraryCommitted, sourceDeleted, recap, recapLine, savedRideId: libraryCommitted ? savedRide?.rideId : undefined };
     },
 
     async trace(): Promise<readonly Coordinate[] | null> {
@@ -344,7 +349,7 @@ export function createRideRecordingWorkflow(
       const pointed = options.pointer.read();
       const plan = pointed.status === "found" && pointed.pointer.sessionId === options.session.snapshot()?.sessionId ? pointed.pointer : null;
       const runs = plan === null ? null : plan.surfaceRuns;
-      let highlights: Pick<RideRecap, "name" | "town" | "road"> = { town: null, road: null };
+      let highlights: Pick<RideRecap, "name" | "town" | "road" | "best"> = { town: null, road: null };
       try {
         const seen = options.localHighlights?.(coordinates);
         if (seen !== undefined) highlights = { town: seen.town, road: seen.road };
@@ -353,6 +358,8 @@ export function createRideRecordingWorkflow(
           road: highlights.road?.name ?? null, town: highlights.town, endTown: seen?.endTown ?? null, planned: plan?.plannedName,
         });
         if (name !== null) highlights = { ...highlights, name };
+        const planned = plan === null ? null : options.plannedLine?.() ?? null;
+        highlights = { ...highlights, best: bestMilesOf(coordinates, plan === null || planned === null ? null : { line: planned, instructions: plan.instructions, surfaceRuns: plan.surfaceRuns }) };
       } catch { /* An optional cache must never block sealing a ride. */ }
       // The live breadcrumb buffer contains only the last 10,000 fixes. Sample the complete
       // sealed trace for the poster, exactly as My rides does when it reopens it.

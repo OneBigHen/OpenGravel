@@ -1,6 +1,8 @@
 import { RIDE_CARD_MAX_POINTS, storedRideFacts } from "@/application/ride-metrics/ride-card";
 import { deepFreeze } from "@/domain/util/freeze";
 import { newPointId, newRideId, type GeometryRef, type RideId } from "@/domain/ride/ids";
+import { isMilesRide } from "@/domain/ride/miles-ride";
+import { riddenLine } from "@/application/ride-metrics/best-miles";
 import type { RideDocument, RideIntent, RidePoint, RideProvenance } from "@/domain/ride/types";
 import type {
   LibrarySourceKind,
@@ -71,6 +73,8 @@ export interface RideSummary {
     readonly recordedRide: boolean;
   };
   readonly offlinePack?: "present" | "not-present";
+  /** A road to build a ride around, not a ride: it opens as loops that go along it. */
+  readonly miles?: true;
   /**
    * What the card draws on its map (owner: routes need a real map): the ride's
    * line when one is stored (a track or a recording), else its authored points.
@@ -341,6 +345,7 @@ function summary(record: RideRecord): RideSummary {
     title: (recorded?.title || record.document.title) ?? "Untitled ride",
     type: libraryTypeForRecord(record),
     provenanceType: record.document.provenance.type,
+    ...(isMilesRide(record.document) ? { miles: true as const } : {}),
     sourceLabel: record.document.provenance.source ?? null,
     savedAt: record.savedAt ?? record.updatedAt,
     updatedAt: record.updatedAt,
@@ -748,6 +753,8 @@ export class LibraryService implements LibraryServicePort {
     const record = await this.repository.loadRideRecord(rideId);
     if (record === null || record.savedAt === undefined) throw new Error("Ride not found");
     const intent = record.document.intent;
+    // A road to build a ride around is not a ride to follow: it opens as the question it is.
+    if (isMilesRide(record.document)) return { document: await this.createDerivative("ride", rideId, record.document, { title: null }), line: null, lineMissing: false };
     const breadcrumb = intent.breadcrumb != null;
     const line = breadcrumb ? null : await this.savedLine(record);
     // Said before anything is made: the ride on the map and the recording both stay as they are.
@@ -791,11 +798,7 @@ export class LibraryService implements LibraryServicePort {
   private async riddenLine(track: RecordedTrackEnvelope): Promise<SavedRideLine | null> {
     const trace = await this.readLine(track.geometryRef);
     if (trace === null) return null;
-    const geometry: Coordinate[] = [trace[0]!];
-    for (const point of trace) if (lineDistance([geometry.at(-1)!, point]) >= RIDDEN_POINT_METERS) geometry.push(point);
-    // It ends where the rider did, however short the last bit was.
-    const end = trace.at(-1)!;
-    if (lineDistance([geometry.at(-1)!, end]) > 0) geometry.push(end);
+    const geometry = riddenLine(trace);
     const distanceMeters = lineDistance(geometry);
     if (geometry.length < 2 || !(distanceMeters >= MIN_RIDDEN_METERS)) return null;
     const seconds = track.recap === undefined ? track.summary.movingSeconds : track.recap.movingMs / 1_000;
@@ -932,8 +935,6 @@ export class LibraryService implements LibraryServicePort {
   }
 }
 
-/** Points of a trace closer together than this are one place: a red light, a gas stop. */
-const RIDDEN_POINT_METERS = 12;
 /** A recording shorter than this went nowhere: a pocket start, a tap in the driveway. */
 const MIN_RIDDEN_METERS = 160;
 

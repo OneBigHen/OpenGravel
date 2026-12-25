@@ -288,6 +288,8 @@ export interface RideFocusStoreState {
    * ride whose numbers were never recorded, so nothing is invented.
    */
   readonly rideCard: RideCard | null;
+  /** The finished ride in the library, for what can be done with its best miles. */
+  readonly riddenRideId: RideId | null;
   /**
    * The heading-up follow camera (DV-10), re-issued with a new token as the
    * rider moves; `null` while nothing follows (a pan, a route fit).
@@ -1143,6 +1145,7 @@ export function createRideFocusStore(
         environment: snapshot,
         viewModel,
         rideCard,
+        riddenRideId: rideCard === null ? null : recordingSnapshot?.savedRideId ?? null,
         surfaceRuns,
         turnIndexes,
       });
@@ -2285,6 +2288,7 @@ export function createRideFocusStore(
       recordingToggleBusy: false,
       savedSummaryRideId: null,
       rideCard: null,
+      riddenRideId: null,
       rideCamera: null,
       rideBearing: null,
       zoomHold: null,

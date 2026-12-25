@@ -5,6 +5,7 @@ import {
   type PreparedRouteStorage,
 } from "@/application/explore/ride-this";
 import { routeAlongShapingPoints } from "@/application/import/import-artifact";
+import { openAroundMiles, type MilesDeps } from "@/application/library/miles-ride";
 import type { LibraryServicePort } from "@/application/library/library-service";
 import { createRideDocument } from "@/domain/ride/create";
 import { newPointId, type RideId } from "@/domain/ride/ids";
@@ -116,6 +117,12 @@ export function sharedRideNumbers(
     ) * ESTIMATE_STEP_MINUTES,
   );
   return { distanceMeters: snapshot.distanceMeters, durationSeconds: minutes * 60 };
+}
+
+/** A stretch a friend sent opens as the question it is: rides that go along it, from wherever this rider is. */
+export async function openSharedMiles(snapshot: ShareSnapshot, sourceId: string, deps: MilesDeps, storage?: PreparedRouteStorage): Promise<OpenedSharedRide> {
+  const { rideId } = await openAroundMiles({ name: snapshot.title, line: sharedRideLine(snapshot), from: { type: "shared", sourceId } }, deps, storage === undefined ? {} : { storage });
+  return { rideId, prepared: false };
 }
 
 /**
