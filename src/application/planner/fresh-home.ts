@@ -168,5 +168,5 @@ export async function freshWayHome({ intent, line, durationSeconds, traces, tooL
     return { status: "found", ride, newMeters: newnessOf(ride.line, traces)?.newMeters ?? 0 };
   }
   // "None" is only said when every way was answered.
-  return late ? { status: "none", late } : unanswered ? { status: "failed" } : { status: "none", late };
+  return unanswered ? { status: "failed" } : { status: "none", late };
 }

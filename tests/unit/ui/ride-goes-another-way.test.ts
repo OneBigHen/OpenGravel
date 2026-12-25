@@ -28,7 +28,9 @@ const WEST = through(HOME, at(1, 0), at(1, 1), at(-0.3, 1), at(-0.3, 0), HOME);
 const WIDER = through(HOME, at(1, 0), at(1, 1), at(-0.5, 1), at(-0.5, 0), HOME);
 
 /** What the planner answers a ride that is to follow a line; without one it finds LOOP. */
-type Along = (line: readonly Coordinate[]) => { readonly line: readonly Coordinate[]; readonly warning?: string } | "down";
+type Along = (line: readonly Coordinate[], first: boolean) => { readonly line: readonly Coordinate[]; readonly others?: readonly (readonly Coordinate[])[]; readonly warning?: string } | "down";
+/** The other ride of the opening pair. */
+const OTHER = through(HOME, at(0, -1), at(-1, -1), at(-1, 0), HOME);
 
 function planner(along: Along) {
   const asks: RoutePlanRequestBody[] = [];
@@ -36,14 +38,14 @@ function planner(along: Along) {
     const asked = JSON.parse(String(init?.body)) as RoutePlanRequestBody;
     asks.push(asked);
     const { keepLine } = asked.request;
-    const answer = keepLine === undefined ? { line: LOOP } : along(keepLine);
+    const answer = keepLine === undefined ? { line: LOOP, others: [OTHER] } : along(keepLine, asked.request.options.includeAlternatives === false);
     if (answer === "down") throw new TypeError("no signal");
-    const id = asRouteCandidateId(`route_${asks.length}`);
+    const id = asRouteCandidateId(`route_${asks.length}_0`);
     return { ok: true, status: 200, headers: new Headers(), json: async () => ({
       identity: asked.identity, diagnostics: { optionalProvidersUnavailable: [] },
       bundle: { policyVersion: "T", graphVersion: "T", evidenceVersion: "T", selectedRouteId: id, roles: { "best-ride": id, fastest: id, "fast-and-fun": null, "more-twisties": null, "more-dirt": null, "lower-workload": null },
-        candidates: [{ id, provider: { providerId: "graphhopper", profile: "motorcycle_adventure" }, geometry: answer.line, distanceMeters: 40_000, durationSeconds: 3_600, eligibility: { eligible: true, failures: [] }, evidence: {}, score: scoreCandidate({ candidate: { geometry: answer.line, distanceMeters: 40_000, durationSeconds: 3_600 }, intent: { roadCharacter: "balanced", noveltyPreference: "balanced" }, policy: PA_NJ_ROUTE_POLICY_VNEXT_1, baselineDurationSeconds: 3_600, evidence: {} }), fingerprint: `fp_${asks.length}`,
-          warnings: answer.warning === undefined ? [] : [{ id: "w", code: answer.warning, severity: "warning", message: answer.warning }] }] },
+        candidates: [answer.line, ...(answer.others ?? [])].map((geometry, index) => ({ id: asRouteCandidateId(`route_${asks.length}_${index}`), provider: { providerId: "graphhopper", profile: "motorcycle_adventure" }, geometry, distanceMeters: 40_000, durationSeconds: 3_600, eligibility: { eligible: true, failures: [] }, evidence: {}, score: scoreCandidate({ candidate: { geometry, distanceMeters: 40_000, durationSeconds: 3_600 }, intent: { roadCharacter: "balanced", noveltyPreference: "balanced" }, policy: PA_NJ_ROUTE_POLICY_VNEXT_1, baselineDurationSeconds: 3_600, evidence: {} }), fingerprint: `fp_${geometry[5]!.lon}_${geometry[5]!.lat}_${geometry.at(-5)!.lon}`,
+          warnings: answer.warning === undefined ? [] : [{ id: "w", code: answer.warning, severity: "warning", message: answer.warning }] })) },
     }) } as unknown as Response;
   }) as typeof fetch;
   return { asks, fetcher };
@@ -125,6 +127,22 @@ describe("a ride turned round", () => {
 });
 
 describe("another way home taken", () => {
+  it.each([["from the first answer on", () => true], ["only once every road was checked", (first: boolean) => !first]] as const)("is the ride on the screen %s, over one the rider picked before", async (_, along) => {
+    const { session, hook, shown, run } = await onLoop((line, first) => (along(first) ? { line, others: [LOOP, OTHER] } : { line: OTHER, others: [LOOP] }));
+    // The other ride by hand, then back to this one: a pick that sticks.
+    for (const which of [1, 0]) await run(() => session.getState().selectRoute(session.getState().snapshot.committedBundle!.candidates[which]!.id));
+    expect(shown()).toEqual(LOOP);
+    await run(() => hook.result.current.takeHome(WEST, LOOP));
+    expect(Math.min(...shown().map(({ lon }) => lon))).toBeCloseTo(at(-0.3, 0).lon, 3);
+    expect(hook.result.current.failure).toBeNull();
+  });
+
+  it("is not taken back from a rider who has started", async () => {
+    const { riding, hook, run } = await onLoop(() => { riding.mockResolvedValue(true); return { line: OTHER }; });
+    await run(() => hook.result.current.takeHome(WEST, LOOP));
+    expect(hook.result.current.failure).toBeNull();
+  });
+
   it("goes back to the way home there was, the second time too", async () => {
     const { asks, hook, shown, run } = await onLoop();
     await run(() => hook.result.current.takeHome(WEST, LOOP));

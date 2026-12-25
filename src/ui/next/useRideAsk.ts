@@ -13,6 +13,7 @@ import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertio
 import { haversine } from "@/domain/geometry/analysis";
 import type { RideCommand } from "@/domain/ride/commands";
 import type { RoadSpanId, StopId } from "@/domain/ride/ids";
+import type { RouteCandidateId } from "@/domain/route/ids";
 import type { Coordinate, DepartureIntent, LoopHeading, RideDocument, StopPoint } from "@/domain/ride/types";
 import type { RideAsk } from "@/ui/next/AskPanel";
 import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
@@ -368,16 +369,33 @@ export function useRideAsk(input: {
     const { revision } = rideDocumentStore.getState().document;
     const back: ReplacedRide = { name, steps, revision, from: before.revision, home: homeByOf(String(before.rideId)), line: ride, ...(generation === undefined ? {} : { generation }) };
     setReplaced(back);
+    const alongIt = (): RouteCandidateId | null => {
+      const { snapshot, geometry } = planningSessionStore.getState();
+      return snapshot.committedBundle?.candidates.find(({ geometryRef }) => { const drawn = geometry[geometryRef]; return drawn?.kind === "line" && goesAlong(drawn.coordinates, line); })?.id ?? null;
+    };
     const planned = begin(undefined, line);
     const mine = planningSessionStore.getState().snapshot.identity.planningGeneration;
-    await planned;
-    const { snapshot, geometry } = planningSessionStore.getState();
+    // The rider took this ride: it leads the moment it is there, over one they had picked before and over whatever else is still on its way.
+    let led = false;
+    const lead = (): void => {
+      const { snapshot, selectRoute } = planningSessionStore.getState();
+      if (led || snapshot.identity.planningGeneration !== mine) return;
+      const id = alongIt();
+      if (id === null) return;
+      led = true;
+      selectRoute(id);
+    };
+    const stop = planningSessionStore.subscribe(lead);
+    await planned.finally(stop);
+    lead();
+    const { snapshot } = planningSessionStore.getState();
     // The rider went on to something else, or stopped it: theirs to decide.
     if (snapshot.identity.planningGeneration !== mine || snapshot.phase === "cancelled" || rideDocumentStore.getState().document.revision !== revision) return;
-    if (snapshot.committedBundle?.candidates.some(({ geometryRef }) => { const drawn = geometry[geometryRef]; return drawn?.kind === "line" && goesAlong(drawn.coordinates, line); }) === true) return;
+    // Nor is a ride that was started since taken from under the rider.
+    if (alongIt() !== null || await riding() || rideDocumentStore.getState().document.revision !== revision) return;
     restore(back);
     setFailure(NOT_THAT_WAY);
-  }, [leaveOpenRide, rideDocumentStore, planningSessionStore, begin, restore]);
+  }, [leaveOpenRide, riding, rideDocumentStore, planningSessionStore, begin, restore]);
 
   /** The same loop the other way round. `ride` is the ride as it is. */
   const turnRound = useCallback((line: readonly Coordinate[], ride: readonly Coordinate[]): Promise<void> =>

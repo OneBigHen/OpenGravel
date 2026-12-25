@@ -139,6 +139,8 @@ describe("another way home", () => {
   it("offers nothing that is back too late, and says that is why", async () => {
     const answer = await freshWayHome({ intent: loop, line: LOOP, durationSeconds: lengthOf(LOOP) / 16, traces: recorded, ask: planner([ride(WIDE_WEST)]), tooLate: () => true });
     expect(answer).toEqual({ status: "none", late: true });
+    // One of them never answered: it might have been in time.
+    expect(await freshWayHome({ intent: loop, line: LOOP, durationSeconds: lengthOf(LOOP) / 16, traces: recorded, ask: planner([ride(WIDE_WEST), "failed"]), tooLate: () => true })).toEqual({ status: "failed" });
     expect(await look(planner([ride(WEST)]))).toEqual({ status: "none", late: false });
   });
 

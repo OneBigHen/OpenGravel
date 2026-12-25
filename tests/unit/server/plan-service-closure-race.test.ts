@@ -79,6 +79,19 @@ describe("closure check that answers after the plan's deadline", () => {
     expect(ms).toBeLessThan(ROAD_AUTHORITY_DEADLINE_MS + 1_500);
   }, 15_000);
 
+  it("says the ride is another one when the closure takes the rider's own out late", async () => {
+    // With other rides beside it: the quick first answer has only this one, and simply fails.
+    const own = { ...request, keepLine: overClosedRoad.geometry, options: { ...request.options, includeAlternatives: true } };
+    const codes = async (roadAuthority: ReturnType<typeof feed>["roadAuthority"]) => {
+      const result = await planRide({ identity, request: own }, { ...deps, roadAuthority });
+      if (!result.ok) throw new Error(result.error.message);
+      return result.bundle.candidates.map((route) => [route.distanceMeters, route.warnings.some(({ code }) => code === "kept-line-left")]);
+    };
+    expect(await codes(feed(ROAD_AUTHORITY_DEADLINE_MS + 600).roadAuthority)).toEqual([[13_000, true]]);
+    // No word from the feed: the ride stands, and is not called another one.
+    expect((await codes(feed("down").roadAuthority))[0]).toEqual([10_000, false]);
+  }, 15_000);
+
   it("adds no wait when the area is already cached", async () => {
     const { roadAuthority, loads } = feed(ROAD_AUTHORITY_DEADLINE_MS + 600);
     await planRide({ identity, request }, { ...deps, roadAuthority });

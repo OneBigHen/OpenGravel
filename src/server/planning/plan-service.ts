@@ -1605,7 +1605,8 @@ async function planRideAttempt(
 
   // Another ride in place of the rider's own is always said to be one.
   const answer = await keptAnswer;
-  const notKept = answer === null || keptLeads ? null : NOT_KEPT[typeof answer === "string" ? answer : "left"];
+  const inIt = kept !== null && pipeline.candidates.some((candidate) => sameLine(candidate.geometry, kept.geometry));
+  const notKept = answer === null || inIt ? null : NOT_KEPT[typeof answer === "string" ? answer : "left"];
   const mapped = pipeline.candidates.map(candidate => {
     const plain = toRoutePlanCandidate(candidate);
     const base = notKept === null ? plain : { ...plain, warnings: [...plain.warnings, notKept] };
