@@ -669,6 +669,8 @@ the primary button.
 - 2026-12-25: **Ride it the other way.** Every loop has a quiet row for it under its weather. It comes forward by itself only when the forecast or the low sun is clearly better the other way and the router has found the same roads can be ridden round that way. It gives both ways' numbers, says "less", never "dry", and says what it costs in minutes.
 - 2026-12-25: **A ride the rider is holding on to is never improved on.** Turned round, given another time or a stop fewer, it leads; a gravelier or bendier ride found later stands beside it.
 - 2026-12-25: **Having recorded a ride is not a wish for another one.** The planner's pick leads for every rider. How new the roads are is told beside it, and only decides once the rider asks for new or familiar roads.
+- 2026-12-25: **New to you, by your own recordings.** Under "The road" a ride says how many of its miles are in none of the rides recorded on this phone, and how many recordings that goes by. Without a recording it says nothing: not knowing is not "new". Recordings are only ever read on the phone.
+- 2026-12-25: **Familiar out, fresh back.** When three miles or more of the way home were ridden before, the rider can ask for another. The way out is not touched, the whole ride is routed again as one, gravel lost or gained is said beside it, and one tap brings the first way home back.
 
 ## Open proposals
 

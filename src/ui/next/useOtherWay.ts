@@ -1,16 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { createClientPlanningService } from "@/application/planner/client-planning-service";
 import { compareWays, goesAlong, turnedRound, worthTurning, type WayOutlook, type WayVerdict } from "@/application/planner/other-way";
+import { quietPlan, type QuietAnswer, type QuietRide } from "@/application/planner/quiet-plan";
 import { sunGlareAlong } from "@/application/weather/sun-glare";
 import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
-import { newRideId } from "@/domain/ride/ids";
-import type { Coordinate, RideDocument } from "@/domain/ride/types";
+import type { RideDocument } from "@/domain/ride/types";
 import { usePlannerDaylight } from "@/ui/planner/hooks/usePlannerDaylight";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 import { useRouteWeather, type RouteWeatherState } from "@/ui/weather/useRouteWeather";
-
-interface Turned { readonly line: readonly Coordinate[]; readonly durationSeconds: number; readonly distanceMeters: number }
 
 export type OtherWay =
   /** Nothing asked yet. */
@@ -20,7 +17,7 @@ export type OtherWay =
   | { readonly status: "blocked" }
   /** No answer from the planner. */
   | { readonly status: "failed" }
-  | { readonly status: "ready"; readonly ride: Turned; readonly verdict: WayVerdict | null };
+  | { readonly status: "ready"; readonly ride: QuietRide; readonly verdict: WayVerdict | null };
 
 const settled = (sky: RouteWeatherState): boolean => sky.status === "ready" || sky.status === "unavailable";
 
@@ -42,7 +39,7 @@ export function useOtherWay({ document, route, skyKnown }: {
   const { intent } = document;
   const key = `${document.rideId}:${document.revision}:${route.routeId}`;
   const [asked, setAsked] = useState<string | null>(null);
-  const [answer, setAnswer] = useState<{ readonly key: string; readonly turned: Turned | "blocked" | "failed" } | null>(null);
+  const [answer, setAnswer] = useState<{ readonly key: string; readonly turned: QuietAnswer } | null>(null);
   const found = answer?.key === key ? answer.turned : null;
   const turned = found === null || typeof found === "string" ? null : found;
 
@@ -68,19 +65,12 @@ export function useOtherWay({ document, route, skyKnown }: {
   const planning = wanted && found === null;
   useEffect(() => {
     if (!planning) return;
-    const service = createClientPlanningService({ includeAlternatives: false });
-    let live = true;
-    const settle = (result: Turned | "blocked" | "failed"): void => { if (live) setAnswer({ key, turned: result }); };
-    void (async () => {
-      await service.begin({ rideId: newRideId(), rideRevision: 1, intent: turnedRound(intent), keepLine: back });
-      const { committedBundle: bundle, error } = service.snapshot();
-      if (bundle === null) return settle(error?.recoverable === false ? "blocked" : "failed");
-      const first = bundle.candidates.find(({ id }) => id === bundle.selectedRouteId);
-      const payload = first === undefined ? null : await service.readGeometry(first.geometryRef);
-      if (first === undefined || !first.eligibility.eligible || payload?.kind !== "line" || !goesAlong(payload.coordinates, back) || (first.warnings.some(({ code }) => code === "dead-end-spur") && countDeadEndSpurs(back) === 0)) return settle("blocked");
-      settle({ line: payload.coordinates, durationSeconds: first.durationSeconds, distanceMeters: first.distanceMeters });
-    })().catch(() => settle("failed"));
-    return () => { live = false; service.dispose(); };
+    const asking = new AbortController();
+    void quietPlan(turnedRound(intent), asking.signal, back).then((ride) => {
+      if (asking.signal.aborted) return;
+      setAnswer({ key, turned: typeof ride === "string" ? ride : !goesAlong(ride.line, back) || (ride.deadEnd && countDeadEndSpurs(back) === 0) ? "blocked" : ride });
+    });
+    return () => asking.abort();
     // The ride, its revision and the line on screen say everything that is asked here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planning, key]);
