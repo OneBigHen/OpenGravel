@@ -1289,7 +1289,8 @@ async function planRideAttempt(
     return merged.candidates.length > 0 ? merged : null;
   };
   const own = kept === null ? null : preferBestRide(kept, candidates);
-  if (kept !== null && own?.candidates.some((candidate) => sameLine(candidate.geometry, kept.geometry)) === true) {
+  const keptLeads = kept !== null && own?.candidates.some((candidate) => sameLine(candidate.geometry, kept.geometry)) === true;
+  if (keptLeads) {
     // The rider's own ride leads; no search may put another in its place.
     preferredRoute = { candidate: kept, others: candidates };
     pipeline = own; riderKneeSelected = true; preferredLeads = true;
@@ -1393,7 +1394,8 @@ async function planRideAttempt(
   // share, leads; the paved pick stays one of the choices.
   // A loop with a chosen direction keeps the heading ranking's pick. A rider who
   // asked for bends or backroads first only gets an atlas tour put ahead of them.
-  if (fullPlan && riderEnabled && loopHeading === undefined && requestOptions.surfacePreference === "mixed" && loopDirtTarget(parsed.value.request) > 0 && parsed.value.request.stops.length === 0) {
+  // The rider's own ride is not a pick to improve on.
+  if (!keptLeads && fullPlan && riderEnabled && loopHeading === undefined && requestOptions.surfacePreference === "mixed" && loopDirtTarget(parsed.value.request) > 0 && parsed.value.request.stops.length === 0) {
     const { discovery } = parsed.value.request;
     const want = loopDirtTarget(parsed.value.request);
     if (earlyTours !== null) {

@@ -340,7 +340,7 @@ describe("a ride whose stops changed", () => {
   const mirrored: ProviderCandidate = { ...farms, geometry: farms.geometry.map((point) => ({ ...point, lat: 2 * fixture.start.lat - point.lat })) };
   const stop = farms.geometry[Math.floor(farms.geometry.length / 2)]!;
   /** The router finds the rider's own ride only when it is asked to follow it. */
-  async function plan(request: ProviderRouteRequest, own: ProviderCandidate | null = farms) {
+  async function plan(request: ProviderRouteRequest, own: ProviderCandidate | null = farms, other: ProviderCandidate = mirrored) {
     const seen: ProviderRouteRequest[] = [];
     const provider: RouteCandidateProvider = {
       id: "test",
@@ -348,7 +348,7 @@ describe("a ride whose stops changed", () => {
       graph: async () => ({ encodedValues: ["og_through", "og_curve"] }),
       candidates: async (asked) => {
         seen.push(asked);
-        if (asked.sketch === undefined) return { candidates: [mirrored] };
+        if (asked.sketch === undefined) return { candidates: [other] };
         if (own === null) throw new Error("no way along it");
         return { candidates: [own] };
       },
@@ -381,6 +381,17 @@ describe("a ride whose stops changed", () => {
 
   it("gives the ride back when its last stop goes", async () => {
     expect((await plan({ ...kept, stops: [] })).lead).toEqual(farms.geometry);
+  });
+
+  it("keeps leading with it when another ride has far more gravel", async () => {
+    // Schwenksville, 2026-12-24: the ride just turned round was swapped for a gravelier one seconds later.
+    const summary = mirrored.roadSummary!;
+    const gravelly: ProviderCandidate = { ...mirrored, roadSummary: { ...summary, surfaceByRoadClassMeters: { "gravel|unclassified": summary.totalMeters * 0.3, "asphalt|unclassified": summary.totalMeters * 0.7 } } };
+    const request = { ...kept, stops: [] };
+    expect((await plan(loopRequest("balanced"), null, gravelly)).lead).toEqual(gravelly.geometry);
+    const { candidates, lead } = await plan(request, farms, gravelly);
+    expect(lead).toEqual(farms.geometry);
+    expect(candidates.some((candidate) => candidate.geometry[5]!.lat === gravelly.geometry[5]!.lat)).toBe(true);
   });
 
   it("plans a ride through the stop as before when that ride cannot be had", async () => {

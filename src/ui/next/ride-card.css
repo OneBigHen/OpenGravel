@@ -17,6 +17,15 @@
 .og-next__strip :is([data-surface="gravel"], [data-surface="dirt"]) { stroke: var(--og-map-gold); }
 .og-next__strip [data-surface="unknown"] { stroke: var(--og-surface-unknown); stroke-dasharray: 2 2; }
 .og-next__nums small { margin-top: 1px; font-size: var(--og-text-caption); font-weight: 600; }
+/* The same ride the other way round: what the sky and the clock say, and the one button that turns it. */
+.og-next__way { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--og-line); }
+/* The arrow of "other rides", going round the other way. */
+.og-next__turn > .og-next__icon { transform: scaleX(-1); }
+.og-next__way p { margin: 0; color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.35; }
+.og-next__way p > * { display: block; }
+.og-next__way strong { color: var(--og-ink); font-size: var(--og-text-body); }
+.og-next__way[data-kind="better"] > .og-next__icon { color: var(--og-primary); }
+.og-next__way > button { grid-column: 2; justify-self: start; min-height: 44px; margin-top: 8px; }
 /* Back by a time: the one line under the rides, and its part of the question. */
 .og-next__clock { display: flex; align-items: center; gap: 8px; padding: 6px 16px 0; }
 .og-next .og-next__clock button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--og-ink-2); font: inherit; font-size: var(--og-text-meta); line-height: 1.25; text-align: left; }
