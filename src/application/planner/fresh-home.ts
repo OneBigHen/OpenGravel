@@ -30,10 +30,10 @@ const SHORTEST = 0.75;
 const LONGEST = 1.2;
 /** Roads are longer than the line between two places. */
 const ROAD_FACTOR = 1.3;
-/** A mile of bends or gravel is worth this much more than a plain new one. */
-const GOOD_MILE = 0.5;
+/** A mile of bends or gravel counts this much on top of being new: a ride home on plain new roads is a poor trade for it. */
+const GOOD_MILE = 1.5;
 /** Ways home put together and checked before giving up: each check is one more question to the planner. */
-const MOST_CHECKS = 2;
+const MOST_CHECKS = 3;
 
 const lengthOf = (line: readonly Coordinate[]): number => cumulativeMeters(line).at(-1) ?? 0;
 
@@ -88,13 +88,13 @@ const away = (from: Coordinate, bearing: number, meters: number): Coordinate => 
 };
 
 /** Places to be led past on the way home, to either side and as far out as the ride's length allows; `null` is straight home. */
-export function placesHome(turn: Coordinate, home: Coordinate, backMeters: number): readonly (readonly (Coordinate | null)[])[] {
+export function placesHome(turn: Coordinate, home: Coordinate, backMeters: number): readonly (Coordinate | null)[] {
   const straight = haversine(turn, home);
   const wide = Math.max(straight * 0.25, Math.sqrt(Math.max(0, (backMeters / ROAD_FACTOR / 2) ** 2 - (straight / 2) ** 2)));
   const middle = { lat: (turn.lat + home.lat) / 2, lon: (turn.lon + home.lon) / 2 };
   const heading = bearingDegrees(turn, home);
   const side = (degrees: number, meters: number): Coordinate => away(middle, heading + degrees, meters);
-  return [[null, side(90, wide), side(-90, wide)], [side(90, wide / 2), side(-90, wide / 2)]];
+  return [null, side(90, wide), side(-90, wide), side(90, wide / 2), side(-90, wide / 2)];
 }
 
 /** The way from `turn` home as a ride of its own, on the same kind of roads. */
@@ -134,24 +134,21 @@ export async function freshWayHome({ intent, line, durationSeconds, traces, ask 
   const known = [...traces, { geometry: out }];
   const isNew = (way: readonly Coordinate[]): number => newnessOf(way, known)?.newMeters ?? 0;
   const least = isNew(back) + Math.max(LEAST_GAIN_METERS, backMeters * LEAST_GAIN_SHARE);
-  let answered = false;
-  for (const places of placesHome(turn, home, backMeters)) {
-    const ways = (await Promise.all(places.map((past) => ask(wayHomeIntent(intent, turn, home, past))))).flatMap((way) => {
-      if (way !== "failed") answered = true;
-      if (typeof way === "string") return [];
-      const clean = countDeadEndSpurs(way.line) === 0 ? way.line : rideWithoutDeadEnds(way.line);
-      if (clean === null) return [];
-      const length = lengthOf(out) + lengthOf(clean);
-      const fresh = isNew(clean);
-      if (fresh < least || length < total * SHORTEST || length > total * LONGEST) return [];
-      return [{ whole: [...out, ...clean.slice(1)], worth: fresh + GOOD_MILE * ((way.bendMeters ?? 0) + (way.surface?.gravel ?? 0) + (way.surface?.dirt ?? 0)) }];
-    }).sort((a, b) => b.worth - a.worth);
-    for (const { whole } of ways.slice(0, MOST_CHECKS)) {
-      const ride = await ask({ ...intent, loopHeading: "any" }, whole);
-      if (ride === "failed") return { status: "failed" };
-      if (ride === "blocked" || ride.deadEnd || !goesAlong(ride.line, whole) || ride.durationSeconds > durationSeconds * LONGEST || ride.durationSeconds < durationSeconds * SHORTEST) continue;
-      return { status: "found", ride, newMeters: newnessOf(ride.line, traces)?.newMeters ?? 0 };
-    }
+  const answers = await Promise.all(placesHome(turn, home, backMeters).map((past) => ask(wayHomeIntent(intent, turn, home, past))));
+  const ways = answers.flatMap((way) => {
+    if (typeof way === "string") return [];
+    const clean = countDeadEndSpurs(way.line) === 0 ? way.line : rideWithoutDeadEnds(way.line);
+    if (clean === null) return [];
+    const length = lengthOf(out) + lengthOf(clean);
+    const fresh = isNew(clean);
+    if (fresh < least || length < total * SHORTEST || length > total * LONGEST) return [];
+    return [{ whole: [...out, ...clean.slice(1)], worth: fresh + GOOD_MILE * ((way.bendMeters ?? 0) + (way.surface?.gravel ?? 0) + (way.surface?.dirt ?? 0)) }];
+  }).sort((a, b) => b.worth - a.worth);
+  for (const { whole } of ways.slice(0, MOST_CHECKS)) {
+    const ride = await ask({ ...intent, loopHeading: "any" }, whole);
+    if (ride === "failed") return { status: "failed" };
+    if (ride === "blocked" || ride.deadEnd || !goesAlong(ride.line, whole) || ride.durationSeconds > durationSeconds * LONGEST || ride.durationSeconds < durationSeconds * SHORTEST) continue;
+    return { status: "found", ride, newMeters: newnessOf(ride.line, traces)?.newMeters ?? 0 };
   }
-  return { status: answered ? "none" : "failed" };
+  return { status: answers.every((way) => way === "failed") ? "failed" : "none" };
 }

@@ -63,9 +63,9 @@ describe("the way home", () => {
   });
 
   it("is asked for to both sides, and straight", () => {
-    const [first] = placesHome(FAR, HOME, lengthOf(WEST));
-    expect(first![0]).toBeNull();
-    expect(Math.sign(first![1]!.lon - HOME.lon)).toBe(-Math.sign(first![2]!.lon - HOME.lon));
+    const first = placesHome(FAR, HOME, lengthOf(WEST));
+    expect(first[0]).toBeNull();
+    expect(Math.sign(first[1]!.lon - HOME.lon)).toBe(-Math.sign(first[2]!.lon - HOME.lon));
   });
 
   it("asks for a one-way ride with nothing of the rider's recordings in it", () => {

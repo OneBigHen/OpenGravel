@@ -90,7 +90,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
           <button key={kind} type="button" className="og-next__row og-next__row--jump" data-testid={`next-longest-${kind}`} onClick={() => onShowStretch(stretch)}>
             <i data-surface={kind} aria-hidden="true" /><span>{text}</span><Icon name="frame" /></button>
         ))}
-        <NewToYou document={document} route={route} readRides={readRides} onTake={onTakeHome} />
+        <NewToYou document={document} route={route} readRides={readRides} onTake={onTakeHome} looseMeters={card.surfaceMeters === undefined ? null : card.surfaceMeters.gravel + card.surfaceMeters.dirt} />
       </section>
       {providers?.mapLayers === undefined ? null : (
         <section>
