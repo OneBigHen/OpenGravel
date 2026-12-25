@@ -36,6 +36,18 @@ export function measuredSurface(surface: SurfaceMeters | null | undefined): Surf
   }
 }
 
+/** Less than this either way is the same ride underneath. */
+const SAME_SURFACE_METERS = 800;
+const looseMeters = (surface: SurfaceMeters): number => surface.gravel + surface.dirt;
+
+/** What is under another way of riding this, when that is not what is under the ride `now`; `null` when it is much the same. */
+export function surfaceChange(there: SurfaceMeters | null, now: SurfaceMeters | null): string | null {
+  if (there === null && now === null) return null;
+  if (there !== null && now !== null && Math.abs(looseMeters(there) - looseMeters(now)) < SAME_SURFACE_METERS && Math.abs(there.unknown - now.unknown) < SAME_SURFACE_METERS) return null;
+  const [that, as] = [measuredSurface(there), measuredSurface(now)].map(({ value, unit }) => (value === null ? unit : `${value} ${unit}`)) as [string, string];
+  return `${that.charAt(0).toUpperCase()}${that.slice(1)}. As it stands ${as}`;
+}
+
 /** A ride's stored words, "Mixed · 15 mi unpaved · 25 mi unknown", as the same number and unit. */
 export function storedSurface(summary: string | null): SurfaceWords {
   if (summary === null || summary.trim() === "") return { value: null, unit: "surface unknown" };

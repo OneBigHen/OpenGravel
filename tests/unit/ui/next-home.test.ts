@@ -29,6 +29,11 @@ describe("taking a stop out", () => {
   it("takes a road out with both its ends, whichever end is removed", () => {
     for (const end of stops.slice(1, 3)) expect(leavingWith(stops, end.id)).toEqual([stops[1]!.id, stops[2]!.id]);
   });
+  it("still knows a road's two ends once the ride goes the other way round", () => {
+    const back = [...stops].reverse();
+    for (const end of back.slice(1, 3)) expect(leavingWith(back, end.id)).toEqual([back[1]!.id, back[2]!.id]);
+    expect([...roadEnds(back)]).toEqual([stops[2]!.id]);
+  });
   it("takes any other stop out alone", () => {
     expect(leavingWith(stops, stops[0]!.id)).toEqual([stops[0]!.id]);
     // One road, one pin.

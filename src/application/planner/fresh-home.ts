@@ -16,7 +16,7 @@ import { haversine } from "@/domain/geometry/analysis";
 import { newPointId, newShapingId } from "@/domain/ride/ids";
 import type { Coordinate, RideIntent } from "@/domain/ride/types";
 import { rideWithoutDeadEnds } from "@/domain/sketch/follow-line";
-import { bearingDegrees, cumulativeMeters } from "@/domain/sketch/snap";
+import { bearingDegrees, cumulativeMeters, sliceLineByAlong } from "@/domain/sketch/snap";
 
 const METERS_PER_MILE = 1609.344;
 /** Fewer new miles than this is not another way home. */
@@ -34,6 +34,9 @@ const ROAD_FACTOR = 1.3;
 const GOOD_MILE = 1.5;
 /** Ways home put together and checked before giving up: each check is one more question to the planner. */
 const MOST_CHECKS = 3;
+/** "The way out stays the same" is checked on nearly all of it: its last stretch may go round a corner at the turn. */
+const WAY_OUT = 0.95;
+const SAME_WAY_OUT = 0.97;
 
 const lengthOf = (line: readonly Coordinate[]): number => cumulativeMeters(line).at(-1) ?? 0;
 
@@ -110,7 +113,7 @@ export function wayHomeIntent(intent: RideIntent, turn: Coordinate, home: Coordi
 export type FreshHome =
   | { readonly status: "found"; readonly ride: QuietRide; readonly newMeters: number }
   /** Every other way home the planner knows is as familiar, or makes another ride of it. */
-  | { readonly status: "none" }
+  | { readonly status: "none"; /** There are ways home on new roads, and each is back after the rider has to be. */ readonly late: boolean }
   | { readonly status: "failed" };
 
 /**
@@ -118,37 +121,52 @@ export type FreshHome =
  * from the way out and that way home is planned once more as a whole, along its
  * own line: the answer is the router's, never a line glued together here.
  */
-export async function freshWayHome({ intent, line, durationSeconds, traces, ask }: {
+export async function freshWayHome({ intent, line, durationSeconds, traces, tooLate = () => false, ask }: {
   readonly intent: RideIntent;
   readonly line: readonly Coordinate[];
   readonly durationSeconds: number;
   readonly traces: readonly PersonalRideTrace[];
+  /** A ride this long is back later than the rider has to be. */
+  readonly tooLate?: (seconds: number) => boolean;
   readonly ask: (intent: RideIntent, keepLine?: readonly Coordinate[]) => Promise<QuietAnswer>;
 }): Promise<FreshHome> {
   const halves = outAndBack(line);
   const [home, turn] = [line.at(-1), halves?.back[0]];
-  if (halves === null || home === undefined || turn === undefined) return { status: "none" };
+  if (halves === null || home === undefined || turn === undefined) return { status: "none", late: false };
   const { out, back } = halves;
   const [total, backMeters] = [lengthOf(line), lengthOf(back)];
   // Riding home the way one came is no new road either.
   const known = [...traces, { geometry: out }];
   const isNew = (way: readonly Coordinate[]): number => newnessOf(way, known)?.newMeters ?? 0;
   const least = isNew(back) + Math.max(LEAST_GAIN_METERS, backMeters * LEAST_GAIN_SHARE);
+  const cleanLine = countDeadEndSpurs(line) === 0;
+  const outMeters = lengthOf(out);
+  const wayOut = out.length < 2 ? out : sliceLineByAlong(out, 0, outMeters * WAY_OUT);
   const answers = await Promise.all(placesHome(turn, home, backMeters).map((past) => ask(wayHomeIntent(intent, turn, home, past))));
   const ways = answers.flatMap((way) => {
     if (typeof way === "string") return [];
     const clean = countDeadEndSpurs(way.line) === 0 ? way.line : rideWithoutDeadEnds(way.line);
     if (clean === null) return [];
-    const length = lengthOf(out) + lengthOf(clean);
+    const joined = [...out, ...clean.slice(1)];
+    // Where the two halves meet, both can have used the last stretch of road: it is a dead end only of the ride they make.
+    const whole = cleanLine ? rideWithoutDeadEnds(joined) ?? joined : joined;
+    const length = lengthOf(whole);
     const fresh = isNew(clean);
     if (fresh < least || length < total * SHORTEST || length > total * LONGEST) return [];
-    return [{ whole: [...out, ...clean.slice(1)], worth: fresh + GOOD_MILE * ((way.bendMeters ?? 0) + (way.surface?.gravel ?? 0) + (way.surface?.dirt ?? 0)) }];
+    return [{ whole, worth: fresh + GOOD_MILE * ((way.bendMeters ?? 0) + (way.surface?.gravel ?? 0) + (way.surface?.dirt ?? 0)) }];
   }).sort((a, b) => b.worth - a.worth);
+  let unanswered = answers.some((way) => way === "failed");
+  let late = false;
   for (const { whole } of ways.slice(0, MOST_CHECKS)) {
     const ride = await ask({ ...intent, loopHeading: "any" }, whole);
-    if (ride === "failed") return { status: "failed" };
+    if (ride === "failed") { unanswered = true; continue; }
     if (ride === "blocked" || ride.deadEnd || !goesAlong(ride.line, whole) || ride.durationSeconds > durationSeconds * LONGEST || ride.durationSeconds < durationSeconds * SHORTEST) continue;
+    // What is promised is measured on the router's own ride: the way out as it was, and enough new road on the way home.
+    if (!goesAlong(sliceLineByAlong(ride.line, 0, outMeters * WAY_OUT), wayOut, SAME_WAY_OUT)) continue;
+    if (isNew(sliceLineByAlong(ride.line, outMeters * WAY_OUT, Infinity)) < least) continue;
+    if (tooLate(ride.durationSeconds)) { late = true; continue; }
     return { status: "found", ride, newMeters: newnessOf(ride.line, traces)?.newMeters ?? 0 };
   }
-  return { status: answers.every((way) => way === "failed") ? "failed" : "none" };
+  // "None" is only said when every way was answered.
+  return unanswered ? { status: "failed" } : { status: "none", late };
 }

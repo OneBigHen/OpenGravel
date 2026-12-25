@@ -6,7 +6,7 @@ import { milesWords } from "@/application/planner/surface-facts";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import { Icon } from "@/ui/next/icons";
 import { measuredSurface } from "@/ui/next/ride-numbers";
-import { useFreshHome, type ReadRides } from "@/ui/next/useFreshHome";
+import { useFreshHome, type BackBy, type ReadRides } from "@/ui/next/useFreshHome";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -15,7 +15,7 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 const intoView = (button: HTMLElement | null): void => button?.scrollIntoView?.({ block: "nearest" });
 
 /** "38 of 65 mi new to you", and a way home over roads that are. Nothing at all without recorded rides to go by. */
-export function NewToYou({ document, route, readRides, onTake, looseMeters }: {
+export function NewToYou({ document, route, readRides, onTake, looseMeters, backBy }: {
   readonly document: RideDocument;
   readonly route: PlannerActiveRoute;
   readonly readRides: ReadRides | undefined;
@@ -23,12 +23,14 @@ export function NewToYou({ document, route, readRides, onTake, looseMeters }: {
   readonly onTake: ((line: readonly Coordinate[]) => void) | undefined;
   /** What this ride has off the pavement, or `null` when nobody measured it. */
   readonly looseMeters: number | null;
+  readonly backBy: BackBy;
 }) {
-  const { newness, recorded, offered, looking, answer, look } = useFreshHome({ document, route, readRides });
+  const { newness, recorded, offered, looking, answer, look } = useFreshHome({ document, route, readRides, backBy });
   if (newness === null) return null;
   const { newMeters, totalMeters } = newness;
   const [fresh, total] = [milesWords(newMeters), milesWords(totalMeters)];
   const found = answer?.status === "found" ? answer : null;
+  const back = found === null ? null : backBy(found.ride.durationSeconds);
   const against = found === null ? null : timeAgainst(found.ride.durationSeconds, route.durationSeconds);
   const surface = found === null ? null : measuredSurface(found.ride.surface);
   const loose = found === null || found.ride.surface === null ? null : found.ride.surface.gravel + found.ride.surface.dirt;
@@ -46,11 +48,12 @@ export function NewToYou({ document, route, readRides, onTake, looseMeters }: {
           <p role="status" data-testid="next-fresh-home"><strong>{`${milesWords(found.newMeters)} mi new with another way home`}</strong>
             <span>The way out stays the same</span>
             <span>{formatDuration(found.ride.durationSeconds)} · {milesWords(found.ride.distanceMeters)} mi{against === null ? "" : `, ${against}`}</span>
+            {back === null ? null : <span data-tone="warn">{back.words}</span>}
             {surface === null ? null : <span>{capital(surface.value === null ? surface.unit : `${surface.value} ${surface.unit}`)}{trade}</span>}</p>
           <button type="button" className="og-secondary" data-testid="next-take-fresh-home" ref={intoView} onClick={() => onTake(found.ride.line)}>Come home that way</button>
         </>
       ) : looking ? <p role="status">Looking for another way home…</p>
-        : answer?.status === "none" ? <p role="status">No better way home on new roads for a ride this long.</p>
+        : answer?.status === "none" ? <p role="status">{answer.late ? "The new ways home would get you back too late." : "No better way home on new roads for a ride this long."}</p>
         : <button type="button" className="og-secondary" data-testid="next-look-fresh-home" onClick={look}>{answer === null ? "Find a new way home" : "No answer. Try again"}</button>}
     </div>
   );

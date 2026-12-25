@@ -454,6 +454,29 @@ describe("a change that leaves the answer as it is", () => {
     expect(alpha.calls).toHaveLength(2);
   });
 
+  it("tells two answers of one revision apart", async () => {
+    const { controller, alpha } = await settled();
+    const first = controller.snapshot().identity.planningGeneration;
+    void begin(controller, 4);
+    await flush();
+    alpha.settle(1, [rawCandidate("alpha")]);
+    await flush();
+    const second = controller.snapshot().identity.planningGeneration;
+    void begin(controller, 4);
+    await flush();
+    alpha.settle(2, [rawCandidate("alpha"), rawCandidate("alpha"), rawCandidate("alpha")]);
+    await flush();
+    const ridesOf = (fromGeneration?: number): number | undefined => {
+      expect(controller.carry({ rideId: RIDE_ID, fromRevision: 4, rideRevision: 4, ...(fromGeneration === undefined ? {} : { fromGeneration }) })).toBe(true);
+      return controller.snapshot().committedBundle?.candidates.length;
+    };
+    expect(ridesOf()).toBe(3);
+    expect(ridesOf(second)).toBe(1);
+    expect(ridesOf(first)).toBe(2);
+    expect(controller.carry({ rideId: RIDE_ID, fromRevision: 4, rideRevision: 4, fromGeneration: 99 })).toBe(false);
+    expect(alpha.calls).toHaveLength(3);
+  });
+
   it("going back while the new question is still being answered drops that answer when it arrives", async () => {
     const { controller, alpha } = await settled();
     void begin(controller, 5);

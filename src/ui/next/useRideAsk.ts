@@ -7,11 +7,13 @@ import { homeByOf, isOver, loopAskFor, setHomeBy, type HomeBy } from "@/applicat
 import { keptIn } from "@/application/planner/keep-stretch";
 import { removeRoadSpanCommand } from "@/application/planner/road-span-authoring";
 import { clockWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
+import { goesAlong, runsAgainst } from "@/application/planner/other-way";
 import { RIDE_HOURS, ROAD_TASTES, tasteOf } from "@/application/planner/ride-set";
 import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertion";
 import { haversine } from "@/domain/geometry/analysis";
 import type { RideCommand } from "@/domain/ride/commands";
 import type { RoadSpanId, StopId } from "@/domain/ride/ids";
+import type { RouteCandidateId } from "@/domain/route/ids";
 import type { Coordinate, DepartureIntent, LoopHeading, RideDocument, StopPoint } from "@/domain/ride/types";
 import type { RideAsk } from "@/ui/next/AskPanel";
 import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
@@ -99,13 +101,17 @@ const ROAD_END = "End of ";
 export function leavingWith(stops: readonly StopPoint[], stopId: StopId): readonly StopId[] {
   const at = stops.findIndex((stop) => stop.id === stopId);
   const [before, stop, after] = [stops[at - 1], stops[at], stops[at + 1]];
-  if (stop?.label === undefined) return [stopId];
-  if (after?.label === `${ROAD_END}${stop.label}`) return [stopId, after.id];
-  return before?.label !== undefined && stop.label === `${ROAD_END}${before.label}` ? [before.id, stopId] : [stopId];
+  if (stop === undefined) return [stopId];
+  if (isOneRoad(stop, after)) return [stopId, after!.id];
+  return isOneRoad(before, stop) ? [before!.id, stopId] : [stopId];
+}
+/** Two stops in a row that are a road's two ends, whichever way round the ride goes. */
+function isOneRoad(one: StopPoint | undefined, next: StopPoint | undefined): boolean {
+  return one?.label !== undefined && next?.label !== undefined && (next.label === `${ROAD_END}${one.label}` || one.label === `${ROAD_END}${next.label}`);
 }
 /** The far ends of the ride's roads. The rider asked for a road, so it is one pin and one row: its near end. */
 export function roadEnds(stops: readonly StopPoint[]): ReadonlySet<string> {
-  return new Set(stops.flatMap((stop, at) => (at > 0 && stop.label === `${ROAD_END}${stops[at - 1]!.label}` ? [stop.id] : [])));
+  return new Set(stops.flatMap((stop, at) => (stop.label?.startsWith(ROAD_END) === true && (isOneRoad(stops[at - 1], stop) || isOneRoad(stop, stops[at + 1])) ? [stop.id] : [])));
 }
 /** Two stops this close are one place. */
 const SAME_SPOT_METERS = 30;
@@ -128,9 +134,14 @@ export interface ReplacedRide {
   readonly revision: number;
   /** When it had to be back. */
   readonly home: HomeBy | null;
-  /** The ride's own line, when only its way changed and its places did not. */
+  /** The answer it stood in, when its places did not change and one revision had several. */
+  readonly generation?: number;
+  /** The ride's own line, for planning it again along it once that answer is gone. */
   readonly line?: readonly Coordinate[];
 }
+
+/** Said when a way that was checked could not be planned after all. */
+const NOT_THAT_WAY = "That way could not be planned just now, so this is your ride as it was.";
 
 /**
  * The home's one action: a time and a kind of road become loops from where the
@@ -166,11 +177,11 @@ export function useRideAsk(input: {
   }, [locateStart]);
 
   /** Plans the ride as it now stands, once. */
-  const begin = useCallback((backTo?: number, keepLine?: readonly Coordinate[]): void => {
+  const begin = useCallback((backTo?: number, keepLine?: readonly Coordinate[], backToGeneration?: number): Promise<void> => {
     const { document: ready } = rideDocumentStore.getState();
     markRevisionAttempted(ready.revision);
     plannerUiStore.getState().setCameraUserOwned(false);
-    void planningSessionStore.getState().begin({ rideId: ready.rideId, rideRevision: ready.revision, intent: ready.intent, ...(backTo === undefined ? {} : { backTo }), ...(keepLine === undefined || keepLine.length < 2 ? {} : { keepLine }) });
+    return planningSessionStore.getState().begin({ rideId: ready.rideId, rideRevision: ready.revision, intent: ready.intent, ...(backTo === undefined ? {} : { backTo }), ...(backToGeneration === undefined ? {} : { backToGeneration }), ...(keepLine === undefined || keepLine.length < 2 ? {} : { keepLine }) });
   }, [rideDocumentStore, planningSessionStore, plannerUiStore, markRevisionAttempted]);
 
   /**
@@ -248,7 +259,7 @@ export function useRideAsk(input: {
     run((current) => departureCommand(current, departureAt(wanted.leaveAt)));
     done();
     setHomeBy(String(rideDocumentStore.getState().document.rideId), wanted.homeBy);
-    if (rideDocumentStore.getState().document.intent.start !== null) begin();
+    if (rideDocumentStore.getState().document.intent.start !== null) void begin();
   }, [rideDocumentStore, leaveOpenRide, locate, recorder, begin]);
 
   /** "Go to a place", or to a spot on the map: the way there from the rider, planned at once. */
@@ -269,7 +280,7 @@ export function useRideAsk(input: {
     done();
     // The way to a place has its own arrival, and no loop to be back from.
     setHomeBy(String(rideDocumentStore.getState().document.rideId), null);
-    begin();
+    void begin();
   }, [rideDocumentStore, leaveOpenRide, locate, recorder, begin]);
 
   /** The ride as it was before each of its stops, so taking one off gives that ride back. */
@@ -286,7 +297,7 @@ export function useRideAsk(input: {
       return label === undefined ? command : { ...command, stop: { ...command.stop, label } };
     });
     done();
-    begin(undefined, line);
+    void begin(undefined, line);
   }, [leaveOpenRide, recorder, begin]);
 
   /** A road becomes part of the ride as it stands: in at one end and out at the other, where it falls along `line`. */
@@ -307,21 +318,23 @@ export function useRideAsk(input: {
       });
     }
     done();
-    if (ends.length > 0) begin(undefined, line);
+    if (ends.length > 0) void begin(undefined, line);
   }, [leaveOpenRide, recorder, begin, rideDocumentStore]);
 
-  const removeStop = useCallback(async (stopId: StopId): Promise<void> => {
+  /** `ride` is the ride on the screen: turned round since, the way it was before this stop is turned round with it. */
+  const removeStop = useCallback(async (stopId: StopId, ride: readonly Coordinate[]): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { run, done } = recorder();
     const leaving = leavingWith(rideDocumentStore.getState().document.intent.stops, stopId);
-    const line = without.current.get(leaving[0]!);
+    const held = without.current.get(leaving[0]!);
+    const line = held !== undefined && runsAgainst(held, ride) ? [...held].reverse() : held;
     for (const id of leaving) run((current) => removeStopCommand(current, id));
     done(line !== undefined);
     // The way to this stop is part of the ride as it was before every later one.
     const at = [...without.current.keys()].indexOf(leaving[0]!);
     if (line !== undefined) [...without.current.keys()].slice(at).forEach((id) => without.current.set(id, line));
-    begin(undefined, line);
+    void begin(undefined, line);
   }, [leaveOpenRide, recorder, begin, rideDocumentStore]);
 
   /** The same ride at another time. `sameLine`: its line is one someone made, so it stays; any other is checked for that time and still leads. */
@@ -329,27 +342,67 @@ export function useRideAsk(input: {
     if (await riding()) return;
     const state = rideDocumentStore.getState();
     const before = state.document.revision;
-    if (state.dispatch(departureCommand(state.document, departureAt(at))).outcome === "applied") begin(sameLine ? before : undefined, line);
+    if (state.dispatch(departureCommand(state.document, departureAt(at))).outcome === "applied") void begin(sameLine ? before : undefined, line);
   }, [riding, rideDocumentStore, begin]);
 
-  /** The same loop the other way round, along `line`: it was checked before it was offered. */
-  const turnRound = useCallback(async (line: readonly Coordinate[]): Promise<void> => {
-    setFailure(null);
-    await leaveOpenRide();
-    const { run, done } = recorder();
-    run((current) => ({ ...reverseRideCommand(current), label: "Ride it the other way" }));
-    done(true);
-    begin(undefined, line);
-  }, [leaveOpenRide, recorder, begin]);
+  const restore = useCallback((back: ReplacedRide): void => {
+    for (let step = 0; step < back.steps; step += 1) rideDocumentStore.getState().undo();
+    setHomeBy(String(rideDocumentStore.getState().document.rideId), back.home);
+    setReplaced(null);
+    void begin(back.from, back.line, back.generation);
+  }, [rideDocumentStore, begin]);
 
-  /** The same loop with another way home, along `line`: it was checked before it was offered. `before` is the ride as it was. */
-  const takeHome = useCallback(async (line: readonly Coordinate[], before: readonly Coordinate[]): Promise<void> => {
+  /**
+   * The ride goes another way, along `line`: it was checked before it was offered, for the ride `offered`.
+   * One tap goes back to exactly the ride there was, and so does a plan that cannot follow the line after all.
+   */
+  const goThatWay = useCallback(async (name: string, line: readonly Coordinate[], ride: readonly Coordinate[], change?: (current: RideDocument) => RideCommand): Promise<void> => {
     setFailure(null);
+    const { intent: offered } = rideDocumentStore.getState().document;
     await leaveOpenRide();
-    const { rideId, revision } = rideDocumentStore.getState().document;
-    setReplaced({ name: "your first way home", steps: 0, revision, from: revision, home: homeByOf(String(rideId)), line: before });
-    begin(undefined, line);
-  }, [leaveOpenRide, rideDocumentStore, begin]);
+    const { document: before } = rideDocumentStore.getState();
+    // Changed while the tap was being handled: what was checked is not about this ride any more.
+    if (before.intent !== offered) return;
+    const generation = planningSessionStore.getState().snapshot.committedBundle?.planningGeneration;
+    // A loop with no stops reads the same both ways: then only its line changes, and there is no step to undo.
+    const steps = change !== undefined && rideDocumentStore.getState().dispatch(change(before)).outcome === "applied" ? 1 : 0;
+    const { revision } = rideDocumentStore.getState().document;
+    const back: ReplacedRide = { name, steps, revision, from: before.revision, home: homeByOf(String(before.rideId)), line: ride, ...(generation === undefined ? {} : { generation }) };
+    setReplaced(back);
+    const alongIt = (): RouteCandidateId | null => {
+      const { snapshot, geometry } = planningSessionStore.getState();
+      return snapshot.committedBundle?.candidates.find(({ geometryRef }) => { const drawn = geometry[geometryRef]; return drawn?.kind === "line" && goesAlong(drawn.coordinates, line); })?.id ?? null;
+    };
+    const planned = begin(undefined, line);
+    const mine = planningSessionStore.getState().snapshot.identity.planningGeneration;
+    // The rider took this ride: it leads the moment it is there, over one they had picked before and over whatever else is still on its way.
+    let led = false;
+    const lead = (): void => {
+      const { snapshot, selectRoute } = planningSessionStore.getState();
+      if (led || snapshot.identity.planningGeneration !== mine) return;
+      const id = alongIt();
+      if (id === null) return;
+      led = true;
+      selectRoute(id);
+    };
+    const stop = planningSessionStore.subscribe(lead);
+    await planned.finally(stop);
+    lead();
+    const { snapshot } = planningSessionStore.getState();
+    // The rider went on to something else, or stopped it: theirs to decide.
+    if (snapshot.identity.planningGeneration !== mine || snapshot.phase === "cancelled" || rideDocumentStore.getState().document.revision !== revision) return;
+    // Nor is a ride that was started since taken from under the rider.
+    if (alongIt() !== null || await riding() || rideDocumentStore.getState().document.revision !== revision) return;
+    restore(back);
+    setFailure(NOT_THAT_WAY);
+  }, [leaveOpenRide, riding, rideDocumentStore, planningSessionStore, begin, restore]);
+
+  /** The same loop the other way round. `ride` is the ride as it is. */
+  const turnRound = useCallback((line: readonly Coordinate[], ride: readonly Coordinate[]): Promise<void> =>
+    goThatWay("the other way round", line, ride, (current) => ({ ...reverseRideCommand(current), label: "Ride it the other way" })), [goThatWay]);
+
+  /** The same loop with another way home. */
+  const takeHome = useCallback((line: readonly Coordinate[], ride: readonly Coordinate[]): Promise<void> => goThatWay("the earlier way home", line, ride), [goThatWay]);
 
   /** The same trip, with toll roads or without them. */
   const avoidTolls = useCallback(async (avoid: boolean): Promise<void> => {
@@ -358,18 +411,14 @@ export function useRideAsk(input: {
     const { run, done } = recorder();
     run((current) => tollPolicyCommand(current, avoid));
     done(true);
-    begin();
+    void begin();
   }, [leaveOpenRide, recorder, begin]);
 
   const goBack = useCallback((): void => {
     if (replaced === null) return;
     setFailure(null);
-    for (let step = 0; step < replaced.steps; step += 1) rideDocumentStore.getState().undo();
-    setHomeBy(String(rideDocumentStore.getState().document.rideId), replaced.home);
-    setReplaced(null);
-    if (replaced.line !== undefined) begin(undefined, replaced.line);
-    else begin(replaced.from);
-  }, [replaced, rideDocumentStore, begin]);
+    restore(replaced);
+  }, [replaced, restore]);
 
   /** Where the rider is, when that is far from where last time's loops start. */
   const movedTo = useCallback(async (): Promise<Fix | null> => {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { freshWayHome, knownOnTheWayHome, newnessOf, outAndBack, placesHome, wayHomeIntent, worthAnotherWayHome } from "@/application/planner/fresh-home";
 import type { QuietAnswer, QuietRide } from "@/application/planner/quiet-plan";
+import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import { defaultRideIntent } from "@/domain/ride/create";
 import type { Coordinate, RideIntent } from "@/domain/ride/types";
 import { cumulativeMeters } from "@/domain/sketch/snap";
@@ -111,6 +112,46 @@ describe("another way home", () => {
   it("says so when nobody answered", async () => {
     expect((await look(planner(["failed"]))).status).toBe("failed");
     expect((await look(planner([ride(WIDE_WEST)], () => "failed"))).status).toBe("failed");
+  });
+
+  it("says there was no answer, not that there is no way, when one way home went unanswered", async () => {
+    expect((await look(planner([ride(WEST), "failed", ride(WEST)]))).status).toBe("failed");
+    // One check without an answer does not end the search.
+    let checks = 0;
+    const wider = through(FAR, at(-1.5, 2), at(-1.5, 0), HOME);
+    expect((await look(planner([ride(WIDE_WEST), ride(wider)], (line) => { checks += 1; return checks === 1 ? "failed" : ride(line); }))).status).toBe("found");
+  });
+
+  it("never offers a ride whose way out is another one", async () => {
+    // Seven of the eighty miles or so go round by other roads on the way out: the same ride by and large, and not the way out as it was.
+    const shifted = (line: readonly Coordinate[]): Coordinate[] => line.map((point, index) => (index >= 14 && index < 26 ? { ...point, lat: point.lat - 0.004 } : point));
+    expect((await look(planner([ride(WIDE_WEST)], (line) => ride(shifted(line))))).status).toBe("none");
+  });
+
+  it("counts the new miles on the ride the router gives back", async () => {
+    // Asked to go wide, it cuts back to the known road for most of the way home.
+    const near = (line: readonly Coordinate[]): Coordinate[] => line.map((point) => (point.lon < at(-1, 0).lon - 0.001 ? { ...point, lon: at(-1, 0).lon } : point));
+    const close = through(FAR, at(-1.01, 2), at(-1.01, 0), HOME);
+    expect((await look(planner([ride(WIDE_WEST)], () => ride([...OUT, ...close.slice(1)])))).status).toBe("none");
+    expect((await look(planner([ride(WIDE_WEST)], (line) => ride(near(line))))).status).toBe("none");
+  });
+
+  it("offers nothing that is back too late, and says that is why", async () => {
+    const answer = await freshWayHome({ intent: loop, line: LOOP, durationSeconds: lengthOf(LOOP) / 16, traces: recorded, ask: planner([ride(WIDE_WEST)]), tooLate: () => true });
+    expect(answer).toEqual({ status: "none", late: true });
+    // One of them never answered: it might have been in time.
+    expect(await freshWayHome({ intent: loop, line: LOOP, durationSeconds: lengthOf(LOOP) / 16, traces: recorded, ask: planner([ride(WIDE_WEST), "failed"]), tooLate: () => true })).toEqual({ status: "failed" });
+    expect(await look(planner([ride(WEST)]))).toEqual({ status: "none", late: false });
+  });
+
+  it("leaves off the road both halves use where they meet", async () => {
+    // The way home sets off back down the last stretch of the way out before it turns off.
+    const back = through(FAR, at(0.08, 2), at(0.08, 2.05), at(-1.4, 2.05), at(-1.4, 0), HOME);
+    const ask = planner([ride(back)]);
+    const answer = await look(ask);
+    expect(answer.status).toBe("found");
+    expect(countDeadEndSpurs([...OUT, ...back.slice(1)])).toBeGreaterThan(0);
+    expect(countDeadEndSpurs(ask.mock.calls.at(-1)![1]!)).toBe(0);
   });
 
   it("prefers good new miles to plain ones", async () => {

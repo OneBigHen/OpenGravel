@@ -93,6 +93,8 @@ export interface ClientPlanningBeginInput {
    * gets a different ride.
    */
   readonly backTo?: number;
+  /** Which answer of that revision, when it had more than one (`carry`). */
+  readonly backToGeneration?: number;
   /**
    * The line of the ride on screen, when the rider only changed something about
    * it (a stop, its time): that same ride is the first answer (`keep-ride`).
@@ -385,7 +387,7 @@ export function createClientPlanningService(
 
     begin(input: ClientPlanningBeginInput): Promise<void> {
       if (input.backTo !== undefined && input.fresh !== true
-        && controller.carry({ rideId: input.rideId, fromRevision: input.backTo, rideRevision: input.rideRevision })) return Promise.resolve();
+        && controller.carry({ rideId: input.rideId, fromRevision: input.backTo, rideRevision: input.rideRevision, ...(input.backToGeneration === undefined ? {} : { fromGeneration: input.backToGeneration }) })) return Promise.resolve();
       const attempt = controller.begin({
         rideId: input.rideId,
         rideRevision: input.rideRevision,

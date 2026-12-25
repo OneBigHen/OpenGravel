@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canTurnRound, compareWays, goesAlong, timeAgainst, turnedRound, worthTurning, type WayOutlook } from "@/application/planner/other-way";
+import { canTurnRound, compareWays, goesAlong, runsAgainst, timeAgainst, turnedRound, worthTurning, type WayOutlook } from "@/application/planner/other-way";
 import { createRideDocument } from "@/domain/ride/create";
 
 const HOUR = Date.parse("2026-12-24T20:00:00Z");
@@ -46,6 +46,13 @@ describe("the same loop the other way round", () => {
     expect(compareWays({ samples: null, glare: sun(12) }, { samples: null, glare: sun(0) })).toMatchObject({ kind: "better", detail: "No low sun in your eyes, not 12 min of it" });
   });
 
+  it("never calls clouds one forecast saw a difference in sun", () => {
+    // Only one of the two skies could be read, and it is overcast.
+    for (const [here, there] of [[null, sky([0, 0], "Overcast")], [sky([0, 0], "Overcast"), null], [[], sky([0, 0], "Overcast")]] as const) {
+      expect(compareWays({ samples: here, glare: sun(20) }, { samples: there, glare: sun(20) }).kind).toBe("unknown");
+    }
+  });
+
   it("says both sides when one way trades rain for sun", () => {
     const clear = "Partly Sunny";
     expect(compareWays({ samples: sky([60, 60], clear), glare: sun(0) }, { samples: sky([10, 10], clear), glare: sun(20) }))
@@ -73,6 +80,16 @@ describe("the same loop the other way round", () => {
     // Round a one-way street, the rest of the ride comes a little later.
     expect(goesAlong([...back.slice(0, 5), { lon: -74.985, lat: 39.995 }, ...back.slice(5)], back)).toBe(true);
     expect(goesAlong([], back)).toBe(false);
+  });
+
+  it("tells a line ridden before from the ride turned round since", () => {
+    const corners = [[-75, 40], [-75, 40.1], [-74.9, 40.1], [-74.9, 40], [-75, 40]] as const;
+    const ride = corners.slice(1).flatMap(([lon, lat], at) => Array.from({ length: 20 }, (_, step) => ({ lon: corners[at]![0] + (lon - corners[at]![0]) * (step / 20), lat: corners[at]![1] + (lat - corners[at]![1]) * (step / 20) })));
+    expect(runsAgainst(ride, [...ride].reverse())).toBe(true);
+    expect(runsAgainst(ride, ride)).toBe(false);
+    // A stop since then led it off to one side for a while.
+    expect(runsAgainst(ride, [...ride.slice(0, 30), { lon: -74.95, lat: 40.13 }, ...ride.slice(35)].reverse())).toBe(true);
+    expect(runsAgainst([], ride)).toBe(false);
   });
 
   it("says what it costs in time, and calls a much longer way another ride", () => {

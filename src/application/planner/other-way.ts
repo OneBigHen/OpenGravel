@@ -11,7 +11,7 @@ import { skyHidesSun, type SunGlare } from "@/application/weather/sun-glare";
 import type { RouteWeatherSample } from "@/application/weather/route-weather";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate, RideIntent } from "@/domain/ride/types";
-import { cumulativeMeters, sampleLine } from "@/domain/sketch/snap";
+import { createLineIndex, cumulativeMeters, sampleLine } from "@/domain/sketch/snap";
 
 export interface WayOutlook {
   /** The sky along it, or `null` when no forecast could be read. */
@@ -73,7 +73,8 @@ export function compareWays(here: WayOutlook, there: WayOutlook): WayVerdict {
     if (Math.abs(rain - otherRain) >= RAIN_POINTS) (otherRain < rain ? good : bad).push("rain");
     facts.push(rain === otherRain ? `Rain up to ${rain}% either way` : `Rain up to ${otherRain}%, not ${rain}%`);
   }
-  const [sun, otherSun] = [lowSunSeconds(here), lowSunSeconds(there)];
+  // One way's clouds say nothing about the other's: without both skies, the sun is compared as if neither had any.
+  const [sun, otherSun] = skies ? [lowSunSeconds(here), lowSunSeconds(there)] : [lowSunSeconds({ ...here, samples: null }), lowSunSeconds({ ...there, samples: null })];
   if (Math.abs(sun - otherSun) >= SUN_SECONDS) {
     (otherSun < sun ? good : bad).push("low sun");
     const [now, then] = [minutes(sun), minutes(otherSun)];
@@ -114,7 +115,7 @@ const DRIFT_SHARE = 0.08;
  * same way along them. Told by how far round each place is, because a loop is
  * at its start twice.
  */
-export function goesAlong(ride: readonly Coordinate[], line: readonly Coordinate[]): boolean {
+export function goesAlong(ride: readonly Coordinate[], line: readonly Coordinate[], share = SAME_ROADS_SHARE): boolean {
   if (ride.length < 2 || line.length < 2) return false;
   const [length, wanted] = [ride, line].map((each) => cumulativeMeters(each).at(-1) ?? 0) as [number, number];
   if (Math.abs(length - wanted) > wanted * SAME_LENGTH_SHARE) return false;
@@ -126,7 +127,16 @@ export function goesAlong(ride: readonly Coordinate[], line: readonly Coordinate
     const here = Math.round((at / Math.max(1, places.length - 1)) * (steps.length - 1));
     return steps.slice(Math.max(0, here - drift), here + drift + 1).some((step) => haversine(step, place) <= SAME_ROAD_METERS);
   });
-  return met.length >= places.length * SAME_ROADS_SHARE;
+  return met.length >= places.length * share;
+}
+
+/** `line` runs over the roads of `ride` the other way: as it was before the ride was turned round. */
+export function runsAgainst(line: readonly Coordinate[], ride: readonly Coordinate[]): boolean {
+  if (line.length < 2 || ride.length < 2) return false;
+  const index = createLineIndex(ride);
+  const met = sampleLine(line, Math.max(1, (cumulativeMeters(line).at(-1) ?? 0) / PLACES)).map((place) => index.nearest(place)).filter(({ distanceMeters }) => distanceMeters <= SAME_ROAD_METERS);
+  const steps = met.slice(1).map(({ alongMeters }, at) => alongMeters - met[at]!.alongMeters);
+  return steps.filter((step) => step < 0).length > steps.filter((step) => step > 0).length;
 }
 
 /** A loop with a line of the planner's own. Someone's own track, a drawing or a road kept in one direction goes the way it goes. */
