@@ -402,7 +402,7 @@ export function useRideAsk(input: {
     goThatWay("the other way round", line, ride, (current) => ({ ...reverseRideCommand(current), label: "Ride it the other way" })), [goThatWay]);
 
   /** The same loop with another way home. */
-  const takeHome = useCallback((line: readonly Coordinate[], ride: readonly Coordinate[]): Promise<void> => goThatWay("the way home before", line, ride), [goThatWay]);
+  const takeHome = useCallback((line: readonly Coordinate[], ride: readonly Coordinate[]): Promise<void> => goThatWay("the earlier way home", line, ride), [goThatWay]);
 
   /** The same trip, with toll roads or without them. */
   const avoidTolls = useCallback(async (avoid: boolean): Promise<void> => {

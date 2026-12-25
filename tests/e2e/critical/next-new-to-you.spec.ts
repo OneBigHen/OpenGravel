@@ -93,6 +93,8 @@ test.describe("new to you", () => {
     expect(Math.max(...taken.map(({ lon }) => lon))).toBeCloseTo(at(0.08, 0).lon, 3);
     expect(Math.min(...taken.map(({ lon }) => lon))).toBeCloseTo(at(-0.005, 0).lon, 3);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    // The button comes once every road of the new ride was checked, so nothing of it is still on its way.
+    await expect(page.getByTestId("next-go-back")).toBeVisible({ timeout: 20_000 });
     const after = asks.length;
     await page.getByTestId("next-go-back").click();
     await expect(page.getByTestId("next-go-back")).toHaveCount(0);
