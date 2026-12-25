@@ -142,6 +142,10 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-25 Where to? and the Library, lighter (owner: "less slop, more professional and sleek"). The stops
+  (Gas, Food, Coffee...) are hairline outline tiles, not beige blocks, and New trip / Stop on this ride takes
+  the 1.5px ring (§2). Place results and Library rides are rows whose rule starts at the words, as iOS lists
+  do, and each ride's line sits on its own rounded tile. Both screens now have screenshot baselines.
 - 2026-12-25 Layers, quieter (owner: "less slop, more professional"). The sheet stays solid where it docks (the
   2026-10-27 rule). Its header loses the divider, the close is a round quiet button, and section names are
   sentence case instead of spaced capitals. A chosen map look, layer tile or the open Layers button wears the
