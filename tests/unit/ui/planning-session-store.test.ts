@@ -327,6 +327,30 @@ describe("createPlanningSessionStore — one attempt through the real client pat
     expect(bundle?.selectedRouteId).toBe(candidateB.id);
   });
 
+  it("keeps the planner's own pick for a rider with recordings who did not ask for new roads, and any ride being kept", async () => {
+    const pickFor = async (intent: ReturnType<typeof plannedIntent>, keepLine?: readonly (typeof ORIGIN)[]) => {
+      const service = createClientPlanningService({
+        now,
+        fetcher: (async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+          const body = personalizedSuccessBody((JSON.parse(String(init?.body)) as Post["body"]).identity);
+          const lead = body.bundle.candidates.find(({ fingerprint }) => fingerprint === "fp_a")!.id;
+          return jsonResponse(true, 200, { ...body, bundle: { ...body.bundle, selectedRouteId: lead, roles: { ...body.bundle.roles, "best-ride": lead } } });
+        }) as typeof fetch,
+        localHistoryReader: async () => [{ geometry: [ORIGIN, MIDPOINT, DESTINATION], riddenAt: "2026-07-01T12:00:00.000Z" }],
+      });
+      await service.begin({ rideId: RIDE_ID, rideRevision: 5, intent, ...(keepLine === undefined ? {} : { keepLine }) });
+      const { committedBundle: bundle } = service.snapshot();
+      return bundle?.candidates.find(({ id }) => id === bundle.selectedRouteId);
+    };
+    const usual = await pickFor(plannedIntent());
+    expect(usual?.fingerprint).toBe("fp_a");
+    // How new it is stays known, for saying so.
+    expect(usual?.evidence.novelty?.status).toBe("estimated");
+    const fresh = { ...plannedIntent(), noveltyPreference: "prefer-new-to-me" as const };
+    expect((await pickFor(fresh))?.fingerprint).toBe("fp_b");
+    expect((await pickFor(fresh, [ORIGIN, MIDPOINT, DESTINATION]))?.fingerprint).toBe("fp_a");
+  });
+
   it("locks a rider selection inside one generation", async () => {
     const { fetcher } = successFetcher();
     const service = createClientPlanningService({ fetcher, now });

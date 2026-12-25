@@ -1252,6 +1252,18 @@ describe("ride.reverse", () => {
     ]);
   });
 
+  it("turns a loop round without losing where it starts", () => {
+    const [first, second] = [stopPoint({ label: "First" }), stopPoint({ label: "Second" })];
+    const document = fixture({ shape: "loop", start: startPoint({ label: "Home" }), finish: null, stops: [first, second], loopHeading: "north" });
+    const { intent } = expectApplied(applyRideCommand(document, { ...base(document), type: "ride.reverse" })).document;
+
+    expect(intent.start).toEqual(document.intent.start);
+    expect(intent.finish).toBeNull();
+    expect(intent.stops.map(({ id }) => id)).toEqual([second.id, first.id]);
+    // It set off north; the other way round it does not.
+    expect(intent.loopHeading).toBe("any");
+  });
+
   it("treats reversing an empty ride as a no-op", () => {
     const document = fixture();
     const command: RideCommand = { ...base(document), type: "ride.reverse" };

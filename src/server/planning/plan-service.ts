@@ -1,4 +1,6 @@
-import { fixedRequest, followRideRequest, rideWithStops, type WayThrough } from "@/application/planner/keep-ride";
+import { fixedRequest, followRideRequest, rideWithStops, type RideWithStops, type WayThrough } from "@/application/planner/keep-ride";
+import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
+import { rideWithoutDeadEnds } from "@/domain/sketch/follow-line";
 import { planHike } from "./hike-plan";
 import { geometryFunRecommendation } from "@/application/planner/geometry-fun";
 import { loopDirtTarget } from "@/application/planner/atlas-dirt-loops";
@@ -904,7 +906,15 @@ async function keepRide(request: ProviderRouteRequest, provider: RouteCandidateP
     }, signal)).candidates[0]?.geometry ?? null;
     const ride = await rideWithStops(request.keepLine, request.stops, wayThrough);
     if (ride === null) return null;
-    return (await provider.candidates({ ...followRideRequest(request, ride), requestId: `${request.requestId}:kept` }, signal)).candidates[0] ?? null;
+    const follow = async (along: RideWithStops): Promise<ProviderCandidate | null> =>
+      (await provider.candidates({ ...followRideRequest(request, along), requestId: `${request.requestId}:kept` }, signal)).candidates[0] ?? null;
+    const own = await follow(ride);
+    // Turned round, a one-way street can add a dead end the ride never had. Cut off, it is the rider's ride again.
+    // One it had all along is a place the rider goes to.
+    const rest = own === null || request.stops.length > 0 || countDeadEndSpurs(request.keepLine) > 0 ? null : rideWithoutDeadEnds(own.geometry);
+    if (rest === null) return own;
+    const mended = await follow({ line: rest, stopsAlong: [] });
+    return mended !== null && countDeadEndSpurs(mended.geometry) === 0 ? mended : own;
   } catch {
     if (signal.aborted) throw signal.reason;
     return null;
@@ -1140,6 +1150,8 @@ async function planRideAttempt(
 
   const loopFloorSeconds = loopDiscovery === undefined ? null : (loopDiscovery.targetMinutes - loopDiscovery.toleranceMinutes) * 60;
   let spurMode: "reject" | "warn" = "reject";
+  // A dead end the rider's own ride had all along was seen and kept: it is told, not refused.
+  const ownDeadEnd = kept !== null && countDeadEndSpurs(parsed.value.request.keepLine ?? []) > 0 ? kept.geometry : null;
   const rank = (
     from: readonly ProviderCandidate[],
     verdictFor: (candidate: ProviderCandidate) => RoadAuthorityVerdict | null = roadVerdict,
@@ -1177,7 +1189,7 @@ async function planRideAttempt(
       const riderVerdict = riderEnabled ? riderRoadEligibility(candidate, parsed.value.request.options) : { eligible: true, failures: [], warnings: [] };
       // A route that rides down a dead-end road and back is declined while any
       // other route exists (see `rankPool` for the last-resort case).
-      const spurVerdict = riderEnabled ? deadEndSpurEligibility(candidate, parsed.value.request, spurMode) : { eligible: true, failures: [], warnings: [] };
+      const spurVerdict = riderEnabled ? deadEndSpurEligibility(candidate, parsed.value.request, ownDeadEnd !== null && sameLine(candidate.geometry, ownDeadEnd) ? "warn" : spurMode) : { eligible: true, failures: [], warnings: [] };
       return {
         eligible: riderVerdict.eligible && spurVerdict.eligible && (verdict?.failures.length ?? 0) === 0,
         failures: [...riderVerdict.failures, ...spurVerdict.failures, ...(verdict?.failures ?? [])],
@@ -1289,7 +1301,8 @@ async function planRideAttempt(
     return merged.candidates.length > 0 ? merged : null;
   };
   const own = kept === null ? null : preferBestRide(kept, candidates);
-  if (kept !== null && own?.candidates.some((candidate) => sameLine(candidate.geometry, kept.geometry)) === true) {
+  const keptLeads = kept !== null && own?.candidates.some((candidate) => sameLine(candidate.geometry, kept.geometry)) === true;
+  if (keptLeads) {
     // The rider's own ride leads; no search may put another in its place.
     preferredRoute = { candidate: kept, others: candidates };
     pipeline = own; riderKneeSelected = true; preferredLeads = true;
@@ -1393,7 +1406,8 @@ async function planRideAttempt(
   // share, leads; the paved pick stays one of the choices.
   // A loop with a chosen direction keeps the heading ranking's pick. A rider who
   // asked for bends or backroads first only gets an atlas tour put ahead of them.
-  if (fullPlan && riderEnabled && loopHeading === undefined && requestOptions.surfacePreference === "mixed" && loopDirtTarget(parsed.value.request) > 0 && parsed.value.request.stops.length === 0) {
+  // The rider's own ride is not a pick to improve on.
+  if (!keptLeads && fullPlan && riderEnabled && loopHeading === undefined && requestOptions.surfacePreference === "mixed" && loopDirtTarget(parsed.value.request) > 0 && parsed.value.request.stops.length === 0) {
     const { discovery } = parsed.value.request;
     const want = loopDirtTarget(parsed.value.request);
     if (earlyTours !== null) {

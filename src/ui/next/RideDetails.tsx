@@ -7,9 +7,10 @@ import { longestUnknown, longestUnpaved, type Stretch } from "@/application/plan
 import { milesWords } from "@/application/planner/surface-facts";
 import { toStartLine } from "@/application/ride-session/approach-request";
 import type { StopId } from "@/domain/ride/ids";
-import type { RideDocument } from "@/domain/ride/types";
+import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import { Icon } from "@/ui/next/icons";
 import { LeavePicker } from "@/ui/next/LeavePicker";
+import { OtherWay } from "@/ui/next/OtherWay";
 import { surfaceLine } from "@/ui/next/RideCard";
 import { PlannerElevationProfile } from "@/ui/planner/PlannerElevationProfile";
 import { PlannerFuelAlong } from "@/ui/planner/PlannerFuelAlong";
@@ -18,7 +19,7 @@ import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
 /** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel. */
-export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch }: {
+export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch, onTurnRound }: {
   readonly card: RouteCardVm;
   readonly route: PlannerActiveRoute;
   readonly document: RideDocument;
@@ -40,6 +41,8 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   readonly onKeepDrawing: () => void;
   /** Shows one stretch of the ride on the map. */
   readonly onShowStretch: (stretch: Stretch) => void;
+  /** Rides the loop the other way, along a line that was checked; absent when this ride only goes one way. */
+  readonly onTurnRound: ((line: readonly Coordinate[]) => void) | undefined;
 }) {
   const { bike } = document.intent;
   const range = bike.fuelRangeMiles;
@@ -49,6 +52,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   const stretches = ([["unpaved", longestUnpaved(card.surfaceRuns, card.distanceMeters)], ["unknown", longestUnknown(card.surfaceRuns, card.distanceMeters)]] as const)
     .flatMap(([kind, stretch]) => (stretch === null ? [] : [{ kind, stretch, text: `Longest ${kind} stretch: ${milesWords(Math.min(stretch.toMeters - stretch.fromMeters, kind === "unknown" ? card.surfaceMeters?.unknown ?? Infinity : Infinity))} mi, from mile ${milesWords(stretch.fromMeters)}` }]));
   const between = stops.flatMap(({ ref, label }) => (ref.kind === "stop" ? [{ id: ref.stopId, label }] : []));
+  const toStart = document.intent.departure.kind === "now" ? toStartLine(String(document.rideId)) : null;
   return (
     <>
       {document.intent.sketch === null ? null : <button type="button" className="og-next__row" onClick={onKeepDrawing} data-testid="next-keep-drawing"><Icon name="draw" />Keep drawing</button>}
@@ -64,7 +68,8 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
         <PlannerRouteWeather route={route} departure={document.intent.departure} time={document.intent.time} ride={document.intent}
           surfaceRuns={card.surfaceRuns} instructions={route.instructions}
           onDepartureChange={onLeave === undefined ? undefined : (next) => onLeave(next.kind === "future" ? next.at : null)}
-          toStart={document.intent.departure.kind === "now" ? toStartLine(String(document.rideId)) : null} />
+          toStart={toStart} />
+        {onTurnRound === undefined ? null : <OtherWay document={document} route={route} skyKnown={toStart === null} onTurn={onTurnRound} />}
         {asksWhen && onLeave !== undefined ? <LeavePicker key={leavesAt ?? "now"} name="next-leave" legend="Leave" settle
           leaveAt={leavesAt} onChange={onLeave} /> : null}
       </section>

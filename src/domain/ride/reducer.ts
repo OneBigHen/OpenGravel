@@ -300,6 +300,7 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
     }
 
     case "ride.reverse": {
+      const loop = intent.shape === "loop";
       const start: RidePoint | null =
         intent.finish === null ? null : { ...intent.finish, kind: "start" };
       const finish: RidePoint | null =
@@ -307,8 +308,11 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
       return applyChange(
         {
           ...intent,
-          start,
-          finish,
+          // A loop comes home either way: only the order of its places turns, and
+          // no way it was asked to set off in still holds.
+          start: loop ? intent.start : start,
+          finish: loop ? intent.finish : finish,
+          ...(loop ? { loopHeading: "any" as const } : {}),
           stops: [...intent.stops].reverse(),
           shaping: [...intent.shaping].reverse(),
           ...(intent.breadcrumb == null ? {} : { breadcrumb: reverseBreadcrumb(intent.breadcrumb) }),

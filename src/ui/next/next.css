@@ -84,7 +84,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 :is(.og-next, .og-next__ask) :is(.og-next__go, .og-next__square, .og-next__pill, .og-next__round):active { transform: scale(var(--og-press-scale)); }
 .og-next__more { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(var(--og-safe-bottom) + 28px); }
 .og-next[data-sheet="low"] .og-next__more { visibility: hidden; }
-.og-next__more > section > .og-elevation { margin-top: 10px; }
+.og-next__more > section .og-elevation { margin-top: 10px; }
 .og-next__more h3 { margin: 20px 0 6px; font: 700 var(--og-text-body)/1.2 var(--og-face-display); }
 .og-next .og-next__row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin-top: 20px; padding: 0; border-top: 1px solid var(--og-line); background: none; font-weight: 700; text-align: left; }
 .og-next :is(.og-next__row--stop, .og-next__row + .og-next__row) { margin-top: 0; }
@@ -131,10 +131,10 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
   .og-next .og-next__resume { inset: 80px auto auto calc(var(--og-next-side) + 32px); max-width: min(340px, calc(100% - var(--og-next-side) - 104px)); }
   .og-next__sheet > div:not(.og-next__more) { padding-top: 13px; }
   .og-next .og-next__more, .og-next[data-sheet] .og-next__more { visibility: visible; }
-  .og-next__top, .og-next[data-sheet="full"] .og-next__top { right: auto; left: 16px; width: var(--og-next-side); opacity: 1; visibility: visible; pointer-events: auto; }
+  .og-next__top, .og-next[data-sheet="full"] .og-next__top { top: calc(var(--og-safe-top) + 16px); right: auto; left: 16px; width: var(--og-next-side); opacity: 1; visibility: visible; pointer-events: auto; }
   .og-next .og-next__find { position: fixed; top: auto; right: 16px; bottom: 40px; }
   /* Where to? is the other half of the question at its left: how long and what kind, or a place. */
-  .og-next .og-next__to { position: fixed; top: 16px; right: auto; left: calc(var(--og-next-side) + 32px); }
+  .og-next .og-next__to { position: fixed; top: 16px; right: auto; left: calc(var(--og-next-side) + 32px); height: 44px; }
   .og-next__tabs, .og-next:not([data-sheet="low"]) .og-next__tabs { inset: 16px 16px auto auto; width: min(260px, calc(100% - var(--og-next-side) - 40px)); height: 52px; padding: 0; border: 0; border-radius: var(--og-radius-pill); transform: none; visibility: visible; box-shadow: var(--og-shadow-float); }
   .og-next .maplibregl-ctrl-bottom-right { left: calc(var(--og-next-side) + 28px); }
 }

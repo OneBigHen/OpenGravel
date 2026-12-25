@@ -666,6 +666,9 @@ the primary button.
 - 2026-12-24: **A phone on its side has a side panel.** From 560 px wide and up to 500 px high the ride stands beside its map, at 56% of the width or 420 px, never over it. The panel scrolls as one, Start stays at its foot, and the zoom, 3D and flyover buttons go first where room is short. What was open before the turn is open again after it.
 - 2026-12-24: **In the Library, Map stands in the head.** Nothing floats on the rides. Rides near each other share one forecast line above them. A ride whose roads were found closed says so in its row with the age of that check; a row without a warning was not necessarily checked, and never says its roads are open. Only a whole answer takes a warning back.
 - 2026-12-24: **On a wide screen "Where to?" stands beside the ride question.** How long and what kind, or a place: two halves of one question, in one line.
+- 2026-12-25: **Ride it the other way.** Every loop has a quiet row for it under its weather. It comes forward by itself only when the forecast or the low sun is clearly better the other way and the router has found the same roads can be ridden round that way. It gives both ways' numbers, says "less", never "dry", and says what it costs in minutes.
+- 2026-12-25: **A ride the rider is holding on to is never improved on.** Turned round, given another time or a stop fewer, it leads; a gravelier or bendier ride found later stands beside it.
+- 2026-12-25: **Having recorded a ride is not a wish for another one.** The planner's pick leads for every rider. How new the roads are is told beside it, and only decides once the rider asks for new or familiar roads.
 
 ## Open proposals
 

@@ -111,6 +111,9 @@ function subjectKey(subject: RouteWeatherSubject): string | null {
     // A headline names the rider's local hour, so a different zone is a
     // different answer.
     riderTimeZone() ?? "",
+    // A loop starts and ends at one place whichever way round it is ridden, and
+    // is somewhere else at each hour.
+    ...[0.25, 0.75].map((share) => { const at = subject.line[Math.floor((subject.line.length - 1) * share)] ?? first; return `${cell(at.lon)},${cell(at.lat)}`; }),
   ].join("|");
 }
 
