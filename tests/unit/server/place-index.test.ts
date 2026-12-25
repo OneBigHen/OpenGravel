@@ -191,6 +191,8 @@ describe("our own place index", () => {
     expect(index.search("gas", hartford)).toEqual({ places: [], sure: false });
     expect(index.search("wawa", hartford).sure).toBe(false);
     expect(index.search("harley", hartford).sure).toBe(false);
+    // Connecticut's own Route 611 is not in the file; Pennsylvania's is no answer to it.
+    expect(index.search("route 611", hartford).sure).toBe(false);
     // Towns come from the whole country.
     expect(index.search("denver", hartford)).toMatchObject({ sure: true, places: [{ name: "Denver" }] });
     const out = { index: () => index, search: async () => { throw new Error("out of credits"); }, reverse: async () => null, env: {} };

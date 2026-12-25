@@ -480,7 +480,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     }
 
     const numbered = numberedRoad(here, bias);
-    if (numbered.length > 0) return answer(numbered, true);
+    if (numbered.length > 0) return answer(numbered, known);
 
     const typeOf = bias === undefined ? [] : ofType(here, bias);
     if (typeOf.length > 0) return answer(typeOf, known, true);

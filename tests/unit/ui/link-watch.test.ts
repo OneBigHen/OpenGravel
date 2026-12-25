@@ -42,7 +42,44 @@ describe("whether anything gets through", () => {
     expect(ask).not.toHaveBeenCalled();
     online = true;
     window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(1);
     expect(said).toEqual([false, true, false]);
+  });
+
+  it("does not take back No signal because the bar came back, only because an answer did", async () => {
+    answers = false;
+    start();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(said).toEqual([false, true]);
+    for (let times = 0; times < 4; times += 1) {
+      online = false;
+      window.dispatchEvent(new Event("offline"));
+      await vi.advanceTimersByTimeAsync(1_000);
+      online = true;
+      window.dispatchEvent(new Event("online"));
+      await vi.advanceTimersByTimeAsync(9_000);
+    }
+    expect(said).toEqual([false, true]);
+  });
+
+  it("asks nothing while nobody looks, and at once when somebody does again", async () => {
+    let shown: DocumentVisibilityState = "visible";
+    const seen = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => shown);
+    const turnTo = (state: DocumentVisibilityState): void => { shown = state; document.dispatchEvent(new Event("visibilitychange")); };
+    answers = false;
+    start();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(said).toEqual([false, true]);
+    turnTo("hidden");
+    const asked = ask.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(ask).toHaveBeenCalledTimes(asked);
+    // The signal came back while the phone was in a pocket.
+    answers = true;
+    turnTo("visible");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(said).toEqual([false, true, false]);
+    seen.mockRestore();
   });
 
   it("asks seldom while it works, and never once stopped", async () => {

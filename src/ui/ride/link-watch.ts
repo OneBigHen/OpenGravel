@@ -31,20 +31,21 @@ export function watchLink({ ask, saysOffline, onChange }: LinkWatchDeps): () => 
   const next = (ms: number): void => { clearTimeout(timer); timer = setTimeout(() => void look(), ms); };
   async function look(): Promise<void> {
     const mine = ++turn;
-    if (saysOffline()) { onChange(true); next(ASK_AGAIN_MS); return; }
-    // A screen nobody looks at asks nothing, and hears nothing about the signal from having been asleep.
-    if (typeof document !== "undefined" && document.visibilityState === "hidden") { silent = 0; next(ASK_EVERY_MS); return; }
+    if (saysOffline()) { silent = SILENT_TIMES; onChange(true); next(ASK_AGAIN_MS); return; }
+    // A screen nobody looks at asks nothing. It is asked as soon as it is looked at again.
+    if (document.visibilityState === "hidden") return;
     const answered = await ask().then(() => true, () => false);
     if (mine !== turn) return;
     silent = answered ? 0 : silent + 1;
     if (silent === 0 || silent >= SILENT_TIMES) onChange(silent > 0);
     next(silent === 0 ? ASK_EVERY_MS : ASK_AGAIN_MS);
   }
-  /** The phone lost or found its network: that is said at once, and then looked into. */
-  const heard = (): void => { silent = 0; onChange(saysOffline()); void look(); };
+  /** The phone lost its network, which is said at once; or it found one, or is looked at again, which is only a reason to ask. */
+  const heard = (): void => { clearTimeout(timer); void look(); };
 
   window.addEventListener("online", heard);
   window.addEventListener("offline", heard);
+  document.addEventListener("visibilitychange", heard);
   onChange(saysOffline());
   next(ASK_AGAIN_MS);
   return () => {
@@ -52,5 +53,6 @@ export function watchLink({ ask, saysOffline, onChange }: LinkWatchDeps): () => 
     clearTimeout(timer);
     window.removeEventListener("online", heard);
     window.removeEventListener("offline", heard);
+    document.removeEventListener("visibilitychange", heard);
   };
 }

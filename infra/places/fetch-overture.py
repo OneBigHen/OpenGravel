@@ -48,6 +48,15 @@ JOBS = {
     # The numbers on the signs: "PA 32" is River Road here and Main Street in New Hope.
     "numbered": f"select name,class,lon,lat,r.network network,r.ref ref from (select names.primary name,class,{POINT},unnest(routes) r from {table('transportation', 'segment')} where {BOX} and subtype='road' and routes is not null) where r.ref is not null",
 }
+# The index says which ground it covers, so the server never calls the rest empty. Files fetched
+# for another box would make that a lie, so a folder only ever holds one.
+AREA = f"{WEST},{SOUTH},{EAST},{NORTH}"
+area_file = os.path.join(work, "area.txt")
+fetched = [name for name in JOBS if name != "division" and os.path.exists(os.path.join(work, name + ".parquet"))]
+if fetched and (not os.path.exists(area_file) or open(area_file).read().strip() != AREA):
+    sys.exit(f"{work} holds {', '.join(fetched)} for another area. Use a new folder.")
+with open(area_file, "w") as area:
+    area.write(AREA)
 for name, query in JOBS.items():
     path = os.path.join(work, name + ".parquet")
     if os.path.exists(path):
@@ -56,6 +65,3 @@ for name, query in JOBS.items():
     db.execute(f"copy ({query}) to '{path}.tmp' (format parquet)")
     os.rename(path + ".tmp", path)
     print(name, db.execute(f"select count(*) from '{path}'").fetchone()[0], f"{time.time() - started:.0f}s", flush=True)
-# The index says which ground it covers, so the server never calls the rest empty.
-with open(os.path.join(work, "area.txt"), "w") as area:
-    area.write(f"{WEST},{SOUTH},{EAST},{NORTH}")

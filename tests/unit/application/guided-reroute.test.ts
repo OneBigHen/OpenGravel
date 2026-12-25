@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
 import type { ProviderRouteRequest } from "@/application/planner/route-provider";
+import { keptLoss } from "@/application/planner/keep-stretch";
 import { createGuidedReroutePlanner, TURN_BACK_CHECK } from "@/application/ride-session/guided-reroute";
 import { chainage, metersToPlannedLine, nearestAlong, pointAlong } from "@/application/ride-session/rejoin-splice";
 import type { RouteInstruction } from "@/domain/route/types";
@@ -177,6 +178,27 @@ describe("createGuidedReroutePlanner: what the way back costs of a kept road", (
   it("says nothing of a road already ridden, or one it cannot compare", async () => {
     expect(await told(around(30, 95), { ahead: line.slice(61) })).toBeNull();
     expect(await told(around(30, 70), { stored: false })).toBeNull();
+  });
+});
+
+describe("keptLoss: held against what was left of the road, the way it is kept", () => {
+  const span = { direction: "forward" as const };
+  const north = (from: number, to: number, lon = -75.5): Coordinate[] => Array.from({ length: Math.abs(to - from) + 1 }, (_, index) => ({ lon, lat: 40.4 + (from + Math.sign(to - from) * index) * 0.001 }));
+
+  it("says nothing when only the way back over a road already ridden changes", () => {
+    expect(keptLoss(span, north(40, 60), north(80, 20), [...north(80, 70), ...north(70, 20, -75.45)])).toBeNull();
+  });
+
+  it("says when the last miles of a long road are dropped, few as they are next to all of it", () => {
+    const long = north(0, 200);
+    expect(keptLoss(span, long, north(177, 230), [...north(177, 178), ...north(178, 230, -75.45)])).toBe("all");
+    expect(keptLoss(span, long, north(100, 230), [...north(100, 190), ...north(190, 230, -75.45)])).toBe("part");
+  });
+
+  it("does not take the road ridden backwards for the road kept", () => {
+    expect(keptLoss(span, north(40, 60), north(20, 80), [...north(20, 80, -75.45), ...north(80, 30)])).toBe("all");
+    // Kept either way round, it still is.
+    expect(keptLoss({ direction: "either" }, north(40, 60), north(20, 80), [...north(20, 80, -75.45), ...north(80, 30)])).toBeNull();
   });
 });
 

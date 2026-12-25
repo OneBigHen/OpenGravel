@@ -3468,7 +3468,12 @@ describe("no signal (R3-7)", () => {
       const { store } = await offRouteHarness({ ridePacks: { keptPackForLine: vi.fn(async () => null) } });
       expect(await screen.findByTestId("ride-no-signal")).toHaveTextContent(/^No signal$/);
       restore();
+      // The bar alone is not the signal: an answer is.
+      const answered = vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("nothing gets through")).mockResolvedValue(new Response(null));
       await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(store.getState().noSignal).toBe(true);
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      answered.mockRestore();
       expect(store.getState().noSignal).toBe(false);
       expect(screen.queryByTestId("ride-no-signal")).toBeNull();
     } finally {
