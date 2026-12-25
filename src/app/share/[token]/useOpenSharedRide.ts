@@ -3,9 +3,12 @@
 import { useState } from "react";
 
 import { createLibraryService } from "@/application/library/library-service";
-import { openSharedRide } from "@/application/sharing/ride-this";
+import { activeBike, snapshotOf } from "@/application/garage/garage-model";
+import { fetchRoadUnder } from "@/application/planner/road-under";
+import { openSharedMiles, openSharedRide } from "@/application/sharing/ride-this";
 import type { ShareSnapshot } from "@/domain/sharing/types";
 import { createIndexedDbGeometryStore } from "@/infrastructure/storage/indexeddb-geometry-store";
+import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { rideRepository } from "@/infrastructure/storage/ride-repository";
 
 /**
@@ -27,7 +30,8 @@ export function useOpenSharedRide(snapshot: ShareSnapshot, sourceId: string): {
     try {
       const geometryStore = createIndexedDbGeometryStore();
       const library = createLibraryService(rideRepository, { geometryStore });
-      await openSharedRide(snapshot, sourceId, { library, geometryStore, storage: window.sessionStorage, now: () => new Date().toISOString() });
+      if (snapshot.miles === true) await openSharedMiles(snapshot, sourceId, { library, geometryStore, roadUnder: fetchRoadUnder, bike: snapshotOf(activeBike(createLocalStorageGarageStorage().read())) });
+      else await openSharedRide(snapshot, sourceId, { library, geometryStore, storage: window.sessionStorage, now: () => new Date().toISOString() });
       // A full load, deliberately: the planner restores its ride once, at boot.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- the planner restores a ride only at boot
       window.location.assign("/");

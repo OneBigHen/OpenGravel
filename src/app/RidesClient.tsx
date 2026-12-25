@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { createBrowserMiles } from "@/app/miles-client";
 import { createLibraryService } from "@/application/library/library-service";
 import { createImportService } from "@/application/import/import-service";
 import { createLocalStorageBootstrapPointer } from "@/infrastructure/storage/bootstrap-pointer";
@@ -46,7 +47,9 @@ export function RidesClient({ mapboxToken }: { readonly mapboxToken?: string } =
     [service],
   );
   const ridePacks = useMemo(() => createBrowserRidePackService(service), [service]);
+  const milesFor = useMemo(() => createBrowserMiles(service, geometryStore), [service, geometryStore]);
   return <RidesLibrary
+    milesFor={milesFor}
     service={service}
     ridePacks={ridePacks}
     importService={importService}

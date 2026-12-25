@@ -60,6 +60,7 @@ import type {
 } from "./commands";
 import type {
   AvoidArea,
+  Coordinate,
   LocationProvenance,
   LongTripIntent,
   LoopHeading,
@@ -257,6 +258,8 @@ function withoutKept(intent: RideIntent): RideIntent["roadSpans"] {
   return intent.roadSpans.some(isKeptStretch) ? intent.roadSpans.filter((span) => !isKeptStretch(span)) : intent.roadSpans;
 }
 
+const startsAtKept = (intent: RideIntent, from: Coordinate): boolean => intent.roadSpans.some((span) => isKeptStretch(span) && span.anchorRefs.some((place) => haversine(place, from) < SAME_PLACE_METERS));
+
 /** Clears a breadcrumb only when one exists, so absent stays absent (no-op detection). */
 function noBreadcrumb(intent: RideIntent): { readonly breadcrumb?: null } {
   return intent.breadcrumb == null ? {} : { breadcrumb: null };
@@ -383,8 +386,8 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
       if (pick && !LOOP_HEADINGS.includes(pick.heading)) return fail("invalid-loop-heading", "Unknown loop heading");
       return applyChange({ ...intent, shape: "loop", sketch: null, ...noBreadcrumb(intent),
         ...(pick ? { loopHeading: pick.heading, departure: { kind: "now" as const } } : {}),
-        // A kept road goes with the rider's next loop from here, not from two counties away.
-        ...(intent.start !== null && haversine(intent.start.coordinate, command.start.coordinate) < SAME_PLACE_METERS ? {} : { roadSpans: withoutKept(intent) }),
+        // A kept road goes with the rider's next loop from here, not from two counties away: unless the loop starts at the road, or this is the first there is.
+        ...(intent.start === null || haversine(intent.start.coordinate, command.start.coordinate) < SAME_PLACE_METERS || startsAtKept(intent, command.start.coordinate) ? {} : { roadSpans: withoutKept(intent) }),
         start: { ...command.start, kind: "start" }, finish: null, stops: [], shaping: [],
         time }, true);
     }

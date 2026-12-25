@@ -90,6 +90,8 @@ import { RoadAheadCard } from "@/ui/ride/RoadAheadCard";
 import { RoadNewsCard, RoadNewsRows, useRoadNews } from "@/ui/ride/RoadNews";
 import { useRoadAhead } from "@/ui/ride/useRoadAhead";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
+import type { BestMiles } from "@/application/ride-metrics/best-miles";
+import type { MilesPort } from "@/ui/ride/BestMiles";
 import { RideCard } from "@/ui/ride/RideCard";
 import { TO_ROUTE_START_WINDOW_SECONDS, toRouteText, trackGuidance, whereLine, whereText } from "@/application/ride-session/head-back";
 import { formatManeuverDistance, rideDoneText } from "@/application/ride-session/ride-focus-view-model";
@@ -97,6 +99,7 @@ import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_M
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { RideFocusManeuver } from "@/application/ride-session/ride-focus-view-model";
 import type { PlacesSource } from "@/application/places";
+import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
 import type { BasemapMode, MapHost, MapHostFactory, MapLoadStatus } from "@/application/map/map-host";
 import type { MapIntent } from "@/application/map/types";
@@ -189,6 +192,8 @@ export interface RideFocusProps {
   readonly safety?: RideSafety;
   /** Asks for motion access from the Share tap (iOS gates it on a gesture). */
   readonly requestMotion?: () => Promise<unknown>;
+  /** What the finished ride's best miles can be used for. */
+  readonly milesFor?: (rideId: RideId, found: BestMiles | null | undefined) => MilesPort;
   /** Where "Back to the planner" goes; the surface never decides routing. */
   readonly exitHref?: string;
 }
@@ -349,6 +354,7 @@ export function RideFocus({
   spotifyPlayer,
   safety,
   requestMotion,
+  milesFor,
   exitHref = "/",
   usableRangeMiles = null,
   ridePacks,
@@ -400,6 +406,9 @@ export function RideFocus({
   const canSaveFreeRideSummary = useStore(store, (state) => state.canSaveFreeRideSummary);
   const savedSummaryRideId = useStore(store, (state) => state.savedSummaryRideId);
   const rideCard = useStore(store, (state) => state.rideCard);
+  const riddenRideId = useStore(store, (state) => state.riddenRideId);
+  const foundMiles = rideCard?.best;
+  const miles = useMemo(() => (milesFor === undefined || riddenRideId === null ? undefined : milesFor(riddenRideId, foundMiles)), [milesFor, riddenRideId, foundMiles]);
   const rerouteAvailable = useStore(store, (state) => state.rerouteAvailable);
   const rerouteBusy = useStore(store, (state) => state.rerouteBusy);
   const findingStart = useStore(store, (state) => state.findingStart);
@@ -1706,6 +1715,7 @@ export function RideFocus({
               headline="Ride finished"
               doneHref="/rides?tab=ridden"
               onGpx={exportRideGpx}
+              miles={miles}
               {...(next ? {} : { exitHref }) /* The new look's way home is the X beside "Ride summary"; a second one filled a row. */}
             />
             {exportError === null ? null : (

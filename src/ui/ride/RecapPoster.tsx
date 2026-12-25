@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { staticAreaMap } from "@/application/map/static-map";
 import type { RideCard } from "@/application/ride-metrics/ride-card";
 import { distanceStat, durationStat, type RideStatText } from "@/application/ride-metrics/ride-summary";
+import type { Coordinate } from "@/domain/ride/types";
 import { toPolylinePoints } from "@/ui/rides/track-projection";
 
 /** The map's own size: half the shared picture's, so its 2x image lands there pixel for pixel. */
@@ -38,18 +39,20 @@ export interface RecapMap {
   readonly night: boolean;
 }
 
-function drawnLine(card: RideCard, { token, night }: RecapMap) {
-  const area = staticAreaMap(card.line, { token, night, ...BOX });
-  return { url: area?.url ?? null, points: area === null ? [] : card.line.map(area.project) };
+const projected = (frame: readonly Coordinate[], { token, night }: RecapMap) => staticAreaMap(frame, { token, night, ...BOX });
+
+function drawnLine(card: RideCard, map: RecapMap) {
+  const area = projected(card.line, map);
+  return area === null ? [] : card.line.map(area.project);
 }
 
 /**
- * The map under a ride's line, fetched once for the card and its picture. It is
+ * The map under a line, fetched once for the card and its picture. It is
  * `null` until it is in, and stays so with no signal: the line then stands on
  * plain paper, never on scenery that is not there.
  */
-export function useRecapMap(card: RideCard, map: RecapMap): HTMLImageElement | null {
-  const { url } = drawnLine(card, map);
+export function useRecapMap(frame: readonly Coordinate[] | null, map: RecapMap): HTMLImageElement | null {
+  const url = frame === null ? null : projected(frame, map)?.url ?? null;
   const [loaded, setLoaded] = useState<{ readonly url: string; readonly image: HTMLImageElement } | null>(null);
   useEffect(() => {
     if (url === null) return;
@@ -74,23 +77,41 @@ export function useRecapMap(card: RideCard, map: RecapMap): HTMLImageElement | n
   return loaded !== null && loaded.url === url ? loaded.image : null;
 }
 
-export function RecapPoster({ card, map, image }: { card: RideCard; map: RecapMap; image: HTMLImageElement | null }) {
+/** A ride's line on its map, with the stretch worth keeping marked on it: held, or only pointed out. */
+export function RideLineMap({ line, frame = line, best = null, held = false, map, image, label }: {
+  readonly line: readonly Coordinate[]; readonly frame?: readonly Coordinate[]; readonly best?: readonly Coordinate[] | null; readonly held?: boolean;
+  readonly map: RecapMap; readonly image: HTMLImageElement | null; readonly label: string;
+}) {
+  const area = projected(frame, map);
+  if (area === null || line.length === 0) return <p data-testid="ride-card-no-line">No line was recorded for this ride.</p>;
+  const points = line.map(area.project);
+  const stretch = best === null ? [] : best.map(area.project);
+  const start = points[0]!;
+  const ends = stretch.length < 2 ? [] : [stretch[0]!, stretch.at(-1)!];
+  return (
+    <svg viewBox={`0 0 ${BOX.width} ${BOX.height}`} role="img" aria-label={label} data-testid="ride-card-line" data-map={image !== null}>
+      {image && <image href={image.src} width={BOX.width} height={BOX.height} />}
+      <polyline className="og-ride-card__line og-ride-card__line--casing" points={toPolylinePoints(points)} />
+      <polyline className="og-ride-card__line" points={toPolylinePoints(points)} />
+      {ends.length === 0 ? null : <g className="og-ride-card__best" data-held={held} data-testid="ride-card-best">
+        <polyline className="og-ride-card__line og-ride-card__line--casing" points={toPolylinePoints(stretch)} />
+        <polyline className="og-ride-card__line" points={toPolylinePoints(stretch)} />
+        {ends.map(({ x, y }, index) => <circle key={index} cx={x} cy={y} r="9" />)}
+      </g>}
+      {held ? null : <circle cx={start.x} cy={start.y} r="8" fill="var(--og-surface)" stroke="var(--og-ink)" strokeWidth="4" />}
+      {image && <text className="og-ride-card__credit" x={BOX.width - 8} y={BOX.height - 9} textAnchor="end">{CREDIT}</text>}
+    </svg>
+  );
+}
+
+export function RecapPoster({ card, map, image, best = null }: { card: RideCard; map: RecapMap; image: HTMLImageElement | null; readonly best?: readonly Coordinate[] | null }) {
   const { stats, date, note, road } = facts(card);
-  const { points } = drawnLine(card, map);
-  const start = points[0];
   return <div className="og-ride-card__plate" data-testid="recap-poster">
     <header>
       <p data-testid="ride-card-date">{date}</p>
       <h3 data-testid="ride-card-title">{card.title}</h3>
     </header>
-    {!start ? <p data-testid="ride-card-no-line">No line was recorded for this ride.</p> :
-      <svg viewBox={`0 0 ${BOX.width} ${BOX.height}`} role="img" aria-label={`The line of ${card.title}, ${date}.`} data-testid="ride-card-line" data-map={image !== null}>
-        {image && <image href={image.src} width={BOX.width} height={BOX.height} />}
-        <polyline className="og-ride-card__line og-ride-card__line--casing" points={toPolylinePoints(points)} />
-        <polyline className="og-ride-card__line" points={toPolylinePoints(points)} />
-        <circle cx={start.x} cy={start.y} r="8" fill="var(--og-surface)" stroke="var(--og-ink)" strokeWidth="4" />
-        {image && <text className="og-ride-card__credit" x={BOX.width - 8} y={BOX.height - 9} textAnchor="end">{CREDIT}</text>}
-      </svg>}
+    <RideLineMap line={card.line} best={best} map={map} image={image} label={`The line of ${card.title}, ${date}.`} />
 
     <dl>
       {stats.map(({ id, label, stat }) => <div key={id} data-testid={`ride-card-${id}`} data-unknown={stat === null || undefined}>
@@ -121,7 +142,7 @@ export async function renderCardPng(card: RideCard, map: RecapMap, image: HTMLIm
   const secondary = token("ink-2");
   const surface = token("surface");
   const { date, stats, note, road } = facts(card);
-  const { points } = drawnLine(card, map);
+  const points = drawnLine(card, map);
   ctx.scale(3, 3);
   ctx.fillStyle = surface;
   ctx.fillRect(0, 0, 360, 450);

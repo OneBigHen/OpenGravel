@@ -61,7 +61,7 @@ function snapshot(value: unknown): ShareSnapshot | null {
   if (value.author !== null && (!object(value.author) || !text(value.author.pseudonym, 100))) return null;
   if (!object(value.source) || !["new", "import", "catalog", "shared", "recorded", "recreated-from-track", "derived"].includes(String(value.source.attribution))) return null;
   const credit = parseRideCredit(value.credit);
-  if (credit === null) return null;
+  if (credit === null || (value.miles !== undefined && value.miles !== true)) return null;
   return {
     version: 1, sourceRevision: value.sourceRevision as number, title: value.title,
     route: { segments }, distanceMeters,
@@ -70,6 +70,7 @@ function snapshot(value: unknown): ShareSnapshot | null {
     author: value.author === null ? null : { pseudonym: (value.author as Record<string, unknown>).pseudonym as string },
     source: { attribution: value.source.attribution as ShareSnapshot["source"]["attribution"] },
     ...(credit === undefined ? {} : { credit }),
+    ...(value.miles === true ? { miles: true as const } : {}),
   };
 }
 

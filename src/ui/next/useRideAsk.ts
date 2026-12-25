@@ -26,6 +26,9 @@ export function isOwn(document: RideDocument): boolean {
   return document.title !== null || !isBlank(document);
 }
 
+/** Said when the road the rider wants is more than a day's loop away. */
+const tooFar = (name: string): string => `${name} is too far from here for a loop in one day.`;
+
 /** Said when the time to be back leaves no room for a ride. */
 const TOO_LATE = "There is no time left for a ride before you need to be back. Pick a later time.";
 
@@ -45,10 +48,24 @@ export function askOf(document: RideDocument): RideAsk {
   return { minutes: over ? RIDE_HOURS.reduce<number>((best, each) => (Math.abs(each - minutes) < Math.abs(best - minutes) ? each : best), RIDE_HOURS[0]) : minutes, taste: tasteOf(document.intent), leaveAt, homeBy: over ? null : home };
 }
 
+/** The time a loop needs to get to the road the rider keeps, along it and back; `null` when no ride length here is enough. */
+export function minutesAlong(from: Coordinate, places: readonly Coordinate[]): (typeof RIDE_HOURS)[number] | null {
+  const [first, last] = [places[0], places.at(-1)];
+  if (first === undefined || last === undefined) return RIDE_HOURS[0];
+  const along = places.reduce((sum, place, index) => (index === 0 ? 0 : sum + haversine(places[index - 1]!, place)), 0);
+  // Roads are longer than the line between two places, and a loop comes home another way.
+  const minutes = ((haversine(from, first) + haversine(last, from)) * ROAD_FACTOR + along) / LOOP_METERS_PER_MINUTE;
+  return RIDE_HOURS.find((each) => each + defaultLoopToleranceMinutes(each) >= minutes) ?? null;
+}
+
 /** What the rider last asked for, or what a first-time rider is offered. */
 export function askAgain(document: RideDocument): RideAsk {
   return document.intent.time.kind === "budget" ? askOf(document) : firstAsk(document);
 }
+
+const ROAD_FACTOR = 1.3;
+/** About 38 mph: country roads, with their stops. */
+const LOOP_METERS_PER_MINUTE = 1_020;
 
 const departureAt = (at: string | null): DepartureIntent => (at === null ? { kind: "now" } : { kind: "future", at });
 
@@ -63,7 +80,7 @@ export function isBlank({ intent }: RideDocument): boolean {
 export function clearToBlank(store: RideDocumentStore): number {
   let steps = 0;
   // Clearing a trip keeps where the rider is as its start; a second one clears that too.
-  for (let left = store.getState().document; steps < 2 && (left.intent.start !== null || !isBlank(left)); left = store.getState().document) {
+  for (let left = store.getState().document; steps < 2 && (left.intent.start !== null || !isBlank(left) || keptIn(left.intent) !== null); left = store.getState().document) {
     if (store.getState().dispatch(clearRideCommand(left)).outcome !== "applied") break;
     steps += 1;
   }
@@ -137,6 +154,8 @@ export function useRideAsk(input: {
   const [locating, setLocating] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  /** The road that no loop from here reaches. */
+  const [far, setFar] = useState<RoadSpanId | null>(null);
   const [replaced, setReplaced] = useState<ReplacedRide | null>(null);
 
   const locate = useCallback(async (): Promise<LocateOutcome> => {
@@ -181,7 +200,8 @@ export function useRideAsk(input: {
     };
   }, [rideDocumentStore]);
 
-  const ask = useCallback(async (wanted: RideAsk, heading: LoopHeading = "any", from?: Fix | Coordinate, letGo?: RoadSpanId): Promise<void> => {
+  const ask = useCallback(async (asking: RideAsk, heading: LoopHeading = "any", from?: Fix | Coordinate, letGo?: RoadSpanId): Promise<void> => {
+    let wanted = asking;
     setFailure(null);
     // Back by a time: how long the ride may be follows from when it leaves, and is worked out afresh each time.
     const lengthNow = () => (wanted.homeBy === null ? { minutes: wanted.minutes, toleranceMinutes: defaultLoopToleranceMinutes(wanted.minutes) }
@@ -199,6 +219,14 @@ export function useRideAsk(input: {
     if (fix?.status === "failed" && start === null) {
       setFailure(LOCATE_FAILURE_COPY[fix.code]);
       return;
+    }
+    // The first loops along a road are as long as it takes to ride it from here; the rider asked for the road, not for a length.
+    const road = asked.intent.time.kind === "none" && isBlank(asked) ? keptIn(asked.intent) : null;
+    if (road !== null) {
+      const here = spot ?? (fix?.status === "located" ? fix.coordinate : start?.coordinate);
+      const least = here === undefined ? null : minutesAlong(here, road.anchorRefs);
+      if (least === null) { setFailure(tooFar(road.label ?? "That road")); setFar(road.id); return; }
+      wanted = { ...wanted, minutes: Math.max(wanted.minutes, least) };
     }
     // Finding the rider can take a while, and the deadline does not wait for it.
     const length = lengthNow();
@@ -380,7 +408,7 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, avoidTolls, goBack, close, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, asking, failure };
+  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, avoidTolls, goBack, close, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {

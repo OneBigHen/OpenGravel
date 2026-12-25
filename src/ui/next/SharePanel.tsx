@@ -53,8 +53,10 @@ export function SharePanel({ service, source, waypoints, onPhone, onClose }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState(source.title);
-  const [ends, setEnds] = useState(true);
-  const [blur, setBlur] = useState(true);
+  // A stretch is already clear of where the ride began and ended, and a blurred road cannot be ridden.
+  const miles = source.miles === true;
+  const [ends, setEnds] = useState(!miles);
+  const [blur, setBlur] = useState(!miles);
   const [made, setMade] = useState<readonly Made[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -70,7 +72,7 @@ export function SharePanel({ service, source, waypoints, onPhone, onClose }: {
   const shape = useMemo(() => (snapshot === null ? [] : rideShape(snapshot.route.segments.flat(), undefined)), [snapshot]);
   const key = JSON.stringify([title.trim(), ends, blur]);
   const ready = made.find((entry) => entry.key === key);
-  const miles = (source.summary?.distanceMeters ?? snapshot?.distanceMeters ?? 0) / METERS_PER_MILE;
+  const length = (source.summary?.distanceMeters ?? snapshot?.distanceMeters ?? 0) / METERS_PER_MILE;
   const seconds = source.summary?.durationSeconds ?? null;
   const time = seconds === null ? null : clockLength(seconds);
 
@@ -117,7 +119,7 @@ export function SharePanel({ service, source, waypoints, onPhone, onClose }: {
     try {
       const name = title.trim() === "" ? source.title : title.trim();
       const xml = buildPlannedTrackGpx({
-        title: name, geometry: source.route.segments.flat(), createdTime: new Date().toISOString(),
+        title: name, geometry: source.route.segments.flat(), createdTime: miles ? null : new Date().toISOString(),
         ...(waypoints === undefined ? {} : { waypoints }), ...(source.credit === undefined ? {} : { credit: source.credit }),
       });
       downloadExport(new TextEncoder().encode(xml), exportFilename(name, "planned-track"));
@@ -129,22 +131,23 @@ export function SharePanel({ service, source, waypoints, onPhone, onClose }: {
     <dialog ref={ref} className="og-next__ask" aria-labelledby="og-next-share-title" data-testid="next-share-panel"
       onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="og-next__ask-body">
-        <h2 id="og-next-share-title" tabIndex={-1} autoFocus>Share this ride</h2>
+        <h2 id="og-next-share-title" tabIndex={-1} autoFocus>{miles ? "Share these miles" : "Share this ride"}</h2>
         <div className="og-next__card og-next__sending">
           <label className="og-next__card-text"><span>Name</span>
             <input type="text" value={title} maxLength={200} data-testid="next-share-name" enterKeyHint="done" onChange={(event) => setTitle(event.target.value)} /></label>
           {shape.length === 0 ? null : <svg className="og-next__shape" viewBox="0 0 100 100" aria-hidden="true">{shape.map((piece, index) => <path key={index} d={piece.path} />)}</svg>}
           <p className="og-next__nums">
             {time === null ? null : <span><b>{time.value}</b> {time.unit}</span>}
-            <span><b>{miles >= 10 ? Math.round(miles) : miles.toFixed(1)}</b> mi</span>
+            <span><b>{length >= 10 ? Math.round(length) : length.toFixed(1)}</b> mi</span>
           </p>
         </div>
+        {miles ? <p className="og-next__told" data-testid="next-share-only">Only this road is sent. Not the rest of your ride, where you started, or when you rode it.</p> : <>
         <Switch testId="next-share-ends" label="Hide where it starts and ends" note={`Leaves off the first and last ${(HIDE_ZONE_METERS / METERS_PER_MILE).toFixed(1)} mi`} on={ends} onChange={setEnds} />
-        <Switch testId="next-share-blur" label="Blur the exact road" note={blur ? "Good for showing it. Turn off if they will ride it" : "They can follow it turn by turn"} on={blur} onChange={setBlur} />
+        <Switch testId="next-share-blur" label="Blur the exact road" note={blur ? "Good for showing it. Turn off if they will ride it" : "They can follow it turn by turn"} on={blur} onChange={setBlur} /></>}
         {problem === null ? null : <p className="og-next__problem" role="alert">{problem}</p>}
         <button type="button" className="og-next__go" data-testid="next-share-go" disabled={busy || snapshot === null} onClick={() => void (native ? send() : copy())}>
           {busy ? "One moment…" : native ? "Share" : "Copy link"}</button>
-        <p className="og-next__told" role="status" data-testid="next-share-note">{note ?? "Anyone with the link can open this ride for about six months."}</p>
+        <p className="og-next__told" role="status" data-testid="next-share-note">{note ?? `Anyone with the link can open ${miles ? "it" : "this ride"} for about six months.`}</p>
         <div className="og-next__also">
           {native ? <button type="button" data-testid="next-share-copy" disabled={busy || snapshot === null} onClick={() => void copy()}><Icon name="link" />Copy link</button> : null}
           <button type="button" data-testid="next-share-gpx" onClick={saveFile}><Icon name="file" />Save as GPX</button>

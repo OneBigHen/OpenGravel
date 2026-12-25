@@ -18,6 +18,7 @@ import { nativeNavigationBridge } from "@/infrastructure/native/ferrostar-bridge
 import { createFerrostarPositionSource } from "@/infrastructure/native/ferrostar-position-source";
 import { buildGuidedNavigationRoute } from "@/application/ride-session/navigation-route";
 import { saveBacktrack } from "@/application/breadcrumb/backtrack";
+import { createBrowserMiles } from "@/app/miles-client";
 import { cachedTown, recapRoads } from "@/application/ride-metrics/recap-evidence";
 import { createLocalStoragePlaceNames } from "@/infrastructure/storage/place-name-storage";
 import { createRideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
@@ -207,7 +208,7 @@ export function RideClient({
   const pointer = useMemo(() => createLocalStorageRideFocusPointer(), []);
   const homeLocation = useMemo(() => createHomeLocationStorage(), []);
   const localRoads = useMemo(() => recapRoads(), []);
-  const { store, rides, library, activitySync, safety } = useMemo(() => {
+  const { store, rides, library, milesFor, activitySync, safety } = useMemo(() => {
     // The ride on the Lock Screen and Dynamic Island, inside the iOS app only.
     const rideActivity = nativeShellLiveActivity();
     const activitySync = rideActivity === undefined ? null : createLiveActivitySync(rideActivity, { enabled: readLiveActivityEnabled });
@@ -229,6 +230,7 @@ export function RideClient({
         town: trace[0] ? cachedTown(trace[0], createLocalStoragePlaceNames().load()) : null,
         endTown: trace.length > 1 ? cachedTown(trace.at(-1)!, createLocalStoragePlaceNames().load()) : null,
       }),
+      plannedLine: () => store.getState().routeLine,
       session: sessions,
       pointer,
       recordings: createRecordingRepository(),
@@ -468,7 +470,7 @@ export function RideClient({
         };
       },
     });
-    return { rides, store, library, activitySync, safety };
+    return { rides, store, library, milesFor: createBrowserMiles(library, geometry), activitySync, safety };
   }, [assetBasePath, fixturePosition, homeLocation, pointer, localRoads]);
 
   useEffect(() => {
@@ -609,6 +611,7 @@ export function RideClient({
       usableRangeMiles={usableFuelRange}
       ridePacks={ridePacks}
       readKeptRoad={readKeptRoad}
+      milesFor={milesFor}
       discoverSource={discoverSource}
       spotifyPlayer={spotifyPlayer}
       safety={safety}

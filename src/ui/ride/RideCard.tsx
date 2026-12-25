@@ -25,6 +25,8 @@ import Link from "next/link";
 import { downloadExport } from "@/application/export/gpx-export";
 import type { RideCard as RideCardModel } from "@/application/ride-metrics/ride-card";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
+import { milesLine } from "@/application/ride-metrics/best-miles";
+import { BestMiles, BestMilesRow, useBestMiles, type MilesPort } from "./BestMiles";
 import { RecapPoster, renderCardPng, useRecapMap } from "./RecapPoster";
 
 export interface RideCardProps {
@@ -40,6 +42,8 @@ export interface RideCardProps {
   readonly onGpx?: () => void;
   /** A quiet way back to the planner, on the surface that ended the ride. */
   readonly exitHref?: string;
+  /** The part of this ride worth riding again; absent where there is nothing to keep it with. */
+  readonly miles?: MilesPort | undefined;
   readonly className?: string;
 }
 
@@ -60,13 +64,16 @@ export function RideCard({
   doneLabel = "Done",
   onGpx,
   exitHref,
+  miles,
   className,
 }: RideCardProps) {
   const [shareMessage, setShareMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const night = useResolvedTheme() === "night";
   const map = useMemo(() => ({ token: process.env.NEXT_PUBLIC_MAPBOX_TOKEN || undefined, night }), [night]);
-  const mapImage = useRecapMap(card, map);
+  const mapImage = useRecapMap(card.line, map);
+  const best = useBestMiles(miles);
+  const [keeping, setKeeping] = useState(false);
   // A server render cannot know whether this browser shares a file, so the
   // button's label comes from the browser's own answer, read once on the client
   // (the capability never changes while the card is open).
@@ -122,6 +129,9 @@ export function RideCard({
     );
   }
 
+  // One thing at a time: while its best miles are being looked at, the card is about them.
+  if (keeping && best !== null && miles !== undefined) return <BestMiles best={best} port={miles} rideLine={card.line} map={map} onClose={() => setKeeping(false)} />;
+
   return (
     <section
       className={className === undefined ? "og-ride-card" : `og-ride-card ${className}`}
@@ -129,7 +139,8 @@ export function RideCard({
       aria-label="Ride card"
     >
       {headline && <h2 className="og-ride-card__headline" data-testid="ride-card-headline" role="status">{headline}</h2>}
-      <RecapPoster card={card} map={map} image={mapImage} />
+      <RecapPoster card={card} map={map} image={mapImage} best={best === null ? null : milesLine(best)} />
+      {best === null ? null : <BestMilesRow best={best} onOpen={() => setKeeping(true)} />}
       <div className="og-ride-card__actions">
         {done}
         <button type="button" className="og-ride__action" data-testid="ride-card-share" disabled={busy} onClick={() => void share()}>

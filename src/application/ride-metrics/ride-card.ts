@@ -25,6 +25,7 @@
  */
 
 import type { RiddenCurvyRoad } from "@/application/roads/known-roads";
+import type { BestMiles } from "@/application/ride-metrics/best-miles";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
 import type { Coordinate } from "@/domain/ride/types";
 import {
@@ -93,9 +94,13 @@ export interface RideRecap {
   readonly averageSpeedMps: number | null;
   readonly climbMeters: number | null;
   readonly surface: RideCardSurface;
+  /** The part worth riding again, found while the plan was still at hand. Absent on older rides. */
+  readonly best?: BestMiles | null;
 }
 
 export interface RideCard {
+  /** Found when the ride ended; absent on a ride that never looked. */
+  readonly best?: BestMiles | null | undefined;
   readonly elapsedSeconds?: number;
   readonly road?: RiddenCurvyRoad | null;
   /** The ride's name, or "Ride, Nov 11" when it never had one. */
@@ -487,6 +492,7 @@ export function buildStoredRideCard(input: BuildStoredRideCardInput): RideCard {
     endedAt: recap?.endedAt ?? null,
     elapsedSeconds: input.summary.elapsedSeconds,
     road: recap?.road ?? null,
+    best: recap?.best,
     distanceMeters: meters,
     movingMs,
     averageSpeedMps: average,

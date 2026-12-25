@@ -21,9 +21,10 @@ export async function POST(request: Request): Promise<Response> {
       return Response.json({ error: { code: "provider-unavailable", message: "The router did not answer." } }, { status: 503, headers: HEADERS });
     }
     // No turns is an answer, not a failure: the ride follows its line without them.
-    const { turns, evidence } = facts;
+    const { turns, evidence, road } = facts;
     return Response.json({
       evidence,
+      ...(road === undefined ? {} : { road: road.map(({ lon, lat }) => [lon, lat]) }),
       ...(turns === null ? { instructions: null } : { instructions: turns.instructions, line: turns.line.map(({ lon, lat }) => [lon, lat]) }),
     }, { headers: HEADERS });
   });

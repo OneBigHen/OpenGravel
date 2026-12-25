@@ -44,6 +44,8 @@ import { approachLabel, distanceToRideStartMeters } from "@/application/ride-ses
 import { useRiderOrigin } from "@/ui/hooks/use-rider-origin";
 import { useOpenSavedRide } from "@/ui/planner/hooks/useOpenCuratedRide";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
+import type { BestMiles } from "@/application/ride-metrics/best-miles";
+import type { MilesPort } from "@/ui/ride/BestMiles";
 import { RideCard } from "@/ui/ride/RideCard";
 import { RideFactLine, type RideLineFact } from "@/ui/ride/RideFactLine";
 import { buildStoredRideCard } from "@/application/ride-metrics/ride-card";
@@ -178,6 +180,7 @@ function rideMeta(ride: RideSummary): readonly RideLineFact[] {
   } else {
     if (ride.distanceMeters !== null) facts.push(formatDistance(ride.distanceMeters));
     if (ride.durationSeconds !== null) facts.push(formatDuration(ride.durationSeconds));
+    if (ride.miles === true) facts.push("A road to ride again");
   }
   facts.push(formatRideDate(ride.updatedAt));
   return facts.map((text) => ({ text }));
@@ -194,7 +197,7 @@ function riddenMeta(ride: RideSummary, now: Date): readonly RideLineFact[] {
 
 /** "Ride to the start · 40 mi" for a saved or imported ride that starts away from the rider. */
 function rideToStartLabel(ride: RideSummary, origin: readonly [number, number] | undefined): string | null {
-  if (origin === undefined || ride.recordedTrack !== undefined) return null;
+  if (origin === undefined || ride.recordedTrack !== undefined || ride.miles === true) return null;
   const start = ride.mapPreview?.line[0] ?? ride.mapPreview?.pins[0];
   if (start === undefined) return null;
   return approachLabel(distanceToRideStartMeters({ lon: origin[0], lat: origin[1] }, start));
@@ -224,6 +227,8 @@ export interface RidesLibraryProps {
   readonly roadProgressReader?: RoadProgressReader;
   /** Where a ride's own line is handed to the planner from (R3-1). */
   readonly geometryStore?: GeometryStore;
+  /** What a ridden ride's best miles can be used for. */
+  readonly milesFor?: (rideId: RideSummary["rideId"], found: BestMiles | null | undefined) => MilesPort;
   /** The rider's unit system, so every distance on a card reads in it. */
   readonly units?: "imperial" | "metric";
   /** Keeps a saved ride for no signal (R3-7); absent, no switch is shown. */
@@ -235,7 +240,7 @@ interface RoadProgressCache {
   readonly entries: Readonly<Record<string, RecordedRoadProgressState>>;
 }
 
-export function RidesLibrary({ service: library, onOpen, importService, mapboxToken, roadProgressReader, geometryStore, units = "imperial", ridePacks }: RidesLibraryProps) {
+export function RidesLibrary({ service: library, onOpen, importService, mapboxToken, roadProgressReader, geometryStore, milesFor, units = "imperial", ridePacks }: RidesLibraryProps) {
   // Saved means exact (R3-1): a ride opens on its own kept line, not a new plan.
   const openSavedRide = useOpenSavedRide({ libraryService: library, geometryStore });
   const searchParams = useSearchParams();
@@ -280,6 +285,8 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   const segmentChosen = useRef(askedTab !== null);
   // The one ridden ride whose card is open under its row.
   const [cardRide, setCardRide] = useState<RideSummary["rideId"] | null>(null);
+  const cardFound = rides.find((ride) => ride.rideId === cardRide)?.recordedTrack?.recap?.best;
+  const cardMiles = useMemo(() => (milesFor === undefined || cardRide === null ? undefined : { ...milesFor(cardRide, cardFound), wouldReplace: isDraftDirty }), [milesFor, cardRide, cardFound]);
   // Closing the recap hands focus back to the Recap button that opened it.
   const recapOpener = useRef<HTMLButtonElement | null>(null);
   const closeCard = (): void => {
@@ -360,7 +367,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
       const planned = {
         ...source.plannedRoute,
         title: source.title,
-        createdTime: source.createdTime,
+        createdTime: ride.miles === true ? null : source.createdTime,
         ...(source.credit === undefined ? {} : { credit: source.credit }),
       };
       bytes = new TextEncoder().encode(
@@ -710,7 +717,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
 
         {isPendingOpen ? (
           <div className="og-rides__confirm" role="status">
-            <p>The ride on your map stays as it is.</p>
+            <p>This takes the place of the ride on your map, which is not saved.</p>
             <div className="og-rides__confirm-actions">
               <button type="button" className="og-primary" onClick={() => void openRide(ride, true)}>
                 Confirm open
@@ -763,6 +770,12 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           </div>
         ) : null}
 
+        {ride.miles !== true || isRenaming ? null : (
+          <button className="og-rides__again" type="button" data-testid={`ride-around-${ride.rideId}`}
+            aria-label={`Build a ride around ${title}`} disabled={busy === ride.rideId} onClick={() => void openRide(ride, true)}>
+            {busy === ride.rideId ? "Opening…" : "Build a ride around it"}
+          </button>
+        )}
         {/* On the new look the row itself opens the recap, so its button is the thing the recap cannot do. */}
         {ride.recordedTrack && !isRenaming && next ? (
           <button className="og-rides__again" type="button" data-testid={`ride-again-${ride.rideId}`}
@@ -793,6 +806,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                 line: ride.recordedTrack.previewGeometry,
                 units,
               })}
+              miles={cardMiles}
               onDone={closeCard}
               onGpx={() => {
                 void exportRide(ride, "recorded-ride").catch(() => setError("Could not make the GPX file."));

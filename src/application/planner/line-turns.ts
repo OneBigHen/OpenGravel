@@ -292,6 +292,8 @@ export interface LineFacts {
   readonly turns: LineTurns | null;
   /** Surface, bends and road facts, measured on the rider's own line. */
   readonly evidence: RouteEvidence | null;
+  /** The router's own line along it, for a line short enough to be one road. */
+  readonly road?: readonly Coordinate[] | undefined;
 }
 
 /** The router's turns moved onto the rider's own line, or `null` when they cannot be trusted there. */
