@@ -13,6 +13,8 @@ import type { CatalogEntry } from "@/application/explore/catalog";
 import { estimatedRideMinutes } from "@/application/explore/ride-time-estimate";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { sceneExtent } from "@/application/map/build-map-scene";
+import { MapFailure } from "@/ui/next/MapFailure";
+import type { MapLoadStatus } from "@/application/map/map-host";
 import type { MapInsets } from "@/application/map/insets";
 import type { MapIntent, MapScene, PointScene } from "@/application/map/types";
 import { METERS_PER_MILE, formatDuration } from "@/application/planner/measurements";
@@ -32,7 +34,9 @@ import { hasSidePanel, useSidePanel } from "@/ui/planner/usePhonePlanner";
 const REST: MapInsets = { top: 88, right: 30, bottom: 320, left: 30 };
 
 /** The ride's line with its two ends, on the same map the home draws. */
-function RidePageMap({ entry, line, map, insets, moved, onMoved, onTap }: {
+function RidePageMap({ retryToken, onLoadStatus, entry, line, map, insets, moved, onMoved, onTap }: {
+  readonly retryToken: number;
+  readonly onLoadStatus: (status: MapLoadStatus) => void;
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
   readonly map: ExploreMapConfig;
@@ -58,7 +62,7 @@ function RidePageMap({ entry, line, map, insets, moved, onMoved, onTap }: {
     : { minLon: entry.bounds.west, minLat: entry.bounds.south, maxLon: entry.bounds.east, maxLat: entry.bounds.north }), [scene, entry.bounds]);
   const onIntent = useCallback((intent: MapIntent): void => { if (intent.type === "camera-changed") onMoved(); else if (isMapTap(intent)) onTap(); }, [onMoved, onTap]);
   return (
-    <PlannerMap scene={scene} label={`Map of ${entry.name}`} onIntent={onIntent} hostFactory={map.hostFactory} basemap={map.basemap} activeTool="pan"
+    <PlannerMap retryToken={retryToken} onLoadStatus={onLoadStatus} scene={scene} label={`Map of ${entry.name}`} onIntent={onIntent} hostFactory={map.hostFactory} basemap={map.basemap} activeTool="pan"
       longPressEnabled={false} insets={insets} fitKey={moved ? null : `${entry.id}|${insets.bottom}|${insets.left}`} fitExtent={extent}
       {...(map.assetBasePath === undefined ? {} : { assetBasePath: map.assetBasePath })} />
   );
@@ -131,6 +135,8 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, justDragged } = useRideSheet(onRest);
   const wide = useSidePanel();
   /** A tap on the map wants the map. */
+  const [status, setStatus] = useState<MapLoadStatus>({ state: "loading", reason: null });
+  const [retry, setRetry] = useState(0);
   const onMapTap = useCallback((): void => setLevel("low"), [setLevel]);
   const open = level !== "low" || wide;
   const about = [kind, curves, away].filter((part): part is string => part !== null && part !== "").flatMap((part) => part.split(" · "));
@@ -147,7 +153,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   return (
     <main id="main" className="og-next og-ride-page" data-layout="next" data-testid="ride-page" data-sheet={wide ? "low" : level}>
       <div className="og-next__map">
-        {map === null ? stillMap : <RidePageMap entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} onTap={onMapTap} />}
+        {map === null ? stillMap : <RidePageMap onLoadStatus={setStatus} retryToken={retry} entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} onTap={onMapTap} />}
       </div>
       <header className="og-next__top">
         <Link className="og-next__round" href={back.href} scroll={backScroll} aria-label={back.label}><Icon name="back" /></Link>
@@ -169,6 +175,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
             {credit}
             <RideNumbers entry={entry} surface={surface} />
           </div>
+          <MapFailure status={status} retry={() => setRetry((value) => value + 1)} />
           {problem === null ? null : <p className="og-next__problem" role="alert">{problem}</p>}
           {primary === null && save === null ? null : <div className="og-next__act">{primary}{save}</div>}
           {warning === null ? null : <p className="og-ride-page__note" data-tone="warn" id="ride-page-warning" role="status">{warning}</p>}

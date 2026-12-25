@@ -466,6 +466,7 @@ export function RideClient({
           speedLimitKmh,
           liveManeuver: liveManeuverOf(frame),
           distanceFromRouteMeters: frame.distanceFromRouteMeters,
+          ridingBackMeters: frame.ridingBackMeters,
           followingManeuver: followingManeuverOf(frame),
         };
       },

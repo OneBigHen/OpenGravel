@@ -862,6 +862,9 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           }}
         />
       </header>
+      {status !== "loading" && searchParams?.get("catalog") === "offline" ? (
+        <p className="og-explore-status" role="status">Couldn’t load the library rides. <Link className="og-secondary" href="/explore" prefetch={false}>Try again</Link></p>
+      ) : null}
 
       {byMonth && status === "ready" && search === "" && yearTotals.rides > 1 ? <RiddenYear year={openedAt.getFullYear()} totals={yearTotals} /> : null}
 

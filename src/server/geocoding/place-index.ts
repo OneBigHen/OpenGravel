@@ -166,6 +166,12 @@ const RINGS = [
   (at: Coordinate) => cell("g", 4, at.lat, at.lon, 3),
 ] as const;
 
+/** A word for the land itself is part of the name, never a title somebody leaves out ("mountain" is: Camelback Mountain Resort). */
+const LAND = new Set(["creek", "river", "run", "lake", "pond", "hill", "hills", "ridge", "valley", "rock", "rocks", "falls", "gap", "hollow", "spring", "springs", "island", "forest", "brook", "glen", "bay", "beach"]);
+
+/** Places the land made. Somebody who types one's whole name means it, and not the vineyard named after it. */
+const HIGH_GROUND = new Set(["Peak", "Ridge", "Cliff", "Overlook"]);
+
 /** How well a name answers the typed words: 1 is the name itself. */
 function fitOf(typed: string, row: Row): number {
   const name = plainWords(row.name);
@@ -179,7 +185,10 @@ function fitOf(typed: string, row: Row): number {
   if (name.startsWith(typed)) return 0.8;
   // "Philadelphia Airport" is what people call Philadelphia International Airport.
   const words = name.split(" ");
-  if (wanted.length > 1 && words[0] === wanted[0] && words.at(-1) === wanted.at(-1) && wanted.every((word) => words.includes(word))) return 0.95;
+  if (wanted.length > 1 && words[0] === wanted[0] && words.at(-1) === wanted.at(-1) && wanted.every((word) => words.includes(word))) {
+    // Bear Creek Mountain is not what people call Bear Mountain: the creek makes it another place.
+    return words.some((word) => LAND.has(word) && !wanted.includes(word)) ? 0.75 : 0.95;
+  }
   const found = wanted.filter((word) => parts.some((part) => part.startsWith(word))).length;
   if (found === wanted.length) return 0.7;
   return 0.25 + 0.35 * (found / wanted.length);
@@ -219,8 +228,22 @@ function oneListingEach(rows: readonly Scored[]): Scored[] {
   const doors = new Map<string, number>();
   for (const entry of rows) {
     const { row } = entry;
-    const name = plainWords(row.name);
-    if ((SPREAD_OUT.has(row.kind) || row.kind === "place") && spread.get(name)?.some((other) => haversine(other, row) <= SPREAD_METERS) === true) continue;
+    const name = plainWords(row.name).replace(/\bnatl rec area$/, "national recreation area");
+    const park = row.kind === "park" || /national recreation area|national park|state park/.test(name);
+    const shared = park || SPREAD_OUT.has(row.kind);
+    const same = shared || row.kind === "place"
+      ? spread.get(name)?.find((other) => haversine(other, row) <= (park ? 60_000 : SPREAD_METERS))
+      : undefined;
+    if (same !== undefined) {
+      if (park && entry.miles !== null && haversine(same, row) > SPREAD_METERS) {
+        const at = kept.findIndex((item) => item.row === same);
+        if (at >= 0 && entry.miles < (kept[at]!.miles ?? Infinity)) {
+          kept[at] = entry;
+          spread.set(name, spread.get(name)!.map((item) => item === same ? row : item));
+        }
+      }
+      continue;
+    }
     // One shop at one street number, pinned a mile apart by two sources, is one shop: the pin of its own chain's list is right.
     const door = /^\d/.test(row.street) ? `${name.split(" ")[0]}|${plainWords(row.street)}|${plainWords(row.town)}|${row.region}` : null;
     const sameDoor = door === null ? undefined : doors.get(door);
@@ -239,7 +262,7 @@ function oneListingEach(rows: readonly Scored[]): Scored[] {
     if (twin < 0) {
       const home = `${Math.floor(row.lat * 1_000)},${Math.floor(row.lon * 700)}`;
       squares.set(home, [...(squares.get(home) ?? []), kept.length]);
-      if (SPREAD_OUT.has(row.kind)) spread.set(name, [...(spread.get(name) ?? []), row]);
+      if (shared) spread.set(name, [...(spread.get(name) ?? []), row]);
       if (door !== null) doors.set(door, kept.length);
       kept.push(entry);
     }
@@ -282,7 +305,11 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     const near = miles === null ? 0 : 1 / (1 + miles / 18);
     const known = INTERCHANGEABLE.has(row.kind) && row.what !== "Airport" ? 0.15 : row.weight;
     const namesake = row.kind === "town" && miles !== null && miles > NAMESAKE_MILES && row.weight < (miles <= WEEKEND.miles ? WEEKEND.weight : 0.8) ? 0.4 : 0;
-    return { row, fit, miles, score: fit + 0.55 * near + 0.6 * known - namesake };
+    // Blue Mountain is not Blue Mountain Vineyards, though the vineyard is closer.
+    const saidInFull = fit === 1 && typed.includes(" ") && HIGH_GROUND.has(row.what ?? "") ? 0.15 : 0;
+    // Nobody rides to the heliport on the hospital's roof.
+    const roof = /\bheliport\b/i.test(row.name) && !typed.includes("heli") ? 0.5 : 0;
+    return { row, fit, miles, score: fit + saidInFull + 0.55 * near + 0.6 * known - namesake - roof };
   };
 
   /** Rows fitting the words, as typed and with "rd" and "mt" written out. */
@@ -427,6 +454,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   const placeOf = ({ row }: Pick<Scored, "row">, oneOfMany = false): PlaceMatch => {
     const where = row.kind === "town" || row.town === row.name ? [row.town === row.name ? "" : row.town, row.region] : [row.town, row.region];
     const area = where.filter((part) => part !== "").join(", ");
+    const location = area !== "" && (` ${plainWords(row.street)} `).includes(` ${plainWords(area)} `) ? "" : area;
     // The pump or the cup beside the row says what it is, and the town matters more than the street.
     const what = row.what === "Town" || SAID_BY_ITS_MARK.has(row.kind) ? "" : row.what;
     return {
@@ -434,7 +462,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       label: [row.name, row.kind === "town" ? row.region : area].filter((part) => part !== "").join(", "),
       name: row.name,
       // Eight Wawas, or the pizza asked for: the street tells them apart, so it comes first and what they are is left out.
-      context: (oneOfMany && row.street !== "" ? [`${row.street}, ${area}`] : [what, area, row.street]).filter((part) => part !== "").join(" · "),
+      context: (oneOfMany && row.street !== "" ? [[row.street, location].filter(Boolean).join(", ")] : [what, location, row.street]).filter((part) => part !== "").join(" · "),
       coordinate: { lat: row.lat, lon: row.lon },
       provider: "opengravel",
       kind: row.kind,

@@ -4,6 +4,8 @@ import {
   buildProgressModel,
   InvalidProgressRouteError,
   matchRouteProgress,
+  RIDING_BACK_IS_OFF_ROUTE_METERS,
+  TURN_AROUND_METERS,
   type ProgressFrame,
   type ProgressRoute,
 } from "@/domain/ride-session/progress";
@@ -314,5 +316,69 @@ describe("route guidance source", () => {
 
     expect(frame.followingManeuver).toBeNull();
     expect(frame.distanceToFollowingManeuverMeters).toBeNull();
+  });
+});
+
+describe("riding back along the ride (ten-ride replay 2026-12-25)", () => {
+  const straight: ProgressRoute = { mode: "guided", geometry: [metres(0, 0), metres(3_000, 0)], maneuvers: [] };
+  /** One fix a second at 10 m/s from `from` to `to`, on the frame before it. */
+  const ride = (route: ProgressRoute, from: number, to: number, previous?: ProgressFrame, heading: number | null = to > from ? 90 : 270, startSecond = 0): ProgressFrame => {
+    let frame = previous;
+    const step = to > from ? 10 : -10;
+    for (let east = from, second = startSecond; step > 0 ? east <= to : east >= to; east += step, second += 1) {
+      frame = match(route, fix(east, second % 2 === 0 ? 3 : -3, second, heading), frame);
+    }
+    return frame!;
+  };
+
+  it("counts what a rider who turned round has ridden back, and forgets it when they turn again", () => {
+    const out = ride(straight, 0, 1_500);
+    expect(out.ridingBackMeters).toBe(0);
+    const back = ride(straight, 1_490, 1_370, out, 270, 151);
+    expect(back.ridingBackMeters).toBeGreaterThanOrEqual(TURN_AROUND_METERS);
+    expect(back.offRouteState).toBe("on-route");
+    expect(ride(straight, 1_380, 1_400, back, 90, 170).ridingBackMeters).toBe(0);
+  });
+
+  it("sees it by the ground covered when the phone gives no direction", () => {
+    const out = ride(straight, 0, 1_500, undefined, null);
+    expect(ride(straight, 1_490, 1_370, out, null, 151).ridingBackMeters).toBeGreaterThanOrEqual(TURN_AROUND_METERS);
+  });
+
+  it("looks for another way once the rider clearly means it", () => {
+    const back = ride(straight, 1_490, 1_490 - RIDING_BACK_IS_OFF_ROUTE_METERS - 20, ride(straight, 0, 1_500), 270, 151);
+    expect(back.offRouteState).toBe("off-route");
+  });
+
+  it("is not fooled by a phone wandering at a stop", () => {
+    let frame = ride(straight, 0, 1_500, undefined, null);
+    for (let second = 0; second < 120; second += 1) {
+      frame = match(straight, { ...fix(1_500 + (second % 5) * 8 - 16, (second % 3) * 6 - 6, 151 + second, null), speedMps: 0 }, frame);
+      expect(frame.ridingBackMeters).toBeLessThan(TURN_AROUND_METERS);
+    }
+  });
+
+  it("knows a rider who turned for home before the far end of an out-and-back road", () => {
+    const outAndBack: ProgressRoute = { mode: "guided", geometry: [metres(0, 0), metres(3_000, 0), metres(3_000, 10), metres(0, 10)], maneuvers: [] };
+    const back = ride(outAndBack, 1_990, 1_700, ride(outAndBack, 0, 2_000), 270, 201);
+    expect(back.ridingBackMeters).toBe(0);
+    expect(back.offRouteState).toBe("on-route");
+    expect(back.distanceRemainingMeters).toBeLessThan(1_800);
+  });
+
+  it("does not call a rider who went back for their gloves nearly home on a long loop", () => {
+    const loop: ProgressRoute = {
+      mode: "guided",
+      geometry: [metres(0, 0), metres(2_000, 0), metres(2_000, 4_000), metres(6_000, 4_000), metres(6_000, 10), metres(2_000, 10), metres(0, 10)],
+      maneuvers: [],
+    };
+    const back = ride(loop, 790, 500, ride(loop, 0, 800), 270, 81);
+    expect(back.distanceAlongMeters).toBeLessThan(900);
+    expect(back.ridingBackMeters).toBeGreaterThanOrEqual(TURN_AROUND_METERS);
+  });
+
+  it("leaves a recording followed either way alone", () => {
+    const track: ProgressRoute = { ...straight, mode: "track" };
+    expect(ride(track, 1_490, 1_200, ride(track, 0, 1_500), 270, 151).ridingBackMeters).toBe(0);
   });
 });

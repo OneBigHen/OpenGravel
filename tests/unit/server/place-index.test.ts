@@ -30,6 +30,10 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Carbon Mini Mart", "Gas station", "gas", "Lehighton", "PA", "105 Iron St", "", 40.83352, -75.71452, 0.29, "gas fuel station"],
   ["Lehighton Oil & Heat", "Gas station", "gas", "Lehighton", "PA", "2 Main St", "", 40.8301, -75.7101, 0.3, "gas fuel station"],
   ["CAT Scale", "Truck gas station", "gas", "Lehighton", "PA", "9 Main St", "CAT Scale", 40.8311, -75.7161, 0.3, "gas fuel station"],
+  ["Sunoco Fuel Terminal", "Gas station", "gas", "Lehighton", "PA", "1 Yard", "Sunoco", 40.821, -75.71, 0.4, "gas fuel station"],
+  ["Delaware Water Gap National Recreation Area", "Park", "park", "Bushkill", "PA", "1 River Rd, Bushkill, PA, 18324", "", 41.1, -75, 0.4],
+  ["Delaware Water Gap Nat'l Rec Area", "Park", "park", "Milford", "PA", "3 River Rd", "", 41.35, -75, 0.3],
+  ["Delaware Water Gap National Recreation Area", "Park", "park", "Milford", "PA", "2 River Rd", "", 41.4, -75, 0.5],
   ["Shell", "Gas station", "gas", "Slatington", "PA", "6391 Route 309", "Shell", 40.71, -75.79, 0.3, "gas fuel station"],
   ["Heisler's Dairy Bar", "Ice cream shop", "treat", "Tamaqua", "PA", "743 Catawissa Rd", "", 40.84, -76.01, 0.3],
   ["Dairy Queen", "Ice cream shop", "treat", "Lehighton", "PA", "1 Main St", "Dairy Queen", 40.83, -75.71, 0.4],
@@ -73,6 +77,12 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Ricketts Glen State Park Office", "State park", "park", "Benton", "PA", "", "", 41.34, -76.3, 0.41],
   ["Ricketts Glen Falls Trail", "Hiking trail", "park", "Benton", "PA", "", "", 41.3, -76.31, 0.39],
   ["Ricketts Glen National Park", "Park", "park", "Lansdale", "PA", "", "", 40.24, -75.31, 0.41],
+  ["Bear Creek Mountain", "Mountain", "park", "Breinigsville", "PA", "", "", 40.71, -75.79, 0.45],
+  ["Bear Mountain", "Peak", "sight", "Jim Thorpe", "PA", "", "", 40.88, -75.72, 0.3],
+  ["Pinnacle Rocks", "Cliff", "sight", "Hamburg", "PA", "", "", 41.0, -76.0, 0.2],
+  ["Pinnacle Rocks Winery", "Winery", "food", "Germansville", "PA", "", "", 40.71, -75.79, 0.3],
+  ["Reading Hospital Heliport", "Airport", "place", "West Reading", "PA", "", "", 40.33, -75.95, 0.5],
+  ["Reading Hospital", "Hospital", "place", "West Reading", "PA", "", "", 40.33, -75.95, 0.2],
   ["Molecule 32", "Hair salon", "place", "King of Prussia", "PA", "", "", 40.09, -75.38, 0.2],
 ];
 
@@ -116,6 +126,12 @@ describe("our own place index", () => {
     expect(index.search("fort washington", HOME).places).toEqual([]);
   });
 
+  it("lists a large park once without repeating the town", () => {
+    const parks = index.search("Delaware Water Gap", HOME).places;
+    expect(parks).toHaveLength(1);
+    expect(parks[0]?.context).toBe("Park · 1 River Rd, Bushkill, PA, 18324");
+  });
+
   it("answers a kind of stop with the nearest ones, one row for each", () => {
     expect(names("gas")).toEqual(["Shell, Slatington, PA · 6391 Route 309", "Sunoco, Lehighton, PA · 105 Iron St"]);
     expect(names("gas near me")).toEqual(names("gas"));
@@ -145,6 +161,14 @@ describe("our own place index", () => {
     for (const typed of ["rt 611", "rte 611", "route 611"]) expect(names(typed)[0]).toBe("PA 611, Stroudsburg, PA · North 9th Street");
     expect(names("mt pocono")[0]).toBe("Mount Pocono, Monroe County, PA");
     expect(names("longwood gardens")[0]).toBe("Longwood Gardens, Park · Kennett Square, PA");
+  });
+
+  it("puts the place somebody named before a longer name beside it", () => {
+    expect(names("bear mountain")[0]).toBe("Bear Mountain, Peak · Jim Thorpe, PA");
+    expect(names("pinnacle rocks")[0]).toBe("Pinnacle Rocks, Cliff · Hamburg, PA");
+    // Nobody rides to the hospital's roof, unless that is what they typed.
+    expect(names("reading hospital")[0]).toBe("Reading Hospital, Hospital · West Reading, PA");
+    expect(names("reading hospital heliport")[0]).toMatch(/^Reading Hospital Heliport/);
   });
 
   it("answers a road number with that road, never a business with the number in its name", () => {

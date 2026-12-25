@@ -69,8 +69,7 @@ import {
 } from "@/ui/planner/controllers";
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
 import { locateExtent } from "@/ui/planner/usePlannerPlaces";
-import { MAP_ERROR_NOTICE } from "@/ui/map/PlannerMap";
-import type { MapErrorKind } from "@/application/map/map-host";
+import { MapFailure } from "@/ui/next/MapFailure";
 import type { PlannerWorkspaceProps } from "@/ui/planner/PlannerWorkspace";
 import { useOneTapSave } from "@/ui/planner/useOneTapSave";
 import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
@@ -85,8 +84,6 @@ const SharePanel = dynamic(onDemand(() => import("@/ui/next/SharePanel").then((m
 const SendToPhone = dynamic(onDemand(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone), "Sending to your phone needs a signal."));
 
 const subscribeNothing = (): (() => void) => () => undefined;
-/** A map failure that a retry can mend gets "Try again"; one that can't says why instead (#515). */
-const MAP_RETRY_HELPS: ReadonlySet<MapErrorKind> = new Set<MapErrorKind>(["renderer-unavailable", "worker", "style", "source", "tile", "context-lost", "renderer"]);
 /** The weather, the search and the way back to the rider stand in a row on top of the sheet, open or not: the rides end above it. */
 const ABOVE_SHEET_PX = 80;
 const NO_LINE: readonly Coordinate[] = [];
@@ -110,13 +107,15 @@ type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspacePr
   readonly onDraw: (kind: "new" | "extend", view?: MapExtent) => void;
 };
 
-function SaveButton({ name, onKeep, onSaved, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & {
+function SaveButton({ onError, name, onKeep, onSaved, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & {
   readonly name: string;
+  readonly onError: (error: string | null) => void;
   readonly onKeep: () => void;
   /** The library ride this one is kept as, or `null` until it is. */
   readonly onSaved: (rideId: string | null) => void;
 }) {
   const saving = useOneTapSave({ ...input, automaticName: name });
+  useEffect(() => { onError(saving.error ?? null); return () => onError(null); }, [saving.error, onError]);
   const saved = saving.state === "saved";
   const { savedRideId } = saving;
   useEffect(() => { onSaved(savedRideId); return () => onSaved(null); }, [savedRideId, onSaved]);
@@ -502,6 +501,7 @@ export function NextPlanner({
   // Opened from My rides, this line is already saved: Save must not keep a second copy.
   const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
   const ridePacks = useRidePacks();
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [keptAs, setKeptAs] = useState<string | null>(null);
   // A loop's time is on the pill, with the rest of its question; any other ride says it above its cards.
   const leaveLine = later !== null && minute !== null && !(loop && document.title === null) ? `Leaves ${leaveWords(later, Date.parse(minute)).replace(/^To/, "to")}` : null;
@@ -593,7 +593,7 @@ export function NextPlanner({
             <div className="og-next__blank" role="status" data-testid="next-waiting"><strong>{locating || (opening && !restoring) ? "Finding where you are…" : restoring && bundle !== null ? "Opening the ride…" : road !== null ? `Finding loops along ${road.name}…` : "Finding good rides…"}</strong><i /><i /></div>
           ) : (
             <div className="og-next__blank" data-testid="next-empty"><strong>{road !== null && !outside ? `${road.name} · ${milesWords(road.meters)} mi` : outside ? "No loops here yet" : problem !== null ? "No rides yet" : ownRide ? "Your ride" : "Rides from where you are"}</strong>
-              <p>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (road !== null ? "Loops from where you are, with this road in every one." : ownRide ? "Not planned yet." : openingRides.length > 0 ? <>New loops from your door, or a ready-made ride on the map: <span className="og-next__key">road</span> or <span className="og-next__key" data-line="gravel">gravel</span>.</> : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
+              <p role={problem !== null && !outside ? "alert" : undefined}>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (road !== null ? "Loops from where you are, with this road in every one." : ownRide ? "Not planned yet." : openingRides.length > 0 ? <>New loops from your door, or a ready-made ride on the map: <span className="og-next__key">road</span> or <span className="og-next__key" data-line="gravel">gravel</span>.</> : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
           {rides.length === 0 || (due === null && kept === null && suggested === null) || (exactLine && due === null) || rideStart.resuming ? null : <div className="og-next__clock">
@@ -609,9 +609,7 @@ export function NextPlanner({
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
           {locateNote === null ? null : <button type="button" className="og-next__problem" role="status" data-testid="next-locate-failure" onClick={() => setLocateSeen(aim?.token ?? 0)}>{locateNote}</button>}
-          {mapLoad.state !== "failed" ? null : mapLoad.reason !== null && !MAP_RETRY_HELPS.has(mapLoad.reason)
-            ? <p className="og-next__problem" role="alert" data-testid="next-map-failed">{MAP_ERROR_NOTICE[mapLoad.reason]}</p>
-            : <button type="button" className="og-next__problem" data-testid="next-map-retry" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button>}
+          <MapFailure status={mapLoad} retry={() => plannerUiStore.getState().requestMapRetry()} />
           {ride === undefined || waiting || exactLine || rideStart.resuming ? null : <TollLine intent={document.intent} hasToll={selectedCandidate?.warnings.some(({ code }) => code === "toll-on-route") === true}
             onChange={(avoid) => { setLevel("low"); void avoidTolls(avoid); }} />}
           <div className="og-next__act">
@@ -619,7 +617,7 @@ export function NextPlanner({
               <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}
                 {endsAt === null || rideStart.state === "starting" ? null : <small data-testid="next-ends-at">{endsAt}</small>}</button>
-              <SaveButton key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={shareName} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
+              <SaveButton onError={setSaveError} key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={shareName} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
             </> : tooFar && road !== null && keptScene?.geometry[0] !== undefined ? <button type="button" className="og-next__go" data-testid="next-from-road" disabled={waiting} onClick={() => void ask(currentAsk, "any", keptScene.geometry[0]!)}>{waiting ? "One moment…" : "Loops that start there"}</button>
@@ -631,6 +629,7 @@ export function NextPlanner({
               {problem !== null && start === null ? <button type="button" className="og-next__second" data-testid="next-pick-start" onClick={onEdit}>Pick a start</button> : null}
             </>}
           </div>
+          {saveError === null ? null : <p role="alert" className="og-next__problem">{saveError}</p>}
           {keptAs !== null && ridePacks !== undefined ? <div className="og-next__kept"><KeepForNoSignal rideId={keptAs} service={ridePacks} /></div> : null}
           </>}
         </div>

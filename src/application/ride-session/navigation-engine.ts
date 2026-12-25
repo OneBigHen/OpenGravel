@@ -13,6 +13,8 @@
 import {
   buildProgressModel,
   matchRouteProgress,
+  RIDING_BACK_IS_OFF_ROUTE_METERS,
+  TURN_AROUND_METERS,
   type ProgressFrame,
   type ProgressRoute,
 } from "@/domain/ride-session/progress";
@@ -122,6 +124,9 @@ function sameBinding(
   );
 }
 
+/** Said once each time the rider turns round on their own ride. */
+export const TURN_AROUND_WORDS = "You're riding back the way you came. Turn around when it's safe.";
+
 /** How long after Start a ride's first matched fix may lean toward the route's start. */
 const JUST_STARTED_MS = 10 * 60_000;
 
@@ -144,6 +149,8 @@ export function createRideNavigationEngine(
     options.wakeLock ?? null,
   );
   const issuedInstructions = new Set<string>();
+  /** Whether this stretch of riding back has been spoken of; one sentence each time the rider turns round. */
+  let toldToTurnAround = false;
   const now = options.now ?? ((): string => new Date().toISOString());
   let frame: ProgressFrame | null = null;
   let status: RideNavigationEngineState["status"] = "idle";
@@ -288,12 +295,14 @@ export function createRideNavigationEngine(
       ? matchedFrame
       : {
           ...matchedFrame,
-          offRouteState: sourceOffRoute ? "off-route" : "on-route",
+          offRouteState: sourceOffRoute || matchedFrame.ridingBackMeters >= RIDING_BACK_IS_OFF_ROUTE_METERS ? "off-route" : "on-route",
         };
     // Browser/plain GPS uses the web continuity matcher. A native navigator
     // that reports deviation owns this verdict instead: Ferrostar\'s
     // "Return to the Route" state must be the same state that wakes rerouting.
-    if (sourceOffRoute === null && navigation.offRouteState !== frame.offRouteState) {
+    // It measures distance from the line, though, so only the matcher sees a
+    // rider on the line and riding it backwards.
+    if (navigation.offRouteState !== frame.offRouteState) {
       send(offRouteChangedEvent(frame.offRouteState, eventAt));
       // A turn still being spoken belongs to a road the rider is no longer on.
       if (frame.offRouteState === "off-route") trackSpeech(speech.reset());
@@ -303,6 +312,15 @@ export function createRideNavigationEngine(
       navigation.activity !== "guided" ||
       frame.offRouteState !== "on-route"
     ) return;
+
+    if (frame.ridingBackMeters === 0) toldToTurnAround = false;
+    if (frame.ridingBackMeters >= TURN_AROUND_METERS) {
+      if (!toldToTurnAround && status === "active") {
+        toldToTurnAround = true;
+        trackSpeech(speech.announceText(TURN_AROUND_WORDS, () => status === "active" && (frame?.ridingBackMeters ?? 0) >= TURN_AROUND_METERS));
+      }
+      return;
+    }
 
     announceManeuver(frame, eventAt);
     if (status !== "active" || options.surfaceVoice === undefined || options.speech?.speakText === undefined) return;
@@ -318,7 +336,7 @@ export function createRideNavigationEngine(
   }
 
   function canSpeak(): boolean {
-    if (status !== "active" || !routeStillBound() || frame?.offRouteState !== "on-route") return false;
+    if (status !== "active" || !routeStillBound() || frame?.offRouteState !== "on-route" || frame.ridingBackMeters >= TURN_AROUND_METERS) return false;
     const navigation = options.session.navigationState();
     return navigation?.offRouteState === "on-route" &&
       navigation.position.quality !== "stale" && navigation.position.quality !== "unavailable";

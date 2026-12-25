@@ -293,6 +293,20 @@ describe("the host seam", () => {
     expect(factory.hosts[0]?.disposals).toBe(1);
   });
 
+  it("reports a rejected host and creates one working host on retry", async () => {
+    const factory = createStubMapHostFactory();
+    const onLoadStatus = vi.fn();
+    const make = vi.fn(factory.factory).mockRejectedValueOnce(new Error("renderer unavailable"));
+    const props = { scene: scene(), onIntent: vi.fn(), hostFactory: make, onLoadStatus, activeTool: "pan" as const };
+    const view = render(<PlannerMap {...props} />);
+    await settle();
+    expect(onLoadStatus).toHaveBeenCalledWith({ state: "failed", reason: "renderer-unavailable" });
+    view.rerender(<PlannerMap {...props} retryToken={1} />);
+    await settle();
+    expect(make).toHaveBeenCalledTimes(2);
+    expect(factory.hosts).toHaveLength(1);
+  });
+
   it("opens on the scene's own extent", async () => {
     const { factory } = await renderMap();
 
@@ -970,6 +984,20 @@ describe("map point evidence and positioning", () => {
       const menu = screen.getByRole("dialog");
       expect(parseFloat(menu.style.left) + 320).toBeLessThanOrEqual(1024 - 56);
       expect(menu.style.left).toBe("648px");
+    } finally { window.matchMedia = previous; }
+  });
+
+  it("stands at the foot of a phone without a dock, over the ride's sheet, clear of the held spot", async () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
+      const box = this.className === "og-map-point-menu" ? { left: 0, top: 0, width: 366, height: 260 } : { left: 0, top: 0, width: 390, height: 800 };
+      return { ...box, right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top, toJSON: () => ({}) } as DOMRect;
+    });
+    const previous = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+    try {
+      const { factory } = await renderMap({ onPointAction: vi.fn(), insets: { top: 0, right: 0, bottom: 300, left: 0 } });
+      act(() => factory.hosts[0]?.emit(press));
+      expect(screen.getByRole("dialog").style.top).toBe(`${window.innerHeight - 8 - 260}px`);
     } finally { window.matchMedia = previous; }
   });
 

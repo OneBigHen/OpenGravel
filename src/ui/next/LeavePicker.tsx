@@ -19,7 +19,14 @@ export function LeavePicker({ name, legend, leaveAt, settle = false, onChange }:
   const morning = nextMorning(nowMs);
   const [own, setOwn] = useState(leaveAt !== null && leaveAt !== morning);
   const [field, setField] = useState(() => toLocalField(leaveAt ?? morning));
-  const pick = (value: string): void => { const at = fromLocalField(value); if (at !== null && at !== leaveAt) onChange(Date.parse(at) > Date.now() ? at : null); };
+  const pick = (value: string): void => {
+    const at = fromLocalField(value);
+    if (at === null || Date.parse(at) <= Date.now()) {
+      setOwn(false);
+      setField(toLocalField(nextMorning(Date.now())));
+      onChange(null);
+    } else if (at !== leaveAt) onChange(at);
+  };
   return (
     <fieldset className="og-next__choices" data-kind="leave">
       <legend>{legend}</legend>
@@ -28,7 +35,7 @@ export function LeavePicker({ name, legend, leaveAt, settle = false, onChange }:
         <span><strong>{dayWords(morning, nowMs)}</strong>{clockWords(morning)}</span></label>
       <label><input type="radio" name={name} checked={own} onChange={() => { setOwn(true); if (!settle) pick(field); }} /><span><strong>Later</strong>Pick a time</span></label>
       {own ? <input type="datetime-local" className="og-next__when" aria-label="Leave at" data-testid={`${name}-time`} value={field} min={toLocalField(new Date(nowMs).toISOString())}
-        onChange={(event) => { setField(event.target.value); if (!settle) pick(event.target.value); }} onBlur={() => pick(field)} /> : null}
+        onChange={(event) => { setField(event.target.value); if (!settle && event.target.value) pick(event.target.value); }} onBlur={() => pick(field)} /> : null}
     </fieldset>
   );
 }

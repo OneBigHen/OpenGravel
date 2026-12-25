@@ -15,7 +15,14 @@ export function OfflineShell({ assetBasePath = "" }: { readonly assetBasePath?: 
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
     const buildId = process.env.NEXT_PUBLIC_OGV_SHELL_BUILD_ID;
     if (!buildId) return;
-    const timer = setTimeout(() => {
+    let observer: MutationObserver | undefined;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      observer?.disconnect();
+      clearTimeout(deadline);
+    };
+    const register = () => {
+      stop();
       void navigator.serviceWorker.register(`${assetBasePath}/sw.js?build=${encodeURIComponent(buildId)}`, {
         scope: `${assetBasePath}/`,
         updateViaCache: "none",
@@ -23,8 +30,16 @@ export function OfflineShell({ assetBasePath = "" }: { readonly assetBasePath?: 
         // Unavailable storage, an interrupted install or an unsupported browser
         // leaves the page usable online; Settings continues to warn about restart.
       });
+    };
+    const timer = setTimeout(() => {
+      const map = document.querySelector(".og-map");
+      const ready = () => !map?.isConnected || map.matches('[data-map-painted="true"], [data-map-load="failed"]');
+      if (!map || ready()) return register();
+      observer = new MutationObserver(() => { if (ready()) register(); });
+      observer.observe(map, { attributeFilter: ["data-map-painted", "data-map-load"] });
+      deadline = setTimeout(register, 40_000);
     }, OFFLINE_COPY_AFTER_MS);
-    return () => clearTimeout(timer);
+    return () => { clearTimeout(timer); stop(); };
   }, [assetBasePath]);
   return null;
 }

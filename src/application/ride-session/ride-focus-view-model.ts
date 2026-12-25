@@ -55,7 +55,7 @@ import {
 import type { Coordinate } from "@/domain/ride/types";
 import { speedLimitMph, type RouteWarning } from "@/domain/route/types";
 import type { SessionInstructionId } from "@/domain/ride-session/ids";
-import type { ProgressFrame } from "@/domain/ride-session/progress";
+import { TURN_AROUND_METERS, type ProgressFrame } from "@/domain/ride-session/progress";
 import type {
   PositionQuality,
   SessionInstruction,
@@ -415,6 +415,8 @@ export interface RideFocusTelemetryInput {
    * (`ProgressFrame.distanceFromRouteMeters`). Absent = not measured.
    */
   readonly distanceFromRouteMeters?: number | null;
+  /** How far the rider has ridden back along the line (`ProgressFrame.ridingBackMeters`). Absent = not measured. */
+  readonly ridingBackMeters?: number | null;
   /** The maneuver after that one and the gap to it (see {@link FollowingManeuverMeasurement}). */
   readonly followingManeuver?: FollowingManeuverMeasurement | null;
 }
@@ -904,11 +906,34 @@ function offRouteDistanceTextOf(telemetry: RideFocusTelemetryInput | null): stri
   return `${formatted} off route`;
 }
 
+/** As far from the line as a rider on its road can measure. */
+const STILL_ON_THE_LINE_METERS = 35;
+const TURN_AROUND: RideFocusManeuver = {
+  actionText: "You're riding back the way you came",
+  roadName: null,
+  roadPreposition: null,
+  distanceText: "Turn around",
+  distanceMeters: 0,
+  glyph: "uturn",
+  exitNumber: null,
+  then: null,
+  label: "Turn around. You're riding back the way you came",
+};
+
 function guidanceOf(
   navigation: SessionNavigationState,
   telemetry: RideFocusTelemetryInput | null,
   suggestions: "on" | "off" = "off",
 ): RideFocusGuidance {
+  // On the line but riding it backwards: the next turn is behind them, and so
+  // is every distance to it. Off the line for good, the way back to it leads.
+  if (
+    navigation.activity === "guided" && navigation.position.speedMps !== null &&
+    (telemetry?.ridingBackMeters ?? 0) >= TURN_AROUND_METERS && navigation.offRouteState !== "rejoining"
+    && (telemetry?.distanceFromRouteMeters ?? 0) <= STILL_ON_THE_LINE_METERS
+  ) {
+    return { kind: "maneuver", maneuver: TURN_AROUND };
+  }
   if (navigation.aheadGuidanceSuspended) {
     // Name the real cause (UX rework phase 6): a rider who is moving but off
     // the line must not be told the ride is stopped.

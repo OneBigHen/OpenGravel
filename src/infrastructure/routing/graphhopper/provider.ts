@@ -43,12 +43,13 @@ import type {
   ProviderCapabilities,
   ProviderGraphFacts,
   ProviderRouteRequest,
+  ProviderRoadSpan,
   RouteCandidateProvider,
 } from "@/application/planner/route-provider";
 import type { Coordinate } from "@/domain/ride/types";
 import { boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
 import { haversine } from "@/domain/geometry/analysis";
-import { lineSketch, rideWithoutDeadEnds } from "@/domain/sketch/follow-line";
+import { lineSketch, rideWithoutDeadEnds, rideWithoutStubs } from "@/domain/sketch/follow-line";
 import { cumulativeMeters, routeShareNearLine } from "@/domain/sketch/snap";
 import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import { GRAPHHOPPER_ENGINE_PROFILES } from "./profiles";
@@ -75,6 +76,7 @@ import {
   type GraphHopperPath,
   type GraphHopperResponse,
 } from "./response-parser";
+import { drawnInEnds, roundTheBlockFits, turnBackSpots } from "./turn-backs";
 
 /** The provider id recorded as provenance (02 §10). */
 export const GRAPHHOPPER_PROVIDER_ID = "graphhopper";
@@ -118,6 +120,8 @@ interface SeedAnswer {
   readonly degraded: boolean;
   /** The start bearing that answered, when a prize bearing had to turn off the map edge. */
   readonly heading?: number;
+  /** The same question once more, changed so. */
+  readonly around?: (changed: ChangedAsk) => Promise<RouteAttempt>;
 }
 
 /** Corrections a loop gets toward its ride time (OGV-D-262). */
@@ -179,6 +183,12 @@ const FIRST_ANSWER_HEDGE_MS = 3_500;
  */
 const FIRST_ANSWER_ENOUGH = 2;
 const FIRST_ANSWER_HEDGE_SEED_STEP = 3 * 1_000_003;
+
+/** A question asked again: spots no ride may cross, and the app's own roads with an end drawn in. */
+interface ChangedAsk {
+  readonly closed: readonly Coordinate[];
+  readonly roadSpans?: readonly ProviderRoadSpan[];
+}
 
 type PostRouteArguments = [
   details: readonly string[],
@@ -254,6 +264,11 @@ const CLOSED_SPOT_METERS = 12;
 const CLOSED_SPOT_ASKED_METERS = 60;
 /** The way round one closed bridge may cross the next. */
 const CLOSED_SPOT_PASSES = 3;
+/** An answer never waits longer than this for a way without a U-turn. */
+const TURN_BACK_WAIT_MS = 3_500;
+/** The first ride on the screen waits less: the full answer follows it. */
+const TURN_BACK_WAIT_FIRST_ANSWER_MS = 1_000;
+const TURN_BACK_PASSES = 3;
 
 /** The closed spots any of these answers rides over. */
 function closedSpotsOn(paths: readonly GraphHopperPath[], spots: readonly Coordinate[]): readonly Coordinate[] {
@@ -471,14 +486,15 @@ export function createGraphHopperProvider(
         : (await options.closedSpots().catch(() => [])).filter((spot) =>
             !asked.some((point) => haversine(point, spot) <= CLOSED_SPOT_ASKED_METERS));
 
-      const postRoute = async (...ask: PostRouteArguments): Promise<RouteAttempt> => {
-        let attempt = await postRouteAround([], ...ask);
-        let around: readonly Coordinate[] = [];
+      const postRoute = (...ask: PostRouteArguments): Promise<RouteAttempt> => postRouteChanged({ closed: [] }, ...ask);
+      const postRouteChanged = async (changed: ChangedAsk, ...ask: PostRouteArguments): Promise<RouteAttempt> => {
+        let attempt = await postRouteAround(changed, ...ask);
+        let around = changed.closed;
         for (let pass = 0; pass < CLOSED_SPOT_PASSES && attempt.response.ok; pass += 1) {
           const crossed = closedSpotsOn(attempt.payload.paths ?? [], closedSpots);
           if (crossed.length === 0) break;
           around = [...around, ...crossed];
-          const next = await postRouteAround(around, ...ask);
+          const next = await postRouteAround({ ...changed, closed: around }, ...ask);
           // No other way there: the ride keeps its road, and the planner says the bridge is closed.
           if (!next.response.ok) break;
           attempt = next;
@@ -487,7 +503,7 @@ export function createGraphHopperProvider(
       };
 
       const postRouteAround = async (
-        around: readonly Coordinate[],
+        { closed: around, roadSpans }: ChangedAsk,
         details: readonly string[],
         omitSmoothness: boolean,
         roundTripSeed?: number,
@@ -495,7 +511,8 @@ export function createGraphHopperProvider(
         chunk?: SketchChunkOverride,
         headingOverride?: number,
       ): Promise<RouteAttempt> => {
-        const sent = chunk?.request ?? request;
+        const own = chunk?.request ?? request;
+        const sent = roadSpans === undefined ? own : { ...own, roadSpans };
         const startHeading = headingOverride ?? sent.discovery?.headingDegrees;
         const built = createGraphHopperRequest(around.length === 0 ? sent : {
           ...sent,
@@ -668,6 +685,9 @@ export function createGraphHopperProvider(
           engineVersion: attempt.payload.info?.version ?? FALLBACK_ENGINE_VERSION,
           degraded,
           ...(turnedHeading === undefined ? {} : { heading: turnedHeading }),
+          ...(chunk !== undefined ? {} : {
+            around: (changed: ChangedAsk) => postRouteChanged(changed, sentDetails, sentOmitSmoothness, seed, distanceScale, undefined, turnedHeading ?? heading),
+          }),
         };
       };
 
@@ -799,12 +819,16 @@ export function createGraphHopperProvider(
        * followed line is not held to (`og_through`, mapped dirt), so anything
        * else is `null`, and so is an answer later than `stopAt`.
        */
-      const mended = async (answer: SeedAnswer, stopAt: () => number): Promise<SeedAnswer | null> => {
+      const mended = async (
+        answer: SeedAnswer,
+        stopAt: () => number,
+        without: (line: readonly Coordinate[]) => readonly Coordinate[] | null = rideWithoutDeadEnds,
+      ): Promise<SeedAnswer | null> => {
         // A loop through chosen stops or roads may ride a dead end to reach one of them.
         const { discovery } = request;
         if (discovery === undefined || request.stops.length + request.shaping.length + (request.roadSpans?.length ?? 0) > 0) return null;
         const line = lineOf(answer);
-        const rest = rideWithoutDeadEnds(line);
+        const rest = without(line);
         if (rest === null) return null;
         // What is left takes at most the whole time, and by its share of the length about this much.
         const time = answer.paths[0]?.time ?? 0;
@@ -937,6 +961,49 @@ export function createGraphHopperProvider(
         return first.answer;
       };
 
+      /** The answer without its U-turns in the road, where the engine knows a way (see `turn-backs.ts`). */
+      const withoutTurnBacks = async (answer: SeedAnswer): Promise<SeedAnswer> => {
+        const { around } = answer;
+        if (around === undefined || hosted !== undefined || request.sketch !== undefined || request.tracesLine === true) return answer;
+        const spotsOf = (path: GraphHopperPath): readonly Coordinate[] => turnBackSpots(path, request.origin, [...request.stops, request.destination]);
+        const at = answer.paths.findIndex((path) => spotsOf(path).length > 0);
+        const turning = answer.paths[at];
+        if (turning === undefined) return answer;
+        const deadEnds = countDeadEndSpurs(lineOf({ ...answer, paths: [turning] }));
+        // A loop of the wrong length, or with more than this one dead end, is passed
+        // over anyway: its asks would only hold up the good ones (Oakland MD,
+        // 2026-12-25: 174 asks for 90, and the loop with 10 gravel miles came too late).
+        if (request.discovery !== undefined && (deadEnds > 1 || timeMiss({ ...answer, paths: [turning] }) > 0)) return answer;
+        const fits = (path: GraphHopperPath): boolean =>
+          roundTheBlockFits(turning.time, path.time, request.discovery) && closedSpotsOn([path], closedSpots).length === 0 &&
+          countDeadEndSpurs(lineOf({ ...answer, paths: [path] })) <= deadEnds;
+        const stopAt = Date.now() + (request.discovery?.firstAnswer === true ? TURN_BACK_WAIT_FIRST_ANSWER_MS : TURN_BACK_WAIT_MS);
+        // Past a corner and straight back is cut off, and the rest of the ride kept as it was.
+        const cut = await mended({ ...answer, paths: [turning] }, () => stopAt, (line) => rideWithoutStubs(line, spotsOf(turning)));
+        const whole = cut?.paths[0];
+        if (whole !== undefined && spotsOf(whole).length === 0) return { ...answer, paths: answer.paths.map((old, index) => index === at ? whole : old) };
+        let best = turning;
+        let changed: ChangedAsk = { closed: [] };
+        let next: GraphHopperPath | undefined = turning;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), Math.max(0, stopAt - Date.now())); });
+        try {
+          // Closed at one gate, the engine likes to turn round at the next one.
+          for (let pass = 0; pass < TURN_BACK_PASSES && next !== undefined && spotsOf(next).length > 0; pass += 1) {
+            const drawnIn = drawnInEnds(changed.roadSpans ?? request.roadSpans ?? [], lineOf({ ...answer, paths: [next] }));
+            changed = drawnIn === null ? { ...changed, closed: [...changed.closed, ...spotsOf(next)] } : { ...changed, roadSpans: drawnIn };
+            const attempt: RouteAttempt | null = await Promise.race([around(changed), late]);
+            next = attempt?.response.ok === true ? attempt.payload.paths?.[0] : undefined;
+            if (next !== undefined && spotsOf(next).length < spotsOf(best).length && fits(next)) best = next;
+          }
+        } catch (caught) {
+          if (signal.aborted) throw caught;
+        } finally {
+          clearTimeout(timer);
+        }
+        return best === turning ? answer : { ...answer, paths: answer.paths.map((old, index) => index === at ? best : old) };
+      };
+
       // A drawn route is chunked, reviewed against the drawing and repaired
       // once (OGV-D-285). A must-use span re-orders the wire points, so a sketch
       // with one keeps the single request it always had.
@@ -946,7 +1013,7 @@ export function createGraphHopperProvider(
         !(request.roadSpans ?? []).some((span) => span.mode === "must" && span.anchors.length >= 2);
       const quickAnswer = request.discovery?.firstAnswer === true;
       const settledAnswers = await settledUntil(seeds.map(async (seed, at) => {
-        const answer = sketchRouted ? await followLine(request) : await calibrated(seed, seedHeadings[at]);
+        const answer = sketchRouted ? await followLine(request) : await withoutTurnBacks(await calibrated(seed, seedHeadings[at]));
         if (quickAnswer && timeMiss(answer) === 0 && !retraces(answer)) cleanLoops.add(at);
         return answer.paths.map((path, index) => parseGraphHopperPath(path, {
           providerId: GRAPHHOPPER_PROVIDER_ID,

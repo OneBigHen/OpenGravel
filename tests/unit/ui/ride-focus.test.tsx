@@ -901,6 +901,21 @@ describe("starting a little way off the line", () => {
   });
 });
 
+describe("riding back the way they came", () => {
+  it("the card says to turn round instead of counting a turn's distance up", async () => {
+    const back = { meters: 60 };
+    const { tick } = await harness({ position: "fresh", instruction: "turn", telemetry: () => ({
+      routeProgress: 0.5, remainingDistanceMeters: 9_000, remainingDurationSeconds: 600, etaIso: null, distanceFromRouteMeters: 3, ridingBackMeters: back.meters,
+    }) });
+    expect(screen.getByTestId("ride-maneuver")).not.toHaveTextContent("Turn around");
+    await act(async () => { back.meters = 120; tick(); });
+    expect(screen.getByTestId("ride-maneuver-distance")).toHaveTextContent("Turn around");
+    expect(screen.getByTestId("ride-maneuver")).toHaveTextContent("You're riding back the way you came");
+    await act(async () => { back.meters = 0; tick(); });
+    expect(screen.getByTestId("ride-maneuver")).not.toHaveTextContent("Turn around");
+  });
+});
+
 describe("arriving", () => {
   it("stopped at the end is there, even with a last turn a few feet before it", async () => {
     const left = { meters: 900 };

@@ -93,8 +93,8 @@ in both themes, checked by test.
 Type: Plus Jakarta Sans (body), Outfit (display titles, ride numbers). The five sizes of
 small-screen-v2 §1 plus the ride scale of §5. Numbers use `font-variant-numeric: tabular-nums`.
 
-Space: 4 · 8 · 12 · 16 · 24 · 32. Radius: `--og-radius-control` 12, `--og-radius-card` 16,
-`--og-radius-sheet` 20, `--og-radius-pill` 999. Shadow: `--og-shadow-float` (map controls,
+Space: 4 · 8 · 12 · 16 · 24 · 32. Radius (2026-12-25): `--og-radius-control` 12, `--og-radius-card` 18,
+`--og-radius-sheet` 26, `--og-radius-pill` 999. Shadow: `--og-shadow-float` (map controls,
 floating cards) and `--og-shadow-sheet`. Nothing else.
 
 Breakpoints (only these): phone `< 761px`, tablet `761–1180px`, desktop `≥ 1181px`, plus
@@ -142,6 +142,18 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-25 The sheet’s glass sits on its own background layer. A filter on the sheet itself clipped the map controls in landscape and on desktop. The desktop home pictures now show Where to and the location arrow on the map.
+
+- 2026-12-25 Recovery on the home and Library. Keep a map retry visible, show failed saves and plans in the sheet, and leave saved rides available when the catalog fails. At phone widths a weather warning gives up its sky icon to leave room for Where to.
+
+- 2026-12-25 Glass and rounder corners (owner: "rounded corners, glass theme, sleek, super aesthetic", and no
+  "slop"). The glass is real now: chrome over the map is 74% fill with a 22px blur, panels that hold sentences
+  and ride numbers 88% (Night 72% / 86%), a white top highlight and a hairline edge. The home's ride sheet is
+  that dense glass, so the map shows through at its edge and words stay at full ink. Corners grow everywhere:
+  controls 12, cards 18, sheets 26. Shadows are softer and wider, and sheets move on the iPhone's own curve
+  (280 ms). The ride question's choices are hairline outlines like the ride cards, the picked one filled, and
+  a weather warning stays a glass pill with its glyph and words in red instead of a red slab. Reduced transparency,
+  or a browser with no blur, still turns all of it solid.
 - 2026-12-25 The home, less blocky (owner: "I don't like how blocky it all looks and feels"). No new look: the
   locked rules above, applied where the redesigned home had drifted. The pills and round buttons over the map wear
   the glass fill, edge and soft shadow (§2) instead of solid slabs with a heavy shadow (no blur: at 96% fill it
@@ -691,6 +703,9 @@ the primary button.
 - 2026-12-25: **A finger that moves on was dragging.** The hold menu goes when the holding finger moves the map, so its mark never stands on the wrong place and the next swipe is not swallowed.
 - 2026-12-25: **A kept ride knows its ways home.** "Keep for no signal" also stores the early ways home, so a ride started with no signal has them. They stand in only until the router has been asked today, and a closure check older than half a day says its age.
 - 2026-12-25: **What needs signal is one line.** The ride's menu names it in a single plain row, not in three dead buttons.
+- 2026-12-25: **The hold menu stands under the map, not on it.** On a phone it takes the foot of the screen, over the ride's own sheet, so the held spot stays in sight and a small phone shows every row without scrolling.
+- 2026-12-25: **On the line is not the same as riding it.** A rider who goes back the way they came is told once, after 100 m, on the card and by voice: "Turn around". Still going back at 480 m, they mean it and get another way. Turned for home before the far end of an out-and-back road, they are simply on their way home.
+- 2026-12-25: **No U-turns in traffic.** A ride that turns round in the road is sent round the block when that costs three minutes or less, and a corner overshot by a few hundred metres is cut off. A U-turn stays only at a stop, or where no other road goes there.
 
 ## Open proposals
 

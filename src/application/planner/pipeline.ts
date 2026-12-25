@@ -684,8 +684,9 @@ export function runCandidatePipeline(
   const headingPreferred = loopHeadingPreferredIndexes(candidates, input.loopHeading);
   const budgetPreferred = input.recommendationDetourCap === undefined || input.discoveryTimebox !== undefined ? null :
     new Set(candidates.flatMap((candidate, index) => candidate.durationSeconds <= recommendationBaseline * input.recommendationDetourCap! ? [index] : []));
-  const selectionPreferred =
-    drawnPreferredIndexes(candidates, input.sketch) ?? intersectPreferred(headingPreferred, timeboxPreferred) ?? budgetPreferred;
+  const selectionPreferred = drawnPreferredIndexes(candidates, input.sketch)
+    ?? preferThroughLoops(candidates, intersectPreferred(headingPreferred, timeboxPreferred), input.discoveryTimebox)
+    ?? budgetPreferred;
   const maximumScore = candidates.reduce(
     (maximum, candidate) => Math.max(maximum, rankingValue(candidates.indexOf(candidate))),
     0,
@@ -779,7 +780,8 @@ export function runCandidatePipeline(
   // higher-scoring loop is still a choice, but never the recommendation.
   const keptInBox = timeboxPreferredIndexes(kept, input.discoveryTimebox);
   const keptOnHeading = loopHeadingPreferredIndexes(kept, input.loopHeading);
-  const keptPreferred = drawnPreferredIndexes(kept, input.sketch) ?? intersectPreferred(keptOnHeading, keptInBox);
+  const keptPreferred = drawnPreferredIndexes(kept, input.sketch)
+    ?? preferThroughLoops(kept, intersectPreferred(keptOnHeading, keptInBox), input.discoveryTimebox);
   const recommendationPick = hasRecommendation
     ? kept.map((candidate, index) => ({ index, value: boundedRecommendation(candidates.indexOf(candidate)) }))
       .filter(entry => entry.value !== null && (keptPreferred === null || keptPreferred.has(entry.index)))
@@ -910,4 +912,23 @@ export function timeboxPreferredIndexes(
       difference === closest ? [index] : [],
     ),
   );
+}
+
+/** Keep time and heading first. A confirmed through ride beats a U-turn;
+ * missing directions are never evidence of a clean ride. */
+function preferThroughLoops(
+  candidates: readonly PipelineCandidate[],
+  preferred: ReadonlySet<number> | null,
+  timebox: DiscoveryTimebox | undefined,
+): ReadonlySet<number> | null {
+  if (timebox === undefined || preferred === null) return preferred;
+  const through = new Set<number>();
+  let turnBack = false;
+  for (const index of preferred) {
+    const turns = candidates[index]?.instructions;
+    if (!turns?.length) continue;
+    if (turns.some((turn) => turn.maneuver === "uturn")) turnBack = true;
+    else through.add(index);
+  }
+  return turnBack && through.size > 0 ? through : preferred;
 }

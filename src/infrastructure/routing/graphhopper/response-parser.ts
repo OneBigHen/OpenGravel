@@ -248,6 +248,10 @@ function instructionManeuver(
     case 2:
     case 3:
       return "right";
+    case -8:
+    case 8:
+    case -98:
+      return "uturn";
     default:
       return undefined;
   }
@@ -286,8 +290,29 @@ function roundaboutExitNumber(exitNumber: number | undefined): number | undefine
   return exitNumber;
 }
 
+/** The engine's U-turns: to the left, to the right, and (after a point ridden through) either. */
+export const U_TURN_SIGNS: ReadonlySet<number | undefined> = new Set([-8, 8, -98]);
+/** The rider has not set off yet, and may be facing either way. */
+const NOT_SET_OFF_METERS = 3;
+
+/**
+ * A ride's first words can be "make a U-turn", or "continue" and then that 2 m
+ * in. Before setting off it only says which way to head.
+ */
+function headingOff(instructions: readonly GraphHopperInstruction[]): readonly GraphHopperInstruction[] {
+  let ridden = 0;
+  if (instructions.length < 2) return instructions;
+  return instructions.map((instruction) => {
+    const before = ridden;
+    ridden += instruction.distance ?? 0;
+    return before <= NOT_SET_OFF_METERS && U_TURN_SIGNS.has(instruction.sign)
+      ? { ...instruction, sign: 0, text: (instruction.text ?? "").replace(/^make a u-?turn/i, "Continue") }
+      : instruction;
+  });
+}
+
 function toInstructions(path: GraphHopperPath): readonly ProviderInstruction[] {
-  return (path.instructions ?? []).map((instruction) => {
+  return headingOff(path.instructions ?? []).map((instruction) => {
     const maneuver = instructionManeuver(instruction.sign);
     const geometryIndex = instruction.interval?.[0];
     const roadName = instruction.street_name || instruction.street_ref || instruction.street_name;

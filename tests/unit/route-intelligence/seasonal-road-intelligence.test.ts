@@ -4,7 +4,7 @@ import { buildRoadOpeningCalendar } from "@/application/route-intelligence/openi
 import { roadAuthorityEffect } from "@/application/route-intelligence/policy";
 import type { RoadAuthorityRecord } from "@/application/route-intelligence/types";
 import { parseDcnrSeasonalRoads } from "@/infrastructure/route-intelligence/pa-dcnr/dcnr-seasonal-source";
-import { parsePgcSeasonalRoads } from "@/infrastructure/route-intelligence/pa-pgc/pgc-source";
+import { createPgcSeasonalRoadsSource, parsePgcSeasonalRoads } from "@/infrastructure/route-intelligence/pa-pgc/pgc-source";
 import { parseNjWmaRoads } from "@/infrastructure/route-intelligence/nj-wma/wma-road-source";
 
 const geometry = { type: "line" as const, coordinates: [{ lon: -75.9, lat: 40.55 }, { lon: -75.89, lat: 40.56 }] };
@@ -145,4 +145,22 @@ describe("NJ Fish & Wildlife WMA roads", () => {
     });
     expect(parsed.map((item) => item.motorcycleAccess?.status)).toEqual(["open", "closed", "unknown"]);
   });
+});
+
+it("keeps known PGC restrictions from a truncated corridor without claiming coverage", async () => {
+  const urls: string[] = [];
+  const source = createPgcSeasonalRoadsSource({ fetch: async (url) => {
+    urls.push(String(url));
+    return Response.json({ exceededTransferLimit: true, features: [
+      { properties: { OBJECTID: 3, USE_TYPE: "A" }, geometry: { type: "LineString", coordinates: [[-76, 40.5], [-75.9, 40.6]] } },
+    ] });
+  } });
+  const box = { west: -76.65, east: -74.97, south: 40.2, north: 41.31 };
+  for (let i = 0; i < 2; i++) {
+    const result = await source.snapshot(box, new AbortController().signal);
+    expect(result.covered).toEqual([]);
+    expect(result.records[0]?.motorcycleAccess?.status).toBe("closed");
+  }
+  expect(urls).toHaveLength(1);
+  expect(new URL(urls[0]!).searchParams.get("orderByFields")).toBe("USE_TYPE ASC,OBJECTID ASC");
 });

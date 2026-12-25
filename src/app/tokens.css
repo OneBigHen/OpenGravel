@@ -37,26 +37,25 @@
   --og-press: color-mix(in srgb, var(--og-ink) 6%, transparent);
   --og-scrim: rgb(15 26 21 / 36%);
 
-  --og-shadow-float: 0 1px 2px rgb(15 26 21 / 10%), 0 8px 24px -4px rgb(15 26 21 / 16%);
+  --og-shadow-float: 0 1px 2px rgb(15 26 21 / 6%), 0 12px 32px -10px rgb(15 26 21 / 24%);
   --og-shadow-action: 0 1px 2px rgb(23 37 46 / 18%), 0 6px 12px -8px rgb(23 37 46 / 36%);
 
-  /* Glass (DESIGN.md §2, v4): every surface that sits on the map or on the
-     topo backdrop is frosted. --og-glass for chrome (tab bar, search, map
-     buttons), --og-glass-dense for sheets and cards that hold sentences and
-     ride numbers. Text on either stays at full ink. */
-  --og-glass: hsl(42 47% 96% / 96%);
-  --og-glass-dense: hsl(42 47% 96% / 98%);
-  --og-glass-blur: blur(10px) saturate(105%);
-  --og-glass-edge: rgb(23 37 46 / 16%);
-  --og-glass-highlight: inset 0 1px 0 hsl(0 0% 100% / 70%);
-  --og-glass-shadow: 0 1px 2px hsl(155 35% 7% / 8%), 0 10px 30px -6px hsl(155 35% 7% / 16%);
+  /* Glass (DESIGN.md §2): --og-glass for chrome on the map, --og-glass-dense for
+     panels with sentences and ride numbers. Text on either stays at full ink. */
+  /* 2026-12-25 (owner): real frosted glass, chrome 74%, panels with words 88%. */
+  --og-glass: hsl(42 45% 98% / 74%);
+  --og-glass-dense: hsl(42 45% 98% / 88%);
+  --og-glass-blur: blur(22px) saturate(170%);
+  --og-glass-edge: rgb(23 37 46 / 10%);
+  --og-glass-highlight: inset 0 1px 0 hsl(0 0% 100% / 80%);
+  --og-glass-shadow: 0 1px 2px hsl(155 35% 7% / 6%), 0 14px 36px -12px hsl(155 35% 7% / 26%);
   --og-glass-well: rgb(23 37 46 / 6%);
 
   /* The page backdrop behind non-map screens: a quiet topographic sheet so
      the glass has terrain to frost (public/textures/topo.svg). */
   --og-topo-ink: rgb(23 37 46 / 12%);
   --og-backdrop-wash: radial-gradient(100% 85% at 0% 0%, hsl(30 45% 72% / 34%), transparent 65%);
-  --og-shadow-sheet: 0 -1px 0 rgb(15 26 21 / 8%), 0 -8px 28px rgb(15 26 21 / 10%);
+  --og-shadow-sheet: 0 -1px 0 rgb(15 26 21 / 5%), 0 -12px 40px -8px rgb(15 26 21 / 18%);
 
   /* The map's palette (read by the MapLibre host). */
   --og-map-ink: #17252e;
@@ -108,20 +107,20 @@
   --og-press: color-mix(in srgb, var(--og-ink) 8%, transparent);
   --og-scrim: rgb(0 0 0 / 55%);
 
-  --og-shadow-float: 0 1px 2px rgb(0 0 0 / 40%), 0 10px 28px -4px rgb(0 0 0 / 50%);
+  --og-shadow-float: 0 1px 2px rgb(0 0 0 / 35%), 0 14px 36px -10px rgb(0 0 0 / 60%);
   --og-shadow-action: 0 2px 5px rgb(0 0 0 / 28%), 0 8px 18px -8px rgb(0 0 0 / 45%);
 
-  --og-glass: hsl(203 27% 13% / 95%);
-  --og-glass-dense: hsl(203 27% 13% / 98%);
-  --og-glass-blur: blur(10px) saturate(105%);
-  --og-glass-edge: rgb(240 238 229 / 14%);
-  --og-glass-highlight: inset 0 1px 0 hsl(145 25% 92% / 7%);
+  --og-glass: hsl(203 30% 12% / 72%);
+  --og-glass-dense: hsl(203 30% 12% / 86%);
+  --og-glass-blur: blur(22px) saturate(160%);
+  --og-glass-edge: rgb(240 238 229 / 12%);
+  --og-glass-highlight: inset 0 1px 0 hsl(145 25% 92% / 9%);
   --og-glass-shadow: 0 1px 2px hsl(0 0% 0% / 30%), 0 12px 32px -6px hsl(0 0% 0% / 45%);
   --og-glass-well: rgb(240 238 229 / 7%);
 
   --og-topo-ink: rgb(176 195 203 / 12%);
   --og-backdrop-wash: radial-gradient(105% 80% at 0% 0%, hsl(209 32% 27% / 46%), transparent 68%);
-  --og-shadow-sheet: 0 -1px 0 rgb(255 255 255 / 6%), 0 -8px 28px rgb(0 0 0 / 40%);
+  --og-shadow-sheet: 0 -1px 0 rgb(255 255 255 / 6%), 0 -12px 40px -8px rgb(0 0 0 / 55%);
 
   /* Night cartography: the route and pins sit on a dark basemap. */
   --og-map-ink: #f6efe0;
@@ -173,10 +172,10 @@
   --og-space-5: 24px;
   --og-space-6: 32px;
 
-  /* Radius. */
-  --og-radius-control: 8px;
-  --og-radius-card: 12px;
-  --og-radius-sheet: 18px;
+  /* Radius (2026-12-25): rounder, the way an iPhone draws its own controls. */
+  --og-radius-control: 12px;
+  --og-radius-card: 18px;
+  --og-radius-sheet: 26px;
   --og-radius-pill: 999px;
 
   /* Touch. */
@@ -187,10 +186,11 @@
   --og-focus-ring: var(--og-primary-text);
   --og-focus-width: 2px;
   --og-focus-offset: 2px;
-  --og-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --og-press-scale: 0.97;
-  --og-dur-fast: 140ms;
-  --og-dur-base: 220ms;
+  /* The iPhone's own sheet curve: quick to start, long soft landing. */
+  --og-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --og-press-scale: 0.96;
+  --og-dur-fast: 160ms;
+  --og-dur-base: 280ms;
 
   /* Safe areas, readable by stylesheets and the camera-fit code. */
   --og-safe-top: env(safe-area-inset-top, 0px);
