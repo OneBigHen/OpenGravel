@@ -28,6 +28,7 @@ import { createHttpPlaceSearch } from "@/application/geocoding/place-search";
 import {
   prepareRecordingFromPlanner,
   RIDE_FOCUS_PATH,
+  routeLineOrNull,
   startFreeRideFromPlanner,
   startBreadcrumbFromPlanner,
   ANOTHER_RIDE_OPEN,
@@ -378,7 +379,10 @@ export function PlannerClient({
         // paused as it does after a reload (ride-handoff-marker.ts).
         settleAutoStart(String(request.rideId));
         blurFocusedField();
-        markRideHandoff();
+        // A resumed session may have rerouted since this plan was drawn.
+        const line = outcome.outcome === "resumed" ? null : around?.line ??
+          (request.routeGeometryRef === null ? null : routeLineOrNull(planningSessionStore.getState().geometry, request.routeGeometryRef));
+        markRideHandoff(Date.now(), line === null ? null : { sessionId: outcome.sessionId, line });
         publishTelemetryIntent(existingSessionId === null ? "ride_started" : "ride_resumed", existingSessionId === null ? { source: "rider" } : {});
         router.push(RIDE_FOCUS_PATH);
       }

@@ -470,6 +470,15 @@ afterEach(() => {
 });
 
 describe("dark chrome and honest states", () => {
+  it("keeps the route visible while opening and while a ready map still waits for paint", async () => {
+    const { store } = await harness();
+    const line = [{ lat: 40, lon: -75 }, { lat: 41, lon: -76 }];
+    act(() => store.setState({ status: "loading", routeLine: line, routeLineAvailable: true }));
+    expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
+    act(() => store.setState({ status: "ready", mapReady: true }));
+    expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
+  });
+
   it("keeps the sheet open for a moment after the initial paused recovery is resumed", async () => {
     const { store } = await harness({ autoResume: false });
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "open");

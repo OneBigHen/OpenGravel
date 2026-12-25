@@ -159,6 +159,7 @@ import { RECORDING_STOP_ASK_MS, recordingRowCopy, stopFollowingHint } from "@/ui
 
 
 export interface RideFocusProps {
+  readonly openingLine?: readonly Coordinate[] | null;
   readonly store: StoreApi<RideFocusStore>;
   /** Kept rides (R3-7): with no signal, says whether this line is one. */
   readonly ridePacks?: RidePackLookup;
@@ -343,6 +344,7 @@ function positionAgeText(ageMs: number | null): string {
 }
 
 export function RideFocus({
+  openingLine,
   store,
   mapHostFactory,
   basemap = "empty",
@@ -890,7 +892,7 @@ export function RideFocus({
           layers={mapLayers}
         />
       )}
-      {mapReady ? null : <RouteOutline line={availableRouteLine} />}
+      <RouteOutline line={availableRouteLine} />
     </div>
   );
 
@@ -947,7 +949,7 @@ export function RideFocus({
   if (status === "loading" || (status === "ready" && viewModel === null)) {
     return (
       <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-layout={next ? "next" : undefined}>
-        <RideOpening message={statusMessage} />
+        <RideOpening message={statusMessage} line={routeLineAvailable ? availableRouteLine : openingLine} />
       </main>
     );
   }

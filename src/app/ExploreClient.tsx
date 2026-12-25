@@ -243,7 +243,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
     });
     // "Ride to the start": the planner starts the ride by itself and the ride
     // screen plans the way there (approach-request.ts).
-    if (options.fromHere === true) requestApproach(String(opened.rideId));
+    if (options.fromHere === true) requestApproach(String(opened.rideId), { preview: entry.geometry });
     // "Ride this" from far away: the rider looks at it on the map first, and
     // Start then routes them to the start instead of asking again.
     else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar });

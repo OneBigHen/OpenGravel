@@ -361,6 +361,8 @@ const SATELLITE_ID = "og-satellite";
 const RADAR_TILE_SOURCE_ID = "ogv-radar-tiles";
 
 interface MapLibreMap {
+  resize?(): void;
+  triggerRepaint?(): void;
   getCanvas(): HTMLCanvasElement;
   getCanvasContainer(): HTMLElement;
   getBounds(): { toArray(): readonly (readonly [number, number])[] };
@@ -976,8 +978,9 @@ export async function createMapLibreHost(
   }
   /** The published load health; `loading` until an attempt says otherwise. */
   let status: MapLoadStatus = { state: "loading", reason: null };
-  /** Unattended recoveries spent by this host: one, ever (4.0s). */
+  /** Unattended recoveries per load (4.0s). */
   let automaticRetries = 0;
+  let lostInBackground: HostAttempt | null = null;
   /** The renderer attempt currently mounted, or `null` while booting or failed. */
   let attempt: HostAttempt | null = null;
   /** The imported renderer module; `null` until — or unless — it arrives. */
@@ -3263,7 +3266,7 @@ export async function createMapLibreHost(
   }
 
   function markPainted(current: HostAttempt): void {
-    if (disposed || attempt !== current) return;
+    if (disposed || attempt !== current || current === lostInBackground) return;
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "true");
   }
 
@@ -3318,8 +3321,33 @@ export async function createMapLibreHost(
    * fresh context is built in a fresh child, never a revived one.
    */
   function onContextLost(): void {
-    if (disposed) return;
+    if (disposed || attempt === null || lostInBackground === attempt) return;
+    const painted = container.getAttribute(MAP_PAINTED_ATTRIBUTE) === "true";
+    container.setAttribute(MAP_PAINTED_ATTRIBUTE, "false");
+    if (document.visibilityState === "hidden") {
+      // iOS can reclaim WebGL while the ride keeps recording. A new canvas
+      // cannot draw in the background and may itself be reclaimed there.
+      lostInBackground = attempt;
+      clearWatchdog(attempt);
+      // A separate suspension after a successful paint is a new loss.
+      // A failed replacement still gets no further automatic attempts.
+      if (painted && status.state === "ready") automaticRetries = 0;
+      return;
+    }
     failAttempt("context-lost");
+  }
+
+  function onVisibilityChange(): void {
+    if (disposed || document.visibilityState !== "visible" || attempt === null) return;
+    if (lostInBackground === attempt) {
+      lostInBackground = null;
+      failAttempt("context-lost");
+      return;
+    }
+    // WebKit can discard the displayed frame without losing the context.
+    // Keep the existing camera, tiles and ride when the canvas is intact.
+    attempt.map.resize?.();
+    attempt.map.triggerRepaint?.();
   }
 
   /** Rebuilds the map on the token-free basemap after Mapbox refused a request. */
@@ -3516,6 +3544,7 @@ export async function createMapLibreHost(
     // A new renderer has painted nothing yet.
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "false");
     if (disposed) return;
+    lostInBackground = null;
     const replacing = attempt !== null;
     teardownAttempt(attempt);
     attempt = null;
@@ -4001,6 +4030,7 @@ export async function createMapLibreHost(
       cameraListeners.clear();
       errorListeners.clear();
       statusListeners.clear();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("offline", onDeviceOffline);
       signalWatch.dispose();
       const current = attempt;
@@ -4042,6 +4072,7 @@ export async function createMapLibreHost(
   }
   // Connectivity is a live fact, not a start-up one: the map is built once and
   // has to survive the signal disappearing underneath it.
+  document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("offline", onDeviceOffline);
   // Two independent StrictMode creates can both be past the first claim sweep;
   // sweeping again after the await keeps "one host per container" true whichever
