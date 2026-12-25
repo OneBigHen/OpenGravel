@@ -2,11 +2,11 @@
    With no room for all three the miles wrap out of sight, never the name. */
 :root { --og-kept: rgb(15 107 77); --og-on-kept: rgb(255 255 255); --og-map-kept: rgb(143 240 200); }
 :root[data-theme="night"] { --og-kept: rgb(38 208 152); --og-on-kept: rgb(8 33 24); --og-map-kept: rgb(38 208 152); }
-.og-next .og-next__clock .og-next__keep { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 0 7px; height: 44px; min-width: 0; overflow: hidden; line-height: 44px; margin-left: auto; padding: 0 14px 0 12px; border-radius: var(--og-radius-pill); background: var(--og-surface-2); color: var(--og-ink); font-weight: 700; }
+.og-next .og-next__clock .og-next__keep { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: 0 7px; height: 44px; min-width: 0; overflow: hidden; line-height: 44px; margin-left: auto; padding: 0 14px 0 12px; border-radius: var(--og-radius-pill); background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); color: var(--og-ink); font-weight: 700; }
 .og-next__keep span { max-width: calc(100% - 19px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .og-next .og-next__clock .og-next__keep b { flex: none; color: var(--og-ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .og-next__keep i { flex: none; width: 12px; height: 12px; border: 2.5px solid currentColor; border-radius: var(--og-radius-pill); }
-.og-next .og-next__clock .og-next__keep[data-kept] { background: var(--og-kept); color: var(--og-on-kept); }
+.og-next .og-next__clock .og-next__keep[data-kept] { background: var(--og-kept); box-shadow: none; color: var(--og-on-kept); }
 .og-next__keep span::first-letter { text-transform: uppercase; }
 .og-next .og-next__clock .og-next__keep[data-kept] b { color: inherit; }
 .og-next__keep[data-kept] i { background: currentColor; }
