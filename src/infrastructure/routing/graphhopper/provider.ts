@@ -37,6 +37,7 @@
  * treat their evidence as thinner rather than pretending nothing happened.
  */
 
+import { MAX_PROVIDER_SKETCH_CORRIDOR_POINTS } from "@/application/planner/route-provider";
 import type {
   ProviderCandidateSet,
   ProviderCapabilities,
@@ -44,11 +45,11 @@ import type {
   ProviderRouteRequest,
   RouteCandidateProvider,
 } from "@/application/planner/route-provider";
-import { followRideRequest, rideWithoutDeadEnds } from "@/application/planner/keep-ride";
 import type { Coordinate } from "@/domain/ride/types";
 import { boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
 import { haversine } from "@/domain/geometry/analysis";
-import { cumulativeMeters } from "@/domain/sketch/snap";
+import { lineSketch, rideWithoutDeadEnds } from "@/domain/sketch/follow-line";
+import { cumulativeMeters, routeShareNearLine } from "@/domain/sketch/snap";
 import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import { GRAPHHOPPER_ENGINE_PROFILES } from "./profiles";
 import {
@@ -153,6 +154,12 @@ const isNodeCapError = (caught: unknown): boolean =>
  */
 const LOOP_RESEED_ATTEMPTS = 2;
 const LOOP_RESEED_STEP = 1_000_003;
+/** A loop with its dead end cut off is the same ride when this share of it runs this near the first one, with no gap. */
+const MENDED_SAME_SHARE = 0.97;
+const MENDED_NEAR_METERS = 30;
+const MENDED_JOIN_GAP_METERS = 1;
+/** A ride that is mostly its dead end is not worth mending. */
+const MENDED_LEAST_LEFT = 0.75;
 /**
  * The quick first answer of a loop makes correction calls and dead-end re-asks
  * only while the answer is still quick. The full plan that follows keeps every
@@ -185,6 +192,18 @@ type PostRouteArguments = [
 interface RouteAttempt {
   readonly response: Response;
   readonly payload: GraphHopperResponse;
+}
+
+/** The rider's own request, led along `line` instead of looking for a loop. */
+function followingRequest(request: ProviderRouteRequest, line: readonly Coordinate[]): ProviderRouteRequest {
+  const following: { -readonly [Key in keyof ProviderRouteRequest]: ProviderRouteRequest[Key] } = {
+    ...request,
+    options: { ...request.options, includeAlternatives: false },
+    sketch: lineSketch(line, MAX_PROVIDER_SKETCH_CORRIDOR_POINTS),
+  };
+  delete following.discovery;
+  delete following.keepLine;
+  return following;
 }
 
 /** Options for {@link createGraphHopperProvider}. */
@@ -739,7 +758,7 @@ export function createGraphHopperProvider(
         return { answer: best, scale: bestScale, ...(heading === undefined ? {} : { heading }) };
       };
 
-      const followLine = async (sent: ProviderRouteRequest): Promise<SeedAnswer> => {
+      const followLine = async (sent: ProviderRouteRequest): Promise<SeedAnswer & { readonly joinGapMeters: number }> => {
         const routed = await routeSketch({
           request: sent,
           wirePoints: hosted === undefined
@@ -757,7 +776,7 @@ export function createGraphHopperProvider(
             };
           },
         });
-        return { paths: [routed.path], engineVersion: routed.engineVersion, degraded: routed.degraded };
+        return { paths: [routed.path], engineVersion: routed.engineVersion, degraded: routed.degraded, joinGapMeters: routed.joinGapMeters };
       };
 
       const lineOf = (answer: SeedAnswer): readonly Coordinate[] =>
@@ -776,25 +795,40 @@ export function createGraphHopperProvider(
        * A good loop with one dead end on it is still a good loop: the dead end
        * is cut off its line and the engine follows the rest (State College,
        * 2026-12-24: 23 miles of gravel were thrown away for one 400 m stub).
-       * `null` when the result is not a clean loop of the asked length; it is
-       * judged as the loop it is, never as a line the rider drew.
+       * It has to come back as that same ride. The loop search kept to roads a
+       * followed line is not held to (`og_through`, mapped dirt), so anything
+       * else is `null`, and so is an answer later than `stopAt`.
        */
-      const mended = async (answer: SeedAnswer): Promise<SeedAnswer | null> => {
+      const mended = async (answer: SeedAnswer, stopAt: () => number): Promise<SeedAnswer | null> => {
         // A loop through chosen stops or roads may ride a dead end to reach one of them.
-        if (request.discovery === undefined || request.stops.length + request.shaping.length + (request.roadSpans?.length ?? 0) > 0) return null;
+        const { discovery } = request;
+        if (discovery === undefined || request.stops.length + request.shaping.length + (request.roadSpans?.length ?? 0) > 0) return null;
         const line = lineOf(answer);
         const rest = rideWithoutDeadEnds(line);
         if (rest === null) return null;
-        const path = answer.paths[0];
+        // What is left takes at most the whole time, and by its share of the length about this much.
+        const time = answer.paths[0]?.time ?? 0;
         const share = (cumulativeMeters(rest).at(-1) ?? 0) / Math.max(1, cumulativeMeters(line).at(-1) ?? 0);
-        const expected = { ...answer, paths: [{ ...path, time: (path?.time ?? 0) * share }] };
-        if (timeMiss(expected) > 0) return null;
+        if (share < MENDED_LEAST_LEFT || time < (discovery.targetMinutes - discovery.toleranceMinutes) * 60_000) return null;
+        if (time * share > (discovery.targetMinutes + discovery.toleranceMinutes) * 60_000) return null;
+        const left = stopAt() - Date.now();
+        if (left <= 0) return null;
+        let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-          const again = await followLine(followRideRequest(request, { line: rest, stopsAlong: [] }));
-          return !retraces(again) && timeMiss(again) === 0 ? again : null;
+          const again = await Promise.race([
+            followLine(followingRequest(request, rest)),
+            new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), left); }),
+          ]);
+          const same = again !== null && !retraces(again) && timeMiss(again) === 0 &&
+            again.joinGapMeters <= MENDED_JOIN_GAP_METERS &&
+            closedSpotsOn(again.paths, closedSpots).length === 0 &&
+            routeShareNearLine(lineOf(again), rest, MENDED_NEAR_METERS) >= MENDED_SAME_SHARE;
+          return same ? again : null;
         } catch (caught) {
           if (signal.aborted) throw caught;
           return null;
+        } finally {
+          clearTimeout(timer);
         }
       };
       // A loop that rides down a dead-end road and back, or that its
@@ -825,8 +859,8 @@ export function createGraphHopperProvider(
           firstFailure = caught;
         }
         if (first !== undefined && (options.reseedDeadEndLoops === false || hosted !== undefined || consider(first.answer))) return first.answer;
-        if (first !== undefined && Date.now() < until(FIRST_ANSWER_RESEED_BUDGET_MS)() && retraces(first.answer)) {
-          const clean = await mended(first.answer);
+        if (first !== undefined && retraces(first.answer)) {
+          const clean = await mended(first.answer, until(FIRST_ANSWER_RESEED_BUDGET_MS));
           if (clean !== null) return clean;
         }
         for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS; attempt += 1) {
@@ -879,12 +913,10 @@ export function createGraphHopperProvider(
         if (seed === undefined || options.reseedDeadEndLoops === false || hosted !== undefined || !retraces(first.answer)) {
           return first.answer;
         }
-        if (Date.now() < stopAt()) {
-          const clean = await mended(first.answer);
-          if (clean !== null) {
-            fitted = true;
-            return clean;
-          }
+        const clean = await mended(first.answer, stopAt);
+        if (clean !== null) {
+          fitted = true;
+          return clean;
         }
         // A loop is re-asked for a dead end only when it fits the ride time:
         // one its corrections could not fit is passed over anyway, and around

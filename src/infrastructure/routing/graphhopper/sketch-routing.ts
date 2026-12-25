@@ -20,6 +20,7 @@
  * here invents geometry; every point is the engine's.
  */
 
+import { haversine } from "@/domain/geometry/analysis";
 import type { ProviderRouteRequest } from "@/application/planner/route-provider";
 import type { Coordinate } from "@/domain/ride/types";
 import {
@@ -122,6 +123,8 @@ export interface SketchRoutingReport {
 
 export interface SketchRoutingResult extends SketchChunkAnswer {
   readonly report: SketchRoutingReport;
+  /** The widest gap between the end of one chunk and the start of the next: two sides of a divided road. */
+  readonly joinGapMeters: number;
 }
 
 interface PlacedPoint {
@@ -242,6 +245,14 @@ function shiftIntervals(
   offset: number,
 ): GraphHopperDetailInterval[] {
   return intervals.map(([from, to, value]) => [from + offset, to + offset, value] as const);
+}
+
+function widestJoinGap(paths: readonly GraphHopperPath[]): number {
+  const ends = paths.map(coordinates).map((line) => ({ first: line[0], last: line.at(-1) }));
+  return Math.max(0, ...ends.slice(1).map(({ first }, at) => {
+    const last = ends[at]?.last;
+    return first === undefined || last === undefined ? Number.POSITIVE_INFINITY : haversine(last, first);
+  }));
 }
 
 /**
@@ -433,5 +444,6 @@ export async function routeSketch(input: {
     engineVersion: answers[0]?.engineVersion ?? "",
     degraded: answers.some((answer) => answer.degraded),
     report: { chunks: chunks.length, spursDropped, anchorsAdded },
+    joinGapMeters: widestJoinGap(answers.map((answer) => answer.path)),
   };
 }

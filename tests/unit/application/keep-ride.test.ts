@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { followRideRequest, rideWithoutDeadEnds, rideWithStops } from "@/application/planner/keep-ride";
+import { followRideRequest, rideWithStops } from "@/application/planner/keep-ride";
 import type { ProviderRouteRequest } from "@/application/planner/route-provider";
 import { haversine } from "@/domain/geometry/analysis";
 import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import type { Coordinate } from "@/domain/ride/types";
+import { rideWithoutDeadEnds } from "@/domain/sketch/follow-line";
 
 const start = { lat: 40, lon: -75 };
 /** About 11 km north, 8.5 km east, and back round to the start. */
