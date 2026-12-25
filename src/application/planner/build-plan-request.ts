@@ -28,6 +28,7 @@
 
 import { deepFreeze } from "@/domain/util/freeze";
 import type { GeometryPayload } from "@/domain/geometry/types";
+import { haversine } from "@/domain/geometry/analysis";
 import type { GeometryRef } from "@/domain/ride/ids";
 import { validateRideIntent } from "@/domain/ride/validate";
 import type {
@@ -37,10 +38,12 @@ import type {
   SurfaceIntent,
   TimeIntent,
 } from "@/domain/ride/types";
-import type {
-  ProviderRoadSpan,
-  ProviderRouteRequest,
-  ProviderRouteOptions,
+import { pointInRing } from "./avoid-area-geometry";
+import {
+  MAX_PROVIDER_AVOID_RINGS,
+  type ProviderRoadSpan,
+  type ProviderRouteRequest,
+  type ProviderRouteOptions,
 } from "./route-provider";
 
 /** The internal profile used until the profile policy lands (Task 2.2/3.1). */
@@ -84,6 +87,21 @@ export interface PlanRequestVersions {
   readonly routePolicy: string;
   readonly graph: string;
   readonly evidence: string;
+}
+
+/** A ride does not go this far from its own places. */
+const RING_REACH_METERS = 200_000;
+
+/**
+ * The rider's private marks that matter to this ride, in the order given. One
+ * the ride starts, stops or ends in cannot be kept clear of, and says nothing
+ * about the rest of them.
+ */
+export function ringsInReach(rings: readonly (readonly Coordinate[])[], places: readonly Coordinate[], most: number): readonly (readonly Coordinate[])[] {
+  return rings
+    .filter((ring) => ring.length > 0 && !places.some((place) => pointInRing(place, ring)))
+    .filter((ring) => places.some((place) => haversine(place, ring[0]!) <= RING_REACH_METERS))
+    .slice(0, Math.max(0, most));
 }
 
 /** Everything the builder needs from the outside world. */
@@ -416,9 +434,8 @@ export async function buildProviderRequest(
     }
   }
 
-  for (const ring of context.extraAvoidRings ?? []) {
-    avoidPolygons.push(ring.map(copyCoordinate));
-  }
+  const places = [origin, destination, ...intent.stops.map(({ coordinate }) => coordinate)];
+  avoidPolygons.push(...ringsInReach(context.extraAvoidRings ?? [], places, MAX_PROVIDER_AVOID_RINGS - avoidPolygons.length).map((ring) => ring.map(copyCoordinate)));
 
   // Road spans are resolved here for the same reason avoid areas are: the
   // server holds no store, so the browser is the side that can turn a span's

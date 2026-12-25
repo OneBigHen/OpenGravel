@@ -19,6 +19,7 @@ import { useStore } from "zustand";
 
 import { drawnRoutesKey, sceneExtent, type MapExtent } from "@/application/map/build-map-scene";
 import type { MapIntent, MapObjectRef, MapPointAction } from "@/application/map/types";
+import { rideRoadViaPoints } from "@/application/map-layers";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { selectedOfflineRoute } from "@/application/offline/selected-offline-route";
 import { fitWords, homeByOf, homeFit, isOver, ONE_STOP_MINUTES, setHomeBy, stoppedMinutes, subscribeHomeBy } from "@/application/planner/home-by";
@@ -32,6 +33,7 @@ import { longestUnpaved, onLine, stretchExtent, type Stretch } from "@/applicati
 import { milesWords } from "@/application/planner/surface-facts";
 import { chainage, pointAlong } from "@/application/ride-session/rejoin-splice";
 import { distanceToRideStartMeters, needsApproach, settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
+import { lineOfRoad, NO_NAME, roadAt, type RideRoad } from "@/application/roads/marked-roads";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
 import { buildSketchCorridor } from "@/application/planner/sketch-corridor";
@@ -57,6 +59,8 @@ import { aboveSheet } from "@/ui/next/useDrawFromHome";
 import type { BackBy } from "@/ui/next/useFreshHome";
 import { askAgain, askLabel, askOf, firstAsk, isBlank, isOwn, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
 import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
+import { neverWarning, type SavedRoadsAsk } from "@/ui/next/RoadMarks";
+import { useRoadMarks } from "@/ui/next/useRoadMarks";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { RideOpening } from "@/ui/ride/RideOpening";
 import {
@@ -85,6 +89,8 @@ const NO_SKETCH = { onDone: (): void => undefined };
 /** What a finger held on the map offers; a ride on the map can take the spot in as a stop. */
 const HOLD_ROWS = { finish: "Ride here", loop: "Loops from here" } as const;
 const HOLD_ROWS_ON_A_RIDE = { finish: "Ride here", stop: "Add as a stop", loop: "Loops from here" } as const;
+/** A finger covers this much of the screen; zoomed far out or in, it still means a road and not a county. */
+const [FINGER_PX, HELD_LEAST_METERS, HELD_MOST_METERS] = [24, 60, 800];
 /** "8.4", "48": a ride's whole length. */
 const tripMiles = (meters: number): string => { const miles = meters / METERS_PER_MILE; return miles >= 10 ? String(Math.round(miles)) : miles.toFixed(1); };
 /** A shorter stretch off the pavement is not worth a tag on the map. */
@@ -199,8 +205,8 @@ export function NextPlanner({
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
-  const { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, replaced, otherWay, locating, asking: setting, failure, tooFar } = useRideAsk({
-    document, rideDocumentStore, planningSessionStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring,
+  const { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, replaced, rideWithout, otherWay, locating, asking: setting, failure, tooFar } = useRideAsk({
+    document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
   });
@@ -375,12 +381,35 @@ export function NextPlanner({
   const spotFrom = riderPosition?.coordinate ?? start ?? undefined;
   const placeSearch = composerSearch?.port;
   const spotNames = useMemo(() => (placeSearch === undefined ? undefined : { reverse: placeSearch.reverse, ...(spotFrom === undefined ? {} : { from: spotFrom }) }), [placeSearch, spotFrom]);
+  // The rider's own roads: saved, or never again.
+  const lines = useMemo(() => rides.map(({ line }) => line), [rides]);
+  const rideMarks = useRoadMarks({ lines, without: exactLine || ride === undefined ? undefined : (said, undo) => { setLevel("low"); void rideWithout(said, chosenLine, undo); } });
+  const { marks, mark } = rideMarks;
+  const neverOn = useMemo(() => neverWarning(marks, chosenLine), [marks, chosenLine]);
+  const instructions = ride?.instructions;
+  /** The ride's road under a finger, near enough on this zoom to be the one meant. */
+  const heldRoad = useCallback((at: Coordinate): RideRoad | null => {
+    const view = seen.current;
+    const within = view === null ? HELD_LEAST_METERS : Math.min(HELD_MOST_METERS, Math.max(HELD_LEAST_METERS, ((view.maxLat - view.minLat) * 111_320 * FINGER_PX) / Math.max(1, window.innerHeight)));
+    return roadAt(chosenLine, instructions, at, within);
+  }, [chosenLine, instructions]);
+  const rowsAt = useCallback((at: Coordinate, named: boolean) => {
+    const rows = ride === undefined ? HOLD_ROWS : HOLD_ROWS_ON_A_RIDE;
+    if (named) return rows;
+    const held = heldRoad(at);
+    return held === null ? { ...rows, never: "Stay away from this spot" } : { ...rows, like: `Save ${held.name ?? "this road"}`, never: `Never ride ${held.name ?? "this road"} again` };
+  }, [ride, heldRoad]);
   const onHold = useCallback((action: MapPointAction, at: Coordinate, name?: string): void => {
     setLevel("low");
+    if (action === "like" || action === "never") {
+      const held = heldRoad(at);
+      mark(action, held?.name ?? null, held === null ? [at] : lineOfRoad(chosenLine, held));
+      return;
+    }
     if (action === "finish") void goTo(name === undefined ? at : { id: `map:${name}`, label: name, name, context: "", coordinate: at, provider: "map" });
     else if (action === "loop") void ask(askAgain(document), "any", at);
     else if (action === "stop") joinStop(at, name);
-  }, [goTo, ask, joinStop, document, setLevel]);
+  }, [goTo, ask, joinStop, document, setLevel, heldRoad, mark, chosenLine]);
 
   // --- start ----------------------------------------------------------------
   const rideHandoff = useMemo(() => buildRideHandoff({
@@ -430,6 +459,15 @@ export function NextPlanner({
     ...(sharing !== null ? [() => setSharing(null)] : []), ...(finding !== null ? [() => setFinding(null)] : []), ...(asking ? [() => setAsking(false)] : []),
     ...(level !== "low" && !wide ? [() => setLevel("low")] : []),
   ]);
+  // A trip of the rider's own takes the road in; loops are asked for again, along it.
+  const joinsRoads = ride !== undefined && (!loop || document.title !== null);
+  const rideSaved: SavedRoadsAsk["onRide"] = ({ name, line }) => {
+    setFinding(null);
+    setLevel("low");
+    const ends = joinsRoads && start !== null ? rideRoadViaPoints(line.map(({ lon, lat }) => [lon, lat] as const), [start.lon, start.lat]) : null;
+    if (ends !== null) { joinRoad({ lon: ends[0][0], lat: ends[0][1] }, { lon: ends[1][0], lat: ends[1][1] }, name ?? NO_NAME); return; }
+    void ask(currentAsk, "any", undefined, undefined, { name: name ?? NO_NAME, line });
+  };
   const inRide = useMemo(() => document.intent.stops.flatMap(({ label }) => label ?? []), [document.intent.stops]);
   const shareName = fullName(words[chosen]);
   const shareSource = useMemo(() => (activeRoute === null || shareName === "" ? null : {
@@ -471,7 +509,7 @@ export function NextPlanner({
       <h1 className="og-visually-hidden">OpenGravel</h1>
       <div className="og-next__map">
         {handing ? null : <LayeredMap layers={layers} mapStyleInSheet scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" basemap={basemap}
-          onPointAction={onHold} pointRows={ride === undefined ? HOLD_ROWS : HOLD_ROWS_ON_A_RIDE} {...(spotNames === undefined ? {} : { spotNames })}
+          onPointAction={onHold} pointRows={rowsAt} {...(spotNames === undefined ? {} : { spotNames })}
           insets={insets} fitKey={fitKey} fitExtent={looking?.extent ?? fitExtent} onViewport={(extent) => { seen.current = extent; }} rideRevision={document.revision} retryToken={mapRetryToken}
           onLoadStatus={(status) => plannerUiStore.getState().setMapLoadStatus(status)}
           {...(assetBasePath === undefined ? {} : { assetBasePath })} />}
@@ -484,8 +522,10 @@ export function NextPlanner({
         <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
       </header>
       {/* The open ride's own Resume stands on its card; with no card (no signal, nothing planned) this is the way back. */}
-      {rideOpen && (!rideStart.resuming || (ride === undefined && !restoring)) ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
-        : replaced !== null && !waiting ? <button type="button" className="og-next__resume" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced}</span></button> : null}
+      {rideMarks.told !== null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{rideMarks.told.text}</span>{rideMarks.told.undo === null ? null : <button type="button" onClick={rideMarks.told.undo}>Undo</button>}</div>
+        : rideOpen && (!rideStart.resuming || (ride === undefined && !restoring)) ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
+        : replaced?.said != null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{replaced.said}</span><button type="button" onClick={() => { setLevel("low"); goBack(); }}>Undo</button></div>
+        : replaced !== null && !waiting ? <button type="button" className="og-next__resume" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced.name}</span></button> : null}
 
       <section ref={sheetRef} className="og-next__sheet" data-side={wide || undefined} aria-label="Rides" onPointerDownCapture={() => keepShown.current()}
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
@@ -516,6 +556,7 @@ export function NextPlanner({
                   <span>{surfaceLine(ride.card).replace(/^[a-z]/, (letter) => letter.toUpperCase())}</span>
                   {fit === null || home === null || fit.verdict === "fits" ? null : <span data-testid="next-fit" data-tone="warn">{fitWords(fit, home)}</span>}
                   {kept === null || keptWarning(verdicts[chosen], kept.name) === null ? null : <span data-testid="next-kept-warning" data-tone="warn">{keptWarning(verdicts[chosen], kept.name)}</span>}
+                  {neverOn === null ? null : <span data-testid="next-never-warning" data-tone="warn">{neverOn}</span>}
                   {warningFor(ride.card.durationSeconds) === null ? words[chosen]!.reason === "" ? null : <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
                   {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
                 </span>
@@ -572,7 +613,7 @@ export function NextPlanner({
         </div>
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
-            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit} onKeepDrawing={() => onDraw("extend")} onShowStretch={showStretch}
+            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit} onKeepDrawing={() => onDraw("extend")} onShowStretch={showStretch} roads={rideMarks}
             onTurnRound={rideStart.resuming || exactLine || planning || !canTurnRound(document.intent) ? undefined : (line) => { setLevel("low"); void turnRound(line, activeRoute.geometry); }}
             readRides={readRides} backBy={backBy} onTakeHome={rideStart.resuming || exactLine || planning ? undefined : (line) => { setLevel("low"); void takeHome(line, activeRoute.geometry); }}
             onAddStop={joinStop} onFindStop={composerSearch === undefined ? undefined : () => setFinding("stop")} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id, chosenLine); }} /> : null}
@@ -582,7 +623,7 @@ export function NextPlanner({
       {sharing !== null && shareSource !== null && shareService !== undefined ? (sharing === "panel"
         ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
-      {finding !== null && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => setFinding(null)}
+      {finding !== null && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => setFinding(null)} saved={{ marks, joins: joinsRoads, onRide: rideSaved }}
         roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(null); joinRoad(entry, exit, name); } }}
         ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", onTheWay: !loop || document.title !== null,
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); joinStop(place.coordinate, place.name); } }}

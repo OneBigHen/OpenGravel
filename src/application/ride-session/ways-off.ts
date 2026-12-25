@@ -11,8 +11,8 @@
 
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { RideRepositoryPort } from "@/application/persistence/ride-repository";
-import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
-import type { ProviderCandidate, ProviderRouteRequest } from "@/application/planner/route-provider";
+import { currentAvoidRings } from "@/application/persistence/marked-road-repository";
+import { MAX_PROVIDER_AVOID_RINGS, type ProviderCandidate, type ProviderRouteRequest } from "@/application/planner/route-provider";
 import { surfaceRunSpans } from "@/application/roads/engine-road-evidence";
 import { haversine } from "@/domain/geometry/analysis";
 import { isKeptStretch } from "@/domain/road/spans";
@@ -68,7 +68,8 @@ const REACHES: readonly number[] = [1_200, 4_000];
 const MIN_SAVED_SECONDS = 15 * 60;
 /** A way around that adds more than this is another ride. */
 const MAX_ADDED_METERS = 40_000;
-const MAX_RINGS = 14;
+/** Spots along one stretch to stay off. */
+const MAX_SPOTS = 12;
 /** A way that is back here on the ride so soon has turned round. */
 const BEHIND_METERS = 250;
 const FURTHER_METERS = 2_000;
@@ -189,7 +190,7 @@ export function unpavedAhead(runs: readonly { readonly from: number; readonly to
 export function spotsAlong(line: readonly Coordinate[], { fromMeters, toMeters }: { readonly fromMeters: number; readonly toMeters: number }): readonly (readonly Coordinate[])[] {
   const chain = chainage(line);
   const [from, to] = [fromMeters + 60, toMeters - 60];
-  const count = Math.max(1, Math.min(MAX_RINGS - 2, Math.ceil((to - from) / 250)));
+  const count = Math.max(1, Math.min(MAX_SPOTS, Math.ceil((to - from) / 250)));
   return Array.from({ length: count }, (_, index) => squareAround(pointAlong(line, chain, from + ((to - from) * (index + 0.5)) / count).coordinate));
 }
 
@@ -238,7 +239,7 @@ export function createWaysOff(deps: {
       // The ride's own bike, limits and avoided places; not its stops and kept roads, which this leaves out on purpose.
       const built = await buildRerouteRequest(
         { currentPosition: line[0]!, authoredIntent: { ...intent, stops: [], shaping: [], sketch: null, roadSpans: intent.roadSpans.filter(({ mode }) => mode === "avoid") }, remainingStopIds: [], completedStopIds: [] },
-        { requestId: `way-off-${attempt}`, includeAlternatives: false, profileFor, extraAvoidRings: currentRiderReportRings(), resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null },
+        { requestId: `way-off-${attempt}`, includeAlternatives: false, profileFor, extraAvoidRings: currentAvoidRings({ places: [line[0]!, line.at(-1)!], ownLine: line }), resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null },
       );
       if (!built.ok) throw new Error("A way could not be asked for on this ride's terms.");
       const turns = turnAlongs(planned, chain);
@@ -252,7 +253,7 @@ export function createWaysOff(deps: {
         const candidate = await deps.provider.candidates({
           ...request,
           originHeadingDegrees: bearingOf(line[leave.segmentIndex]!, line[leave.segmentIndex + 1]!),
-          avoidPolygons: [...request.avoidPolygons, ...stayOff].slice(-MAX_RINGS),
+          avoidPolygons: [...request.avoidPolygons.slice(0, MAX_PROVIDER_AVOID_RINGS - stayOff.length), ...stayOff],
         }, signal).then(pickOf, (caught: unknown) => {
           // "There is no such road" is an answer. Silence is not, and is never passed off as one.
           if (NO_SUCH_WAY.has((caught as { readonly code?: unknown } | null)?.code)) return undefined;

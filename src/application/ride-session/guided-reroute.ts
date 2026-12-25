@@ -11,6 +11,7 @@
  */
 
 import type { GeometryStore } from "@/application/geometry/geometry-store";
+import { currentAvoidRings, ringsOffMarkedRoads } from "@/application/persistence/marked-road-repository";
 import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
 import type { RideRepositoryPort } from "@/application/persistence/ride-repository";
 import { nextPassAlong } from "@/application/map-layers/along";
@@ -347,7 +348,7 @@ export function createGuidedReroutePlanner(deps: {
    * The ride's own request (profile, options, bike limits, avoid areas and the
    * rider's reported spots); only its endpoints change per way back.
    */
-  async function rideRequest(navigation: SessionNavigationState, position: Coordinate, intent: RideIntent, planningGeneration: number): Promise<ProviderRouteRequest | null> {
+  async function rideRequest(navigation: SessionNavigationState, position: Coordinate, intent: RideIntent, ownLine: readonly Coordinate[], planningGeneration: number): Promise<ProviderRouteRequest | null> {
     const built = await buildRerouteRequest(
       {
         currentPosition: position,
@@ -359,7 +360,8 @@ export function createGuidedReroutePlanner(deps: {
         requestId: `reroute-${planningGeneration}`,
         includeAlternatives: false,
         profileFor,
-        extraAvoidRings: currentRiderReportRings(),
+        // The line already being ridden is not refused for a road the rider would rather not ride.
+        extraAvoidRings: currentAvoidRings({ places: [position], ownLine }),
         resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null,
       },
     );
@@ -387,7 +389,7 @@ export function createGuidedReroutePlanner(deps: {
     const start = line[0];
     if (position === null || start === undefined || line.length < 2) return null;
     if (instructions?.some((instruction) => instruction.geometryIndex === undefined || instruction.geometryIndex >= line.length) === true) return null;
-    const request = await rideRequest(navigation, position, args.intent, planningGeneration);
+    const request = await rideRequest(navigation, position, args.intent, line, planningGeneration);
     if (request === null) return null;
     deps.provider.beginAttempt({
       rideId: navigation.plan.rideId,
@@ -471,7 +473,7 @@ export function createGuidedReroutePlanner(deps: {
     if (position === null || planned === null) return null;
     const chain = chainage(route.line);
     const total = chain.at(-1) ?? 0;
-    const request = await rideRequest(navigation, position, args.intent, planningGeneration);
+    const request = await rideRequest(navigation, position, args.intent, route.line, planningGeneration);
     if (request === null) return null;
 
     const matched = Math.min(total, Math.max(0, route.alongMeters));
@@ -608,7 +610,7 @@ export function createGuidedReroutePlanner(deps: {
     const line = route.line;
     const chain = chainage(line);
     const total = chain.at(-1) ?? 0;
-    const request = await rideRequest(navigation, position, args.intent, planningGeneration);
+    const request = await rideRequest(navigation, position, args.intent, route.line, planningGeneration);
     if (request === null) return null;
 
     const matched = Math.min(total, Math.max(0, route.alongMeters));
@@ -808,7 +810,8 @@ export function createGuidedReroutePlanner(deps: {
 
     if (addedStops.length > 0) lastRejoin = { planningGeneration, connectorStart: position };
     const detours: readonly RerouteDetour[] = input.followLine === true ? [] : [...addedStops, ...(input.detour === undefined ? [] : [input.detour])];
-    const requestFor = (withoutKept: boolean) => buildRerouteRequest(
+    const marks = ringsOffMarkedRoads({ places: [position], ownLine: input.route?.line ?? input.aheadLine });
+    const requestFor = (withoutKept: boolean, withoutMarks = false) => buildRerouteRequest(
       {
         withoutKept,
         currentPosition: position,
@@ -825,7 +828,7 @@ export function createGuidedReroutePlanner(deps: {
         includeAlternatives: false,
         profileFor,
         // The rider's own reported spots stay avoided on the way home too.
-        extraAvoidRings: currentRiderReportRings(),
+        extraAvoidRings: [...currentRiderReportRings(), ...(withoutMarks ? [] : marks)],
         resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null,
       },
     );
@@ -839,13 +842,22 @@ export function createGuidedReroutePlanner(deps: {
       planningGeneration,
     });
     const usable = (candidate: ProviderCandidate | undefined): candidate is ProviderCandidate => candidate !== undefined && candidate.geometry.length >= 2;
-    let chosen = built.throughKept
+    let chosen = built.throughKept || marks.length > 0
       ? await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal).then(pickOf, () => undefined)
       : pickOf(await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal));
     if (input.signal.aborted) throw input.signal.reason;
+    if (!usable(chosen) && marks.length > 0) {
+      // A road the rider would rather not ride is given up before the way back is, and before a road they keep.
+      built = await requestFor(!built.throughKept, true);
+      if (!built.ok) return { status: "unavailable", reason: "constraints-unresolved" };
+      chosen = built.throughKept
+        ? await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal).then(pickOf, () => undefined)
+        : pickOf(await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal));
+      if (input.signal.aborted) throw input.signal.reason;
+    }
     if (!usable(chosen) && built.throughKept) {
       // A closed road can make the one the rider keeps out of reach. A way back matters more than that road.
-      built = await requestFor(true);
+      built = await requestFor(true, true);
       if (!built.ok) return { status: "unavailable", reason: "constraints-unresolved" };
       chosen = pickOf(await deps.provider.candidates(withRiderHeading(built.request, navigation), input.signal));
       if (input.signal.aborted) throw input.signal.reason;

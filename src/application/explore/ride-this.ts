@@ -28,7 +28,7 @@
  * reads it, and it expires if it is never read.
  */
 
-import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
+import { currentAvoidRings } from "@/application/persistence/marked-road-repository";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { CatalogEntry } from "@/application/explore/catalog";
 import { createExploreDerivative, parseCatalogEntry, sourceKindForEntry } from "@/application/explore/catalog";
@@ -122,7 +122,7 @@ export interface PreparedRoute {
 
 /** The rider's own closed gates and rough spots, as one comparable value. */
 function reportedSpots(): string {
-  const rings = currentRiderReportRings();
+  const rings = currentAvoidRings({ places: [] });
   return rings.length === 0 ? "" : JSON.stringify(rings);
 }
 

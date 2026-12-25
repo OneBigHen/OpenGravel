@@ -1,7 +1,8 @@
 /** Device-only storage for the rider's own roads (`marked-roads.ts`). Nothing here leaves the phone. */
 
 import { MARKED_ROADS_STORAGE_KEY } from "@/application/persistence/local-data-keys";
-import { parseMarkedRoads, stayOffRings, withMark, type MarkedRoad, type RoadMark } from "@/application/roads/marked-roads";
+import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
+import { parseMarkedRoads, stayOffRings, withMark, type MarkedRoad, type RoadMark, type StayOffRide } from "@/application/roads/marked-roads";
 import type { Coordinate } from "@/domain/ride/types";
 
 const NONE: readonly MarkedRoad[] = [];
@@ -49,5 +50,8 @@ export function forgetRoad(id: string): boolean {
   return save(markedRoads().filter((road) => road.id !== id));
 }
 
-/** The squares every plan on this phone stays out of. */
-export const currentStayOffRings = (): readonly (readonly Coordinate[])[] => stayOffRings(markedRoads());
+/** What keeps a ride between these places off the roads never wanted. */
+export const ringsOffMarkedRoads = (ride: StayOffRide): readonly (readonly Coordinate[])[] => stayOffRings(markedRoads(), ride);
+
+/** All a plan on this phone stays out of: spots reported lately, then roads never wanted again. */
+export const currentAvoidRings = (ride: StayOffRide): readonly (readonly Coordinate[])[] => [...currentRiderReportRings(), ...ringsOffMarkedRoads(ride)];

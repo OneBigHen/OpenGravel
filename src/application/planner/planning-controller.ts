@@ -107,6 +107,8 @@ export interface PlanningRequestContext {
    * made again without them (`rider-report-plan-status.ts` says so).
    */
   readonly riderReportRings?: () => readonly (readonly Coordinate[])[];
+  /** Squares along the roads they never want again, for a ride between these places. */
+  readonly markedRoadRings?: (places: readonly Coordinate[]) => readonly (readonly Coordinate[])[];
 }
 
 /**
@@ -168,6 +170,8 @@ export interface BeginPlanningInput {
    * it (a stop, its time): that same ride is the first answer (`keep-ride`).
    */
   readonly keepLine?: readonly Coordinate[];
+  /** The same question on other terms (a road ruled out), not a wish for other loops. */
+  readonly sameLoops?: boolean;
 }
 
 /**
@@ -492,9 +496,10 @@ interface Run {
   readonly roleHints: Map<string, { readonly bestRide: boolean; readonly lowerWorkload: boolean }>;
   cancelled: boolean;
   finished: boolean;
-  /** Rider-report boxes in this attempt's request; 0 when none or after the retry. */
+  /** Rider-report boxes in this attempt's request; 0 when none or after the retry without them. */
   reportRingCount: number;
-  reportRetried: boolean;
+  /** The same for the roads the rider never wants again, given up first. */
+  markRingCount: number;
   input: BeginPlanningInput;
   /** Resolves `begin`; called exactly once per run. */
   readonly closed: () => void;
@@ -658,7 +663,8 @@ class PlanningSessionController implements PlanningController {
       settledAt: null,
     };
     const askKey = `${input.rideId}:${input.rideRevision}`;
-    const asked = this.asks.get(askKey) ?? 0;
+    const before = this.asks.get(askKey) ?? 0;
+    const asked = input.sameLoops === true ? Math.max(0, before - 1) : before;
     this.asks.set(askKey, asked + 1);
     const closed = closedSignal();
     const run: Run = {
@@ -677,7 +683,7 @@ class PlanningSessionController implements PlanningController {
       cancelled: false,
       finished: false,
       reportRingCount: 0,
-      reportRetried: false,
+      markRingCount: 0,
       input,
       closed: closed.close,
       deadline: null,
@@ -923,10 +929,21 @@ class PlanningSessionController implements PlanningController {
    * Launching
    * ------------------------------------------------------------------ */
 
-  private async launch(run: Run, input: BeginPlanningInput, skipReports = false): Promise<void> {
+  /** A road the rider would rather not ride is given up before a gate they found closed. */
+  private async launch(run: Run, input: BeginPlanningInput, skip: "nothing" | "marks" | "marks-and-reports" = "nothing"): Promise<void> {
     let built: PlanRequestResult;
     let reportRings: readonly (readonly Coordinate[])[] = [];
-    if (!skipReports) {
+    let markRings: readonly (readonly Coordinate[])[] = [];
+    if (skip === "nothing") {
+      try {
+        const { start, finish, stops } = input.intent;
+        markRings = this.requestContext.markedRoadRings?.([start, finish, ...stops].flatMap((place) => (place === null ? [] : [place.coordinate]))) ?? [];
+      } catch {
+        markRings = [];
+      }
+    }
+    run.markRingCount = markRings.length;
+    if (skip !== "marks-and-reports") {
       try {
         reportRings = this.requestContext.riderReportRings?.() ?? [];
       } catch {
@@ -934,11 +951,11 @@ class PlanningSessionController implements PlanningController {
       }
     }
     run.reportRingCount = reportRings.length;
-    if (!skipReports) setRiderReportPlanStatus({ avoided: reportRings.length, couldNotAvoid: false });
+    if (skip !== "marks-and-reports") setRiderReportPlanStatus({ avoided: reportRings.length, couldNotAvoid: false });
     try {
       built = await buildProviderRequest(input.intent, {
         resolveGeometry: this.requestContext.resolveGeometry,
-        ...(reportRings.length === 0 ? {} : { extraAvoidRings: reportRings }),
+        ...(reportRings.length + markRings.length === 0 ? {} : { extraAvoidRings: [...reportRings, ...markRings] }),
         ...(this.requestContext.profileFor === undefined
           ? {}
           : { profileFor: this.requestContext.profileFor }),
@@ -1195,19 +1212,18 @@ class PlanningSessionController implements PlanningController {
       if (this.state.committed !== null) {
         this.settle(run, "ready");
       } else if (
-        run.reportRingCount > 0 &&
-        !run.reportRetried &&
+        run.reportRingCount + run.markRingCount > 0 &&
         run.answered.size > 0 &&
         run.candidates.length === 0
       ) {
-        // The engine answered but found nothing with the rider's spots avoided:
-        // plan again without them and say so, instead of failing the plan.
-        run.reportRetried = true;
+        // The engine answered but found nothing with the rider's roads and spots
+        // avoided: plan again without them and say so, instead of failing the plan.
+        const skip = run.markRingCount > 0 && run.reportRingCount > 0 ? "marks" : "marks-and-reports";
         run.answered.clear();
         run.answeredCodes.clear();
         run.answeredMessages.clear();
-        setRiderReportPlanStatus({ avoided: 0, couldNotAvoid: true });
-        void this.launch(run, run.input, true);
+        if (skip === "marks-and-reports") setRiderReportPlanStatus({ avoided: 0, couldNotAvoid: run.reportRingCount > 0 });
+        void this.launch(run, run.input, skip);
       } else {
         this.fail(run, this.normalizeFailure(run));
       }

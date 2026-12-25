@@ -6,6 +6,7 @@ import type { PlaceMatch } from "@/application/geocoding/place-search";
 import type { Coordinate } from "@/domain/ride/types";
 import { GoodRoads, type GoodRoadsAsk } from "@/ui/next/GoodRoads";
 import { Icon } from "@/ui/next/icons";
+import { SavedRoads, type SavedRoadsAsk } from "@/ui/next/RoadMarks";
 import { RidesNamed } from "@/ui/next/RidesNamed";
 import { PlaceSearchField } from "@/ui/planner/PlaceSearchField";
 import type { ComposerPlaceSearch } from "@/ui/planner/usePlannerPlaces";
@@ -48,10 +49,12 @@ export function townNamed(query: string, places: readonly PlaceMatch[]): PlaceMa
 }
 
 /** "Where to?": type a place or tap a kind of stop, pick one, and it is where the ride goes, or a stop on the one there is. */
-export function WhereTo({ search, from, roads, ride, onGo, onClose }: {
+export function WhereTo({ search, from, saved, roads, ride, onGo, onClose }: {
   readonly search: ComposerPlaceSearch;
   /** Where the rider is, or where the ride starts. */
   readonly from: Coordinate | undefined;
+  /** The roads the rider saved. */
+  readonly saved?: SavedRoadsAsk | undefined;
   /** Set while there is a ride for a road to go in. */
   readonly roads?: GoodRoadsAsk | undefined;
   readonly ride?: JoinRide | undefined;
@@ -118,6 +121,7 @@ export function WhereTo({ search, from, roads, ride, onGo, onClose }: {
           {joining && offRide !== null && asked !== "" ? <p className="og-next__told" role="status">{offRide}</p> : null}
         </div>
         {asked === "" || joining ? null : <RidesNamed query={asked} from={near} />}
+        {saved === undefined ? null : <SavedRoads {...saved} from={near} />}
         {roads === undefined ? null : <GoodRoads {...roads} />}
       </div>
     </dialog>

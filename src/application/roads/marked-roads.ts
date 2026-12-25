@@ -12,7 +12,8 @@ import { chainage, nearestAlong, pointAlong } from "@/application/ride-session/r
 import { cutLine, fewerPoints, piecesOf } from "@/application/planner/keep-stretch";
 import { shortRoad } from "@/application/planner/ride-set";
 import { haversine } from "@/domain/geometry/analysis";
-import { DEFAULT_SPAN_EVALUATION_POLICY, isNearRoute, metersRidden } from "@/domain/road/spans";
+import { boxesIntersect, boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
+import { DEFAULT_SPAN_EVALUATION_POLICY, distanceToLineMeters, metersRidden } from "@/domain/road/spans";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteInstruction } from "@/domain/route/types";
 
@@ -90,16 +91,38 @@ export function squareRing(point: Coordinate, halfSideMeters: number): readonly 
   return [{ lon: west, lat: south }, { lon: east, lat: south }, { lon: east, lat: north }, { lon: west, lat: north }, { lon: west, lat: south }];
 }
 
-/** The squares that keep rides off the roads never wanted. */
-export function stayOffRings(roads: readonly MarkedRoad[]): readonly (readonly Coordinate[])[] {
-  return roads.filter(({ mark }) => mark === "never").flatMap(({ line }) => {
-    if (line.length < 2) return line.map((point) => squareRing(point, SPOT_HALF_SIDE_METERS));
-    const chain = chainage(line);
-    const total = chain.at(-1)!;
-    const count = Math.max(1, Math.round(total / SPOT_EVERY_METERS));
-    // Never at its ends: those are junctions other roads need.
-    return Array.from({ length: count }, (_, index) => squareRing(pointAlong(line, chain, ((index + 0.5) * total) / count).coordinate, ROAD_HALF_SIDE_METERS));
-  });
+export interface StayOffRide {
+  /** Where the ride starts, stops and ends. A road one of them is on has to be ridden to get there. */
+  readonly places: readonly Coordinate[];
+  /** The line already being ridden: what it takes of a marked road, the rider has seen and said yes to. */
+  readonly ownLine?: readonly Coordinate[];
+}
+
+/** A place this near a road is on it. */
+const ON_ROAD_METERS = 60;
+
+/** The squares that keep a ride off the roads never wanted, the nearest road first. */
+export function stayOffRings(roads: readonly MarkedRoad[], { places, ownLine }: StayOffRide): readonly (readonly Coordinate[])[] {
+  const reached = roads.flatMap(({ mark, line }) => {
+    if (mark !== "never" || line.length === 0) return [];
+    const away = Math.min(...places.map((place) => distanceToLineMeters(place, line)));
+    return away <= ON_ROAD_METERS ? [] : [{ line, away }];
+  }).sort((a, b) => (a.away === b.away ? 0 : a.away - b.away));
+  const rings = reached.flatMap(({ line }) => ringsAlong(line));
+  if (rings.length === 0 || ownLine === undefined || ownLine.length < 2) return rings;
+  const own = indexRoute(ownLine);
+  return rings.filter((ring) => ![middleOf(ring), ...ring].some((point) => own.passesWithin(point, 40)));
+}
+
+const middleOf = (square: readonly Coordinate[]): Coordinate => ({ lon: (square[0]!.lon + square[2]!.lon) / 2, lat: (square[0]!.lat + square[2]!.lat) / 2 });
+
+function ringsAlong(line: readonly Coordinate[]): readonly (readonly Coordinate[])[] {
+  if (line.length < 2) return line.map((point) => squareRing(point, SPOT_HALF_SIDE_METERS));
+  const chain = chainage(line);
+  const total = chain.at(-1)!;
+  const count = Math.max(1, Math.round(total / SPOT_EVERY_METERS));
+  // Never at its ends: those are junctions other roads need.
+  return Array.from({ length: count }, (_, index) => squareRing(pointAlong(line, chain, ((index + 0.5) * total) / count).coordinate, ROAD_HALF_SIDE_METERS));
 }
 
 const MEASURE = { ...DEFAULT_SPAN_EVALUATION_POLICY, coverageSampleMeters: 40 };
@@ -112,12 +135,13 @@ const NEARBY_METERS = 1_500;
 export function heldOff(roads: readonly MarkedRoad[], ride: readonly Coordinate[]): { readonly off: readonly string[]; readonly on: readonly { readonly name: string; readonly meters: number }[] } {
   const off = new Set<string>();
   const on = new Map<string, number>();
+  const box = ride.length === 0 ? null : boundingBoxOf(ride);
   for (const road of roads) {
-    if (road.mark !== "never" || road.line.length === 0) continue;
+    if (box === null || road.mark !== "never" || road.line.length === 0 || !boxesIntersect(padBox(boundingBoxOf(road.line), NEARBY_METERS), box)) continue;
     const name = roadName(road);
     const meters = road.line.length < 2 ? 0 : metersRidden(road.line, "either", ride, MEASURE);
-    if (meters >= RIDDEN_METERS || (road.line.length < 2 && isNearRoute(road.line[0]!, ride, SPOT_HALF_SIDE_METERS / 2))) on.set(name, (on.get(name) ?? 0) + meters);
-    else if (road.line.some((point) => isNearRoute(point, ride, NEARBY_METERS))) off.add(name);
+    if (meters >= RIDDEN_METERS || (road.line.length < 2 && distanceToLineMeters(road.line[0]!, ride) <= SPOT_HALF_SIDE_METERS / 2)) on.set(name, (on.get(name) ?? 0) + meters);
+    else if (road.line.some((point) => distanceToLineMeters(point, ride) <= NEARBY_METERS)) off.add(name);
   }
   return { off: [...off].filter((name) => !on.has(name)), on: [...on].map(([name, meters]) => ({ name, meters })) };
 }
