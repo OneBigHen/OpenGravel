@@ -11,8 +11,9 @@
 .og-next .maplibregl-ctrl-bottom-right { right: auto; left: 12px; }
 .og-next__top { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 10px) 14px auto; display: flex; gap: 8px; transition: opacity var(--og-dur-base); }
 .og-next[data-sheet="full"] .og-next__top { opacity: 0; pointer-events: none; visibility: hidden; }
-/* Over the live map: the glass fill, edge and soft shadow (DESIGN §2), not a solid slab with a heavy shadow. At 96% fill a blur would not show, so none is added. */
+/* Over the live map: frosted glass (DESIGN §2); the blur is the rule after this one, shared with the sheet. */
 .og-next .og-next__pill, .og-next .og-next__round { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border: 1px solid var(--og-glass-edge); border-radius: var(--og-radius-pill); background: var(--og-glass); color: var(--og-ink); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); }
+.og-next :is(.og-next__pill, .og-next__round, .og-next__sheet), .og-next__air .og-conditions__pill:not([data-tone="alert"]) { -webkit-backdrop-filter: var(--og-glass-blur); backdrop-filter: var(--og-glass-blur); }
 .og-next__top > :first-child { margin-right: auto; }
 .og-next .og-next__pill { min-width: 0; padding: 0 14px 0 16px; font-weight: 700; text-decoration: none; }
 .og-next__pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -23,7 +24,7 @@
 .og-next__resume { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 72px) 14px auto; padding: 14px 18px; border-radius: var(--og-radius-card); background: var(--og-ink); color: var(--og-surface); font-weight: 700; text-decoration: none; box-shadow: var(--og-shadow-float); }
 button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 48px; padding: 0 18px; border-radius: var(--og-radius-pill); color: var(--og-surface); font-weight: 700; }
 .og-next__resume span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.og-next__sheet { position: absolute; z-index: var(--og-z-sheet); inset: calc(var(--og-safe-top) + 12px) 0 0; display: flex; flex-direction: column; border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0; background: var(--og-surface); box-shadow: var(--og-shadow-sheet); transform: translateY(var(--og-next-y, calc(100% - 182px - var(--og-safe-bottom)))); transition: transform calc(var(--og-dur-base) * 1.5) var(--og-ease); }
+.og-next__sheet { position: absolute; z-index: var(--og-z-sheet); inset: calc(var(--og-safe-top) + 12px) 0 0; display: flex; flex-direction: column; border: 1px solid var(--og-glass-edge); border-bottom: 0; border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0; background: var(--og-glass-dense); box-shadow: var(--og-glass-highlight), var(--og-shadow-sheet); transform: translateY(var(--og-next-y, calc(100% - 182px - var(--og-safe-bottom)))); transition: transform calc(var(--og-dur-base) * 1.5) var(--og-ease); }
 .og-next__sheet[data-dragging="true"] { transition: none; }
 /* A finger anywhere on the head moves the sheet: left to itself, a phone keeps an up or down swipe for scrolling. */
 .og-next__sheet > div:not(.og-next__more) { touch-action: pan-x; }
