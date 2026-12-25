@@ -90,6 +90,11 @@ describe("a U-turn in the road", () => {
       { sign: 4, text: "Arrive at destination", distance: 0, time: 0, interval: [2, 2] },
     ] }, { providerId: "graphhopper", profile: "motorcycle_twisty", index: 0, engineVersion: "11.0" });
     expect(parsed.instructions?.[1]).toMatchObject({ text: "Continue onto Main Street", type: "continue", maneuver: "straight" });
+    const first = parseGraphHopperPath({ ...path(line, []), instructions: [
+      { sign: -98, text: "Make a U-turn onto Main Street", street_name: "Main Street", distance: 502, time: 1, interval: [0, 1] },
+      { sign: 4, text: "Arrive at destination", distance: 0, time: 0, interval: [2, 2] },
+    ] }, { providerId: "graphhopper", profile: "motorcycle_twisty", index: 0, engineVersion: "11.0" });
+    expect(first.instructions?.[0]).toMatchObject({ text: "Continue onto Main Street", type: "continue" });
   });
 
   it("keeps a timed loop to its time", () => {

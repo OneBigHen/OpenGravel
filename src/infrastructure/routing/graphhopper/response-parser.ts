@@ -296,15 +296,16 @@ export const U_TURN_SIGNS: ReadonlySet<number | undefined> = new Set([-8, 8, -98
 const NOT_SET_OFF_METERS = 30;
 
 /**
- * A start pinned a few metres down the road comes back as "continue, then make
- * a U-turn" with the first turn 2 m in. It only says which way to head off.
+ * A ride's first words can be "make a U-turn", or "continue" and then that 2 m
+ * in. Before setting off it only says which way to head.
  */
 function headingOff(instructions: readonly GraphHopperInstruction[]): readonly GraphHopperInstruction[] {
   let ridden = 0;
-  return instructions.map((instruction, index) => {
+  if (instructions.length < 2) return instructions;
+  return instructions.map((instruction) => {
     const before = ridden;
     ridden += instruction.distance ?? 0;
-    return index > 0 && before <= NOT_SET_OFF_METERS && U_TURN_SIGNS.has(instruction.sign)
+    return before <= NOT_SET_OFF_METERS && U_TURN_SIGNS.has(instruction.sign)
       ? { ...instruction, sign: 0, text: (instruction.text ?? "").replace(/^make a u-?turn/i, "Continue") }
       : instruction;
   });
