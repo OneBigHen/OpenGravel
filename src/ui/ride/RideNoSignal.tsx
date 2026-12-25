@@ -7,6 +7,7 @@
  */
 
 import "./ride-no-signal.css";
+import "./road-news.css";
 
 export function RideNoSignalChip({ kept }: { readonly kept: boolean }) {
   return (
@@ -20,12 +21,12 @@ const ROWS = ["Weather along the route", "Find gas or food", "New route from her
 
 export function RideNoSignalRows() {
   return (
-    <ul className="og-ride__no-signal-rows" data-testid="ride-no-signal-rows" aria-label="Needs signal">
+    <ul className="og-road-rows" data-testid="ride-no-signal-rows" aria-label="Needs signal">
       {ROWS.map((row) => (
         <li key={row}>
-          <button type="button" className="og-ride__no-signal-row" disabled aria-disabled="true">
-            <span>{row}</span>
-            <span className="og-ride__no-signal-why">No signal</span>
+          <button type="button" className="og-road-row" disabled aria-disabled="true">
+            <strong>{row}</strong>
+            <span>No signal</span>
           </button>
         </li>
       ))}

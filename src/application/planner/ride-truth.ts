@@ -398,7 +398,8 @@ function storedBikeLine(summary: string | undefined, bike: RideTruthBike | undef
   return { tone: "unknown", text: "Rough sections not checked for your bike yet" };
 }
 
-function storedCheckedLine(check: StoredRideTruthInput["check"]): RideTruthLine {
+/** What the road authorities answered for a line, in the words every ride uses. */
+export function storedCheckedLine(check: StoredRideTruthInput["check"]): RideTruthLine {
   if (check === "checking") return { tone: "unknown", text: "Checking for closures…" };
   if (check === null || check === undefined) return checkedLine({});
   // A planned route is never offered over these; a ready-made one is ridden as it is, so it is told.

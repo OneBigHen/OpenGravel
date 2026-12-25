@@ -68,7 +68,7 @@ describe("RideFuelLine — a guided ride", () => {
     // stop for fuel, and the one line that says what it counts.
     const block = screen.getByTestId("ride-fuel");
     expect(block).toHaveAttribute("data-tone", "unknown");
-    expect(block).toHaveClass("og-ride-fuel--compact");
+    expect(block).toHaveClass("og-road-rows");
     expect(screen.getByTestId("ride-fuel-filled-up")).toHaveTextContent("Filled up?");
     expect(screen.getByText("Tank range counts from here.")).toBeInTheDocument();
     // Unknown is never printed as a value, and no station is invented.

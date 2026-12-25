@@ -53,6 +53,7 @@ import type { MapLayersSource } from "@/application/map-layers";
 import type { Coordinate } from "@/domain/ride/types";
 
 import "./ride-fuel.css";
+import "./road-news.css";
 
 export interface RideFuelLineProps {
   /** Gas along the route ahead, nearest first (from the ride's own prefetch). */
@@ -225,32 +226,25 @@ export function RideFuelLine({
   if (line.tone === "unknown") {
     if (!canFill) return null;
     return (
-      <section
-        className="og-ride-fuel og-ride-fuel--compact"
-        data-testid="ride-fuel"
-        data-tone="unknown"
-        aria-label="Filled up"
-      >
-        <button
-          type="button"
-          className="og-ride-fuel__fill"
-          data-testid="ride-fuel-filled-up"
-          onClick={() => {
-            setOdometer(resetFuelOdometer);
-            setFilledNote(true);
-          }}
-        >
-          Filled up?
-        </button>
-        <p className="og-ride-fuel__hint">
-          {filledNote ? (
-            <span role="status" data-testid="ride-fuel-filled-note">
-              Range counted from here.
-            </span>
-          ) : (
-            "Tank range counts from here."
-          )}
-        </p>
+      <section className="og-road-rows" data-testid="ride-fuel" data-tone="unknown" aria-label="Filled up">
+        <div className="og-road-row">
+          <p>
+            {filledNote
+              ? <span role="status" data-testid="ride-fuel-filled-note">Range counted from here.</span>
+              : <span>Tank range counts from here.</span>}
+          </p>
+          <button
+            type="button"
+            className="og-ride__action"
+            data-testid="ride-fuel-filled-up"
+            onClick={() => {
+              setOdometer(resetFuelOdometer);
+              setFilledNote(true);
+            }}
+          >
+            Filled up?
+          </button>
+        </div>
       </section>
     );
   }

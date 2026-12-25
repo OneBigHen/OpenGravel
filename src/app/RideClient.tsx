@@ -23,6 +23,7 @@ import { createLocalStoragePlaceNames } from "@/infrastructure/storage/place-nam
 import { createRideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
 import { createFreeRideTelemetry, recordingPositionFromFix } from "@/application/ride-session/free-ride-telemetry";
 import { createGuidedReroutePlanner } from "@/application/ride-session/guided-reroute";
+import { createWaysOff } from "@/application/ride-session/ways-off";
 import { createLiveActivitySync, type LiveActivityInput } from "@/application/native/live-activity";
 import { followingManeuverOf, liveManeuverOf } from "@/application/ride-session/ride-focus-view-model";
 import { haptic } from "@/infrastructure/native/native-feel";
@@ -312,6 +313,8 @@ export function RideClient({
         geometry,
         provider: createClientRouteCandidateProvider(),
       }),
+      // Its own provider: looking ahead must never cancel a reroute.
+      waysOff: createWaysOff({ rides, geometry, provider: createClientRouteCandidateProvider() }),
       // Free Ride offers (#14): shared routes within a ride of here.
       rideOffers: true,
       loadOfferCatalog: async (near, signal) => {
