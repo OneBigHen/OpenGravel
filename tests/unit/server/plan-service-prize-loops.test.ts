@@ -343,7 +343,7 @@ describe("a ride whose stops changed", () => {
   const mirrored: ProviderCandidate = { ...farms, geometry: farms.geometry.map((point) => ({ ...point, lat: 2 * fixture.start.lat - point.lat })) };
   const stop = farms.geometry[Math.floor(farms.geometry.length / 2)]!;
   /** The router finds the rider's own ride only when it is asked to follow it. */
-  async function plan(request: ProviderRouteRequest, own: ProviderCandidate | null | (() => ProviderCandidate) = farms, other: ProviderCandidate = mirrored) {
+  async function plan(request: ProviderRouteRequest, own: ProviderCandidate | null | (() => ProviderCandidate | null) = farms, other: ProviderCandidate = mirrored) {
     const seen: ProviderRouteRequest[] = [];
     const provider: RouteCandidateProvider = {
       id: "test",
@@ -353,7 +353,8 @@ describe("a ride whose stops changed", () => {
         seen.push(asked);
         if (asked.sketch === undefined) return { candidates: [other] };
         if (own === null) throw new Error("no way along it");
-        return { candidates: [typeof own === "function" ? own() : own] };
+        const along = typeof own === "function" ? own() : own;
+        return { candidates: along === null ? [] : [along] };
       },
     };
     const result = await planRide(
@@ -362,7 +363,8 @@ describe("a ride whose stops changed", () => {
     );
     if (!result.ok) throw new Error(result.error.message);
     const { candidates, selectedRouteId } = result.bundle;
-    return { seen, candidates, lead: candidates.find((candidate) => candidate.id === selectedRouteId)?.geometry };
+    const notKept = [...new Set(candidates.flatMap(({ warnings }) => warnings.map(({ code }) => code).filter((code) => code.startsWith("kept-line"))))];
+    return { seen, candidates, notKept, lead: candidates.find((candidate) => candidate.id === selectedRouteId)?.geometry };
   }
   const kept: ProviderRouteRequest = { ...loopRequest("balanced"), stops: [stop], keepLine: farms.geometry.filter((_, at) => at % 2 === 0) };
   const quick = (request: ProviderRouteRequest): ProviderRouteRequest => ({ ...request, options: { ...request.options, includeAlternatives: false } });
@@ -423,5 +425,15 @@ describe("a ride whose stops changed", () => {
   it("plans a ride through the stop as before when that ride cannot be had", async () => {
     expect((await plan(kept, null)).lead).toEqual(mirrored.geometry);
     expect((await plan(quick(kept), null)).lead).toEqual(mirrored.geometry);
+  });
+
+  it("says so when it is another ride, and tells no answer from no way", async () => {
+    expect((await plan(kept)).notKept).toEqual([]);
+    expect((await plan(loopRequest("balanced"))).notKept).toEqual([]);
+    for (const request of [kept, quick(kept)]) {
+      expect((await plan(request, null)).notKept).toEqual(["kept-line-unanswered"]);
+      expect((await plan(request, () => null)).notKept).toEqual(["kept-line-left"]);
+      expect((await plan(request, () => { throw Object.assign(new Error("no way"), { code: "no-route" }); })).notKept).toEqual(["kept-line-left"]);
+    }
   });
 });

@@ -93,10 +93,31 @@ test.describe("new to you", () => {
     expect(Math.max(...taken.map(({ lon }) => lon))).toBeCloseTo(at(0.08, 0).lon, 3);
     expect(Math.min(...taken.map(({ lon }) => lon))).toBeCloseTo(at(-0.005, 0).lon, 3);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    // The button comes once every road of the new ride was checked, so nothing of it is still on its way.
+    await expect(page.getByTestId("next-go-back")).toBeVisible({ timeout: 20_000 });
     const after = asks.length;
     await page.getByTestId("next-go-back").click();
-    await expect.poll(() => asks.length).toBeGreaterThan(after);
-    expect(Math.min(...asks.at(-1)!.request.keepLine!.map(({ lon }) => lon))).toBeCloseTo(HOME.lon, 3);
+    await expect(page.getByTestId("next-go-back")).toHaveCount(0);
+    // The very ride there was comes back, not a new plan of it: ridden before, every mile.
+    await page.getByTestId("next-grip").click();
+    await expect(page.getByTestId("next-new-to-you")).toContainText("You have ridden all of this before", { timeout: 20_000 });
+    expect(asks).toHaveLength(after);
+  });
+
+  test("a way home the planner cannot ride after all leaves the ride as it was, and says so", async ({ page }) => {
+    const asks = await openOnLoop(page);
+    await record(page, LOOP);
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-look-fresh-home").click({ timeout: 20_000 });
+    await expect(page.getByTestId("next-take-fresh-home")).toBeVisible({ timeout: 20_000 });
+    const looked = asks.length;
+    await page.unroute("**/api/route-plan");
+    await page.route("**/api/route-plan", async (route) => { asks.push(route.request().postDataJSON() as RoutePlanRequestBody); await route.fulfill({ status: 503, json: {} }); });
+    await page.getByTestId("next-take-fresh-home").click();
+    await expect.poll(() => asks.length).toBeGreaterThan(looked);
+    await expect(page.getByRole("alert").filter({ hasText: "your ride as it was" })).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled();
     await expect(page.getByTestId("next-go-back")).toHaveCount(0);
   });
 

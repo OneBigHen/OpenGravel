@@ -195,8 +195,11 @@ export interface PlanningController {
    * a step taken back). The finished answer for `fromRevision`, the choice in it
    * included, answers this one too and nothing is planned again. The last few
    * are remembered. `false` when there is none, so the caller plans.
+   *
+   * A ride planned along another line keeps its revision, so one revision can
+   * have several answers: `fromGeneration` says which; without it, the newest.
    */
-  carry(input: { readonly rideId: RideId; readonly fromRevision: number; readonly rideRevision: number }): boolean;
+  carry(input: { readonly rideId: RideId; readonly fromRevision: number; readonly rideRevision: number; readonly fromGeneration?: number }): boolean;
   /** Rider selection. Locks `selectionSource` to `"rider"` (06 §15). */
   selectRoute(routeId: RouteCandidateId): void;
   /** Detaches the session: aborts in-flight work and ignores later commands. */
@@ -228,7 +231,7 @@ interface PlanningControllerBaseDeps {
 export const FIRST_ANSWER_DEADLINE_MS = 20_000;
 
 /** The answers a rider can go back to without asking again. */
-const REMEMBERED_ANSWERS = 4;
+const REMEMBERED_ANSWERS = 6;
 
 /** The diagnostic note of an attempt the first-answer deadline ended. */
 export const NOTE_FIRST_ANSWER_DEADLINE = "first-answer-deadline";
@@ -711,10 +714,11 @@ class PlanningSessionController implements PlanningController {
     run.closed();
   }
 
-  carry(input: { readonly rideId: RideId; readonly fromRevision: number; readonly rideRevision: number }): boolean {
+  carry(input: { readonly rideId: RideId; readonly fromRevision: number; readonly rideRevision: number; readonly fromGeneration?: number }): boolean {
     if (this.disposed) return false;
     this.remember();
-    const held = this.answered.find(({ bundle }) => bundle.rideId === input.rideId && bundle.rideRevision === input.fromRevision);
+    const held = this.answered.find(({ bundle }) => bundle.rideId === input.rideId && bundle.rideRevision === input.fromRevision
+      && (input.fromGeneration === undefined || bundle.planningGeneration === input.fromGeneration));
     if (held === undefined) return false;
     const run = this.run;
     if (run !== null && !run.finished) this.abandon(run);
@@ -744,7 +748,7 @@ class PlanningSessionController implements PlanningController {
     const { committed, phase, rideId, rideRevision, selectionSource, selectedRouteId, selectedRouteFingerprint } = this.state;
     if (committed === null || phase !== "ready" || committed.rideId !== rideId || committed.rideRevision !== rideRevision) return;
     this.answered = [{ bundle: committed, selectionSource, selectedRouteId, selectedRouteFingerprint },
-      ...this.answered.filter(({ bundle }) => bundle.rideId !== rideId || bundle.rideRevision !== rideRevision)].slice(0, REMEMBERED_ANSWERS);
+      ...this.answered.filter(({ bundle }) => bundle.rideId !== rideId || bundle.rideRevision !== rideRevision || bundle.planningGeneration !== committed.planningGeneration)].slice(0, REMEMBERED_ANSWERS);
   }
 
   selectRoute(routeId: RouteCandidateId): void {

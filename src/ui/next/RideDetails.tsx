@@ -13,7 +13,7 @@ import { LeavePicker } from "@/ui/next/LeavePicker";
 import { NewToYou } from "@/ui/next/NewToYou";
 import { OtherWay } from "@/ui/next/OtherWay";
 import { surfaceLine } from "@/ui/next/RideCard";
-import type { ReadRides } from "@/ui/next/useFreshHome";
+import type { BackBy, ReadRides } from "@/ui/next/useFreshHome";
 import { PlannerElevationProfile } from "@/ui/planner/PlannerElevationProfile";
 import { PlannerFuelAlong } from "@/ui/planner/PlannerFuelAlong";
 import { PlannerRouteWeather } from "@/ui/planner/PlannerRouteWeather";
@@ -21,7 +21,7 @@ import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
 /** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel. */
-export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch, onTurnRound, readRides, onTakeHome }: {
+export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch, onTurnRound, readRides, onTakeHome, backBy }: {
   readonly card: RouteCardVm;
   readonly route: PlannerActiveRoute;
   readonly document: RideDocument;
@@ -49,6 +49,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   readonly readRides: ReadRides | undefined;
   /** Takes the ride with another way home; absent when this ride is not the planner's to change. */
   readonly onTakeHome: ((line: readonly Coordinate[]) => void) | undefined;
+  readonly backBy: BackBy;
 }) {
   const { bike } = document.intent;
   const range = bike.fuelRangeMiles;
@@ -75,7 +76,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
           surfaceRuns={card.surfaceRuns} instructions={route.instructions}
           onDepartureChange={onLeave === undefined ? undefined : (next) => onLeave(next.kind === "future" ? next.at : null)}
           toStart={toStart} />
-        {onTurnRound === undefined ? null : <OtherWay document={document} route={route} skyKnown={toStart === null} onTurn={onTurnRound} />}
+        {onTurnRound === undefined ? null : <OtherWay document={document} route={route} skyKnown={toStart === null} surface={card.surfaceMeters ?? null} backBy={backBy} onTurn={onTurnRound} />}
         {asksWhen && onLeave !== undefined ? <LeavePicker key={leavesAt ?? "now"} name="next-leave" legend="Leave" settle
           leaveAt={leavesAt} onChange={onLeave} /> : null}
       </section>
@@ -90,7 +91,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
           <button key={kind} type="button" className="og-next__row og-next__row--jump" data-testid={`next-longest-${kind}`} onClick={() => onShowStretch(stretch)}>
             <i data-surface={kind} aria-hidden="true" /><span>{text}</span><Icon name="frame" /></button>
         ))}
-        <NewToYou document={document} route={route} readRides={readRides} onTake={onTakeHome} looseMeters={card.surfaceMeters === undefined ? null : card.surfaceMeters.gravel + card.surfaceMeters.dirt} />
+        <NewToYou document={document} route={route} readRides={readRides} onTake={onTakeHome} backBy={backBy} looseMeters={card.surfaceMeters === undefined ? null : card.surfaceMeters.gravel + card.surfaceMeters.dirt} />
       </section>
       {providers?.mapLayers === undefined ? null : (
         <section>

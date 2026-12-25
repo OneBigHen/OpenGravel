@@ -675,6 +675,8 @@ the primary button.
 - 2026-12-25: **"No signal" is about what gets through, not about the bar.** A phone that shows one bar and carries nothing says "No signal" within a minute, and takes it back at the first answer. A silent screen would read as "nothing to report".
 - 2026-12-25: **A new route says when it leaves out a road you keep.** The notice names the road ("leaves out part of Skyline Drive"). It never asks a question while the bike moves.
 - 2026-12-25: **"Hours not checked" stands beside any pump the ride is about to depend on.** Last gas and the stops around a dry stretch say it. Pumps in an ordinary list don't, or nobody would read it.
+- 2026-12-25: **An offer keeps its word or takes itself back.** A ride turned round or brought home another way always has "Go back", to the very answer there was. When the planner cannot follow the checked line after the tap, the old ride returns by itself with one sentence. "It only goes this way" and "No better way home" are said only when the planner answered; otherwise there was no answer, with Try again.
+- 2026-12-25: **What the offer costs is on the offer.** Surface that changes, unknown miles included, and a time to be back that it would miss. A new way home that would be late is not offered.
 
 ## Open proposals
 
