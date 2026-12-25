@@ -837,9 +837,6 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   return (
     <main id="main" className="og-library og-rides" data-layout={next ? "next" : undefined}>
       <AppBar current="/rides" />
-      {searchParams?.get("catalog") === "offline" ? (
-        <p role="status">Couldn’t load the library rides. <Link href="/explore" prefetch={false}>Try again</Link></p>
-      ) : null}
       <header className="og-library__header og-rides__header">
         {next ? null : <Link href="/" className="og-rides__back" data-testid="rides-back-to-map" aria-label="Back to map">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
@@ -865,6 +862,9 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           }}
         />
       </header>
+      {status !== "loading" && searchParams?.get("catalog") === "offline" ? (
+        <p className="og-explore-status" role="status">Couldn’t load the library rides. <Link className="og-secondary" href="/explore" prefetch={false}>Try again</Link></p>
+      ) : null}
 
       {byMonth && status === "ready" && search === "" && yearTotals.rides > 1 ? <RiddenYear year={openedAt.getFullYear()} totals={yearTotals} /> : null}
 

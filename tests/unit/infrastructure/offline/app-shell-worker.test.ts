@@ -125,7 +125,11 @@ describe("production app-shell service worker", () => {
     await sw.request("/explore/one", { navigate: true });
     sw.fetcher.mockRejectedValue(new TypeError("Offline"));
     expect(await (await sw.request("/explore/one", { navigate: true }))!.text()).toBe("ride");
-    expect(await (await sw.request("/explore/two", { navigate: true }))!.text()).toBe("<html>/explore</html>");
+    const redirect = await sw.request("/explore/two", { navigate: true });
+    expect(redirect?.status).toBe(302);
+    const location = redirect!.headers.get("location")!;
+    expect(location).toBe(absolute("/rides?tab=saved&catalog=offline"));
+    expect(await (await sw.request(location, { navigate: true }))!.text()).toBe("<html>/rides</html>");
   });
 
   it("opens from the phone when one bar never answers, and does not wait as long for the next page", async () => {

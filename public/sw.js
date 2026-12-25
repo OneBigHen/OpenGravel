@@ -121,8 +121,10 @@ async function shellResponse(request, url) {
     // An uncached Flight request makes Next fall back to a document load;
     // that load is fulfilled by the precached route HTML, never by raw RSC.
     if (!cached && !rsc && !isShell(url)) {
-      const library = await cache?.match(absolute(`${BASE}/explore`)).catch(() => undefined);
-      if (library) return library;
+      // A ride URL and the saved list have different Next route trees.
+      // Navigate to the cached page so hydration sees the correct URL.
+      const saved = await cache?.match(absolute(`${BASE}/rides`)).catch(() => undefined);
+      if (saved) return Response.redirect(absolute(`${BASE}/rides?tab=saved&catalog=offline`), 302);
     }
     return cached ?? new Response("This page needs a connection.", { status: 503 });
   }
