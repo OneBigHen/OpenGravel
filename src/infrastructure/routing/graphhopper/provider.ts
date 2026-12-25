@@ -266,6 +266,8 @@ const CLOSED_SPOT_ASKED_METERS = 60;
 const CLOSED_SPOT_PASSES = 3;
 /** An answer never waits longer than this for a way without a U-turn. */
 const TURN_BACK_WAIT_MS = 3_500;
+/** The first ride on the screen waits less: the full answer follows it. */
+const TURN_BACK_WAIT_FIRST_ANSWER_MS = 1_000;
 const TURN_BACK_PASSES = 3;
 
 /** The closed spots any of these answers rides over. */
@@ -968,10 +970,14 @@ export function createGraphHopperProvider(
         const turning = answer.paths[at];
         if (turning === undefined) return answer;
         const deadEnds = countDeadEndSpurs(lineOf({ ...answer, paths: [turning] }));
+        // A loop of the wrong length, or with more than this one dead end, is passed
+        // over anyway: its asks would only hold up the good ones (Oakland MD,
+        // 2026-12-25: 174 asks for 90, and the loop with 10 gravel miles came too late).
+        if (request.discovery !== undefined && (deadEnds > 1 || timeMiss({ ...answer, paths: [turning] }) > 0)) return answer;
         const fits = (path: GraphHopperPath): boolean =>
           roundTheBlockFits(turning.time, path.time, request.discovery) && closedSpotsOn([path], closedSpots).length === 0 &&
           countDeadEndSpurs(lineOf({ ...answer, paths: [path] })) <= deadEnds;
-        const stopAt = Date.now() + TURN_BACK_WAIT_MS;
+        const stopAt = Date.now() + (request.discovery?.firstAnswer === true ? TURN_BACK_WAIT_FIRST_ANSWER_MS : TURN_BACK_WAIT_MS);
         // Past a corner and straight back is cut off, and the rest of the ride kept as it was.
         const cut = await mended({ ...answer, paths: [turning] }, () => stopAt, (line) => rideWithoutStubs(line, spotsOf(turning)));
         const whole = cut?.paths[0];

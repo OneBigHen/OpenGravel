@@ -72,6 +72,16 @@ describe("a U-turn in the road", () => {
     expect(stuck.bodies.length).toBeLessThanOrEqual(4);
   });
 
+  it("is left alone on a loop of the wrong length, which is passed over anyway", async () => {
+    const loop = (targetMinutes: number): ProviderRouteRequest => ({
+      ...request, destination: START, discovery: { targetMinutes, toleranceMinutes: 2 },
+    }) as unknown as ProviderRouteRequest;
+    const closings = async (targetMinutes: number): Promise<number> =>
+      (await plan([path([...DUKE, START], [2])], loop(targetMinutes))).bodies.filter((body) => body.includes("opengravel_avoid_")).length;
+    expect(await closings(10)).toBeGreaterThan(0);
+    expect(await closings(60)).toBe(0);
+  });
+
   it("costs nothing on a ride without one, and leaves a line laid on the roads alone", async () => {
     expect((await plan([path(BLOCK, [])])).bodies).toHaveLength(1);
     expect((await plan([path(DUKE, [2])], { ...request, tracesLine: true })).bodies).toHaveLength(1);
