@@ -141,6 +141,20 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
     await expect(page.getByRole("heading", { name: "Library" }).first()).toBeAttached();
     await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
   },
+  // The question the time pill opens: how long, what kind, when to leave.
+  "next-ask": async (page) => {
+    await page.goto("/?ui=next");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
+    await page.getByTestId("next-ask-open").click();
+    await expect(page.getByTestId("next-ask")).toBeVisible();
+  },
+  // One Library ride's own page, as a tap on the map opens it.
+  "next-ride-page": async (page) => {
+    await page.goto("/explore/sample-ridge-loop?ui=next");
+    await expect(page.getByTestId("ride-page")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("ride-page-start")).toBeEnabled();
+    await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  },
   explore: async (page) => {
     await page.goto("/explore");
     await expect(page.getByRole("heading", { name: "Explore" }).first()).toBeVisible();
