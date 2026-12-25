@@ -419,6 +419,9 @@ export function PlannerMap({
 }: PlannerMapProps) {
   const [pointMenu, setPointMenu] = useState<PointMenuIntent | null>(null);
   /** OG-26: the loading card stops pretending after a while and says so. */
+  const [reconnecting, setReconnecting] = useState(false);
+  const [creation, setCreation] = useState(0);
+  const failedToCreate = useRef(false);
   const [mapSlow, setMapSlow] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setMapSlow(true), MAP_SLOW_MS);
@@ -613,14 +616,24 @@ export function PlannerMap({
       // an uncontrolled surface.
       const chosen = controlledLookRef.current ?? readLookChoice();
       const openedWith = forcedLook ?? (chosen === "satellite" ? chosen : "map");
-      const host = await hostFactory(container, {
-        basemap,
-        ...(openedWith === "night" || themeLookRef.current === "night" ? { basemapLook: "night" as const } : {}),
-        ...(getUiLayout() === "next" ? { dayTerrain: true } : {}),
-        initialExtent: mountExtent(sceneRef.current, fitExtentRef.current),
-        reducedMotion: prefersReducedMotion(),
-        ...(assetBasePath === undefined ? {} : { assetBasePath }),
-      });
+      let host;
+      try {
+        host = await hostFactory(container, {
+          basemap,
+          ...(openedWith === "night" || themeLookRef.current === "night" ? { basemapLook: "night" as const } : {}),
+          ...(getUiLayout() === "next" ? { dayTerrain: true } : {}),
+          initialExtent: mountExtent(sceneRef.current, fitExtentRef.current),
+          reducedMotion: prefersReducedMotion(),
+          ...(assetBasePath === undefined ? {} : { assetBasePath }),
+        });
+      } catch {
+        if (!disposed) {
+          failedToCreate.current = true;
+          container.dataset.mapLoad = "failed";
+          loadStatusRef.current?.({ state: "failed", reason: "renderer-unavailable" });
+        }
+        return;
+      }
       if (disposed) {
         // StrictMode (or a fast unmount) resolved after we gave up: the host must
         // not outlive the effect that asked for it.
@@ -677,7 +690,10 @@ export function PlannerMap({
       unsubscribeError = host.onError?.((error) => renderErrorRef.current?.(error)) ?? null;
       // The host replays the state that already holds, so a surface that mounts
       // mid-load (or after a failure) is never left guessing (4.0s).
-      unsubscribeStatus = host.onStatus?.((status) => loadStatusRef.current?.(status)) ?? null;
+      unsubscribeStatus = host.onStatus?.((status) => {
+        setReconnecting(status.state === "retrying");
+        loadStatusRef.current?.(status);
+      }) ?? null;
       unsubscribeViewport =
         host.onViewport?.((extent) => viewportRef.current?.(extent)) ?? null;
       // The camera's bearing, zoom and scale, for the compass, the zoom buttons
@@ -724,7 +740,7 @@ export function PlannerMap({
     // basemap, the asset prefix and the factory are creation-time inputs by
     // contract.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [creation]);
 
   /** Declarative scene sync. Never recreates the map (05 §2). */
   useEffect(() => {
@@ -776,7 +792,13 @@ export function PlannerMap({
    */
   useEffect(() => {
     if (retryToken === 0) return;
-    hostRef.current?.retry?.();
+    if (failedToCreate.current) {
+      failedToCreate.current = false;
+      if (containerRef.current) containerRef.current.dataset.mapLoad = "retrying";
+      loadStatusRef.current?.({ state: "retrying", reason: "renderer-unavailable" });
+      setReconnecting(true);
+      setCreation((previous) => previous + 1);
+    } else hostRef.current?.retry?.();
   }, [retryToken]);
 
   /**
@@ -1120,7 +1142,7 @@ export function PlannerMap({
       <div className="og-map__veil" data-testid="map-veil" aria-hidden="true">
         {/* OG-26: the slow sentence wraps inside the screen and stops pulsing (map.css). */}
         <span className="og-map__veil-label" data-slow={mapSlow ? "true" : "false"}>
-          {mapSlow ? MAP_SLOW_LABEL : "Loading map…"}
+          {reconnecting ? "Reconnecting the map…" : mapSlow ? MAP_SLOW_LABEL : "Loading map…"}
         </span>
       </div>
 

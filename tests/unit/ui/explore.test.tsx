@@ -1763,6 +1763,14 @@ describe("Explore UI", () => {
     expect(screen.queryByText("No catalog routes loaded.")).toBeNull();
   });
 
+  it("names a failed search and offers to clear it", () => {
+    render(<ExplorePanel entries={[entry]} />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search routes" }), { target: { value: "zzzz" } });
+    expect(screen.getByTestId("explore-no-match")).toHaveTextContent("No rides match “zzzz”.");
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.queryByTestId("explore-no-match")).toBeNull();
+  });
+
   it("says when the filters match nothing and offers the way out", () => {
     const longRide = { ...entry, distanceKm: 100 };
     render(<ExplorePanel entries={[longRide]} />);

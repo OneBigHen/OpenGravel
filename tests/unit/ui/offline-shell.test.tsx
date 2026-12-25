@@ -55,6 +55,16 @@ it("does nothing when the browser does not support service workers", () => {
   expect(() => render(<OfflineShell />)).not.toThrow();
 });
 
+it("waits for the first map paint on a slow connection", async () => {
+  const register = browser();
+  const view = render(<><div className="og-map" /><OfflineShell /></>);
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(register).not.toHaveBeenCalled();
+  view.container.querySelector(".og-map")!.setAttribute("data-map-painted", "true");
+  await vi.advanceTimersByTimeAsync(1);
+  expect(register).toHaveBeenCalledTimes(1);
+});
+
 it("leaves the connection to the map and the first rides", () => {
   const register = browser();
   const view = render(<OfflineShell />);

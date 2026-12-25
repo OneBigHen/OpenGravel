@@ -293,7 +293,7 @@ function roundaboutExitNumber(exitNumber: number | undefined): number | undefine
 /** The engine's U-turns: to the left, to the right, and (after a point ridden through) either. */
 export const U_TURN_SIGNS: ReadonlySet<number | undefined> = new Set([-8, 8, -98]);
 /** The rider has not set off yet, and may be facing either way. */
-const NOT_SET_OFF_METERS = 30;
+const NOT_SET_OFF_METERS = 3;
 
 /**
  * A ride's first words can be "make a U-turn", or "continue" and then that 2 m

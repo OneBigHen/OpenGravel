@@ -118,6 +118,16 @@ describe("production app-shell service worker", () => {
     expect(await (await sw.request("/settings", { navigate: true }))!.text()).toBe("<html>/settings</html>");
   });
 
+  it("remembers a visited ride and offers the library for a new ride offline", async () => {
+    const sw = worker();
+    await sw.lifecycle("install");
+    sw.fetcher.mockResolvedValueOnce(new Response("ride", { headers: { "content-type": "text/html" } }));
+    await sw.request("/explore/one", { navigate: true });
+    sw.fetcher.mockRejectedValue(new TypeError("Offline"));
+    expect(await (await sw.request("/explore/one", { navigate: true }))!.text()).toBe("ride");
+    expect(await (await sw.request("/explore/two", { navigate: true }))!.text()).toBe("<html>/explore</html>");
+  });
+
   it("opens from the phone when one bar never answers, and does not wait as long for the next page", async () => {
     const sw = worker();
     await sw.lifecycle("install");
@@ -135,6 +145,11 @@ describe("production app-shell service worker", () => {
       // Going to another page: the app asks for its data, then for the page itself.
       const data = sw.request("/rides?_rsc=1", { rsc: true })!;
       await vi.advanceTimersByTimeAsync(800);
+      let dataAnswered = false;
+      void data.then(() => { dataAnswered = true; });
+      await vi.advanceTimersByTimeAsync(2_100);
+      expect(dataAnswered).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
       expect((await data).status).toBe(503);
       const page = sw.request("/rides", { navigate: true })!;
       await vi.advanceTimersByTimeAsync(800);

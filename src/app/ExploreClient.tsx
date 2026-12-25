@@ -98,6 +98,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   const [detailState, setDetailState] = useState<DetailState>({ id: "", attempt: 0, status: "loading" });
   const [detailAttempt, setDetailAttempt] = useState(0);
   const [hiddenIds] = useState<ReadonlySet<string>>(() => hiddenRouteIds());
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   /** The national ride library; `null` when this server has none, and Explore is as it always was. */
   const [routeLibrary, setRouteLibrary] = useState<RouteLibrary | null>(null);
@@ -133,7 +134,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
         // A route page only needs the saved rides to know whether to fetch its
         // own line, so it starts now instead of waiting on the whole catalog.
         setLibraryRides(rides);
-        const response = await fetch("/api/catalog", { cache: "no-cache" });
+        const response = await fetch("/api/catalog", { cache: "no-cache", signal: AbortSignal.timeout(10_000) });
         if (!response.ok) throw new Error("catalog-unavailable");
         const payload = await response.json() as { readonly routes?: readonly unknown[] };
         // The list only carries a card line, so it is flagged as incomplete: a
@@ -152,11 +153,16 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
         setCatalogRoutes(routes);
         setStatus("ready");
       } catch {
-        if (active) setStatus("error");
+        if (!active) return;
+        if (detailId === undefined && !navigator.onLine && navigator.serviceWorker?.controller) {
+          window.location.replace("/rides?tab=saved&catalog=offline");
+          return;
+        }
+        setStatus("error");
       }
     })();
     return () => { active = false; };
-  }, [library]);
+  }, [library, catalogAttempt, detailId]);
 
   useEffect(() => {
     if (detailId === undefined || libraryRides === null) return;
@@ -269,7 +275,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   // A route page renders from its own fetch; only the list waits on the catalog.
   const routePageReady = detailId !== undefined && libraryRides !== null;
   if ((status === "loading" || (status === "ready" && !libraryWaited && detailId === undefined)) && !routePageReady) return detailId === undefined ? <ExploreLoading /> : <RouteDetailSkeleton />;
-  if (status === "error" && !routePageReady) {
+  if (status === "error" && !routePageReady && detailId !== undefined) {
     return (
       <main id="main" className="og-explore">
         <AppBar current="/explore" />
@@ -307,6 +313,12 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   }
   return (
     <ExplorePanel
+      catalogNotice={status === "error" ? (
+        <p role="alert" className="og-explore-status">
+          Couldn’t load the library rides.{" "}
+          <button type="button" className="og-secondary" onClick={() => { setStatus("loading"); setCatalogAttempt((last) => last + 1); }}>Try again</button>
+        </p>
+      ) : null}
       things={{ readPlanStart, onRideThere: rideThere }}
       entries={entries}
       roadCandidates={roadCandidates}

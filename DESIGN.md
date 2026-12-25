@@ -142,6 +142,8 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-25 Recovery on the home and Library. Keep a map retry visible, show failed saves and plans in the sheet, and leave saved rides available when the catalog fails. At phone widths a weather warning gives up its sky icon to leave room for Where to.
+
 - 2026-12-25 The home, less blocky (owner: "I don't like how blocky it all looks and feels"). No new look: the
   locked rules above, applied where the redesigned home had drifted. The pills and round buttons over the map wear
   the glass fill, edge and soft shadow (§2) instead of solid slabs with a heavy shadow (no blur: at 96% fill it

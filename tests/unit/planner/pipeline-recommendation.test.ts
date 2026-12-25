@@ -28,3 +28,20 @@ it("null measurements leave the canonical result identical", () => {
   const input = { candidates: [candidate("a", 1000, 0), candidate("b", 1200, 0.05)], intent: {}, policy };
   expect(runCandidatePipeline({ ...input, candidateValueFor: () => null })).toEqual(runCandidatePipeline(input));
 });
+
+it("prefers a loop without a U-turn within the chosen time, keeping the only fit if needed", () => {
+  const loop = (id: string, seconds: number, offset: number, maneuver: "uturn" | "left") => ({
+    ...candidate(id, seconds, offset),
+    instructions: [{ text: "Turn", maneuver, distanceMeters: 200, durationSeconds: 20, type: "turn" }],
+  });
+  const best = (seconds: number) => {
+    const result = runCandidatePipeline({
+      candidates: [loop("back", 1200, 0, "uturn"), loop("around", seconds, 0.05, "left")],
+      intent: {}, policy, discoveryTimebox: { targetMinutes: 20, toleranceMinutes: 2 },
+      candidateValueFor: (route) => route.fingerprint === "back" ? 90 : 20,
+    });
+    return result.candidates[result.roles["best-ride"]!]?.fingerprint;
+  };
+  expect(best(1240)).toBe("around");
+  expect(best(1700)).toBe("back");
+});

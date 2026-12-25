@@ -92,6 +92,14 @@ describe("a U-turn in the road", () => {
     expect(turnBackSpots(path(DUKE, [2]), START, [END])).toHaveLength(1);
   });
 
+  it("keeps a real turn once the rider has set off", () => {
+    const parsed = parseGraphHopperPath({ ...path([START, at(24), at(-500)], []), instructions: [
+      { sign: 0, text: "Continue", distance: 24, time: 1, interval: [0, 1] },
+      { sign: -8, text: "Make a U-turn", distance: 524, time: 1, interval: [1, 2] },
+    ] }, { providerId: "graphhopper", profile: "motorcycle_twisty", index: 0, engineVersion: "11.0" });
+    expect(parsed.instructions?.[1]?.maneuver).toBe("uturn");
+  });
+
   it("before setting off only says which way to head", () => {
     const line = [START, at(2), at(-500)];
     const parsed = parseGraphHopperPath({ ...path(line, []), instructions: [

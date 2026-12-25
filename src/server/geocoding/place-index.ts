@@ -229,7 +229,21 @@ function oneListingEach(rows: readonly Scored[]): Scored[] {
   for (const entry of rows) {
     const { row } = entry;
     const name = plainWords(row.name);
-    if ((SPREAD_OUT.has(row.kind) || row.kind === "place") && spread.get(name)?.some((other) => haversine(other, row) <= SPREAD_METERS) === true) continue;
+    const park = row.kind === "park" || /national recreation area|national park|state park/.test(name);
+    const shared = park || SPREAD_OUT.has(row.kind);
+    const same = shared || row.kind === "place"
+      ? spread.get(name)?.find((other) => haversine(other, row) <= (park ? 60_000 : SPREAD_METERS))
+      : undefined;
+    if (same !== undefined) {
+      if (park && entry.miles !== null && haversine(same, row) > SPREAD_METERS) {
+        const at = kept.findIndex((item) => item.row === same);
+        if (at >= 0 && entry.miles < (kept[at]!.miles ?? Infinity)) {
+          kept[at] = entry;
+          spread.set(name, spread.get(name)!.map((item) => item === same ? row : item));
+        }
+      }
+      continue;
+    }
     // One shop at one street number, pinned a mile apart by two sources, is one shop: the pin of its own chain's list is right.
     const door = /^\d/.test(row.street) ? `${name.split(" ")[0]}|${plainWords(row.street)}|${plainWords(row.town)}|${row.region}` : null;
     const sameDoor = door === null ? undefined : doors.get(door);
@@ -248,7 +262,7 @@ function oneListingEach(rows: readonly Scored[]): Scored[] {
     if (twin < 0) {
       const home = `${Math.floor(row.lat * 1_000)},${Math.floor(row.lon * 700)}`;
       squares.set(home, [...(squares.get(home) ?? []), kept.length]);
-      if (SPREAD_OUT.has(row.kind)) spread.set(name, [...(spread.get(name) ?? []), row]);
+      if (shared) spread.set(name, [...(spread.get(name) ?? []), row]);
       if (door !== null) doors.set(door, kept.length);
       kept.push(entry);
     }
@@ -440,6 +454,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   const placeOf = ({ row }: Pick<Scored, "row">, oneOfMany = false): PlaceMatch => {
     const where = row.kind === "town" || row.town === row.name ? [row.town === row.name ? "" : row.town, row.region] : [row.town, row.region];
     const area = where.filter((part) => part !== "").join(", ");
+    const location = area !== "" && (` ${plainWords(row.street)} `).includes(` ${plainWords(area)} `) ? "" : area;
     // The pump or the cup beside the row says what it is, and the town matters more than the street.
     const what = row.what === "Town" || SAID_BY_ITS_MARK.has(row.kind) ? "" : row.what;
     return {
@@ -447,7 +462,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       label: [row.name, row.kind === "town" ? row.region : area].filter((part) => part !== "").join(", "),
       name: row.name,
       // Eight Wawas, or the pizza asked for: the street tells them apart, so it comes first and what they are is left out.
-      context: (oneOfMany && row.street !== "" ? [`${row.street}, ${area}`] : [what, area, row.street]).filter((part) => part !== "").join(" · "),
+      context: (oneOfMany && row.street !== "" ? [[row.street, location].filter(Boolean).join(", ")] : [what, location, row.street]).filter((part) => part !== "").join(" · "),
       coordinate: { lat: row.lat, lon: row.lon },
       provider: "opengravel",
       kind: row.kind,

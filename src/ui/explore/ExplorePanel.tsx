@@ -59,6 +59,7 @@ import {
 } from "@/application/explore/query";
 
 export interface ExplorePanelProps {
+  readonly catalogNotice?: React.ReactNode;
   /** How Things learns the planned start and starts a ride there. */
   readonly things?: ThingsFeedProps;
   readonly entries: readonly CatalogEntry[];
@@ -411,7 +412,7 @@ function anyFilterOn(query: ExploreQuery): boolean {
     || (query.types?.length ?? 0) > 0;
 }
 
-export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, mapboxToken, weekendBike, hiddenIds, library, things }: ExplorePanelProps) {
+export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], initialQuery, map, mapboxToken, weekendBike, hiddenIds, library, things }: ExplorePanelProps) {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // Search, the distance chips and one Filters button; every other filter is
   // one press away in the sheet (phone) or popover (desktop).
@@ -525,6 +526,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
   // filters they set. Only the last one has a way out worth offering.
   const noRidesAtAll = !hasCatalogEntries && !hasPersonalEntries && !libraryOn;
   const noPersonalRidesYet = !hasPersonalEntries && query.source === "personal";
+  const searchOnly = Boolean(query.search?.trim()) && !anyFilterOn(query) && !query.state && !query.standout;
   const noMatch = visibleEntries.length === 0 && !noRidesAtAll && !noPersonalRidesYet && libraryRows.length === 0;
 
   const filterCount = activeFilterCount(query);
@@ -844,6 +846,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
     return (
       <main id="main" className="og-explore og-routes">
         <AppBar current="/explore" />
+        {catalogNotice}
         <header className="og-explore__header">
           <div className="og-explore__heading-row">
             <div className="og-explore__heading"><h1 data-testid="routes-here-title">{libraryList.length} {libraryList.length === 1 ? "ride" : "rides"} here</h1></div>
@@ -864,6 +867,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
   return (
     <main id="main" className="og-explore" data-layout={next ? "next" : undefined}>
       <AppBar current="/explore" />
+      {catalogNotice}
       <header className="og-explore__header">
         <div className="og-explore__heading-row">
         {/* The bar at the bottom already says Library: on screen the tabs are the title. */}
@@ -1070,7 +1074,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
           {...(mapboxToken === undefined ? {} : { mapboxToken })}
         />}
         {locationNote !== null && !(libraryOn && !libraryNarrowed && origin === undefined) ? <p className="og-explore__note" role="status">{locationNote}</p> : null}
-        {noRidesAtAll ? (
+        {noRidesAtAll && !catalogNotice ? (
           // Nothing to browse yet: say what is missing and offer the one action.
           <section className="og-empty-state" aria-labelledby="explore-empty-title">
             <div className="og-empty-state__body">
@@ -1090,10 +1094,10 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
         {noMatch ? (
           // CL-04, EX-04, AQ-08: say it, announce it, and offer the way out.
           <p className="og-explore__empty" role="status" data-testid="explore-no-match">
-            No routes match these filters.{" "}
+            {searchOnly ? `No rides match “${query.search}”.` : "No routes match these filters."}{" "}
             {anyFilterOn(query) || (query.search ?? "") !== "" ? (
               <button type="button" className="og-secondary og-explore__reset" data-testid="explore-clear-filters" onClick={clearFilters}>
-                Clear filters
+                {searchOnly ? "Clear search" : "Clear filters"}
               </button>
             ) : null}
           </p>
@@ -1101,7 +1105,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
         {visibleEntries.length > 0 || libraryOn ? (
           <div className={map === undefined ? undefined : "og-explore__split"}>
             <div className="og-routes__col">
-              {libraryOn && libraryNarrowed ? (
+              {libraryOn && libraryNarrowed && libraryList.length > 0 ? (
                 <RoutesResults title={resultsTitle(libraryFilter)} rows={libraryList} sources={library.sources} origin={hereOrigin} near={nearResult} onClear={() => clearFilters()} />
               ) : null}
               {libraryOn && libraryNarrowed ? catalogList : null}

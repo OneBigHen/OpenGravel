@@ -293,6 +293,20 @@ describe("the host seam", () => {
     expect(factory.hosts[0]?.disposals).toBe(1);
   });
 
+  it("reports a rejected host and creates one working host on retry", async () => {
+    const factory = createStubMapHostFactory();
+    const onLoadStatus = vi.fn();
+    const make = vi.fn(factory.factory).mockRejectedValueOnce(new Error("renderer unavailable"));
+    const props = { scene: scene(), onIntent: vi.fn(), hostFactory: make, onLoadStatus, activeTool: "pan" as const };
+    const view = render(<PlannerMap {...props} />);
+    await settle();
+    expect(onLoadStatus).toHaveBeenCalledWith({ state: "failed", reason: "renderer-unavailable" });
+    view.rerender(<PlannerMap {...props} retryToken={1} />);
+    await settle();
+    expect(make).toHaveBeenCalledTimes(2);
+    expect(factory.hosts).toHaveLength(1);
+  });
+
   it("opens on the scene's own extent", async () => {
     const { factory } = await renderMap();
 

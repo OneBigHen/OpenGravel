@@ -94,7 +94,7 @@ export function ConditionsPill({ at, embedded = false }: { readonly at: Coordina
   const lat = Math.round(at.lat * 10) / 10;
   const lon = Math.round(at.lon * 10) / 10;
   // Keyed by where it was fetched, so a pan never shows another place's weather.
-  const [loaded, setLoaded] = useState<{ readonly key: string; readonly snapshot: WeatherSnapshot | null } | null>(null);
+  const [loaded, setLoaded] = useState<{ readonly key: string; readonly received: number; readonly snapshot: WeatherSnapshot } | null>(null);
   const key = `${lat},${lon}`;
   const [now, setNow] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
@@ -110,15 +110,24 @@ export function ConditionsPill({ at, embedded = false }: { readonly at: Coordina
   useEffect(() => {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     const controller = new AbortController();
+    let sequence = 0;
     const load = (): void => {
+      if (document.visibilityState === "hidden") return;
+      const request = ++sequence;
       fetch(`/api/weather?lat=${lat}&lon=${lon}`, { signal: controller.signal })
         .then((response) => (response.ok ? response.json() : null))
-        .then((body: { snapshot?: WeatherSnapshot } | null) => setLoaded({ key: `${lat},${lon}`, snapshot: body?.snapshot ?? null }))
+        .then((body: { snapshot?: WeatherSnapshot } | null) => {
+          if (body?.snapshot && !controller.signal.aborted && request === sequence) {
+            setLoaded({ key: `${lat},${lon}`, snapshot: body.snapshot, received: Date.now() });
+          }
+        })
         .catch(() => {});
     };
     load();
+    document.addEventListener("visibilitychange", load);
     const timer = window.setInterval(load, 10 * 60_000);
     return () => {
+      document.removeEventListener("visibilitychange", load);
       controller.abort();
       window.clearInterval(timer);
     };
@@ -156,7 +165,8 @@ export function ConditionsPill({ at, embedded = false }: { readonly at: Coordina
   const light = day && sunsetMs !== null && sunsetMs > now ? `Sunset ${clock(sunsetMs)}` : nextSunrise === null ? null : `Sunrise ${clock(nextSunrise)}`;
   const sky = skyOf(current.shortForecast);
   const note = headsUp(snapshot, upcoming.slice(0, 6), sunsetMs, now, day);
-  const summary = `${formatWeatherLine({ shortForecast: current.shortForecast, tempF: current.temperatureF })}${note === null ? "" : `. ${note.text}`}`;
+  const age = loaded && now - loaded.received >= 15 * 60_000 ? "Last known " : "";
+  const summary = `${age}${formatWeatherLine({ shortForecast: current.shortForecast, tempF: current.temperatureF })}${note === null ? "" : `. ${note.text}`}`;
 
   return (
     <div className="og-conditions" ref={root} data-testid="conditions">
@@ -169,7 +179,7 @@ export function ConditionsPill({ at, embedded = false }: { readonly at: Coordina
         onClick={() => setOpen((value) => !value)}
       >
         <SkyGlyph sky={sky} night={!day} />
-        <span className="og-conditions__temp">{formatTempF(current.temperatureF)}</span>
+        <span className="og-conditions__temp">{age && <>Last<br /></>}{formatTempF(current.temperatureF)}</span>
         {note === null ? null : <span className="og-conditions__note">{note.short === undefined ? note.text : <><span className="og-conditions__full">{note.text}</span><span className="og-conditions__short">{note.short}</span></>}</span>}
       </button>}
       {open || embedded ? (

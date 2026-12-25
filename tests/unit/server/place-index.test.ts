@@ -30,6 +30,9 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Carbon Mini Mart", "Gas station", "gas", "Lehighton", "PA", "105 Iron St", "", 40.83352, -75.71452, 0.29, "gas fuel station"],
   ["Lehighton Oil & Heat", "Gas station", "gas", "Lehighton", "PA", "2 Main St", "", 40.8301, -75.7101, 0.3, "gas fuel station"],
   ["CAT Scale", "Truck gas station", "gas", "Lehighton", "PA", "9 Main St", "CAT Scale", 40.8311, -75.7161, 0.3, "gas fuel station"],
+  ["Sunoco Fuel Terminal", "Gas station", "gas", "Lehighton", "PA", "1 Yard", "Sunoco", 40.821, -75.71, 0.4, "gas fuel station"],
+  ["Delaware Water Gap National Recreation Area", "Park", "park", "Bushkill", "PA", "1 River Rd, Bushkill, PA, 18324", "", 41.1, -75, 0.4],
+  ["Delaware Water Gap National Recreation Area", "Park", "park", "Milford", "PA", "2 River Rd", "", 41.4, -75, 0.5],
   ["Shell", "Gas station", "gas", "Slatington", "PA", "6391 Route 309", "Shell", 40.71, -75.79, 0.3, "gas fuel station"],
   ["Heisler's Dairy Bar", "Ice cream shop", "treat", "Tamaqua", "PA", "743 Catawissa Rd", "", 40.84, -76.01, 0.3],
   ["Dairy Queen", "Ice cream shop", "treat", "Lehighton", "PA", "1 Main St", "Dairy Queen", 40.83, -75.71, 0.4],
@@ -120,6 +123,12 @@ describe("our own place index", () => {
     expect(names("denver")[0]).toBe("Denver, City · CO");
     expect(names("denver colorado")[0]).toBe("Denver, City · CO");
     expect(index.search("fort washington", HOME).places).toEqual([]);
+  });
+
+  it("lists a large park once without repeating the town", () => {
+    const parks = index.search("Delaware Water Gap", HOME).places;
+    expect(parks).toHaveLength(1);
+    expect(parks[0]?.context).toBe("Park · 1 River Rd, Bushkill, PA, 18324");
   });
 
   it("answers a kind of stop with the nearest ones, one row for each", () => {

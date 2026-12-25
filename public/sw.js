@@ -37,7 +37,7 @@ async function precache() {
   const cache = await caches.open(CACHE_NAME);
   // Bounded concurrency avoids flooding a phone on a weak connection.
   const pending = [...new Set([...ROUTES.map(absolute), ...assets])];
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  await Promise.all(Array.from({ length: 2 }, async () => {
     while (pending.length) {
       const url = pending.shift();
       const result = await fetch(url, { cache: "reload" });
@@ -84,11 +84,11 @@ const SHORT_PATIENCE_MS = 700;
 const SILENCE_LASTS_MS = 60_000;
 let silentAt = 0;
 
-async function inTime(answer) {
+async function inTime(answer, allowShort) {
   answer.catch(() => undefined);
   let timer;
   const late = new Promise((_, reject) => {
-    const wait = Date.now() - silentAt < SILENCE_LASTS_MS ? SHORT_PATIENCE_MS : PATIENCE_MS;
+    const wait = allowShort && Date.now() - silentAt < SILENCE_LASTS_MS ? SHORT_PATIENCE_MS : PATIENCE_MS;
     timer = setTimeout(() => { silentAt = Date.now(); reject(new Error("No answer")); }, wait);
   });
   try { return await Promise.race([answer, late]); } finally { clearTimeout(timer); }
@@ -114,11 +114,16 @@ async function shellResponse(request, url) {
   try {
     // Only a page this phone holds is worth not waiting for. Without one, a slow answer is the only answer.
     const held = await cache?.match(absolute(url.pathname)).catch(() => undefined);
-    return held ? await inTime(fromNetwork) : await fromNetwork;
+    const canUseShortWait = !rsc || Boolean(await cache?.match(key).catch(() => undefined));
+    return held ? await inTime(fromNetwork, canUseShortWait) : await fromNetwork;
   } catch {
     const cached = await cache?.match(key).catch(() => undefined);
     // An uncached Flight request makes Next fall back to a document load;
     // that load is fulfilled by the precached route HTML, never by raw RSC.
+    if (!cached && !rsc && !isShell(url)) {
+      const library = await cache?.match(absolute(`${BASE}/explore`)).catch(() => undefined);
+      if (library) return library;
+    }
     return cached ?? new Response("This page needs a connection.", { status: 503 });
   }
 }
@@ -131,7 +136,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === `${BASE}/api` || url.pathname.startsWith(`${BASE}/api/`)) return;
   if (isAsset(url)) {
     event.respondWith(assetResponse(request));
-  } else if (isShell(url) && (request.mode === "navigate" || request.headers.get("RSC") === "1")) {
+  } else if ((isShell(url) || url.pathname.startsWith(`${BASE}/explore/`)) && (request.mode === "navigate" || request.headers.get("RSC") === "1")) {
     event.respondWith(shellResponse(request, url));
   }
 });
