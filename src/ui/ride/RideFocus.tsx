@@ -69,7 +69,7 @@
  */
 
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { useStore } from "zustand";
 
@@ -301,6 +301,10 @@ const LOOP_LENGTHS = [60, 120, 180] as const;
 
 /** The sheet closes by itself this long after the rider last touched it (DV-10). */
 const SHEET_AUTO_CLOSE_MS = 8_000;
+/** How far down a finger has to travel on the sheet to put it away. */
+const SWIPE_CLOSE_PX = 64;
+/** How often points that failed to save are tried again during the ride. */
+const SAVE_RETRY_MS = 30_000;
 
 /** Why "Reroute now" is unavailable: the store's own rule, said the same way. */
 const REROUTE_FIX_REASON = "Rerouting needs a fresh, accurate GPS fix.";
@@ -442,6 +446,8 @@ export function RideFocus({
   const [insetsReady, setInsetsReady] = useState(false);
   /** The rider opened the sheet (DV-10); some states hold it open by themselves. */
   const [sheetOpen, setSheetOpen] = useState(false);
+  /** Where a finger came down on the sheet, to tell a swipe down from a tap or a scroll. */
+  const swipeRef = useRef<{ readonly id: number; readonly x: number; readonly y: number } | null>(null);
   // The sheet shows the stop finder alone, opened from the map's search button.
   const [finding, setFinding] = useState(false);
   /** The redesign: a calmer top, today's ride underneath. */
@@ -589,8 +595,19 @@ export function RideFocus({
     stopConfirm ||
     (navigation?.activity === "paused" && !pausedOnCard) ||
     stopFinderHold ||
-    choosingLoop ||
-    (recordingHud?.saveWarningText ?? null) !== null;
+    choosingLoop;
+  // A save warning used to hold the sheet open too, so a rider with one could
+  // never get back to the map: End, Keep riding and the menu looped into each
+  // other (owner, 2026-12-25). It is a chip on the map now, and the sheet says it in full.
+  const saveWarning = terminal === null ? recordingHud?.saveWarningText ?? null : null;
+  // Points that failed to save are tried again by themselves while the ride goes on:
+  // a rider on the bike can't be asked to press Retry.
+  const canRetrySave = recordingHud?.canRetrySave === true && terminal === null;
+  useEffect(() => {
+    if (!canRetrySave) return;
+    const timer = window.setInterval(() => { void store.getState().retryRecordingSave(); }, SAVE_RETRY_MS);
+    return () => window.clearInterval(timer);
+  }, [canRetrySave, store]);
   const sheetVisible = sheetOpen || sheetHeld;
   /**
    * The end question takes the sheet's place: a row left under it would read as
@@ -792,6 +809,9 @@ export function RideFocus({
   const selectRideInterest = rideInterest.select;
   const onMapIntent = useCallback((intent: MapIntent): void => {
     if (intent.type === "camera-changed") store.getState().onCameraChanged();
+    // A tap on the map wants the map: an open menu closes (owner, 2026-12-25).
+    // (A question on it, or a hold, keeps it: those need their own answer.)
+    if (intent.type === "map-click") setSheetOpen(false);
     // OGV#13: a ride-interest pin rides the places source but is not a place;
     // route its tap to the ride's own card instead of the happy-hour one.
     if (intent.type === "place-click" && intent.placeId.startsWith("ri:")) selectRideInterest(intent.placeId);
@@ -1058,6 +1078,34 @@ export function RideFocus({
     if (sheetHeld) return;
     if (sheetOpen) setSheetOpen(false);
     else openSheet();
+  };
+  /**
+   * A swipe down, a tap on the map or Escape: the sheet goes back to the map,
+   * and a question on it takes its safe answer (Keep riding). Only the ride's
+   * end card and holds that need an answer (paused, a loop to choose) stay.
+   */
+  const dismissSheet = (): void => {
+    if (terminal !== null) return;
+    if (finding) { closeFinder(); return; }
+    if (confirmAsking) {
+      touchedInHold.current = false;
+      setSheetOpen(false);
+      store.getState().cancelStop();
+      return;
+    }
+    if (sheetHeld || !sheetOpen) return;
+    setSheetOpen(false);
+  };
+  const onSheetPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
+    // Only from the top of its scroll: further down, a drag down is the rider scrolling back up.
+    swipeRef.current = event.currentTarget.scrollTop <= 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  };
+  const onSheetPointerUp = (event: ReactPointerEvent<HTMLElement>): void => {
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    if (start === null || start.id !== event.pointerId) return;
+    const down = event.clientY - start.y;
+    if (down > SWIPE_CLOSE_PX && down > Math.abs(event.clientX - start.x) * 1.5) dismissSheet();
   };
   /**
    * The finish card's one export: the line this ride was ridden on, as a GPX
@@ -1499,6 +1547,11 @@ export function RideFocus({
           </p>
         )}
 
+        {alert !== null || saveWarning === null || sheetVisible ? null : (
+          <button type="button" className="og-ride__alert" data-testid="ride-save-alert" onClick={openSheet}>
+            Ride points not saved
+          </button>
+        )}
         {alert === null || terminal !== null ? null : (
           <button
             type="button"
@@ -1702,6 +1755,9 @@ export function RideFocus({
         aria-label="Ride controls"
         data-finding={finding ? "true" : undefined}
         hidden={!sheetVisible}
+        onPointerDown={onSheetPointerDown}
+        onPointerUp={onSheetPointerUp}
+        onPointerCancel={(): void => { swipeRef.current = null; }}
       >
         {terminal === null ? null : rideCard !== null && recapShown ? (
           /*
@@ -1830,7 +1886,12 @@ export function RideFocus({
                 className="og-ride__action"
                 data-testid="ride-keep-riding"
                 ref={keepRidingRef}
-                onClick={(): void => store.getState().cancelStop()}
+                onClick={(): void => {
+                  // Keep riding means back to the map, not back to the menu.
+                  touchedInHold.current = false;
+                  setSheetOpen(false);
+                  store.getState().cancelStop();
+                }}
               >
                 Keep riding
               </button>
