@@ -10,8 +10,10 @@ import type { StopId } from "@/domain/ride/ids";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import { Icon } from "@/ui/next/icons";
 import { LeavePicker } from "@/ui/next/LeavePicker";
+import { NewToYou } from "@/ui/next/NewToYou";
 import { OtherWay } from "@/ui/next/OtherWay";
 import { surfaceLine } from "@/ui/next/RideCard";
+import type { ReadRides } from "@/ui/next/useFreshHome";
 import { PlannerElevationProfile } from "@/ui/planner/PlannerElevationProfile";
 import { PlannerFuelAlong } from "@/ui/planner/PlannerFuelAlong";
 import { PlannerRouteWeather } from "@/ui/planner/PlannerRouteWeather";
@@ -19,7 +21,7 @@ import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
 /** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel. */
-export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch, onTurnRound }: {
+export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch, onTurnRound, readRides, onTakeHome }: {
   readonly card: RouteCardVm;
   readonly route: PlannerActiveRoute;
   readonly document: RideDocument;
@@ -43,6 +45,10 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   readonly onShowStretch: (stretch: Stretch) => void;
   /** Rides the loop the other way, along a line that was checked; absent when this ride only goes one way. */
   readonly onTurnRound: ((line: readonly Coordinate[]) => void) | undefined;
+  /** The rides recorded on this phone. */
+  readonly readRides: ReadRides | undefined;
+  /** Takes the ride with another way home; absent when this ride is not the planner's to change. */
+  readonly onTakeHome: ((line: readonly Coordinate[]) => void) | undefined;
 }) {
   const { bike } = document.intent;
   const range = bike.fuelRangeMiles;
@@ -84,6 +90,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
           <button key={kind} type="button" className="og-next__row og-next__row--jump" data-testid={`next-longest-${kind}`} onClick={() => onShowStretch(stretch)}>
             <i data-surface={kind} aria-hidden="true" /><span>{text}</span><Icon name="frame" /></button>
         ))}
+        <NewToYou document={document} route={route} readRides={readRides} onTake={onTakeHome} />
       </section>
       {providers?.mapLayers === undefined ? null : (
         <section>
