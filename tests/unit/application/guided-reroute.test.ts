@@ -667,6 +667,24 @@ describe("createGuidedReroutePlanner: Head to the start rides the planned line i
     expect(result.instructions?.at(-1)).toMatchObject({ type: "finish", geometryIndex: route.length - 1 });
   });
 
+  it("asks the router for the way to the start the rider picked on the ride's page (#532)", async () => {
+    const geometry = createMemoryGeometryStore();
+    const planner = createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: ride })) } as never, geometry, provider: router });
+    const far = { lon: line[0]!.lon - 60_000 * lonPerMeter, lat: LAT };
+    const result = await planner.plan({
+      navigation: navigation({ position: { ...navigation().position, coordinate: far, headingDegrees: 90, speedMps: 15 } }),
+      aheadLine: line,
+      followLine: true,
+      approachStyle: "twisty",
+      route: { line, alongMeters: 0, instructions },
+      signal: new AbortController().signal,
+    });
+    expect(result.status).toBe("planned");
+    expect(requests.at(-1)?.destination).toEqual(line[0]);
+    expect(requests.at(-1)?.profile).toBe("motorcycle_twisty");
+    expect(requests.at(-1)?.options.roadCharacter).toBe("curvy");
+  });
+
   it("a ride from Explore with no turn list of its own still goes to the start, then follows its line exactly", async () => {
     // Explore and imported rides hand the planner their line with no turn list.
     // "Ride to the start" used to throw such a line away and re-plan the whole

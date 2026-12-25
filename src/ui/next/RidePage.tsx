@@ -87,7 +87,7 @@ function RideNumbers({ entry, surface }: { readonly entry: CatalogEntry; readonl
   );
 }
 
-export function RidePage({ entry, line, rating = null, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, warning = null, note, farStart = false, problem, children, overlay }: {
+export function RidePage({ entry, line, rating = null, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, warning = null, note, farStart = false, problem, approach = null, children, overlay }: {
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
   /** "4.5 of 5 on BestBikingRoads": riders' own rating there, never ours. */
@@ -116,6 +116,8 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   /** The start is far enough away that Start leads there first, so the ride's own times shift. */
   readonly farStart?: boolean;
   readonly problem: string | null;
+  /** "How do you want to get there?" for a start far away (#532). */
+  readonly approach?: ReactNode;
   readonly children: ReactNode;
   readonly overlay: ReactNode;
 }) {
@@ -180,6 +182,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
           {primary === null && save === null ? null : <div className="og-next__act">{primary}{save}</div>}
           {warning === null ? null : <p className="og-ride-page__note" data-tone="warn" id="ride-page-warning" role="status">{warning}</p>}
           {note === null ? null : <p className="og-ride-page__note" id="ride-page-note">{note}</p>}
+          {approach}
         </div>
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="ride-page-details">{children}</div>
       </section>

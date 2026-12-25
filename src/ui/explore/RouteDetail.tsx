@@ -62,6 +62,7 @@ import { RideCreditLine } from "@/ui/credit/RideCreditLine";
 import { noticeText, stoppingNotices, stopsInShort } from "@/application/route-intelligence/line-check";
 import { entryAround } from "@/application/planner/ride-around";
 import type { BikeConstraintSnapshot } from "@/domain/ride/types";
+import { ApproachChoices } from "@/ui/next/ApproachChoices";
 import { useLineCheck } from "@/ui/explore/use-line-check";
 import { RoadGate, aroundCost } from "@/ui/next/RoadGate";
 import { useRoadGate } from "@/ui/next/useRoadGate";
@@ -505,6 +506,8 @@ export function RouteDetail({
   const provenanceSource = entry.credit === undefined ? provenanceSourceName(entry.provenance) : "";
   const toStartMeters = riderOrigin === undefined ? Number.NaN : distanceToStartKm(riderOrigin, entry) * 1000;
   const toStartLabel = approachLabel(toStartMeters);
+  // The bike the ways there must suit (#532), read once: a new object each render would ask the router again.
+  const approachBike = useMemo(() => bikeLimits?.() ?? null, [bikeLimits]);
   const showHeaderMeta = startDistance !== null || provenanceSource !== "";
   // A library ride says whether it is worth the trip: its score in words, the
   // library's reason, and the source's claims, all from the pack.
@@ -817,6 +820,8 @@ export function RouteDetail({
         warning={stops}
         note={note === "" ? null : note}
         farStart={farStart !== null}
+        approach={farStart === null || riderOrigin === undefined || mapLine[0] === undefined || !fullGeometry ? null
+          : <ApproachChoices entryId={entry.id} rider={{ lon: riderOrigin[0], lat: riderOrigin[1] }} start={mapLine[0]} bike={approachBike} />}
         problem={saved ? null : status}
         overlay={<>{gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}{selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}</>}
       >

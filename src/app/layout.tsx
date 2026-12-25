@@ -46,6 +46,7 @@ import "@/ui/next/where-to.css";
 import "@/ui/next/home-map.css";
 import "@/ui/next/library.css";
 import "@/ui/next/library-rows.css";
+import "@/ui/next/approach.css";
 import { version as appVersion } from "../../package.json";
 import { PA_NJ_ROUTE_POLICY_VNEXT_1 } from "@/domain/route/policy";
 import { resolveTelemetryConfig } from "@/infrastructure/telemetry/config";
