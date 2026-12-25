@@ -60,7 +60,7 @@ import type { BackBy } from "@/ui/next/useFreshHome";
 import { askAgain, askLabel, askOf, firstAsk, isBlank, isOwn, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
 import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { neverWarning, type SavedRoadsAsk } from "@/ui/next/RoadMarks";
-import { useRoadMarks } from "@/ui/next/useRoadMarks";
+import { capital, useRoadMarks } from "@/ui/next/useRoadMarks";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { RideOpening } from "@/ui/ride/RideOpening";
 import {
@@ -383,7 +383,7 @@ export function NextPlanner({
   const spotNames = useMemo(() => (placeSearch === undefined ? undefined : { reverse: placeSearch.reverse, ...(spotFrom === undefined ? {} : { from: spotFrom }) }), [placeSearch, spotFrom]);
   // The rider's own roads: saved, or never again.
   const lines = useMemo(() => rides.map(({ line }) => line), [rides]);
-  const rideMarks = useRoadMarks({ lines, without: exactLine || ride === undefined ? undefined : (said, undo) => { setLevel("low"); void rideWithout(said, chosenLine, undo); } });
+  const rideMarks = useRoadMarks({ lines, without: exactLine || ride === undefined ? undefined : (road, undo) => { setLevel("low"); void rideWithout(road, chosenLine, undo); } });
   const { marks, mark } = rideMarks;
   const neverOn = useMemo(() => neverWarning(marks, chosenLine), [marks, chosenLine]);
   const instructions = ride?.instructions;
@@ -524,7 +524,7 @@ export function NextPlanner({
       {/* The open ride's own Resume stands on its card; with no card (no signal, nothing planned) this is the way back. */}
       {rideMarks.told !== null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{rideMarks.told.text}</span>{rideMarks.told.undo === null ? null : <button type="button" onClick={rideMarks.told.undo}>Undo</button>}</div>
         : rideOpen && (!rideStart.resuming || (ride === undefined && !restoring)) ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
-        : replaced?.said != null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{replaced.said}</span><button type="button" onClick={() => { setLevel("low"); goBack(); }}>Undo</button></div>
+        : replaced?.offRoad != null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{waiting ? `Finding rides without ${replaced.offRoad}` : neverOn === null ? `${capital(replaced.offRoad)} is off your rides` : `Rides keep off ${replaced.offRoad} where they can`}</span><button type="button" onClick={() => { setLevel("low"); goBack(); }}>Undo</button></div>
         : replaced !== null && !waiting ? <button type="button" className="og-next__resume" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced.name}</span></button> : null}
 
       <section ref={sheetRef} className="og-next__sheet" data-side={wide || undefined} aria-label="Rides" onPointerDownCapture={() => keepShown.current()}

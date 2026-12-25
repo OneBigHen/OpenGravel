@@ -136,8 +136,8 @@ export interface ReplacedRide {
   readonly revision: number;
   /** When it had to be back. */
   readonly home: HomeBy | null;
-  /** Said instead of "Go back to" it, with Undo. */
-  readonly said?: string;
+  /** The road these rides were asked again without: said, with Undo, instead of "Go back to". */
+  readonly offRoad?: string;
   /** What else has to be taken back with it. */
   readonly undo?: () => void;
   /** The answer it stood in, when its places did not change and one revision had several. */
@@ -223,7 +223,7 @@ export function useRideAsk(input: {
         // Rides with a road the rider keeps are theirs too, however they were made.
         const kept = keptIn(before.intent);
         setReplaced((last) => (isOwn(before) || kept !== null) && !same ? { name: before.title ?? (isOwn(before) ? "your ride" : "the last rides"), steps, revision, from: before.revision, home }
-          : last !== null && last.said === undefined && last.revision === before.revision ? { ...last, steps: last.steps + steps, revision } : null);
+          : last !== null && last.offRoad === undefined && last.revision === before.revision ? { ...last, steps: last.steps + steps, revision } : null);
       },
     };
   }, [rideDocumentStore]);
@@ -428,12 +428,12 @@ export function useRideAsk(input: {
   const takeHome = useCallback((line: readonly Coordinate[], ride: readonly Coordinate[]): Promise<void> => goThatWay("the earlier way home", line, ride), [goThatWay]);
 
   /** The same ride, asked again now that a road is ruled out. `undo` takes that back with it. */
-  const rideWithout = useCallback(async (said: string, ride: readonly Coordinate[], undo: () => void): Promise<void> => {
+  const rideWithout = useCallback(async (offRoad: string, ride: readonly Coordinate[], undo: () => void): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { rideId, revision, intent } = rideDocumentStore.getState().document;
     const generation = planningSessionStore.getState().snapshot.committedBundle?.planningGeneration;
-    setReplaced({ name: "your ride", said, undo, steps: 0, revision, from: revision, home: homeByOf(String(rideId)), line: ride, ...(generation === undefined ? {} : { generation }) });
+    setReplaced({ name: "your ride", offRoad, undo, steps: 0, revision, from: revision, home: homeByOf(String(rideId)), line: ride, ...(generation === undefined ? {} : { generation }) });
     plannerUiStore.getState().setCameraUserOwned(false);
     void planningSessionStore.getState().begin({ rideId, rideRevision: revision, intent, sameLoops: true });
   }, [leaveOpenRide, rideDocumentStore, planningSessionStore, plannerUiStore]);
@@ -513,7 +513,7 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, rideWithout, replaced: replaced?.revision === document.revision ? { name: replaced.name, said: replaced.said ?? null } : null, otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
+  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, rideWithout, replaced: replaced?.revision === document.revision ? { name: replaced.name, offRoad: replaced.offRoad ?? null } : null, otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {

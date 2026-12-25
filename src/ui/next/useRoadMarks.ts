@@ -26,7 +26,7 @@ export const useMarkedRoads = (): readonly MarkedRoad[] => useSyncExternalStore(
  */
 export function useRoadMarks({ lines, without }: {
   readonly lines: readonly (readonly Coordinate[])[];
-  readonly without: ((said: string, undo: () => void) => void) | undefined;
+  readonly without: ((road: string, undo: () => void) => void) | undefined;
 }) {
   const marks = useMarkedRoads();
   const [told, setTold] = useState<ToldMark | null>(null);
@@ -42,7 +42,7 @@ export function useRoadMarks({ lines, without }: {
     const said = roadName(made.road);
     if (kind === "never" && without !== undefined && lines.some((ride) => heldOff([made.road], ride).on.length > 0)) {
       setTold(null);
-      without(`${capital(said)} is off your rides`, made.undo);
+      without(said, made.undo);
       return;
     }
     setTold({ text: kind === "like" ? `${capital(said === NO_NAME ? "road" : said)} saved` : `New rides stay off ${said}`, undo: () => { made.undo(); setTold(null); } });

@@ -299,6 +299,7 @@ interface ControllerOptions {
   readonly profileFor?: (intent: RideIntent) => string;
   readonly includeAlternatives?: boolean;
   readonly riderReportRings?: () => readonly (readonly Coordinate[])[];
+  readonly markedRoadRings?: (places: readonly Coordinate[]) => readonly (readonly Coordinate[])[];
   readonly now?: () => string;
   readonly onUpdate?: (snapshot: PlanningSessionSnapshot) => void;
   readonly rideId?: RideId;
@@ -313,6 +314,7 @@ function buildController(options: ControllerOptions): PlanningController {
       ? {}
       : { includeAlternatives: options.includeAlternatives }),
     ...(options.riderReportRings === undefined ? {} : { riderReportRings: options.riderReportRings }),
+    ...(options.markedRoadRings === undefined ? {} : { markedRoadRings: options.markedRoadRings }),
   };
   const shared = {
     providers: options.providers,
@@ -1256,6 +1258,34 @@ describe("failure semantics", () => {
     expect(alpha.calls).toHaveLength(2);
     expect(callAt(alpha, 1).request.avoidPolygons).toHaveLength(0);
     expect(getRiderReportPlanStatus()).toEqual({ avoided: 0, couldNotAvoid: true });
+  });
+
+  it("gives up a road the rider never wants before a spot they reported closed, one at a time", async () => {
+    const square = (lon: number): Coordinate[] => [{ lon, lat: 40.13 }, { lon: lon + 0.001, lat: 40.13 }, { lon: lon + 0.001, lat: 40.131 }, { lon, lat: 40.13 }];
+    const [gate, road] = [square(-75.44), square(-75.42)] as const;
+    const alpha = fakeProvider("alpha");
+    const asked: (readonly Coordinate[])[] = [];
+    const markedRoadRings = (places: readonly Coordinate[]) => { asked.push(places); return [road]; };
+    const controller = buildController({
+      providers: [alpha.provider], pipeline: identityPipeline().pipeline,
+      riderReportRings: () => [gate], markedRoadRings, now: FIXED_CLOCK,
+    });
+    const refuse = async (call: number): Promise<void> => { alpha.fail(call, Object.assign(new Error("no route"), { code: "no-route" })); await flush(); };
+
+    void begin(controller, 1);
+    await flush();
+    expect(callAt(alpha, 0).request.avoidPolygons).toEqual([gate, road]);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.length).toBeGreaterThan(0);
+    await refuse(0);
+    expect(callAt(alpha, 1).request.avoidPolygons).toEqual([gate]);
+    expect(getRiderReportPlanStatus()).toEqual({ avoided: 1, couldNotAvoid: false });
+    await refuse(1);
+    expect(callAt(alpha, 2).request.avoidPolygons).toEqual([]);
+    expect(getRiderReportPlanStatus()).toEqual({ avoided: 0, couldNotAvoid: true });
+    await refuse(2);
+    expect(alpha.calls).toHaveLength(3);
+    expect(controller.snapshot().error?.code).toBe("no-route");
   });
 
   it("treats an answered no-route rejection as an answer, not an outage", async () => {
