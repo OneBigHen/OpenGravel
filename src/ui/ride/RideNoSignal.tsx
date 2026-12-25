@@ -2,8 +2,8 @@
 
 /**
  * What the ride screen says with no signal (R3-7). The chip is neutral ink:
- * no signal is a fact, not an alarm. The sheet rows are the things that need a
- * server, disabled and saying why, so nothing pretends to work.
+ * no signal is a fact, not an alarm. The one row in the menu names what needs a
+ * server, so nothing pretends to work.
  */
 
 import "./ride-no-signal.css";
@@ -17,19 +17,10 @@ export function RideNoSignalChip({ kept }: { readonly kept: boolean }) {
   );
 }
 
-const ROWS = ["Weather along the route", "Find gas or food", "New route from here"] as const;
-
 export function RideNoSignalRows() {
   return (
     <ul className="og-road-rows" data-testid="ride-no-signal-rows" aria-label="Needs signal">
-      {ROWS.map((row) => (
-        <li key={row}>
-          <button type="button" className="og-road-row" disabled aria-disabled="true">
-            <strong>{row}</strong>
-            <span>No signal</span>
-          </button>
-        </li>
-      ))}
+      <li className="og-road-row"><p><strong>Weather, gas or food, a new route</strong><span>need signal</span></p></li>
     </ul>
   );
 }
