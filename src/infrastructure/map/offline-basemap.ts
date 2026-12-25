@@ -15,7 +15,7 @@
 import { DARK, LIGHT, layers, type Flavor } from "@protomaps/basemaps";
 import { PMTiles, Protocol, type Source } from "pmtiles";
 
-import { RIDE_PACK_MAX_ZOOM, RIDE_PACK_MIN_ZOOM, rideTilePath } from "@/application/offline/ride-pack";
+import { RIDE_PACK_MAX_ZOOM, RIDE_PACK_MIN_ZOOM, rideTilePath, rideTilePathsAround } from "@/application/offline/ride-pack";
 import { BASEMAP_ASSET_CACHE, BasemapArchiveStore } from "@/infrastructure/offline/basemap-archive-store";
 import { hasKeptTiles, readKeptTile } from "@/infrastructure/offline/ride-pack-stores";
 
@@ -200,20 +200,42 @@ export function offlineBasemapStyle(archiveKeys: readonly string[], look: Offlin
   };
 }
 
+/** The archives that reach what the map is looking at. One that cannot be read draws nothing there either. */
+async function archivesAround<T extends { readonly file: File }>(archives: readonly T[], { lon, lat, zoom }: MapView): Promise<T[]> {
+  // The middle of the map may lie just outside an area the rest of it shows.
+  const reach = 360 / 2 ** zoom;
+  const reaches = await Promise.all(archives.map(async ({ file }) => {
+    const header = await new PMTiles(archiveSource(file)).getHeader().catch(() => null);
+    return header !== null && lon >= header.minLon - reach && lon <= header.maxLon + reach && lat >= header.minLat - reach && lat <= header.maxLat + reach;
+  }));
+  return archives.filter((_, index) => reaches[index]);
+}
+
+/** Where a map is looking. */
+export interface MapView {
+  readonly lon: number;
+  readonly lat: number;
+  readonly zoom: number;
+}
+
 /**
  * The offline style when this device holds at least one archive, with its
  * protocols registered; `null` when there is nothing downloaded to draw.
+ *
+ * `view` is what a map already on screen is showing: a ride kept in another state
+ * is not worth trading it for blank ground.
  */
-export async function prepareOfflineBasemap(maplibre: MapLibreProtocolHost, look: OfflineLook = "map"): Promise<Record<string, unknown> | null> {
+export async function prepareOfflineBasemap(maplibre: MapLibreProtocolHost, look: OfflineLook = "map", view: MapView | null = null): Promise<Record<string, unknown> | null> {
   let archives: { readonly regionId: string; readonly file: File }[];
   try {
     archives = await new BasemapArchiveStore().installed();
   } catch {
     return null;
   }
+  if (view !== null) archives = await archivesAround(archives, view);
   if (archives.length === 0) {
-    // No downloaded area: a ride kept for no signal still draws its corridor.
-    if (!(await hasKeptTiles())) return null;
+    // No downloaded area here: a ride kept for no signal still draws its corridor.
+    if (!(await (view === null ? hasKeptTiles() : hasKeptTiles(rideTilePathsAround(view))))) return null;
     ensureProtocols(maplibre);
     return keptRideBasemapStyle(look);
   }

@@ -25,7 +25,7 @@ export function createBrowserRidePackService(library?: Pick<LibraryService, "sav
         title: saved.title,
         line: saved.line.geometry,
         ...(saved.line.instructions === undefined
-          ? { turns: async (signal: AbortSignal) => (await fetchLineFacts(saved.line.geometry, fetch, signal))?.turns ?? null }
+          ? { facts: (signal: AbortSignal) => fetchLineFacts(saved.line.geometry, fetch, signal) }
           : { instructions: saved.line.instructions }),
         ...(surfaceRuns === null ? {} : { surfaceRuns }),
       };

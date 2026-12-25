@@ -6,7 +6,7 @@ import { OFFLINE_SHELL_ROUTES } from "@/application/offline/shell-routes";
 const ORIGIN = "https://opengravel.test";
 const SOURCE = readFileSync("public/sw.js", "utf8");
 const absolute = (path: string) => new URL(path, ORIGIN).href;
-const ASSETS = ["/_next/static/chunks/lazy-123.js", "/_next/static/media/font-123.woff2", "/vendor/maplibre/maplibre-gl-worker.mjs", "/vendor/maplibre/maplibre-gl-shared.mjs"];
+const ASSETS = ["/_next/static/chunks/lazy-123.js", "/_next/static/media/font-123.woff2", "/vendor/maplibre/maplibre-gl-worker.mjs"];
 type Listener = (event: unknown) => void;
 
 /** Executes the shipped worker, mocking only the browser/network boundaries.

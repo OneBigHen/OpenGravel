@@ -105,6 +105,7 @@ interface FakeMapInstance {
   fire(event: string, payload?: unknown): void;
   resetStyle(): void;
   getBounds(): { toArray(): readonly (readonly [number, number])[] };
+  getZoom(): number;
   getCenter(): { readonly lng: number; readonly lat: number };
   getCanvas(): HTMLCanvasElement;
   getCanvasContainer(): HTMLElement;
@@ -213,6 +214,9 @@ const fake = vi.hoisted((): FakeRenderer => {
       };
     }
 
+    getZoom(): number {
+      return 12;
+    }
     getCenter(): { readonly lng: number; readonly lat: number } {
       return state.center;
     }
@@ -2320,6 +2324,8 @@ it("does not arm a scoped route drag when another finger lands during a consumed
  * while the rider is already riding.
  */
 describe("MapLibreHost — signal lost mid-ride", () => {
+  /** Where the map is looking, so a ride kept somewhere else does not replace it. */
+  const SEEN = { lat: expect.any(Number) as number, lon: expect.any(Number) as number, zoom: expect.any(Number) as number };
   const OFFLINE_STYLE = {
     version: 8,
     sources: { "ogv-offline-0": { type: "vector", url: "pmtiles://ogv-pa" } },
@@ -2356,7 +2362,7 @@ describe("MapLibreHost — signal lost mid-ride", () => {
     const map = currentMap();
     map.fire("load");
     window.dispatchEvent(new Event("offline"));
-    await vi.waitFor(() => expect(offlineBasemap.prepare).toHaveBeenLastCalledWith(expect.anything(), "night"));
+    await vi.waitFor(() => expect(offlineBasemap.prepare).toHaveBeenLastCalledWith(expect.anything(), "night", SEEN));
     await vi.waitFor(() => expect(fake.state.styles).toHaveLength(1));
     expect(map.layers.has(MAP_LAYER_IDS.nightScrim)).toBe(false);
     host.setBasemapLook?.("map");
@@ -2378,6 +2384,57 @@ describe("MapLibreHost — signal lost mid-ride", () => {
 
     await vi.waitFor(() => expect(fake.state.styles).toHaveLength(1));
     expect(element.getAttribute(MAP_BASEMAP_ATTRIBUTE)).toBe("offline");
+    host.dispose();
+  });
+
+  it("brings the full map back when the signal does", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const answers = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 200 }));
+    try {
+      offlineBasemap.prepare.mockResolvedValue(OFFLINE_STYLE);
+      const element = container();
+      const host = await createMapLibreHost(element, OPTIONS);
+      const before = element.getAttribute(MAP_BASEMAP_ATTRIBUTE);
+      currentMap().fire("load");
+      window.dispatchEvent(new Event("offline"));
+      await vi.waitFor(() => expect(element.getAttribute(MAP_BASEMAP_ATTRIBUTE)).toBe("offline"));
+      for (let tick = 0; tick < 12; tick += 1) { await vi.advanceTimersByTimeAsync(2_500); await new Promise((resolve) => { setTimeout(resolve, 0); }); }
+      expect(answers).toHaveBeenCalledWith(expect.stringContaining("/api/offline/tiles/8/"), expect.objectContaining({ method: "HEAD" }));
+      expect(element.getAttribute(MAP_BASEMAP_ATTRIBUTE)).toBe(before);
+      expect(fake.state.styles).toHaveLength(2);
+      expect(fake.state.styles[1]).not.toEqual(OFFLINE_STYLE);
+      host.dispose();
+    } finally {
+      answers.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not take an overlay's failed tiles for a lost signal", async () => {
+    offlineBasemap.prepare.mockResolvedValue(OFFLINE_STYLE);
+    const element = container();
+    const host = await createMapLibreHost(element, OPTIONS);
+    const map = currentMap();
+    map.fire("load");
+    for (const sourceId of ["ogv-radar-tiles", "ogv-usgs-topo", "ogv-traffic-flow", "og-terrain-dem", "og-satellite"]) {
+      for (let failure = 0; failure < 4; failure += 1) map.fire("error", { sourceId, tile: { z: 10 }, error: new Error("503") });
+    }
+    expect(offlineBasemap.prepare).not.toHaveBeenCalled();
+    // The rider's own dot moving is not a tile arriving either: three real failures still count.
+    for (let failure = 0; failure < 3; failure += 1) {
+      map.fire("error", { sourceId: "composite", tile: { z: 10 }, error: new Error("Failed to fetch") });
+      map.fire("sourcedata", { sourceId: MAP_SOURCE_IDS.routes, tile: {} });
+    }
+    await vi.waitFor(() => expect(element.getAttribute(MAP_BASEMAP_ATTRIBUTE)).toBe("offline"));
+    host.dispose();
+  });
+
+  it("draws the kept map when the first load fails on a phone that says it is online", async () => {
+    offlineBasemap.prepare.mockResolvedValue(OFFLINE_STYLE);
+    const element = container();
+    const host = await createMapLibreHost(element, OPTIONS);
+    currentMap().fire("error", { error: new Error("Failed to load style") });
+    await vi.waitFor(() => expect(element.getAttribute(MAP_BASEMAP_ATTRIBUTE)).toBe("offline"));
     host.dispose();
   });
 

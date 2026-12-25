@@ -25,7 +25,7 @@
  *    (05 §8).
  * 5. **The worker is a vendored asset.** MapLibre builds its worker URL from a
  *    dynamic expression, so neither Turbopack nor webpack emits a loadable worker
- *    chunk; the two files are served from `public/vendor/maplibre` and registered
+ *    chunk; one self-contained file is served from `public/vendor/maplibre` and registered
  *    with `setWorkerUrl`. Without it the map renders its background but every
  *    GeoJSON source stays unparsed — a silent, tile-less failure.
  * 6. **Nothing fails silently.** MapLibre reports a worker, style, source or tile
@@ -164,7 +164,9 @@ import {
   terrainSourceSpec,
   type HostedStyleLayer,
 } from "@/infrastructure/map/maplibre/visual-detail";
-import type { MapLibreProtocolHost } from "@/infrastructure/map/offline-basemap";
+import type { MapLibreProtocolHost, MapView } from "@/infrastructure/map/offline-basemap";
+import { createSignalWatch, type HostedTile } from "@/infrastructure/map/maplibre/signal-watch";
+import { linkCheckPath, RIDE_PACK_MAX_ZOOM, RIDE_PACK_MIN_ZOOM } from "@/application/offline/ride-pack";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
 import { sunLighting } from "@/infrastructure/map/maplibre/sun-lighting";
 import { toDayTerrain } from "@/infrastructure/map/day-terrain-style";
@@ -344,16 +346,6 @@ export const TILE_STARVATION_MS = 8_000;
  */
 export const MAX_AUTOMATIC_RETRIES = 1;
 
-/**
- * Basemap tile failures before the map treats the connection as gone.
- *
- * `navigator.onLine` is a claim about a link, not about the internet: a captive
- * portal, a dead roaming profile and an edge-of-coverage cell all report online
- * while every tile fails. Three failures with no tile arriving in between is the
- * evidence the claim is wrong; one bad tile on a working map never reaches it.
- */
-export const OFFLINE_TILE_FAILURE_LIMIT = 3;
-
 /** Minimal structural views of the MapLibre API this adapter uses. */
 interface MapLibreLayerSpec {
   readonly id: string;
@@ -388,9 +380,12 @@ interface MapLibreMap {
   removeImage?(id: string): void;
   hasImage(id: string): boolean;
   getLayer(id: string): unknown;
+  /** Asks for these tiles again. A tile that failed is never asked for twice on its own. */
+  refreshTiles?(sourceId: string, tiles: readonly { readonly x: number; readonly y: number; readonly z: number }[]): void;
   getStyle?():
     | {
         readonly glyphs?: string;
+        readonly sources?: Readonly<Record<string, unknown>>;
         readonly layers?: readonly HostedStyleLayer[];
       }
     | undefined;
@@ -536,6 +531,28 @@ interface MapLibreModule extends MapLibreProtocolHost {
 }
 
 /** True when the browser says there is no network at all. */
+/** Ours are named `og…`; whatever else the style brought is the map underneath, and so is the plain picture map. */
+function isHostedSource(id: string | null | undefined): boolean {
+  return id != null && (!id.startsWith("og") || id === "ogv-basemap");
+}
+
+function hostedTileOf(payload: unknown): HostedTile | null {
+  const event = payload as { sourceId?: string; tile?: { tileID?: { canonical?: { z: number; x: number; y: number } } } } | null | undefined;
+  const at = event?.tile?.tileID?.canonical;
+  return at === undefined || !isHostedSource(event?.sourceId) ? null : { source: event!.sourceId!, z: at.z, x: at.x, y: at.y };
+}
+
+/** Whether a renderer event is about one tile of the hosted map. */
+function isHostedTile(payload: unknown): boolean {
+  const event = payload as { sourceId?: string; tile?: unknown } | null | undefined;
+  return event?.tile !== undefined && isHostedSource(event.sourceId);
+}
+
+/** Long enough for a slow answer, short enough that one bar does not count as signal. */
+const LINK_ANSWER_MS = 4_000;
+/** A style that takes longer than this is not coming. The map does not wait for it that long (`bounded`). */
+const STYLE_ANSWER_MS = 20_000;
+
 function deviceOffline(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
@@ -1099,7 +1116,8 @@ export async function createMapLibreHost(
   function loadNightStyle(): Promise<MapStyleSpec | null> {
     if (!nightAvailable()) return Promise.resolve(null);
     const token = mapboxToken;
-    nightStyle ??= (token !== null
+    if (nightStyle !== null) return nightStyle;
+    const asked = (token !== null
       ? fetch(mapboxRequestUrl(NIGHT_CONTRAST_BASE_STYLE_URL, token)).then(async (response) =>
           response.ok ? (toNightContrast(await response.json()) as MapStyleSpec) : null)
       : fetch(OPENFREEMAP_DARK_STYLE_URL).then(async (response) =>
@@ -1108,8 +1126,14 @@ export async function createMapLibreHost(
         nightStyleSpec = spec;
         return spec;
       })
-      .catch(() => null);
-    return nightStyle;
+      .catch(() => null)
+      .then((spec) => {
+        // It may only have been no signal: a later look asks again.
+        if (spec === null && nightStyle === asked) nightStyle = null;
+        return spec;
+      });
+    nightStyle = asked;
+    return asked;
   }
   /** The repainted Day terrain style, fetched once per supplier; `null` leaves the supplier's own day map. */
   let dayStyle: { readonly from: string; readonly spec: Promise<MapStyleSpec | null> } | null = null;
@@ -1117,14 +1141,22 @@ export async function createMapLibreHost(
     if (options.dayTerrain !== true || typeof configuredStyle !== "string") return Promise.resolve(null);
     const from = configuredStyle;
     if (dayStyle?.from !== from) {
-      dayStyle = {
+      const asked = {
         from,
-        spec: fetch(mapboxToken === null ? from : mapboxRequestUrl(from, mapboxToken))
-          .then(async (response) => (response.ok ? (toDayTerrain(await response.json()) as unknown as MapStyleSpec) : null))
-          .catch(() => null),
+        spec: fetchStyle(from).then((spec) => {
+          if (spec === null && dayStyle === asked) dayStyle = null;
+          return spec === null ? null : (toDayTerrain(spec as never) as unknown as MapStyleSpec);
+        }),
       };
+      dayStyle = asked;
     }
     return dayStyle.spec;
+  }
+  /** A style (or a source's own description) as its supplier sends it, or `null`. */
+  function fetchStyle(url: string, how: { readonly cache?: RequestCache } = {}): Promise<MapStyleSpec | null> {
+    return fetch(mapboxToken === null ? url : mapboxRequestUrl(url, mapboxToken), { ...how, signal: AbortSignal.timeout(STYLE_ANSWER_MS) })
+      .then(async (response) => (response.ok ? ((await response.json()) as MapStyleSpec) : null))
+      .catch(() => null);
   }
   /**
    * How long the map waits for Night contrast before opening without it.
@@ -1149,8 +1181,6 @@ export async function createMapLibreHost(
   let drawingOfflineBasemap = false;
   /** Which colours that downloaded basemap was drawn in. */
   let offlineLook: "map" | "night" = "map";
-  /** Consecutive basemap tile failures with no tile arriving; see the limit above. */
-  let offlineTileFailures = 0;
   /** The switch already in flight, so a second trigger cannot start another. */
   let switchingToOfflineBasemap: Promise<void> | null = null;
 
@@ -2915,6 +2945,8 @@ export async function createMapLibreHost(
   function failAttempt(reason: MapErrorKind, detail: string | null = null): void {
     if (disposed) return;
     recordError({ kind: reason, detail });
+    // One bar can hold the first load for ever without a tile being asked for.
+    if (attempt?.styleReady !== true && (reason === "style" || reason === "source" || reason === "tile")) switchToOfflineBasemap();
     const recoverable = reason !== "webgl-unavailable" && automaticRetries < MAX_AUTOMATIC_RETRIES;
     if (!recoverable) {
       publishStatus({ state: "failed", reason });
@@ -3248,8 +3280,9 @@ export async function createMapLibreHost(
     // is never re-armed, which is what keeps a slow-but-working load from being
     // declared failed.
     clearWatchdog(current);
-    // Tiles are arriving, so the link works after all.
-    offlineTileFailures = 0;
+    // Tiles are arriving, so the link works after all. Our own layers prove
+    // nothing: the rider's own dot updates every second with no signal at all.
+    if (isHostedTile(payload)) signalWatch.tileArrived(hostedTileOf(payload));
     markReady(current);
   }
 
@@ -3257,7 +3290,7 @@ export async function createMapLibreHost(
     const current = attempt;
     if (disposed || current === null || !current.styleReady) return;
     clearWatchdog(current);
-    offlineTileFailures = 0;
+    signalWatch.settled();
     markReady(current);
     markPainted(current);
     // A settled map with a loaded DEM has drawn the relief.
@@ -3269,6 +3302,7 @@ export async function createMapLibreHost(
 
   function onSourceLoading(payload: unknown): void {
     if ((payload as { sourceId?: string } | null)?.sourceId === TERRAIN_SOURCE_ID) reportTerrain("loading");
+    if (isHostedTile(payload)) signalWatch.tileAsked();
   }
 
   /**
@@ -3311,16 +3345,17 @@ export async function createMapLibreHost(
    * route engine's own fallback answers for those separately.
    *
    * Two triggers both mean "the hosted basemap is not drawing": the browser's
-   * `offline` event, and repeated basemap tile failures on a connection that
-   * still claims to be up. Nothing downloaded means nothing to switch to, and
-   * the failure channel keeps saying what is wrong.
+   * `offline` event, and basemap tiles that fail or never come on a connection
+   * that still claims to be up (`signal-watch.ts`). Nothing downloaded for the
+   * place on screen means nothing to switch to: half a hosted map is better
+   * than blank ground, and the failure channel keeps saying what is wrong.
    */
   function switchToOfflineBasemap(): void {
     if (disposed || drawingOfflineBasemap || renderer === null || switchingToOfflineBasemap !== null) return;
     const offlineRenderer = renderer;
     const look = basemapLook;
     switchingToOfflineBasemap = import("@/infrastructure/map/offline-basemap")
-      .then(({ prepareOfflineBasemap }) => prepareOfflineBasemap(offlineRenderer, look))
+      .then(({ prepareOfflineBasemap }) => prepareOfflineBasemap(offlineRenderer, look, viewOnScreen()))
       .catch(() => null)
       .then((prepared) => {
         switchingToOfflineBasemap = null;
@@ -3339,6 +3374,64 @@ export async function createMapLibreHost(
         if (look !== basemapLook) redrawOfflineBasemap();
       });
   }
+
+  /** What the map is looking at or, before it has drawn, what it was asked to show. `null` when nothing was. */
+  function viewOnScreen(): MapView | null {
+    const map = attempt?.styleReady === true ? attempt.map : null;
+    const centre = map?.getCenter?.();
+    const zoom = map?.getZoom?.();
+    if (centre !== undefined && zoom !== undefined) return { lon: centre.lng, lat: centre.lat, zoom };
+    if (latestFollow !== null) return { ...latestFollow.camera.center, zoom: RIDE_PACK_MAX_ZOOM };
+    if (latestFit === null) return null;
+    const { minLon, minLat, maxLon, maxLat } = latestFit.extent;
+    return { lon: (minLon + maxLon) / 2, lat: (minLat + maxLat) / 2, zoom: RIDE_PACK_MIN_ZOOM };
+  }
+
+  /**
+   * Whether the hosted map would really draw. Our own server answering is not
+   * enough: the supplier's style and what its tiles hang on are asked for afresh.
+   */
+  async function hostedMapAnswers(): Promise<boolean> {
+    if (typeof configuredStyle !== "string") return true;
+    const fresh = await fetchStyle(configuredStyle, { cache: "no-store" });
+    const url = Object.values(fresh?.sources ?? {}).map((source) => (source as { readonly url?: unknown }).url).find((value) => typeof value === "string");
+    return fresh !== null && (url === undefined || (await fetchStyle(url as string, { cache: "no-store" })) !== null);
+  }
+
+  /** A signal that is back brings the hosted map back: the downloaded one ends a little way off the ride. */
+  async function returnToHostedBasemap(): Promise<boolean> {
+    const look = basemapLook;
+    // A map swapped for one that then fails to load would be no map at all.
+    if (!(await hostedMapAnswers())) return false;
+    const own = look === "night" ? await bounded(loadNightStyle) : await bounded(loadDayStyle);
+    const next = own ?? (typeof configuredStyle === "string" ? await bounded(() => fetchStyle(configuredStyle as string)) : configuredStyle);
+    if (next === null || disposed || !drawingOfflineBasemap || basemapLook !== look) return false;
+    style = next;
+    drawingOfflineBasemap = false;
+    container.setAttribute(MAP_BASEMAP_ATTRIBUTE, activeBasemap);
+    const current = attempt;
+    if (current !== null && current.styleReady) current.map.setStyle?.(style, { diff: false });
+    else startAttempt();
+    return true;
+  }
+
+  const signalWatch = createSignalWatch({
+    drawingOwnMap: () => drawingOfflineBasemap,
+    drawOwnMap: switchToOfflineBasemap,
+    drawHostedMap: returnToHostedBasemap,
+    linkAnswers: async () => {
+      const { lat, lon } = viewOnScreen() ?? { lat: 0, lon: 0 };
+      const response = await fetch(linkCheckPath(lat, lon, options.assetBasePath), { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(LINK_ANSWER_MS) });
+      return response.status < 500;
+    },
+    // Tiles that failed are never asked for again on their own, and would stay holes.
+    mendHostedMap: (tiles) => {
+      const map = attempt?.map;
+      for (const source of new Set(tiles.map((tile) => tile.source))) {
+        if (map?.getSource(source) !== undefined) map.refreshTiles?.(source, tiles.filter((tile) => tile.source === source));
+      }
+    },
+  });
 
   /** Day/Night while the downloaded basemap is drawing: the same map in the other colours. */
   function redrawOfflineBasemap(): void {
@@ -3373,11 +3466,11 @@ export async function createMapLibreHost(
       return;
     }
     // A basemap tile that failed while the browser still claims a network is
-    // the other shape of "no signal". Any tile that does arrive clears the
-    // count, so a slow-but-working load is never mistaken for a dead link.
-    if (error.kind === "tile" && !drawingOfflineBasemap) {
-      offlineTileFailures += 1;
-      if (offlineTileFailures >= OFFLINE_TILE_FAILURE_LIMIT) switchToOfflineBasemap();
+    // the other shape of "no signal". An overlay's own tiles (weather radar,
+    // traffic, terrain) can fail on a perfect signal and say nothing about it.
+    if (isHostedSource(error.detail)) {
+      if (error.kind === "tile") signalWatch.tileFailed(hostedTileOf(payload));
+      else if (error.kind === "source") signalWatch.sourceFailed();
     }
     const current = attempt;
     // A failure *before* the map has drawn is a load failure: the load is not
@@ -3734,6 +3827,11 @@ export async function createMapLibreHost(
         const next = look === "night" ? await loadNightStyle() : (await loadDayStyle()) ?? configuredStyle;
         // A later choice wins.
         if (disposed || basemapLook !== look) return;
+        // The signal went while the style was on its way: the phone's own map stays.
+        if (drawingOfflineBasemap) {
+          if (offlineLook !== look) redrawOfflineBasemap();
+          return;
+        }
         const map = attempt?.map;
         if (next === null) {
           // No dark style after all: the scrim is the honest night look.
@@ -3880,6 +3978,7 @@ export async function createMapLibreHost(
       errorListeners.clear();
       statusListeners.clear();
       window.removeEventListener("offline", onDeviceOffline);
+      signalWatch.dispose();
       const current = attempt;
       attempt = null;
       teardownAttempt(current);

@@ -9,8 +9,8 @@ const absolute = (path) => new URL(path, self.location.origin).href;
 const isShell = (url) => ROUTES.includes(url.pathname);
 const isAsset = (url) => url.origin === self.location.origin && (
   url.pathname.startsWith(`${BASE}/_next/static/`) ||
-  url.pathname === `${BASE}/vendor/maplibre/maplibre-gl-worker.mjs` ||
-  url.pathname === `${BASE}/vendor/maplibre/maplibre-gl-shared.mjs`
+  // One file on purpose: Safari does not ask this worker for what another worker imports.
+  url.pathname === `${BASE}/vendor/maplibre/maplibre-gl-worker.mjs`
 );
 
 async function save(cache, key, response) {
