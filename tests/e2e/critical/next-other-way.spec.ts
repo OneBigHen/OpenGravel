@@ -53,7 +53,6 @@ test.describe("ride it the other way", () => {
     expect(kept).toHaveLength(1);
     await way.scrollIntoViewIfNeeded();
     const turn = page.getByTestId("next-turn-round");
-    if (process.env["OTHER_WAY_SHOT"] !== undefined) await page.screenshot({ path: process.env["OTHER_WAY_SHOT"] });
     expect((await turn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await turn.click();
     await expect.poll(() => kept.length).toBeGreaterThan(1);

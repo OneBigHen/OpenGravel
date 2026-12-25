@@ -1,3 +1,4 @@
+import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 /**
  * Prize loops (2026-12-13): a Curvy or Dirt loop's full plan sends each of its
  * three engine seeds toward one of the directions the prize index rates best
@@ -340,7 +341,7 @@ describe("a ride whose stops changed", () => {
   const mirrored: ProviderCandidate = { ...farms, geometry: farms.geometry.map((point) => ({ ...point, lat: 2 * fixture.start.lat - point.lat })) };
   const stop = farms.geometry[Math.floor(farms.geometry.length / 2)]!;
   /** The router finds the rider's own ride only when it is asked to follow it. */
-  async function plan(request: ProviderRouteRequest, own: ProviderCandidate | null = farms, other: ProviderCandidate = mirrored) {
+  async function plan(request: ProviderRouteRequest, own: ProviderCandidate | null | (() => ProviderCandidate) = farms, other: ProviderCandidate = mirrored) {
     const seen: ProviderRouteRequest[] = [];
     const provider: RouteCandidateProvider = {
       id: "test",
@@ -350,7 +351,7 @@ describe("a ride whose stops changed", () => {
         seen.push(asked);
         if (asked.sketch === undefined) return { candidates: [other] };
         if (own === null) throw new Error("no way along it");
-        return { candidates: [own] };
+        return { candidates: [typeof own === "function" ? own() : own] };
       },
     };
     const result = await planRide(
@@ -392,6 +393,25 @@ describe("a ride whose stops changed", () => {
     const { candidates, lead } = await plan(request, farms, gravelly);
     expect(lead).toEqual(farms.geometry);
     expect(candidates.some((candidate) => candidate.geometry[5]!.lat === gravelly.geometry[5]!.lat)).toBe(true);
+  });
+
+  it("cuts off a dead end the ride picked up, and leads with the rest", async () => {
+    // Philadelphia and Frederick, 2026-12-24: turned round, a one-way street added a stub, and another ride took its place.
+    const at = Math.floor(farms.geometry.length / 3);
+    const from = farms.geometry[at]!;
+    const stub = Array.from({ length: 30 }, (_, step) => ({ lat: from.lat, lon: from.lon - 0.0002 * (step + 1) }));
+    const stubbed: ProviderCandidate = { ...farms, geometry: [...farms.geometry.slice(0, at + 1), ...stub, ...stub.slice(0, -1).reverse(), ...farms.geometry.slice(at)] };
+    expect(countDeadEndSpurs(stubbed.geometry)).toBe(1);
+    let followed = 0;
+    const request = { ...kept, stops: [] };
+    const own = (): ProviderCandidate => { followed += 1; return followed % 2 === 1 ? stubbed : farms; };
+    expect((await plan(request, own)).lead).toEqual(farms.geometry);
+    expect(followed).toBe(2);
+    expect((await plan(quick(request), own)).lead).toEqual(farms.geometry);
+    // With the rider's own stop on it, a dead end may be the way there.
+    followed = 0;
+    await plan(kept, own);
+    expect(followed).toBe(1);
   });
 
   it("plans a ride through the stop as before when that ride cannot be had", async () => {

@@ -76,7 +76,7 @@ export function useOtherWay({ document, route, skyKnown }: {
       if (bundle === null) return settle(error?.recoverable === false ? "blocked" : "failed");
       const first = bundle.candidates.find(({ id }) => id === bundle.selectedRouteId);
       const payload = first === undefined ? null : await service.readGeometry(first.geometryRef);
-      if (first === undefined || !first.eligibility.eligible || payload?.kind !== "line" || !goesAlong(payload.coordinates, back)) return settle("blocked");
+      if (first === undefined || !first.eligibility.eligible || payload?.kind !== "line" || !goesAlong(payload.coordinates, back) || first.warnings.some(({ code }) => code === "dead-end-spur")) return settle("blocked");
       settle({ line: payload.coordinates, durationSeconds: first.durationSeconds, distanceMeters: first.distanceMeters });
     })().catch(() => settle("failed"));
     return () => { live = false; service.dispose(); };

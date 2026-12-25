@@ -1,4 +1,6 @@
-import { fixedRequest, followRideRequest, rideWithStops, type WayThrough } from "@/application/planner/keep-ride";
+import { fixedRequest, followRideRequest, rideWithStops, type RideWithStops, type WayThrough } from "@/application/planner/keep-ride";
+import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
+import { rideWithoutDeadEnds } from "@/domain/sketch/follow-line";
 import { planHike } from "./hike-plan";
 import { geometryFunRecommendation } from "@/application/planner/geometry-fun";
 import { loopDirtTarget } from "@/application/planner/atlas-dirt-loops";
@@ -904,7 +906,14 @@ async function keepRide(request: ProviderRouteRequest, provider: RouteCandidateP
     }, signal)).candidates[0]?.geometry ?? null;
     const ride = await rideWithStops(request.keepLine, request.stops, wayThrough);
     if (ride === null) return null;
-    return (await provider.candidates({ ...followRideRequest(request, ride), requestId: `${request.requestId}:kept` }, signal)).candidates[0] ?? null;
+    const follow = async (along: RideWithStops): Promise<ProviderCandidate | null> =>
+      (await provider.candidates({ ...followRideRequest(request, along), requestId: `${request.requestId}:kept` }, signal)).candidates[0] ?? null;
+    const own = await follow(ride);
+    // Turned round, a one-way street can add a dead end the ride never had. Cut off, it is the rider's ride again.
+    const rest = own === null || request.stops.length > 0 ? null : rideWithoutDeadEnds(own.geometry);
+    if (rest === null) return own;
+    const mended = await follow({ line: rest, stopsAlong: [] });
+    return mended !== null && countDeadEndSpurs(mended.geometry) === 0 ? mended : own;
   } catch {
     if (signal.aborted) throw signal.reason;
     return null;
