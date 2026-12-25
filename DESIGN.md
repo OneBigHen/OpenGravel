@@ -142,6 +142,9 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-25 Where you are, and quieter section names. The Ride / Library bar tints the place you are in the
+  link colour, as iOS tab bars do, so it no longer reads as two equal words. In the ride question, Time, Roads
+  and Leave are small grey section names under the one title, the same voice as the Layers sections.
 - 2026-12-25 Where to? and the Library, lighter (owner: "less slop, more professional and sleek"). The stops
   (Gas, Food, Coffee...) are hairline outline tiles, not beige blocks, and New trip / Stop on this ride takes
   the 1.5px ring (§2). Place results and Library rides are rows whose rule starts at the words, as iOS lists
