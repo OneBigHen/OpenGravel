@@ -310,9 +310,10 @@ async function looksTheSame(a: Buffer, b: Buffer): Promise<boolean> {
 
 for (const theme of THEMES) {
   test.describe(`any hour ${theme}`, () => {
-    for (const state of Object.keys(STATES).filter((name) => !["active-ride", "route-sheet-expanded", "loop-planned", "planner-error", "next-home"].includes(name))) {
+    for (const state of Object.keys(STATES).filter((name) => !["active-ride", "route-sheet-expanded", "loop-planned", "planner-error", "next-home", "next-ask"].includes(name))) {
       // (These redraw their own animated or slow-settling content between two browsers; they are
-      // pinned by the gallery's own clock instead, and their pair check is a follow-up.)
+      // pinned by the gallery's own clock instead, and their pair check is a follow-up. The ride
+      // question names the next morning, "Tomorrow" at 2 pm and "Today" at 4 am, as it should.)
       test(`${state} looks the same at 2 pm and 4 am`, async ({ browser }, testInfo) => {
         const device = DEVICES[0];
         const afternoon = await drawAt(browser, device, theme, state, HOURS[0]);
