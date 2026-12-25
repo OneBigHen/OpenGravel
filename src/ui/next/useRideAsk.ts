@@ -140,6 +140,8 @@ export interface ReplacedRide {
   readonly offRoad?: string;
   /** What else has to be taken back with it. */
   readonly undo?: () => void;
+  /** What "Go back" offered before a road was ruled out; offered again once that is taken back. */
+  readonly earlier?: ReplacedRide | undefined;
   /** The answer it stood in, when its places did not change and one revision had several. */
   readonly generation?: number;
   /** The ride's own line, for planning it again along it once that answer is gone. */
@@ -370,7 +372,7 @@ export function useRideAsk(input: {
   const restore = useCallback((back: ReplacedRide): void => {
     for (let step = 0; step < back.steps; step += 1) rideDocumentStore.getState().undo();
     setHomeBy(String(rideDocumentStore.getState().document.rideId), back.home);
-    setReplaced(null);
+    setReplaced(back.earlier ?? null);
     back.undo?.();
     void begin(back.from, back.line, back.generation);
   }, [rideDocumentStore, begin]);
@@ -433,7 +435,12 @@ export function useRideAsk(input: {
     await leaveOpenRide();
     const { rideId, revision, intent } = rideDocumentStore.getState().document;
     const generation = planningSessionStore.getState().snapshot.committedBundle?.planningGeneration;
-    setReplaced({ name: "your ride", offRoad, undo, steps: 0, revision, from: revision, home: homeByOf(String(rideId)), line: ride, ...(generation === undefined ? {} : { generation }) });
+    setReplaced((last) => {
+      const now = last?.revision === revision ? last : undefined;
+      // Ruled out while the rides without the one before are still on their way: they are taken back together.
+      if (generation === undefined && now?.offRoad !== undefined) return { ...now, offRoad: `${now.offRoad} and ${offRoad}`, undo: () => { undo(); now.undo?.(); } };
+      return { name: "your ride", offRoad, undo, steps: 0, revision, from: revision, home: homeByOf(String(rideId)), line: ride, earlier: now, ...(generation === undefined ? {} : { generation }) };
+    });
     plannerUiStore.getState().setCameraUserOwned(false);
     void planningSessionStore.getState().begin({ rideId, rideRevision: revision, intent, sameLoops: true });
   }, [leaveOpenRide, rideDocumentStore, planningSessionStore, plannerUiStore]);

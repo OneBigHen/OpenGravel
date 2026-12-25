@@ -937,7 +937,7 @@ class PlanningSessionController implements PlanningController {
     if (skip === "nothing") {
       try {
         const { start, finish, stops } = input.intent;
-        markRings = this.requestContext.markedRoadRings?.([start, finish, ...stops].flatMap((place) => (place === null ? [] : [place.coordinate]))) ?? [];
+        markRings = this.requestContext.markedRoadRings?.([start, ...stops, finish].flatMap((place) => (place === null ? [] : [place.coordinate]))) ?? [];
       } catch {
         markRings = [];
       }

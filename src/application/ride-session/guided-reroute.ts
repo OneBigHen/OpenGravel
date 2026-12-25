@@ -323,6 +323,9 @@ export function wayBetween(request: ProviderRouteRequest, name: string, origin: 
   };
 }
 
+/** The rider, then where the ride still goes. */
+const placesFrom = (position: Coordinate, { stops, finish, start }: RideIntent): readonly Coordinate[] => [position, ...stops.map(({ coordinate }) => coordinate), ...[finish ?? start].flatMap((end) => (end === null ? [] : [end.coordinate]))];
+
 export function createGuidedReroutePlanner(deps: {
   readonly rides: RideRepositoryPort;
   readonly geometry: GeometryStore;
@@ -361,7 +364,7 @@ export function createGuidedReroutePlanner(deps: {
         includeAlternatives: false,
         profileFor,
         // The line already being ridden is not refused for a road the rider would rather not ride.
-        extraAvoidRings: currentAvoidRings({ places: [position], ownLine }),
+        extraAvoidRings: currentAvoidRings({ places: placesFrom(position, intent), ownLine }),
         resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null,
       },
     );
@@ -810,7 +813,7 @@ export function createGuidedReroutePlanner(deps: {
 
     if (addedStops.length > 0) lastRejoin = { planningGeneration, connectorStart: position };
     const detours: readonly RerouteDetour[] = input.followLine === true ? [] : [...addedStops, ...(input.detour === undefined ? [] : [input.detour])];
-    const marks = ringsOffMarkedRoads({ places: [position], ownLine: input.route?.line ?? input.aheadLine });
+    const marks = ringsOffMarkedRoads({ places: placesFrom(position, loaded.document.intent), ownLine: input.route?.line ?? input.aheadLine });
     const requestFor = (withoutKept: boolean, withoutMarks = false) => buildRerouteRequest(
       {
         withoutKept,
@@ -848,6 +851,7 @@ export function createGuidedReroutePlanner(deps: {
     if (input.signal.aborted) throw input.signal.reason;
     if (!usable(chosen) && marks.length > 0) {
       // A road the rider would rather not ride is given up before the way back is, and before a road they keep.
+      // Also when nobody answered: off route is no time to ask the harder question again.
       built = await requestFor(!built.throughKept, true);
       if (!built.ok) return { status: "unavailable", reason: "constraints-unresolved" };
       chosen = built.throughKept

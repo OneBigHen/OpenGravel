@@ -12,7 +12,7 @@ import { chainage, nearestAlong, pointAlong } from "@/application/ride-session/r
 import { cutLine, fewerPoints, piecesOf } from "@/application/planner/keep-stretch";
 import { shortRoad } from "@/application/planner/ride-set";
 import { haversine } from "@/domain/geometry/analysis";
-import { boxesIntersect, boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
+import { boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
 import { DEFAULT_SPAN_EVALUATION_POLICY, distanceToLineMeters, metersRidden } from "@/domain/road/spans";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteInstruction } from "@/domain/route/types";
@@ -102,26 +102,40 @@ export interface StayOffRide {
 const ON_ROAD_METERS = 60;
 const WAY_OUT_METERS = 1_500;
 
+/** No ride goes this far from the way between its own places. */
+const REACHED_METERS = 200_000;
+/** What a request has room for beside the spots a rider reported. With more road than that, the squares stand further apart. */
+export const MOST_STAY_OFF_RINGS = 100;
+
 /** The squares that keep a ride off the roads never wanted, the nearest road first. */
 export function stayOffRings(roads: readonly MarkedRoad[], { places, ownLine }: StayOffRide): readonly (readonly Coordinate[])[] {
-  const reached = roads.flatMap(({ mark, line }) => {
-    if (mark !== "never" || line.length === 0) return [];
-    const from = places.map((place) => ({ place, away: distanceToLineMeters(place, line) }));
-    return [{ line, away: Math.min(...from.map(({ away }) => away)), on: from.filter(({ away }) => away <= ON_ROAD_METERS).map(({ place }) => place) }];
+  const reached = roads.flatMap((road) => {
+    if (road.mark !== "never" || road.line.length === 0) return [];
+    if (places.length > 0 && distanceToLineMeters(road.line[0]!, places) > REACHED_METERS) return [];
+    const from = places.map((place) => ({ place, away: distanceToLineMeters(place, road.line) }));
+    // A piece of it saved since is a piece the rider does want.
+    const wanted = roads.filter(({ mark, line, markedAtMs }) => mark === "like" && line.length > 1 && markedAtMs >= road.markedAtMs).map(({ line }) => indexRoute(line));
+    return [{ line: road.line, wanted, away: Math.min(...from.map(({ away }) => away)), on: from.filter(({ away }) => away <= ON_ROAD_METERS).map(({ place }) => place) }];
   }).sort((a, b) => (a.away === b.away ? 0 : a.away - b.away));
-  const rings = reached.flatMap(({ line, on }) => ringsAlong(line).filter((ring) => !on.some((place) => haversine(place, middleOf(ring)) < WAY_OUT_METERS)));
-  if (rings.length === 0 || ownLine === undefined || ownLine.length < 2) return rings;
-  const own = indexRoute(ownLine);
-  return rings.filter((ring) => ![middleOf(ring), ...ring].some((point) => own.passesWithin(point, 40)));
+  const wish = reached.reduce((sum, { line }) => sum + squaresFor(line, SPOT_EVERY_METERS), 0);
+  const every = SPOT_EVERY_METERS * Math.max(1, wish / MOST_STAY_OFF_RINGS);
+  const own = ownLine === undefined || ownLine.length < 2 ? null : indexRoute(ownLine);
+  return reached.flatMap(({ line, on, wanted }) => ringsAlong(line, every).filter((ring) => {
+    const middle = middleOf(ring);
+    return !on.some((place) => haversine(place, middle) < WAY_OUT_METERS) && !wanted.some((saved) => saved.passesWithin(middle, 40))
+      && (own === null || ![middle, ...ring].some((point) => own.passesWithin(point, 40)));
+  })).slice(0, MOST_STAY_OFF_RINGS);
 }
 
 const middleOf = (square: readonly Coordinate[]): Coordinate => ({ lon: (square[0]!.lon + square[2]!.lon) / 2, lat: (square[0]!.lat + square[2]!.lat) / 2 });
 
-function ringsAlong(line: readonly Coordinate[]): readonly (readonly Coordinate[])[] {
+const squaresFor = (line: readonly Coordinate[], every: number): number => (line.length < 2 ? 1 : Math.max(1, Math.round(chainage(line).at(-1)! / every)));
+
+function ringsAlong(line: readonly Coordinate[], every: number): readonly (readonly Coordinate[])[] {
   if (line.length < 2) return line.map((point) => squareRing(point, SPOT_HALF_SIDE_METERS));
   const chain = chainage(line);
   const total = chain.at(-1)!;
-  const count = Math.max(1, Math.round(total / SPOT_EVERY_METERS));
+  const count = squaresFor(line, every);
   // Never at its ends: those are junctions other roads need.
   return Array.from({ length: count }, (_, index) => squareRing(pointAlong(line, chain, ((index + 0.5) * total) / count).coordinate, ROAD_HALF_SIDE_METERS));
 }
@@ -136,28 +150,36 @@ const NEARBY_METERS = 1_500;
 export function heldOff(roads: readonly MarkedRoad[], ride: readonly Coordinate[]): { readonly off: readonly string[]; readonly on: readonly { readonly name: string; readonly meters: number }[] } {
   const off = new Set<string>();
   const on = new Map<string, number>();
-  const box = ride.length === 0 ? null : boundingBoxOf(ride);
-  for (const road of roads) {
-    if (box === null || road.mark !== "never" || road.line.length === 0 || !boxesIntersect(padBox(boundingBoxOf(road.line), NEARBY_METERS), box)) continue;
+  const nevers = roads.filter(({ mark, line }) => mark === "never" && line.length > 0);
+  if (nevers.length === 0 || ride.length === 0) return { off: [], on: [] };
+  const index = indexRoute(ride);
+  for (const road of nevers) {
+    // Only the points of the ride near this road are measured against it: a ride has thousands.
+    const box = padBox(boundingBoxOf(road.line), NEARBY_METERS);
+    const near = ride.filter(({ lon, lat }) => lon >= box.west && lon <= box.east && lat >= box.south && lat <= box.north);
+    const spot = road.line.length < 2;
+    const touched = spot ? distanceToLineMeters(road.line[0]!, ride) <= SPOT_HALF_SIDE_METERS / 2 : ringsAlong(road.line, RIDDEN_METERS).some((ring) => index.passesWithin(middleOf(ring), 40));
+    const meters = spot || !touched ? 0 : metersRidden(road.line, "either", ride, MEASURE);
     const name = roadName(road);
-    const meters = road.line.length < 2 ? 0 : metersRidden(road.line, "either", ride, MEASURE);
-    if (meters >= RIDDEN_METERS || (road.line.length < 2 && distanceToLineMeters(road.line[0]!, ride) <= SPOT_HALF_SIDE_METERS / 2)) on.set(name, (on.get(name) ?? 0) + meters);
-    else if (road.line.some((point) => distanceToLineMeters(point, ride) <= NEARBY_METERS)) off.add(name);
+    if (meters >= RIDDEN_METERS || (spot && touched)) on.set(name, (on.get(name) ?? 0) + meters);
+    else if (touched || near.some((point) => distanceToLineMeters(point, road.line) <= NEARBY_METERS)) off.add(name);
   }
   return { off: [...off].filter((name) => !on.has(name)), on: [...on].map(([name, meters]) => ({ name, meters })) };
 }
 
-/** The same road, marked before: most of either is the other. */
 const SAME_SHARE = 0.6;
-export function sameRoad(a: readonly Coordinate[], b: readonly Coordinate[]): boolean {
-  if (a.length < 2 || b.length < 2) return a.length === b.length && a.length === 1 && haversine(a[0]!, b[0]!) < SPOT_HALF_SIDE_METERS;
-  const [shorter, longer] = chainage(a).at(-1)! <= chainage(b).at(-1)! ? [a, b] : [b, a];
-  return metersRidden(shorter, "either", longer, MEASURE) >= SAME_SHARE * chainage(shorter).at(-1)!;
+/** Whether a mark is about this road: it covers most of it. A mark on a piece of a long road is not one on all of it. */
+export function covers(mark: readonly Coordinate[], road: readonly Coordinate[]): boolean {
+  if (mark.length < 2 || road.length < 2) return mark.length === 1 && road.length === 1 && haversine(mark[0]!, road[0]!) < SPOT_HALF_SIDE_METERS;
+  return metersRidden(road, "either", mark, MEASURE) >= SAME_SHARE * chainage(road).at(-1)!;
 }
 
-/** A road has one mark: the newest. */
+/** The marks a new one takes the place of: those it covers. A longer one stays, for the rest of its road. */
+export const replacedBy = (roads: readonly MarkedRoad[], road: MarkedRoad): readonly MarkedRoad[] => roads.filter((other) => covers(road.line, other.line));
+
 export function withMark(roads: readonly MarkedRoad[], road: MarkedRoad): readonly MarkedRoad[] {
-  return [road, ...roads.filter((other) => !sameRoad(other.line, road.line))];
+  const gone = replacedBy(roads, road);
+  return [road, ...roads.filter((other) => !gone.includes(other))];
 }
 
 /** Reads stored text; what does not parse as a mark is dropped, never guessed. */

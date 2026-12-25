@@ -11,7 +11,8 @@
 
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { RideRepositoryPort } from "@/application/persistence/ride-repository";
-import { currentAvoidRings } from "@/application/persistence/marked-road-repository";
+import { ringsOffMarkedRoads } from "@/application/persistence/marked-road-repository";
+import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
 import { MAX_PROVIDER_AVOID_RINGS, type ProviderCandidate, type ProviderRouteRequest } from "@/application/planner/route-provider";
 import { surfaceRunSpans } from "@/application/roads/engine-road-evidence";
 import { haversine } from "@/domain/geometry/analysis";
@@ -239,27 +240,37 @@ export function createWaysOff(deps: {
       // The ride's own bike, limits and avoided places; not its stops and kept roads, which this leaves out on purpose.
       const built = await buildRerouteRequest(
         { currentPosition: line[0]!, authoredIntent: { ...intent, stops: [], shaping: [], sketch: null, roadSpans: intent.roadSpans.filter(({ mode }) => mode === "avoid") }, remainingStopIds: [], completedStopIds: [] },
-        { requestId: `way-off-${attempt}`, includeAlternatives: false, profileFor, extraAvoidRings: currentAvoidRings({ places: [line[0]!, line.at(-1)!], ownLine: line }), resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null },
+        { requestId: `way-off-${attempt}`, includeAlternatives: false, profileFor, extraAvoidRings: currentRiderReportRings(), resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null },
       );
       if (!built.ok) throw new Error("A way could not be asked for on this ride's terms.");
+      const marks = ringsOffMarkedRoads({ places: [line[0]!, line.at(-1)!], ownLine: line });
       const turns = turnAlongs(planned, chain);
       const offTurn = (along: number, step: number): number => turns.reduce((at, turn) => (Math.abs(at - turn) < BEFORE_TURN_METERS ? turn + step : at), along);
       const seconds = plannedSecondsBetween(planned);
 
-      const way = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[]): Promise<WayOff | "turns-round" | null> => {
+      type Answer = WayOff | "turns-round" | "no-road" | null;
+      /** A way over a road the rider would rather not ride beats none at all; it is only asked for when there is no other. */
+      const way = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[]): Promise<Exclude<Answer, "no-road">> => {
+        const first = await wayOffRoads(name, from, meet, stayOff, marks);
+        if (marks.length === 0 || signal.aborted || !(first === "no-road" || (first === null && ask.kind === "around"))) return first === "no-road" ? null : first;
+        const second = await wayOffRoads(name, from, meet, stayOff, []);
+        return second === "no-road" ? null : second;
+      };
+      const wayOffRoads = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[], alsoOff: readonly (readonly Coordinate[])[]): Promise<Answer> => {
         const [leave, target] = [pointAlong(line, chain, from), pointAlong(line, chain, meet ?? total)];
         const request = wayBetween(built.request, name, leave.coordinate, target.coordinate);
         deps.provider.beginAttempt({ rideId: navigation.plan.rideId, rideRevision: navigation.plan.rideRevision, planningGeneration: Date.now() });
         const candidate = await deps.provider.candidates({
           ...request,
           originHeadingDegrees: bearingOf(line[leave.segmentIndex]!, line[leave.segmentIndex + 1]!),
-          avoidPolygons: [...request.avoidPolygons.slice(0, MAX_PROVIDER_AVOID_RINGS - stayOff.length), ...stayOff],
+          avoidPolygons: [...[...request.avoidPolygons, ...alsoOff].slice(0, MAX_PROVIDER_AVOID_RINGS - stayOff.length), ...stayOff],
         }, signal).then(pickOf, (caught: unknown) => {
           // "There is no such road" is an answer. Silence is not, and is never passed off as one.
           if (NO_SUCH_WAY.has((caught as { readonly code?: unknown } | null)?.code)) return undefined;
           throw caught;
         });
-        if (candidate === undefined || signal.aborted) return null;
+        if (signal.aborted) return null;
+        if (candidate === undefined) return "no-road";
         const whole = measured(candidate);
         if (whole.geometry.length < 2 || haversine(whole.geometry[0]!, leave.coordinate) > ON_LINE_METERS) return null;
         const soon = pointAlong(whole.geometry, chainage(whole.geometry), BEHIND_METERS).coordinate;

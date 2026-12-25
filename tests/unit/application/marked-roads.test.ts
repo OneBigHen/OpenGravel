@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { MARKED_ROADS_STORAGE_KEY } from "@/application/persistence/local-data-keys";
 import { currentAvoidRings, forgetRoad, markedRoads, markRoad, ringsOffMarkedRoads } from "@/application/persistence/marked-road-repository";
-import { ringsInReach } from "@/application/planner/build-plan-request";
-import { heldOff, lineOfRoad, parseMarkedRoads, roadAt, roadsOf, sameRoad, squareRing, stayOffRings, withMark, type MarkedRoad } from "@/application/roads/marked-roads";
+import { heldOff, lineOfRoad, parseMarkedRoads, covers, MOST_STAY_OFF_RINGS, roadAt, roadsOf, stayOffRings, withMark, type MarkedRoad } from "@/application/roads/marked-roads";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteInstruction } from "@/domain/route/types";
@@ -78,8 +77,23 @@ describe("what a ride does with them is measured", () => {
 describe("one road has one mark", () => {
   it("the newest replaces the one before it, even marked the other way round", () => {
     const saved: MarkedRoad = { ...never([...east(200, 4_000)].reverse()), id: "new", mark: "like" };
-    expect(sameRoad(saved.line, east(0, 4_000))).toBe(true);
+    expect(covers(saved.line, east(0, 4_000))).toBe(true);
     expect(withMark([never(east(0, 4_000)), never(east(0, 2_000, 900), "Mill Rd")], saved).map(({ id, mark }) => [id, mark])).toEqual([["new", "like"], ["r41Mill Rd", "never"]]);
+  });
+});
+
+describe("a piece of a long road", () => {
+  const whole = never(east(0, 13_000));
+  const piece: MarkedRoad = { ...never(east(5_000, 8_000)), id: "piece", mark: "like", markedAtMs: 2 };
+  it("saved, leaves the rest of the road never wanted, and is itself open again", () => {
+    expect(withMark([whole], piece).map(({ id }) => id)).toEqual(["piece", whole.id]);
+    const rings = stayOffRings(withMark([whole], piece), nowhere);
+    expect(rings.length).toBeGreaterThan(20);
+    expect(rings.filter((ring) => ring[0]!.lon > at(5_100, 0).lon && ring[0]!.lon < at(7_900, 0).lon)).toEqual([]);
+  });
+  it("does not stand for the whole road, but the whole road's mark stands for it", () => {
+    expect(covers(piece.line, whole.line)).toBe(false);
+    expect(covers(whole.line, piece.line)).toBe(true);
   });
 });
 
@@ -102,6 +116,13 @@ describe("kept on this phone", () => {
     undo();
     expect(markedRoads().map(({ name, mark }) => `${mark} ${name}`).sort()).toEqual(["like Mill Rd", "like River Rd"]);
   });
+  it("Undo does not bring back a mark the rider took away in between", () => {
+    const other = markRoad("like", "Mill Rd", east(0, 4_000, 900))!;
+    const { undo } = markRoad("never", "River Rd", east(0, 4_000))!;
+    forgetRoad(other.road.id);
+    undo();
+    expect(markedRoads()).toEqual([]);
+  });
   it("one is forgotten by itself", () => {
     const { road } = markRoad("never", "River Rd", east(0, 4_000))!;
     expect(forgetRoad(road.id)).toBe(true);
@@ -114,13 +135,15 @@ describe("kept on this phone", () => {
 });
 
 describe("what a request carries", () => {
-  it("a spot marked where the ride starts is not one it can stay away from", () => {
-    expect(stayOffRings([never([at(0, 0)], null)], { places: [at(20, 0)] })).toEqual([]);
-    expect(stayOffRings([never([at(0, 0)], null)], { places: [at(2_000, 0)] })).toHaveLength(1);
+  it("roads far from the way between the ride's places are left out; one halfway along a long trip is not", () => {
+    const trip = { places: [at(0, 0), at(600_000, 0)] };
+    expect(stayOffRings([never(east(300_000, 301_000, 2_000))], trip).length).toBeGreaterThan(0);
+    expect(stayOffRings([never(east(300_000, 301_000, 400_000))], trip)).toEqual([]);
   });
-  it("leaves out what no ride from here reaches and never goes over its limit; a spot reported right here stays in", () => {
-    const rings = [squareRing(at(0, 0), 60), squareRing(at(0, 400_000), 60), ...Array.from({ length: 9 }, (_, index) => squareRing(at(1_000 * (index + 1), 0), 25))];
-    expect(ringsInReach(rings, [at(0, 0)], 5)).toEqual([rings[0], ...rings.slice(2, 6)]);
-    expect(ringsInReach(rings, [at(0, 0)], -1)).toEqual([]);
+  it("many roads share what there is room for: further apart, and none left out", () => {
+    const roads = Array.from({ length: 10 }, (_, index) => never(east(0, 13_000, 2_000 * (index + 1)), `Road ${index}`));
+    const rings = stayOffRings(roads, { places: [at(0, 0)] });
+    expect(rings.length).toBeLessThanOrEqual(MOST_STAY_OFF_RINGS);
+    for (const road of roads) expect(rings.filter((ring) => Math.abs(ring[0]!.lat - road.line[0]!.lat) < 100 * LAT_M).length).toBeGreaterThan(5);
   });
 });

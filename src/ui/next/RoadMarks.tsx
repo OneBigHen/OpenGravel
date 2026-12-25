@@ -6,7 +6,7 @@ import { formatDistance } from "@/application/planner/measurements";
 import type { Stretch } from "@/application/planner/stretch-extent";
 import { milesWords } from "@/application/planner/surface-facts";
 import { chainage } from "@/application/ride-session/rejoin-splice";
-import { heldOff, lineOfRoad, roadsOf, sameRoad, type MarkedRoad } from "@/application/roads/marked-roads";
+import { covers, heldOff, lineOfRoad, roadsOf, type MarkedRoad } from "@/application/roads/marked-roads";
 import { distanceToLineMeters } from "@/domain/road/spans";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteInstruction } from "@/domain/route/types";
@@ -50,7 +50,7 @@ export function RoadsOnRide({ line, instructions, distanceMeters, marks, onMark,
       {warning === null ? null : <p className="og-next__told" data-tone="warn" data-testid="next-never-on">{`${warning}, which you never want`}</p>}
       {kept.length === 0 ? null : <p className="og-next__told" data-testid="next-never-off">{`Stays off ${listed(kept)}`}</p>}
       {roads.map((road) => {
-        const mark = marks.find((each) => sameRoad(each.line, road.line));
+        const mark = marks.find((each) => covers(each.line, road.line));
         const toggle = (kind: MarkedRoad["mark"]) => () => { if (mark?.mark === kind) onForget(mark.id); else onMark(kind, road.name, road.line); };
         return (
           <div key={road.name} data-testid="next-road">

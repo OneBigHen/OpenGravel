@@ -2,7 +2,7 @@
 
 import { MARKED_ROADS_STORAGE_KEY } from "@/application/persistence/local-data-keys";
 import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
-import { parseMarkedRoads, stayOffRings, withMark, type MarkedRoad, type RoadMark, type StayOffRide } from "@/application/roads/marked-roads";
+import { parseMarkedRoads, replacedBy, stayOffRings, withMark, type MarkedRoad, type RoadMark, type StayOffRide } from "@/application/roads/marked-roads";
 import type { Coordinate } from "@/domain/ride/types";
 
 const NONE: readonly MarkedRoad[] = [];
@@ -42,8 +42,9 @@ function save(roads: readonly MarkedRoad[]): boolean {
 export function markRoad(mark: RoadMark, name: string | null, line: readonly Coordinate[]): { readonly road: MarkedRoad; readonly undo: () => void } | null {
   const before = markedRoads();
   const road: MarkedRoad = { id: `road_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`, mark, name, line, markedAtMs: Date.now() };
-  // Only what this mark did is undone: one made since stays.
-  return save(withMark(before, road)) ? { road, undo: () => { save([...before.filter(({ id }) => !markedRoads().some((now) => now.id === id)), ...markedRoads().filter(({ id }) => id !== road.id)]); } } : null;
+  const gone = replacedBy(before, road);
+  // Only what this mark did is undone: one made or taken away since stays that way.
+  return save(withMark(before, road)) ? { road, undo: () => { save([...gone, ...markedRoads().filter(({ id }) => id !== road.id)]); } } : null;
 }
 
 export function forgetRoad(id: string): boolean {

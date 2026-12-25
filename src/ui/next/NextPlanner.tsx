@@ -33,7 +33,7 @@ import { longestUnpaved, onLine, stretchExtent, type Stretch } from "@/applicati
 import { milesWords } from "@/application/planner/surface-facts";
 import { chainage, pointAlong } from "@/application/ride-session/rejoin-splice";
 import { distanceToRideStartMeters, needsApproach, settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
-import { lineOfRoad, NO_NAME, roadAt, type RideRoad } from "@/application/roads/marked-roads";
+import { heldOff, lineOfRoad, NO_NAME, roadAt, type RideRoad } from "@/application/roads/marked-roads";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
 import { buildSketchCorridor } from "@/application/planner/sketch-corridor";
@@ -386,6 +386,7 @@ export function NextPlanner({
   const rideMarks = useRoadMarks({ lines, without: exactLine || ride === undefined ? undefined : (road, undo) => { setLevel("low"); void rideWithout(road, chosenLine, undo); } });
   const { marks, mark } = rideMarks;
   const neverOn = useMemo(() => neverWarning(marks, chosenLine), [marks, chosenLine]);
+  const stillOn = useMemo(() => offRoad !== null && heldOff(marks, chosenLine).on.some(({ name }) => offRoad.includes(name)), [offRoad, marks, chosenLine]);
   const instructions = ride?.instructions;
   /** The ride's road under a finger, near enough on this zoom to be the one meant. */
   const heldRoad = useCallback((at: Coordinate): RideRoad | null => {
@@ -524,7 +525,7 @@ export function NextPlanner({
       {/* The open ride's own Resume stands on its card; with no card (no signal, nothing planned) this is the way back. */}
       {rideMarks.told !== null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{rideMarks.told.text}</span>{rideMarks.told.undo === null ? null : <button type="button" onClick={rideMarks.told.undo}>Undo</button>}</div>
         : rideOpen && (!rideStart.resuming || (ride === undefined && !restoring)) ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
-        : offRoad !== null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{waiting ? `Finding rides without ${offRoad}` : neverOn === null ? `${capital(offRoad)} is off your rides` : `Some of ${offRoad} is still needed here`}</span><button type="button" onClick={() => { setLevel("low"); goBack(); }}>Undo</button></div>
+        : offRoad !== null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{waiting ? `Finding rides without ${offRoad}` : !stillOn ? `${capital(offRoad)} is off your rides` : `Some of ${offRoad} is still on this ride`}</span><button type="button" onClick={() => { setLevel("low"); goBack(); }}>Undo</button></div>
         : replaced !== null && !waiting ? <button type="button" className="og-next__resume" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced}</span></button> : null}
 
       <section ref={sheetRef} className="og-next__sheet" data-side={wide || undefined} aria-label="Rides" onPointerDownCapture={() => keepShown.current()}
