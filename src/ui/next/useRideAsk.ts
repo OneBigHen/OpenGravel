@@ -128,6 +128,8 @@ export interface ReplacedRide {
   readonly revision: number;
   /** When it had to be back. */
   readonly home: HomeBy | null;
+  /** The ride's own line, when only its way changed and its places did not. */
+  readonly line?: readonly Coordinate[];
 }
 
 /**
@@ -340,6 +342,15 @@ export function useRideAsk(input: {
     begin(undefined, line);
   }, [leaveOpenRide, recorder, begin]);
 
+  /** The same loop with another way home, along `line`: it was checked before it was offered. `before` is the ride as it was. */
+  const takeHome = useCallback(async (line: readonly Coordinate[], before: readonly Coordinate[]): Promise<void> => {
+    setFailure(null);
+    await leaveOpenRide();
+    const { rideId, revision } = rideDocumentStore.getState().document;
+    setReplaced({ name: "your first way home", steps: 0, revision, from: revision, home: homeByOf(String(rideId)), line: before });
+    begin(undefined, line);
+  }, [leaveOpenRide, rideDocumentStore, begin]);
+
   /** The same trip, with toll roads or without them. */
   const avoidTolls = useCallback(async (avoid: boolean): Promise<void> => {
     setFailure(null);
@@ -356,7 +367,8 @@ export function useRideAsk(input: {
     for (let step = 0; step < replaced.steps; step += 1) rideDocumentStore.getState().undo();
     setHomeBy(String(rideDocumentStore.getState().document.rideId), replaced.home);
     setReplaced(null);
-    begin(replaced.from);
+    if (replaced.line !== undefined) begin(undefined, replaced.line);
+    else begin(replaced.from);
   }, [replaced, rideDocumentStore, begin]);
 
   /** Where the rider is, when that is far from where last time's loops start. */
@@ -418,7 +430,7 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, avoidTolls, goBack, close, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
+  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, replaced: replaced?.revision === document.revision ? replaced.name : null, otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {
