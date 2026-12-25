@@ -13,7 +13,7 @@ import { shortRoad } from "@/application/planner/ride-set";
 import type { RoadTaste } from "@/application/planner/ride-set";
 import { haversine, pointToSegmentDistanceMeters } from "@/domain/geometry/analysis";
 import { measureRoadBends } from "@/domain/geometry/road-bends";
-import { DEFAULT_SPAN_EVALUATION_POLICY, evaluateRoadSpan, isKeptStretch } from "@/domain/road/spans";
+import { DEFAULT_SPAN_EVALUATION_POLICY, evaluateRoadSpan, isKeptStretch, metersRidden } from "@/domain/road/spans";
 import type { Coordinate, RideIntent, RoadSpanConstraint } from "@/domain/ride/types";
 import type { RouteInstruction } from "@/domain/route/types";
 
@@ -246,6 +246,26 @@ export function heldAgainst(span: Pick<RoadSpanConstraint, "id" | "direction" | 
     : status === "unavailable" ? "unknown"
     : coveredMeters / totalMeters >= PARTLY_SHARE ? "partly" : "lost";
   return { verdict, coveredMeters, totalMeters };
+}
+
+/** What a new way to ride on costs of the kept road that was still ahead: all of what was left, or part of it. */
+export type KeptLoss = "all" | "part";
+
+/** Less than this is a corner of it, or two measurements that differ. */
+const LOST_METERS = 400;
+const LOST_SHARE = 0.05;
+
+/**
+ * `null` when the new way rides as much of it, there was none of it left, or it
+ * cannot be told. Only riding it the way it is kept counts, before and after:
+ * the way back over a road already ridden is not that road still to come. What
+ * is lost is held against what was left, not against the whole road.
+ */
+export function keptLoss(span: Pick<RoadSpanConstraint, "direction">, stretch: readonly Coordinate[] | null, ahead: readonly Coordinate[], now: readonly Coordinate[]): KeptLoss | null {
+  if (stretch === null || stretch.length < 2 || ahead.length < 2 || now.length < 2) return null;
+  const [left, still] = [metersRidden(stretch, span.direction, ahead, COMPARE_POLICY), metersRidden(stretch, span.direction, now, COMPARE_POLICY)];
+  if (left - still < Math.max(LOST_METERS, left * LOST_SHARE)) return null;
+  return still < left * PARTLY_SHARE ? "all" : "part";
 }
 
 /** The stretch the rider keeps in this ride, if any. */

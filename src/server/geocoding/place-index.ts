@@ -50,14 +50,21 @@ export interface IndexedPlace {
 
 export interface PlaceArea { readonly west: number; readonly south: number; readonly east: number; readonly north: number }
 
-/** Where the file knows the businesses, not only the towns: the box `infra/places/fetch-overture.py` asks for. */
-export const STOCKED: PlaceArea = { west: -81.3, south: 38.5, east: -73.6, north: 42.7 };
-const stocked = (lat: number, lon: number): boolean => lat >= STOCKED.south && lat <= STOCKED.north && lon >= STOCKED.west && lon <= STOCKED.east;
+/** The ground covered by files built before they said so themselves. */
+const FIRST_AREA: PlaceArea = { west: -81.3, south: 38.5, east: -73.6, north: 42.7 };
+
+function areaFrom(written: string | undefined): PlaceArea {
+  const [west, south, east, north] = (written ?? "").split(",").map(Number);
+  return [west, south, east, north].every((edge) => edge !== undefined && Number.isFinite(edge)) && west! < east! && south! < north!
+    ? { west: west!, south: south!, east: east!, north: north! } : FIRST_AREA;
+}
 
 /** The kinds of stop a rider can ask the file for. */
 export type StopKind = "gas" | "food" | "coffee" | "treat" | "beer" | "lodging" | "camp" | "moto" | "view";
 
 export interface PlaceIndex {
+  /** Where the file knows the businesses, not only the towns: the box `infra/places/fetch-overture.py` asked for. */
+  readonly area: PlaceArea;
   search(query: string, bias?: Coordinate): PlaceIndexAnswer;
   /**
    * Stops of one kind, best known first. Each answers `null`, never an empty
@@ -190,6 +197,8 @@ const ONE_OF_A_KIND = /\b(?:national|state)\b.*\bpark\b/;
 const BESIDE_DEGREES = 0.025;
 /** Farther than this a small town is somebody else's namesake. */
 const NAMESAKE_MILES = 150;
+/** Lake Placid and Montauk are small, and a weekend away: a town of a couple of thousand counts this far out. */
+const WEEKEND = { miles: 350, weight: 0.74 };
 
 /** How far apart two sources may pin the same street number. */
 const SAME_DOOR_METERS = 5_000;
@@ -245,15 +254,18 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   let db: DatabaseSync;
   let match: StatementSync;
   let spelled: StatementSync;
+  let area: PlaceArea;
   try {
     db = new DatabaseSync(path, { readOnly: true });
     const version = db.prepare("select value from meta where key='version'").get() as { value: string } | undefined;
     if (version?.value !== PLACE_INDEX_VERSION) { db.close(); return null; }
+    area = areaFrom((db.prepare("select value from meta where key='area'").get() as { value: string } | undefined)?.value);
     match = db.prepare("select p.* from place p where p.id in (select rowid from place_text where place_text match ? limit ?)");
     spelled = db.prepare("select word, uses from word where first=? and length(word) between ? and ?");
   } catch {
     return null;
   }
+  const stocked = (lat: number, lon: number): boolean => lat >= area.south && lat <= area.north && lon >= area.west && lon <= area.east;
   const rowsFor = (expression: string, limit: number): Row[] => match.all(expression, limit) as unknown as Row[];
   /** Whether a row really is the kind it is filed under. */
   const isReal = (row: Row): boolean => row.kind !== "gas" || isGasPump(row);
@@ -269,7 +281,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     const miles = center === undefined ? null : haversine(center, row) / METERS_PER_MILE;
     const near = miles === null ? 0 : 1 / (1 + miles / 18);
     const known = INTERCHANGEABLE.has(row.kind) && row.what !== "Airport" ? 0.15 : row.weight;
-    const namesake = row.kind === "town" && row.weight < 0.8 && miles !== null && miles > NAMESAKE_MILES ? 0.4 : 0;
+    const namesake = row.kind === "town" && miles !== null && miles > NAMESAKE_MILES && row.weight < (miles <= WEEKEND.miles ? WEEKEND.weight : 0.8) ? 0.4 : 0;
     return { row, fit, miles, score: fit + 0.55 * near + 0.6 * known - namesake };
   };
 
@@ -288,7 +300,9 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   const strayPin = (row: Row, rows: readonly Row[]): boolean => {
     const name = plainWords(row.name);
     if (!SPREAD_OUT.has(row.kind) || !ONE_OF_A_KIND.test(name)) return false;
-    const others = rows.filter((other) => other !== row && plainWords(other.name) === name);
+    // "Ricketts Glen National Park" is a state park somebody misnamed: what it is called without its title settles it.
+    const bare = name.replace(/ (?:national|state)\b.*$/, "");
+    const others = rows.filter((other) => other !== row && SPREAD_OUT.has(other.kind) && (bare.includes(" ") ? plainWords(other.name).startsWith(bare) : plainWords(other.name) === name));
     return others.length >= 3 && others.every((other) => haversine(other, row) > SPREAD_METERS)
       && others.some((other) => others.filter((peer) => haversine(other, peer) <= SPREAD_METERS).length >= 3);
   };
@@ -449,24 +463,27 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     // "gas near me", "closest coffee": the rider is the place.
     const here = typed.replace(/^(?:nearest|closest)\s+/, "").replace(/\s+(?:near me|nearby|close by|around me|around here|near here)$/, "");
     const split = /^(.+?)\s+(?:near|around|in|at|by)\s+(.+)$/.exec(here);
+    // Off the file's ground, what it finds is only the nearest it knows of: somebody else may know better.
+    const known = bias === undefined || stocked(bias.lat, bias.lon);
     const kind = kindOf(here);
     if (kind !== null && bias !== undefined) {
       const exact = MIXED_KINDS.has(kind) ? ofType(here, bias) : [];
       const rows = exact.length > 0 ? exact : nearest(kind, bias);
-      if (rows.length > 0) return answer(rows, true, exact.length > 0);
+      // "gas" is never the city of Gastonia.
+      if (rows.length > 0 || !known) return answer(rows, known, exact.length > 0);
     }
 
     const dealers = bias === undefined ? [] : dealersOf(here, bias).slice(0, 5);
     if (dealers.length > 0) {
       const ids = new Set(dealers.map((entry) => entry.row.id));
-      return answer([...dealers, ...named(here, bias).filter((entry) => entry.fit >= 0.8 && !ids.has(entry.row.id))], true);
+      return answer([...dealers, ...named(here, bias).filter((entry) => entry.fit >= 0.8 && !ids.has(entry.row.id))], known);
     }
 
     const numbered = numberedRoad(here, bias);
-    if (numbered.length > 0) return answer(numbered, true);
+    if (numbered.length > 0) return answer(numbered, known);
 
     const typeOf = bias === undefined ? [] : ofType(here, bias);
-    if (typeOf.length > 0) return answer(typeOf, true, true);
+    if (typeOf.length > 0) return answer(typeOf, known, true);
 
     // "wawa lehighton", "gas near jim thorpe", "campground hyner pa": what, and the town to look around.
     const parts = here.split(" ");
@@ -506,10 +523,11 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     const address = /^\d+[a-z]?\s+[a-z]/.test(here) && (best === undefined || best.fit < 0.88);
     // Nor does "PA 32" ask for a dam or a salon with that number in its name.
     const unknownRoad = ROAD_NUMBER.test(here) && (best === undefined || best.fit < 1);
-    return answer(whole, !address && !unknownRoad && best !== undefined && best.fit >= 0.7);
+    return answer(whole, !address && !unknownRoad && best !== undefined && best.fit >= 0.7 && (known || best.row.kind === "town"));
   };
 
   return {
+    area,
     search(query, bias) {
       const typed = plainWords(query);
       if (typed.length < 2) return { places: [], sure: true };
@@ -530,15 +548,15 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
         return { places: [], sure: false };
       }
     },
-    stopsWithin(area, kind, limit, anyWord) {
-      if (!stocked(area.south, area.west) || !stocked(area.north, area.east)) return null;
-      const [letter, size] = area.north - area.south < 0.4 && area.east - area.west < 0.6 ? ["f", 20] as const : ["g", 4] as const;
+    stopsWithin(view, kind, limit, anyWord) {
+      if (!stocked(view.south, view.west) || !stocked(view.north, view.east)) return null;
+      const [letter, size] = view.north - view.south < 0.4 && view.east - view.west < 0.6 ? ["f", 20] as const : ["g", 4] as const;
       const names: string[] = [];
-      for (let y = Math.floor(area.south * size); y <= Math.floor(area.north * size); y += 1) {
-        for (let x = Math.floor(-area.east * size); x <= Math.floor(-area.west * size); x += 1) names.push(`${letter}${y}x${x}`);
+      for (let y = Math.floor(view.south * size); y <= Math.floor(view.north * size); y += 1) {
+        for (let x = Math.floor(-view.east * size); x <= Math.floor(-view.west * size); x += 1) names.push(`${letter}${y}x${x}`);
       }
       try {
-        return inCells(names, kind, limit, (row) => row.lat >= area.south && row.lat <= area.north && row.lon >= area.west && row.lon <= area.east, anyWord);
+        return inCells(names, kind, limit, (row) => row.lat >= view.south && row.lat <= view.north && row.lon >= view.west && row.lon <= view.east, anyWord);
       } catch {
         return null;
       }

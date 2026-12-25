@@ -385,6 +385,12 @@ function measureCoverage(
   return { coveredMeters, totalMeters, forwardMeters: metersInOrder(pieces), reverseMeters: metersInOrder(pieces.reverse()) };
 }
 
+/** How much of a span a route rides the way it is declared; the other way round is not that road again. */
+export function metersRidden(spanLine: readonly Coordinate[], direction: SpanDirection, routeLine: readonly Coordinate[], policy: SpanEvaluationPolicy = DEFAULT_SPAN_EVALUATION_POLICY): number {
+  const { coveredMeters, forwardMeters, reverseMeters } = measureCoverage(spanLine, routeLine, policy);
+  return direction === "forward" ? forwardMeters : direction === "reverse" ? reverseMeters : coveredMeters;
+}
+
 function spanEvaluation(
   spanId: RoadSpanId,
   status: SpanSatisfaction,

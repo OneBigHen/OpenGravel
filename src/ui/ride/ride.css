@@ -918,7 +918,7 @@
   align-self: flex-start;
   max-width: 100%;
   padding: 10px 14px;
-  border-radius: var(--og-radius-pill);
+  border-radius: var(--og-radius-sheet); /* a pill of three lines bulges */
   background: var(--og-surface);
   color: var(--og-ink);
   font-size: var(--og-text-body);
