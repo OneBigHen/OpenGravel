@@ -142,6 +142,10 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-25 Layers, quieter (owner: "less slop, more professional"). The sheet stays solid where it docks (the
+  2026-10-27 rule). Its header loses the divider, the close is a round quiet button, and section names are
+  sentence case instead of spaced capitals. A chosen map look, layer tile or the open Layers button wears the
+  neutral 1.5px ring and ink name (§2), not a rust fill or a thick rust ring.
 - 2026-12-25 The home, less blocky (owner: "I don't like how blocky it all looks and feels"). No new look: the
   locked rules above, applied where the redesigned home had drifted. The pills and round buttons over the map wear
   the glass fill, edge and soft shadow (§2) instead of solid slabs with a heavy shadow (no blur: at 96% fill it
