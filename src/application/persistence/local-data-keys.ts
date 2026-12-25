@@ -51,5 +51,8 @@ export const THINGS_STORAGE_KEY = "og-things";
 /** When the rider wants to be back from the ride being planned (`home-by.ts`). */
 export const HOME_BY_STORAGE_KEY = "og-home-by";
 
+/** Early ways home found for the ride being ridden, for when there is no signal (`ways-off-memory.ts`). */
+export const WAYS_OFF_STORAGE_KEY = "og-ways-off";
+
 /** Roughly where the rider last was or planned from, for rides near them in the Library (`last-place.ts`). */
 export const LAST_PLACE_STORAGE_KEY = "og-last-place";

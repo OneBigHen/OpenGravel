@@ -105,7 +105,8 @@ export function opportunityReasons(suggestion: LiveSuggestionCandidate): readonl
   return reasons;
 }
 
-function spokenDistance(meters: number): string {
+/** A distance as it is said: "half a mile", "2 miles". */
+export function spokenDistance(meters: number): string {
   if (meters >= 700 && meters < 900) return "half a mile";
   const formatted = formatManeuverDistance(meters);
   if (formatted === "now") return "now";

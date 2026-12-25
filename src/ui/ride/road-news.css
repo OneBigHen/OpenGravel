@@ -1,0 +1,26 @@
+/* The road ahead on the ride: one card when there is something to decide, plain rows in the menu. */
+.og-road-news {
+  display: grid;
+  gap: var(--og-space-3);
+  padding: var(--og-space-3) var(--og-space-4);
+  border-radius: var(--og-radius-sheet);
+  background: var(--og-surface);
+  box-shadow: var(--og-shadow-float);
+}
+.og-road-news p { display: grid; gap: 2px; margin: 0; }
+.og-road-news strong { color: var(--og-ink); font: 700 var(--og-text-headline)/1.2 var(--og-face-display); }
+.og-road-news[data-tone="shut"] strong { color: var(--og-danger); }
+.og-road-news span { color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.35; }
+.og-road-news .og-road-news__reason { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.og-road-news > div { display: flex; gap: var(--og-space-2); }
+.og-road-news button { flex: 1 1 0; min-height: 56px; justify-content: center; font-weight: 700; }
+.og-road-news button:first-child:not(:last-child) { flex-grow: 1.6; }
+.og-road-rows { margin: 0; padding: 0 var(--og-space-4); border-radius: var(--og-radius-card); background: var(--og-glass-well); list-style: none; }
+.og-road-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--og-space-3); min-height: 56px; padding: var(--og-space-2) 0; border-bottom: 1px solid var(--og-line); }
+button.og-road-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--og-space-3); min-height: 56px; padding: var(--og-space-2) 0; border-bottom: 1px solid var(--og-line); }
+.og-road-row:last-child { border-bottom: 0; }
+.og-road-row p { display: contents; }
+.og-road-row p > strong { grid-column: 1 / -1; }
+.og-road-row strong { color: var(--og-ink); font-size: var(--og-text-body); font-weight: 700; }
+.og-road-row span { color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.3; }
+.og-road-row button { flex: none; }

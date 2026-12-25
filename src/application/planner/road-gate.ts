@@ -63,6 +63,11 @@ export function askRoads(line: readonly Coordinate[]): Promise<RoadsAnswer> {
   return entryFor(line).answer;
 }
 
+/** When the roads under this line were asked about; `null` when nobody has answered. */
+export function roadsAskedAt(line: readonly Coordinate[]): number | null {
+  return known.get(JSON.stringify({ line: pairsOf(line) }))?.at ?? null;
+}
+
 /** The rider read what may stop this line and chose to ride it as it is. */
 export function acceptRoads(line: readonly Coordinate[]): void {
   entryFor(line).accepted = true;

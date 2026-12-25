@@ -87,6 +87,8 @@ import {
 import { MapZoomControls } from "@/ui/map/MapControls";
 import { RideOfferCard } from "@/ui/ride/RideOfferCard";
 import { RoadAheadCard } from "@/ui/ride/RoadAheadCard";
+import { RoadNewsCard, RoadNewsRows, useRoadNews } from "@/ui/ride/RoadNews";
+import { useRoadAhead } from "@/ui/ride/useRoadAhead";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
 import { RideCard } from "@/ui/ride/RideCard";
 import { TO_ROUTE_START_WINDOW_SECONDS, toRouteText, trackGuidance, whereLine, whereText } from "@/application/ride-session/head-back";
@@ -689,6 +691,21 @@ export function RideFocus({
     if (remainingMeters === null || availableRouteLine.length < 2) return null;
     return Math.max(0, lineLengthMeters(availableRouteLine.map((point) => [point.lon, point.lat] as const)) - remainingMeters);
   }, [alongMiles, remainingMeters, availableRouteLine]);
+  // What is shut ahead, and the ways off this ride, found while there is time and signal.
+  const roadContext = {
+    alongMeters,
+    remainingSeconds: viewModel?.secondary.remainingDurationSeconds ?? null,
+    nowMs: navigation?.position.observedAt == null ? null : Date.parse(navigation.position.observedAt),
+  };
+  // Stops already made come off the time set aside for them; with nothing counted, no stop is held against the rider.
+  const movedSeconds = recordingHud?.movingSeconds ?? null;
+  const stoodMinutes = movedSeconds === null || movedSeconds <= 0 || roadContext.nowMs === null || navigation?.startedAt == null ? null
+    : Math.max(0, (roadContext.nowMs - Date.parse(navigation.startedAt)) / 60_000 - movedSeconds / 60);
+  const roadAhead = useRoadAhead({
+    store, stoodMinutes, routeKey: terminal === null ? guidedRouteId : null, rideId: navigation?.plan.rideId ?? null, line: availableRouteLine, surfaceRuns,
+    onRoute, speedMps: navigation?.position.speedMps ?? null, noSignal: noSignalRide.noSignal, ...roadContext,
+  });
+  const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
   const rideInterest = useRideInterest({
     discoverSource,
     mapLayersSource,
@@ -1506,6 +1523,9 @@ export function RideFocus({
             distanceMeters={liveSuggestionDistance ?? liveSuggestion.distanceToDecisionMeters}
             onTake={(): void => { void store.getState().acceptLiveSuggestion(); }}
           />
+        ) : roadNews !== null && onRoute && !sheetVisible && terminal === null && alert === null ? (
+          <RoadNewsCard news={roadNews} busy={rerouteBusy} onRideOn={rideOn}
+            onTake={(way): void => { void store.getState().takeWayOff(way); }} />
         ) : null}
       </header>
 
@@ -2107,6 +2127,11 @@ export function RideFocus({
               void store.getState().turnAround();
             }}
           />
+        )}
+
+        {terminal !== null || guidedRouteId === null || !matchedOnce ? null : (
+          <RoadNewsRows road={roadAhead} context={roadContext} noSignal={noSignalRide.noSignal} busy={rerouteBusy}
+            onTake={(way): void => { setSheetOpen(false); void store.getState().takeWayOff(way); }} />
         )}
 
         {/* "Next gas": one line, and one button when the tank will not reach

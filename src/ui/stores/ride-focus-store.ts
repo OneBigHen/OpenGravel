@@ -68,7 +68,8 @@ import type { RecordingTelemetry } from "@/domain/recording/telemetry";
 import type { LiveSuggestionCandidate, LiveSuggestionResult } from "@/application/free-ride/live-suggestions";
 import type { ExplicitReturnTarget, ReturnMode } from "@/application/free-ride/return-routing";
 import type { ReturnPlanResult } from "@/application/free-ride/return-plan";
-import type { GuidedReroutePlanner, GuidedRerouteResult, RerouteDetour } from "@/application/ride-session/guided-reroute";
+import type { GuidedReroutePlanner, GuidedRerouteResult, RerouteBoundRoute, RerouteDetour } from "@/application/ride-session/guided-reroute";
+import type { WayOff, WayOffAsk, WaysOff } from "@/application/ride-session/ways-off";
 import { lineAhead, loopRejoinAnchors } from "@/application/ride-session/loop-rejoin";
 import { currentRiderReportRings, subscribeRiderReports } from "@/application/persistence/rider-report-repository";
 import { resolveHeadHomeTarget } from "@/application/free-ride/head-home-target";
@@ -389,6 +390,12 @@ export interface RideFocusStoreActions {
    * the finish, through `detour` first when given, and binds it.
    */
   reroute(detour?: RerouteDetour, options?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report"; readonly automatic?: boolean }): Promise<void>;
+  /** Looks for a way off the ride ahead of time (`ways-off.ts`); changes nothing. `null` when there is none; throws when nobody could say. */
+  findWayOff(ask: WayOffAsk, signal: AbortSignal): Promise<WayOff | null>;
+  /** Rides on by a way found before. Needs no network. */
+  takeWayOff(way: WayOff): Promise<void>;
+  /** Says news about the road ahead once, in the ride's own voice. */
+  sayRoadNews(text: string): void;
   /** The phone lost or found its network; with none, no reroute is asked for. */
   setNoSignal(noSignal: boolean): void;
   /** Completes a guided segment in a Free Ride without ending the session. */
@@ -479,6 +486,8 @@ export interface RideFocusStoreOptions {
   readonly feelOpportunity?: (kind: "opportunity" | "accepted" | "returned") => void;
   /** Mid-ride replanning for a guided ride; absent means rerouting is not offered. */
   readonly reroutePlanner?: GuidedReroutePlanner;
+  /** Ways home and around, found before they are wanted; absent means none are offered. */
+  readonly waysOff?: WaysOff;
   /** Replan by itself when the rider leaves the route (default on). */
   readonly autoReroute?: boolean;
   readonly saveBacktrack?: (input: { readonly rideId: RideId; readonly coordinates: readonly Coordinate[]; readonly now: string }) => Promise<{ readonly revision: number; readonly geometryRef: GeometryRef; readonly line: readonly Coordinate[]; readonly waypoints: readonly BreadcrumbNavigationWaypoint[] }>;
@@ -578,6 +587,7 @@ export function createRideFocusStore(
     evaluateLiveSuggestion: evaluateSuggestion,
     returnPlanner,
     estimateWayHome,
+    waysOff,
     readSavedHome = () => null,
     loadOfferCatalog,
     rideOffers = false,
@@ -1732,6 +1742,25 @@ export function createRideFocusStore(
       set({ returnBusy: false, freeRideStatusMessage: null });
     }
 
+    /**
+     * The line being followed with its turns, times and surfaces, from
+     * `alongMeters` on. "Head to the start" needs the line even when it came
+     * with no turn list (a catalog or imported ride): the way there is joined to it.
+     */
+    function boundRouteFrom(state: RideSessionState, alongMeters: number | undefined, withoutTurns = false): RerouteBoundRoute | null {
+      const facts = currentRoutePointer(state);
+      const line = get().routeLine;
+      if (alongMeters === undefined || facts === null || line.length < 2 || (facts.instructions === undefined && !withoutTurns)) return null;
+      return {
+        line,
+        alongMeters,
+        ...(facts.instructions === undefined ? {} : { instructions: facts.instructions }),
+        ...(facts.routeDurationSeconds === undefined ? {} : { durationSeconds: facts.routeDurationSeconds }),
+        ...(facts.speedLimits === undefined ? {} : { speedLimits: facts.speedLimits }),
+        ...(facts.surfaceRuns === undefined ? {} : { surfaceRuns: facts.surfaceRuns }),
+      };
+    }
+
     async function planRecoveryReturn(
       // A destination the rider chose rides the same planner as a way back: the
       // target says which question is being asked, not the mode.
@@ -2730,25 +2759,13 @@ export function createRideFocusStore(
           const along = wholeRoute ? 0 : navigationEngine?.snapshot().frame?.distanceAlongMeters;
           const aheadLine = along === undefined ? undefined : lineAhead(get().routeLine, along);
           // RM-6: the bound line and its facts, so a missed turn routes only the way back.
-          const facts = currentRoutePointer(state);
-          // "Head to the start" needs the line even when it came with no turn
-          // list (a catalog or imported ride): the way there is joined to it.
-          const boundRoute = along === undefined || facts === null || (facts.instructions === undefined && !wholeRoute)
-            ? undefined
-            : {
-                line: get().routeLine,
-                alongMeters: along,
-                ...(facts.instructions === undefined ? {} : { instructions: facts.instructions }),
-                ...(facts.routeDurationSeconds === undefined ? {} : { durationSeconds: facts.routeDurationSeconds }),
-                ...(facts.speedLimits === undefined ? {} : { speedLimits: facts.speedLimits }),
-                ...(facts.surfaceRuns === undefined ? {} : { surfaceRuns: facts.surfaceRuns }),
-              };
+          const boundRoute = boundRouteFrom(state, along, wholeRoute);
           plan = await reroutePlanner.plan({
             navigation,
             ...(detour === undefined ? {} : { detour }),
             ...(aheadLine === undefined || aheadLine.length < 2 ? {} : { aheadLine }),
             ...(wholeRoute ? { followLine: true } : {}),
-            ...(boundRoute === undefined || boundRoute.line.length < 2 ? {} : { route: boundRoute }),
+            ...(boundRoute === null ? {} : { route: boundRoute }),
             ...(rerouteOptions?.reason === undefined ? {} : { reason: rerouteOptions.reason }),
             signal: abort.signal,
           });
@@ -2823,6 +2840,56 @@ export function createRideFocusStore(
           }),
           get().follow,
         );
+      },
+
+      async findWayOff(ask, signal): Promise<WayOff | null> {
+        const state = controller.snapshot();
+        if (!running || waysOff === undefined || state === null || state.activity !== "guided" || get().noSignal) throw new Error("Nobody to ask for a way off this ride.");
+        const route = boundRouteFrom(state, navigationEngine?.snapshot().frame?.distanceAlongMeters);
+        if (route === null) throw new Error("Not on the ride's line.");
+        const navigation = controller.navigationState() ?? deriveSessionNavigation(state, { now: now() });
+        return waysOff.find({ navigation, route, ask, signal });
+      },
+
+      async takeWayOff(way): Promise<void> {
+        const state = controller.snapshot();
+        if (!running || waysOff === undefined || state === null || state.activity !== "guided" || get().rerouteBusy) return;
+        const route = boundRouteFrom(state, navigationEngine?.snapshot().frame?.distanceAlongMeters);
+        const navigation = controller.navigationState() ?? deriveSessionNavigation(state, { now: now() });
+        set({ rerouteBusy: true, rerouteError: null, rerouteMessage: null });
+        const plan = route === null ? null : await waysOff.take({ navigation, route, way }).catch(() => null);
+        const applied = plan?.status === "planned" && running && stillBound(state) ? await bindGuidedRoute(state, plan) : null;
+        if (plan?.status !== "planned" || applied?.outcome !== "applied" || applied.state === null) {
+          // Its turn being gone is one reason; no good fix to turn from is another, and passes.
+          const waiting = plan?.status === "unavailable" && plan.reason === "gps";
+          set({ rerouteBusy: false, rerouteError: `${waiting ? "Waiting for GPS. Try that again in a moment." : "Too late for that way."} Your ride is unchanged.` });
+          return;
+        }
+        // From here a missed turn is a new way home, not a way back to the ride that was cut short.
+        const home = route?.line.at(-1);
+        if (way.kind === "home" && home !== undefined) activeReturn = { sessionId: state.sessionId, mode: "head-home", target: { kind: "session-start", coordinate: home, label: "the start" } };
+        if (navigation.position.coordinate !== null) plannedFrom = { sessionId: state.sessionId, coordinate: navigation.position.coordinate };
+        const routeLine = await loadRouteLine(plan.routeGeometryRef);
+        if (!stillBound(applied.state)) { set({ rerouteBusy: false }); return; }
+        await syncNavigationEngine(applied.state);
+        rerouteMessageAt = Date.parse(now());
+        feelOpportunity?.("accepted");
+        set({
+          rerouteBusy: false,
+          rerouteMessage: `${way.kind === "home" ? "Home early" : "Going around it"} · ${formatDistance(plan.distanceMeters)} to go${way.closureChecked ? "" : " · closures not checked"}`,
+        });
+        refresh();
+        const bound = controller.navigationState() ?? deriveSessionNavigation(applied.state, { now: now() });
+        requestRideFit(buildRideScene({
+          routeId: bound.plan.route?.routeId ?? null,
+          routeLine: routeLine ?? NO_COORDINATES,
+          position: { coordinate: bound.position.coordinate, quality: bound.position.quality },
+        }), get().follow);
+      },
+
+      sayRoadNews(text): void {
+        announceOpportunity?.(text);
+        feelOpportunity?.("opportunity");
       },
 
       async continueFreeRide(): Promise<void> {

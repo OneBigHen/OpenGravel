@@ -150,7 +150,7 @@ const MAX_REPORT_CONNECTOR_SHARE_OF_TIME_LEFT = 0.5;
 /** A line with no time of its own is timed at a back-road pace (about 40 mph). */
 const LINE_FALLBACK_SPEED_MPS = 18;
 /** The rider is on the planned line, give or take a road's width and a GPS wobble. */
-const ON_LINE_METERS = 60;
+export const ON_LINE_METERS = 60;
 /** Riding further on the planned line's own terms is worth this much: a wider way round must save more. */
 const WIDER_MUST_SAVE_SECONDS = 60;
 /** This close to a stop the rider added, they are there: a forecourt's width, not the road beside it. */
@@ -166,11 +166,11 @@ function candidateId(candidate: ProviderCandidate): string | null {
 }
 
 /** The provider's own pick, or its first answer. */
-function pickOf(answer: { readonly candidates: readonly ProviderCandidate[] }): ProviderCandidate | undefined {
+export function pickOf(answer: { readonly candidates: readonly ProviderCandidate[] }): ProviderCandidate | undefined {
   return answer.candidates.find((entry) => entry.providerMetadata?.["bestRide"] === true) ?? answer.candidates[0];
 }
 
-function legOf(candidate: ProviderCandidate): ConnectorRoute {
+export function legOf(candidate: ProviderCandidate): ConnectorRoute {
   return {
     geometry: candidate.geometry,
     distanceMeters: candidate.distanceMeters,
@@ -181,13 +181,13 @@ function legOf(candidate: ProviderCandidate): ConnectorRoute {
 }
 
 /** Unknown is never shown as clear: no usable closure evidence means "not checked". */
-function closuresChecked(candidate: ProviderCandidate): boolean {
+export function closuresChecked(candidate: ProviderCandidate): boolean {
   const closures = candidate.assessment?.evidence["closures"];
   return closures !== undefined && isUsableEvidence(closures);
 }
 
 /** The bound route with its times at the promised pace, or null when its turn list does not fit its line. */
-function plannedRouteOf(route: RerouteBoundRoute): PlannedRoute | null {
+export function plannedRouteOf(route: RerouteBoundRoute): PlannedRoute | null {
   const { instructions, line } = route;
   if (line.length < 2 || instructions === undefined || instructions.length === 0) return null;
   if (instructions.some((instruction) => instruction.geometryIndex === undefined || instruction.geometryIndex >= line.length)) return null;
@@ -203,7 +203,7 @@ function plannedRouteOf(route: RerouteBoundRoute): PlannedRoute | null {
 }
 
 /** A new way whose surface nobody measured says so, instead of borrowing the planned road's on either side. */
-function surfaceUnknown(leg: ConnectorRoute): ConnectorRoute {
+export function surfaceUnknown(leg: ConnectorRoute): ConnectorRoute {
   return { ...leg, surfaceRuns: [{ from: 0, to: chainage(leg.geometry).at(-1) ?? 0, kind: "unknown" }] };
 }
 
@@ -244,7 +244,7 @@ function withStopNames(
 }
 
 /** Every planned turn, in metres along the line: nothing joins or leaves the line on one. */
-function turnAlongs(planned: PlannedRoute, chain: readonly number[]): readonly number[] {
+export function turnAlongs(planned: PlannedRoute, chain: readonly number[]): readonly number[] {
   return planned.instructions
     .filter((instruction) => instruction.type !== "depart" && instruction.type !== "finish")
     .map((instruction) => chain[instruction.geometryIndex as number] as number);
