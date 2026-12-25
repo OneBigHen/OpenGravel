@@ -125,6 +125,8 @@ export const MAP_ERROR_NOTICE: Readonly<Record<MapErrorKind, string>> = {
  * truly fails hands over to the workspace's own error line.
  */
 export const MAP_SLOW_MS = 15_000;
+/** What the veil says while the host rebuilds a map that broke (#523). */
+export const MAP_RECONNECTING_LABEL = "Reconnecting the map…";
 export const MAP_SLOW_LABEL = "The map is slow to load. Check your signal — your ride is safe.";
 
 /** Instructions for the map click armed by the planner's placement tool. */
@@ -420,6 +422,10 @@ export function PlannerMap({
   const [pointMenu, setPointMenu] = useState<PointMenuIntent | null>(null);
   /** OG-26: the loading card stops pretending after a while and says so. */
   const [mapSlow, setMapSlow] = useState(false);
+  /** The host is rebuilding a map that broke: the veil says so instead of leaving blank ground (#523). */
+  const [reconnecting, setReconnecting] = useState(false);
+  /** Bumped by a retry when the renderer never started, so there is no host to ask (#523). */
+  const [bootAttempt, setBootAttempt] = useState(0);
   useEffect(() => {
     const timer = window.setTimeout(() => setMapSlow(true), MAP_SLOW_MS);
     return (): void => window.clearTimeout(timer);
@@ -613,14 +619,24 @@ export function PlannerMap({
       // an uncontrolled surface.
       const chosen = controlledLookRef.current ?? readLookChoice();
       const openedWith = forcedLook ?? (chosen === "satellite" ? chosen : "map");
-      const host = await hostFactory(container, {
-        basemap,
-        ...(openedWith === "night" || themeLookRef.current === "night" ? { basemapLook: "night" as const } : {}),
-        ...(getUiLayout() === "next" ? { dayTerrain: true } : {}),
-        initialExtent: mountExtent(sceneRef.current, fitExtentRef.current),
-        reducedMotion: prefersReducedMotion(),
-        ...(assetBasePath === undefined ? {} : { assetBasePath }),
-      });
+      let host: MapHost;
+      try {
+        host = await hostFactory(container, {
+          basemap,
+          ...(openedWith === "night" || themeLookRef.current === "night" ? { basemapLook: "night" as const } : {}),
+          ...(getUiLayout() === "next" ? { dayTerrain: true } : {}),
+          initialExtent: mountExtent(sceneRef.current, fitExtentRef.current),
+          reducedMotion: prefersReducedMotion(),
+          ...(assetBasePath === undefined ? {} : { assetBasePath }),
+        });
+      } catch {
+        // The renderer could not even start (its module or a worker failed to
+        // load): say "failed" so the sheet offers a retry, never blank ground (#523).
+        if (disposed) return;
+        container.dataset.mapLoad = "failed";
+        loadStatusRef.current?.({ state: "failed", reason: "renderer-unavailable" });
+        return;
+      }
       if (disposed) {
         // StrictMode (or a fast unmount) resolved after we gave up: the host must
         // not outlive the effect that asked for it.
@@ -677,7 +693,10 @@ export function PlannerMap({
       unsubscribeError = host.onError?.((error) => renderErrorRef.current?.(error)) ?? null;
       // The host replays the state that already holds, so a surface that mounts
       // mid-load (or after a failure) is never left guessing (4.0s).
-      unsubscribeStatus = host.onStatus?.((status) => loadStatusRef.current?.(status)) ?? null;
+      unsubscribeStatus = host.onStatus?.((status) => {
+        setReconnecting(status.state === "retrying");
+        loadStatusRef.current?.(status);
+      }) ?? null;
       unsubscribeViewport =
         host.onViewport?.((extent) => viewportRef.current?.(extent)) ?? null;
       // The camera's bearing, zoom and scale, for the compass, the zoom buttons
@@ -722,9 +741,10 @@ export function PlannerMap({
     };
     // The host is created once for the surface's lifetime (05 §2): the initial
     // basemap, the asset prefix and the factory are creation-time inputs by
-    // contract.
+    // contract. `bootAttempt` only moves when no host could be made at all,
+    // so a working map is never rebuilt by it (#523).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [bootAttempt]);
 
   /** Declarative scene sync. Never recreates the map (05 §2). */
   useEffect(() => {
@@ -776,7 +796,15 @@ export function PlannerMap({
    */
   useEffect(() => {
     if (retryToken === 0) return;
-    hostRef.current?.retry?.();
+    const host = hostRef.current;
+    if (host === null) {
+      // The renderer never started: the only thing to ask again is the start (#523).
+      containerRef.current?.setAttribute("data-map-load", "loading");
+      loadStatusRef.current?.({ state: "loading", reason: null });
+      setBootAttempt((value) => value + 1);
+      return;
+    }
+    host.retry?.();
   }, [retryToken]);
 
   /**
@@ -1120,7 +1148,7 @@ export function PlannerMap({
       <div className="og-map__veil" data-testid="map-veil" aria-hidden="true">
         {/* OG-26: the slow sentence wraps inside the screen and stops pulsing (map.css). */}
         <span className="og-map__veil-label" data-slow={mapSlow ? "true" : "false"}>
-          {mapSlow ? MAP_SLOW_LABEL : "Loading map…"}
+          {reconnecting ? MAP_RECONNECTING_LABEL : mapSlow ? MAP_SLOW_LABEL : "Loading map…"}
         </span>
       </div>
 

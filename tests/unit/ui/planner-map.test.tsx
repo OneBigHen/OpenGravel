@@ -565,6 +565,37 @@ describe("load health and recovery (4.0s)", () => {
     expect(factory.hosts).toHaveLength(1);
   });
 
+  it("says it is reconnecting while the host rebuilds a broken map (#523)", async () => {
+    const { factory } = await renderMap();
+    const host = factory.hosts[0];
+    if (host === undefined) throw new Error("the surface never created a host");
+    act(() => { host.reportStatus({ state: "retrying", reason: "style" }); });
+    expect(screen.getByTestId("map-veil")).toHaveTextContent("Reconnecting the map…");
+    act(() => { host.reportStatus({ state: "ready", reason: null }); });
+    expect(screen.getByTestId("map-veil")).toHaveTextContent("Loading map…");
+  });
+
+  it("reports a renderer that never started as failed, and starts it again on retry (#523)", async () => {
+    const stub = createStubMapHostFactory();
+    let attempts = 0;
+    const factory: typeof stub.factory = async (...args) => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("chunk failed to load");
+      return stub.factory(...args);
+    };
+    const onLoadStatus = vi.fn();
+    const shared = { scene: scene(), onIntent: vi.fn() as never, hostFactory: factory, activeTool: "pan" as const, onLoadStatus: onLoadStatus as never };
+    const view = render(<PlannerMap {...shared} retryToken={0} />);
+    await settle();
+    expect(onLoadStatus).toHaveBeenLastCalledWith({ state: "failed", reason: "renderer-unavailable" });
+    expect(screen.getByTestId("planner-map")).toHaveAttribute("data-map-load", "failed");
+
+    await act(async () => { view.rerender(<PlannerMap {...shared} retryToken={1} />); });
+    await settle();
+    expect(attempts).toBe(2);
+    expect(stub.hosts).toHaveLength(1);
+  });
+
   it("does not retry for the initial token value", async () => {
     const { factory } = await renderMap({ retryToken: 0 });
     expect(factory.hosts[0]?.retries).toBe(0);

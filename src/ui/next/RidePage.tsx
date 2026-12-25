@@ -14,6 +14,7 @@ import { estimatedRideMinutes } from "@/application/explore/ride-time-estimate";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { sceneExtent } from "@/application/map/build-map-scene";
 import type { MapInsets } from "@/application/map/insets";
+import type { MapLoadStatus } from "@/application/map/map-host";
 import type { MapIntent, MapScene, PointScene } from "@/application/map/types";
 import { METERS_PER_MILE, formatDuration } from "@/application/planner/measurements";
 import { minutesAfterDark } from "@/application/planner/ride-set";
@@ -24,6 +25,7 @@ import type { RouteCandidateId } from "@/domain/route/ids";
 import type { ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { PlannerMap } from "@/ui/map/PlannerMap";
 import { Icon } from "@/ui/next/icons";
+import { MapFailure } from "@/ui/next/MapFailure";
 import { clockLength, storedSurface } from "@/ui/next/ride-numbers";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
@@ -32,7 +34,7 @@ import { hasSidePanel, useSidePanel } from "@/ui/planner/usePhonePlanner";
 const REST: MapInsets = { top: 88, right: 30, bottom: 320, left: 30 };
 
 /** The ride's line with its two ends, on the same map the home draws. */
-function RidePageMap({ entry, line, map, insets, moved, onMoved, onTap }: {
+function RidePageMap({ entry, line, map, insets, moved, onMoved, onTap, onLoadStatus, retryToken }: {
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
   readonly map: ExploreMapConfig;
@@ -40,6 +42,8 @@ function RidePageMap({ entry, line, map, insets, moved, onMoved, onTap }: {
   readonly moved: boolean;
   readonly onMoved: () => void;
   readonly onTap: () => void;
+  readonly onLoadStatus: (status: MapLoadStatus) => void;
+  readonly retryToken: number;
 }) {
   const scene = useMemo<MapScene>(() => {
     const [first, last] = [line[0], line.at(-1)];
@@ -59,7 +63,7 @@ function RidePageMap({ entry, line, map, insets, moved, onMoved, onTap }: {
   const onIntent = useCallback((intent: MapIntent): void => { if (intent.type === "camera-changed") onMoved(); else if (isMapTap(intent)) onTap(); }, [onMoved, onTap]);
   return (
     <PlannerMap scene={scene} label={`Map of ${entry.name}`} onIntent={onIntent} hostFactory={map.hostFactory} basemap={map.basemap} activeTool="pan"
-      longPressEnabled={false} insets={insets} fitKey={moved ? null : `${entry.id}|${insets.bottom}|${insets.left}`} fitExtent={extent}
+      longPressEnabled={false} insets={insets} onLoadStatus={onLoadStatus} retryToken={retryToken} fitKey={moved ? null : `${entry.id}|${insets.bottom}|${insets.left}`} fitExtent={extent}
       {...(map.assetBasePath === undefined ? {} : { assetBasePath: map.assetBasePath })} />
   );
 }
@@ -117,6 +121,10 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
 }) {
   const [insets, setInsets] = useState(REST);
   const [moved, setMoved] = useState(false);
+  // A ride's own map says when it gave up, and asks again, as the home's does (#523).
+  const [mapLoad, setMapLoad] = useState<MapLoadStatus>({ state: "loading", reason: null });
+  const [mapRetry, setMapRetry] = useState(0);
+  const retryMap = useCallback((): void => setMapRetry((value) => value + 1), []);
   const onMoved = useCallback((): void => setMoved(true), []);
   const onRest = useCallback((covered: number, at: SheetLevel, element: HTMLElement): void => {
     const wide = hasSidePanel();
@@ -147,7 +155,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   return (
     <main id="main" className="og-next og-ride-page" data-layout="next" data-testid="ride-page" data-sheet={wide ? "low" : level}>
       <div className="og-next__map">
-        {map === null ? stillMap : <RidePageMap entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} onTap={onMapTap} />}
+        {map === null ? stillMap : <RidePageMap entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} onTap={onMapTap} onLoadStatus={setMapLoad} retryToken={mapRetry} />}
       </div>
       <header className="og-next__top">
         <Link className="og-next__round" href={back.href} scroll={backScroll} aria-label={back.label}><Icon name="back" /></Link>
@@ -170,6 +178,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
             <RideNumbers entry={entry} surface={surface} />
           </div>
           {problem === null ? null : <p className="og-next__problem" role="alert">{problem}</p>}
+          {map === null ? null : <MapFailure status={mapLoad} testId="ride-page-map" onRetry={retryMap} />}
           {primary === null && save === null ? null : <div className="og-next__act">{primary}{save}</div>}
           {warning === null ? null : <p className="og-ride-page__note" data-tone="warn" id="ride-page-warning" role="status">{warning}</p>}
           {note === null ? null : <p className="og-ride-page__note" id="ride-page-note">{note}</p>}

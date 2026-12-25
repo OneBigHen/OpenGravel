@@ -50,6 +50,7 @@ import { WhereTo } from "@/ui/next/WhereTo";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { RoadGate } from "@/ui/next/RoadGate";
 import { useRoadGate, type GateAnswer } from "@/ui/next/useRoadGate";
+import { MapFailure } from "@/ui/next/MapFailure";
 import { Icon } from "@/ui/next/icons";
 import { askedFact, bestOf, RideCard, rideLetter, surfaceLine } from "@/ui/next/RideCard";
 import { clockLength } from "@/ui/next/ride-numbers";
@@ -69,8 +70,6 @@ import {
 } from "@/ui/planner/controllers";
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
 import { locateExtent } from "@/ui/planner/usePlannerPlaces";
-import { MAP_ERROR_NOTICE } from "@/ui/map/PlannerMap";
-import type { MapErrorKind } from "@/application/map/map-host";
 import type { PlannerWorkspaceProps } from "@/ui/planner/PlannerWorkspace";
 import { useOneTapSave } from "@/ui/planner/useOneTapSave";
 import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
@@ -85,8 +84,6 @@ const SharePanel = dynamic(onDemand(() => import("@/ui/next/SharePanel").then((m
 const SendToPhone = dynamic(onDemand(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone), "Sending to your phone needs a signal."));
 
 const subscribeNothing = (): (() => void) => () => undefined;
-/** A map failure that a retry can mend gets "Try again"; one that can't says why instead (#515). */
-const MAP_RETRY_HELPS: ReadonlySet<MapErrorKind> = new Set<MapErrorKind>(["renderer-unavailable", "worker", "style", "source", "tile", "context-lost", "renderer"]);
 /** The weather, the search and the way back to the rider stand in a row on top of the sheet, open or not: the rides end above it. */
 const ABOVE_SHEET_PX = 80;
 const NO_LINE: readonly Coordinate[] = [];
@@ -609,9 +606,7 @@ export function NextPlanner({
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
           {locateNote === null ? null : <button type="button" className="og-next__problem" role="status" data-testid="next-locate-failure" onClick={() => setLocateSeen(aim?.token ?? 0)}>{locateNote}</button>}
-          {mapLoad.state !== "failed" ? null : mapLoad.reason !== null && !MAP_RETRY_HELPS.has(mapLoad.reason)
-            ? <p className="og-next__problem" role="alert" data-testid="next-map-failed">{MAP_ERROR_NOTICE[mapLoad.reason]}</p>
-            : <button type="button" className="og-next__problem" data-testid="next-map-retry" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button>}
+          <MapFailure status={mapLoad} testId="next-map" onRetry={() => plannerUiStore.getState().requestMapRetry()} />
           {ride === undefined || waiting || exactLine || rideStart.resuming ? null : <TollLine intent={document.intent} hasToll={selectedCandidate?.warnings.some(({ code }) => code === "toll-on-route") === true}
             onChange={(avoid) => { setLevel("low"); void avoidTolls(avoid); }} />}
           <div className="og-next__act">
