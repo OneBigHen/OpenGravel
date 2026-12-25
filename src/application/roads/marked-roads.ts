@@ -92,23 +92,24 @@ export function squareRing(point: Coordinate, halfSideMeters: number): readonly 
 }
 
 export interface StayOffRide {
-  /** Where the ride starts, stops and ends. A road one of them is on has to be ridden to get there. */
+  /** Where the ride starts, stops and ends. The road next to one of them has to be ridden to get there. */
   readonly places: readonly Coordinate[];
   /** The line already being ridden: what it takes of a marked road, the rider has seen and said yes to. */
   readonly ownLine?: readonly Coordinate[];
 }
 
-/** A place this near a road is on it. */
+/** A place this near a road is on it, and may need this much of it to reach another. */
 const ON_ROAD_METERS = 60;
+const WAY_OUT_METERS = 1_500;
 
 /** The squares that keep a ride off the roads never wanted, the nearest road first. */
 export function stayOffRings(roads: readonly MarkedRoad[], { places, ownLine }: StayOffRide): readonly (readonly Coordinate[])[] {
   const reached = roads.flatMap(({ mark, line }) => {
     if (mark !== "never" || line.length === 0) return [];
-    const away = Math.min(...places.map((place) => distanceToLineMeters(place, line)));
-    return away <= ON_ROAD_METERS ? [] : [{ line, away }];
+    const from = places.map((place) => ({ place, away: distanceToLineMeters(place, line) }));
+    return [{ line, away: Math.min(...from.map(({ away }) => away)), on: from.filter(({ away }) => away <= ON_ROAD_METERS).map(({ place }) => place) }];
   }).sort((a, b) => (a.away === b.away ? 0 : a.away - b.away));
-  const rings = reached.flatMap(({ line }) => ringsAlong(line));
+  const rings = reached.flatMap(({ line, on }) => ringsAlong(line).filter((ring) => !on.some((place) => haversine(place, middleOf(ring)) < WAY_OUT_METERS)));
   if (rings.length === 0 || ownLine === undefined || ownLine.length < 2) return rings;
   const own = indexRoute(ownLine);
   return rings.filter((ring) => ![middleOf(ring), ...ring].some((point) => own.passesWithin(point, 40)));

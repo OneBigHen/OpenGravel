@@ -39,8 +39,11 @@ describe("staying off a road", () => {
     expect(rings).toHaveLength(10);
     for (const end of [at(0, 0), at(4_000, 0)]) expect(Math.min(...rings.flat().map((corner) => haversine(corner, end)))).toBeGreaterThan(150);
   });
-  it("leaves alone a road the ride starts or ends on: it has to be ridden to get there", () => {
-    expect(stayOffRings([never(east(0, 4_000))], { places: [at(1_000, 20)] })).toEqual([]);
+  it("leaves a way out of a place on the road itself, and shuts the rest of it", () => {
+    const home = at(1_000, 20);
+    const rings = stayOffRings([never(east(0, 6_000))], { places: [home] });
+    expect(rings).toHaveLength(9);
+    for (const ring of rings) expect(haversine(ring[0]!, home)).toBeGreaterThan(1_400);
   });
   it("does not shut the line already being ridden", () => {
     const rings = stayOffRings([never(east(0, 4_000))], { ...nowhere, ownLine: east(-500, 2_000) });

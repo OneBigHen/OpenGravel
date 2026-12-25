@@ -17,21 +17,22 @@ const round = (corners: readonly (readonly [number, number])[]): readonly Place[
 const BY_RIVER = round([[0, 0.03], [0.04, 0.03], [0.04, 0]]);
 const RIVER = BY_RIVER.slice(0, 11);
 const WITHOUT = round([[-0.04, 0], [-0.04, -0.03], [0, -0.03]]);
-const named = (names: readonly string[]) => names.map((roadName, at) => ({ id: `turn-${at}`, kind: "turn", text: `Turn onto ${roadName}`, distanceMeters: 3_000, geometryIndex: at * 10, roadName }));
+const named = (names: readonly string[]) => names.map((roadName, at) => ({ text: `Turn onto ${roadName}`, type: "turn", distanceMeters: 3_000, durationSeconds: 240, geometryIndex: at * 10, roadName }));
 
 async function open(page: Page): Promise<{ readonly asked: RoutePlanRequestBody[] }> {
   const asked: RoutePlanRequestBody[] = [];
   await page.route("**/api/route-plan", async (route) => {
     const body = route.request().postDataJSON() as RoutePlanRequestBody;
     asked.push(body);
-    const response = await route.fetch();
+    // The fixture's own roads are elsewhere: what is asked about these is answered below.
+    const response = await route.fetch({ postData: JSON.stringify({ ...body, request: { ...body.request, avoidPolygons: [], roadSpans: [] } }) });
     const answer = await response.json() as RoutePlanSuccessBody;
     // A router stays out of what it is told to stay out of.
     const shut = body.request.avoidPolygons.some((ring) => RIVER.slice(1, 10).some((point) => Math.abs(point.lon - ring[0]!.lon) < 0.002 && Math.abs(point.lat - ring[0]!.lat) < 0.003));
     const candidates = answer.bundle.candidates.map((candidate, at) => (at > 0 ? candidate : {
       ...candidate, geometry: shut ? WITHOUT : BY_RIVER, instructions: named(shut ? ["Hill Road", "Church Road", "Creek Road", "Lake Road"] : ["River Road", "Mill Road", "Gap Road", "Ford Road"]),
     }));
-    await route.fulfill({ response, json: { ...answer, bundle: { ...answer.bundle, candidates: candidates.slice(0, 1), selectedRouteId: candidates[0]!.id } } });
+    await route.fulfill({ response, json: { ...answer, bundle: { ...answer.bundle, candidates } } });
   });
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation(RIDER);
@@ -68,7 +69,7 @@ test.describe("the rider's own roads", () => {
     await expect.poll(() => asked.length).toBeGreaterThan(before);
     expect(asked.at(-1)!.request.avoidPolygons.length).toBeGreaterThan(3);
     // The same loops, less one road: not a wish for others.
-    expect(asked.at(-1)!.loopVariation ?? 0).toBe(asked[0]!.loopVariation ?? 0);
+    expect(asked.at(-1)!.request.discovery).toEqual(asked[0]!.request.discovery);
     await settled(page);
     const told = page.getByTestId("next-road-told");
     await expect(told).toContainText("River Rd is off your rides");
@@ -121,6 +122,8 @@ test.describe("the rider's own roads", () => {
     await settled(page);
     await expect(page.locator(".og-next__keep[data-kept]")).toContainText("River Rd");
 
+    // The second answer may still be on its way.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.goto("/settings");
     const row = page.getByTestId("settings-marked-road");
     await expect(row).toContainText("River Rd");
