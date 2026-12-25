@@ -1,7 +1,9 @@
 /* The home's rides, side by side: the picked one is outlined, and the strip under each says where its gravel is. */
 .og-next__pager { display: flex; gap: 6px; padding: 10px 16px 0; }
 .og-next .og-next__pager .og-next__card { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; min-height: 54px; padding: 7px 9px 8px; border-radius: var(--og-radius-control); }
-.og-next .og-next__pager .og-next__card[aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 2px var(--og-selected-ring); }
+.og-next .og-next__pager .og-next__card[aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring); }
+/* The others are a hairline outline on the sheet, not filled blocks: only the picked ride has a fill. */
+.og-next .og-next__pager .og-next__card:not([aria-pressed="true"], .og-next__card--wait) { background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); }
 .og-next .og-next__pager .og-next__card--wait { animation: og-next-wait 1.4s ease-in-out infinite alternate; }
 .og-next .og-next__pager .og-next__card--wait { align-content: center; color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.25; }
 .og-next__pager .og-next__nums > :nth-child(n + 2) { letter-spacing: -0.025em; white-space: nowrap; }
@@ -43,7 +45,7 @@
 .og-next__back-at { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
 .og-next__ask .og-next__back-at > * { min-width: 0; white-space: nowrap; height: 52px; padding: 0 14px; border-radius: var(--og-radius-control); background: var(--og-surface-2); color: var(--og-ink); font: 700 var(--og-text-body)/1 var(--og-face-body); }
 .og-next__ask .og-next__back-at input { -webkit-appearance: none; appearance: none; border: 1px solid var(--og-line-strong); background: var(--og-surface); }
-.og-next__ask .og-next__back-at [aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 2px var(--og-selected-ring); }
+.og-next__ask .og-next__back-at [aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring); }
 /* A phone on its side: the whole panel scrolls, so the weather and the climb can be reached, and Start stays under the thumb. */
 @media (orientation: landscape) and (max-height: 500px) {
   .og-next .og-next__sheet[data-side] { inset: 72px auto auto 16px; max-height: calc(100% - 80px); padding-top: 11px; overflow-y: auto; overscroll-behavior: contain; }
