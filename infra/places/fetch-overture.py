@@ -15,7 +15,9 @@ import time
 import duckdb
 
 RELEASE = "s3://overturemaps-us-west-2/release/2026-12-16.0"
-BOX = "bbox.xmin between -81.3 and -73.6 and bbox.ymin between 38.5 and 42.7"
+# Everywhere the router has roads, and a few miles more: a stop just past the edge is still a stop.
+WEST, SOUTH, EAST, NORTH = -81.3, 38.0, -73.0, 43.1
+BOX = f"bbox.xmin between {WEST} and {EAST} and bbox.ymin between {SOUTH} and {NORTH}"
 POINT = "(bbox.xmin+bbox.xmax)/2 lon,(bbox.ymin+bbox.ymax)/2 lat"
 
 work = sys.argv[1]
@@ -54,3 +56,6 @@ for name, query in JOBS.items():
     db.execute(f"copy ({query}) to '{path}.tmp' (format parquet)")
     os.rename(path + ".tmp", path)
     print(name, db.execute(f"select count(*) from '{path}'").fetchone()[0], f"{time.time() - started:.0f}s", flush=True)
+# The index says which ground it covers, so the server never calls the rest empty.
+with open(os.path.join(work, "area.txt"), "w") as area:
+    area.write(f"{WEST},{SOUTH},{EAST},{NORTH}")

@@ -13,7 +13,7 @@ import type { InfoFeature, MapLayerBounds, MapLayerId } from "@/application/map-
 import { FOOD_RUN_MAX_MILES, FOOD_RUN_MIN_MILES, isChain, isNotAStop, type FoodRunId } from "@/application/places/food-runs";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
-import { STOCKED, type IndexedPlace, type PlaceIndex, type StopKind } from "@/server/geocoding/place-index";
+import type { IndexedPlace, PlaceIndex, StopKind } from "@/server/geocoding/place-index";
 
 export const LAYER_STOP_KIND: Partial<Record<MapLayerId, StopKind>> = {
   fuel: "gas", food: "food", coffee: "coffee", lodging: "lodging", camping: "camp", repair: "moto", viewpoints: "view",
@@ -77,10 +77,11 @@ export function indexedRun(index: PlaceIndex, run: FoodRunId, at: Coordinate): r
   if (wanted === undefined) return null;
   const lat = FOOD_RUN_MAX_MILES / 69;
   const lon = lat / Math.cos(at.lat * Math.PI / 180);
-  if (at.lat < STOCKED.south || at.lat > STOCKED.north || at.lon < STOCKED.west || at.lon > STOCKED.east) return null;
+  const stocked = index.area;
+  if (at.lat < stocked.south || at.lat > stocked.north || at.lon < stocked.west || at.lon > stocked.east) return null;
   const area = {
-    west: Math.max(STOCKED.west, at.lon - lon), east: Math.min(STOCKED.east, at.lon + lon),
-    south: Math.max(STOCKED.south, at.lat - lat), north: Math.min(STOCKED.north, at.lat + lat),
+    west: Math.max(stocked.west, at.lon - lon), east: Math.min(stocked.east, at.lon + lon),
+    south: Math.max(stocked.south, at.lat - lat), north: Math.min(stocked.north, at.lat + lat),
   };
   const found = index.stopsWithin(area, wanted.kind, 8_000, wanted.words)?.filter((place) => {
     const miles = haversine(at, place.coordinate) / METERS_PER_MILE;

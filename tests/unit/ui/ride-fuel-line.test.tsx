@@ -55,7 +55,7 @@ describe("RideFuelLine — a guided ride", () => {
       }),
     );
     expect(screen.getByTestId("ride-fuel-line").textContent).toBe(
-      "Gas: 38 mi to next station — range left ~30 mi",
+      "Gas: 38 mi to next station — range left ~30 mi · hours not checked",
     );
     expect(screen.getByTestId("ride-fuel")).toHaveAttribute("data-tone", "warn");
     fireEvent.click(screen.getByTestId("ride-fuel-add-stop"));
@@ -104,7 +104,7 @@ describe("RideFuelLine — a guided ride", () => {
 
     rerender(guided({ stations: [{ ...STATION, aheadMiles: 100 }], alongMiles: 30 }));
     expect(screen.getByTestId("ride-fuel-line").textContent).toBe(
-      "Gas: 100 mi to next station — range left ~90 mi",
+      "Gas: 100 mi to next station — range left ~90 mi · hours not checked",
     );
   });
 
@@ -220,7 +220,7 @@ describe("RideFuelLine — the last gas before a dry stretch", () => {
 
   it("says it before the station, with the button when the range will not cover the stretch", () => {
     render(guided({ stations: [near, far], usableMiles: 40 }));
-    expect(screen.getByTestId("ride-fuel-line")).toHaveTextContent("Last gas for 64 mi · Sheetz in 6 mi");
+    expect(screen.getByTestId("ride-fuel-line")).toHaveTextContent("Last gas for 64 mi · Sheetz in 6 mi · hours not checked");
     expect(screen.getByTestId("ride-fuel")).toHaveAttribute("data-tone", "warn");
     expect(screen.getByTestId("ride-fuel-add-stop")).toBeInTheDocument();
   });
@@ -234,6 +234,6 @@ describe("RideFuelLine — the last gas before a dry stretch", () => {
 
   it("names the finish when no station follows", () => {
     render(guided({ stations: [near], usableMiles: 40, remainingMiles: 60 }));
-    expect(screen.getByTestId("ride-fuel-line")).toHaveTextContent("Last gas before the finish (54 mi on) · Sheetz in 6 mi");
+    expect(screen.getByTestId("ride-fuel-line")).toHaveTextContent("Last gas before the finish (54 mi on) · Sheetz in 6 mi · hours not checked");
   });
 });

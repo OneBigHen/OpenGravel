@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -16,6 +16,8 @@ import { clearFoodRunCache, handleFoodRunRequest } from "@/server/places/food-ru
 /** The same tables `infra/places/build-place-index.py` writes, with a handful of places. */
 const PLACES: readonly (readonly [name: string, what: string, kind: string, town: string, region: string, street: string, brand: string, lat: number, lon: number, weight: number, more?: string])[] = [
   ["Denver", "City", "town", "", "CO", "", "", 39.74, -104.99, 0.98],
+  ["Gastonia", "City", "town", "Gaston County", "NC", "", "", 35.262, -81.184, 0.9],
+  ["Hartford", "City", "town", "", "CT", "", "", 41.766, -72.673, 0.9],
   ["Jim Thorpe", "Town", "town", "Carbon County", "PA", "", "", 40.876, -75.732, 0.78],
   ["Lehighton", "Town", "town", "Carbon County", "PA", "", "", 40.834, -75.714, 0.78],
   ["Wawa", "Town", "town", "Delaware County", "PA", "", "", 39.9, -75.46, 0.7],
@@ -166,6 +168,32 @@ describe("our own place index", () => {
     expect(index.search("123 main st slatington", HOME).sure).toBe(false);
     expect(index.search("zzyzx quux", HOME)).toEqual({ places: [], sure: false });
     expect(index.search("route 3099", HOME).sure).toBe(false);
+  });
+
+  it("never answers for ground it does not stock", async () => {
+    const hartford = { lat: 41.76, lon: -72.68 };
+    // Gastonia begins with "gas"; it is 600 miles from this rider's tank.
+    expect(index.search("gas", hartford)).toEqual({ places: [], sure: false });
+    expect(index.search("wawa", hartford).sure).toBe(false);
+    expect(index.search("harley", hartford).sure).toBe(false);
+    // Towns come from the whole country.
+    expect(index.search("denver", hartford)).toMatchObject({ sure: true, places: [{ name: "Denver" }] });
+    const out = { index: () => index, search: async () => { throw new Error("out of credits"); }, reverse: async () => null, env: {} };
+    expect((await handleGeocodeSearch(new Request("https://og.test/api/geocode?q=gas&lat=41.76&lon=-72.68"), out)).status).toBe(503);
+  });
+
+  it("covers the ground its own file says it covers", () => {
+    expect(index.area).toEqual({ west: -81.3, south: 38.5, east: -73.6, north: 42.7 });
+    const wide = join(folder, "wide.sqlite");
+    copyFileSync(join(folder, "places.sqlite"), wide);
+    const db = new DatabaseSync(wide);
+    db.exec("insert into meta values('area','-81.3,38.0,-73.0,43.1')");
+    db.close();
+    const wider = openPlaceIndex(wide)!;
+    const shore = [[-75.09, 38.33], [-75.6, 38.36]] as const;
+    expect(index.stopsBeside(shore, "gas")).toBeNull();
+    expect(wider.stopsBeside(shore, "gas")).toEqual([]);
+    expect(wider.stopsWithin({ west: -75.6, south: 38.3, east: -75, north: 38.4 }, "gas", 10)).toEqual([]);
   });
 
   it("names the town a point is in", () => {

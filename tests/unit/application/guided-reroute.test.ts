@@ -149,6 +149,37 @@ describe("createGuidedReroutePlanner: a road the rider keeps", () => {
   });
 });
 
+describe("createGuidedReroutePlanner: what the way back costs of a kept road", () => {
+  const line: Coordinate[] = Array.from({ length: 101 }, (_, index) => ({ lon: -75.5, lat: 40.4 + index * 0.001 }));
+  const around = (from: number, to: number): Coordinate[] => line.map((point, index) => (index > from && index < to ? { ...point, lon: point.lon + 0.03 } : point));
+  const told = async (now: readonly Coordinate[], { ahead = line, stored = true }: { readonly ahead?: readonly Coordinate[]; readonly stored?: boolean } = {}) => {
+    const geometry = createMemoryGeometryStore();
+    const { geometryRef } = await geometry.put({ kind: "line", coordinates: line.slice(40, 61) }, { kind: "route", now: "2026-09-25T12:00:00.000Z" });
+    const span = { id: "span_kept" as RoadSpanId, mode: "must" as const, direction: "forward" as const, geometryRef: stored ? geometryRef : asGeometryRef("geo_gone"), anchorRefs: [line[40]!, line[60]!], label: "Hollow Rd" };
+    const planner = createGuidedReroutePlanner({
+      rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: { ...document, intent: { ...document.intent, roadSpans: [span] } } })) } as never, geometry,
+      provider: { beginAttempt: vi.fn(), candidates: vi.fn(async () => ({ candidates: [{ providerId: "api", profile: "motorcycle", geometry: now, distanceMeters: 11_000, durationSeconds: 900 }] })) },
+    });
+    const result = await planner.plan({ navigation: navigation(), aheadLine: ahead, signal: new AbortController().signal });
+    return result.status === "planned" ? result.keptRoad ?? null : result.status;
+  };
+
+  it("says when all of it is gone, or part of it, by its name", async () => {
+    expect(await told(around(30, 70))).toEqual({ name: "Hollow Rd", loss: "all" });
+    expect(await told(around(30, 52))).toEqual({ name: "Hollow Rd", loss: "part" });
+  });
+
+  it("says nothing when the new way still rides it", async () => {
+    expect(await told(line)).toBeNull();
+    expect(await told(around(5, 30))).toBeNull();
+  });
+
+  it("says nothing of a road already ridden, or one it cannot compare", async () => {
+    expect(await told(around(30, 95), { ahead: line.slice(61) })).toBeNull();
+    expect(await told(around(30, 70), { stored: false })).toBeNull();
+  });
+});
+
 describe("metersToPlannedLine", () => {
   it("says how soon the rider is on their ride, not where the plans join", () => {
     const at = (east: number, north: number): Coordinate => ({ lon: -75 + east / 85_000, lat: 40 + north / 111_195 });

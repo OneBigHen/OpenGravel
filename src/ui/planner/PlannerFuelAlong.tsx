@@ -138,7 +138,7 @@ export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, t
               <span className="og-fuel__mile">Mile {Math.round(stop.alongMeters / METERS_PER_MILE)}</span>
               <span className="og-fuel__name">
                 {stop.feature.name}
-                <small>{offRouteLabel(stop.offMeters)}</small>
+                <small>{offRouteLabel(stop.offMeters)} · hours not checked</small>
               </span>
               {onAddStop === undefined || point === null ? null : (
                 <button

@@ -248,6 +248,21 @@ export function heldAgainst(span: Pick<RoadSpanConstraint, "id" | "direction" | 
   return { verdict, coveredMeters, totalMeters };
 }
 
+/** What a new way to ride on costs of the kept road that was still ahead: all of what was left, or part of it. */
+export type KeptLoss = "all" | "part";
+
+/** Less than this is a corner of it. */
+const LOST_METERS = 400;
+
+/** `null` when the new way rides as much of it, there was none of it left, or it cannot be told. */
+export function keptLoss(span: Pick<RoadSpanConstraint, "id" | "direction" | "anchorRefs">, stretch: readonly Coordinate[] | null, ahead: readonly Coordinate[], now: readonly Coordinate[]): KeptLoss | null {
+  const [before, after] = [heldAgainst(span, stretch, ahead), heldAgainst(span, stretch, now)];
+  if (before.verdict === "unknown" || after.verdict === "unknown") return null;
+  const lost = before.coveredMeters - after.coveredMeters;
+  if (lost < Math.max(LOST_METERS, before.totalMeters * PARTLY_SHARE)) return null;
+  return after.coveredMeters < LOST_METERS ? "all" : "part";
+}
+
 /** The stretch the rider keeps in this ride, if any. */
 export function keptIn(intent: Pick<RideIntent, "roadSpans">): RoadSpanConstraint | null {
   return intent.roadSpans.find(isKeptStretch) ?? null;

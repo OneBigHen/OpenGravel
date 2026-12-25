@@ -2824,13 +2824,13 @@ export function createRideFocusStore(
         set({
           rerouteBusy: false, findingStart: false,
           rerouteError: null,
-          rerouteMessage: plan.stop !== undefined
+          rerouteMessage: `${plan.stop !== undefined
             ? `${plan.stop.label} added · ${plan.stop.addedSeconds < 60 ? "no extra time" : `${Math.round(plan.stop.addedSeconds / 60)} min longer`}${plan.stop.closureChecked ? "" : " · closures not checked"}`
             : plan.rejoin !== undefined
             ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride ${plan.rejoin.backOnRideMeters < 160 ? "just ahead" : `in ${formatDistance(plan.rejoin.backOnRideMeters)}`}${plan.rejoin.closureChecked ? "" : " · closures not checked"}`
             : `${plan.approachMeters !== undefined
                 ? `${formatDistance(plan.approachMeters)} to the start`
-                : `${rerouteOptions?.reason === "report" ? "Around the spot you marked" : detour === undefined ? "New route" : `Via ${detour.label}`} · ${formatDistance(plan.distanceMeters)} to go`}`,
+                : `${rerouteOptions?.reason === "report" ? "Around the spot you marked" : detour === undefined ? "New route" : `Via ${detour.label}`} · ${formatDistance(plan.distanceMeters)} to go`}`}${plan.keptRoad === undefined ? "" : ` · leaves out ${plan.keptRoad.loss === "all" ? "" : "part of "}${plan.keptRoad.name}`}`,
         });
         refresh();
         // Nobody asked for this one, and the rider is reading the map: it stays
