@@ -73,6 +73,12 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["Ricketts Glen State Park Office", "State park", "park", "Benton", "PA", "", "", 41.34, -76.3, 0.41],
   ["Ricketts Glen Falls Trail", "Hiking trail", "park", "Benton", "PA", "", "", 41.3, -76.31, 0.39],
   ["Ricketts Glen National Park", "Park", "park", "Lansdale", "PA", "", "", 40.24, -75.31, 0.41],
+  ["Bear Creek Mountain", "Mountain", "park", "Breinigsville", "PA", "", "", 40.71, -75.79, 0.45],
+  ["Bear Mountain", "Peak", "sight", "Jim Thorpe", "PA", "", "", 40.88, -75.72, 0.3],
+  ["Pinnacle Rocks", "Cliff", "sight", "Hamburg", "PA", "", "", 41.0, -76.0, 0.2],
+  ["Pinnacle Rocks Winery", "Winery", "food", "Germansville", "PA", "", "", 40.71, -75.79, 0.3],
+  ["Reading Hospital Heliport", "Airport", "place", "West Reading", "PA", "", "", 40.33, -75.95, 0.5],
+  ["Reading Hospital", "Hospital", "place", "West Reading", "PA", "", "", 40.33, -75.95, 0.2],
   ["Molecule 32", "Hair salon", "place", "King of Prussia", "PA", "", "", 40.09, -75.38, 0.2],
 ];
 
@@ -145,6 +151,14 @@ describe("our own place index", () => {
     for (const typed of ["rt 611", "rte 611", "route 611"]) expect(names(typed)[0]).toBe("PA 611, Stroudsburg, PA · North 9th Street");
     expect(names("mt pocono")[0]).toBe("Mount Pocono, Monroe County, PA");
     expect(names("longwood gardens")[0]).toBe("Longwood Gardens, Park · Kennett Square, PA");
+  });
+
+  it("puts the place somebody named before a longer name beside it", () => {
+    expect(names("bear mountain")[0]).toBe("Bear Mountain, Peak · Jim Thorpe, PA");
+    expect(names("pinnacle rocks")[0]).toBe("Pinnacle Rocks, Cliff · Hamburg, PA");
+    // Nobody rides to the hospital's roof, unless that is what they typed.
+    expect(names("reading hospital")[0]).toBe("Reading Hospital, Hospital · West Reading, PA");
+    expect(names("reading hospital heliport")[0]).toMatch(/^Reading Hospital Heliport/);
   });
 
   it("answers a road number with that road, never a business with the number in its name", () => {

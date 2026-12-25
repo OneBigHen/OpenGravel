@@ -166,6 +166,12 @@ const RINGS = [
   (at: Coordinate) => cell("g", 4, at.lat, at.lon, 3),
 ] as const;
 
+/** A word for the land itself is part of the name, never a title somebody leaves out ("mountain" is: Camelback Mountain Resort). */
+const LAND = new Set(["creek", "river", "run", "lake", "pond", "hill", "hills", "ridge", "valley", "rock", "rocks", "falls", "gap", "hollow", "spring", "springs", "island", "forest", "brook", "glen", "bay", "beach"]);
+
+/** Places the land made. Somebody who types one's whole name means it, and not the vineyard named after it. */
+const HIGH_GROUND = new Set(["Peak", "Ridge", "Cliff", "Overlook"]);
+
 /** How well a name answers the typed words: 1 is the name itself. */
 function fitOf(typed: string, row: Row): number {
   const name = plainWords(row.name);
@@ -179,7 +185,10 @@ function fitOf(typed: string, row: Row): number {
   if (name.startsWith(typed)) return 0.8;
   // "Philadelphia Airport" is what people call Philadelphia International Airport.
   const words = name.split(" ");
-  if (wanted.length > 1 && words[0] === wanted[0] && words.at(-1) === wanted.at(-1) && wanted.every((word) => words.includes(word))) return 0.95;
+  if (wanted.length > 1 && words[0] === wanted[0] && words.at(-1) === wanted.at(-1) && wanted.every((word) => words.includes(word))) {
+    // Bear Creek Mountain is not what people call Bear Mountain: the creek makes it another place.
+    return words.some((word) => LAND.has(word) && !wanted.includes(word)) ? 0.75 : 0.95;
+  }
   const found = wanted.filter((word) => parts.some((part) => part.startsWith(word))).length;
   if (found === wanted.length) return 0.7;
   return 0.25 + 0.35 * (found / wanted.length);
@@ -282,7 +291,11 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     const near = miles === null ? 0 : 1 / (1 + miles / 18);
     const known = INTERCHANGEABLE.has(row.kind) && row.what !== "Airport" ? 0.15 : row.weight;
     const namesake = row.kind === "town" && miles !== null && miles > NAMESAKE_MILES && row.weight < (miles <= WEEKEND.miles ? WEEKEND.weight : 0.8) ? 0.4 : 0;
-    return { row, fit, miles, score: fit + 0.55 * near + 0.6 * known - namesake };
+    // Blue Mountain is not Blue Mountain Vineyards, though the vineyard is closer.
+    const saidInFull = fit === 1 && typed.includes(" ") && HIGH_GROUND.has(row.what ?? "") ? 0.15 : 0;
+    // Nobody rides to the heliport on the hospital's roof.
+    const roof = /\bheliport\b/i.test(row.name) && !typed.includes("heli") ? 0.5 : 0;
+    return { row, fit, miles, score: fit + saidInFull + 0.55 * near + 0.6 * known - namesake - roof };
   };
 
   /** Rows fitting the words, as typed and with "rd" and "mt" written out. */

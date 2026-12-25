@@ -684,6 +684,7 @@ the primary button.
 - 2026-12-25: **A finger that moves on was dragging.** The hold menu goes when the holding finger moves the map, so its mark never stands on the wrong place and the next swipe is not swallowed.
 - 2026-12-25: **A kept ride knows its ways home.** "Keep for no signal" also stores the early ways home, so a ride started with no signal has them. They stand in only until the router has been asked today, and a closure check older than half a day says its age.
 - 2026-12-25: **What needs signal is one line.** The ride's menu names it in a single plain row, not in three dead buttons.
+- 2026-12-25: **The hold menu stands under the map, not on it.** On a phone it takes the foot of the screen, over the ride's own sheet, so the held spot stays in sight and a small phone shows every row without scrolling.
 
 ## Open proposals
 

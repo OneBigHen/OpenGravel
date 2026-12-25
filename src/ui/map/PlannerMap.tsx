@@ -1195,8 +1195,10 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
       const bounds = map.getBoundingClientRect();
       const compact = window.matchMedia?.("(max-width: 1180px) and (not ((orientation: landscape) and (max-height: 500px) and (min-width: 560px)))").matches ?? window.innerWidth <= 1180;
       const dock = map.closest(".og-planner")?.querySelector(".og-planner__dock")?.getBoundingClientRect();
-      const bottom = Math.min(window.innerHeight - 8, bounds.bottom - insets.bottom,
-        compact && dock !== undefined && dock.height > 0 ? dock.top - 8 : Infinity);
+      const docked = dock !== undefined && dock.height > 0;
+      // On a phone the menu stands at the bottom, over the ride's own sheet: the held spot stays in sight above it.
+      const safe = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--og-safe-bottom")) || 0;
+      const bottom = compact && !docked ? window.innerHeight - 8 - safe : Math.min(window.innerHeight - 8, bounds.bottom - insets.bottom, docked && compact ? dock.top - 8 : Infinity);
       menu.style.maxHeight = `${Math.max(48, bottom - Math.max(8, bounds.top))}px`;
       menu.style.width = compact ? `${Math.max(0, Math.min(window.innerWidth, bounds.width) - 24)}px` : "min(320px, calc(100vw - 24px))";
       const box = menu.getBoundingClientRect();
