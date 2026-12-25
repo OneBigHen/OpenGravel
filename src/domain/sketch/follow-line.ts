@@ -1,6 +1,7 @@
 /** Turns a ride's own line into what a drawn route sends, so the router follows it. */
 
-import { findDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
+import { haversine } from "@/domain/geometry/analysis";
+import { findDeadEndSpurs, type DeadEndSpur } from "@/domain/geometry/dead-end-spurs";
 import type { Coordinate } from "@/domain/ride/types";
 import { resampleSketchCorridor, shapeAwareSketchAnchors, sliceLineByAlong } from "./snap";
 import { MAX_SKETCH_REQUEST_ANCHORS } from "./types";
@@ -35,15 +36,30 @@ export function rideWithoutDeadEnds(line: readonly Coordinate[]): readonly Coord
   for (let cut = 0; cut <= MAX_CUTS; cut += 1) {
     const spurs = findDeadEndSpurs(rest);
     if (spurs.length === 0) return cut === 0 || rest.length < 2 ? null : rest;
-    const kept: Coordinate[] = [];
-    let cursor = 0;
-    for (const { turnaroundMeters, oneWayMeters } of spurs) {
-      const leave = turnaroundMeters - oneWayMeters;
-      if (leave > cursor) kept.push(...sliceLineByAlong(rest, cursor, leave));
-      cursor = Math.max(cursor, turnaroundMeters + oneWayMeters);
-    }
-    kept.push(...sliceLineByAlong(rest, cursor, Number.POSITIVE_INFINITY));
-    rest = kept;
+    rest = cutOff(rest, spurs);
   }
   return null;
+}
+
+function cutOff(line: readonly Coordinate[], spurs: readonly DeadEndSpur[]): readonly Coordinate[] {
+  const kept: Coordinate[] = [];
+  let cursor = 0;
+  for (const { turnaroundMeters, oneWayMeters } of spurs) {
+    const leave = turnaroundMeters - oneWayMeters;
+    if (leave > cursor) kept.push(...sliceLineByAlong(line, cursor, leave));
+    cursor = Math.max(cursor, turnaroundMeters + oneWayMeters);
+  }
+  kept.push(...sliceLineByAlong(line, cursor, Number.POSITIVE_INFINITY));
+  return kept;
+}
+
+/** Shorter than this, riding there and back is the width of a crossroads. */
+const SHORTEST_STUB_METERS = 15;
+const STUB_ENDS_HERE_METERS = 20;
+
+/** The line without the short way past a corner and back at these spots, or `null` when none of them is one. */
+export function rideWithoutStubs(line: readonly Coordinate[], turnedRound: readonly Coordinate[]): readonly Coordinate[] | null {
+  const stubs = findDeadEndSpurs(line, SHORTEST_STUB_METERS)
+    .filter(({ turnaround }) => turnedRound.some((spot) => haversine(spot, turnaround) <= STUB_ENDS_HERE_METERS));
+  return stubs.length === 0 ? null : cutOff(line, stubs);
 }

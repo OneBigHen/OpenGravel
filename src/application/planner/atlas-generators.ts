@@ -739,6 +739,7 @@ function spansForSequence(corridors: readonly GravelAtlasCorridor[]): readonly P
     anchors: corridorAnchors(corridor.geometry),
     corridor: sampleLine(corridor.geometry, MAX_SPAN_CORRIDOR_POINTS),
     corridorToleranceMeters: 80,
+    looseEnds: true,
   }));
 }
 

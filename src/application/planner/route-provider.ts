@@ -115,6 +115,8 @@ export interface ProviderRoadSpan {
   /** The resolved span line, when it fits the wire bound. */
   readonly corridor?: readonly Coordinate[];
   readonly corridorToleranceMeters?: number;
+  /** A road the app picked, not the rider: an end that overshoots the way on may be drawn in. */
+  readonly looseEnds?: true;
 }
 
 /**
