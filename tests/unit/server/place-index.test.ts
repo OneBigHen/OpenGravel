@@ -32,6 +32,7 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["CAT Scale", "Truck gas station", "gas", "Lehighton", "PA", "9 Main St", "CAT Scale", 40.8311, -75.7161, 0.3, "gas fuel station"],
   ["Sunoco Fuel Terminal", "Gas station", "gas", "Lehighton", "PA", "1 Yard", "Sunoco", 40.821, -75.71, 0.4, "gas fuel station"],
   ["Delaware Water Gap National Recreation Area", "Park", "park", "Bushkill", "PA", "1 River Rd, Bushkill, PA, 18324", "", 41.1, -75, 0.4],
+  ["Delaware Water Gap Nat'l Rec Area", "Park", "park", "Milford", "PA", "3 River Rd", "", 41.35, -75, 0.3],
   ["Delaware Water Gap National Recreation Area", "Park", "park", "Milford", "PA", "2 River Rd", "", 41.4, -75, 0.5],
   ["Shell", "Gas station", "gas", "Slatington", "PA", "6391 Route 309", "Shell", 40.71, -75.79, 0.3, "gas fuel station"],
   ["Heisler's Dairy Bar", "Ice cream shop", "treat", "Tamaqua", "PA", "743 Catawissa Rd", "", 40.84, -76.01, 0.3],

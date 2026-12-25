@@ -228,7 +228,7 @@ function oneListingEach(rows: readonly Scored[]): Scored[] {
   const doors = new Map<string, number>();
   for (const entry of rows) {
     const { row } = entry;
-    const name = plainWords(row.name);
+    const name = plainWords(row.name).replace(/\bnatl rec area$/, "national recreation area");
     const park = row.kind === "park" || /national recreation area|national park|state park/.test(name);
     const shared = park || SPREAD_OUT.has(row.kind);
     const same = shared || row.kind === "place"

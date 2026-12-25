@@ -141,7 +141,8 @@ export function createPgcSeasonalRoadsSource(options: PgcSeasonalRoadsSourceOpti
     coverage: [PENNSYLVANIA],
     precedence: 0,
   };
-  const cache = createTtlCache<string, { readonly fetchedAt: string; readonly records: readonly RoadAuthorityRecord[] }>({
+  type Page = { readonly fetchedAt: string; readonly records: readonly RoadAuthorityRecord[]; readonly partial: boolean };
+  const cache = createTtlCache<string, Page>({
     ttlMs: BUDGET.cacheTtlMs,
     serveStaleMs: BUDGET.serveStaleMs,
     maxEntries: 128,
@@ -149,9 +150,9 @@ export function createPgcSeasonalRoadsSource(options: PgcSeasonalRoadsSourceOpti
   });
 
   const keyOf = (box: BoundingBox): string =>
-    [box.west, box.south, box.east, box.north].map((value) => value.toFixed(2)).join(":");
+    [box.west, box.south, box.east, box.north].join(":");
 
-  async function load(corridor: BoundingBox): Promise<{ readonly fetchedAt: string; readonly records: readonly RoadAuthorityRecord[] }> {
+  async function load(corridor: BoundingBox): Promise<Page> {
     const url = new URL(PGC_SEASONAL_ROADS_URL);
     url.searchParams.set("f", "geojson");
     url.searchParams.set("where", "CURRENT_ = 'Y'");
@@ -161,6 +162,9 @@ export function createPgcSeasonalRoadsSource(options: PgcSeasonalRoadsSourceOpti
     url.searchParams.set("inSR", "4326");
     url.searchParams.set("outSR", "4326");
     url.searchParams.set("outFields", "OBJECTID,SGL,STNAME,USE_TYPE,SURFACE,CONDITION,MAINTENANC,OWNER,MOD_DATE,NOTES,CURRENT_");
+    // ArcGIS caps large corridors. Administrative roads (A) come first so
+    // restrictions are still available when the whole answer cannot fit.
+    url.searchParams.set("orderByFields", "USE_TYPE ASC,OBJECTID ASC");
     url.searchParams.set("resultRecordCount", String(BUDGET.maxRecords));
     url.searchParams.set("returnGeometry", "true");
 
@@ -170,14 +174,9 @@ export function createPgcSeasonalRoadsSource(options: PgcSeasonalRoadsSourceOpti
       const response = await doFetch(url, { signal: controller.signal, headers: { accept: "application/geo+json, application/json" } });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const payload: unknown = await response.json();
-      if (
-        typeof payload === "object" && payload !== null
-        && ((payload as { exceededTransferLimit?: unknown }).exceededTransferLimit === true
-          || (payload as { properties?: { exceededTransferLimit?: unknown } }).properties?.exceededTransferLimit === true)
-      ) {
-        throw new Error("ArcGIS transfer limit exceeded");
-      }
-      return { fetchedAt: new Date(now()).toISOString(), records: parsePgcSeasonalRoads(payload, info.id) };
+      const flags = payload as { exceededTransferLimit?: boolean; properties?: { exceededTransferLimit?: boolean } } | null;
+      const partial = flags?.exceededTransferLimit === true || flags?.properties?.exceededTransferLimit === true;
+      return { fetchedAt: new Date(now()).toISOString(), records: parsePgcSeasonalRoads(payload, info.id), partial };
     } finally {
       clearTimeout(timer);
     }
@@ -188,17 +187,22 @@ export function createPgcSeasonalRoadsSource(options: PgcSeasonalRoadsSourceOpti
     budget: BUDGET,
     probe: () => ({ available: true, reason: null }),
     async snapshot(corridor) {
+      const result = (page: Page, status: "fresh" | "stale") => ({
+        status, fetchedAt: page.fetchedAt, records: page.records,
+        covered: page.partial ? [] : [corridor],
+        reason: page.partial ? "Only part of the area was returned." : status === "stale" ? `${info.label} could not be refreshed.` : null,
+      });
       const key = keyOf(corridor);
       const cached = cache.read(key);
       if (cached.state === "fresh") {
-        return { status: "fresh", fetchedAt: cached.value.fetchedAt, reason: null, records: cached.value.records, covered: [corridor] };
+        return result(cached.value, "fresh");
       }
       try {
         const value = await cache.load(key, () => load(corridor));
-        return { status: "fresh", fetchedAt: value.fetchedAt, reason: null, records: value.records, covered: [corridor] };
+        return result(value, "fresh");
       } catch {
         if (cached.state === "stale") {
-          return { status: "stale", fetchedAt: cached.value.fetchedAt, reason: `${info.label} could not be refreshed.`, records: cached.value.records, covered: [corridor] };
+          return result(cached.value, "stale");
         }
         return { status: "unavailable", fetchedAt: null, reason: `${info.label} are unavailable right now.`, records: [], covered: [] };
       }
