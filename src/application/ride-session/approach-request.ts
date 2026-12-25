@@ -13,6 +13,8 @@
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
+import { isApproachStyle, type ApproachStyle } from "./approach-style";
+
 export const APPROACH_STORAGE_KEY = "opengravel.ride.approach";
 /** A tapped "Ride to the start" that is never followed through goes stale. */
 export const APPROACH_TTL_MS = 10 * 60_000;
@@ -42,6 +44,8 @@ interface ApproachNote {
   readonly autoStart: boolean;
   /** How far the start was from the rider when they asked, when it was known. */
   readonly meters?: number;
+  /** The way there the rider picked on the ride's page (#532); absent plans it in the ride's own style. */
+  readonly style?: ApproachStyle;
 }
 
 function browserStorage(): ApproachStorage | null {
@@ -82,7 +86,7 @@ function spokenApproach(meters: number): string | null {
 /** Remember that this ride is to be ridden from where the rider is now. */
 export function requestApproach(
   rideId: string,
-  options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly autoStart?: boolean; readonly meters?: number } = {},
+  options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly autoStart?: boolean; readonly meters?: number; readonly style?: ApproachStyle } = {},
 ): void {
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   if (storage === null) return;
@@ -91,7 +95,8 @@ export function requestApproach(
     // Asked again for the same ride: how far it is was already known.
     const known = read(storage, now);
     const meters = options.meters ?? (known?.rideId === rideId ? known.meters : undefined);
-    const note: ApproachNote = { rideId, requestedAt: now, autoStart: options.autoStart !== false, ...(meters === undefined ? {} : { meters }) };
+    const style = options.style ?? (known?.rideId === rideId ? known.style : undefined);
+    const note: ApproachNote = { rideId, requestedAt: now, autoStart: options.autoStart !== false, ...(meters === undefined ? {} : { meters }), ...(style === undefined ? {} : { style }) };
     storage.setItem(APPROACH_STORAGE_KEY, JSON.stringify(note));
   } catch {
     // Without the note the ride screen asks the ordinary question instead.
@@ -110,7 +115,11 @@ function read(storage: ApproachStorage, now: number): ApproachNote | null {
       storage.removeItem(APPROACH_STORAGE_KEY);
       return null;
     }
-    return { rideId: parsed.rideId, requestedAt: parsed.requestedAt, autoStart, ...(typeof parsed.meters === "number" ? { meters: parsed.meters } : {}) };
+    return {
+      rideId: parsed.rideId, requestedAt: parsed.requestedAt, autoStart,
+      ...(typeof parsed.meters === "number" ? { meters: parsed.meters } : {}),
+      ...(isApproachStyle(parsed.style) ? { style: parsed.style } : {}),
+    };
   } catch {
     return null;
   }
@@ -198,4 +207,11 @@ export function clearApproach(options: { readonly storage?: ApproachStorage | nu
   } catch {
     // Nothing to clean up.
   }
+}
+
+/** The way there picked for this ride, when one was; the note is kept. */
+export function approachStyleFor(rideId: string, options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {}): ApproachStyle | null {
+  const storage = options.storage === undefined ? browserStorage() : options.storage;
+  const note = storage === null ? null : read(storage, options.now ?? Date.now());
+  return note !== null && note.rideId === rideId ? note.style ?? null : null;
 }

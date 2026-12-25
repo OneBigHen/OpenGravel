@@ -59,6 +59,7 @@ import {
   type RejoinOption,
   type SplicedRoute,
 } from "./rejoin-splice";
+import { withApproachStyle, type ApproachStyle } from "./approach-style";
 import { buildRerouteRequest } from "./reroute";
 import type { SurfaceRunSpan } from "./surface-ahead";
 
@@ -121,6 +122,8 @@ export interface RerouteAsk {
   readonly aheadLine?: readonly Coordinate[];
   /** Ride all of `aheadLine` from its start (DV-07, "Head to the start"). */
   readonly followLine?: boolean;
+  /** The way to the start the rider picked on the ride's page (#532); absent: the ride's own style. */
+  readonly approachStyle?: ApproachStyle;
   /**
    * The bound route and where the rider last matched it (RM-6). With it, a
    * missed turn routes only the way back onto this line and keeps the rest.
@@ -381,6 +384,7 @@ export function createGuidedReroutePlanner(deps: {
     readonly route: RerouteBoundRoute;
     readonly planningGeneration: number;
     readonly signal: AbortSignal;
+    readonly approachStyle?: ApproachStyle;
   }): Promise<GuidedRerouteResult | null> {
     const { navigation, route, planningGeneration, signal } = args;
     const position = navigation.position.coordinate;
@@ -399,7 +403,8 @@ export function createGuidedReroutePlanner(deps: {
       rideRevision: navigation.plan.rideRevision,
       planningGeneration,
     });
-    const connectorRequest = wayBetween(request, "start", request.origin, start);
+    const between = wayBetween(request, "start", request.origin, start);
+    const connectorRequest = args.approachStyle === undefined ? between : withApproachStyle(between, args.approachStyle);
     let answer: Awaited<ReturnType<typeof deps.provider.candidates>>;
     try {
       answer = await deps.provider.candidates(withRiderHeading(connectorRequest, navigation), signal);
@@ -807,7 +812,7 @@ export function createGuidedReroutePlanner(deps: {
     // line is free to take other roads between them, so a rider on the
     // planned line could be called off the route (QA-18).
     if (input.followLine === true && input.route !== undefined && input.detour === undefined) {
-      const toStart = await planToStart({ navigation, intent: loaded.document.intent, route: input.route, planningGeneration, signal: input.signal });
+      const toStart = await planToStart({ navigation, intent: loaded.document.intent, route: input.route, planningGeneration, signal: input.signal, ...(input.approachStyle === undefined ? {} : { approachStyle: input.approachStyle }) });
       if (toStart !== null) return toStart;
     }
 
