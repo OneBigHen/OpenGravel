@@ -250,13 +250,32 @@ describe("early ways home kept with a ride", () => {
     const packs = fakePacks();
     const service = createRidePackService({ loadRide: async (id) => source(id), tiles: fakeTiles(), packs });
     await service.keepRide("ride_a");
-    await service.keepWaysHome(LINE, [way(3_000, "Mill Rd"), way(9_000)]);
-    await service.keepWaysHome(LINE, [way(9_100, "New Rd")]);
-    await service.keepWaysHome([...LINE].reverse(), [way(5_000, "Elsewhere")]);
-    expect(packs.rows.get("ride_a")!.waysHome?.map(({ road }) => road)).toEqual(["Mill Rd", "New Rd"]);
-    await service.dropRide("ride_a");
-    await service.keepWaysHome(LINE, [way(3_000)]);
+    const roads = () => packs.rows.get("ride_a")!.waysHome?.map(({ road }) => road);
+    await service.keepWaysHome(LINE, [way(3_000, "Mill Rd"), way(9_000), way(15_000, "Shut Rd")], 0);
+    // Asked again from mile 5 on: what is behind stays, and a way the router no longer finds goes.
+    await service.keepWaysHome(LINE, [way(9_100, "New Rd")], 8_000);
+    await service.keepWaysHome([...LINE].reverse(), [way(5_000, "Elsewhere")], 0);
+    expect(roads()).toEqual(["Mill Rd", "New Rd"]);
+    await service.keepWaysHome(LINE, [], 0);
+    expect(roads()).toEqual([]);
+    expect((await service.keptRides())[0]).not.toHaveProperty("waysHome");
+    await Promise.all([service.keepWaysHome(LINE, [way(3_000)], 0), service.dropRide("ride_a"), service.keepWaysHome(LINE, [way(3_000)], 0)]);
     expect(packs.rows.size).toBe(0);
+  });
+
+  it("and turns found at the same moment are both kept", async () => {
+    const service = createRidePackService({ loadRide: async () => ({ rideId: "gpx", title: "Friend", line: LINE }), tiles: fakeTiles(), packs: fakePacks() });
+    await service.keepRide("gpx");
+    await Promise.all([service.keepFacts(LINE, { turns: TURNED, evidence: null }), service.keepWaysHome(LINE, [way(3_000)], 0)]);
+    expect(await service.keptPackForLine(LINE)).toMatchObject({ turns: TURNED, waysHome: [{ road: "Ridge Rd" }] });
+  });
+
+  it("stopping it while they are looked for leaves nothing kept", async () => {
+    const [tiles, packs, stop] = [fakeTiles(), fakePacks(), new AbortController()];
+    const service = createRidePackService({ loadRide: async (id) => ({ ...source(id), waysHome: () => new Promise(() => undefined) }), tiles, packs });
+    const outcome = await service.keepRide("ride_a", { signal: stop.signal, onProgress: ({ waysLeft }) => { if (waysLeft) stop.abort(); } });
+    expect(outcome).toMatchObject({ status: "failed", reason: "cancelled" });
+    expect([packs.rows.size, tiles.kept.size]).toEqual([0, 0]);
   });
 });
 

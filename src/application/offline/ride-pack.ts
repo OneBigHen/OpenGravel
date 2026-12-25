@@ -317,8 +317,8 @@ export interface RidePackService {
   keptPackForLine(line: readonly Coordinate[]): Promise<RidePackRecord | null>;
   /** Adds turns and surface found later to the ride kept on exactly this line, so they are there with no signal. */
   keepFacts(line: readonly Coordinate[], facts: LineFacts): Promise<void>;
-  /** Adds ways home found while riding to the ride kept on this line, for the next time. */
-  keepWaysHome(line: readonly Coordinate[], ways: readonly WayOff[]): Promise<void>;
+  /** What the router says today of the ways home from `fromMeters` on, for the ride kept on this line: those it no longer finds go. */
+  keepWaysHome(line: readonly Coordinate[], ways: readonly WayOff[], fromMeters: number): Promise<void>;
 }
 
 /** A line read back from the router's answer has its points to about a centimetre. */
@@ -398,6 +398,14 @@ let keeping: Promise<unknown> = Promise.resolve();
 function inTurn<T>(job: () => Promise<T>): Promise<T> {
   const mine = keeping.then(job, job);
   keeping = mine.catch(() => undefined);
+  return mine;
+}
+
+/** One change to a kept ride's record at a time, each on what the one before left. Short, and never waits for a keep. */
+let writing: Promise<unknown> = Promise.resolve();
+function written<T>(job: () => Promise<T>): Promise<T> {
+  const mine = writing.then(job, job);
+  writing = mine.catch(() => undefined);
   return mine;
 }
 
@@ -525,25 +533,25 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         bytes,
       };
       try {
-        await deps.packs.put(record);
+        await written(() => deps.packs.put(record));
       } catch (error) {
         return giveUp(isQuota(error) ? "storage-full" : "network");
       }
       if (options.signal?.aborted) {
         // Stopped while it was being written: what was there before is put back.
-        await (before === null ? deps.packs.delete(rideId) : deps.packs.put(before)).catch(() => undefined);
+        await written(() => (before === null ? deps.packs.delete(rideId) : deps.packs.put(before))).catch(() => undefined);
         return giveUp("cancelled");
       }
       return { status: "kept", bytes: record.bytes, tiles: tiles.length, turns: hasTurns(record), ...waysOf(record) };
     }),
 
-    async dropRide(rideId) {
+    dropRide: (rideId) => written(async () => {
       const pack = await deps.packs.get(rideId);
       if (pack === null) return;
       const unshared = await unsharedTiles(rideId, pack.tiles);
       await deps.packs.delete(rideId);
       await deps.tiles.remove(unshared);
-    },
+    }),
 
     async rideIsKept(rideId) {
       try {
@@ -574,32 +582,29 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       return null;
     },
 
-    async keepFacts(line, facts) {
+    keepFacts: (line, facts) => written(async () => {
       if (!validLine(line)) return;
       const key = rideLineKey(line);
       for (const pack of await deps.packs.list().catch(() => [] as readonly RidePackRecord[])) {
         if (pack.lineKey !== key || pack.instructions !== undefined) continue;
         const turns = turnsOn(pack.line, facts);
         if (turns === null && facts.evidence === null) continue;
-        // Read again right before writing: a ride the rider just let go does not come back.
-        if ((await deps.packs.get(pack.rideId))?.lineKey !== key) continue;
         await deps.packs.put({ ...pack, ...(turns === null ? {} : { turns }), ...(facts.evidence === null ? {} : { evidence: facts.evidence }) });
         changed.forEach((listener) => listener());
       }
-    },
+    }),
 
-    async keepWaysHome(line, ways) {
-      if (ways.length === 0 || !validLine(line)) return;
+    keepWaysHome: (line, ways, fromMeters) => written(async () => {
+      if (!validLine(line)) return;
       const key = rideLineKey(line);
-      for (const { rideId, line: kept } of await deps.packs.list().catch(() => [] as readonly RidePackRecord[])) {
-        if (rideLineKey(kept) !== key && !isSameLineWithTurns(kept, line)) continue;
-        // Read again right before writing: a ride the rider just let go does not come back.
-        const pack = await deps.packs.get(rideId);
-        if (pack === null || pack.line.length !== kept.length) continue;
-        await deps.packs.put({ ...pack, waysHome: withWaysHome(pack.waysHome ?? [], ways) });
+      for (const pack of await deps.packs.list().catch(() => [] as readonly RidePackRecord[])) {
+        if (pack.lineKey !== key && !isSameLineWithTurns(pack.line, line)) continue;
+        const before = pack.waysHome ?? [];
+        if (before.length === 0 && ways.length === 0) continue;
+        await deps.packs.put({ ...pack, waysHome: withWaysHome(before.filter(({ leaveMeters }) => leaveMeters < fromMeters), ways) });
         changed.forEach((listener) => listener());
       }
-    },
+    }),
   };
 }
 

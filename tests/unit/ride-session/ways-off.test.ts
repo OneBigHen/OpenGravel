@@ -97,7 +97,9 @@ describe("an early way home", () => {
       return [answer([[0, (origin.lat - 40.4) / KM_LAT], [0, 20], [8, 20], [8, 0], [0, 0]], ["North Road", "Ridge Road", "Cut Road", "Home Road"])];
     });
     const found: string[] = [];
-    await ways.homes({ document, route: { line: LINE, instructions: INSTRUCTIONS }, found: (way) => found.push(`${way.road} ${Math.round(way.leaveMeters / 1_000)}`), signal: new AbortController().signal });
+    // A recording has a line and no start of its own.
+    const recorded = { ...document, intent: { ...document.intent, start: null } };
+    await ways.homes({ document: recorded, route: { line: LINE, instructions: INSTRUCTIONS }, found: (way) => found.push(`${way.road} ${Math.round(way.leaveMeters / 1_000)}`), signal: new AbortController().signal });
     expect(requests.length).toBeGreaterThan(3);
     // Asked for from the ride's second place, on North Road; from the two after Cut Road this road is behind.
     expect(found).toEqual(["Cut Road 28"]);

@@ -34,7 +34,7 @@ const say = vi.fn();
 const take = vi.fn();
 const store = { getState: () => ({ findWayOff: find }) } as never;
 
-interface Riding { readonly mile: number; readonly routeKey?: string; readonly noSignal?: boolean; readonly onRoute?: boolean; readonly runs?: readonly SurfaceRunSpan[]; readonly remainingSeconds?: number; readonly line?: readonly Coordinate[]; readonly stoodMinutes?: number | null; readonly keptHomes?: readonly WayOff[]; readonly onHomes?: (homes: readonly WayOff[]) => void }
+interface Riding { readonly mile: number; readonly routeKey?: string; readonly noSignal?: boolean; readonly onRoute?: boolean; readonly runs?: readonly SurfaceRunSpan[]; readonly remainingSeconds?: number; readonly line?: readonly Coordinate[]; readonly stoodMinutes?: number | null; readonly keptHomes?: readonly WayOff[]; readonly onHomes?: (homes: readonly WayOff[], fromMeters: number) => void }
 function Ride({ mile, routeKey = "route_a", noSignal = false, onRoute = true, runs = NO_RUNS, remainingSeconds = 3_600, line = LINE, stoodMinutes = null, keptHomes, onHomes }: Riding) {
   const context = { alongMeters: mile * MILE, remainingSeconds, nowMs: NOW };
   const road = useRoadAhead({ store, routeKey, rideId: RIDE, line, surfaceRuns: runs, onRoute, speedMps: 20, stoodMinutes, noSignal, keptHomes, onHomes, ...context });
@@ -219,10 +219,20 @@ describe("an early way home", () => {
     const onHomes = vi.fn();
     let next = 0;
     find.mockImplementation(async (ask) => (ask.kind === "home" ? [way("home", 20)][next++] ?? null : null));
-    render(<Ride mile={1} keptHomes={[way("home", 12, { road: "Old Rd" })]} onHomes={onHomes} />);
+    const keptHomes = [way("home", 12, { road: "Old Rd" })];
+    const view = render(<Ride mile={1} keptHomes={keptHomes} onHomes={onHomes} />);
+    await settle(1);
+    // Until there is an answer, what the phone holds is offered: the signal may be too weak for one.
+    expect(screen.getByTestId("road-row-home")).toHaveTextContent("Old Rd in 11 mi");
     await settle(7_000);
     expect(screen.getByTestId("road-row-home")).toHaveTextContent("Ridge Rd in 19 mi");
-    expect(onHomes.mock.calls).toEqual([[[expect.objectContaining({ leaveMeters: 20 * MILE })]]]);
+    expect(onHomes.mock.calls).toEqual([[[expect.objectContaining({ leaveMeters: 20 * MILE })], expect.any(Number)]]);
+    expect(onHomes.mock.calls[0]![1] / MILE).toBeCloseTo(6.9, 1);
+    // A reload reads them from the phone: that is not news.
+    view.unmount();
+    render(<Ride mile={2} onHomes={onHomes} />);
+    await settle(7_000);
+    expect(onHomes).toHaveBeenCalledTimes(1);
   });
 
   it("is not offered past a road that is shut", async () => {

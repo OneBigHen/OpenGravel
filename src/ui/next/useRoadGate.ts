@@ -17,6 +17,8 @@ export type GateAnswer = boolean | WayAround;
 export interface GateQuestion {
   /** `null` when nobody could check the roads. */
   readonly check: LineCheck | null;
+  /** The phone itself says it has no signal: asking again cannot help. */
+  readonly noSignal: boolean;
   readonly answer: (choice: GateAnswer | "again") => void;
 }
 
@@ -59,7 +61,7 @@ export function useRoadGate(line: readonly Coordinate[] | null, intent: () => Ri
       if (!stops(roads)) return true;
       const check = roads.answered ? roads.check : null;
       if (check !== null) look(line, check);
-      const choice = await new Promise<GateAnswer | "again">((resolve) => setQuestion({ check, answer: resolve }));
+      const choice = await new Promise<GateAnswer | "again">((resolve) => setQuestion({ check, noSignal: navigator.onLine === false, answer: resolve }));
       setQuestion(null);
       if (choice === "again") continue;
       if (choice === true) acceptRoads(line);

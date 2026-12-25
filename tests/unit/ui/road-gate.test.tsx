@@ -85,6 +85,21 @@ describe("Start on a ready-made ride", () => {
   });
 });
 
+it("with no signal it says why nobody was asked, and does not send the rider to ask again first", async () => {
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  fetcher.mockRejectedValue(new TypeError("Failed to fetch"));
+  render(<Start />);
+  await press("Start");
+  const gate = await screen.findByTestId("road-gate");
+  expect(gate).toHaveTextContent("Roads not checked");
+  expect(gate).toHaveTextContent("No signal, so nobody could be asked about closures");
+  expect(answers).not.toHaveBeenCalled();
+  expect([...gate.querySelectorAll("button")].map(({ textContent }) => textContent)).toEqual(["Start anyway", "Check again", "Not now"]);
+  await press("Start anyway");
+  await waitFor(() => expect(answers).toHaveBeenLastCalledWith(true));
+  vi.restoreAllMocks();
+});
+
 it("says what a way around costs", () => {
   const cost = (addedMeters: number, addedSeconds: number) => aroundCost({ addedMeters, addedSeconds } as WayAround);
   expect(cost(2_900, 200)).toBe("adds 1.8 mi, 3 min");

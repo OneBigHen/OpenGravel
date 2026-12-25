@@ -18,7 +18,8 @@ import { surfaceRunSpans } from "@/application/roads/engine-road-evidence";
 import { haversine } from "@/domain/geometry/analysis";
 import { isKeptStretch } from "@/domain/road/spans";
 import { boundingBoxOf, padBox } from "@/domain/geometry/line-index";
-import type { Coordinate, RideDocument, RideIntent } from "@/domain/ride/types";
+import { newPointId } from "@/domain/ride/ids";
+import type { Coordinate, RideDocument, RideIntent, RidePoint } from "@/domain/ride/types";
 import type { SessionNavigationState } from "@/domain/ride-session/navigation";
 import { newRouteCandidateId } from "@/domain/route/ids";
 import type { RouteInstruction } from "@/domain/route/types";
@@ -200,10 +201,16 @@ function squareAround(point: Coordinate): readonly Coordinate[] {
   return [{ lon: west, lat: south }, { lon: east, lat: south }, { lon: east, lat: north }, { lon: west, lat: north }, { lon: west, lat: south }];
 }
 
+/** A recording keeps no places, only its trace: it starts and ends where that does. */
+function betweenItsEnds(document: RideDocument, line: readonly Coordinate[]): RideDocument {
+  const end = (kind: "start" | "finish", { lon, lat }: Coordinate): RidePoint => ({ id: newPointId(), kind, coordinate: { lon, lat }, provenance: { type: "derived", reason: "Ridden ride endpoint" } });
+  return { ...document, intent: { ...document.intent, start: end("start", line[0]!), finish: end("finish", line.at(-1)!) } };
+}
+
 export interface WaysOff {
   /** `null` when there is none worth having; throws when nobody answered. Asks the router. */
   find(input: { readonly navigation: SessionNavigationState; readonly route: RerouteBoundRoute; readonly ask: WayOffAsk; readonly signal: AbortSignal }): Promise<WayOff | null>;
-  /** Every early way home on a whole ride, before it is ridden. A place nobody answered for is passed over. */
+  /** Every early way home on a whole ride, before it is ridden, one place at a time. One nobody answered for is passed over. */
   homes(input: { readonly document: RideDocument; readonly route: Omit<RerouteBoundRoute, "alongMeters">; readonly found: (way: WayOff) => void; readonly signal: AbortSignal }): Promise<void>;
   /** The ride on a way found before, ready to be bound. Asks nobody. */
   take(input: { readonly navigation: SessionNavigationState; readonly route: RerouteBoundRoute; readonly way: WayOff }): Promise<GuidedRerouteResult>;
@@ -317,8 +324,9 @@ export function createWaysOff(deps: {
 
     async homes({ document, route, found, signal }) {
       const whole = { ...route, alongMeters: 0 };
+      const ride = document.intent.start === null ? betweenItsEnds(document, route.line) : document;
       for (const ask of homeAsks(whole, 0)) {
-        const way = await look(document, document.intent.stops.map(({ id }) => id), whole, ask, signal).catch(() => null);
+        const way = await look(ride, ride.intent.stops.map(({ id }) => id), whole, ask, signal).catch(() => null);
         if (signal.aborted) return;
         if (way !== null) found(way);
       }

@@ -23,8 +23,10 @@ export type RidePackLookup = Pick<RidePackService, "keptPackForLine"> & Partial<
 
 export interface NoSignalRide {
   readonly noSignal: boolean;
-  /** The kept ride this line belongs to, checked tile by tile; `null` otherwise. */
+  /** The kept ride this line belongs to while there is no signal, checked tile by tile; `null` otherwise. */
   readonly kept: RidePackRecord | null;
+  /** The same with signal too: what it holds helps when the signal is too weak for an answer. */
+  readonly stored: RidePackRecord | null;
 }
 
 export function useNoSignalRide(
@@ -46,13 +48,13 @@ export function useNoSignalRide(
   const noSignal = useStore(store, (state) => state.noSignal);
   const [found, setFound] = useState<{ readonly line: readonly Coordinate[]; readonly pack: RidePackRecord | null } | null>(null);
   useEffect(() => {
-    if (!noSignal || ridePacks === undefined || line.length < 2) return;
+    if (ridePacks === undefined || line.length < 2) return;
     let live = true;
     void ridePacks.keptPackForLine(line).then((pack) => { if (live) setFound({ line, pack }); }, () => { if (live) setFound({ line, pack: null }); });
     return () => { live = false; };
   }, [noSignal, ridePacks, line]);
   // Only the lookup made for this very line counts. The service compares the lines themselves: one with
   // its turns joined has more points and is the same ride, and one with as many points can be another.
-  const active = noSignal && ridePacks !== undefined && line.length >= 2;
-  return { noSignal, kept: active && found?.line === line ? found.pack : null };
+  const stored = ridePacks !== undefined && line.length >= 2 && found?.line === line ? found.pack : null;
+  return { noSignal, stored, kept: noSignal ? stored : null };
 }
