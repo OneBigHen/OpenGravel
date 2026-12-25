@@ -197,6 +197,8 @@ const ONE_OF_A_KIND = /\b(?:national|state)\b.*\bpark\b/;
 const BESIDE_DEGREES = 0.025;
 /** Farther than this a small town is somebody else's namesake. */
 const NAMESAKE_MILES = 150;
+/** Lake Placid and Montauk are small, and a weekend away: a town of a couple of thousand counts this far out. */
+const WEEKEND = { miles: 350, weight: 0.74 };
 
 /** How far apart two sources may pin the same street number. */
 const SAME_DOOR_METERS = 5_000;
@@ -279,7 +281,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     const miles = center === undefined ? null : haversine(center, row) / METERS_PER_MILE;
     const near = miles === null ? 0 : 1 / (1 + miles / 18);
     const known = INTERCHANGEABLE.has(row.kind) && row.what !== "Airport" ? 0.15 : row.weight;
-    const namesake = row.kind === "town" && row.weight < 0.8 && miles !== null && miles > NAMESAKE_MILES ? 0.4 : 0;
+    const namesake = row.kind === "town" && miles !== null && miles > NAMESAKE_MILES && row.weight < (miles <= WEEKEND.miles ? WEEKEND.weight : 0.8) ? 0.4 : 0;
     return { row, fit, miles, score: fit + 0.55 * near + 0.6 * known - namesake };
   };
 
@@ -298,7 +300,9 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   const strayPin = (row: Row, rows: readonly Row[]): boolean => {
     const name = plainWords(row.name);
     if (!SPREAD_OUT.has(row.kind) || !ONE_OF_A_KIND.test(name)) return false;
-    const others = rows.filter((other) => other !== row && plainWords(other.name) === name);
+    // "Ricketts Glen National Park" is a state park somebody misnamed: what it is called without its title settles it.
+    const bare = name.replace(/ (?:national|state)\b.*$/, "");
+    const others = rows.filter((other) => other !== row && SPREAD_OUT.has(other.kind) && (bare.includes(" ") ? plainWords(other.name).startsWith(bare) : plainWords(other.name) === name));
     return others.length >= 3 && others.every((other) => haversine(other, row) > SPREAD_METERS)
       && others.some((other) => others.filter((peer) => haversine(other, peer) <= SPREAD_METERS).length >= 3);
   };

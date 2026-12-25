@@ -65,6 +65,14 @@ const PLACES: readonly (readonly [name: string, what: string, kind: string, town
   ["New Hope", "Town", "town", "Bucks County", "PA", "", "", 40.364, -74.951, 0.7],
   ["I-78", "Road", "road", "Hamburg", "PA", "", "", 40.55, -75.98, 0.19],
   ["US 15 Tioga Welcome Center", "Visitor center", "sight", "Tioga", "PA", "", "", 41.93, -77.13, 0.4],
+  ["Lake Placid", "Town", "town", "Essex County", "NY", "", "", 44.28, -73.98, 0.751],
+  ["Lake Placid", "Lake", "park", "Woodworth", "OH", "", "", 40.97, -80.65, 0.28],
+  ["French Creek", "Town", "town", "Chautauqua County", "NY", "", "", 42.07, -79.7, 0.72],
+  ["French Creek State Park", "State park", "park", "Birdsboro", "PA", "", "", 40.22, -75.78, 0.55],
+  ["Ricketts Glen State Park", "State park", "park", "Harveys Lake", "PA", "", "", 41.33, -76.25, 0.55],
+  ["Ricketts Glen State Park Office", "State park", "park", "Benton", "PA", "", "", 41.34, -76.3, 0.41],
+  ["Ricketts Glen Falls Trail", "Hiking trail", "park", "Benton", "PA", "", "", 41.3, -76.31, 0.39],
+  ["Ricketts Glen National Park", "Park", "park", "Lansdale", "PA", "", "", 40.24, -75.31, 0.41],
   ["Molecule 32", "Hair salon", "place", "King of Prussia", "PA", "", "", 40.09, -75.38, 0.2],
 ];
 
@@ -162,6 +170,13 @@ describe("our own place index", () => {
 
   it("does not send a rider to a famous park's one wrong pin", () => {
     expect(names("valley forge national park")[0]).toMatch(/Wayne|Norristown/);
+    // Its state park is two hours from the "national park" somebody pinned in Lansdale.
+    expect(names("ricketts glen")[0]).toMatch(/Harveys Lake/);
+  });
+
+  it("finds a small town a weekend away before a pond of the same name, and the park nearby before a far hamlet", () => {
+    expect(names("lake placid")[0]).toMatch(/^Lake Placid, .*NY/);
+    expect(names("french creek")[0]).toMatch(/^French Creek State Park/);
   });
 
   it("leaves house numbers and strangers to an outside lookup", () => {
