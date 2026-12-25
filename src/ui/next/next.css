@@ -11,7 +11,8 @@
 .og-next .maplibregl-ctrl-bottom-right { right: auto; left: 12px; }
 .og-next__top { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 10px) 14px auto; display: flex; gap: 8px; transition: opacity var(--og-dur-base); }
 .og-next[data-sheet="full"] .og-next__top { opacity: 0; pointer-events: none; visibility: hidden; }
-.og-next .og-next__pill, .og-next .og-next__round { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: var(--og-radius-pill); background: var(--og-surface); color: var(--og-ink); box-shadow: var(--og-shadow-float); }
+/* Over the live map: the glass fill, edge and soft shadow (DESIGN §2), not a solid slab with a heavy shadow. At 96% fill a blur would not show, so none is added. */
+.og-next .og-next__pill, .og-next .og-next__round { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border: 1px solid var(--og-glass-edge); border-radius: var(--og-radius-pill); background: var(--og-glass); color: var(--og-ink); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); }
 .og-next__top > :first-child { margin-right: auto; }
 .og-next .og-next__pill { min-width: 0; padding: 0 14px 0 16px; font-weight: 700; text-decoration: none; }
 .og-next__pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -75,11 +76,11 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next--home { --og-tabbar-h: 0px; }
 .og-next__kept { padding: 0 20px 10px; }
 .og-next__toll { display: flex; align-items: center; gap: 12px; padding: 8px 16px 0 20px; font-size: var(--og-text-meta); line-height: 1.3; color: var(--og-ink-2); }
-:is(.og-next, .og-next__ask) .og-next__go { display: grid; place-content: center; justify-items: center; text-decoration: none; flex: 1; min-height: 56px; border-radius: var(--og-radius-card); background: var(--og-primary); color: var(--og-on-primary); font-size: var(--og-text-headline); font-weight: 800; }
+:is(.og-next, .og-next__ask) .og-next__go { display: grid; place-content: center; justify-items: center; text-decoration: none; flex: 1; min-height: 56px; border-radius: var(--og-radius-pill); background: var(--og-primary); color: var(--og-on-primary); font-size: var(--og-text-headline); font-weight: 800; }
 .og-next__go small { font-size: var(--og-text-meta); font-weight: 600; line-height: 1.2; }
 :is(.og-next, .og-next__ask) .og-next__go:disabled { opacity: 0.45; }
 .og-next :is(.og-next__second, .og-next__toll button, .og-next__none button) { min-height: 44px; margin-left: auto; padding: 0 20px; flex: none; border-radius: var(--og-radius-card); background: var(--og-surface-2); font-weight: 700; }
-.og-next .og-next__square { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: var(--og-radius-card); background: var(--og-surface-2); }
+.og-next .og-next__square { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-pill); background: transparent; }
 .og-next__square[aria-pressed="true"] .og-next__icon { fill: currentColor; }
 :is(.og-next, .og-next__ask) :is(.og-next__go, .og-next__square, .og-next__pill, .og-next__round):active { transform: scale(var(--og-press-scale)); }
 .og-next__more { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(var(--og-safe-bottom) + 28px); }
