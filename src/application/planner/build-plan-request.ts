@@ -58,6 +58,7 @@ import {
   type ProviderSketch,
 } from "./route-provider";
 import { loopHeadingDegrees } from "./loop-heading";
+import { throughKept } from "./keep-stretch";
 import { buildSketchCorridor } from "./sketch-corridor";
 import {
   resampleSketchCorridor,
@@ -463,22 +464,25 @@ export async function buildProviderRequest(
   const destinationLabel = intent.shape === "destination"
     ? intent.finish?.label?.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 200)
     : undefined;
+  const discovers = wantsLoopDiscovery(intent, origin, destination);
+  const stops = intent.stops.map((stop) => copyCoordinate(stop.coordinate));
   const request = deepFreeze<ProviderRouteRequest>({
     requestId: context.requestId ?? mintRequestId(),
     ...(intent.hikeReturnToStart === undefined ? {} : { hikeReturnToStart: intent.hikeReturnToStart }),
     origin: copyCoordinate(origin),
     destination: copyCoordinate(destination),
     ...(destinationLabel ? { destinationLabel } : {}),
-    stops: intent.stops.map((stop) => copyCoordinate(stop.coordinate)),
+    // A loop of a set length is made around the places it goes through, and a kept road is one of them.
+    stops: discovers ? throughKept(origin, stops, roadSpans) : stops,
     shaping: intent.shaping.map((point) => copyCoordinate(point.coordinate)),
     profile,
     avoidPolygons,
     roadSpans,
     ...(sketchResolution.sketch === null ? {} : { sketch: sketchResolution.sketch }),
     // A drawn or pinned ride already says where it goes.
-    ...(context.keepLine === undefined || context.keepLine.length < 2 || intent.sketch !== null || intent.shaping.length > 0 || roadSpans.length > 0
+    ...(context.keepLine === undefined || context.keepLine.length < 2 || intent.sketch !== null || intent.shaping.length > 0 || roadSpans.some((span) => span.mode !== "must")
       ? {} : { keepLine: resampleSketchCorridor(context.keepLine, MAX_PROVIDER_KEPT_LINE_POINTS) }),
-    ...(wantsLoopDiscovery(intent, origin, destination)
+    ...(discovers
       ? { discovery: loopDiscovery(intent, context.loopVariation) }
       : {}),
     options,

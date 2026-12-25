@@ -7,7 +7,7 @@ import { createGuidedReroutePlanner, TURN_BACK_CHECK } from "@/application/ride-
 import { chainage, metersToPlannedLine, nearestAlong, pointAlong } from "@/application/ride-session/rejoin-splice";
 import type { RouteInstruction } from "@/domain/route/types";
 import { createRideDocument } from "@/domain/ride/create";
-import type { PointId } from "@/domain/ride/ids";
+import { asGeometryRef, type PointId, type RoadSpanId } from "@/domain/ride/ids";
 import type { SessionNavigationState } from "@/domain/ride-session/navigation";
 
 import { createFakeConnectorProvider } from "../../ride-sim/fake-connector-provider";
@@ -103,6 +103,49 @@ describe("createGuidedReroutePlanner", () => {
     expect(await planner.plan({ navigation: weak, signal: new AbortController().signal })).toEqual({ status: "unavailable", reason: "gps" });
     expect(await planner.plan({ navigation: navigation({ activity: "free" }), signal: new AbortController().signal })).toEqual({ status: "unavailable", reason: "not-guided" });
     expect(port.candidates).not.toHaveBeenCalled();
+  });
+});
+
+describe("createGuidedReroutePlanner: a road the rider keeps", () => {
+  const line: Coordinate[] = Array.from({ length: 101 }, (_, index) => ({ lon: -75.5 - index * 0.002, lat: 40.4 + index * 0.005 }));
+  const kept = { id: "span_kept" as RoadSpanId, mode: "must" as const, direction: "forward" as const, geometryRef: asGeometryRef("geo_kept"), anchorRefs: [line[40]!, line[50]!], label: "Hollow Rd" };
+  const plan = async (first: "answered" | "no route" | "an error", aheadLine: readonly Coordinate[] | null = line) => {
+    const port = provider();
+    const answer = port.candidates.getMockImplementation()!;
+    port.candidates.mockImplementation(async (request) => {
+      const result = await answer(request);
+      if (port.requests.length > 1 || first === "answered") return result;
+      if (first === "an error") throw new Error("No eligible route");
+      return { candidates: [] };
+    });
+    const planner = createGuidedReroutePlanner({
+      rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: { ...document, intent: { ...document.intent, roadSpans: [kept] } } })) } as never,
+      geometry: createMemoryGeometryStore(), provider: port,
+    });
+    const result = await planner.plan({ navigation: navigation(), ...(aheadLine === null ? {} : { aheadLine }), signal: new AbortController().signal });
+    return { requests: port.requests, status: result.status };
+  };
+  const goesThrough = (request: ProviderRouteRequest | undefined) => [...request!.stops, ...request!.shaping].some(({ lon, lat }) => lon === line[40]!.lon && lat === line[40]!.lat);
+
+  it("asks once for the way back through it when that works", async () => {
+    const { requests, status } = await plan("answered");
+    expect(status).toBe("planned");
+    expect(requests).toHaveLength(1);
+    expect(goesThrough(requests[0])).toBe(true);
+    expect(requests[0]!.roadSpans).toEqual([]);
+  });
+
+  it.each(["no route", "an error"] as const)("still finds a way back, without it, after %s", async (first) => {
+    const { requests, status } = await plan(first);
+    expect(status).toBe("planned");
+    expect(requests).toHaveLength(2);
+    expect(goesThrough(requests[1])).toBe(false);
+  });
+
+  it("still finds a way back when neither the line ahead nor the kept road's own line is on the phone", async () => {
+    const { requests, status } = await plan("answered", null);
+    expect(status).toBe("planned");
+    expect(requests[0]!.roadSpans).toEqual([]);
   });
 });
 

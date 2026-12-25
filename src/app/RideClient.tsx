@@ -61,6 +61,7 @@ import { createHttpPlacesSource } from "@/infrastructure/places/http-places-sour
 import { createHttpMapLayersSource } from "@/infrastructure/map-layers/http-map-layers-source";
 import { createRoadHistoryMapLayersSource } from "@/application/map-layers/road-history";
 import { createHttpDiscoverSource } from "@/infrastructure/discover/http-discover-source";
+import { createKeptRoadReader } from "@/ui/ride/useKeptRoad";
 import { createIndexedDbGeometryStore } from "@/infrastructure/storage/indexeddb-geometry-store";
 import { createRideSessionRepository } from "@/infrastructure/storage/ride-session-repository";
 import { createRecordingRepository } from "@/infrastructure/storage/recording-repository";
@@ -508,6 +509,7 @@ export function RideClient({
   const garageStorage = useMemo(() => createLocalStorageGarageStorage(), []);
   // Kept rides (R3-7): read only here, to say "No signal, kept ride" truthfully.
   const ridePacks = useMemo(() => createBrowserRidePackService(), []);
+  const readKeptRoad = useMemo(() => createKeptRoadReader(rides, createIndexedDbGeometryStore()), [rides]);
   const [usableFuelRange, setUsableFuelRange] = useState<number | null>(null);
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -603,6 +605,7 @@ export function RideClient({
       placeSearch={placeSearch}
       usableRangeMiles={usableFuelRange}
       ridePacks={ridePacks}
+      readKeptRoad={readKeptRoad}
       discoverSource={discoverSource}
       spotifyPlayer={spotifyPlayer}
       safety={safety}

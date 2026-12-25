@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { RoutePlanRequestBody } from "../../../src/application/planner/ports/route-plan-contract";
+import type { RoutePlanRequestBody, RoutePlanSuccessBody } from "../../../src/application/planner/ports/route-plan-contract";
 import { encodeLine } from "@/application/route-library/geometry";
 import { encodeIndex } from "@/application/route-library/index-codec";
 
@@ -396,6 +396,71 @@ test.describe("the redesigned home", () => {
     await page.getByTestId("next-ask-go").click();
     await expect(page.getByTestId("next-clock")).toHaveCount(0);
     await expect(page.getByTestId("next-ask-open")).toContainText("2 h");
+  });
+
+  test("keep this stretch: one tap plans nothing, its ends move, new rides go along it, and it can be let go", async ({ page }) => {
+    const asked: RoutePlanRequestBody[] = [];
+    let refuse = false;
+    await page.route("**/api/route-plan", async (route) => {
+      asked.push(route.request().postDataJSON() as RoutePlanRequestBody);
+      if (!refuse) {
+        // The canned rides are a mile long: the same shapes at the size of a ride, so there is a part of one to keep.
+        // The canned router refuses roads it does not know. Asked for rides along the kept one, it gives the same rides again: they do go along it.
+        const ask = asked.at(-1)!;
+        const response = await route.fetch({ postData: JSON.stringify({ ...ask, request: { ...ask.request, roadSpans: [], stops: [] } }) });
+        const body = await response.json() as RoutePlanSuccessBody;
+        if (!response.ok() || body.bundle === undefined) { await route.fulfill({ response }); return; }
+        const candidates = body.bundle.candidates.map((candidate) => {
+          const from = candidate.geometry[0]!;
+          return { ...candidate, distanceMeters: candidate.distanceMeters * 20, durationSeconds: candidate.durationSeconds * 20,
+            geometry: candidate.geometry.map(({ lon, lat }) => ({ lon: from.lon + (lon - from.lon) * 20, lat: from.lat + (lat - from.lat) * 20 })) };
+        });
+        await route.fulfill({ response, json: { ...body, bundle: { ...body.bundle, candidates } } });
+        return;
+      }
+      await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "constraint-conflict", message: "No eligible route honors your 1 road span.", recoverable: true } }) });
+    });
+    await openNext(page);
+    // A first ride is asked for quickly and the rest after it: both are in before the tap that must ask for nothing.
+    await expect.poll(() => asked.some(({ request }) => request.options.includeAlternatives === true), { timeout: 20_000 }).toBe(true);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    const plans = asked.length;
+    const line = await cards(page).first().getAttribute("data-route-id");
+    await page.getByTestId("next-keep").click();
+    const kept = page.getByTestId("next-kept");
+    await expect(kept).toBeVisible();
+    expect((await kept.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(cards(page).first()).toHaveAttribute("data-route-id", line!);
+
+    // Its ends move along the ride, by the keyboard too, and the ride stays the one on screen.
+    const length = await kept.innerText();
+    await kept.click();
+    await expect(page.getByTestId("next-kept-ends")).toBeVisible();
+    await expect(cards(page)).toHaveCount(0);
+    await page.getByTestId("next-kept-to").focus();
+    for (let step = 0; step < 6; step += 1) await page.keyboard.press("ArrowLeft");
+    await expect(page.getByTestId("next-kept-ends")).toContainText("mi earlier");
+    await page.getByTestId("next-kept-done").click();
+    await expect(kept).not.toHaveText(length);
+    expect(asked).toHaveLength(plans);
+
+    // It is there after a reload, and the next rides are asked for along it.
+    await page.reload();
+    await expect(kept).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    refuse = true;
+    await page.getByTestId("next-other").click();
+    await expect(page.getByTestId("next-empty")).toContainText("No ride like that goes along", { timeout: 20_000 });
+    expect(asked.at(-1)!.request.roadSpans).toHaveLength(1);
+    expect(asked.at(-1)!.request.stops.length).toBeGreaterThanOrEqual(2);
+
+    // Nothing goes along it: one tap lets it go and brings rides back.
+    refuse = false;
+    await page.getByTestId("next-let-go").click();
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    await expect(kept).toHaveCount(0);
+    expect(asked.at(-1)!.request.roadSpans ?? []).toHaveLength(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("turning the phone keeps the rides in view", async ({ page }) => {

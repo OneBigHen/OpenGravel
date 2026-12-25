@@ -406,6 +406,67 @@ describe("PlanningSession snapshot", () => {
  * Generation ownership (21 §7, 02 §9)
  * ---------------------------------------------------------------------- */
 
+describe("a change that leaves the answer as it is", () => {
+  const settled = async (): Promise<{ readonly controller: PlanningController; readonly alpha: FakeProvider }> => {
+    const alpha = fakeProvider("alpha");
+    const controller = buildController({ providers: [alpha.provider], pipeline: identityPipeline().pipeline });
+    void begin(controller, 4);
+    await flush();
+    alpha.settle(0, [rawCandidate("alpha"), rawCandidate("alpha")]);
+    await flush();
+    return { controller, alpha };
+  };
+
+  it("carries the finished rides and the rider's choice to the new revision without asking again", async () => {
+    const { controller, alpha } = await settled();
+    controller.selectRoute(asRouteCandidateId("alpha-1"));
+    expect(controller.carry({ rideId: RIDE_ID, fromRevision: 4, rideRevision: 5 })).toBe(true);
+    const after = controller.snapshot();
+    expect(after).toMatchObject({ phase: "ready", identity: { rideRevision: 5 }, selectedRouteId: "alpha-1", selectionSource: "rider" });
+    expect(after.committedBundle?.rideRevision).toBe(5);
+    expect(after.lastGoodBundle?.rideRevision).toBe(5);
+    expect(alpha.calls).toHaveLength(1);
+  });
+
+  it("refuses for another ride, another revision, or an answer still on its way", async () => {
+    const { controller, alpha } = await settled();
+    expect(controller.carry({ rideId: OTHER_RIDE_ID, fromRevision: 4, rideRevision: 5 })).toBe(false);
+    expect(controller.carry({ rideId: RIDE_ID, fromRevision: 3, rideRevision: 5 })).toBe(false);
+    void begin(controller, 5);
+    await flush();
+    expect(controller.carry({ rideId: RIDE_ID, fromRevision: 5, rideRevision: 6 })).toBe(false);
+    alpha.settle(1, [rawCandidate("alpha")]);
+    await flush();
+    expect(controller.snapshot().committedBundle?.rideRevision).toBe(5);
+  });
+
+  it("brings back the rides and the choice a new question took the place of, without asking again", async () => {
+    const { controller, alpha } = await settled();
+    controller.selectRoute(asRouteCandidateId("alpha-1"));
+    void begin(controller, 5);
+    await flush();
+    alpha.settle(1, [rawCandidate("alpha")]);
+    await flush();
+    expect(controller.carry({ rideId: RIDE_ID, fromRevision: 4, rideRevision: 6 })).toBe(true);
+    const after = controller.snapshot();
+    expect(after).toMatchObject({ phase: "ready", identity: { rideRevision: 6 }, selectedRouteId: "alpha-1", selectionSource: "rider" });
+    expect(after.committedBundle?.candidates).toHaveLength(2);
+    expect(alpha.calls).toHaveLength(2);
+  });
+
+  it("going back while the new question is still being answered drops that answer when it arrives", async () => {
+    const { controller, alpha } = await settled();
+    void begin(controller, 5);
+    await flush();
+    expect(controller.carry({ rideId: RIDE_ID, fromRevision: 4, rideRevision: 6 })).toBe(true);
+    alpha.settle(1, [rawCandidate("alpha")]);
+    await flush();
+    const after = controller.snapshot();
+    expect(after).toMatchObject({ phase: "ready", identity: { rideRevision: 6 } });
+    expect(after.committedBundle?.candidates).toHaveLength(2);
+  });
+});
+
 describe("asking for the same loop again (QA-13)", () => {
   it("sends the same loop request each time, and only 'Try another loop' moves it on", async () => {
     const alpha = fakeProvider("alpha");

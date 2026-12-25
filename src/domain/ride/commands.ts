@@ -175,6 +175,8 @@ export type RideCommand =
       readonly mode?: RoadSpanConstraint["mode"];
       readonly geometryRef?: GeometryRef;
       readonly direction?: RoadSpanConstraint["direction"];
+      readonly anchorRefs?: RoadSpanConstraint["anchorRefs"];
+      readonly label?: string;
     })
   | (RideCommandBase<"roadSpan.remove"> & { readonly spanId: RoadSpanId })
   | (RideCommandBase<"breadcrumb.set"> & { readonly breadcrumb: BreadcrumbRoute | null })

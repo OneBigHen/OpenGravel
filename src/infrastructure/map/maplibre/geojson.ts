@@ -535,6 +535,13 @@ export function roadSpanFeatureCollection(scene: MapScene): GeoJsonFeatureCollec
       geometry: { type: "LineString", coordinates: line(span.geometry) },
     });
   }
+  // Where a kept stretch starts and ends.
+  for (const span of scene.roadSpans) {
+    if (span.mode !== "must" || !isDrawableRoadSpan(span)) continue;
+    for (const end of [span.geometry[0]!, span.geometry.at(-1)!]) {
+      features.push({ type: "Feature", id: features.length, properties: { id: span.id, kind: "end" }, geometry: { type: "Point", coordinates: position(end) } });
+    }
+  }
   return features.length === 0 ? EMPTY : { type: "FeatureCollection", features };
 }
 

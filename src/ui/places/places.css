@@ -732,10 +732,6 @@
   .og-info-card {
     bottom: 64px;
   }
-
-  .og-planner__map-slot:has(.og-places-card) .og-glance--map {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

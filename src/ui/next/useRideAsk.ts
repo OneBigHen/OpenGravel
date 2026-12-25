@@ -4,12 +4,14 @@ import { LOCATE_FAILURE_COPY, type LocateOutcome } from "@/application/geocoding
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { defaultLoopToleranceMinutes, DEFAULT_LOOP_MINUTES } from "@/application/planner/build-plan-request";
 import { homeByOf, isOver, loopAskFor, setHomeBy, type HomeBy } from "@/application/planner/home-by";
+import { keptIn } from "@/application/planner/keep-stretch";
+import { removeRoadSpanCommand } from "@/application/planner/road-span-authoring";
 import { clockWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { RIDE_HOURS, ROAD_TASTES, tasteOf } from "@/application/planner/ride-set";
 import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertion";
 import { haversine } from "@/domain/geometry/analysis";
 import type { RideCommand } from "@/domain/ride/commands";
-import type { StopId } from "@/domain/ride/ids";
+import type { RoadSpanId, StopId } from "@/domain/ride/ids";
 import type { Coordinate, DepartureIntent, LoopHeading, RideDocument, StopPoint } from "@/domain/ride/types";
 import type { RideAsk } from "@/ui/next/AskPanel";
 import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
@@ -96,7 +98,7 @@ const MOVED_WAIT_MS = 3_000;
 /** Loops this screen made from the rider's own location, a while ago. A start the rider picked is theirs to keep. */
 export function mayHaveMoved(document: RideDocument, now = Date.now()): boolean {
   const from = document.intent.start?.provenance;
-  return from?.type === "gps" && !isOwn(document) && !(now - Date.parse(from.observedAt) < FRESH_START_MS);
+  return from?.type === "gps" && !isOwn(document) && keptIn(document.intent) === null && !(now - Date.parse(from.observedAt) < FRESH_START_MS);
 }
 
 /** The ride a new question took the place of, and how to get back to it. */
@@ -171,13 +173,15 @@ export function useRideAsk(input: {
       /** `same`: the ride stays itself, so there is none to go back to. */
       done(same = false): void {
         const { revision } = rideDocumentStore.getState().document;
-        setReplaced((last) => isOwn(before) && !same ? { name: before.title ?? "your ride", steps, revision, from: before.revision, home }
+        // Rides with a road the rider keeps are theirs too, however they were made.
+        const kept = keptIn(before.intent);
+        setReplaced((last) => (isOwn(before) || kept !== null) && !same ? { name: before.title ?? (isOwn(before) ? "your ride" : "the last rides"), steps, revision, from: before.revision, home }
           : last !== null && last.revision === before.revision ? { ...last, steps: last.steps + steps, revision } : null);
       },
     };
   }, [rideDocumentStore]);
 
-  const ask = useCallback(async (wanted: RideAsk, heading: LoopHeading = "any", from?: Fix | Coordinate): Promise<void> => {
+  const ask = useCallback(async (wanted: RideAsk, heading: LoopHeading = "any", from?: Fix | Coordinate, letGo?: RoadSpanId): Promise<void> => {
     setFailure(null);
     // Back by a time: how long the ride may be follows from when it leaves, and is worked out afresh each time.
     const lengthNow = () => (wanted.homeBy === null ? { minutes: wanted.minutes, toleranceMinutes: defaultLoopToleranceMinutes(wanted.minutes) }
@@ -204,6 +208,7 @@ export function useRideAsk(input: {
     if (spot !== null) run((current) => loopFromCommand(current, spot));
     else if (fix?.status === "located") run((current) => surpriseLoopCommand(current, fix, { heading: "north", targetMinutes: minutes, toleranceMinutes }));
     else if (own && start !== null) run((current) => loopFromCommand(current, start.coordinate));
+    if (letGo !== undefined) run((current) => removeRoadSpanCommand(current, letGo));
     const taste = ROAD_TASTES[wanted.taste];
     run((current) => rideShapeCommand(current, "loop"));
     run((current) => loopTimeCommand(current, minutes, toleranceMinutes));

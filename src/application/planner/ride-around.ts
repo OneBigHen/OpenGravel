@@ -120,7 +120,7 @@ export async function findWayAround(
   const blocks = together(input.blocks);
   if (line.length < 2 || blocks.length === 0 || blocks.length > MAX_WAYS_AROUND) return null;
   const built = await buildRerouteRequest(
-    { currentPosition: line[0]!, authoredIntent: input.intent, remainingStopIds: [], completedStopIds: [] },
+    { currentPosition: line[0]!, authoredIntent: { ...input.intent, roadSpans: [] }, remainingStopIds: [], completedStopIds: [] },
     { requestId: "ride-around", includeAlternatives: false, profileFor, extraAvoidRings: currentRiderReportRings(), resolveGeometry: () => Promise.resolve(null) },
   );
   if (!built.ok) return null;
