@@ -126,7 +126,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__told { margin: 10px 4px 0; font-size: var(--og-text-meta); color: var(--og-ink-2); }
 .og-next-return { position: fixed; z-index: var(--og-z-overlay); left: 50%; top: calc(var(--og-safe-top) + 64px); min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--og-radius-pill); background: var(--og-ink); color: var(--og-surface); font: inherit; font-weight: 700; transform: translateX(-50%); box-shadow: var(--og-shadow-float); }
 @media (min-width: 761px), (min-width: 560px) and (max-height: 500px) {
-  .og-next__sheet { inset: 84px auto 16px 16px; width: var(--og-next-side); overflow: hidden; border-radius: var(--og-radius-sheet); transform: none; box-shadow: var(--og-shadow-float); }
+  .og-next__sheet { inset: 84px auto 16px 16px; width: var(--og-next-side); overflow: hidden; border-radius: var(--og-radius-sheet); transform: none; background: var(--og-surface); box-shadow: var(--og-shadow-float); -webkit-backdrop-filter: none; backdrop-filter: none; } /* No blur here: it would pin the fixed Where to? and frame buttons inside the panel. */
   .og-next--home[data-ready="false"] .og-next__sheet { bottom: auto; }
   .og-next .og-next__grip { display: none; }
   .og-next .og-next__resume { inset: 80px auto auto calc(var(--og-next-side) + 32px); max-width: min(340px, calc(100% - var(--og-next-side) - 104px)); }
