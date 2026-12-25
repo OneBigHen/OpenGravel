@@ -244,7 +244,9 @@ function createLocalHistoryPipeline(
     if (history.length === 0 || candidate.score.policyVersion !== policy.version) return candidate;
     const novelty = personalNoveltyEvidence(providerCandidate.geometry, history, { now: now() });
     if (!isUsableEvidence(novelty)) return candidate;
-    usableHistory.add(key);
+    // Having recorded a ride is not a wish: the planner's own pick stands unless the
+    // rider asked for new or familiar roads, and a ride being kept is never swapped.
+    if ((input.request.options.noveltyPreference ?? "balanced") !== "balanced" && input.request.keepLine === undefined) usableHistory.add(key);
     const evidence = { ...candidate.evidence, novelty };
     const score = replaceNoveltyScore({
       score: candidate.score,
