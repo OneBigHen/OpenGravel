@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClientPlanningService } from "@/application/planner/client-planning-service";
 import { compareWays, goesAlong, turnedRound, worthTurning, type WayOutlook, type WayVerdict } from "@/application/planner/other-way";
 import { sunGlareAlong } from "@/application/weather/sun-glare";
+import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import { newRideId } from "@/domain/ride/ids";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import { usePlannerDaylight } from "@/ui/planner/hooks/usePlannerDaylight";
@@ -76,7 +77,7 @@ export function useOtherWay({ document, route, skyKnown }: {
       if (bundle === null) return settle(error?.recoverable === false ? "blocked" : "failed");
       const first = bundle.candidates.find(({ id }) => id === bundle.selectedRouteId);
       const payload = first === undefined ? null : await service.readGeometry(first.geometryRef);
-      if (first === undefined || !first.eligibility.eligible || payload?.kind !== "line" || !goesAlong(payload.coordinates, back) || first.warnings.some(({ code }) => code === "dead-end-spur")) return settle("blocked");
+      if (first === undefined || !first.eligibility.eligible || payload?.kind !== "line" || !goesAlong(payload.coordinates, back) || (first.warnings.some(({ code }) => code === "dead-end-spur") && countDeadEndSpurs(back) === 0)) return settle("blocked");
       settle({ line: payload.coordinates, durationSeconds: first.durationSeconds, distanceMeters: first.distanceMeters });
     })().catch(() => settle("failed"));
     return () => { live = false; service.dispose(); };

@@ -34,7 +34,7 @@ const SUN_SECONDS = 5 * 60;
 const WET_ENOUGH = 30;
 
 const STORMS = /thunder|t-storm/i;
-const ICE = /snow|sleet|freezing|ice|icy/i;
+const ICE = /snow|sleet|freezing|\b(?:ice|icy)\b/i;
 
 function rainPeak({ samples }: WayOutlook): number | null {
   if (samples === null || samples.length === 0 || samples.some(({ rainChancePct }) => rainChancePct === null)) return null;

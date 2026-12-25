@@ -1,4 +1,3 @@
-import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 /**
  * Prize loops (2026-12-13): a Curvy or Dirt loop's full plan sends each of its
  * three engine seeds toward one of the directions the prize index rates best
@@ -10,6 +9,9 @@ import { describe, expect, it } from "vitest";
 import { planRide } from "@/server/planning/plan-service";
 import type { GravelAtlasPort } from "@/application/roads/gravel-atlas";
 import { prizeCellKey, prizeIndexFromCells, type PrizeCell } from "@/application/roads/prize-index";
+import { MAX_PROVIDER_KEPT_LINE_POINTS } from "@/application/planner/route-provider";
+import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
+import { resampleSketchCorridor } from "@/domain/sketch/snap";
 import type { ProviderCandidate, ProviderRoadRun, ProviderRouteRequest, RouteCandidateProvider } from "@/application/planner/route-provider";
 import type { RoadCharacterIntent } from "@/domain/ride/types";
 
@@ -411,6 +413,10 @@ describe("a ride whose stops changed", () => {
     // With the rider's own stop on it, a dead end may be the way there.
     followed = 0;
     await plan(kept, own);
+    expect(followed).toBe(1);
+    // One the ride had all along is a place the rider goes to: it stays.
+    followed = 0;
+    expect((await plan({ ...request, keepLine: resampleSketchCorridor(stubbed.geometry, MAX_PROVIDER_KEPT_LINE_POINTS) }, own)).lead).toEqual(stubbed.geometry);
     expect(followed).toBe(1);
   });
 
