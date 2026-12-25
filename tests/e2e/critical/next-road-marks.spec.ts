@@ -58,6 +58,8 @@ const marks = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getIte
 
 test.describe("the rider's own roads", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  // The second answer may still be on its way when a test is done.
+  test.afterEach(({ page }) => page.unrouteAll({ behavior: "ignoreErrors" }));
 
   test("a road held on the map is never ridden again, and one tap takes that back", async ({ page }) => {
     const { asked } = await open(page);
@@ -133,8 +135,6 @@ test.describe("the rider's own roads", () => {
     await settled(page);
     await expect(page.locator(".og-next__keep[data-kept]")).toContainText("River Rd");
 
-    // The second answer may still be on its way.
-    await page.unrouteAll({ behavior: "wait" });
     await page.goto("/settings");
     const row = page.getByTestId("settings-marked-road");
     await expect(row).toContainText("River Rd");

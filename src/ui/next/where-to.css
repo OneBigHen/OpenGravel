@@ -29,7 +29,6 @@
 .og-next__where-body:has(input:placeholder-shown) .og-next__named { display: none; }
 /* For a rider with no place in mind: gone at the first letter. */
 .og-next__roads { --og-next-near-out: 0; grid-column: 1 / -1; grid-row: 5; margin-top: 22px; }
-.og-next__roads + .og-next__roads { grid-row: 7; }
 .og-next__where-body:has(input:not(:placeholder-shown)) .og-next__roads { display: none; }
 :is(.og-next__roads, .og-next__named) h2 { font-size: var(--og-text-headline); }
 .og-next__where .og-next__roads .og-place-search__miles { grid-area: auto; }

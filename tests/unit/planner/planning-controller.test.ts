@@ -1288,6 +1288,25 @@ describe("failure semantics", () => {
     expect(controller.snapshot().error?.code).toBe("no-route");
   });
 
+  it("gives the question without them the whole wait again", async () => {
+    vi.useFakeTimers();
+    try {
+      const square: Coordinate[] = [{ lon: -75.42, lat: 40.13 }, { lon: -75.419, lat: 40.13 }, { lon: -75.419, lat: 40.131 }, { lon: -75.42, lat: 40.13 }];
+      const alpha = fakeProvider("alpha");
+      const controller = buildController({ providers: [alpha.provider], pipeline: identityPipeline().pipeline, markedRoadRings: () => [square], firstAnswerDeadlineMs: 1_000, now: FIXED_CLOCK });
+      void begin(controller, 1);
+      await vi.advanceTimersByTimeAsync(900);
+      alpha.fail(0, Object.assign(new Error("no route"), { code: "no-route" }));
+      await vi.advanceTimersByTimeAsync(900);
+      expect(alpha.calls).toHaveLength(2);
+      expect(controller.snapshot().phase).not.toBe("failed");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(controller.snapshot().error).toMatchObject({ timedOut: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("treats an answered no-route rejection as an answer, not an outage", async () => {
     const alpha = fakeProvider("alpha");
     const controller = buildController({

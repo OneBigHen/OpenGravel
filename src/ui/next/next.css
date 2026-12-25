@@ -21,9 +21,6 @@
 .og-next[data-sheet="full"] :is(.og-next__find, .og-next__to, .og-next__air) { visibility: hidden; }
 .og-next__resume { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 72px) 14px auto; padding: 14px 18px; border-radius: var(--og-radius-card); background: var(--og-ink); color: var(--og-surface); font-weight: 700; text-decoration: none; box-shadow: var(--og-shadow-float); }
 button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 48px; padding: 0 18px; border-radius: var(--og-radius-pill); color: var(--og-surface); font-weight: 700; }
-/* What was just done to a road, and its Undo: a pill with the button inside it. */
-.og-next .og-next__said { right: auto; display: flex; align-items: center; max-width: calc(100% - 28px); min-height: 48px; padding: 0 4px 0 18px; border-radius: var(--og-radius-pill); }
-.og-next .og-next__said button { flex: none; min-width: 64px; min-height: 48px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .og-next__resume span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .og-next__sheet { position: absolute; z-index: var(--og-z-sheet); inset: calc(var(--og-safe-top) + 12px) 0 0; display: flex; flex-direction: column; border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0; background: var(--og-surface); box-shadow: var(--og-shadow-sheet); transform: translateY(var(--og-next-y, calc(100% - 182px - var(--og-safe-bottom)))); transition: transform calc(var(--og-dur-base) * 1.5) var(--og-ease); }
 .og-next__sheet[data-dragging="true"] { transition: none; }
@@ -94,19 +91,6 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__row--jump .og-next__icon { margin-left: auto; color: var(--og-ink-2); }
 .og-next__row--jump i { width: 14px; height: 6px; flex: none; border-radius: var(--og-radius-pill); background: var(--og-map-gold); }
 .og-next__row--jump i[data-surface="unknown"] { background: repeating-linear-gradient(90deg, var(--og-surface-unknown) 0 3px, transparent 3px 6px); }
-/* The ride's own roads: a tap shows one, the star saves it, the last button keeps rides off it. */
-.og-next__road-marks { margin-top: 14px; }
-.og-next__road-marks > div { display: flex; align-items: center; border-top: 1px solid var(--og-line); }
-.og-next .og-next__road-marks button { min-height: 48px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.og-next__road-marks button:first-child { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; padding: 14px 0; font-weight: 700; text-align: left; }
-.og-next__road-marks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.og-next__road-marks small { flex: none; font-size: var(--og-text-meta); font-weight: 600; color: var(--og-ink-2); font-variant-numeric: tabular-nums; }
-.og-next .og-next__road-marks .og-next__square { width: 48px; height: 48px; color: var(--og-ink-2); }
-.og-next .og-next__road-marks .og-next__square[aria-pressed="true"] { color: var(--og-route); }
-.og-next .og-next__road-marks [data-never][aria-pressed="true"] { color: var(--og-warn); }
-.og-next__road-marks [data-never][aria-pressed="true"] .og-next__icon { fill: none; stroke-width: 3; }
-.og-next__road-marks .og-next__told { margin: 0 0 10px; }
-.og-next__road-marks [data-tone="warn"] { color: var(--og-warn); font-weight: 700; }
 .og-next .og-next__row--stop > :last-child { margin: 0 -12px 0 auto; background: none; }
 .og-next__tabs { position: absolute; z-index: var(--og-z-nav); inset: auto 0 0; display: flex; justify-content: center; height: var(--og-next-tabs); padding-bottom: calc(var(--og-next-tabs) - 56px); border-top: 1px solid var(--og-line); background: var(--og-surface); transition: transform var(--og-dur-base) var(--og-ease); }
 .og-next__tabs a { flex: 1; max-width: 220px; display: flex; align-items: center; justify-content: center; gap: 9px; font-weight: 700; color: var(--og-ink-2); text-decoration: none; }

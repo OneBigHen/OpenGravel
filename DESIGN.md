@@ -677,6 +677,10 @@ the primary button.
 - 2026-12-25: **"Hours not checked" stands beside any pump the ride is about to depend on.** Last gas and the stops around a dry stretch say it. Pumps in an ordinary list don't, or nobody would read it.
 - 2026-12-25: **An offer keeps its word or takes itself back.** A ride turned round or brought home another way always has "Go back", to the very answer there was. When the planner cannot follow the checked line after the tap, the old ride returns by itself with one sentence. "It only goes this way" and "No better way home" are said only when the planner answered; otherwise there was no answer, with Try again.
 - 2026-12-25: **What the offer costs is on the offer.** Surface that changes, unknown miles included, and a time to be back that it would miss. A new way home that would be late is not offered.
+- 2026-12-25: **A road has a star and a "never".** Hold a finger on the ride's line, or open its roads under "The road". Each road stands once, by name and miles, and both buttons can be taken back where they were pressed. Marks live on this phone and in Settings, and go with "Delete all data".
+- 2026-12-25: **"Never" shuts the road, not the country it runs through.** Rides, reroutes and ways around stay off it but may cross it, and may use the first mile from a place that is on it. The line already being ridden is never refused for it, and a rider who is off route always gets a way back, on that road if there is no other.
+- 2026-12-25: **What was asked is not what is said.** Whether a ride stays off a road is measured on the ride. When some of it is still needed the card says how much, in the colour of a warning, and the pill stops claiming the road is gone. A closed gate the rider reported outranks a road they dislike.
+- 2026-12-25: **Saved roads stand above good roads.** "Where to?" lists the rider's own first, nearest first. One tap makes loops along one, or puts it in the trip there is.
 
 ## Open proposals
 
