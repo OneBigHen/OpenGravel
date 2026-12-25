@@ -7,7 +7,7 @@ import { surfaceFacts } from "@/application/planner/surface-facts";
 import { engineRoadEvidence, surfaceMixLabel, type SurfaceMeters } from "@/application/roads/engine-road-evidence";
 import { askedFact, bestOf } from "@/ui/next/RideCard";
 import { noGravel } from "@/ui/next/useMoreGravel";
-import { clockLength, measuredSurface, storedSurface } from "@/ui/next/ride-numbers";
+import { clockLength, measuredSurface, storedSurface, surfaceChange } from "@/ui/next/ride-numbers";
 
 const MILE = 1609.344;
 /** A ride by its miles of each surface; 20 mi of pavement unless said. */
@@ -83,5 +83,15 @@ describe("the numbers on a ride's card", () => {
     // Pavement read from the kind of road is not pavement somebody saw.
     expect(measuredSurface({ ...ride({}), inferred: 3 * MILE })).toEqual({ value: null, unit: "paved" });
     expect([clockLength(8100), clockLength(2700)]).toEqual([{ value: "2:15", unit: "h" }, { value: "45", unit: "min" }]);
+  });
+});
+
+describe("what is under the same ride another way", () => {
+  it("is said only when it changes, unknown miles too", () => {
+    expect(surfaceChange(ride({ gravel: 6 }), ride({ gravel: 6.2 }))).toBeNull();
+    expect(surfaceChange(null, null)).toBeNull();
+    expect(surfaceChange(ride({ gravel: 2 }), ride({ gravel: 6 }))).toBe("2 mi gravel. As it stands 6 mi gravel");
+    expect(surfaceChange(ride({ gravel: 6, unknown: 5 }), ride({ gravel: 6 }))).toContain("unknown");
+    expect(surfaceChange(null, ride({ gravel: 6 }))).toBe("Surface unknown. As it stands 6 mi gravel");
   });
 });

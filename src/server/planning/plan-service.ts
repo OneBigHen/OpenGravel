@@ -143,6 +143,7 @@ import {
   type PipelineDiagnostic,
 } from "@/application/planner/pipeline";
 import type { ConstraintContext } from "@/domain/route/eligibility";
+import type { RouteWarning } from "@/domain/route/types";
 import { engineRoadEvidence, engineUrbanFrictionEvidence } from "@/application/roads/engine-road-evidence";
 import type { KnownRoadsPort } from "@/application/roads/known-roads";
 import { knownRoadsFromEnv } from "@/server/roads/known-roads-db";
@@ -897,27 +898,38 @@ function coverageFromEnv(env: Readonly<Record<string, string | undefined>>): () 
   return reader;
 }
 
-/** The rider's own ride with its stops as they are now; `null` when it cannot be, and the ride is planned as before. */
-async function keepRide(request: ProviderRouteRequest, provider: RouteCandidateProvider, signal: AbortSignal): Promise<ProviderCandidate | null> {
+/** Why the rider's own ride is not in the answer: today's roads or the change do not allow it, or nobody could say. */
+type NotKept = "left" | "unanswered";
+
+/** Said on every ride of an answer that should have been the rider's own and is not. */
+const NOT_KEPT: Readonly<Record<NotKept, RouteWarning>> = {
+  left: { id: "ride:not-kept", code: "kept-line-left", severity: "warning", message: "Your ride could not be kept with that change, so this is another one." },
+  unanswered: { id: "ride:not-kept", code: "kept-line-unanswered", severity: "warning", message: "Your ride could not be checked just now, so this is another one." },
+};
+
+/** The rider's own ride with its stops as they are now, or why it cannot be had; then the ride is planned as before. `null` when none was sent. */
+async function keepRide(request: ProviderRouteRequest, provider: RouteCandidateProvider, signal: AbortSignal): Promise<ProviderCandidate | NotKept | null> {
   if (request.keepLine === undefined) return null;
   try {
     const wayThrough: WayThrough = async (from, stop, to) => (await provider.candidates({
       ...fixedRequest(request), requestId: `${request.requestId}:stop`, origin: from, destination: to, stops: [stop],
     }, signal)).candidates[0]?.geometry ?? null;
     const ride = await rideWithStops(request.keepLine, request.stops, wayThrough);
-    if (ride === null) return null;
+    if (ride === null) return "left";
     const follow = async (along: RideWithStops): Promise<ProviderCandidate | null> =>
       (await provider.candidates({ ...followRideRequest(request, along), requestId: `${request.requestId}:kept` }, signal)).candidates[0] ?? null;
     const own = await follow(ride);
     // Turned round, a one-way street can add a dead end the ride never had. Cut off, it is the rider's ride again.
     // One it had all along is a place the rider goes to.
     const rest = own === null || request.stops.length > 0 || countDeadEndSpurs(request.keepLine) > 0 ? null : rideWithoutDeadEnds(own.geometry);
+    if (own === null) return "left";
     if (rest === null) return own;
-    const mended = await follow({ line: rest, stopsAlong: [] });
-    return mended !== null && countDeadEndSpurs(mended.geometry) === 0 ? mended : own;
-  } catch {
+    const mended = await follow({ line: rest, stopsAlong: [] }).catch(() => null);
     if (signal.aborted) throw signal.reason;
-    return null;
+    return mended !== null && countDeadEndSpurs(mended.geometry) === 0 ? mended : own;
+  } catch (error) {
+    if (signal.aborted) throw signal.reason;
+    return ROUTER_DOWN_CODES.has(normalizePlanFailure(error, false).code) ? "unanswered" : "left";
   }
 }
 
@@ -986,7 +998,8 @@ async function planRideAttempt(
   let earlyTours: Promise<FunGeneratorReport | null> | null = null;
   let earlySweeps: readonly BalancedSweep[] | undefined;
   // A ride whose stops or time changed: that same ride, looked for beside the others.
-  const keptRide = fixture === null ? keepRide(parsed.value.request, provider, signal) : Promise.resolve(null);
+  const keptAnswer = fixture === null ? keepRide(parsed.value.request, provider, signal) : Promise.resolve(null);
+  const keptRide = keptAnswer.then((answer) => (typeof answer === "string" ? null : answer));
   // Read further down; a plan that ends before that must not leave it unhandled.
   keptRide.catch(() => undefined);
   if (oneWave) {
@@ -1590,8 +1603,12 @@ async function planRideAttempt(
     };
   }
 
+  // Another ride in place of the rider's own is always said to be one.
+  const answer = await keptAnswer;
+  const notKept = answer === null || keptLeads ? null : NOT_KEPT[typeof answer === "string" ? answer : "left"];
   const mapped = pipeline.candidates.map(candidate => {
-    const base = toRoutePlanCandidate(candidate);
+    const plain = toRoutePlanCandidate(candidate);
+    const base = notKept === null ? plain : { ...plain, warnings: [...plain.warnings, notKept] };
     // Nothing fitted the ride budget: the closest is offered, and says so.
     const wire = overBudgetLine !== null && sameLine(candidate.geometry, overBudgetLine) ? {
       ...base,

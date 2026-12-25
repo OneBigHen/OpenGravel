@@ -11,7 +11,7 @@
 .og-next__pager .og-next__nums { flex-direction: column; align-items: start; align-self: start; gap: 2px; }
 .og-next__pager .og-next__nums b { font-size: var(--og-text-headline); }
 .og-next__nums [data-tone="fits"] { color: var(--og-ink); font-weight: 700; }
-.og-next__nums [data-tone="warn"] { color: var(--og-warn); font-weight: 700; }
+:is(.og-next__nums, .og-next__way) [data-tone="warn"] { color: var(--og-warn); font-weight: 700; }
 .og-next__strip { align-self: end; width: 100%; height: 6px; }
 .og-next__strip path { fill: none; stroke: var(--og-surface-paved); stroke-width: 6; vector-effect: non-scaling-stroke; }
 .og-next__strip :is([data-surface="gravel"], [data-surface="dirt"]) { stroke: var(--og-map-gold); }

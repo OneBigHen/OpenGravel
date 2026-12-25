@@ -9,6 +9,9 @@ import type { PersonalRideTrace } from "@/application/roads/personal-road-histor
 import type { RideDocument } from "@/domain/ride/types";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
+/** What a ride of this many seconds does to the time the rider has to be back; `null` when there is none, or time to spare. */
+export type BackBy = (seconds: number) => { readonly late: boolean; readonly words: string } | null;
+
 export type ReadRides = NonNullable<LibraryServicePort["listExploreRides"]>;
 
 /**
@@ -16,10 +19,11 @@ export type ReadRides = NonNullable<LibraryServicePort["listExploreRides"]>;
  * phone, and another way home when much of the way home is not. The recordings
  * stay on the phone; the planner is asked for ways home only when the rider asks.
  */
-export function useFreshHome({ document, route, readRides }: {
+export function useFreshHome({ document, route, readRides, backBy }: {
   readonly document: RideDocument;
   readonly route: PlannerActiveRoute;
   readonly readRides: ReadRides | undefined;
+  readonly backBy: BackBy;
 }): {
   /** `null` while there is nothing to go by. */
   readonly newness: Newness | null;
@@ -50,7 +54,9 @@ export function useFreshHome({ document, route, readRides }: {
   useEffect(() => {
     if (!looking) return;
     const asking = new AbortController();
-    void freshWayHome({ intent, line: route.geometry, durationSeconds: route.durationSeconds, traces, ask: (each, keepLine) => quietPlan(each, asking.signal, keepLine) })
+    void freshWayHome({ intent, line: route.geometry, durationSeconds: route.durationSeconds, traces,
+      // A ride that is late as it stands is no reason to refuse one that is not later.
+      tooLate: (seconds) => backBy(seconds)?.late === true && seconds > route.durationSeconds, ask: (each, keepLine) => quietPlan(each, asking.signal, keepLine) })
       .then((each) => { if (!asking.signal.aborted) setFound({ key, answer: each }); });
     return () => asking.abort();
     // The ride, its revision and the line on screen say everything that is asked here.

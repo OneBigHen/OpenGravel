@@ -54,6 +54,7 @@ import { clockLength } from "@/ui/next/ride-numbers";
 import { noGravel, useMoreGravel } from "@/ui/next/useMoreGravel";
 import { useBackCloses } from "@/ui/hooks/use-back-closes";
 import { aboveSheet } from "@/ui/next/useDrawFromHome";
+import type { BackBy } from "@/ui/next/useFreshHome";
 import { askAgain, askLabel, askOf, firstAsk, isBlank, isOwn, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
 import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
@@ -228,6 +229,11 @@ export function NextPlanner({
   const home = farStart ? null : due;
   const standing = useMemo(() => lingerSeconds(document.intent.stops), [document.intent.stops]);
   const fitOf = (seconds: number | undefined) => (home === null || leavesMs === null ? null : homeFit(home, leavesMs, seconds, standing));
+  /** The same said of a ride that is only offered. */
+  const backBy: BackBy = (seconds) => {
+    const back = fitOf(seconds);
+    return back === null || home === null || back.verdict === "fits" ? null : { late: back.verdict === "late", words: fitWords(back, home) };
+  };
   const stopped = home === null ? 0 : stoppedMinutes(home, standing);
   const fits = rides.map(({ card }) => fitOf(card.durationSeconds));
   const fit = fits[chosen] ?? null;
@@ -567,9 +573,9 @@ export function NextPlanner({
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
             onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit} onKeepDrawing={() => onDraw("extend")} onShowStretch={showStretch}
-            onTurnRound={rideStart.resuming || exactLine || planning || !canTurnRound(document.intent) ? undefined : (line) => { setLevel("low"); void turnRound(line); }}
-            readRides={readRides} onTakeHome={rideStart.resuming || exactLine || planning ? undefined : (line) => { setLevel("low"); void takeHome(line, activeRoute.geometry); }}
-            onAddStop={joinStop} onFindStop={composerSearch === undefined ? undefined : () => setFinding("stop")} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id); }} /> : null}
+            onTurnRound={rideStart.resuming || exactLine || planning || !canTurnRound(document.intent) ? undefined : (line) => { setLevel("low"); void turnRound(line, activeRoute.geometry); }}
+            readRides={readRides} backBy={backBy} onTakeHome={rideStart.resuming || exactLine || planning ? undefined : (line) => { setLevel("low"); void takeHome(line, activeRoute.geometry); }}
+            onAddStop={joinStop} onFindStop={composerSearch === undefined ? undefined : () => setFinding("stop")} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id, chosenLine); }} /> : null}
         </div>
       </section>
 
