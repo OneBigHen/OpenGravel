@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createRideNavigationEngine,
+  TURN_AROUND_WORDS,
   type ResolvedNavigationRoute,
 } from "@/application/ride-session/navigation-engine";
 import type { PositionSource, PositionSourceObserver } from "@/application/ride-session/position-pipeline";
@@ -31,18 +32,18 @@ function clock(): { now(): string; advance(ms: number): void } {
 
 function source(): {
   readonly source: PositionSource;
-  fix(eastMeters: number, observedAt: string, northMeters?: number): void;
+  fix(eastMeters: number, observedAt: string, northMeters?: number, headingDegrees?: number): void;
   deviation(offRoute: boolean): void;
 } {
   let observer: PositionSourceObserver | null = null;
   return {
     source: { permission: async () => "granted", watch: (next) => { observer = next; return { stop: () => undefined }; } },
-    fix(eastMeters, observedAt, northMeters = 0) {
+    fix(eastMeters, observedAt, northMeters = 0, headingDegrees = 90) {
       observer?.position({
         coordinate: { lon: START_LON + eastMeters / METERS_PER_DEGREE_LON, lat: LAT + northMeters / 111_195 },
         observedAt,
         accuracyMeters: 5,
-        headingDegrees: 90,
+        headingDegrees,
         speedMps: 13,
       });
     },
@@ -361,4 +362,63 @@ it("serializes turns and then drops a surface cue when guidance is off-route", a
   await engine.flush();
   expect(events).toEqual(["turn", "near turn"]);
   await engine.stop();
+});
+
+describe("a rider who turned round on their own ride", () => {
+  const rideBack = async (native: boolean) => {
+    const { time, bindingA, controller, positions } = await guidedRide();
+    const said: string[] = [];
+    const engine = createRideNavigationEngine({
+      session: controller, route: routeFor(bindingA, "instr_turn"), positionSource: positions.source, now: time.now,
+      speech: { speak: (cue) => { said.push(`turn ${Math.round(cue.distanceMeters)}`); }, speakText: (text) => { said.push(text); } },
+    });
+    await engine.start();
+    const to = async (from: number, until: number, heading: number): Promise<void> => {
+      for (let east = from; heading === 90 ? east <= until : east >= until; east += heading === 90 ? 13 : -13) {
+        time.advance(1_000);
+        positions.fix(east, time.now(), 0, heading);
+        await engine.flush();
+      }
+    };
+    await to(0, 338, 90);
+    if (native) positions.deviation(false);
+    said.length = 0;
+    return { controller, engine, said, to };
+  };
+
+  it("is told once, hears no turn that is behind them, and hears the turn again once they are back", async () => {
+    const { controller, engine, said, to } = await rideBack(false);
+    await to(325, 156, 270);
+    expect(said).toEqual([TURN_AROUND_WORDS]);
+    expect(controller.navigationState()?.offRouteState).toBe("on-route");
+    await to(169, 442, 90);
+    expect(said.slice(1)).toEqual([expect.stringMatching(/^turn /)]);
+    await engine.stop();
+  });
+
+  it("gets another way when they keep going, on the iPhone app's own navigator too", async () => {
+    for (const native of [false, true]) {
+      const time = clock();
+      const bindingA = { planningGeneration: 1, routeId: asRouteCandidateId("route_a") };
+      const controller = createRideSessionController({ now: time.now });
+      await controller.start({ activity: "guided", rideId: newRideId(), rideRevision: 1, route: bindingA, at: time.now() });
+      const positions = source();
+      const engine = createRideNavigationEngine({ session: controller, route: routeFor(bindingA, "instr_turn"), positionSource: positions.source, now: time.now });
+      await engine.start();
+      const go = async (from: number, until: number, heading: number): Promise<void> => {
+        for (let east = from; heading === 90 ? east <= until : east >= until; east += heading === 90 ? 13 : -13) {
+          time.advance(1_000);
+          positions.fix(east, time.now(), 0, heading);
+          await engine.flush();
+        }
+      };
+      await go(0, 1_300, 90);
+      if (native) positions.deviation(false);
+      await go(1_287, 780, 270);
+      expect(controller.navigationState()?.offRouteState).toBe("off-route");
+      await go(793, 1_000, 90);
+      expect(controller.navigationState()?.offRouteState).toBe("on-route");
+      await engine.stop();
+    }
+  });
 });

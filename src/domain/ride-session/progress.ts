@@ -37,6 +37,13 @@ const CONTINUITY_SEGMENT_WINDOW = 160;
  */
 const CONTINUITY_MAX_GAP_MS = 120_000;
 
+/** Ridden back this far along the line, the rider is told: about six seconds at 40 mph, and more than any GPS wobble. */
+export const TURN_AROUND_METERS = 100;
+/** Still riding back this far on, they mean it: find another way from here. */
+export const RIDING_BACK_IS_OFF_ROUTE_METERS = 480;
+/** Turned for home this close to the far end of a road ridden out and back, the rider only cut it short. */
+const CUT_SHORT_MAX_METERS = 5_000;
+
 export type OffRouteState = SessionOffRouteState;
 
 export class InvalidProgressRouteError extends Error {
@@ -118,6 +125,8 @@ export interface ProgressFrame {
   readonly offRouteState: OffRouteState;
   readonly deviatingFixCount: number;
   readonly matchAmbiguous: boolean;
+  /** How far the rider has ridden back along the line, against it; 0 while they ride it as drawn. */
+  readonly ridingBackMeters: number;
 }
 
 interface Projection {
@@ -343,6 +352,8 @@ function firstFixLean(routeDistanceMeters: number, fromStartMeters: number | nul
 
 /** Riding against the line this squarely is not riding that part of it. */
 const AGAINST_THE_LINE_DEGREES = 120;
+/** Riding this squarely with the line is riding it. */
+const ALONG_THE_LINE_DEGREES = 60;
 /** A leap ahead onto a stretch ridden the wrong way: the way out, not the way home. */
 const AGAINST_THE_LINE_PENALTY = 3_000;
 
@@ -351,7 +362,7 @@ function bestProjection(
   fix: PositionFix,
   previous: ProgressFrame | undefined,
   firstFix = false,
-): { readonly projection: Projection; readonly ambiguous: boolean } {
+): { readonly projection: Projection; readonly ambiguous: boolean; readonly againstDegrees: number | null } {
   if (model.segments.length === 0) throw new InvalidProgressRouteError();
   const heading =
     fix.headingDegrees === null || !Number.isFinite(fix.headingDegrees)
@@ -406,6 +417,7 @@ function bestProjection(
         + (against > AGAINST_THE_LINE_DEGREES && projected.routeDistanceMeters > leap ? AGAINST_THE_LINE_PENALTY : 0);
       return {
         ...projected,
+        against,
         score:
           projected.distanceMeters +
           headingPenalty +
@@ -414,6 +426,14 @@ function bestProjection(
       };
     })
     .sort((first, second) => first.score - second.score);
+  // Riding back, and the line comes home by this same road: they turned round before its far end.
+  const homeward = previous !== undefined && useHeading && previous.ridingBackMeters >= TURN_AROUND_METERS
+    ? projections.find((candidate) => {
+        const skipped = candidate.routeDistanceMeters - previous.distanceAlongMeters;
+        return candidate.against < ALONG_THE_LINE_DEGREES && candidate.distanceMeters <= MIN_OFF_ROUTE_METERS && skipped > 0 && skipped <= CUT_SHORT_MAX_METERS;
+      })
+    : undefined;
+  if (homeward !== undefined) return { projection: homeward, ambiguous: false, againstDegrees: homeward.against };
   const projection = projections[0];
   if (projection === undefined) throw new InvalidProgressRouteError();
   const nearestDistance = Math.min(...projections.map((candidate) => candidate.distanceMeters));
@@ -430,7 +450,30 @@ function bestProjection(
     alternative !== undefined &&
     projection.distanceMeters <= Math.max(60, accuracy * 2) &&
     alternative.score - projection.score < AMBIGUOUS_SCORE_MARGIN;
-  return { projection, ambiguous };
+  return { projection, ambiguous, againstDegrees: useHeading ? projection.against : null };
+}
+
+/**
+ * How far back along the line the rider has come. The card counted a turn's
+ * distance up, mile after mile, for a rider who had turned round (ten-ride
+ * replay 2026-12-25): on the line is not the same as riding it.
+ */
+function ridingBack(
+  model: ProgressModel,
+  fix: PositionFix,
+  previous: ProgressFrame | undefined,
+  distanceAlongMeters: number,
+  againstDegrees: number | null,
+  deviating: boolean,
+): number {
+  if (previous === undefined || model.mode !== "guided") return 0;
+  const before = previous.ridingBackMeters;
+  if (deviating) return before;
+  if (againstDegrees !== null && againstDegrees < ALONG_THE_LINE_DEGREES) return 0;
+  if (againstDegrees !== null && againstDegrees <= AGAINST_THE_LINE_DEGREES) return before;
+  // Never more than was really ridden: a match that jumps back is not a rider who did.
+  const ridden = haversine(previous.rawPosition, fix.coordinate) * 1.2;
+  return Math.max(0, before - Math.max(distanceAlongMeters - previous.distanceAlongMeters, -ridden));
 }
 
 function nextManeuver(
@@ -516,7 +559,7 @@ export function matchRouteProgress(
   const continuity = previous !== undefined && Number.isFinite(gapMs) && gapMs > CONTINUITY_MAX_GAP_MS
     ? undefined
     : previous;
-  const { projection, ambiguous } = bestProjection(model, fix, continuity, previous === undefined && options.justStarted !== false);
+  const { projection, ambiguous, againstDegrees } = bestProjection(model, fix, continuity, previous === undefined && options.justStarted !== false);
   const total = model.totalDistanceMeters;
   const distanceAlongMeters = Math.max(0, Math.min(total, projection.routeDistanceMeters));
   const accuracy = fix.accuracyMeters ?? 30;
@@ -525,8 +568,9 @@ export function matchRouteProgress(
     Math.min(80, Math.max(0, accuracy) * 2.2),
   );
   const deviation = projection.distanceMeters > deviationThreshold;
+  const ridingBackMeters = ridingBack(model, fix, continuity, distanceAlongMeters, againstDegrees, deviation);
   const offRoute = offRouteState(
-    deviation,
+    deviation || ridingBackMeters >= RIDING_BACK_IS_OFF_ROUTE_METERS,
     ambiguous,
     previous,
     options.rerouting ?? false,
@@ -555,5 +599,6 @@ export function matchRouteProgress(
     offRouteState: offRoute.state,
     deviatingFixCount: offRoute.count,
     matchAmbiguous: ambiguous,
+    ridingBackMeters,
   };
 }
