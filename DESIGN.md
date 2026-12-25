@@ -142,6 +142,10 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-25 Layers, quieter (owner: "less slop, more professional"). The sheet stays solid where it docks (the
+  2026-10-27 rule). Its header loses the divider, the close is a round quiet button, and section names are
+  sentence case instead of spaced capitals. A chosen map look, layer tile or the open Layers button wears the
+  neutral 1.5px ring and ink name (§2), not a rust fill or a thick rust ring.
 - 2026-12-25 The sheet’s glass sits on its own background layer. A filter on the sheet itself clipped the map controls in landscape and on desktop. The desktop home pictures now show Where to and the location arrow on the map.
 
 - 2026-12-25 Recovery on the home and Library. Keep a map retry visible, show failed saves and plans in the sheet, and leave saved rides available when the catalog fails. At phone widths a weather warning gives up its sky icon to leave room for Where to.
