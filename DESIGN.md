@@ -147,7 +147,9 @@ the primary button.
   and ride numbers 88% (Night 72% / 86%), a white top highlight and a hairline edge. The home's ride sheet is
   that dense glass, so the map shows through at its edge and words stay at full ink. Corners grow everywhere:
   controls 12, cards 18, sheets 26. Shadows are softer and wider, and sheets move on the iPhone's own curve
-  (280 ms). Reduced transparency, or a browser with no blur, still turns all of it solid.
+  (280 ms). The ride question's choices are hairline outlines like the ride cards, the picked one filled, and
+  a weather warning stays a glass pill with its glyph and words in red instead of a red slab. Reduced transparency,
+  or a browser with no blur, still turns all of it solid.
 - 2026-12-25 The home, less blocky (owner: "I don't like how blocky it all looks and feels"). No new look: the
   locked rules above, applied where the redesigned home had drifted. The pills and round buttons over the map wear
   the glass fill, edge and soft shadow (§2) instead of solid slabs with a heavy shadow (no blur: at 96% fill it

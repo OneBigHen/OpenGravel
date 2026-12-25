@@ -43,7 +43,7 @@
 .og-next__ask .og-next__ask-foot .og-next__go { margin-top: 8px; }
 .og-next__choices[data-kind="minutes"] label > span { min-height: 44px; padding: 0 4px; justify-content: center; font-weight: 700; color: var(--og-ink); }
 .og-next__back-at { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
-.og-next__ask .og-next__back-at > * { min-width: 0; white-space: nowrap; height: 52px; padding: 0 14px; border-radius: var(--og-radius-control); background: var(--og-surface-2); color: var(--og-ink); font: 700 var(--og-text-body)/1 var(--og-face-body); }
+.og-next__ask .og-next__back-at > * { min-width: 0; white-space: nowrap; height: 52px; padding: 0 14px; border-radius: var(--og-radius-control); background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); color: var(--og-ink); font: 700 var(--og-text-body)/1 var(--og-face-body); }
 .og-next__ask .og-next__back-at input { -webkit-appearance: none; appearance: none; border: 1px solid var(--og-line-strong); background: var(--og-surface); }
 .og-next__ask .og-next__back-at [aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring); }
 /* A phone on its side: the whole panel scrolls, so the weather and the climb can be reached, and Start stays under the thumb. */

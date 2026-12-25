@@ -10,8 +10,8 @@
 }
 /* The weather where the ride starts, at the thumb like the rest. A warning is red here, not hidden in the details. */
 .og-next__air { position: absolute; left: 14px; top: -64px; }
-.og-next__air .og-conditions__pill { height: 52px; padding: 0 14px 0 12px; box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); }
-.og-next__air .og-conditions__pill:not([data-tone="alert"]) { border: 1px solid var(--og-glass-edge); background: var(--og-glass); }
+.og-next__air .og-conditions__pill { height: 52px; padding: 0 14px 0 12px; border: 1px solid var(--og-glass-edge); background: var(--og-glass); color: var(--og-ink); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); }
+.og-next__air .og-conditions__pill[data-tone="alert"] :is(.og-conditions__glyph, .og-conditions__note) { color: var(--og-danger); } /* A warning stays glass; the red is in its glyph and words. */
 .og-next__air .og-conditions__panel { top: auto; right: auto; bottom: calc(100% + 10px); left: 0; max-height: calc(100dvh - var(--og-next-covered, 40%) - var(--og-safe-top) - 84px); overflow-y: auto; }
 @media (min-width: 761px), (min-width: 560px) and (max-height: 500px) {
   .og-next--home .og-layers { top: 16px; right: 16px; bottom: auto; }
