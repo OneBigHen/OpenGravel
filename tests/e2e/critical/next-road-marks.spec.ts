@@ -134,7 +134,7 @@ test.describe("the rider's own roads", () => {
     await expect(page.locator(".og-next__keep[data-kept]")).toContainText("River Rd");
 
     // The second answer may still be on its way.
-    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await page.unrouteAll({ behavior: "wait" });
     await page.goto("/settings");
     const row = page.getByTestId("settings-marked-road");
     await expect(row).toContainText("River Rd");

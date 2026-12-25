@@ -1223,6 +1223,9 @@ class PlanningSessionController implements PlanningController {
         run.answeredCodes.clear();
         run.answeredMessages.clear();
         if (skip === "marks-and-reports") setRiderReportPlanStatus({ avoided: 0, couldNotAvoid: run.reportRingCount > 0 });
+        // Asked afresh, so it has the whole wait again: an answer was not slow, it was no.
+        this.disarmDeadline(run);
+        this.armDeadline(run);
         void this.launch(run, run.input, skip);
       } else {
         this.fail(run, this.normalizeFailure(run));

@@ -22,7 +22,7 @@
  * provider that ignores its signal is the worst case, not a special case.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
