@@ -110,17 +110,24 @@ export function ConditionsPill({ at, embedded = false }: { readonly at: Coordina
   useEffect(() => {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     const controller = new AbortController();
+    const here = `${lat},${lon}`;
     const load = (): void => {
+      // Nobody is looking: the next look asks again (#526).
+      if (document.visibilityState === "hidden") return;
       fetch(`/api/weather?lat=${lat}&lon=${lon}`, { signal: controller.signal })
         .then((response) => (response.ok ? response.json() : null))
-        .then((body: { snapshot?: WeatherSnapshot } | null) => setLoaded({ key: `${lat},${lon}`, snapshot: body?.snapshot ?? null }))
+        // One failed refresh keeps the forecast already on screen for this place.
+        .then((body: { snapshot?: WeatherSnapshot } | null) => setLoaded((last) => (body?.snapshot === undefined && last?.key === here ? last : { key: here, snapshot: body?.snapshot ?? null })))
         .catch(() => {});
     };
     load();
     const timer = window.setInterval(load, 10 * 60_000);
+    const onLook = (): void => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onLook);
     return () => {
       controller.abort();
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onLook);
     };
   }, [lat, lon]);
 
