@@ -3,7 +3,7 @@
 .og-next--home :is(.og-map__cluster, .og-layers) { right: 14px; left: auto; }
 .og-next--home .og-map-legend { visibility: hidden; }
 @media (max-width: 760px) {
-  .og-next__air .og-conditions__pill:is([data-tone="warn"], [data-tone="alert"]) .og-conditions__glyph { display: none; }
+  .og-next__air .og-conditions__pill:is([data-tone="warn"], [data-tone="alert"]) .og-conditions__glyph { display: none; } .og-next__air .og-conditions__pill:is([data-tone="warn"], [data-tone="alert"]) { padding-inline: 8px; }
   .og-next--home .og-layers { top: auto; bottom: calc(var(--og-next-covered, 40%) + 76px); }
   .og-next--home .og-layers__button-label { display: none; } .og-next--home .og-layers__button { width: 52px; height: 52px; background: var(--og-surface); }
   .og-next--home :is(.og-map__zoom, .og-map__dimension, .og-map__flyover), .og-next--home:not([data-sheet="low"]) .og-layers, .og-next--home:is(:has(.og-layers[data-open="true"]), :has(.og-info-card)) :is(.og-next__sheet, .og-next__sheet > *) { visibility: hidden; }
@@ -11,8 +11,8 @@
 }
 /* The weather where the ride starts, at the thumb like the rest. A warning is red here, not hidden in the details. */
 .og-next__air { position: absolute; left: 14px; top: -64px; }
-.og-next__air .og-conditions__pill { height: 52px; padding: 0 clamp(8px, 10vw - 32px, 14px); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); }
-.og-next__air .og-conditions__pill:not([data-tone="alert"]) { border: 1px solid var(--og-glass-edge); background: var(--og-glass); }
+.og-next__air .og-conditions__pill { height: 52px; padding: 0 14px 0 12px; border: 1px solid var(--og-glass-edge); background: var(--og-glass); color: var(--og-ink); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); }
+.og-next__air .og-conditions__pill[data-tone="alert"] :is(.og-conditions__glyph, .og-conditions__note) { color: var(--og-danger); } /* A warning stays glass; the red is in its glyph and words. */
 .og-next__air .og-conditions__panel { top: auto; right: auto; bottom: calc(100% + 10px); left: 0; max-height: calc(100dvh - var(--og-next-covered, 40%) - var(--og-safe-top) - 84px); overflow-y: auto; }
 @media (min-width: 761px), (min-width: 560px) and (max-height: 500px) {
   .og-next--home .og-layers { top: 16px; right: 16px; bottom: auto; }
