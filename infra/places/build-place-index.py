@@ -23,6 +23,8 @@ import duckdb
 VERSION = 1
 work, out = sys.argv[1], sys.argv[2]
 db = duckdb.connect()
+AREA = open(f"{work}/area.txt").read().strip()
+WEST, SOUTH, EAST, NORTH = map(float, AREA.split(","))
 
 STATES = dict(zip(
     "Alabama Alaska Arizona Arkansas California Colorado Connecticut Delaware Florida Georgia Hawaii Idaho Illinois Indiana Iowa Kansas Kentucky Louisiana Maine Maryland Massachusetts Michigan Minnesota Mississippi Missouri Montana Nebraska Nevada New_Hampshire New_Jersey New_Mexico New_York North_Carolina North_Dakota Ohio Oklahoma Oregon Pennsylvania Rhode_Island South_Carolina South_Dakota Tennessee Texas Utah Vermont Virginia Washington West_Virginia Wisconsin Wyoming District_of_Columbia".split(),
@@ -89,7 +91,7 @@ for name, subtype, region, population, prominence, hier, lon, lat in sorted(db.e
         f"select name,subtype,region,population,prominence,hier,lon,lat from '{work}/division.parquet' where name is not null and region is not null").fetchall(),
         key=lambda r: (order.get(r[1], 9), -(r[3] or 0))):
     code = region.removeprefix("US-")
-    if code not in STATE_NAME or (subtype in ("neighborhood", "macrohood", "microhood") and not (-81.3 < lon < -73.6 and 38.5 < lat < 42.7)):
+    if code not in STATE_NAME or (subtype in ("neighborhood", "macrohood", "microhood") and not (WEST < lon < EAST and SOUTH < lat < NORTH)):
         continue
     county = next((h for h in reversed(hier or []) if h != name and re.search(r"(County|Parish)$", h or "")), "")
     twin = seen.setdefault((words(name), code), [])
@@ -174,7 +176,7 @@ for name, brand, cat, tax, hier, conf, street, town, region, sites, phones, soci
     taken.add(key)
     near_town, county, code = nearest_town(lat, lon)
     region = (region or "").removeprefix("US-")
-    if region and region not in ("PA", "NJ", "NY", "DE", "MD", "DC", "VA", "WV", "OH", "CT"):
+    if region and region not in ("PA", "NJ", "NY", "DE", "MD", "DC", "VA", "WV", "OH", "CT", "MA", "VT"):
         continue  # an address in Florida under a pin in Pennsylvania
     if region in STATE_NAME and town:
         code, near_town = region, spoken(town)
@@ -258,7 +260,7 @@ con.execute("create table word(first text not null, word text not null, uses int
 con.execute("insert into word select substr(term,1,1), term, doc from place_words where col='name' and doc>=2 and length(term) between 4 and 24 and term not glob '*[0-9]*'")
 con.execute("create index word_first on word(first)")
 con.execute("drop table place_words")
-con.executemany("insert into meta values(?,?)", [("version", str(VERSION)), ("rows", str(len(rows))), ("source", "Overture Maps Foundation, OpenStreetMap contributors")])
+con.executemany("insert into meta values(?,?)", [("version", str(VERSION)), ("rows", str(len(rows))), ("area", AREA), ("source", "Overture Maps Foundation, OpenStreetMap contributors")])
 con.commit()
 con.execute("vacuum")
 con.close()

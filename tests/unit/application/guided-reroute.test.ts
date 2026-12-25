@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
 import type { ProviderRouteRequest } from "@/application/planner/route-provider";
+import { keptLoss } from "@/application/planner/keep-stretch";
 import { createGuidedReroutePlanner, TURN_BACK_CHECK } from "@/application/ride-session/guided-reroute";
 import { chainage, metersToPlannedLine, nearestAlong, pointAlong } from "@/application/ride-session/rejoin-splice";
 import type { RouteInstruction } from "@/domain/route/types";
@@ -146,6 +147,58 @@ describe("createGuidedReroutePlanner: a road the rider keeps", () => {
     const { requests, status } = await plan("answered", null);
     expect(status).toBe("planned");
     expect(requests[0]!.roadSpans).toEqual([]);
+  });
+});
+
+describe("createGuidedReroutePlanner: what the way back costs of a kept road", () => {
+  const line: Coordinate[] = Array.from({ length: 101 }, (_, index) => ({ lon: -75.5, lat: 40.4 + index * 0.001 }));
+  const around = (from: number, to: number): Coordinate[] => line.map((point, index) => (index > from && index < to ? { ...point, lon: point.lon + 0.03 } : point));
+  const told = async (now: readonly Coordinate[], { ahead = line, stored = true }: { readonly ahead?: readonly Coordinate[]; readonly stored?: boolean } = {}) => {
+    const geometry = createMemoryGeometryStore();
+    const { geometryRef } = await geometry.put({ kind: "line", coordinates: line.slice(40, 61) }, { kind: "route", now: "2026-09-25T12:00:00.000Z" });
+    const span = { id: "span_kept" as RoadSpanId, mode: "must" as const, direction: "forward" as const, geometryRef: stored ? geometryRef : asGeometryRef("geo_gone"), anchorRefs: [line[40]!, line[60]!], label: "Hollow Rd" };
+    const planner = createGuidedReroutePlanner({
+      rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: { ...document, intent: { ...document.intent, roadSpans: [span] } } })) } as never, geometry,
+      provider: { beginAttempt: vi.fn(), candidates: vi.fn(async () => ({ candidates: [{ providerId: "api", profile: "motorcycle", geometry: now, distanceMeters: 11_000, durationSeconds: 900 }] })) },
+    });
+    const result = await planner.plan({ navigation: navigation(), aheadLine: ahead, signal: new AbortController().signal });
+    return result.status === "planned" ? result.keptRoad ?? null : result.status;
+  };
+
+  it("says when all of it is gone, or part of it, by its name", async () => {
+    expect(await told(around(30, 70))).toEqual({ name: "Hollow Rd", loss: "all" });
+    expect(await told(around(30, 52))).toEqual({ name: "Hollow Rd", loss: "part" });
+  });
+
+  it("says nothing when the new way still rides it", async () => {
+    expect(await told(line)).toBeNull();
+    expect(await told(around(5, 30))).toBeNull();
+  });
+
+  it("says nothing of a road already ridden, or one it cannot compare", async () => {
+    expect(await told(around(30, 95), { ahead: line.slice(61) })).toBeNull();
+    expect(await told(around(30, 70), { stored: false })).toBeNull();
+  });
+});
+
+describe("keptLoss: held against what was left of the road, the way it is kept", () => {
+  const span = { direction: "forward" as const };
+  const north = (from: number, to: number, lon = -75.5): Coordinate[] => Array.from({ length: Math.abs(to - from) + 1 }, (_, index) => ({ lon, lat: 40.4 + (from + Math.sign(to - from) * index) * 0.001 }));
+
+  it("says nothing when only the way back over a road already ridden changes", () => {
+    expect(keptLoss(span, north(40, 60), north(80, 20), [...north(80, 70), ...north(70, 20, -75.45)])).toBeNull();
+  });
+
+  it("says when the last miles of a long road are dropped, few as they are next to all of it", () => {
+    const long = north(0, 200);
+    expect(keptLoss(span, long, north(177, 230), [...north(177, 178), ...north(178, 230, -75.45)])).toBe("all");
+    expect(keptLoss(span, long, north(100, 230), [...north(100, 190), ...north(190, 230, -75.45)])).toBe("part");
+  });
+
+  it("does not take the road ridden backwards for the road kept", () => {
+    expect(keptLoss(span, north(40, 60), north(20, 80), [...north(20, 80, -75.45), ...north(80, 30)])).toBe("all");
+    // Kept either way round, it still is.
+    expect(keptLoss({ direction: "either" }, north(40, 60), north(20, 80), [...north(20, 80, -75.45), ...north(80, 30)])).toBeNull();
   });
 });
 

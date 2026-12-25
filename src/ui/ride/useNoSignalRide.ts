@@ -1,18 +1,23 @@
 "use client";
 
 /**
- * The ride with no signal (R3-7). Tells the ride store when the phone loses
- * or finds its network, and finds the kept ride that matches the line being
- * followed, so the screen can say "No signal, kept ride" only when it is true.
+ * The ride with no signal (R3-7). Tells the ride store when nothing gets
+ * through, whatever the phone says about its network (`link-watch`), and finds
+ * the kept ride that matches the line being followed, so the screen can say
+ * "No signal, kept ride" only when it is true.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand";
 
-import type { RidePackRecord, RidePackService } from "@/application/offline/ride-pack";
+import { linkCheckPath, type RidePackRecord, type RidePackService } from "@/application/offline/ride-pack";
 import type { Coordinate } from "@/domain/ride/types";
+import { watchLink } from "@/ui/ride/link-watch";
 import type { RideFocusStore } from "@/ui/stores/ride-focus-store";
+
+/** An answer that takes longer than this is no use to a rider. */
+const ANSWER_MS = 6_000;
 
 export type RidePackLookup = Pick<RidePackService, "keptPackForLine">;
 
@@ -27,16 +32,17 @@ export function useNoSignalRide(
   line: readonly Coordinate[],
   ridePacks: RidePackLookup | undefined,
 ): NoSignalRide {
-  useEffect(() => {
-    const update = (): void => store.getState().setNoSignal(navigator.onLine === false);
-    update();
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-    };
-  }, [store]);
+  const latest = useRef(line);
+  useEffect(() => { latest.current = line; }, [line]);
+  useEffect(() => watchLink({
+    // Any answer is a signal, whatever it says.
+    ask: () => {
+      const { lat, lon } = latest.current[0] ?? { lat: 0, lon: 0 };
+      return fetch(linkCheckPath(lat, lon), { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(ANSWER_MS) });
+    },
+    saysOffline: () => navigator.onLine === false,
+    onChange: (noSignal) => store.getState().setNoSignal(noSignal),
+  }), [store]);
   const noSignal = useStore(store, (state) => state.noSignal);
   const [found, setFound] = useState<{ readonly line: readonly Coordinate[]; readonly pack: RidePackRecord | null } | null>(null);
   useEffect(() => {

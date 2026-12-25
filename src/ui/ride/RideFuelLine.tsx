@@ -92,6 +92,9 @@ interface FuelLine {
   readonly stop: GasAhead | null;
 }
 
+/** Said where the ride leans on one pump: a country station can be shut, and nobody here knows. */
+const HOURS_UNKNOWN = "hours not checked";
+
 /** About 1.4 miles: the Free Ride re-asks only after the rider has moved on. */
 const NEARBY_BUCKET_DEGREES = 0.02;
 
@@ -195,7 +198,7 @@ export function RideFuelLine({
       const gap = wholeMiles(verdict.gapMiles);
       const stretch = verdict.toFinish ? `Last gas before the finish (${gap} mi on)` : `Last gas for ${gap} mi`;
       line = {
-        text: `${stretch} · ${verdict.station.name} in ${wholeMiles(verdict.station.aheadMiles)} mi`,
+        text: `${stretch} · ${verdict.station.name} in ${wholeMiles(verdict.station.aheadMiles)} mi · ${HOURS_UNKNOWN}`,
         // A range that covers the stretch keeps it informational; one that
         // does not (or an unknown range) makes it a caution with the button.
         tone: verdict.mustFill || verdict.rangeLeftMiles === null ? "warn" : "next",
@@ -203,7 +206,7 @@ export function RideFuelLine({
       };
     } else {
       line = {
-        text: `Gas: ${wholeMiles(verdict.station.aheadMiles)} mi to next station — range left ~${wholeRangeMiles(verdict.rangeLeftMiles)} mi`,
+        text: `Gas: ${wholeMiles(verdict.station.aheadMiles)} mi to next station — range left ~${wholeRangeMiles(verdict.rangeLeftMiles)} mi · ${HOURS_UNKNOWN}`,
         tone: "warn",
         stop: verdict.stop,
       };
