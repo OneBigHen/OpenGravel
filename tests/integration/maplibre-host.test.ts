@@ -2447,6 +2447,26 @@ describe("MapLibreHost — signal lost mid-ride", () => {
     }
   });
 
+  it("keeps waiting for a slow first map while the link still answers, instead of drawing the phone's own (#513)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const answers = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    try {
+      offlineBasemap.prepare.mockResolvedValue(OFFLINE_STYLE);
+      const element = container();
+      const host = await createMapLibreHost(element, OPTIONS);
+      await vi.advanceTimersByTimeAsync(KEPT_MAP_PATIENCE_MS + 100);
+      vi.useRealTimers();
+      await vi.waitFor(() => expect(answers).toHaveBeenCalledWith(expect.stringContaining("/api/offline/tiles/"), expect.objectContaining({ method: "HEAD" })));
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+      expect(offlineBasemap.prepare).not.toHaveBeenCalled();
+      expect(element.getAttribute(MAP_BASEMAP_ATTRIBUTE)).not.toBe("offline");
+      host.dispose();
+    } finally {
+      answers.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("draws the kept map when the first load fails on a phone that says it is online", async () => {
     offlineBasemap.prepare.mockResolvedValue(OFFLINE_STYLE);
     const element = container();
