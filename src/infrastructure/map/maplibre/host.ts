@@ -2949,7 +2949,7 @@ export async function createMapLibreHost(
     if (disposed) return;
     recordError({ kind: reason, detail });
     // One bar can hold the first load for ever without a tile being asked for.
-    if ((reason === "tile" || (attempt?.styleReady !== true && (reason === "style" || reason === "source")))) switchToOfflineBasemap();
+    if ((reason === "tile" || (attempt?.styleReady !== true && (reason === "style" || reason === "source")))) switchWithoutSignal();
     const recoverable = reason !== "webgl-unavailable" && automaticRetries < MAX_AUTOMATIC_RETRIES;
     if (!recoverable) {
       publishStatus({ state: "failed", reason });
@@ -3378,6 +3378,28 @@ export async function createMapLibreHost(
       });
   }
 
+  /** Whether our own server answers from here: one bar that answers nothing does not count. */
+  async function linkAnswers(): Promise<boolean> {
+    const { lat, lon } = viewOnScreen() ?? { lat: 0, lon: 0 };
+    const response = await fetch(linkCheckPath(lat, lon, options.assetBasePath), { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(LINK_ANSWER_MS) });
+    return response.status < 500;
+  }
+
+  /**
+   * A first load that is only slow, or one tile that failed, on a link that still
+   * answers is not "no signal" (#513). Swapping then put the phone's own map in
+   * place of the hosted one, and a phone with only a kept ride's tiles drew a few
+   * squares of map and blank ground around them. The phone's own map stands in
+   * only when the browser says it is offline or our own server does not answer.
+   */
+  function switchWithoutSignal(stillWanted: () => boolean = () => true): void {
+    if (disposed || drawingOfflineBasemap || switchingToOfflineBasemap !== null) return;
+    if (deviceOffline()) { switchToOfflineBasemap(); return; }
+    void linkAnswers().catch(() => false).then((answers) => {
+      if (!answers && stillWanted()) switchToOfflineBasemap();
+    });
+  }
+
   /** What the map is looking at or, before it has drawn, what it was asked to show. `null` when nothing was. */
   function viewOnScreen(): MapView | null {
     const map = attempt?.styleReady === true ? attempt.map : null;
@@ -3422,11 +3444,7 @@ export async function createMapLibreHost(
     drawingOwnMap: () => drawingOfflineBasemap,
     drawOwnMap: switchToOfflineBasemap,
     drawHostedMap: returnToHostedBasemap,
-    linkAnswers: async () => {
-      const { lat, lon } = viewOnScreen() ?? { lat: 0, lon: 0 };
-      const response = await fetch(linkCheckPath(lat, lon, options.assetBasePath), { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(LINK_ANSWER_MS) });
-      return response.status < 500;
-    },
+    linkAnswers,
     // Tiles that failed are never asked for again on their own, and would stay holes.
     mendHostedMap: (tiles) => {
       const map = attempt?.map;
@@ -3581,7 +3599,7 @@ export async function createMapLibreHost(
     // The boot backstop, replaced by the tighter data bound once the style lands.
     armWatchdog(current, "style", BOOT_WATCHDOG_MS);
     setTimeout(() => {
-      if (attempt === current && !current.styleReady && document.visibilityState !== "hidden") switchToOfflineBasemap();
+      if (attempt === current && !current.styleReady && document.visibilityState !== "hidden") switchWithoutSignal(() => attempt === current && !current.styleReady);
     }, KEPT_MAP_PATIENCE_MS);
 
     const canvasContainer = map.getCanvasContainer();
