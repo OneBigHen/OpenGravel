@@ -9,6 +9,7 @@
  * passes every gate; nothing here is shown as it is.
  */
 
+import { findDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import type { Coordinate } from "@/domain/ride/types";
 import { createLineIndex, cumulativeMeters, resampleSketchCorridor, shapeAwareSketchAnchors, sliceLineByAlong } from "@/domain/sketch/snap";
 import { MAX_PROVIDER_SKETCH_CORRIDOR_POINTS, type ProviderRouteRequest } from "./route-provider";
@@ -95,4 +96,29 @@ export function followRideRequest(request: ProviderRouteRequest, ride: RideWithS
       derivedEndpoints: null,
     },
   };
+}
+
+/** Cutting one dead end off can bare the shorter one it branched from. */
+const MAX_CUTS = 3;
+
+/**
+ * The ride's line with every dead-end road it rides down and back left off;
+ * `null` when there is none, or when cutting does not clear them.
+ */
+export function rideWithoutDeadEnds(line: readonly Coordinate[]): readonly Coordinate[] | null {
+  let rest = line;
+  for (let cut = 0; cut <= MAX_CUTS; cut += 1) {
+    const spurs = findDeadEndSpurs(rest);
+    if (spurs.length === 0) return cut === 0 || rest.length < 2 ? null : rest;
+    const kept: Coordinate[] = [];
+    let cursor = 0;
+    for (const { turnaroundMeters, oneWayMeters } of spurs) {
+      const leave = turnaroundMeters - oneWayMeters;
+      if (leave > cursor) kept.push(...sliceLineByAlong(rest, cursor, leave));
+      cursor = Math.max(cursor, turnaroundMeters + oneWayMeters);
+    }
+    kept.push(...sliceLineByAlong(rest, cursor, Number.POSITIVE_INFINITY));
+    rest = kept;
+  }
+  return null;
 }

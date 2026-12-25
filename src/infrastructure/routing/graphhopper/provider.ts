@@ -44,9 +44,11 @@ import type {
   ProviderRouteRequest,
   RouteCandidateProvider,
 } from "@/application/planner/route-provider";
+import { followRideRequest, rideWithoutDeadEnds } from "@/application/planner/keep-ride";
 import type { Coordinate } from "@/domain/ride/types";
 import { boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
 import { haversine } from "@/domain/geometry/analysis";
+import { cumulativeMeters } from "@/domain/sketch/snap";
 import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import { GRAPHHOPPER_ENGINE_PROFILES } from "./profiles";
 import {
@@ -104,6 +106,8 @@ const UNREACHABLE_MESSAGE =
 interface SketchChunkOverride {
   readonly points: readonly GraphHopperWirePoint[];
   readonly band: readonly Coordinate[];
+  /** The line-following request a mended loop sends in place of its own. */
+  readonly request?: ProviderRouteRequest;
 }
 
 /** One engine answer for one discovery seed (or the one plain request). */
@@ -472,10 +476,11 @@ export function createGraphHopperProvider(
         chunk?: SketchChunkOverride,
         headingOverride?: number,
       ): Promise<RouteAttempt> => {
-        const startHeading = headingOverride ?? request.discovery?.headingDegrees;
-        const built = createGraphHopperRequest(around.length === 0 ? request : {
-          ...request,
-          avoidPolygons: [...request.avoidPolygons, ...around.map(squareAround)],
+        const sent = chunk?.request ?? request;
+        const startHeading = headingOverride ?? sent.discovery?.headingDegrees;
+        const built = createGraphHopperRequest(around.length === 0 ? sent : {
+          ...sent,
+          avoidPolygons: [...sent.avoidPolygons, ...around.map(squareAround)],
         }, {
           ...(chunk === undefined ? {} : { points: chunk.points, sketchBand: chunk.band }),
           details: hosted === undefined
@@ -484,12 +489,12 @@ export function createGraphHopperProvider(
           riderModesEnabled: options.riderModesEnabled ?? process.env["OGV_RIDER_MODES"] !== "off",
           ...(graphFacts === null ? {} : { encodedValues: new Set(graphFacts.encodedValues) }),
           omitSmoothness,
-          spans: spanConstraints(request),
-          ...(request.discovery === undefined
+          spans: spanConstraints(sent),
+          ...(sent.discovery === undefined
             ? {}
             : {
                 roundTrip: {
-                  targetMinutes: request.discovery.targetMinutes,
+                  targetMinutes: sent.discovery.targetMinutes,
                   ...(roundTripSeed === undefined ? {} : { seed: roundTripSeed }),
                   ...(distanceScale === undefined ? {} : { distanceScale }),
                   // The hosted plan serves a plain car profile and bills every
@@ -613,7 +618,7 @@ export function createGraphHopperProvider(
         // "Could not find a valid point". When the rider did not pick a way,
         // the same seed is asked again pointing the other three ways.
         if (
-          !attempt.response.ok && hosted === undefined && request.discovery !== undefined &&
+          !attempt.response.ok && hosted === undefined && chunk === undefined && request.discovery !== undefined &&
           request.discovery.headingDegrees === undefined && LOOP_POINT_MISS.test(attempt.payload.message ?? "")
         ) {
           const first = heading ?? ((seed ?? 0) * 137) % 360;
@@ -734,9 +739,31 @@ export function createGraphHopperProvider(
         return { answer: best, scale: bestScale, ...(heading === undefined ? {} : { heading }) };
       };
 
+      const followLine = async (sent: ProviderRouteRequest): Promise<SeedAnswer> => {
+        const routed = await routeSketch({
+          request: sent,
+          wirePoints: hosted === undefined
+            ? requestWirePoints(sent)
+            : thinSketchAnchors(requestWirePoints(sent), HOSTED_MAX_SKETCH_ANCHORS),
+          maxPointsPerRequest:
+            hosted === undefined ? SELF_HOSTED_SKETCH_CHUNK_POINTS : HOSTED_SKETCH_CHUNK_POINTS,
+          signal,
+          routeChunk: async (points, band) => {
+            const answer = await answerFor(undefined, undefined, { points, band, request: sent });
+            return {
+              path: answer.paths[0] as GraphHopperPath,
+              engineVersion: answer.engineVersion,
+              degraded: answer.degraded,
+            };
+          },
+        });
+        return { paths: [routed.path], engineVersion: routed.engineVersion, degraded: routed.degraded };
+      };
+
+      const lineOf = (answer: SeedAnswer): readonly Coordinate[] =>
+        (answer.paths[0]?.points?.coordinates ?? []).map(([lon, lat]) => ({ lon, lat }));
       const retraces = (answer: SeedAnswer): boolean => {
-        const coordinates = answer.paths[0]?.points?.coordinates ?? [];
-        return countDeadEndSpurs(coordinates.map(([lon, lat]) => ({ lon, lat }))) > 0;
+        return countDeadEndSpurs(lineOf(answer)) > 0;
       };
       /** How far an answer is from the ride time asked, 0 when it fits. */
       const timeMiss = (answer: SeedAnswer): number => {
@@ -744,6 +771,31 @@ export function createGraphHopperProvider(
         if (discovery === undefined) return 0;
         const off = Math.abs((answer.paths[0]?.time ?? Number.POSITIVE_INFINITY) - discovery.targetMinutes * 60_000);
         return off <= discovery.toleranceMinutes * 60_000 ? 0 : off;
+      };
+      /**
+       * A good loop with one dead end on it is still a good loop: the dead end
+       * is cut off its line and the engine follows the rest (State College,
+       * 2026-12-24: 23 miles of gravel were thrown away for one 400 m stub).
+       * `null` when the result is not a clean loop of the asked length; it is
+       * judged as the loop it is, never as a line the rider drew.
+       */
+      const mended = async (answer: SeedAnswer): Promise<SeedAnswer | null> => {
+        // A loop through chosen stops or roads may ride a dead end to reach one of them.
+        if (request.discovery === undefined || request.stops.length + request.shaping.length + (request.roadSpans?.length ?? 0) > 0) return null;
+        const line = lineOf(answer);
+        const rest = rideWithoutDeadEnds(line);
+        if (rest === null) return null;
+        const path = answer.paths[0];
+        const share = (cumulativeMeters(rest).at(-1) ?? 0) / Math.max(1, cumulativeMeters(line).at(-1) ?? 0);
+        const expected = { ...answer, paths: [{ ...path, time: (path?.time ?? 0) * share }] };
+        if (timeMiss(expected) > 0) return null;
+        try {
+          const again = await followLine(followRideRequest(request, { line: rest, stopsAlong: [] }));
+          return !retraces(again) && timeMiss(again) === 0 ? again : null;
+        } catch (caught) {
+          if (signal.aborted) throw caught;
+          return null;
+        }
       };
       // A loop that rides down a dead-end road and back, or that its
       // corrections could not bring to the ride time, is re-asked with another
@@ -773,6 +825,10 @@ export function createGraphHopperProvider(
           firstFailure = caught;
         }
         if (first !== undefined && (options.reseedDeadEndLoops === false || hosted !== undefined || consider(first.answer))) return first.answer;
+        if (first !== undefined && Date.now() < until(FIRST_ANSWER_RESEED_BUDGET_MS)() && retraces(first.answer)) {
+          const clean = await mended(first.answer);
+          if (clean !== null) return clean;
+        }
         for (let attempt = 1; attempt <= LOOP_RESEED_ATTEMPTS; attempt += 1) {
           if (Date.now() > until(FIRST_ANSWER_RESEED_BUDGET_MS)()) break;
           try {
@@ -823,6 +879,13 @@ export function createGraphHopperProvider(
         if (seed === undefined || options.reseedDeadEndLoops === false || hosted !== undefined || !retraces(first.answer)) {
           return first.answer;
         }
+        if (Date.now() < stopAt()) {
+          const clean = await mended(first.answer);
+          if (clean !== null) {
+            fitted = true;
+            return clean;
+          }
+        }
         // A loop is re-asked for a dead end only when it fits the ride time:
         // one its corrections could not fit is passed over anyway, and around
         // some seeds the engine jumps between loop sizes (Green Buch,
@@ -849,30 +912,9 @@ export function createGraphHopperProvider(
         request.sketch !== undefined &&
         request.discovery === undefined &&
         !(request.roadSpans ?? []).some((span) => span.mode === "must" && span.anchors.length >= 2);
-      const sketchAnswer = async (): Promise<SeedAnswer> => {
-        const routed = await routeSketch({
-          request,
-          wirePoints: hosted === undefined
-            ? requestWirePoints(request)
-            : thinSketchAnchors(requestWirePoints(request), HOSTED_MAX_SKETCH_ANCHORS),
-          maxPointsPerRequest:
-            hosted === undefined ? SELF_HOSTED_SKETCH_CHUNK_POINTS : HOSTED_SKETCH_CHUNK_POINTS,
-          signal,
-          routeChunk: async (points, band) => {
-            const answer = await answerFor(undefined, undefined, { points, band });
-            return {
-              path: answer.paths[0] as GraphHopperPath,
-              engineVersion: answer.engineVersion,
-              degraded: answer.degraded,
-            };
-          },
-        });
-        return { paths: [routed.path], engineVersion: routed.engineVersion, degraded: routed.degraded };
-      };
-
       const quickAnswer = request.discovery?.firstAnswer === true;
       const settledAnswers = await settledUntil(seeds.map(async (seed, at) => {
-        const answer = sketchRouted ? await sketchAnswer() : await calibrated(seed, seedHeadings[at]);
+        const answer = sketchRouted ? await followLine(request) : await calibrated(seed, seedHeadings[at]);
         if (quickAnswer && timeMiss(answer) === 0 && !retraces(answer)) cleanLoops.add(at);
         return answer.paths.map((path, index) => parseGraphHopperPath(path, {
           providerId: GRAPHHOPPER_PROVIDER_ID,

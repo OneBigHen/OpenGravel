@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { followRideRequest, rideWithStops } from "@/application/planner/keep-ride";
+import { followRideRequest, rideWithoutDeadEnds, rideWithStops } from "@/application/planner/keep-ride";
 import type { ProviderRouteRequest } from "@/application/planner/route-provider";
 import { haversine } from "@/domain/geometry/analysis";
+import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import type { Coordinate } from "@/domain/ride/types";
 
 const start = { lat: 40, lon: -75 };
@@ -59,5 +60,32 @@ describe("keep the ride a stop is added to", () => {
     expect(anchors.slice(1, first).every((point) => point.lon === -75 && point.lat < 40.05)).toBe(true);
     expect(anchors[second!]!.lat).toBeLessThan(40.05);
     expect(anchors.every((point) => stops.every((stop) => haversine(point, stop) > 190))).toBe(true);
+  });
+});
+
+describe("a loop without its dead ends", () => {
+  const metres = (east: number, north: number): Coordinate => ({ lat: 40 + north / 111_195, lon: -75 + east / (111_195 * Math.cos((40 * Math.PI) / 180)) });
+  const reach = (ride: readonly Coordinate[]): number => Math.min(...ride.map((point) => point.lon));
+  const home = [metres(0, 5000), metres(5000, 5000), metres(5000, 0), metres(200, 0)];
+
+  it("has nothing to cut from a clean ride", () => {
+    expect(rideWithoutDeadEnds(line)).toBeNull();
+    expect(rideWithoutDeadEnds([])).toBeNull();
+  });
+
+  it("cuts every stub at its junction and keeps the rest", () => {
+    const ride = rideWithoutDeadEnds([metres(0, 0), metres(0, 2000), metres(-700, 2000), metres(0, 2000), metres(0, 4000), metres(-500, 4000), metres(0, 4000), ...home]);
+    expect(ride).not.toBeNull();
+    expect(countDeadEndSpurs(ride!)).toBe(0);
+    expect(reach(ride!)).toBeGreaterThan(metres(-40, 0).lon);
+    for (const corner of [metres(0, 0), ...home]) expect(ride!.some((point) => haversine(point, corner) < 1)).toBe(true);
+  });
+
+  it("cuts the road a forked dead end branched from too", () => {
+    // Up a 600 m side road that forks at its end, down both prongs, and back out.
+    const ride = rideWithoutDeadEnds([metres(0, 0), metres(0, 2000), metres(-600, 2000), metres(-600, 2500), metres(-600, 2000), metres(-600, 1500), metres(-600, 2000), metres(0, 2000), ...home]);
+    expect(ride).not.toBeNull();
+    expect(countDeadEndSpurs(ride!)).toBe(0);
+    expect(reach(ride!)).toBeGreaterThan(metres(-40, 0).lon);
   });
 });
