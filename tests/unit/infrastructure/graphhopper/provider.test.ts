@@ -468,6 +468,121 @@ describe("GraphHopper provider", () => {
       expect(fitting.calls).toHaveLength(9);
     });
 
+    describe("cutting the dead end off a good loop", () => {
+      // A 20 km square ride with a 600 m stub off its first side. 74 of its 75 minutes are the ride.
+      const SQUARE = [at(0), at(0, 5000), at(5000, 5000), at(5000), at(100)];
+      const STUBBED = [at(0), at(0, 2500), at(-600, 2500), at(0, 2500), at(0, 5000), at(5000, 5000), at(5000), at(100)];
+      const answerWith = (coordinates: readonly [number, number][], minutes = 75) => ({
+        ...RESPONSE_FIXTURE,
+        paths: [{ ...RESPONSE_FIXTURE.paths[0], time: minutes * 60_000, points: { type: "LineString", coordinates } }],
+      });
+      const start = { lon: at(0)[0], lat: at(0)[1] };
+      const square: ProviderRouteRequest = { ...loop, origin: start, destination: start, stops: [] };
+      const engine = (follow: () => Response) => {
+        const loops: Record<string, unknown>[] = [];
+        const follows: Record<string, unknown>[] = [];
+        const fetcher: typeof fetch = async (_input, init) => {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          if (body["algorithm"] === "round_trip") {
+            loops.push(body);
+            return jsonResponse(answerWith(STUBBED));
+          }
+          follows.push(body);
+          return follow();
+        };
+        return { loops, follows, provider: createGraphHopperProvider({ baseUrl: "http://router.test", fetcher }) };
+      };
+
+      it("follows the rest of the ride instead of looking for another loop", async () => {
+        const { loops, follows, provider } = engine(() => jsonResponse(answerWith(SQUARE)));
+        const answer = await provider.candidates(square, new AbortController().signal);
+        expect(loops).toHaveLength(3);
+        expect(follows.length).toBeGreaterThanOrEqual(3);
+        // The engine is led round the square and never into the stub.
+        for (const body of follows) {
+          const points = body["points"] as [number, number][];
+          expect(points.length).toBeGreaterThan(3);
+          expect(Math.min(...points.map(([lon]) => lon))).toBeGreaterThan(at(-50)[0]);
+        }
+        expect(answer.candidates).toHaveLength(3);
+        for (const candidate of answer.candidates) expect(countDeadEndSpurs(candidate.geometry)).toBe(0);
+      });
+
+      it("does the same for the first answer", async () => {
+        const { loops, provider } = engine(() => jsonResponse(answerWith(SQUARE)));
+        const answer = await provider.candidates({ ...square, discovery: { ...square.discovery!, firstAnswer: true } }, new AbortController().signal);
+        expect(loops.length).toBeLessThanOrEqual(3);
+        for (const candidate of answer.candidates) expect(countDeadEndSpurs(candidate.geometry)).toBe(0);
+      });
+
+      it.each([
+        ["the engine rides the stub anyway", () => jsonResponse(answerWith(STUBBED))],
+        ["the rest no longer fits the ride time", () => jsonResponse(answerWith(SQUARE, 30))],
+        ["the engine rides other roads home", () => jsonResponse(answerWith([at(0), at(0, 5000), at(5000, 5000), at(5000, 2000), at(100, 2000), at(100)]))],
+        ["the engine cannot join the rest", () => jsonResponse({ message: "Connection between locations not found" }, 400)],
+      ])("asks for other loops as before when %s", async (_why, follow) => {
+        const { loops, provider } = engine(follow);
+        const answer = await provider.candidates(square, new AbortController().signal);
+        expect(loops).toHaveLength(9);
+        expect(answer.candidates).toHaveLength(3);
+        expect(countDeadEndSpurs(answer.candidates[0]!.geometry)).toBe(1);
+      });
+
+      it("turns down the rest of a ride over a closed bridge the engine cannot avoid", async () => {
+        const bridge = { lon: at(2500, 5000)[0], lat: at(2500, 5000)[1] };
+        const loops: unknown[] = [];
+        let follows = 0;
+        // The loop found first passes 25 m beside the bridge; the followed one drifts onto it.
+        const CLEAR = [at(0), at(0, 2500), at(-600, 2500), at(0, 2500), at(0, 4975), at(5000, 4975), at(5000), at(100)];
+        const fetcher: typeof fetch = async (_input, init) => {
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          if (body["algorithm"] === "round_trip") { loops.push(body); return jsonResponse(answerWith(CLEAR)); }
+          follows += 1;
+          return JSON.stringify(body).includes("opengravel_avoid_0")
+            ? jsonResponse({ message: "Connection between locations not found" }, 400)
+            : jsonResponse(answerWith(SQUARE));
+        };
+        const provider = createGraphHopperProvider({ baseUrl: "http://router.test", fetcher, closedSpots: async () => [bridge] });
+        const answer = await provider.candidates(square, new AbortController().signal);
+        expect(follows).toBeGreaterThan(0);
+        expect(loops).toHaveLength(9);
+        expect(answer.candidates[0]!.geometry).toHaveLength(CLEAR.length);
+      });
+
+      it("gives up on a slow engine in time to send the first answer", async () => {
+        vi.useFakeTimers();
+        try {
+          const fetcher: typeof fetch = async (_input, init) => {
+            const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+            if (body["algorithm"] !== "round_trip") return new Promise<Response>(() => undefined);
+            return jsonResponse(answerWith(STUBBED));
+          };
+          let answeredAt = -1;
+          const begun = Date.now();
+          const pending = createGraphHopperProvider({ baseUrl: "http://router.test", fetcher })
+            .candidates({ ...square, discovery: { ...square.discovery!, firstAnswer: true } }, new AbortController().signal)
+            .then((answer) => { answeredAt = Date.now() - begun; return answer; });
+          await vi.advanceTimersByTimeAsync(10_000);
+          expect(answeredAt).toBeGreaterThan(0);
+          expect(answeredAt).toBeLessThan(2_500);
+          expect((await pending).candidates.length).toBeGreaterThan(0);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it("never cuts a loop that goes through chosen stops", async () => {
+        const { follows, provider } = engine(() => jsonResponse(answerWith(STUBBED)));
+        await provider.candidates({ ...square, stops: [{ lon: at(-600, 2500)[0], lat: at(-600, 2500)[1] }] }, new AbortController().signal);
+        // Every ask is the same few places in turn; none traces the rest of a ride.
+        expect(follows.length).toBeGreaterThan(0);
+        for (const body of follows) {
+          expect(body["points"]).toHaveLength((follows[0]!["points"] as unknown[]).length);
+          expect(body["points"]).toContainEqual(at(-600, 2500));
+        }
+      });
+    });
+
     it("leaves the engine's plain loop alone when asked to", async () => {
       const { calls, fetcher } = stubFetch([() => jsonResponse(RETRACING)]);
       const provider = createGraphHopperProvider({ baseUrl: "http://router.test", fetcher, reseedDeadEndLoops: false });

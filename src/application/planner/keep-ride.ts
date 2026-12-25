@@ -10,9 +10,9 @@
  */
 
 import type { Coordinate } from "@/domain/ride/types";
-import { createLineIndex, cumulativeMeters, resampleSketchCorridor, shapeAwareSketchAnchors, sliceLineByAlong } from "@/domain/sketch/snap";
+import { lineSketch } from "@/domain/sketch/follow-line";
+import { createLineIndex, cumulativeMeters, sliceLineByAlong } from "@/domain/sketch/snap";
 import { MAX_PROVIDER_SKETCH_CORRIDOR_POINTS, type ProviderRouteRequest } from "./route-provider";
-import { MAX_SKETCH_REQUEST_ANCHORS } from "@/domain/sketch/types";
 
 /** A stop this close to the ride is on it. */
 const ON_THE_RIDE_METERS = 60;
@@ -22,8 +22,6 @@ const LEAVE_LEAST_METERS = 500;
 /** Past this a stop is somewhere else, and the ride is planned around it instead. */
 const MAX_AWAY_METERS = 8_000;
 const MAX_LONGER = 1.35;
-/** Via points this close to a stop would only fight it over which side of the road to use. */
-const CLEAR_OF_STOP_METERS = 200;
 
 /** Asks the router for a way through three points: off the ride, the stop, back on. */
 export type WayThrough = (from: Coordinate, stop: Coordinate, to: Coordinate) => Promise<readonly Coordinate[] | null>;
@@ -81,18 +79,5 @@ export function fixedRequest(request: ProviderRouteRequest): ProviderRouteReques
 
 /** The request that follows `ride`: a drawn route's anchors and band, with the stops visited in their places. */
 export function followRideRequest(request: ProviderRouteRequest, ride: RideWithStops): ProviderRouteRequest {
-  const anchors = shapeAwareSketchAnchors(ride.line, { maxAnchors: MAX_SKETCH_REQUEST_ANCHORS })
-    .filter((anchor, index, all) => index === 0 || index === all.length - 1 || ride.stopsAlong.every((along) => Math.abs(along - anchor.alongMeters) > CLEAR_OF_STOP_METERS));
-  return {
-    ...fixedRequest(request),
-    sketch: {
-      anchors: anchors.map((anchor) => anchor.at),
-      stopsAfter: ride.stopsAlong.map((along) => anchors.filter((anchor, index) => index < anchors.length - 1 && anchor.alongMeters <= along).length),
-      corridor: resampleSketchCorridor(ride.line, MAX_PROVIDER_SKETCH_CORRIDOR_POINTS),
-      endpointPolicy: "preserve-existing",
-      nearLoop: false,
-      topologyHints: [],
-      derivedEndpoints: null,
-    },
-  };
+  return { ...fixedRequest(request), sketch: lineSketch(ride.line, MAX_PROVIDER_SKETCH_CORRIDOR_POINTS, ride.stopsAlong) };
 }
