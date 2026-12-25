@@ -5,7 +5,7 @@ import { encodeLine } from "@/application/route-library/geometry";
 import { encodeIndex } from "@/application/route-library/index-codec";
 
 import { contrastRatio } from "../../helpers/contrast";
-import { clickMapAtCoordinate, placeEndpoint } from "./map-helpers";
+import { clickMapAtCoordinate, dragMap, placeEndpoint, settledExtent } from "./map-helpers";
 
 /**
  * The home: it opens with rides
@@ -159,6 +159,25 @@ test.describe("the redesigned home", () => {
     await page.context().setGeolocation(RIDER);
     await page.getByTestId("next-find-rides").click();
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+  });
+
+  test("the arrow says why it can't find the rider, and centres on them when it can, even after a pan (#513)", async ({ page }) => {
+    await page.goto("/?ui=next");
+    await expect(page.getByTestId("next-empty")).toBeVisible();
+    await settledExtent(page);
+    // No permission: a line that says so, never a silent button.
+    await page.getByTestId("next-find").click();
+    await expect(page.getByTestId("next-locate-failure")).toContainText("Location is off");
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation(RIDER);
+    // The rider has looked around first: the arrow still brings the map back to them.
+    await dragMap(page, { x: 0.5, y: 0.3 }, { dx: -160, dy: 90 });
+    await page.getByTestId("next-find").click();
+    await expect(page.getByTestId("next-locate-failure")).toHaveCount(0);
+    await expect.poll(async () => {
+      const at = await settledExtent(page);
+      return at.minLon < RIDER.longitude && RIDER.longitude < at.maxLon && at.minLat < RIDER.latitude && RIDER.latitude < at.maxLat && at.maxLon - at.minLon < 0.5;
+    }, { timeout: 15_000 }).toBe(true);
   });
 
   test("a rider who has gone somewhere else gets loops from there, not from last time's start", async ({ page }) => {

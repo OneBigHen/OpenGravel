@@ -68,6 +68,9 @@ import {
   usePlannerScene, usePlannerStartRide, usePlannerViewModel, usePlannerVisibleSession,
 } from "@/ui/planner/controllers";
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
+import { locateExtent } from "@/ui/planner/usePlannerPlaces";
+import { MAP_ERROR_NOTICE } from "@/ui/map/PlannerMap";
+import type { MapErrorKind } from "@/application/map/map-host";
 import type { PlannerWorkspaceProps } from "@/ui/planner/PlannerWorkspace";
 import { useOneTapSave } from "@/ui/planner/useOneTapSave";
 import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
@@ -82,6 +85,8 @@ const SharePanel = dynamic(onDemand(() => import("@/ui/next/SharePanel").then((m
 const SendToPhone = dynamic(onDemand(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone), "Sending to your phone needs a signal."));
 
 const subscribeNothing = (): (() => void) => () => undefined;
+/** A map failure that a retry can mend gets "Try again"; one that can't says why instead (#515). */
+const MAP_RETRY_HELPS: ReadonlySet<MapErrorKind> = new Set<MapErrorKind>(["renderer-unavailable", "worker", "style", "source", "tile", "context-lost", "renderer"]);
 /** The weather, the search and the way back to the rider stand in a row on top of the sheet, open or not: the rides end above it. */
 const ABOVE_SHEET_PX = 80;
 const NO_LINE: readonly Coordinate[] = [];
@@ -329,6 +334,14 @@ export function NextPlanner({
   const [look, setLook] = useState<{ readonly routeId: string; readonly extent: MapExtent; readonly token: number } | null>(null);
   const findRef = useRef<HTMLButtonElement | null>(null);
   const looking = look !== null && look.routeId === shownId ? look : null;
+  // "Show where I am" (#513): the fix that lands after the press frames the rider, even
+  // after the map was moved. It gives way to the rides as soon as they change.
+  const [aim, setAim] = useState<{ readonly token: number; readonly before: typeof riderPosition; readonly drawn: string | null } | null>(null);
+  const aimed = aim !== null && looking === null && riderPosition !== null && riderPosition !== aim.before && aim.drawn === drawnKey
+    ? { token: aim.token, extent: locateExtent(riderPosition.coordinate) } : null;
+  // Why the press found no one: shown until the next press or a tap on it.
+  const [locateSeen, setLocateSeen] = useState(0);
+  const locateNote = aim !== null && locateMe?.failure != null && locateSeen !== aim.token ? locateMe.failure : null;
   const showStretch = useCallback(({ fromMeters, toMeters }: Stretch): void => {
     const extent = shownId === null ? null : stretchExtent(chosenLine, fromMeters, toMeters, chosenMeters);
     if (extent === null || shownId === null) return;
@@ -347,10 +360,10 @@ export function NextPlanner({
     plannerUiStore.getState().setCameraUserOwned(false);
     setLook((last) => ({ routeId: shownId, extent: { minLon: extent.minLon - x, maxLon: extent.maxLon + x, minLat: extent.minLat - y, maxLat: extent.maxLat + y }, token: (last?.token ?? 0) + 1 }));
   }, [shownId]);
-  const fitKey = cameraUserOwned ? null : roadLine !== undefined ? `road:${road?.id ?? ""}:${roadLine.length}|${insets.bottom}|${insets.left}` : looking !== null ? `look:${looking.token}|${insets.bottom}|${insets.left}` : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}${here === null ? "" : ":here"}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
+  const fitKey = cameraUserOwned ? null : aimed !== null ? `aim:${aimed.token}|${insets.bottom}|${insets.left}` : roadLine !== undefined ? `road:${road?.id ?? ""}:${roadLine.length}|${insets.bottom}|${insets.left}` : looking !== null ? `look:${looking.token}|${insets.bottom}|${insets.left}` : `${drawnKey ?? `start:${start?.lat ?? ""},${start?.lon ?? ""}${here === null ? "" : ":here"}`}|${only ?? "all"}|${insets.bottom}|${insets.left}`;
 
   /** The map shows something else than all the rides. */
-  const away = (cameraUserOwned || looking !== null) && drawnKey !== null;
+  const away = (cameraUserOwned || looking !== null || aimed !== null) && drawnKey !== null;
 
   const onIntent = useCallback((intent: MapIntent): void => {
     if (intent.type === "camera-changed") { plannerUiStore.getState().setCameraUserOwned(true); keepShown.current(); return; }
@@ -511,7 +524,7 @@ export function NextPlanner({
       <div className="og-next__map">
         {handing ? null : <LayeredMap layers={layers} mapStyleInSheet scene={shown} onIntent={onIntent} hostFactory={mapHostFactory} activeTool="pan" basemap={basemap}
           onPointAction={onHold} pointRows={rowsAt} {...(spotNames === undefined ? {} : { spotNames })}
-          insets={insets} fitKey={fitKey} fitExtent={looking?.extent ?? fitExtent} onViewport={(extent) => { seen.current = extent; }} rideRevision={document.revision} retryToken={mapRetryToken}
+          insets={insets} fitKey={fitKey} fitExtent={looking?.extent ?? aimed?.extent ?? fitExtent} onViewport={(extent) => { seen.current = extent; }} rideRevision={document.revision} retryToken={mapRetryToken}
           onLoadStatus={(status) => plannerUiStore.getState().setMapLoadStatus(status)}
           {...(assetBasePath === undefined ? {} : { assetBasePath })} />}
       </div>
@@ -532,7 +545,13 @@ export function NextPlanner({
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
         <button ref={findRef} type="button" className="og-next__round og-next__find" data-testid="next-find"
           aria-label={away ? "Show all the rides" : "Show where I am"} disabled={locateMe?.locating === true}
-          onClick={() => { setLook(null); if (away) plannerUiStore.getState().setCameraUserOwned(false); else locateMe?.onLocate(); }}>
+          onClick={() => {
+            setLook(null);
+            if (away) { setAim(null); plannerUiStore.getState().setCameraUserOwned(false); return; }
+            plannerUiStore.getState().setCameraUserOwned(false);
+            setAim((last) => ({ token: (last?.token ?? 0) + 1, before: riderPosition, drawn: drawnKey }));
+            locateMe?.onLocate();
+          }}>
           <Icon name={away ? "frame" : "here"} />
         </button>
         {air === null ? null : <div className="og-next__air"><ConditionsPill at={air} /></div>}
@@ -589,7 +608,10 @@ export function NextPlanner({
             {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt", homeBy: null }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
-          {mapLoad.state === "failed" ? <button type="button" className="og-next__problem" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button> : null}
+          {locateNote === null ? null : <button type="button" className="og-next__problem" role="status" data-testid="next-locate-failure" onClick={() => setLocateSeen(aim?.token ?? 0)}>{locateNote}</button>}
+          {mapLoad.state !== "failed" ? null : mapLoad.reason !== null && !MAP_RETRY_HELPS.has(mapLoad.reason)
+            ? <p className="og-next__problem" role="alert" data-testid="next-map-failed">{MAP_ERROR_NOTICE[mapLoad.reason]}</p>
+            : <button type="button" className="og-next__problem" data-testid="next-map-retry" onClick={() => plannerUiStore.getState().requestMapRetry()}>The map did not load. Try again</button>}
           {ride === undefined || waiting || exactLine || rideStart.resuming ? null : <TollLine intent={document.intent} hasToll={selectedCandidate?.warnings.some(({ code }) => code === "toll-on-route") === true}
             onChange={(avoid) => { setLevel("low"); void avoidTolls(avoid); }} />}
           <div className="og-next__act">
