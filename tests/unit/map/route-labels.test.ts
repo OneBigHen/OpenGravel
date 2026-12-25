@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import { routeLabelAnchors } from "@/application/map/route-labels";
+import type { MapScene } from "@/application/map/types";
 import type { Coordinate } from "@/domain/ride/types";
+import { routeFeatureCollection } from "@/infrastructure/map/maplibre/geojson";
+
+const EMPTY_SCENE: MapScene = {
+  mode: "plan",
+  routes: [],
+  selectedRouteId: null,
+  points: [],
+  preview: null,
+  avoidAreas: [],
+  roadSpans: [],
+  sketch: null,
+  avoidHandles: [],
+  previewArea: null,
+  selectedObject: null,
+};
 
 function line(points: readonly (readonly [number, number])[]): readonly Coordinate[] {
   return points.map(([lon, lat]) => ({ lon, lat }));
@@ -38,5 +54,21 @@ describe("route label anchors", () => {
     const bulge = (shift: number) => line(Array.from({ length: 41 }, (_, i) => [Math.sin((i * Math.PI) / 40) * 0.1 + shift, 40 + i * 0.01] as [number, number]));
     const [a, b] = routeLabelAnchors([bulge(0), bulge(0.004)]);
     expect(Math.abs(a!.lat - b!.lat)).toBeGreaterThan(0.03);
+  });
+});
+
+describe("ready-made rides on the empty map", () => {
+  const label = { text: "Gold Mine Road\n35 mi twisty", at: { lon: 0, lat: 0 } };
+  const ride = (id: string, state: "overview" | "selected") => ({ id, role: null, geometry: line([[0, 0], [0, 1]]), state, tint: 0, label });
+  const points = (over: object) => routeFeatureCollection({ ...EMPTY_SCENE, ...over } as MapScene).features.filter(({ geometry }) => geometry.type === "Point").map(({ properties }) => properties);
+
+  it("carries each name with its turn, nearest first, so the map drops the far ones", () => {
+    expect(points({ showcase: true, routes: [ride("near", "overview"), ride("far", "overview")] })).toMatchObject([
+      { label: label.text, showcase: true, rank: 0 }, { showcase: true, rank: 1 },
+    ]);
+  });
+
+  it("leaves the labels of a planned ride alone", () => {
+    for (const properties of points({ routes: [ride("a", "selected"), ride("b", "overview")] })) expect(properties).not.toHaveProperty("rank");
   });
 });

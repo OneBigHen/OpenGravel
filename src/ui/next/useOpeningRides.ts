@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { RouteScene } from "@/application/map/types";
 import { decodeLine } from "@/application/route-library/geometry";
-import type { OpeningRide } from "@/application/route-library/opening";
+import { namedNearest, openingLabel, type OpeningRide } from "@/application/route-library/opening";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 
@@ -22,11 +22,15 @@ async function load(): Promise<readonly RouteScene[]> {
   const response = await fetch("/api/route-library/opening");
   if (!response.ok) throw new Error("no opening rides");
   const body = await response.json() as { readonly rides?: readonly OpeningRide[] };
-  return (body.rides ?? []).map((ride) => ({ id: ride.id as RouteCandidateId, role: null, geometry: decodeLine(ride.line), state: "overview", tint: ride.gravel ? 1 : 0 }));
+  return (body.rides ?? []).map((ride) => {
+    const geometry = decodeLine(ride.line);
+    // An older answer still in a cache has no names; its lines are drawn all the same.
+    return { id: ride.id as RouteCandidateId, role: null, geometry, state: "overview", tint: ride.gravel ? 1 : 0, ...(typeof ride.name !== "string" || geometry[0] === undefined ? {} : { label: { text: openingLabel(ride), at: geometry[0] } }) };
+  });
 }
 
-/** The region's best rides, as lines for the map, while there is nothing of the rider's own to draw. */
-export function useOpeningRides(wanted: boolean): readonly RouteScene[] {
+/** The region's best rides, as lines for the map with a name on each, nearest first, while there is nothing of the rider's own to draw. */
+export function useOpeningRides(wanted: boolean, from: Coordinate | null): readonly RouteScene[] {
   const [rides, setRides] = useState(NONE);
   useEffect(() => {
     if (!wanted) return;
@@ -35,5 +39,8 @@ export function useOpeningRides(wanted: boolean): readonly RouteScene[] {
     void kept.then((found) => { if (live) setRides(found); });
     return () => { live = false; };
   }, [wanted]);
-  return wanted ? rides : NONE;
+  const [lon, lat] = [from?.lon ?? null, from?.lat ?? null];
+  const near = useMemo(() => namedNearest(rides, lon === null || lat === null ? null : { lon, lat })
+    .map(({ ride, at }) => (ride.label === undefined || at === undefined ? ride : { ...ride, label: { ...ride.label, at } })), [rides, lon, lat]);
+  return wanted ? near : NONE;
 }

@@ -199,3 +199,36 @@ for (const size of SIZES) {
     });
   }
 }
+
+test("in the new home's Library, Map is in the head and never on a ride, and coming back finds the same place", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/explore?ui=next");
+  const map = page.getByTestId("routes-pill").first();
+  await expect(map).toBeInViewport({ ratio: 1 });
+  const search = page.getByRole("searchbox", { name: "Search routes" });
+  const [mapBox, searchBox] = [(await map.boundingBox())!, (await search.boundingBox())!];
+  expect(Math.abs(mapBox.y + mapBox.height / 2 - (searchBox.y + searchBox.height / 2)), "beside the search").toBeLessThan(4);
+  expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(mapBox.x);
+  // Down the list, nothing floats on the rides.
+  const rows = page.getByTestId("library-row");
+  await rows.last().scrollIntoViewIfNeeded();
+  const under = (await rows.last().boundingBox())!;
+  const top = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("[data-testid='library-row']") !== null, [under.x + under.width / 2, under.y + under.height / 2]);
+  expect(top).toBe(true);
+
+  // A search, a ride, and back: the words and the place in the list are still there.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await search.fill("road");
+  await expect(page).toHaveURL(/road/);
+  await expect(rows.first()).toBeVisible();
+  await rows.last().scrollIntoViewIfNeeded();
+  const row = rows.last();
+  const name = await row.locator("strong").first().innerText();
+  const y = await page.evaluate(() => window.scrollY);
+  await row.getByRole("link").first().click();
+  await expect(page.getByTestId("ride-page")).toBeVisible();
+  await page.goBack();
+  await expect(search).toHaveValue("road");
+  await expect(rows.filter({ hasText: name }).first()).toBeInViewport();
+  await expect.poll(async () => Math.abs(await page.evaluate(() => window.scrollY) - y)).toBeLessThan(80);
+});

@@ -26,6 +26,8 @@ import {
   type WeekendPickForecastDay,
 } from "@/application/explore/weekend-picks";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
+import { askRoads, roadsAskedAt } from "@/application/planner/road-gate";
+import { rememberRoadNews, useLibraryRoadNews } from "@/ui/explore/library-road-news";
 import { rememberListPosition } from "@/ui/explore/list-position";
 import { awayLabel } from "@/ui/explore/rider-distance";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
@@ -47,6 +49,8 @@ export interface WeekendPicksProps {
 
 /** At most this many forecast requests per Explore visit, whatever the rider does. */
 const MAX_REQUESTS = 3;
+/** The rows and their weather come first. */
+const ROADS_AFTER_MS = 1_500;
 
 /** Rounded like the conditions chip, so panning a street does not refetch. */
 function startKey(entry: CatalogEntry): string | null {
@@ -93,9 +97,19 @@ function PickPreview({ entry, mapboxToken, night }: {
   );
 }
 
+/** The two days' weather on one line. */
+function Sky({ phrases, testId }: { readonly phrases: readonly string[]; readonly testId: string }) {
+  return (
+    <span className="og-weekend-row__weather" data-testid={testId}>
+      {phrases.map((phrase, index) => <span key={`${index}-${phrase}`}>{phrase.replace(": ", " ")}</span>)}
+    </span>
+  );
+}
+
 /** The redesign's Library: a weekend ride is a row like every other, plus the two days' weather. */
-function PickRow({ pick }: { readonly pick: WeekendPick }) {
+function PickRow({ pick, sameSky }: { readonly pick: WeekendPick; readonly sameSky: boolean }) {
   const { entry } = pick;
+  const news = useLibraryRoadNews(entry.id);
   const away = awayLabel(pick.distanceKm);
   return (
     <li className="og-explore-card og-explore-card--ride" data-testid="weekend-pick">
@@ -103,9 +117,8 @@ function PickRow({ pick }: { readonly pick: WeekendPick }) {
         <RouteLinePreview line={entry.previewGeometry ?? entry.geometry} name={entry.name} className="og-explore-card__preview og-routes__shape" square />
         <span className="og-explore-card__body">
           <strong className="og-explore-card__title">{entry.name}</strong>
-          <span className="og-weekend-row__weather" data-testid="weekend-pick-weather">
-            {pick.weather.map((phrase, index) => <span key={`${index}-${phrase}`}>{phrase.replace(": ", " ")}</span>)}
-          </span>
+          {news === null ? null : <span className="og-library-news" data-testid="row-road-news">{news}</span>}
+          {sameSky ? null : <Sky phrases={pick.weather} testId="weekend-pick-weather" />}
           <RideCardFacts entry={entry} className="og-explore-card__facts" row away={away} />
         </span>
         <RowMiles meters={(entry.distanceKm ?? 0) * 1000} minutes={entry.estimatedTimeMinutes} timed />
@@ -234,6 +247,23 @@ export function WeekendPicks({ entries, origin, bike, hiddenIds, mapboxToken }: 
     ? ""
     : new Date(fetchedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
+  // Near each other they share a sky: said once above them, so each row says what is different about its ride.
+  const sameSky = next && picks !== null && picks.length > 1 && picks.every(({ weather }) => weather.join() === picks[0]!.weather.join());
+
+  // Their roads are asked about once the rows are up: a closed one is said here, not only after a tap.
+  const ids = picks?.map(({ entry }) => entry.id).join(",") ?? "";
+  const askedRoads = useRef("");
+  useEffect(() => {
+    if (!next || basePicks === null || ids === "" || askedRoads.current === ids) return;
+    const timer = setTimeout(() => {
+      askedRoads.current = ids;
+      for (const { entry } of basePicks.filter((pick) => pick.entry.geometry.length >= 2)) {
+        void askRoads(entry.geometry).then((roads) => { if (roads.answered && roads.check !== null) rememberRoadNews(entry.id, roads.check, roadsAskedAt(entry.geometry) ?? Date.now()); });
+      }
+    }, ROADS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [next, basePicks, ids]);
+
   // No position, no strip. Nothing else on the page depends on this.
   if (picks === null || picks.length === 0) return null;
 
@@ -244,9 +274,10 @@ export function WeekendPicks({ entries, origin, bike, hiddenIds, mapboxToken }: 
         {next ? (readAt === "" ? null : <span className="og-weekend__count" data-testid="weekend-forecast-read">Forecast {readAt}</span>)
           : <span className="og-weekend__count">{picks.length} {picks.length === 1 ? "ride" : "rides"}</span>}
       </div>
+      {sameSky ? <p className="og-weekend__sky"><Sky phrases={picks[0]!.weather} testId="weekend-sky" /></p> : null}
       <ul className={next ? "og-explore__list" : "og-weekend__row"} aria-label={title}>
         {picks.map((pick) => next
-          ? <PickRow key={pick.entry.id} pick={pick} />
+          ? <PickRow key={pick.entry.id} pick={pick} sameSky={sameSky} />
           : <PickCard key={pick.entry.id} pick={pick} mapboxToken={mapboxToken} night={night} />)}
       </ul>
       {next || readAt === "" ? null : <p className="og-weekend__read" data-testid="weekend-forecast-read">Forecast read at {readAt}</p>}

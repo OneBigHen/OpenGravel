@@ -251,6 +251,7 @@ export function RoutesMap({ library, rows, chips, standoutOnly, camera, near, on
             className="og-routes__bubble"
             {...(bubble.inset === true ? {} : { "data-lon": bubble.lon, "data-lat": bubble.lat })}
             data-kind={bubble.kind}
+            data-single={(bubble.count === 1 && bubble.kind !== "state") || undefined}
             {...(bubble.state === undefined ? {} : { "data-state": bubble.state })}
             {...(bubble.states === undefined ? {} : { "data-states": bubble.states.join(",") })}
             {...(bubble.inset === true ? { "data-inset": bubble.state } : {})}

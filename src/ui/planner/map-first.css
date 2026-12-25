@@ -110,7 +110,7 @@
   }
 }
 
-@media (max-width: 360px) and (min-height: 501px) {
+@media (max-width: 360px) {
   .og-top-search[data-map-first] .og-top-search__bar > svg { display: none; }
 }
 

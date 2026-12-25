@@ -10,6 +10,7 @@ import { creditWord, qualityAndType, statesWord } from "@/application/route-libr
 import { FLAG, type IndexRow } from "@/application/route-library/types";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
 import { rowLengthText } from "@/ui/explore/RoutesMapCard";
+import { useLibraryRoadNews } from "@/ui/explore/library-road-news";
 import { rememberListPosition } from "@/ui/explore/list-position";
 import { RowMiles } from "@/ui/next/LibraryTabs";
 import { useUiLayout } from "@/ui/stores/ui-layout";
@@ -59,6 +60,7 @@ function LibraryRow({ row, sources, origin }: { readonly row: IndexRow; readonly
   const length = next ? null : rowLengthText(row);
   const credit = creditWord(row, sources);
   const away = awayWords(row, origin);
+  const news = useLibraryRoadNews(row.id);
   const awayWord = away === null ? null : <span className={next ? "og-explore-card__fact" : undefined} data-testid="library-away">{away}</span>;
   return (
     <li className="og-explore-card og-explore-card--ride og-routes__row" data-testid="library-row">
@@ -78,6 +80,7 @@ function LibraryRow({ row, sources, origin }: { readonly row: IndexRow; readonly
             {length === null ? null : <span className="og-explore-card__fact">{length}</span>}
             {next ? awayWord : null}
           </span>
+          {next && news !== null ? <span className="og-library-news" data-testid="row-road-news">{news}</span> : null}
           <span className="og-explore-card__credit">
             <span>{statesWord(row.st)}</span>
             {next ? null : awayWord}
