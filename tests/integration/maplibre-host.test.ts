@@ -28,6 +28,7 @@ import { asRouteCandidateId } from "@/domain/route/ids";
 import type { PointId } from "@/domain/ride/ids";
 import {
   BOOT_WATCHDOG_MS,
+  KEPT_MAP_PATIENCE_MS,
   MAP_ATTEMPT_CLASS,
   MAP_BASEMAP_ATTRIBUTE,
   MAP_ERROR_ATTRIBUTE,
@@ -2427,6 +2428,23 @@ describe("MapLibreHost — signal lost mid-ride", () => {
     }
     await vi.waitFor(() => expect(element.getAttribute(MAP_BASEMAP_ATTRIBUTE)).toBe("offline"));
     host.dispose();
+  });
+
+  it("does not sit on an empty map for a style that never comes when the phone has its own", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      offlineBasemap.prepare.mockResolvedValue(OFFLINE_STYLE);
+      const element = container();
+      const host = await createMapLibreHost(element, OPTIONS);
+      await vi.advanceTimersByTimeAsync(KEPT_MAP_PATIENCE_MS - 100);
+      expect(offlineBasemap.prepare).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(200);
+      vi.useRealTimers();
+      await vi.waitFor(() => expect(element.getAttribute(MAP_BASEMAP_ATTRIBUTE)).toBe("offline"));
+      host.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("draws the kept map when the first load fails on a phone that says it is online", async () => {

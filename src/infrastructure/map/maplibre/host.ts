@@ -319,6 +319,9 @@ export const MAP_ATTEMPT_CLASS = "og-map__attempt";
  */
 export const BOOT_WATCHDOG_MS = 15_000;
 
+/** How long the first map may stay silent when the phone has its own for this place. The hosted one comes back when it can. */
+export const KEPT_MAP_PATIENCE_MS = 5_000;
+
 /**
  * How long after the first map data the "Loading map…" veil waits for the map
  * to settle before it lifts anyway (OG-26). The map is drawing by then; a tile
@@ -2946,7 +2949,7 @@ export async function createMapLibreHost(
     if (disposed) return;
     recordError({ kind: reason, detail });
     // One bar can hold the first load for ever without a tile being asked for.
-    if (attempt?.styleReady !== true && (reason === "style" || reason === "source" || reason === "tile")) switchToOfflineBasemap();
+    if ((reason === "tile" || (attempt?.styleReady !== true && (reason === "style" || reason === "source")))) switchToOfflineBasemap();
     const recoverable = reason !== "webgl-unavailable" && automaticRetries < MAX_AUTOMATIC_RETRIES;
     if (!recoverable) {
       publishStatus({ state: "failed", reason });
@@ -3577,6 +3580,9 @@ export async function createMapLibreHost(
     map.on("sourcedata", closeFirstCredit);
     // The boot backstop, replaced by the tighter data bound once the style lands.
     armWatchdog(current, "style", BOOT_WATCHDOG_MS);
+    setTimeout(() => {
+      if (attempt === current && !current.styleReady && document.visibilityState !== "hidden") switchToOfflineBasemap();
+    }, KEPT_MAP_PATIENCE_MS);
 
     const canvasContainer = map.getCanvasContainer();
     canvasContainer.addEventListener("contextmenu", onContextMenu);
