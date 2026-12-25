@@ -127,6 +127,20 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
     await expect(page.locator(".og-next__card--wait")).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByTestId("next-planner").getByText("Finding good rides…")).toHaveCount(0);
   },
+  // The new home's place search, empty: the stops and the roads worth riding.
+  "next-where": async (page) => {
+    await page.goto("/?ui=next");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
+    await page.getByTestId("next-where-open").click();
+    await expect(page.getByTestId("next-where")).toBeVisible();
+    await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  },
+  // The Library the new home opens.
+  "next-library": async (page) => {
+    await page.goto("/explore?ui=next");
+    await expect(page.getByRole("heading", { name: "Library" }).first()).toBeAttached();
+    await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  },
   explore: async (page) => {
     await page.goto("/explore");
     await expect(page.getByRole("heading", { name: "Explore" }).first()).toBeVisible();
