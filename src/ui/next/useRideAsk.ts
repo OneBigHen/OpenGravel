@@ -513,7 +513,7 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, rideWithout, replaced: replaced?.revision === document.revision ? { name: replaced.name, offRoad: replaced.offRoad ?? null } : null, otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
+  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, rideWithout, ...(replaced?.revision === document.revision ? { replaced: replaced.name, offRoad: replaced.offRoad ?? null } : { replaced: null, offRoad: null }), otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {

@@ -156,7 +156,7 @@ export interface PlannerMapProps {
   readonly onPointAction?: (action: MapPointAction, coordinate: Coordinate, name?: string) => void;
   /** Heads the hold menu with where the spot is, and opens the same menu from a name tapped on the map. */
   readonly spotNames?: SpotNames;
-  /** The rows a hold offers, in order, and what this screen calls them; every row under its own name when absent. */
+  /** The rows a hold offers, in order, and what this screen calls them; every row under its own name when absent, but for the two about a road, which only a screen that knows the ride can name. */
   readonly pointRows?: PointRows;
   readonly longPressEnabled?: boolean;
   readonly addStopDisabledReason?: string | null;
@@ -1246,7 +1246,7 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
     <div ref={ref} className="og-map-point-menu" role="dialog" aria-modal="true" aria-label="Plan here"
       data-testid="map-point-menu" onPointerDown={() => { pressedInside.current = true; }}>
       {names === undefined ? null : <MapSpotName at={intent.coordinate} name={intent.name} names={names} />}
-      {(rows === undefined ? POINT_ROWS : Object.keys(rows).flatMap((action) => POINT_ROWS.filter((row) => row.action === action))).map((row) => {
+      {(rows === undefined ? POINT_ROWS.filter(({ action }) => action !== "like" && action !== "never") : Object.keys(rows).flatMap((action) => POINT_ROWS.filter((row) => row.action === action))).map((row) => {
         const reason = row.action === "stop" ? addStopDisabledReason : null;
         return <button key={row.action} type="button" className="og-map-point-menu__row"
           disabled={reason !== null}

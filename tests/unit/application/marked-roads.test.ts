@@ -114,9 +114,13 @@ describe("kept on this phone", () => {
 });
 
 describe("what a request carries", () => {
-  it("drops squares around the ride's own places and ones out of any ride's reach, and never goes over its limit", () => {
+  it("a spot marked where the ride starts is not one it can stay away from", () => {
+    expect(stayOffRings([never([at(0, 0)], null)], { places: [at(20, 0)] })).toEqual([]);
+    expect(stayOffRings([never([at(0, 0)], null)], { places: [at(2_000, 0)] })).toHaveLength(1);
+  });
+  it("leaves out what no ride from here reaches and never goes over its limit; a spot reported right here stays in", () => {
     const rings = [squareRing(at(0, 0), 60), squareRing(at(0, 400_000), 60), ...Array.from({ length: 9 }, (_, index) => squareRing(at(1_000 * (index + 1), 0), 25))];
-    expect(ringsInReach(rings, [at(0, 0)], 5)).toEqual(rings.slice(2, 7));
+    expect(ringsInReach(rings, [at(0, 0)], 5)).toEqual([rings[0], ...rings.slice(2, 6)]);
     expect(ringsInReach(rings, [at(0, 0)], -1)).toEqual([]);
   });
 });

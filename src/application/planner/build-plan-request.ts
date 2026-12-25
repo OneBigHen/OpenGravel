@@ -38,7 +38,6 @@ import type {
   SurfaceIntent,
   TimeIntent,
 } from "@/domain/ride/types";
-import { pointInRing } from "./avoid-area-geometry";
 import {
   MAX_PROVIDER_AVOID_RINGS,
   type ProviderRoadSpan,
@@ -92,15 +91,10 @@ export interface PlanRequestVersions {
 /** A ride does not go this far from its own places. */
 const RING_REACH_METERS = 200_000;
 
-/**
- * The rider's private marks that matter to this ride, in the order given. One
- * the ride starts, stops or ends in cannot be kept clear of, and says nothing
- * about the rest of them.
- */
+/** The rider's own spots and roads that matter to this ride, in the order given, as many as a request may carry. */
 export function ringsInReach(rings: readonly (readonly Coordinate[])[], places: readonly Coordinate[], most: number): readonly (readonly Coordinate[])[] {
   return rings
-    .filter((ring) => ring.length > 0 && !places.some((place) => pointInRing(place, ring)))
-    .filter((ring) => places.some((place) => haversine(place, ring[0]!) <= RING_REACH_METERS))
+    .filter((ring) => ring.length > 0 && places.some((place) => haversine(place, ring[0]!) <= RING_REACH_METERS))
     .slice(0, Math.max(0, most));
 }
 
