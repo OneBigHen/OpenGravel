@@ -352,7 +352,7 @@
 
 .og-layers__tile[data-on="true"] .og-layers__swatch,
 .og-layers__lens[data-on="true"] .og-layers__swatch {
-  box-shadow: 0 0 0 2px var(--og-surface), 0 0 0 3.5px var(--og-selected-ring);
+  box-shadow: 0 0 0 2px var(--og-surface), 0 0 0 3.5px var(--og-primary); /* On is a switch state, so it keeps the green, thinner. */
 }
 
 .og-layers__lens .og-layers__legend {
