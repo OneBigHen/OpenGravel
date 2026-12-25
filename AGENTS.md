@@ -28,19 +28,18 @@ Routing PRs attach a scorecard run. Screen PRs attach a before/after `npm run sh
 - Only one build or end-to-end test run at a time on docker-dev.
 - Never scan the whole disk. Search this repo.
 
-## Frozen areas (until 2027-02-08)
+## No frozen areas (owner, 2026-12-25)
 
-No new work here. Keep it running; fix only what breaks the build.
-
-- Hiking mode, the trail catalog and the hiking router (frozen by the owner on 2026-11-10).
-- Spotify, traffic cameras, AI "Ask" and the Jev judges, wind arrows, sun lighting, long-trip, live follow, emergency card.
-- The native SwiftUI rewrite, CarPlay, Android.
-- The 26-mission acceptance pack (its nightly job is switched off; manual runs only).
+The owner lifted every freeze on 2026-12-25: "There should be no freezes." Hiking, Spotify, traffic
+cameras, AI (Ask, Jev, new voice and on-device planning), wind arrows, sun lighting, long-trip, live
+follow, the emergency card, native iOS and Android, CarPlay and group rides are all open to work again,
+through issues like anything else. AI keeps the core invariant: it may explain or evaluate bounded
+candidates; it does not establish geometry, access, closure, surface or hard eligibility. Prefer
+on-device AI (Apple Foundation Models, Gemini Nano, system speech) over a server model.
 
 ## Rules that stop churn
 
 - Work-in-progress limit: 3 open PRs. Nothing new starts while a PR is more than 3 days old.
-- Frozen areas are off limits.
 - No new documents. Handoffs go in the PR description. Only `docs/PLAN.md` and the scorecard result are updated.
 - No new "shadow" switches. A routing change is turned on or deleted in the same PR, decided by the scorecard.
 - Taste is decided once, written in the `DESIGN.md` decision log, and never re-asked. A change to an approved screenshot without a log line fails review.
