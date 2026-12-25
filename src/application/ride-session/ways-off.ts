@@ -203,6 +203,8 @@ function squareAround(point: Coordinate): readonly Coordinate[] {
 export interface WaysOff {
   /** `null` when there is none worth having; throws when nobody answered. Asks the router. */
   find(input: { readonly navigation: SessionNavigationState; readonly route: RerouteBoundRoute; readonly ask: WayOffAsk; readonly signal: AbortSignal }): Promise<WayOff | null>;
+  /** Every early way home on a whole ride, before it is ridden. A place nobody answered for is passed over. */
+  homes(input: { readonly document: RideDocument; readonly route: Omit<RerouteBoundRoute, "alongMeters">; readonly found: (way: WayOff) => void; readonly signal: AbortSignal }): Promise<void>;
   /** The ride on a way found before, ready to be bound. Asks nobody. */
   take(input: { readonly navigation: SessionNavigationState; readonly route: RerouteBoundRoute; readonly way: WayOff }): Promise<GuidedRerouteResult>;
 }
@@ -224,92 +226,102 @@ export function createWaysOff(deps: {
     return loaded.document;
   };
 
-  return {
-    async find({ navigation, route, ask, signal }) {
-      // Whatever keeps this from looking is not the same as having looked: it throws, and never reads as "there is none".
-      const planned = plannedRouteOf(route);
-      if (planned === null) throw new Error("This ride has no turns to join a way to.");
-      const { intent } = await readRide(navigation);
-      const line = route.line;
-      const chain = chainage(line);
-      const total = chain.at(-1)!;
-      // "Home" is where a loop ends. A ride to somewhere else has its own finish, and nobody asked to turn it round.
-      const home = intent.start?.coordinate;
-      if (ask.kind === "home" && (home === undefined || haversine(home, line.at(-1)!) > HOME_METERS)) return null;
-      attempt += 1;
-      // The ride's own bike, limits and avoided places; not its stops and kept roads, which this leaves out on purpose.
-      const built = await buildRerouteRequest(
-        { currentPosition: line[0]!, authoredIntent: { ...intent, stops: [], shaping: [], sketch: null, roadSpans: intent.roadSpans.filter(({ mode }) => mode === "avoid") }, remainingStopIds: [], completedStopIds: [] },
-        { requestId: `way-off-${attempt}`, includeAlternatives: false, profileFor, extraAvoidRings: currentRiderReportRings(), resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null },
-      );
-      if (!built.ok) throw new Error("A way could not be asked for on this ride's terms.");
-      const marks = ringsOffMarkedRoads({ places: [line[0]!, line.at(-1)!], ownLine: line });
-      const turns = turnAlongs(planned, chain);
-      const offTurn = (along: number, step: number): number => turns.reduce((at, turn) => (Math.abs(at - turn) < BEFORE_TURN_METERS ? turn + step : at), along);
-      const seconds = plannedSecondsBetween(planned);
+  const look = async ({ rideId, revision, intent }: RideDocument, remainingStopIds: readonly string[], route: RerouteBoundRoute, ask: WayOffAsk, signal: AbortSignal): Promise<WayOff | null> => {
+    // Whatever keeps this from looking is not the same as having looked: it throws, and never reads as "there is none".
+    const planned = plannedRouteOf(route);
+    if (planned === null) throw new Error("This ride has no turns to join a way to.");
+    const line = route.line;
+    const chain = chainage(line);
+    const total = chain.at(-1)!;
+    // "Home" is where a loop ends. A ride to somewhere else has its own finish, and nobody asked to turn it round.
+    const home = intent.start?.coordinate;
+    if (ask.kind === "home" && (home === undefined || haversine(home, line.at(-1)!) > HOME_METERS)) return null;
+    attempt += 1;
+    // The ride's own bike, limits and avoided places; not its stops and kept roads, which this leaves out on purpose.
+    const built = await buildRerouteRequest(
+      { currentPosition: line[0]!, authoredIntent: { ...intent, stops: [], shaping: [], sketch: null, roadSpans: intent.roadSpans.filter(({ mode }) => mode === "avoid") }, remainingStopIds: [], completedStopIds: [] },
+      { requestId: `way-off-${attempt}`, includeAlternatives: false, profileFor, extraAvoidRings: currentRiderReportRings(), resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null },
+    );
+    if (!built.ok) throw new Error("A way could not be asked for on this ride's terms.");
+    const marks = ringsOffMarkedRoads({ places: [line[0]!, line.at(-1)!], ownLine: line });
+    const turns = turnAlongs(planned, chain);
+    const offTurn = (along: number, step: number): number => turns.reduce((at, turn) => (Math.abs(at - turn) < BEFORE_TURN_METERS ? turn + step : at), along);
+    const seconds = plannedSecondsBetween(planned);
 
-      type Answer = WayOff | "turns-round" | "no-road" | null;
-      /** A way over a road the rider would rather not ride beats none at all; it is only asked for when there is no other. */
-      const way = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[]): Promise<Exclude<Answer, "no-road">> => {
-        const first = await wayOffRoads(name, from, meet, stayOff, marks);
-        if (marks.length === 0 || signal.aborted || !(first === "no-road" || (first === null && ask.kind === "around"))) return first === "no-road" ? null : first;
-        const second = await wayOffRoads(name, from, meet, stayOff, []);
-        return second === "no-road" ? null : second;
+    type Answer = WayOff | "turns-round" | "no-road" | null;
+    /** A way over a road the rider would rather not ride beats none at all; it is only asked for when there is no other. */
+    const way = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[]): Promise<Exclude<Answer, "no-road">> => {
+      const first = await wayOffRoads(name, from, meet, stayOff, marks);
+      if (marks.length === 0 || signal.aborted || !(first === "no-road" || (first === null && ask.kind === "around"))) return first === "no-road" ? null : first;
+      const second = await wayOffRoads(name, from, meet, stayOff, []);
+      return second === "no-road" ? null : second;
+    };
+    const wayOffRoads = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[], alsoOff: readonly (readonly Coordinate[])[]): Promise<Answer> => {
+      const [leave, target] = [pointAlong(line, chain, from), pointAlong(line, chain, meet ?? total)];
+      const request = wayBetween(built.request, name, leave.coordinate, target.coordinate);
+      deps.provider.beginAttempt({ rideId, rideRevision: revision, planningGeneration: Date.now() });
+      const candidate = await deps.provider.candidates({
+        ...request,
+        originHeadingDegrees: bearingOf(line[leave.segmentIndex]!, line[leave.segmentIndex + 1]!),
+        avoidPolygons: [...[...request.avoidPolygons, ...alsoOff].slice(0, MAX_PROVIDER_AVOID_RINGS - stayOff.length), ...stayOff],
+      }, signal).then(pickOf, (caught: unknown) => {
+        // "There is no such road" is an answer. Silence is not, and is never passed off as one.
+        if (NO_SUCH_WAY.has((caught as { readonly code?: unknown } | null)?.code)) return undefined;
+        throw caught;
+      });
+      if (signal.aborted) return null;
+      if (candidate === undefined) return "no-road";
+      const whole = measured(candidate);
+      if (whole.geometry.length < 2 || haversine(whole.geometry[0]!, leave.coordinate) > ON_LINE_METERS) return null;
+      const soon = pointAlong(whole.geometry, chainage(whole.geometry), BEHIND_METERS).coordinate;
+      if (leave.alongMeters - nearestAlong(line, chain, soon, leave.alongMeters - BEHIND_METERS, leave.alongMeters + BEHIND_METERS) > BEHIND_METERS / 4) return "turns-round";
+      if (legTurnsBack(whole)) return null;
+      if (meet === null ? haversine(whole.geometry.at(-1)!, target.coordinate) > ON_LINE_METERS : connectorProblem(whole, line, target) !== null) return null;
+      const found = fromItsTurn(whole, planned, chain, leave.alongMeters);
+      if (found === null || (ask.kind === "around" && turnOffAt(found) >= ask.fromMeters)) return null;
+      const until = meet ?? total;
+      const result: WayOff = {
+        kind: ask.kind, leaveMeters: found.leaveMeters, meetMeters: meet, road: found.road, leg: found.leg,
+        addedSeconds: found.leg.durationSeconds - seconds(found.leaveMeters, until),
+        addedMeters: found.leg.distanceMeters - (until - found.leaveMeters),
+        closureChecked: closuresChecked(candidate), skips: leftOut(intent, remainingStopIds, line, chain, found.leaveMeters, until, found.leg), surface: surfaceOf(found.leg), checkedAtMs: Date.parse(now()),
       };
-      const wayOffRoads = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[], alsoOff: readonly (readonly Coordinate[])[]): Promise<Answer> => {
-        const [leave, target] = [pointAlong(line, chain, from), pointAlong(line, chain, meet ?? total)];
-        const request = wayBetween(built.request, name, leave.coordinate, target.coordinate);
-        deps.provider.beginAttempt({ rideId: navigation.plan.rideId, rideRevision: navigation.plan.rideRevision, planningGeneration: Date.now() });
-        const candidate = await deps.provider.candidates({
-          ...request,
-          originHeadingDegrees: bearingOf(line[leave.segmentIndex]!, line[leave.segmentIndex + 1]!),
-          avoidPolygons: [...[...request.avoidPolygons, ...alsoOff].slice(0, MAX_PROVIDER_AVOID_RINGS - stayOff.length), ...stayOff],
-        }, signal).then(pickOf, (caught: unknown) => {
-          // "There is no such road" is an answer. Silence is not, and is never passed off as one.
-          if (NO_SUCH_WAY.has((caught as { readonly code?: unknown } | null)?.code)) return undefined;
-          throw caught;
-        });
-        if (signal.aborted) return null;
-        if (candidate === undefined) return "no-road";
-        const whole = measured(candidate);
-        if (whole.geometry.length < 2 || haversine(whole.geometry[0]!, leave.coordinate) > ON_LINE_METERS) return null;
-        const soon = pointAlong(whole.geometry, chainage(whole.geometry), BEHIND_METERS).coordinate;
-        if (leave.alongMeters - nearestAlong(line, chain, soon, leave.alongMeters - BEHIND_METERS, leave.alongMeters + BEHIND_METERS) > BEHIND_METERS / 4) return "turns-round";
-        if (legTurnsBack(whole)) return null;
-        if (meet === null ? haversine(whole.geometry.at(-1)!, target.coordinate) > ON_LINE_METERS : connectorProblem(whole, line, target) !== null) return null;
-        const found = fromItsTurn(whole, planned, chain, leave.alongMeters);
-        if (found === null || (ask.kind === "around" && turnOffAt(found) >= ask.fromMeters)) return null;
-        const until = meet ?? total;
-        const result: WayOff = {
-          kind: ask.kind, leaveMeters: found.leaveMeters, meetMeters: meet, road: found.road, leg: found.leg,
-          addedSeconds: found.leg.durationSeconds - seconds(found.leaveMeters, until),
-          addedMeters: found.leg.distanceMeters - (until - found.leaveMeters),
-          closureChecked: closuresChecked(candidate), skips: leftOut(intent, navigation.remainingStopIds, line, chain, found.leaveMeters, until, found.leg), surface: surfaceOf(found.leg), checkedAtMs: Date.parse(now()),
-        };
-        const worthIt = ask.kind === "home" ? -result.addedSeconds >= MIN_SAVED_SECONDS : result.addedMeters <= MAX_ADDED_METERS;
-        // What cannot be joined to the ride exactly is never offered.
-        return worthIt && rideOnWay(planned, Math.max(0, result.leaveMeters - 500), result) !== null ? deepFreeze(result) : null;
-      };
+      const worthIt = ask.kind === "home" ? -result.addedSeconds >= MIN_SAVED_SECONDS : result.addedMeters <= MAX_ADDED_METERS;
+      // What cannot be joined to the ride exactly is never offered.
+      return worthIt && rideOnWay(planned, Math.max(0, result.leaveMeters - 500), result) !== null ? deepFreeze(result) : null;
+    };
 
-      if (ask.kind === "home") {
-        // Often the quickest way home is to turn round on the spot. Nobody is told to do that:
-        // with the road behind shut off it has to be a junction ahead, here or a little further on.
-        for (const [name, on, shut] of [["home", 0, false], ["home-ahead", 0, true], ["home-further", FURTHER_METERS, true]] as const) {
-          const from = offTurn(Math.min(ask.atMeters + on, total - FURTHER_METERS), -BEFORE_TURN_METERS * 3);
-          const found = await way(name, from, null, shut ? [squareAround(pointAlong(line, chain, Math.max(0, from - BEHIND_METERS)).coordinate)] : []);
-          if (found !== "turns-round") return found;
-        }
-        return null;
-      }
-      const earliest = Math.max(0, route.alongMeters + REACTION_MIN_METERS);
-      for (const reach of REACHES) {
-        const [from, to] = [offTurn(Math.max(earliest, ask.fromMeters - reach), -BEFORE_TURN_METERS * 2), offTurn(Math.min(total - 300, ask.toMeters + reach), BEFORE_TURN_METERS)];
-        if (from >= ask.fromMeters || to <= ask.toMeters) continue;
-        const found = await way(`around-${reach}`, from, to, ask.avoid);
-        if (signal.aborted) return null;
-        if (found !== null && found !== "turns-round") return found;
+    if (ask.kind === "home") {
+      // Often the quickest way home is to turn round on the spot. Nobody is told to do that:
+      // with the road behind shut off it has to be a junction ahead, here or a little further on.
+      for (const [name, on, shut] of [["home", 0, false], ["home-ahead", 0, true], ["home-further", FURTHER_METERS, true]] as const) {
+        const from = offTurn(Math.min(ask.atMeters + on, total - FURTHER_METERS), -BEFORE_TURN_METERS * 3);
+        const found = await way(name, from, null, shut ? [squareAround(pointAlong(line, chain, Math.max(0, from - BEHIND_METERS)).coordinate)] : []);
+        if (found !== "turns-round") return found;
       }
       return null;
+    }
+    const earliest = Math.max(0, route.alongMeters + REACTION_MIN_METERS);
+    for (const reach of REACHES) {
+      const [from, to] = [offTurn(Math.max(earliest, ask.fromMeters - reach), -BEFORE_TURN_METERS * 2), offTurn(Math.min(total - 300, ask.toMeters + reach), BEFORE_TURN_METERS)];
+      if (from >= ask.fromMeters || to <= ask.toMeters) continue;
+      const found = await way(`around-${reach}`, from, to, ask.avoid);
+      if (signal.aborted) return null;
+      if (found !== null && found !== "turns-round") return found;
+    }
+    return null;
+  };
+
+  return {
+    find: async ({ navigation, route, ask, signal }) => look(await readRide(navigation), navigation.remainingStopIds, route, ask, signal),
+
+    async homes({ document, route, found, signal }) {
+      const whole = { ...route, alongMeters: 0 };
+      for (const ask of homeAsks(whole, 0)) {
+        const way = await look(document, document.intent.stops.map(({ id }) => id), whole, ask, signal).catch(() => null);
+        if (signal.aborted) return;
+        if (way !== null) found(way);
+      }
     },
 
     async take({ navigation, route, way }) {

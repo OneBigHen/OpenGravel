@@ -19,7 +19,7 @@ import type { RideFocusStore } from "@/ui/stores/ride-focus-store";
 /** An answer that takes longer than this is no use to a rider. */
 const ANSWER_MS = 6_000;
 
-export type RidePackLookup = Pick<RidePackService, "keptPackForLine">;
+export type RidePackLookup = Pick<RidePackService, "keptPackForLine"> & Partial<Pick<RidePackService, "keepWaysHome">>;
 
 export interface NoSignalRide {
   readonly noSignal: boolean;

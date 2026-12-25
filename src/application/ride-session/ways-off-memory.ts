@@ -28,6 +28,15 @@ export const nothingKnown = (routeKey: string, points: number): KnownAhead => ({
 
 const isWay = (way: WayOff | null): boolean => way === null || (Number.isFinite(way.leaveMeters) && Number.isFinite(way.checkedAtMs) && Array.isArray(way.skips) && Array.isArray(way.leg.geometry) && Array.isArray(way.leg.instructions));
 
+/** Two ways that leave the ride this close together are one. */
+const SAME_JUNCTION_METERS = 800;
+
+/** Ways home with others added, the nearest first; of two at one junction the added one is newer and stays. */
+export function withWaysHome(ways: readonly WayOff[], added: readonly WayOff[]): readonly WayOff[] {
+  const same = (first: WayOff, second: WayOff): boolean => Math.abs(first.leaveMeters - second.leaveMeters) < SAME_JUNCTION_METERS;
+  return [...ways.filter((way) => !added.some((newer) => same(way, newer))), ...added].sort((first, second) => first.leaveMeters - second.leaveMeters);
+}
+
 export function readAhead(routeKey: string, points: number): KnownAhead {
   try {
     const known = JSON.parse(window.localStorage.getItem(WAYS_OFF_STORAGE_KEY) ?? "null") as KnownAhead | null;

@@ -713,6 +713,7 @@ export function RideFocus({
   const roadAhead = useRoadAhead({
     store, stoodMinutes, routeKey: terminal === null ? guidedRouteId : null, rideId: navigation?.plan.rideId ?? null, line: availableRouteLine, surfaceRuns,
     onRoute, speedMps: navigation?.position.speedMps ?? null, noSignal: noSignalRide.noSignal, ...roadContext,
+    keptHomes: noSignalRide.kept?.waysHome, onHomes: (homes) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes).catch(() => undefined); },
   });
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
   const rideInterest = useRideInterest({

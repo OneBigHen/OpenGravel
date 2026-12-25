@@ -15,7 +15,7 @@ import { homeByOf, isOver, subscribeHomeBy } from "@/application/planner/home-by
 import { askRoads, roadsAskedAt } from "@/application/planner/road-gate";
 import { stoppingNotices, type LineCheck } from "@/application/route-intelligence/line-check";
 import { homeAsks, spotsAlong, stillAhead, turnOffAt, unpavedAhead, type WayOff, type WayOffAsk } from "@/application/ride-session/ways-off";
-import { keepAhead, readAhead, type KnownAhead } from "@/application/ride-session/ways-off-memory";
+import { keepAhead, readAhead, withWaysHome, type KnownAhead } from "@/application/ride-session/ways-off-memory";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
@@ -27,8 +27,6 @@ const ASK_EVERY_MS = 3 * 60_000;
 /** A way around is looked for this far ahead, and said this far ahead. */
 const LOOK_METERS = 30 * METERS_PER_MILE;
 export const SAY_METERS = 5 * METERS_PER_MILE;
-/** Two ways that leave the ride this close together are one. */
-const SAME_JUNCTION_METERS = 800;
 /** Nobody answered: asked again after this, and not for ever. */
 const AGAIN_MS = 60_000;
 const TRIES = 6;
@@ -72,7 +70,7 @@ export interface RoadAhead {
 
 const idOf = (routeKey: string, { fromMeters, toMeters }: { readonly fromMeters: number; readonly toMeters: number }): string => `${routeKey}:${Math.round(fromMeters)}-${Math.round(toMeters)}`;
 
-export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, alongMeters, onRoute, speedMps, remainingSeconds, stoodMinutes, nowMs, noSignal }: {
+export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, alongMeters, onRoute, speedMps, remainingSeconds, stoodMinutes, nowMs, noSignal, keptHomes, onHomes }: {
   readonly store: StoreApi<RideFocusStore>;
   /** The route being followed; `null` when no ride is guided. */
   readonly routeKey: string | null;
@@ -88,6 +86,10 @@ export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, along
   /** The time of the last fix. */
   readonly nowMs: number | null;
   readonly noSignal: boolean;
+  /** Ways home stored with this ride before it was ridden; they stand in until the router has been asked today. */
+  readonly keptHomes?: readonly WayOff[] | undefined;
+  /** Told once when every place on this ride was asked about. */
+  readonly onHomes?: ((homes: readonly WayOff[]) => void) | undefined;
 }): RoadAhead {
   // Off the line for a moment nothing starts over: a ride counts as under way once it was on its line.
   const [begun, setBegun] = useState<string | null>(null);
@@ -136,7 +138,7 @@ export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, along
         if (stop.signal.aborted) return;
         if (way === undefined || ask.kind !== "home") { unanswered = true; continue; }
         learn((before) => ({ ...before, asked: [...before.asked, ask.atMeters],
-          homes: way === null || before.homes.some(({ leaveMeters }) => Math.abs(leaveMeters - way.leaveMeters) < SAME_JUNCTION_METERS) ? before.homes : [...before.homes, way].sort((first, second) => first.leaveMeters - second.leaveMeters) }));
+          homes: way === null ? before.homes : withWaysHome([way], before.homes) }));
       }
       if (!unanswered) learn((before) => ({ ...before, complete: true }));
       else if (tries > 1) timer = window.setTimeout(() => void look(tries - 1), AGAIN_MS);
@@ -145,6 +147,9 @@ export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, along
     timer = window.setTimeout(() => void look(TRIES), LOOK_AFTER_MS);
     return () => { stop.abort(); window.clearTimeout(timer); };
   }, [online, routeKey, allAsks, complete, store]);
+
+  const tellHomes = useEffectEvent(() => { if (known !== null) onHomes?.(known.homes); });
+  useEffect(() => { if (complete) tellHomes(); }, [complete, routeKey]);
 
   const along = alongMeters ?? 0;
   const blocks = check?.blocks ?? [];
@@ -199,7 +204,7 @@ export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, along
     id: idOf(routeKey, block), near: shutId !== null, inMeters: Math.max(0, block.fromMeters - along), message: notice?.message ?? null, prohibited: notice?.code === "access-prohibited", way: shutId === null ? "looking" : wayFor(shutId),
   };
 
-  const home = !riding || alongMeters === null ? null : known?.homes.find(reachable) ?? null;
+  const home = !riding || alongMeters === null ? null : known?.homes.find(reachable) ?? (complete ? undefined : keptHomes?.find(reachable)) ?? null;
 
   // A ride that ends somewhere else has no "home" to go back to.
   const loop = useMemo(() => line.length > 2 && homeAsks({ line }, 0).length > 0 && haversine(line[0]!, line.at(-1)!) < LOOP_METERS, [line]);

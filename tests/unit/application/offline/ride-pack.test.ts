@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createRidePackService,
@@ -16,6 +16,7 @@ import {
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteEvidence } from "@/domain/route/types";
 import type { LineFacts, LineTurns } from "@/application/planner/line-turns";
+import type { WayOff } from "@/application/ride-session/ways-off";
 
 /** A ~25 km wiggly line near Rothrock, with a long straight leg. */
 const LINE: readonly Coordinate[] = [
@@ -201,6 +202,61 @@ describe("keeping a ride", () => {
     expect(formatKeptSize(31_400_000)).toBe("31 MB");
     expect(formatKeptSize(812_000)).toBe("812 KB");
     expect(formatKeptSize(0)).toBe("0 MB");
+  });
+});
+
+describe("early ways home kept with a ride", () => {
+  const way = (leaveMeters: number, road = "Ridge Rd"): WayOff => ({
+    kind: "home", leaveMeters, meetMeters: null, road, leg: { geometry: [LINE[1]!, LINE[0]!], distanceMeters: 5_000, durationSeconds: 400, instructions: [] },
+    addedSeconds: -2_400, addedMeters: -9_000, closureChecked: true, skips: [], surface: null, checkedAtMs: 1,
+  });
+  const TURNED: LineTurns = { line: [...LINE], instructions: [{ text: "Turn left", distanceMeters: 100, durationSeconds: 10, type: "turn", geometryIndex: 2 }] };
+
+  it("are stored in order, one to a junction, and counted", async () => {
+    const service = createRidePackService({
+      loadRide: async (id) => ({ ...source(id), waysHome: async (ride, found) => { expect(ride.line).toBe(LINE); [way(9_000), way(3_000, "Mill Rd"), way(9_300, "Same corner")].forEach(found); } }),
+      tiles: fakeTiles(), packs: fakePacks(),
+    });
+    expect(await service.keepRide("ride_a")).toMatchObject({ status: "kept", waysHome: 2 });
+    expect((await service.keptPackForLine(LINE))?.waysHome?.map(({ road }) => road)).toEqual(["Mill Rd", "Ridge Rd"]);
+    expect((await service.keptRides())[0]?.waysHome).toBe(2);
+  });
+
+  it("never hold up the ride: those found in time are kept, and the ride without any", async () => {
+    let asked: AbortSignal | undefined;
+    const slow = createRidePackService({
+      loadRide: async (id) => ({ ...source(id), waysHome: (_ride, found, signal) => { asked = signal; found(way(3_000)); return new Promise(() => undefined); } }),
+      tiles: fakeTiles(), packs: fakePacks(), waysWaitMs: 20,
+    });
+    expect(await slow.keepRide("ride_a")).toMatchObject({ status: "kept", waysHome: 1 });
+    expect(asked?.aborted).toBe(true);
+    const failing = createRidePackService({ loadRide: async (id) => ({ ...source(id), waysHome: async () => { throw new Error("busy"); } }), tiles: fakeTiles(), packs: fakePacks() });
+    const outcome = await failing.keepRide("ride_a");
+    expect(outcome.status).toBe("kept");
+    expect(outcome).not.toHaveProperty("waysHome");
+  });
+
+  it("are looked for on a GPX once its turns are known, and not without them", async () => {
+    const waysHome = vi.fn<NonNullable<KeepSource["waysHome"]>>(async (_ride, found) => found(way(3_000)));
+    const gpx = (facts: LineFacts): KeepSource => ({ rideId: "gpx", title: "Friend", line: LINE, facts: async () => facts, waysHome });
+    const keep = (facts: LineFacts) => createRidePackService({ loadRide: async () => gpx(facts), tiles: fakeTiles(), packs: fakePacks() }).keepRide("gpx");
+    expect(await keep({ turns: null, evidence: null })).toMatchObject({ status: "kept", turns: false });
+    expect(waysHome).not.toHaveBeenCalled();
+    expect(await keep({ turns: TURNED, evidence: null })).toMatchObject({ turns: true, waysHome: 1 });
+    expect(waysHome.mock.calls[0]![0].instructions).toEqual(TURNED.instructions);
+  });
+
+  it("found again while riding, replace the ones at the same junctions; a ride let go does not come back", async () => {
+    const packs = fakePacks();
+    const service = createRidePackService({ loadRide: async (id) => source(id), tiles: fakeTiles(), packs });
+    await service.keepRide("ride_a");
+    await service.keepWaysHome(LINE, [way(3_000, "Mill Rd"), way(9_000)]);
+    await service.keepWaysHome(LINE, [way(9_100, "New Rd")]);
+    await service.keepWaysHome([...LINE].reverse(), [way(5_000, "Elsewhere")]);
+    expect(packs.rows.get("ride_a")!.waysHome?.map(({ road }) => road)).toEqual(["Mill Rd", "New Rd"]);
+    await service.dropRide("ride_a");
+    await service.keepWaysHome(LINE, [way(3_000)]);
+    expect(packs.rows.size).toBe(0);
   });
 });
 

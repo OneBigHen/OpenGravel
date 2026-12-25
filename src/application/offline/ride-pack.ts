@@ -23,6 +23,8 @@ import type { LineFacts, LineTurns } from "@/application/planner/line-turns";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteEvidence, RouteInstruction, SpeedLimitSpan } from "@/domain/route/types";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
+import type { WayOff } from "@/application/ride-session/ways-off";
+import { withWaysHome } from "@/application/ride-session/ways-off-memory";
 
 export const RIDE_PACK_MIN_ZOOM = 8;
 export const RIDE_PACK_MAX_ZOOM = 14;
@@ -184,6 +186,8 @@ export interface KeepSource {
   readonly speedLimits?: readonly SpeedLimitSpan[];
   /** Turns and surface for a line that has none of its own (a GPX), asked for while the map downloads. */
   readonly facts?: (signal: AbortSignal) => Promise<LineFacts | null>;
+  /** Early ways home along the ride, given one by one as they are found. */
+  readonly waysHome?: (ride: Pick<RidePackRecord, "line" | "instructions" | "surfaceRuns">, found: (way: WayOff) => void, signal: AbortSignal) => Promise<void>;
 }
 
 /** One kept ride on the device. */
@@ -201,6 +205,8 @@ export interface RidePackRecord {
   readonly turns?: LineTurns;
   /** Surface and road facts measured on this line, for one that came with none. */
   readonly evidence?: RouteEvidence;
+  /** Early ways home, the nearest first: asked for with signal, taken without. */
+  readonly waysHome?: readonly WayOff[];
   /** The tile URLs this ride needs, as `rideTilePath` gives them. */
   readonly tiles: readonly string[];
   /** Bytes of map stored for this ride (tiles shared with another ride count for both). */
@@ -214,6 +220,8 @@ export interface KeptRideSummary {
   readonly bytes: number;
   /** Whether its turns are on the device too, or only its map and line. */
   readonly turns: boolean;
+  /** How many early ways home are kept with it, when there are any. */
+  readonly waysHome?: number;
 }
 
 /** The tiles' half: Cache Storage in the browser. */
@@ -252,7 +260,7 @@ export class RideTileError extends Error {
 export type KeepFailure = "no-line" | "too-long" | "not-covered" | "storage-full" | "network" | "cancelled";
 
 export type KeepOutcome =
-  | { readonly status: "kept"; readonly bytes: number; readonly tiles: number; readonly turns: boolean }
+  | { readonly status: "kept"; readonly bytes: number; readonly tiles: number; readonly turns: boolean; readonly waysHome?: number }
   | { readonly status: "failed"; readonly reason: KeepFailure; readonly message: string };
 
 export interface KeepProgress {
@@ -261,6 +269,8 @@ export interface KeepProgress {
   readonly bytes: number;
   /** The map is on the device; only the turns are still asked for. */
   readonly turnsLeft?: boolean;
+  /** Only the ways home are still looked for. */
+  readonly waysLeft?: boolean;
 }
 
 export const KEEP_MESSAGES: Readonly<Record<KeepFailure, string>> = {
@@ -284,12 +294,15 @@ export interface RidePackServiceDeps {
   /** Downloads at once; a weak phone connection is not flooded. */
   readonly concurrency?: number;
   readonly turnsWaitMs?: number;
+  readonly waysWaitMs?: number;
 }
 
 /** A first guess at a tile's size, only to refuse a keep that cannot fit. */
 const ESTIMATED_TILE_BYTES = 40_000;
 /** Once the map is in, the turns get this much longer. The ride is worth keeping without them. */
 export const TURNS_WAIT_MS = 15_000;
+/** And the ways home this much longer; those found by then are kept. */
+export const WAYS_WAIT_MS = 15_000;
 /** An added point sits on the road between the line's own points, or it is another ride. */
 const ADDED_POINT_METERS = 3;
 
@@ -304,6 +317,8 @@ export interface RidePackService {
   keptPackForLine(line: readonly Coordinate[]): Promise<RidePackRecord | null>;
   /** Adds turns and surface found later to the ride kept on exactly this line, so they are there with no signal. */
   keepFacts(line: readonly Coordinate[], facts: LineFacts): Promise<void>;
+  /** Adds ways home found while riding to the ride kept on this line, for the next time. */
+  keepWaysHome(line: readonly Coordinate[], ways: readonly WayOff[]): Promise<void>;
 }
 
 /** A line read back from the router's answer has its points to about a centimetre. */
@@ -350,6 +365,8 @@ function hasTurns(pack: Pick<RidePackRecord, "instructions" | "turns">): boolean
   return (pack.instructions?.length ?? 0) > 0 || (pack.turns?.instructions.length ?? 0) > 0;
 }
 
+const waysOf = (pack: Pick<RidePackRecord, "waysHome">): { readonly waysHome?: number } => (pack.waysHome === undefined || pack.waysHome.length === 0 ? {} : { waysHome: pack.waysHome.length });
+
 /** The answer, or `null` once the rider stops waiting or `waitMs` is up. */
 async function withinTime<T>(answer: Promise<T | null>, waitMs: number, signal: AbortSignal | undefined): Promise<T | null> {
   if (signal?.aborted) return null;
@@ -367,7 +384,7 @@ async function withinTime<T>(answer: Promise<T | null>, waitMs: number, signal: 
 }
 
 const changed = new Set<() => void>();
-/** Told when a kept ride is given its turns after it was kept. */
+/** Told when a kept ride is given its turns, or more ways home, after it was kept. */
 export function onKeptTurns(listener: () => void): () => void {
   changed.add(listener);
   return () => { changed.delete(listener); };
@@ -423,6 +440,14 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       const stopAsking = (): void => asking.abort();
       options.signal?.addEventListener("abort", stopAsking, { once: true });
       const answer = source.facts === undefined || options.signal?.aborted ? null : source.facts(asking.signal).catch(() => null);
+      let waysHome: readonly WayOff[] = [];
+      const lookHome = async (line: readonly Coordinate[], instructions: readonly RouteInstruction[] | undefined): Promise<true> => {
+        if (instructions !== undefined) await source.waysHome?.({ line, instructions, ...(source.surfaceRuns === undefined ? {} : { surfaceRuns: source.surfaceRuns }) }, (way) => { waysHome = withWaysHome([way], waysHome); }, asking.signal).catch(() => undefined);
+        return true;
+      };
+      // A way home is joined to the ride's own turns: without them there is nothing to look for.
+      const homeLook = answer === null ? lookHome(source.line, source.instructions)
+        : answer.then((facts) => { const own = turnsOn(source.line, facts); return own === null ? true as const : lookHome(own.line, own.instructions); });
       const queue = [...tiles];
       const missingSet = new Set(missing);
       let failure: KeepFailure | null = null;
@@ -473,6 +498,10 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       const found = answer === null ? null : await withinTime(answer, deps.turnsWaitMs ?? TURNS_WAIT_MS, options.signal);
       // Turns on any other line would lead the rider somewhere they did not keep.
       const turns = turnsOn(source.line, found);
+      if (source.waysHome !== undefined && (turns !== null || source.instructions !== undefined)) {
+        options.onProgress?.({ done, total: tiles.length, bytes, waysLeft: true });
+        await withinTime(homeLook, deps.waysWaitMs ?? WAYS_WAIT_MS, options.signal);
+      }
       stopAsking();
       options.signal?.removeEventListener("abort", stopAsking);
       if (options.signal?.aborted) return giveUp("cancelled");
@@ -491,6 +520,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         ...(source.speedLimits === undefined ? {} : { speedLimits: source.speedLimits }),
         ...(turns === null ? {} : { turns }),
         ...(found?.evidence == null ? {} : { evidence: found.evidence }),
+        ...(waysHome.length === 0 ? {} : { waysHome }),
         tiles,
         bytes,
       };
@@ -504,7 +534,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         await (before === null ? deps.packs.delete(rideId) : deps.packs.put(before)).catch(() => undefined);
         return giveUp("cancelled");
       }
-      return { status: "kept", bytes: record.bytes, tiles: tiles.length, turns: hasTurns(record) };
+      return { status: "kept", bytes: record.bytes, tiles: tiles.length, turns: hasTurns(record), ...waysOf(record) };
     }),
 
     async dropRide(rideId) {
@@ -528,7 +558,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       const kept: KeptRideSummary[] = [];
       for (const pack of packs) {
         if (await complete(pack).catch(() => false)) {
-          kept.push({ rideId: pack.rideId, title: pack.title, keptAt: pack.keptAt, bytes: pack.bytes, turns: hasTurns(pack) });
+          kept.push({ rideId: pack.rideId, title: pack.title, keptAt: pack.keptAt, bytes: pack.bytes, turns: hasTurns(pack), ...waysOf(pack) });
         }
       }
       return kept.sort((a, b) => b.keptAt.localeCompare(a.keptAt));
@@ -554,6 +584,19 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         // Read again right before writing: a ride the rider just let go does not come back.
         if ((await deps.packs.get(pack.rideId))?.lineKey !== key) continue;
         await deps.packs.put({ ...pack, ...(turns === null ? {} : { turns }), ...(facts.evidence === null ? {} : { evidence: facts.evidence }) });
+        changed.forEach((listener) => listener());
+      }
+    },
+
+    async keepWaysHome(line, ways) {
+      if (ways.length === 0 || !validLine(line)) return;
+      const key = rideLineKey(line);
+      for (const { rideId, line: kept } of await deps.packs.list().catch(() => [] as readonly RidePackRecord[])) {
+        if (rideLineKey(kept) !== key && !isSameLineWithTurns(kept, line)) continue;
+        // Read again right before writing: a ride the rider just let go does not come back.
+        const pack = await deps.packs.get(rideId);
+        if (pack === null || pack.line.length !== kept.length) continue;
+        await deps.packs.put({ ...pack, waysHome: withWaysHome(pack.waysHome ?? [], ways) });
         changed.forEach((listener) => listener());
       }
     },

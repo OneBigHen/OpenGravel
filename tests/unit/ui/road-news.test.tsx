@@ -34,10 +34,10 @@ const say = vi.fn();
 const take = vi.fn();
 const store = { getState: () => ({ findWayOff: find }) } as never;
 
-interface Riding { readonly mile: number; readonly routeKey?: string; readonly noSignal?: boolean; readonly onRoute?: boolean; readonly runs?: readonly SurfaceRunSpan[]; readonly remainingSeconds?: number; readonly line?: readonly Coordinate[]; readonly stoodMinutes?: number | null }
-function Ride({ mile, routeKey = "route_a", noSignal = false, onRoute = true, runs = NO_RUNS, remainingSeconds = 3_600, line = LINE, stoodMinutes = null }: Riding) {
+interface Riding { readonly mile: number; readonly routeKey?: string; readonly noSignal?: boolean; readonly onRoute?: boolean; readonly runs?: readonly SurfaceRunSpan[]; readonly remainingSeconds?: number; readonly line?: readonly Coordinate[]; readonly stoodMinutes?: number | null; readonly keptHomes?: readonly WayOff[]; readonly onHomes?: (homes: readonly WayOff[]) => void }
+function Ride({ mile, routeKey = "route_a", noSignal = false, onRoute = true, runs = NO_RUNS, remainingSeconds = 3_600, line = LINE, stoodMinutes = null, keptHomes, onHomes }: Riding) {
   const context = { alongMeters: mile * MILE, remainingSeconds, nowMs: NOW };
-  const road = useRoadAhead({ store, routeKey, rideId: RIDE, line, surfaceRuns: runs, onRoute, speedMps: 20, stoodMinutes, noSignal, ...context });
+  const road = useRoadAhead({ store, routeKey, rideId: RIDE, line, surfaceRuns: runs, onRoute, speedMps: 20, stoodMinutes, noSignal, keptHomes, onHomes, ...context });
   const { news, rideOn } = useRoadNews({ road, context, say });
   return <>
     {news === null ? null : <RoadNewsCard news={news} busy={false} onTake={take} onRideOn={rideOn} />}
@@ -200,6 +200,29 @@ describe("an early way home", () => {
     again.rerender(<Ride mile={31} noSignal />);
     expect(screen.queryByTestId("road-row-home")).toBeNull();
     expect(find).not.toHaveBeenCalled();
+  });
+
+  it("stored with the ride before it was ridden, is there on a ride that starts with no signal, with its age", async () => {
+    const DAY = 86_400_000;
+    const keptHomes = [way("home", 12, { checkedAtMs: NOW - 3 * DAY }), way("home", 30, { road: "Church Rd", checkedAtMs: NOW - 3_600_000 })];
+    const view = render(<Ride mile={1} noSignal keptHomes={keptHomes} />);
+    await settle(1);
+    expect(screen.getByTestId("road-row-home")).toHaveTextContent("Ridge Rd in 11 mi · 40 min sooner · closures checked 3 days ago");
+    fireEvent.click(screen.getByTestId("road-row-home-take"));
+    expect(take).toHaveBeenCalledWith(keptHomes[0]);
+    view.rerender(<Ride mile={13} noSignal keptHomes={keptHomes} />);
+    expect(screen.getByTestId("road-row-home")).toHaveTextContent(/Church Rd in 17 mi · 40 min soonerTake it$/);
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it("asked about today, the stored ones are not used, and today's are handed over to be stored", async () => {
+    const onHomes = vi.fn();
+    let next = 0;
+    find.mockImplementation(async (ask) => (ask.kind === "home" ? [way("home", 20)][next++] ?? null : null));
+    render(<Ride mile={1} keptHomes={[way("home", 12, { road: "Old Rd" })]} onHomes={onHomes} />);
+    await settle(7_000);
+    expect(screen.getByTestId("road-row-home")).toHaveTextContent("Ridge Rd in 19 mi");
+    expect(onHomes.mock.calls).toEqual([[[expect.objectContaining({ leaveMeters: 20 * MILE })]]]);
   });
 
   it("is not offered past a road that is shut", async () => {

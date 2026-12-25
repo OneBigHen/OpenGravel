@@ -13,6 +13,7 @@ function service(overrides: Partial<RidePackService> = {}): RidePackService {
     rideIsKept: vi.fn().mockResolvedValue(false),
     keptRides: vi.fn().mockResolvedValue([]),
     keepFacts: async () => undefined,
+    keepWaysHome: async () => undefined,
     keptPackForLine: vi.fn().mockResolvedValue(null),
     ...overrides,
   };
@@ -37,6 +38,25 @@ describe("Keep for no signal", () => {
     fireEvent.click(toggle);
     expect(await screen.findByText("Kept, 31 MB: map, track and turns")).toBeInTheDocument();
     expect(toggle).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("counts the early ways home kept with it, and says when it is looking for them", async () => {
+    let done: () => void = () => undefined;
+    const packs = service({
+      rideIsKept: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true),
+      keepRide: vi.fn(async (_id, options) => {
+        options?.onProgress?.({ done: 150, total: 150, bytes: 1, waysLeft: true });
+        await new Promise<void>((resolve) => { done = resolve; });
+        return { status: "kept" as const, bytes: 31_000_000, tiles: 150, turns: true, waysHome: 3 };
+      }),
+    });
+    render(<KeepForNoSignal rideId="ride_a" service={packs} />);
+    const toggle = await screen.findByRole("switch", { name: "Keep for no signal" });
+    await vi.waitFor(() => expect(toggle).not.toBeDisabled());
+    fireEvent.click(toggle);
+    expect(await screen.findByText("Map and turns saved. Looking for early ways home…")).toBeInTheDocument();
+    done();
+    expect(await screen.findByText("Kept, 31 MB: map, track, turns and 3 early ways home")).toBeInTheDocument();
   });
 
   it("tapped again while it is still looked over, it is let go", async () => {
