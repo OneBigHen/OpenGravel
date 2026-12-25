@@ -104,6 +104,12 @@ test.describe("the rider's own roads", () => {
   });
 
   test("a saved road is one tap from loops along it, and Settings can forget it", async ({ page }) => {
+    await page.route("**/api/map-layers?*", async (route) => {
+      const [west, south, east, north] = new URL(route.request().url()).searchParams.get("bbox")!.split(",").map(Number) as [number, number, number, number];
+      const [lon, lat, reach] = [west + (east - west) * 0.7, south + (north - south) * 0.6, (east - west) * 0.03];
+      await route.fulfill({ json: { features: [{ id: "swamp", layerId: "great-roads", name: "Swamp Creek Road", detail: "Twisty · 4.1 mi", weight: 1000,
+        geometry: { type: "LineString", coordinates: [[lon - reach, lat], [lon, lat + reach / 3], [lon + reach, lat]] } }], unavailable: [] } });
+    });
     const { asked } = await open(page);
     await page.getByTestId("next-grip").click();
     const star = page.getByRole("button", { name: "Save River Rd" });
@@ -112,10 +118,15 @@ test.describe("the rider's own roads", () => {
     await star.click();
     await expect(star).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("next-road-told")).toContainText("River Rd saved");
-    await page.getByTestId("next-close").click();
+    await page.keyboard.press("Escape");
     await page.getByTestId("next-where-open").click();
     const saved = page.getByTestId("next-saved-roads").getByRole("button", { name: /^Find loops along River Rd/ });
     await expect(saved).toBeVisible();
+    // Good roads near the rider stand under the saved ones, not on them (seen on the first real list).
+    const near = page.getByTestId("next-good-roads");
+    await expect(near).toBeVisible();
+    const box = (await page.getByTestId("next-saved-roads").boundingBox())!;
+    expect((await near.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
     await saved.click();
     await expect(page.getByTestId("next-where")).toHaveCount(0);
     await expect.poll(() => (asked.at(-1)!.request.roadSpans ?? []).map(({ mode, direction }) => [mode, direction])).toEqual([["must", "either"]]);
