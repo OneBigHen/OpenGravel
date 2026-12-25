@@ -74,6 +74,8 @@ export interface ExplorePanelProps {
   readonly hiddenIds?: ReadonlySet<string>;
   /** The national ride library, once loaded. Absent or null renders Explore as it was. */
   readonly library?: RouteLibrary | null;
+  /** The catalog did not come: say so above the rider's own rides, with a way to ask again (#521). */
+  readonly catalogFailed?: { readonly onRetry: () => void };
 }
 
 /**
@@ -411,7 +413,7 @@ function anyFilterOn(query: ExploreQuery): boolean {
     || (query.types?.length ?? 0) > 0;
 }
 
-export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, mapboxToken, weekendBike, hiddenIds, library, things }: ExplorePanelProps) {
+export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, mapboxToken, weekendBike, hiddenIds, library, things, catalogFailed }: ExplorePanelProps) {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // Search, the distance chips and one Filters button; every other filter is
   // one press away in the sheet (phone) or popover (desktop).
@@ -1082,6 +1084,12 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
             </div>
           </section>
         ) : null}
+        {catalogFailed === undefined ? null : (
+          <p className="og-explore-status og-explore-status--error" role="alert" data-testid="explore-catalog-failed">
+            The library&apos;s rides didn&apos;t load. Your own rides are still here.{" "}
+            <button type="button" className="og-secondary" data-testid="explore-retry" onClick={catalogFailed.onRetry}>Try again</button>
+          </p>
+        )}
         {/* EX-05, FT-08: the "no personal rides" note only matters when the
             rider asked for their own rides; it never heads a list of catalog routes. */}
         {noPersonalRidesYet ? (

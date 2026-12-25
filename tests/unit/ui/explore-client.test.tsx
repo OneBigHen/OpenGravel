@@ -173,4 +173,25 @@ describe("Explore route page", () => {
     expect(screen.queryByRole("button", { name: "Add to library" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Export GPX" })).toBeNull();
   });
+
+  it("keeps the rider's own rides and offers a retry when the library's catalog fails (#521)", async () => {
+    const repository = createRideRepository();
+    const library = createLibraryService(repository, { now: () => "2026-10-06T12:00:00.000Z" });
+    await library.saveNamed(createRideDocument({ now: "2026-10-06T12:00:00.000Z" }), { title: "Own loop kept offline" });
+    let catalogUp = false;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "/api/catalog" && catalogUp) return Response.json({ count: 1, routes: [listRoute] });
+      return Response.json({ error: "busy" }, { status: 503 });
+    }));
+
+    render(<ExploreClient />);
+
+    expect(await screen.findByTestId("explore-catalog-failed")).toHaveTextContent(/your own rides are still here/i);
+    expect((await screen.findAllByText("Own loop kept offline", {}, { timeout: 4000 })).length).toBeGreaterThan(0);
+
+    catalogUp = true;
+    fireEvent.click(screen.getByTestId("explore-retry"));
+    await waitFor(() => expect(screen.queryByTestId("explore-catalog-failed")).toBeNull());
+    expect(await screen.findByText(ROUTE_NAME)).toBeInTheDocument();
+  });
 });

@@ -44,6 +44,8 @@ import { useUiLayout } from "@/ui/stores/ui-layout";
 // providers). Importing it through the wrapper keeps them out of the Explore
 // list's bundle and off its first interaction.
 const RouteDetail = dynamic(onDemand(() => import("./ExploreRouteDetail").then((mod) => mod.ExploreRouteDetail), "This ride needs a signal to open."), { loading: () => <RouteDetailSkeleton /> });
+/** How long the Library waits on the catalog before it shows the rider's own rides alone. */
+const CATALOG_TIMEOUT_MS = 10_000;
 
 export interface ExploreClientProps {
   readonly detailId?: string;
@@ -99,6 +101,9 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   const [detailAttempt, setDetailAttempt] = useState(0);
   const [hiddenIds] = useState<ReadonlySet<string>>(() => hiddenRouteIds());
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  /** Bumped by "Try again" when the catalog did not come (#521). */
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+  const retryCatalog = useCallback(() => { setStatus("loading"); setCatalogAttempt((value) => value + 1); }, []);
   /** The national ride library; `null` when this server has none, and Explore is as it always was. */
   const [routeLibrary, setRouteLibrary] = useState<RouteLibrary | null>(null);
   /** Explore waits briefly for the library so it does not jump, but never for long. */
@@ -133,7 +138,8 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
         // A route page only needs the saved rides to know whether to fetch its
         // own line, so it starts now instead of waiting on the whole catalog.
         setLibraryRides(rides);
-        const response = await fetch("/api/catalog", { cache: "no-cache" });
+        // One bar must not hold the list on its skeleton for ever (#521).
+        const response = await fetch("/api/catalog", { cache: "no-cache", signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS) });
         if (!response.ok) throw new Error("catalog-unavailable");
         const payload = await response.json() as { readonly routes?: readonly unknown[] };
         // The list only carries a card line, so it is flagged as incomplete: a
@@ -156,7 +162,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
       }
     })();
     return () => { active = false; };
-  }, [library]);
+  }, [library, catalogAttempt]);
 
   useEffect(() => {
     if (detailId === undefined || libraryRides === null) return;
@@ -269,11 +275,14 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   // A route page renders from its own fetch; only the list waits on the catalog.
   const routePageReady = detailId !== undefined && libraryRides !== null;
   if ((status === "loading" || (status === "ready" && !libraryWaited && detailId === undefined)) && !routePageReady) return detailId === undefined ? <ExploreLoading /> : <RouteDetailSkeleton />;
-  if (status === "error" && !routePageReady) {
+  // The rider's own rides are on this phone: a catalog that did not come never hides them (#521).
+  const catalogFailed = status === "error" && detailId === undefined && libraryRides !== null;
+  if (status === "error" && !routePageReady && !catalogFailed) {
     return (
       <main id="main" className="og-explore">
         <AppBar current="/explore" />
         <p className="og-explore-status og-explore-status--error" role="alert">Explore could not load. Check your connection and try again.</p>
+        <button type="button" className="og-secondary" data-testid="explore-retry" onClick={retryCatalog}>Try again</button>
       </main>
     );
   }
@@ -312,6 +321,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
       roadCandidates={roadCandidates}
       hiddenIds={hiddenIds}
       library={routeLibrary}
+      {...(catalogFailed ? { catalogFailed: { onRetry: retryCatalog } } : {})}
       {...(bike === null ? {} : { weekendBike: bike })}
       {...(mapboxToken === undefined ? {} : { mapboxToken })}
       {...(basemap === undefined
