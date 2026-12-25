@@ -2,6 +2,8 @@
 .og-next__pager { display: flex; gap: 6px; padding: 10px 16px 0; }
 .og-next .og-next__pager .og-next__card { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; min-height: 54px; padding: 7px 9px 8px; border-radius: var(--og-radius-control); }
 .og-next .og-next__pager .og-next__card[aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring); }
+/* The others are a hairline outline on the sheet, not filled blocks: only the picked ride has a fill. */
+.og-next .og-next__pager .og-next__card:not([aria-pressed="true"], .og-next__card--wait) { background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); }
 .og-next .og-next__pager .og-next__card--wait { animation: og-next-wait 1.4s ease-in-out infinite alternate; }
 .og-next .og-next__pager .og-next__card--wait { align-content: center; color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.25; }
 .og-next__pager .og-next__nums > :nth-child(n + 2) { letter-spacing: -0.025em; white-space: nowrap; }

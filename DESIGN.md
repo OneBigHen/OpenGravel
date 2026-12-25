@@ -147,7 +147,8 @@ the primary button.
   the glass fill, edge and soft shadow (§2) instead of solid slabs with a heavy shadow (no blur: at 96% fill it
   would not show), the weather pill too unless it warns. Start
   is the full-width pill §5 asks for. Save and Share are quiet round outlines beside it, so Start is the only solid
-  shape in the row. A chosen ride card wears the 1.5px ring (§2), not 2px. Colours, sizes and layout stay.
+  shape in the row. A chosen ride card wears the 1.5px ring (§2), not 2px, and is the only filled card: the
+  others, and the "Keep this road" chip until it is kept, are hairline outlines. Colours, sizes and layout stay.
 - 2026-12-22 The redesigned home, as a preview (`/?ui=next`, or Settings > More >
   New home). It opens with up to three loops from where the rider is: one
   question on top, one sheet, one Start, two places (Ride, Library). The locked
