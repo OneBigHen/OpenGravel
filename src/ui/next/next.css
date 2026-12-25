@@ -1,6 +1,5 @@
-/* The redesigned home. Colour jobs: copper is the button, plum the
-   ride, tan the gravel, amber a warning. Everything else is ink on paper.
-   Clipped, not hidden: the Tab key on a button below the edge would scroll the whole screen up to it. */
+/* Copper marks actions, plum the ride, tan the gravel and amber a warning.
+   Clip the page so tabbing below the edge cannot scroll the entire screen. */
 .og-next { position: fixed; inset: 0; overflow: hidden; overflow: clip; background: var(--og-bg); color: var(--og-ink); overscroll-behavior: none; --og-next-side: min(420px, 56vw); --og-next-tabs: calc(56px + max(var(--og-safe-bottom) - 8px, 0px)); }
 :root[data-og-classic-boot] :is(.og-next--home, [data-layout="next"]) { opacity: 0; }
 .og-next__map { position: absolute; inset: 0; }
@@ -12,7 +11,8 @@
 .og-next__top { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 10px) 14px auto; display: flex; gap: 8px; transition: opacity var(--og-dur-base); }
 .og-next[data-sheet="full"] .og-next__top { opacity: 0; pointer-events: none; visibility: hidden; }
 .og-next .og-next__pill, .og-next .og-next__round { display: flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border: 1px solid var(--og-glass-edge); border-radius: var(--og-radius-pill); background: var(--og-glass); color: var(--og-ink); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); }
-/* Frosted glass over the live map (DESIGN §2). */ .og-next :is(.og-next__pill, .og-next__round, .og-next__sheet), .og-next__air .og-conditions__pill, .og-conditions__panel { -webkit-backdrop-filter: var(--og-glass-blur); backdrop-filter: var(--og-glass-blur); }
+.og-next__sheet::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background: var(--og-glass-dense); }
+.og-next :is(.og-next__pill, .og-next__round), .og-next__sheet::before, .og-next__air .og-conditions__pill, .og-conditions__panel { -webkit-backdrop-filter: var(--og-glass-blur); backdrop-filter: var(--og-glass-blur); }
 .og-next__top > :first-child { margin-right: auto; }
 .og-next .og-next__pill { min-width: 0; padding: 0 14px 0 16px; font-weight: 700; text-decoration: none; }
 .og-next__pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -23,7 +23,7 @@
 .og-next__resume { position: absolute; z-index: var(--og-z-map-ui); inset: calc(var(--og-safe-top) + 72px) 14px auto; padding: 14px 18px; border-radius: var(--og-radius-card); background: var(--og-ink); color: var(--og-surface); font-weight: 700; text-decoration: none; box-shadow: var(--og-shadow-float); }
 button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 48px; padding: 0 18px; border-radius: var(--og-radius-pill); color: var(--og-surface); font-weight: 700; }
 .og-next__resume span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.og-next__sheet { position: absolute; z-index: var(--og-z-sheet); inset: calc(var(--og-safe-top) + 12px) 0 0; display: flex; flex-direction: column; border: 1px solid var(--og-glass-edge); border-bottom: 0; border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0; background: var(--og-glass-dense); box-shadow: var(--og-glass-highlight), var(--og-shadow-sheet); transform: translateY(var(--og-next-y, calc(100% - 182px - var(--og-safe-bottom)))); transition: transform calc(var(--og-dur-base) * 1.5) var(--og-ease); }
+.og-next__sheet { position: absolute; z-index: var(--og-z-sheet); inset: calc(var(--og-safe-top) + 12px) 0 0; display: flex; flex-direction: column; border: 1px solid var(--og-glass-edge); border-bottom: 0; border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0; box-shadow: var(--og-glass-highlight), var(--og-shadow-sheet); transform: translateY(var(--og-next-y, calc(100% - 182px - var(--og-safe-bottom)))); transition: transform calc(var(--og-dur-base) * 1.5) var(--og-ease); }
 .og-next__sheet[data-dragging="true"] { transition: none; }
 /* A finger anywhere on the head moves the sheet: left to itself, a phone keeps an up or down swipe for scrolling. */
 .og-next__sheet > div:not(.og-next__more) { touch-action: pan-x; }

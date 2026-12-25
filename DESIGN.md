@@ -142,6 +142,8 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-25 The sheet’s glass sits on its own background layer. A filter on the sheet itself clipped the map controls in landscape and on desktop. The desktop home pictures now show Where to and the location arrow on the map.
+
 - 2026-12-25 Recovery on the home and Library. Keep a map retry visible, show failed saves and plans in the sheet, and leave saved rides available when the catalog fails. At phone widths a weather warning gives up its sky icon to leave room for Where to.
 
 - 2026-12-25 Glass and rounder corners (owner: "rounded corners, glass theme, sleek, super aesthetic", and no
