@@ -12,7 +12,8 @@ vi.mock("@/ui/map/PlannerMap", () => ({
 }));
 
 const coordinate = { lon: -75.4, lat: 40.1 };
-const lineTap: MapIntent = { type: "info-feature-click", featureId: "contour:200", coordinate };
+const lineTap: MapIntent = { type: "info-feature-click", featureId: "road-history:200", coordinate };
+const contourTap: MapIntent = { type: "info-feature-click", featureId: "contour:200", coordinate };
 const source = { id: "stub", load: async () => ({ features: [], rasters: [], freshness: [] }) } as unknown as MapLayersProps["source"];
 
 function show(inert: boolean): ReturnType<typeof vi.fn> {
@@ -34,4 +35,10 @@ it("places the point when the rider is tapping out points, even on top of a line
   const onIntent = show(true);
   act(() => tap(lineTap));
   expect(onIntent).toHaveBeenCalledExactlyOnceWith({ type: "map-click", coordinate });
+});
+
+it("treats a tap on a contour line as a tap on the map: no card for the ground's shading", () => {
+  const onIntent = show(false);
+  act(() => tap(contourTap));
+  expect(onIntent).toHaveBeenCalledWith({ type: "map-click", coordinate });
 });
