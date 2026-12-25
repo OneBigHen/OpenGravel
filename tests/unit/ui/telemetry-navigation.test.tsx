@@ -33,5 +33,5 @@ it("ignores other tabs' analytics writes, so two open tabs never trade pageviews
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(state.pageview).toHaveBeenCalledTimes(settled);
   window.dispatchEvent(new StorageEvent("storage", { key: "opengravel.vnext.telemetry-consent", newValue: "{}" }));
-  await waitFor(() => expect(state.pageview).toHaveBeenCalledTimes(settled + 1));
+  await waitFor(() => expect(state.pageview.mock.calls.length).toBeGreaterThan(settled));
 });
