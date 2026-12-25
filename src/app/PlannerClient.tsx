@@ -191,7 +191,7 @@ export function PlannerClient({
     () => createPlannerLibraryService(repository, geometryStore),
     [repository, geometryStore],
   );
-  const ridePacks = useMemo(() => createBrowserRidePackService(libraryService), [libraryService]);
+  const ridePacks = useMemo(() => createBrowserRidePackService(libraryService, { rides: repository, geometry: geometryStore }), [libraryService, repository, geometryStore]);
   // Weather (NWS), live traffic and local recorded-road layers for the route briefing.
   const preparationProviders = useMemo(
     () => createAppPreparationProviders(assetBasePath, {

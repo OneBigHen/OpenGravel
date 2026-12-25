@@ -46,7 +46,7 @@ export function RidesClient({ mapboxToken }: { readonly mapboxToken?: string } =
     }),
     [service],
   );
-  const ridePacks = useMemo(() => createBrowserRidePackService(service), [service]);
+  const ridePacks = useMemo(() => createBrowserRidePackService(service, { rides: repository, geometry: geometryStore }), [service, repository, geometryStore]);
   const milesFor = useMemo(() => createBrowserMiles(service, geometryStore), [service, geometryStore]);
   return <RidesLibrary
     milesFor={milesFor}

@@ -89,6 +89,22 @@ describe("an early way home", () => {
     expect(requests[0]!.stops).toEqual([]);
   });
 
+  it("is looked for along a whole ride before it is ridden, past a place nobody answers for", async () => {
+    let asked = 0;
+    const { ways, requests } = setUp(({ origin }) => {
+      asked += 1;
+      if (asked === 1) throw new Error("unreachable");
+      return [answer([[0, (origin.lat - 40.4) / KM_LAT], [0, 20], [8, 20], [8, 0], [0, 0]], ["North Road", "Ridge Road", "Cut Road", "Home Road"])];
+    });
+    const found: string[] = [];
+    // A recording has a line and no start of its own.
+    const recorded = { ...document, intent: { ...document.intent, start: null } };
+    await ways.homes({ document: recorded, route: { line: LINE, instructions: INSTRUCTIONS }, found: (way) => found.push(`${way.road} ${Math.round(way.leaveMeters / 1_000)}`), signal: new AbortController().signal });
+    expect(requests.length).toBeGreaterThan(3);
+    // Asked for from the ride's second place, on North Road; from the two after Cut Road this road is behind.
+    expect(found).toEqual(["Cut Road 28"]);
+  });
+
   it("is ridden without asking anybody: the ride as planned to the junction, then home", async () => {
     const { find, ways, geometry, requests } = setUp(homeFrom);
     const way = (await find({ kind: "home", atMeters: HOME_AT }))!;

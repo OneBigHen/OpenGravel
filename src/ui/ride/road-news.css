@@ -17,7 +17,6 @@
 .og-road-news button:first-child:not(:last-child) { flex-grow: 1.6; }
 .og-road-rows { margin: 0; padding: 0 var(--og-space-4); border-radius: var(--og-radius-card); background: var(--og-glass-well); list-style: none; }
 .og-road-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--og-space-3); min-height: 56px; padding: var(--og-space-2) 0; border-bottom: 1px solid var(--og-line); }
-button.og-road-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--og-space-3); min-height: 56px; padding: var(--og-space-2) 0; border-bottom: 1px solid var(--og-line); }
 .og-road-row:last-child { border-bottom: 0; }
 .og-road-row p { display: contents; }
 .og-road-row p > strong { grid-column: 1 / -1; }

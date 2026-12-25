@@ -688,7 +688,7 @@ describe("RidesLibrary", () => {
       dropRide: vi.fn(),
       rideIsKept: vi.fn().mockResolvedValue(true),
       keptRides: vi.fn().mockResolvedValue([{ rideId: saved.rideId, title: saved.title, keptAt: "2026-09-18T12:00:00.000Z", bytes: 2_700_000 }]),
-      keepFacts: vi.fn(), keptPackForLine: vi.fn(),
+      keepFacts: vi.fn(), keepWaysHome: vi.fn(), keptPackForLine: vi.fn(),
     };
     const { unmount } = render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([saved]) })} />);
     await expandDetails("Saved offline ride");

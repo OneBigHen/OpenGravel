@@ -45,10 +45,13 @@ const cost = (way: WayOff): string => {
 };
 /** Rounding between two measured pieces, not a road. */
 const TRACE_METERS = 5;
+/** A way kept for no signal can be older than the ride: how old is said from here on. */
+const OLD_CHECK_MS = 12 * 3_600_000;
+const daysAgo = (ms: number): string => { const days = Math.max(1, Math.round(ms / 86_400_000)); return days === 1 ? "a day ago" : `${days} days ago`; };
 /** What a way costs beyond its time: what it leaves out, what nobody looked at, and gravel. Never left out, never softened. */
-const caveats = (way: WayOff): readonly string[] => [
+const caveats = (way: WayOff, nowMs: number | null): readonly string[] => [
   ...way.skips.map((name) => `skips ${name}`),
-  ...(way.closureChecked ? [] : ["closures not checked"]),
+  ...(!way.closureChecked ? ["closures not checked"] : nowMs !== null && nowMs - way.checkedAtMs > OLD_CHECK_MS ? [`closures checked ${daysAgo(nowMs - way.checkedAtMs)}`] : []),
   ...(way.surface !== null && way.surface.unpavedMeters > TRACE_METERS ? [`${formatAway(way.surface.unpavedMeters)} unpaved`] : []),
 ];
 
@@ -110,7 +113,7 @@ export function useRoadNews({ road, context, say }: { readonly road: RoadAhead; 
       tone: "shut",
       title: `${shut.prohibited ? "May be off limits" : "Reported closed"} ${inMiles(shut.inMeters)}`,
       reason: shut.message,
-      text: around === null ? NO_WAY[shut.way as NoWay] : [`${turnOf(around)} ${inMiles(leaveIn(around))}`, cost(around), ...caveats(around)].join(" · "),
+      text: around === null ? NO_WAY[shut.way as NoWay] : [`${turnOf(around)} ${inMiles(leaveIn(around))}`, cost(around), ...caveats(around, context.nowMs)].join(" · "),
       way: around,
       action: "Go around",
     };
@@ -120,7 +123,7 @@ export function useRoadNews({ road, context, say }: { readonly road: RoadAhead; 
       tone: "late",
       title: `${formatDuration(late.minutes * 60)} late for ${clockWords(late.at)}`,
       reason: null,
-      text: [`${turnOf(home, "The next way home")} ${inMiles(leaveIn(home))}`, ...(at === null ? [] : [`home ${at}`]), ...caveats(home)].join(" · "),
+      text: [`${turnOf(home, "The next way home")} ${inMiles(leaveIn(home))}`, ...(at === null ? [] : [`home ${at}`]), ...caveats(home, context.nowMs)].join(" · "),
       way: home,
       action: "Home early",
     };
@@ -169,20 +172,20 @@ export function RoadNewsRows({ road, context, noSignal, busy, onTake }: { readon
     <ul className="og-road-rows" data-testid="road-rows" aria-label="The road ahead">
       {shut !== null ? (
         <Row id="shut" title={`${shut.prohibited ? "May be off limits" : "Reported closed"} ${inMiles(shut.inMeters)}`}
-          detail={[!shut.near ? "a way around is looked for closer to it" : around === null ? NO_WAY[shut.way as NoWay] : [`${turnOf(around)} ${inMiles(around.leaveMeters - along)}`, cost(around), ...caveats(around)].join(" · "), ...(asked === null ? [] : [asked])].join(" · ")}
+          detail={[!shut.near ? "a way around is looked for closer to it" : around === null ? NO_WAY[shut.way as NoWay] : [`${turnOf(around)} ${inMiles(around.leaveMeters - along)}`, cost(around), ...caveats(around, context.nowMs)].join(" · "), ...(asked === null ? [] : [asked])].join(" · ")}
           action={around === null ? undefined : "Go around"} busy={busy} onPress={around === null ? undefined : (): void => onTake(around)} />
       ) : (
         <Row id="roads" title={storedCheckedLine(check).text} detail={asked ?? (noSignal ? "needs signal" : "asking the road authorities")} />
       )}
       {home !== null ? (
         <Row id="home" title={at === null ? "Home early" : `Home early · ${at}`}
-          detail={[`${turnOf(home, "a turn")} ${inMiles(home.leaveMeters - along)}`, `${formatDuration(-home.addedSeconds)} sooner`, ...caveats(home)].join(" · ")}
+          detail={[`${turnOf(home, "a turn")} ${inMiles(home.leaveMeters - along)}`, `${formatDuration(-home.addedSeconds)} sooner`, ...caveats(home, context.nowMs)].join(" · ")}
           action="Take it" busy={busy} onPress={(): void => onTake(home)} />
       ) : homeLooking ? <Row id="home" title="Home early" detail="looking for a shorter way back" />
         : homeNone ? <Row id="home" title="No early way home" detail="none found that saves 15 min" /> : null}
       {unpaved === null ? null : (
         <Row id="unpaved" title={`Unpaved for ${formatDistance(unpaved.forMeters)} ${inMiles(unpaved.inMeters)}`}
-          detail={unpaved.way === "unasked" ? "as planned" : paved === null ? NO_WAY[unpaved.way as NoWay] : pavedWords(paved)}
+          detail={unpaved.way === "unasked" ? "as planned" : paved === null ? NO_WAY[unpaved.way as NoWay] : pavedWords(paved, context.nowMs)}
           action={unpaved.way === "unasked" ? (noSignal ? undefined : "Way around") : paved === null ? undefined : "Go around"} busy={busy}
           onPress={unpaved.way === "unasked" ? unpaved.look : paved === null ? undefined : (): void => onTake(paved)} />
       )}
@@ -191,10 +194,10 @@ export function RoadNewsRows({ road, context, noSignal, busy, onTake }: { readon
 }
 
 /** A way around the gravel, with exactly what is known of its own surface: "all paved" only when every foot of it was measured. */
-function pavedWords(way: WayOff): string {
+function pavedWords(way: WayOff, nowMs: number | null): string {
   const { surface } = way;
   const known = surface === null || surface.unknownMeters >= way.leg.distanceMeters * 0.9 ? ["surface unknown"]
     : surface.unpavedMeters <= TRACE_METERS && surface.unknownMeters <= TRACE_METERS ? ["all paved"]
       : surface.unknownMeters <= TRACE_METERS ? [] : [`${formatAway(surface.unknownMeters)} unknown surface`];
-  return [turnOf(way), cost(way), ...known, ...caveats(way)].join(" · ");
+  return [turnOf(way), cost(way), ...known, ...caveats(way, nowMs)].join(" · ");
 }

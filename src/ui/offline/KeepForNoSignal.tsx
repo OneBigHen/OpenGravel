@@ -19,8 +19,8 @@ import "./keep-for-no-signal.css";
 type KeepState =
   | { readonly kind: "checking" }
   | { readonly kind: "off"; readonly message: string | null }
-  | { readonly kind: "keeping"; readonly percent: number; readonly turnsLeft: boolean }
-  | { readonly kind: "kept"; readonly bytes: number; readonly turns: boolean };
+  | { readonly kind: "keeping"; readonly percent: number; readonly left?: "turns" | "ways" | undefined }
+  | { readonly kind: "kept"; readonly bytes: number; readonly turns: boolean; readonly waysHome?: number | undefined };
 
 export interface KeepForNoSignalProps {
   readonly rideId: string;
@@ -28,6 +28,9 @@ export interface KeepForNoSignalProps {
   /** Told when the ride becomes kept or stops being kept. */
   readonly onChange?: () => void;
 }
+
+const keptWords = (turns: boolean, waysHome: number): string =>
+  !turns ? "map and track, no turns yet" : waysHome === 0 ? "map, track and turns" : `map, track, turns and ${waysHome === 1 ? "an early way home" : `${waysHome} early ways home`}`;
 
 export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalProps) {
   const [state, setState] = useState<KeepState>({ kind: "checking" });
@@ -38,7 +41,7 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
     const stopListening = onKeptTurns(() => {
       void service.keptRides().then((rides) => {
         const summary = rides.find((ride) => ride.rideId === rideId);
-        if (live && summary !== undefined) setState((now) => (now.kind === "kept" ? { ...now, turns: summary.turns } : now));
+        if (live && summary !== undefined) setState((now) => (now.kind === "kept" ? { ...now, turns: summary.turns, waysHome: summary.waysHome } : now));
       }, () => undefined);
     });
     void (async () => {
@@ -46,7 +49,7 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
       if (!live) return;
       if (!kept) { setState({ kind: "off", message: null }); return; }
       const summary = (await service.keptRides()).find((ride) => ride.rideId === rideId);
-      if (live) setState(summary === undefined ? { kind: "off", message: null } : { kind: "kept", bytes: summary.bytes, turns: summary.turns });
+      if (live) setState(summary === undefined ? { kind: "off", message: null } : { kind: "kept", bytes: summary.bytes, turns: summary.turns, waysHome: summary.waysHome });
     })();
     return () => {
       live = false;
@@ -69,17 +72,17 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
     }
     const controller = new AbortController();
     abort.current = controller;
-    setState({ kind: "keeping", percent: 0, turnsLeft: false });
+    setState({ kind: "keeping", percent: 0 });
     const outcome = await service.keepRide(rideId, {
       signal: controller.signal,
-      onProgress: ({ done, total, turnsLeft = false }) => setState({ kind: "keeping", percent: total === 0 ? 0 : Math.floor((done / total) * 100), turnsLeft }),
+      onProgress: ({ done, total, turnsLeft, waysLeft }) => setState({ kind: "keeping", percent: total === 0 ? 0 : Math.floor((done / total) * 100), left: turnsLeft === true ? "turns" : waysLeft === true ? "ways" : undefined }),
     });
     const kept = outcome.status === "kept" && (await service.rideIsKept(rideId));
     // Tapped again while it was looked over: that tap meant stop.
     if (outcome.status === "kept" && controller.signal.aborted) await service.dropRide(rideId).catch(() => undefined);
     abort.current = null;
     if (kept && outcome.status === "kept" && !controller.signal.aborted) {
-      setState({ kind: "kept", bytes: outcome.bytes, turns: outcome.turns });
+      setState({ kind: "kept", bytes: outcome.bytes, turns: outcome.turns, waysHome: outcome.waysHome });
     } else {
       setState({ kind: "off", message: outcome.status === "failed" && outcome.reason !== "cancelled" ? outcome.message : null });
     }
@@ -88,8 +91,8 @@ export function KeepForNoSignal({ rideId, service, onChange }: KeepForNoSignalPr
 
   const on = state.kind === "kept" || state.kind === "keeping";
   const detail =
-    state.kind === "kept" ? `Kept, ${formatKeptSize(state.bytes)}: ${state.turns ? "map, track and turns" : "map and track, no turns yet"}`
-      : state.kind === "keeping" ? (state.turnsLeft ? "Map and track saved. Getting the turns…" : `Keeping… ${state.percent}%`)
+    state.kind === "kept" ? `Kept, ${formatKeptSize(state.bytes)}: ${keptWords(state.turns, state.waysHome ?? 0)}`
+      : state.kind === "keeping" ? (state.left === "turns" ? "Map and track saved. Getting the turns…" : state.left === "ways" ? "Map and turns saved. Looking for early ways home…" : `Keeping… ${state.percent}%`)
         : state.kind === "off" ? state.message
           : null;
 
