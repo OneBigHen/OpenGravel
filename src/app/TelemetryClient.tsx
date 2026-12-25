@@ -7,7 +7,7 @@ import { createTelemetryService } from "@/application/telemetry/telemetry-servic
 import type { TelemetryMode } from "@/application/telemetry/consent";
 import { TELEMETRY_INTENT_EVENT, type BrowserTelemetryIntent } from "@/infrastructure/telemetry/browser-event-bridge";
 import { createPostHogRuntime } from "@/infrastructure/telemetry/posthog-runtime";
-import { createLocalStorageTelemetryConsentStore, TELEMETRY_CONSENT_CHANGED_EVENT } from "@/infrastructure/telemetry/local-storage-consent-store";
+import { createLocalStorageTelemetryConsentStore, TELEMETRY_CONSENT_CHANGED_EVENT, TELEMETRY_CONSENT_STORAGE_KEY } from "@/infrastructure/telemetry/local-storage-consent-store";
 
 /** Hosted observability is composed here; never in the planner component. */
 export function TelemetryClient({ build, mode }: { readonly build: TelemetryBuildCorrelation; readonly mode: TelemetryMode }) {
@@ -54,15 +54,21 @@ export function TelemetryClient({ build, mode }: { readonly build: TelemetryBuil
       withdrawnInThisTab = (event as CustomEvent).detail?.status !== "acknowledged";
       sync();
     };
+    // Another tab changed the rider's consent (or cleared storage). Every other key is
+    // ignored: PostHog writes its own state to localStorage after each capture, so
+    // re-syncing on those would bounce pageviews between two open tabs forever (#514).
+    const storageChanged = (event: StorageEvent) => {
+      if (event.key === null || event.key === TELEMETRY_CONSENT_STORAGE_KEY) sync();
+    };
     sync();
     window.addEventListener("opengravel:telemetry-page-changed", sync);
-    window.addEventListener("storage", sync);
+    window.addEventListener("storage", storageChanged);
     window.addEventListener(TELEMETRY_CONSENT_CHANGED_EVENT, consentChanged);
     return () => {
       disposed = true;
       window.removeEventListener(TELEMETRY_INTENT_EVENT, receiveIntent);
       window.removeEventListener("opengravel:telemetry-page-changed", sync);
-      window.removeEventListener("storage", sync);
+      window.removeEventListener("storage", storageChanged);
       window.removeEventListener(TELEMETRY_CONSENT_CHANGED_EVENT, consentChanged);
       runtime.stop();
     };
