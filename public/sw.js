@@ -9,8 +9,8 @@ const absolute = (path) => new URL(path, self.location.origin).href;
 const isShell = (url) => ROUTES.includes(url.pathname);
 const isAsset = (url) => url.origin === self.location.origin && (
   url.pathname.startsWith(`${BASE}/_next/static/`) ||
-  url.pathname === `${BASE}/vendor/maplibre/maplibre-gl-worker.mjs` ||
-  url.pathname === `${BASE}/vendor/maplibre/maplibre-gl-shared.mjs`
+  // One file on purpose: Safari does not ask this worker for what another worker imports.
+  url.pathname === `${BASE}/vendor/maplibre/maplibre-gl-worker.mjs`
 );
 
 async function save(cache, key, response) {
@@ -76,6 +76,24 @@ async function assetResponse(request) {
   return response;
 }
 
+/* One bar can hold a request open for a minute without ever failing it, and the
+ * app would sit on its logo that long with a complete copy of itself on the phone.
+ * After one silence the next pages do not wait as long, until something answers. */
+const PATIENCE_MS = 3_000;
+const SHORT_PATIENCE_MS = 700;
+const SILENCE_LASTS_MS = 60_000;
+let silentAt = 0;
+
+async function inTime(answer) {
+  answer.catch(() => undefined);
+  let timer;
+  const late = new Promise((_, reject) => {
+    const wait = Date.now() - silentAt < SILENCE_LASTS_MS ? SHORT_PATIENCE_MS : PATIENCE_MS;
+    timer = setTimeout(() => { silentAt = Date.now(); reject(new Error("No answer")); }, wait);
+  });
+  try { return await Promise.race([answer, late]); } finally { clearTimeout(timer); }
+}
+
 async function shellResponse(request, url) {
   const cache = await caches.open(CACHE_NAME).catch(() => null);
   const rsc = request.headers.get("RSC") === "1";
@@ -83,14 +101,20 @@ async function shellResponse(request, url) {
   // request's URL + router Vary headers; the precached HTML contains the full
   // initial route payload for document navigations.
   const key = rsc ? request : absolute(url.pathname);
-  try {
+  const fromNetwork = (async () => {
     const response = await fetch(request);
     if (response.status >= 500) throw new Error("Shell server unavailable");
     const type = response.headers.get("content-type") ?? "";
     if (cache && response.ok && !response.redirected && (rsc ? type.includes("text/x-component") : type.includes("text/html"))) {
       try { await save(cache, key, response); } catch { /* Keep network response if storage is full. */ }
     }
+    silentAt = 0;
     return response;
+  })();
+  try {
+    // Only a page this phone holds is worth not waiting for. Without one, a slow answer is the only answer.
+    const held = await cache?.match(absolute(url.pathname)).catch(() => undefined);
+    return held ? await inTime(fromNetwork) : await fromNetwork;
   } catch {
     const cached = await cache?.match(key).catch(() => undefined);
     // An uncached Flight request makes Next fall back to a document load;

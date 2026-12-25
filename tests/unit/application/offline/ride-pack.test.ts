@@ -14,7 +14,8 @@ import {
   type RideTileStorePort,
 } from "@/application/offline/ride-pack";
 import type { Coordinate } from "@/domain/ride/types";
-import type { LineTurns } from "@/application/planner/line-turns";
+import type { RouteEvidence } from "@/domain/route/types";
+import type { LineFacts, LineTurns } from "@/application/planner/line-turns";
 
 /** A ~25 km wiggly line near Rothrock, with a long straight leg. */
 const LINE: readonly Coordinate[] = [
@@ -209,10 +210,12 @@ describe("a kept GPX and its turns", () => {
     line: [...LINE.slice(0, 2), { lon: -77.845, lat: 40.7325 }, ...LINE.slice(2)],
     instructions: [{ text: "Turn left", distanceMeters: 100, durationSeconds: 10, type: "turn", maneuver: "left", geometryIndex: 2 }],
   };
-  const bare = (turns?: KeepSource["turns"]): KeepSource => ({ rideId: "gpx", title: "Friend", line: LINE, ...(turns === undefined ? {} : { turns }) });
+  const SURFACE = { surfaceMix: { value: 1 } } as unknown as RouteEvidence;
+  const FACTS: LineFacts = { turns: TURNS, evidence: SURFACE };
+  const bare = (facts?: KeepSource["facts"]): KeepSource => ({ rideId: "gpx", title: "Friend", line: LINE, ...(facts === undefined ? {} : { facts }) });
 
   it("keeps the turns, and is still the same kept ride once Start has joined them to the line", async () => {
-    const service = createRidePackService({ loadRide: async () => bare(async () => TURNS), tiles: fakeTiles(), packs: fakePacks() });
+    const service = createRidePackService({ loadRide: async () => bare(async () => FACTS), tiles: fakeTiles(), packs: fakePacks() });
     expect((await service.keepRide("gpx")).status).toBe("kept");
     expect((await service.keptPackForLine(LINE))?.turns).toEqual(TURNS);
     expect((await service.keptPackForLine(TURNS.line))?.rideId).toBe("gpx");
@@ -227,9 +230,9 @@ describe("a kept GPX and its turns", () => {
 
   it("never keeps turns for another line, and knows its own from a rounded or a doubled-back one", async () => {
     const elsewhere: LineTurns = { ...TURNS, line: [...LINE.slice(0, 2), { lon: -77.845, lat: 40.76 }, ...LINE.slice(2)] };
-    const service = createRidePackService({ loadRide: async () => bare(async () => elsewhere), tiles: fakeTiles(), packs: fakePacks() });
+    const service = createRidePackService({ loadRide: async () => bare(async () => ({ turns: elsewhere, evidence: null })), tiles: fakeTiles(), packs: fakePacks() });
     expect(await service.keepRide("gpx")).toMatchObject({ status: "kept", turns: false });
-    await service.keepTurns(LINE, elsewhere);
+    await service.keepFacts(LINE, { turns: elsewhere, evidence: null });
     expect((await service.keptPackForLine(LINE))?.turns).toBeUndefined();
     const rounded = TURNS.line.map(({ lon, lat }) => ({ lon: lon + 0.0000002, lat: lat - 0.0000001 }));
     expect((await service.keptPackForLine(rounded))?.rideId).toBe("gpx");
@@ -245,7 +248,7 @@ describe("a kept GPX and its turns", () => {
     // The page was left and opened again: two services, one phone.
     const [first, second] = [
       createRidePackService({ loadRide: async () => bare(() => new Promise(() => undefined)), tiles, packs }),
-      createRidePackService({ loadRide: async () => bare(async () => TURNS), tiles, packs }),
+      createRidePackService({ loadRide: async () => bare(async () => FACTS), tiles, packs }),
     ];
     let again: ReturnType<typeof second.keepRide> | undefined;
     const outcome = await first.keepRide("gpx", { signal: stop.signal, onProgress: ({ turnsLeft }) => { if (turnsLeft) { stop.abort(); again = second.keepRide("gpx"); } } });
@@ -259,12 +262,12 @@ describe("a kept GPX and its turns", () => {
     const packs = fakePacks();
     const stop = new AbortController();
     let asked: AbortSignal | undefined;
-    let answer: (turns: LineTurns) => void = () => undefined;
+    let answer: (facts: LineFacts) => void = () => undefined;
     const service = createRidePackService({
       loadRide: async () => bare((signal) => { asked = signal; return new Promise((resolve) => { answer = resolve; }); }), tiles, packs,
     });
     const outcome = await service.keepRide("gpx", { signal: stop.signal, onProgress: ({ turnsLeft }) => { if (turnsLeft) stop.abort(); } });
-    answer(TURNS);
+    answer(FACTS);
     expect(outcome).toMatchObject({ status: "failed", reason: "cancelled" });
     expect(asked?.aborted).toBe(true);
     expect(packs.rows.size).toBe(0);
@@ -297,7 +300,19 @@ describe("a kept GPX and its turns", () => {
     const service = createRidePackService({ loadRide: async () => bare(async () => { throw new Error("busy"); }), tiles: fakeTiles(), packs: fakePacks() });
     expect((await service.keepRide("gpx")).status).toBe("kept");
     expect((await service.keptPackForLine(LINE))?.turns).toBeUndefined();
-    await service.keepTurns(LINE, TURNS);
-    expect((await service.keptPackForLine(LINE))?.turns).toEqual(TURNS);
+    expect((await service.keptPackForLine(LINE))?.evidence).toBeUndefined();
+    await service.keepFacts(LINE, FACTS);
+    expect(await service.keptPackForLine(LINE)).toMatchObject({ turns: TURNS, evidence: SURFACE });
+    // Turns that could not be had this time do not take away the ones on the phone.
+    await service.keepFacts(LINE, { turns: null, evidence: SURFACE });
+    expect(await service.keptPackForLine(LINE)).toMatchObject({ turns: TURNS, evidence: SURFACE });
+  });
+
+  it("keeps the surface that was measured, with or without turns", async () => {
+    for (const turns of [TURNS, null]) {
+      const service = createRidePackService({ loadRide: async () => bare(async () => ({ turns, evidence: SURFACE })), tiles: fakeTiles(), packs: fakePacks() });
+      expect(await service.keepRide("gpx")).toMatchObject({ status: "kept", turns: turns !== null });
+      expect((await service.keptPackForLine(LINE))?.evidence).toEqual(SURFACE);
+    }
   });
 });

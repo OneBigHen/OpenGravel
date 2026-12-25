@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Vendors MapLibre's worker module (and the shared chunk it imports) into
- * `public/vendor/maplibre`.
+ * Puts MapLibre's worker module and the shared chunk it imports into one file
+ * in `public/vendor/maplibre`.
  *
  * Why this exists: MapLibre GL v6 computes its worker URL from a *dynamic*
  * expression (`new URL(\`./${dev ? "maplibre-gl-worker-dev.mjs" : "maplibre-gl-worker.mjs"}\`,
@@ -11,43 +11,56 @@
  * both cases the map renders its background and every GeoJSON source silently
  * never finishes parsing — a blank-but-not-erroring map.
  *
- * Serving the two files from `public/` under their real names and registering
- * them with `maplibregl.setWorkerUrl` is bundler-independent and keeps the
- * renderer offline-capable. The files are committed, and
- * `tests/unit/infrastructure/maplibre/vendored-worker.test.ts` fails if they drift
- * from the installed `maplibre-gl`, so an upgrade cannot leave a stale worker
- * behind.
+ * Serving the worker from `public/` and registering it with
+ * `maplibregl.setWorkerUrl` is bundler-independent.
+ *
+ * One file, because Safari does not ask the service worker for what a module
+ * worker imports: with no signal the shared chunk was not found and a kept ride
+ * opened on a blank map (2026-12-25).
+ *
+ * The file is committed and starts with the hashes of what it was made from;
+ * `tests/unit/infrastructure/maplibre/vendored-worker.test.ts` fails if those
+ * drift from the installed `maplibre-gl`, so an upgrade cannot leave a stale
+ * worker behind.
  *
  * Usage: `npm run vendor:maplibre` (after changing the maplibre-gl version).
  */
 
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { build } from "esbuild";
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "node_modules", "maplibre-gl", "dist");
-const target = path.join(root, "public", "vendor", "maplibre");
+const target = path.join(root, "public", "vendor", "maplibre", "maplibre-gl-worker.mjs");
+const SOURCES = ["maplibre-gl-worker.mjs", "maplibre-gl-shared.mjs"];
 
-/** The files the worker entry needs, by their name *inside* the worker's imports. */
-export const VENDORED_FILES = ["maplibre-gl-worker.mjs", "maplibre-gl-shared.mjs"];
+const { version } = JSON.parse(readFileSync(path.join(dist, "..", "package.json"), "utf8"));
 
-mkdirSync(target, { recursive: true });
-
-const manifest = VENDORED_FILES.map((name) => {
-  const source = path.join(dist, name);
-  const bytes = readFileSync(source);
-  copyFileSync(source, path.join(target, name));
-  return { name, sha256: createHash("sha256").update(bytes).digest("hex") };
-});
-
-const version = JSON.parse(
-  readFileSync(path.join(root, "node_modules", "maplibre-gl", "package.json"), "utf8"),
-).version;
-
-console.log(`[vendor] maplibre-gl ${version}`);
-for (const entry of manifest) {
-  console.log(`[vendor] ${entry.name} sha256=${entry.sha256}`);
+/** The one file, as it should be for the installed version. */
+export async function workerInOneFile() {
+  const made = SOURCES.map((name) => ` * ${name} sha256=${createHash("sha256").update(readFileSync(path.join(dist, name))).digest("hex")}`);
+  const { outputFiles } = await build({
+    entryPoints: [path.join(dist, SOURCES[0])],
+    outfile: target,
+    write: false,
+    bundle: true,
+    format: "esm",
+    minify: true,
+    target: "esnext",
+    legalComments: "inline",
+    // MapLibre's own files carry source map links to files that are not served.
+    sourcemap: false,
+    banner: { js: [`/* maplibre-gl ${version}, one file made by scripts/vendor-maplibre-worker.mjs from`, ...made, " */"].join("\n") },
+  });
+  return outputFiles[0].text;
 }
-console.log(`[vendor] written to ${path.relative(root, target)}`);
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  mkdirSync(path.dirname(target), { recursive: true });
+  writeFileSync(target, await workerInOneFile());
+  console.log(`[vendor] maplibre-gl ${version} -> ${path.relative(root, target)}`);
+}

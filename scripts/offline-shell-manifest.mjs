@@ -11,7 +11,6 @@ export async function writeOfflineShellManifest(distDir, buildId) {
     .map((file) => `/_next/static/${join(file.parentPath, file.name).slice(staticDir.length + 1).replaceAll("\\", "/")}`)
     .sort();
   assets.push("/vendor/maplibre/maplibre-gl-worker.mjs");
-  assets.push("/vendor/maplibre/maplibre-gl-shared.mjs");
   const manifestDir = join(staticDir, "ogv-shell");
   await mkdir(manifestDir, { recursive: true });
   await writeFile(join(manifestDir, `${buildId}.json`), JSON.stringify({ buildId, assets }));

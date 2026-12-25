@@ -10,7 +10,8 @@ const server = serverUrl === undefined || serverUrl === ""
       }
       return {
         url: url.toString(),
-        allowNavigation: [url.host],
+        // Compared without a port: with one, every link would open in Safari.
+        allowNavigation: [url.hostname],
         errorPath: "offline.html",
       };
     })();

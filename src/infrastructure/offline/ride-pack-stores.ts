@@ -124,12 +124,14 @@ export async function readKeptTile(path: string): Promise<ArrayBuffer | null> {
   return hit === undefined ? null : hit.arrayBuffer();
 }
 
-/** Whether any ride's tiles are on this device at all. */
-export async function hasKeptTiles(): Promise<boolean> {
+/** Whether any ride's tiles are on this device at all, or any of `paths`. */
+export async function hasKeptTiles(paths?: readonly string[]): Promise<boolean> {
   if (typeof caches === "undefined") return false;
   try {
     if (!(await caches.has(RIDE_TILE_CACHE))) return false;
-    return (await (await caches.open(RIDE_TILE_CACHE)).keys()).length > 0;
+    const cache = await caches.open(RIDE_TILE_CACHE);
+    if (paths === undefined) return (await cache.keys()).length > 0;
+    return (await Promise.all(paths.map((path) => cache.match(path)))).some((hit) => hit !== undefined);
   } catch {
     return false;
   }

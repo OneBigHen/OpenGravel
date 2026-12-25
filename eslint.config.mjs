@@ -7,9 +7,9 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Generated output is never linted. The Playwright directories are produced by
   // `npm run test:e2e:critical` and contain the trace viewer's own bundles, and
-  // `public/vendor/maplibre` holds MapLibre's own worker build verbatim (see
-  // `scripts/vendor-maplibre-worker.mjs`) — vendored third-party bytes, kept
-  // byte-identical by a test rather than reformatted to satisfy our style rules.
+  // `public/vendor/maplibre` holds MapLibre's own worker build in one file (see
+  // `scripts/vendor-maplibre-worker.mjs`) — third-party code, held to
+  // the installed version by a test rather than reformatted to satisfy our style rules.
   globalIgnores([
     ".next/**",
     // Nested agent checkouts and browser artifacts are not this source tree.
