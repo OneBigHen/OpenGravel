@@ -128,8 +128,10 @@ export function RoutesHome({ rows, sources, origin, onNarrow, onLocate, location
 }
 
 /** The result list once the rider has narrowed the library: a title that says what is listed, the count, the rides. */
-export function RoutesResults({ title, rows, sources, origin, near, onClear }: {
+export function RoutesResults({ title, rows, sources, origin, near, onClear, empty = "Nothing matches that. Try fewer filters." }: {
   readonly title: string;
+  /** What an empty list says: worded for the search word or for the filters, whichever the rider used (#517). */
+  readonly empty?: string | null;
   readonly rows: readonly IndexRow[];
   readonly sources: readonly string[];
   readonly origin: readonly [number, number] | undefined;
@@ -154,7 +156,7 @@ export function RoutesResults({ title, rows, sources, origin, near, onClear }: {
         {note}
       </p>
       {rows.length === 0 ? (
-        <p className="og-explore__empty" role="status">Nothing matches that. Try fewer filters.</p>
+        empty === null ? null : <p className="og-explore__empty" role="status" data-testid="routes-results-empty">{empty}</p>
       ) : (
         <LibraryRows rows={rows} sources={sources} label={title} origin={origin} />
       )}

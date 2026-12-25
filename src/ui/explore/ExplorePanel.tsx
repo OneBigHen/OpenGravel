@@ -526,6 +526,10 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
   const noRidesAtAll = !hasCatalogEntries && !hasPersonalEntries && !libraryOn;
   const noPersonalRidesYet = !hasPersonalEntries && query.source === "personal";
   const noMatch = visibleEntries.length === 0 && !noRidesAtAll && !noPersonalRidesYet && libraryRows.length === 0;
+  const searchWord = (query.search ?? "").trim();
+  /** An empty list blames what the rider actually did: a search word, filters, or both. */
+  // One line says it (#517): the results list stays quiet while the notice below the filters speaks.
+  const emptyWords = anyFilterOn(query) ? "No rides match these filters." : searchWord === "" ? "Nothing matches that." : `No rides match \u201c${searchWord}\u201d.`;
 
   const filterCount = activeFilterCount(query);
   const regions = useMemo(() => [...new Set(entries.flatMap((entry) =>
@@ -1090,10 +1094,10 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
         {noMatch ? (
           // CL-04, EX-04, AQ-08: say it, announce it, and offer the way out.
           <p className="og-explore__empty" role="status" data-testid="explore-no-match">
-            No routes match these filters.{" "}
-            {anyFilterOn(query) || (query.search ?? "") !== "" ? (
+            {emptyWords}{" "}
+            {anyFilterOn(query) || searchWord !== "" ? (
               <button type="button" className="og-secondary og-explore__reset" data-testid="explore-clear-filters" onClick={clearFilters}>
-                Clear filters
+                {anyFilterOn(query) ? "Clear filters" : "Clear search"}
               </button>
             ) : null}
           </p>
@@ -1102,7 +1106,7 @@ export function ExplorePanel({ entries, roadCandidates = [], initialQuery, map, 
           <div className={map === undefined ? undefined : "og-explore__split"}>
             <div className="og-routes__col">
               {libraryOn && libraryNarrowed ? (
-                <RoutesResults title={resultsTitle(libraryFilter)} rows={libraryList} sources={library.sources} origin={hereOrigin} near={nearResult} onClear={() => clearFilters()} />
+                <RoutesResults title={resultsTitle(libraryFilter)} empty={noMatch ? null : emptyWords} rows={libraryList} sources={library.sources} origin={hereOrigin} near={nearResult} onClear={() => clearFilters()} />
               ) : null}
               {libraryOn && libraryNarrowed ? catalogList : null}
               {libraryOn && !libraryNarrowed ? (

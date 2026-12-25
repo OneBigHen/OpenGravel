@@ -627,7 +627,7 @@ describe("Explore UI", () => {
     // Asked for their own rides and has none: that is the honest reason, said
     // once, instead of a filter message about the published rides.
     expect(screen.getByText(/No personal rides yet/)).toBeInTheDocument();
-    expect(screen.queryByText("No routes match these filters.")).toBeNull();
+    expect(screen.queryByText("No rides match these filters.")).toBeNull();
   });
 
   it("shows an inline note when geolocation is denied", async () => {
@@ -1770,7 +1770,7 @@ describe("Explore UI", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Filter by distance" }), { target: { value: "short" } });
 
     const notice = screen.getByTestId("explore-no-match");
-    expect(notice).toHaveTextContent("No routes match these filters.");
+    expect(notice).toHaveTextContent("No rides match these filters.");
     fireEvent.click(screen.getByTestId("explore-clear-filters"));
     expect(screen.queryByTestId("explore-no-match")).toBeNull();
     expect(screen.getByRole("link", { name: new RegExp(entry.name) })).toBeInTheDocument();

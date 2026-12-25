@@ -195,6 +195,16 @@ describe("Explore across the country", () => {
     await waitFor(() => expect(screen.getByTestId("routes-pill")).toBeInTheDocument());
   });
 
+  it("says a search matched nothing once, in the rider's own word, with Clear search (#517)", async () => {
+    stubPhone(true);
+    window.history.replaceState({}, "", "/explore?search=zzqqxxy");
+    render(<ExplorePanel entries={[curated]} library={library(rows)} map={{ hostFactory: createStubMapHostFactory().factory, basemap: "empty", onOpen: vi.fn() }} />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzqqxxy" } });
+    await waitFor(() => expect(screen.getByTestId("explore-no-match")).toHaveTextContent("No rides match \u201czzqqxxy\u201d."));
+    expect(screen.queryByTestId("routes-results-empty")).toBeNull();
+    expect(screen.getByTestId("explore-clear-filters")).toHaveTextContent("Clear search");
+  });
+
   it("lists only what was in view when the pill says List", async () => {
     stubPhone(true);
     window.history.replaceState({}, "", "/explore?view=list&here=-84.5,35,-83,36");
