@@ -6,7 +6,7 @@ import { OFFLINE_SHELL_ROUTES } from "@/application/offline/shell-routes";
 const ORIGIN = "https://opengravel.test";
 const SOURCE = readFileSync("public/sw.js", "utf8");
 const absolute = (path: string) => new URL(path, ORIGIN).href;
-const ASSETS = ["/_next/static/chunks/lazy-123.js", "/_next/static/media/font-123.woff2", "/vendor/maplibre/maplibre-gl-worker.mjs", "/vendor/maplibre/maplibre-gl-shared.mjs"];
+const ASSETS = ["/_next/static/chunks/lazy-123.js", "/_next/static/media/font-123.woff2", "/vendor/maplibre/maplibre-gl-worker.mjs"];
 type Listener = (event: unknown) => void;
 
 /** Executes the shipped worker, mocking only the browser/network boundaries.
@@ -51,6 +51,8 @@ function worker(buildId = "build-123", base = "") {
       addEventListener: (name: string, listener: Listener) => listeners.set(name, listener),
     },
     caches, fetch: fetcher, URL, Headers, Response, Date,
+    // Read when they are called, so a test's own clock counts.
+    setTimeout: (run: () => void, wait: number) => setTimeout(run, wait), clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
   });
   async function lifecycle(name: "install" | "activate") {
     let done: Promise<unknown> | undefined;
@@ -114,6 +116,53 @@ describe("production app-shell service worker", () => {
     sw.fetcher.mockRejectedValue(new TypeError("No signal"));
     expect(await (await sw.request("/ride?rideId=saved-ride", { navigate: true }))!.text()).toBe("<html>/ride</html>");
     expect(await (await sw.request("/settings", { navigate: true }))!.text()).toBe("<html>/settings</html>");
+  });
+
+  it("opens from the phone when one bar never answers, and does not wait as long for the next page", async () => {
+    const sw = worker();
+    await sw.lifecycle("install");
+    vi.useFakeTimers();
+    try {
+      const silent = () => new Promise<Response>(() => undefined);
+      sw.fetcher.mockImplementation(silent);
+      const opened = sw.request("/", { navigate: true })!;
+      let answered = false;
+      void opened.then(() => { answered = true; });
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(answered).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(await (await opened).text()).toBe("<html>/</html>");
+      // Going to another page: the app asks for its data, then for the page itself.
+      const data = sw.request("/rides?_rsc=1", { rsc: true })!;
+      await vi.advanceTimersByTimeAsync(800);
+      expect((await data).status).toBe(503);
+      const page = sw.request("/rides", { navigate: true })!;
+      await vi.advanceTimersByTimeAsync(800);
+      expect(await (await page).text()).toBe("<html>/rides</html>");
+      // Something answers: the full wait is back.
+      sw.fetcher.mockResolvedValueOnce(new Response("fresh", { headers: { "content-type": "text/html" } }));
+      expect(await (await sw.request("/", { navigate: true }))!.text()).toBe("fresh");
+      const slow = sw.request("/", { navigate: true })!;
+      let early = false;
+      void slow.then(() => { early = true; });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(early).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits as long as it takes for a page the phone does not hold", async () => {
+    const sw = worker();
+    vi.useFakeTimers();
+    try {
+      sw.fetcher.mockImplementation(() => new Promise((resolve) => { setTimeout(() => resolve(new Response("slow", { headers: { "content-type": "text/html" } })), 20_000); }));
+      const page = sw.request("/", { navigate: true })!;
+      await vi.advanceTimersByTimeAsync(20_100);
+      expect(await (await page).text()).toBe("slow");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses network-first HTML, updates its fallback and falls back on server errors", async () => {

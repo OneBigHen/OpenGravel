@@ -19,7 +19,7 @@ it("includes lazy chunks, fonts, CSS and both MapLibre worker modules, excluding
       buildId: "test-build",
       assets: [
         "/_next/static/chunks/lazy-hash.js", "/_next/static/chunks/style-hash.css", "/_next/static/media/font-hash.woff2",
-        "/vendor/maplibre/maplibre-gl-worker.mjs", "/vendor/maplibre/maplibre-gl-shared.mjs",
+        "/vendor/maplibre/maplibre-gl-worker.mjs",
       ],
     });
   } finally {

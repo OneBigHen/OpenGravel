@@ -90,16 +90,15 @@ export const MAP_LOAD_REASON_ATTRIBUTE = "data-map-load-reason";
 export const MAP_ATTEMPT_CLASS = "og-map__attempt";
 
 /**
- * The two vendored MapLibre modules, at the paths the host registers.
+ * The vendored MapLibre worker, at the path the host registers.
  *
  * MapLibre builds its worker URL from a dynamic expression, so no bundler emits a
- * loadable worker chunk and the app serves these two files itself. A 404 here is
+ * loadable worker chunk and the app serves this file itself. A 404 here is
  * the silent failure the review found: the map draws its background, publishes
  * `data-basemap` and `data-map-scene`, and every GeoJSON source stays unparsed.
  */
 export const VENDORED_MAP_MODULES = [
   "/vendor/maplibre/maplibre-gl-worker.mjs",
-  "/vendor/maplibre/maplibre-gl-shared.mjs",
 ] as const;
 
 /** The design tokens the cartography draws routes with (12 §9, 05 §11). */
@@ -611,9 +610,9 @@ export async function expectHealthyMap(page: Page): Promise<void> {
 }
 
 /**
- * Fetches both vendored renderer modules and requires them to be served.
+ * Fetches the vendored renderer worker and requires it to be served.
  *
- * The browser gate has to ask for the files itself: a failing worker request is
+ * The browser gate has to ask for the file itself: a failing worker request is
  * invisible to the DOM (the map simply never finishes loading its sources), and a
  * prefixed deployment can serve the page while 404ing every asset under the
  * worker's relative path. A `200` whose body is the app's HTML shell is a 404

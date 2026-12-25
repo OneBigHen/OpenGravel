@@ -4,9 +4,8 @@
  *
  * The MapLibre worker is a vendored file (`public/vendor/maplibre`), not a
  * bundler chunk, so the renderer has to be told where it is served from. A
- * deployment behind a path prefix (`/preview`, `/ogv`) needs that prefix on both
- * the worker URL and the shared module the worker imports beside it, and the
- * *only* honest reading of a prefix is a normalized one: `prefix`, `/prefix` and
+ * deployment behind a path prefix (`/preview`, `/ogv`) needs that prefix on the
+ * worker URL, and the *only* honest reading of a prefix is a normalized one: `prefix`, `/prefix` and
  * `/prefix/` must all produce exactly one URL shape.
  *
  * Two failure modes are why this is a module with its own tests rather than a

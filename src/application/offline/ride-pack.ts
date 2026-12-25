@@ -19,9 +19,9 @@
  * storage or loses a tile says so and leaves the ride not kept.
  */
 
-import type { LineTurns } from "@/application/planner/line-turns";
+import type { LineFacts, LineTurns } from "@/application/planner/line-turns";
 import type { Coordinate } from "@/domain/ride/types";
-import type { RouteInstruction, SpeedLimitSpan } from "@/domain/route/types";
+import type { RouteEvidence, RouteInstruction, SpeedLimitSpan } from "@/domain/route/types";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
 
 export const RIDE_PACK_MIN_ZOOM = 8;
@@ -136,6 +136,22 @@ export function rideTilePath(tile: RideTile, basePath = ""): string {
   return `${basePath}${RIDE_TILE_PATH}/${tile.z}/${tile.x}/${tile.y}`;
 }
 
+/** The kept map's tiles around a view, one of which is on the phone when a kept ride runs there. */
+export function rideTilePathsAround(view: { readonly lat: number; readonly lon: number; readonly zoom: number }): readonly string[] {
+  const z = Math.min(RIDE_PACK_MAX_ZOOM, Math.max(RIDE_PACK_MIN_ZOOM, Math.floor(view.zoom)));
+  const n = 2 ** z;
+  const [cx, cy] = [Math.floor(tileX(view.lon, n)), Math.floor(tileY(view.lat, n))];
+  return [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => ({ z, x: cx + dx, y: cy + dy })))
+    .filter(({ x, y }) => x >= 0 && y >= 0 && x < n && y < n)
+    .map((tile) => rideTilePath(tile));
+}
+
+/** One small question our own server can answer, to learn whether anything gets through. */
+export function linkCheckPath(lat: number, lon: number, basePath = ""): string {
+  const n = 2 ** RIDE_PACK_MIN_ZOOM;
+  return rideTilePath({ z: RIDE_PACK_MIN_ZOOM, x: Math.floor(tileX(lon, n)), y: Math.floor(tileY(lat, n)) }, basePath);
+}
+
 /**
  * A short fingerprint of a line, so the ride screen can tell whether the line
  * it is following is a kept one. Exact coordinates, rounded to about a metre.
@@ -166,8 +182,8 @@ export interface KeepSource {
   readonly instructions?: readonly RouteInstruction[];
   readonly surfaceRuns?: readonly SurfaceRunSpan[];
   readonly speedLimits?: readonly SpeedLimitSpan[];
-  /** Turns for a line that has none of its own (a GPX), asked for while the map downloads. */
-  readonly turns?: (signal: AbortSignal) => Promise<LineTurns | null>;
+  /** Turns and surface for a line that has none of its own (a GPX), asked for while the map downloads. */
+  readonly facts?: (signal: AbortSignal) => Promise<LineFacts | null>;
 }
 
 /** One kept ride on the device. */
@@ -183,6 +199,8 @@ export interface RidePackRecord {
   readonly speedLimits?: readonly SpeedLimitSpan[];
   /** Turns found for a line that came with none, on that line with a point at each. */
   readonly turns?: LineTurns;
+  /** Surface and road facts measured on this line, for one that came with none. */
+  readonly evidence?: RouteEvidence;
   /** The tile URLs this ride needs, as `rideTilePath` gives them. */
   readonly tiles: readonly string[];
   /** Bytes of map stored for this ride (tiles shared with another ride count for both). */
@@ -284,8 +302,8 @@ export interface RidePackService {
   keptRides(): Promise<readonly KeptRideSummary[]>;
   /** The complete kept ride following exactly this line, if any. */
   keptPackForLine(line: readonly Coordinate[]): Promise<RidePackRecord | null>;
-  /** Adds turns found later to the ride kept on exactly this line, so they are there with no signal. */
-  keepTurns(line: readonly Coordinate[], turns: LineTurns): Promise<void>;
+  /** Adds turns and surface found later to the ride kept on exactly this line, so they are there with no signal. */
+  keepFacts(line: readonly Coordinate[], facts: LineFacts): Promise<void>;
 }
 
 /** A line read back from the router's answer has its points to about a centimetre. */
@@ -320,6 +338,11 @@ function ontoSegment(point: Coordinate, from: Coordinate, to: Coordinate): { rea
   const length = dx * dx + dy * dy;
   const share = length === 0 ? 0 : Math.min(1, Math.max(0, (px * dx + py * dy) / length));
   return { off: Math.hypot(px - dx * share, py - dy * share), along: Math.sqrt(length) * share };
+}
+
+/** The turns found, when they are on this very line. */
+function turnsOn(line: readonly Coordinate[], facts: LineFacts | null): LineTurns | null {
+  return facts?.turns != null && isSameLineWithTurns(line, facts.turns.line) ? facts.turns : null;
 }
 
 /** Whether a kept ride can call its turns with no signal. */
@@ -399,7 +422,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       const asking = new AbortController();
       const stopAsking = (): void => asking.abort();
       options.signal?.addEventListener("abort", stopAsking, { once: true });
-      const answer = source.turns === undefined || options.signal?.aborted ? null : source.turns(asking.signal).catch(() => null);
+      const answer = source.facts === undefined || options.signal?.aborted ? null : source.facts(asking.signal).catch(() => null);
       const queue = [...tiles];
       const missingSet = new Set(missing);
       let failure: KeepFailure | null = null;
@@ -449,7 +472,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       if (answer !== null) options.onProgress?.({ done, total: tiles.length, bytes, turnsLeft: true });
       const found = answer === null ? null : await withinTime(answer, deps.turnsWaitMs ?? TURNS_WAIT_MS, options.signal);
       // Turns on any other line would lead the rider somewhere they did not keep.
-      const turns = found !== null && isSameLineWithTurns(source.line, found.line) ? found : null;
+      const turns = turnsOn(source.line, found);
       stopAsking();
       options.signal?.removeEventListener("abort", stopAsking);
       if (options.signal?.aborted) return giveUp("cancelled");
@@ -467,6 +490,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         ...(source.surfaceRuns === undefined ? {} : { surfaceRuns: source.surfaceRuns }),
         ...(source.speedLimits === undefined ? {} : { speedLimits: source.speedLimits }),
         ...(turns === null ? {} : { turns }),
+        ...(found?.evidence == null ? {} : { evidence: found.evidence }),
         tiles,
         bytes,
       };
@@ -520,14 +544,16 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       return null;
     },
 
-    async keepTurns(line, turns) {
+    async keepFacts(line, facts) {
       if (!validLine(line)) return;
       const key = rideLineKey(line);
       for (const pack of await deps.packs.list().catch(() => [] as readonly RidePackRecord[])) {
-        if (pack.lineKey !== key || pack.instructions !== undefined || !isSameLineWithTurns(pack.line, turns.line)) continue;
+        if (pack.lineKey !== key || pack.instructions !== undefined) continue;
+        const turns = turnsOn(pack.line, facts);
+        if (turns === null && facts.evidence === null) continue;
         // Read again right before writing: a ride the rider just let go does not come back.
         if ((await deps.packs.get(pack.rideId))?.lineKey !== key) continue;
-        await deps.packs.put({ ...pack, turns });
+        await deps.packs.put({ ...pack, ...(turns === null ? {} : { turns }), ...(facts.evidence === null ? {} : { evidence: facts.evidence }) });
         changed.forEach((listener) => listener());
       }
     },

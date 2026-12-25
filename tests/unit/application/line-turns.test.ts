@@ -270,12 +270,23 @@ describe("Start with turns", () => {
   });
 
   it("uses the turns kept on the phone when there is no signal, and keeps the ones it finds", async () => {
-    const kept = { keptPackForLine: vi.fn(async () => ({ turns }) as never), keepTurns: vi.fn(async () => undefined) };
+    const kept = { keptPackForLine: vi.fn(async () => ({ turns, evidence }) as never), keepFacts: vi.fn(async () => undefined) };
     const offline = createStartWithTurns({ geometry: geometry(), kept, fetchFacts: async () => { throw new TypeError("offline"); } });
     expect(await offline.join(request)).toMatchObject({ routeGeometryRef: "geo_2", instructions: turns.instructions });
-    expect(kept.keepTurns).not.toHaveBeenCalled();
+    expect(kept.keepFacts).not.toHaveBeenCalled();
     await createStartWithTurns({ geometry: geometry(), kept, fetchFacts: async () => ({ turns, evidence: null }) }).join(request);
-    expect(kept.keepTurns).toHaveBeenCalledWith(LINE, turns);
+    expect(kept.keepFacts).toHaveBeenCalledWith(LINE, { turns, evidence: null });
+  });
+
+  it("says the surface it was kept with when there is no signal, or one bar that never answers", async () => {
+    const kept = { keptPackForLine: vi.fn(async () => ({ evidence }) as never), keepFacts: vi.fn(async () => undefined) };
+    for (const fetchFacts of [vi.fn(async () => { throw new TypeError("offline"); }), vi.fn(() => new Promise<null>(() => undefined))]) {
+      expect(await createStartWithTurns({ geometry: geometry(), kept, fetchFacts, waitMs: 20 }).measure("geo_1" as never)).toBe(evidence);
+      expect(fetchFacts).toHaveBeenCalledTimes(1);
+    }
+    // Nothing kept, nothing known: still unknown.
+    const bare = { ...kept, keptPackForLine: vi.fn(async () => null) };
+    expect(await createStartWithTurns({ geometry: geometry(), kept: bare, fetchFacts: async () => null }).measure("geo_1" as never)).toBeNull();
   });
 
   it("reads only a full answer", async () => {

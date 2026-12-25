@@ -12,7 +12,7 @@ function service(overrides: Partial<RidePackService> = {}): RidePackService {
     dropRide: vi.fn().mockResolvedValue(undefined),
     rideIsKept: vi.fn().mockResolvedValue(false),
     keptRides: vi.fn().mockResolvedValue([]),
-    keepTurns: async () => undefined,
+    keepFacts: async () => undefined,
     keptPackForLine: vi.fn().mockResolvedValue(null),
     ...overrides,
   };
