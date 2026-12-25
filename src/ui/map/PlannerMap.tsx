@@ -1161,6 +1161,9 @@ const POINT_ROWS = [
   { action: "info", label: "What's here?", path: "M12 11v6M12 7v1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" },
 ] as const;
 
+/** A thumb that rests still rolls this far; further is a drag. */
+const HOLD_DRAG_PX = 24;
+
 function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopDisabledReason, rows, names, onAction, onEmergency, onClose }: {
   readonly intent: PointMenuIntent;
   readonly scene: MapScene;
@@ -1235,9 +1238,20 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
     const outside = (event: PointerEvent): void => {
       if (!ref.current?.contains(event.target as Node)) onClose();
     };
+    // The holding finger went on to move the map: that was a drag, and the mark would stand on the wrong place.
+    const dragged = (event: PointerEvent): void => {
+      const map = container.current;
+      if (event.buttons === 0 || pressedInside.current || map === null || ref.current?.contains(event.target as Node)) return;
+      const bounds = map.getBoundingClientRect();
+      if (Math.hypot(event.clientX - bounds.left - intent.pixel.x, event.clientY - bounds.top - intent.pixel.y) > HOLD_DRAG_PX) onClose();
+    };
     window.addEventListener("pointerdown", outside);
-    return () => window.removeEventListener("pointerdown", outside);
-  }, [onClose]);
+    window.addEventListener("pointermove", dragged);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("pointermove", dragged);
+    };
+  }, [onClose, container, intent]);
 
   return (
     <>

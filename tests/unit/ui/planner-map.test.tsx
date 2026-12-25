@@ -842,6 +842,17 @@ describe("the map point menu", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("goes when the holding finger moves the map on, and stays under a thumb that only rests", async () => {
+    const { factory } = await renderMap({ onPointAction: vi.fn() });
+    act(() => factory.hosts[0]?.emit(press));
+    const move = (by: number, buttons: number) => fireEvent(document.body, new MouseEvent("pointermove", { bubbles: true, buttons, clientX: press.pixel.x + by, clientY: press.pixel.y }));
+    move(10, 1);
+    move(200, 0);
+    expect(screen.getByTestId("map-point-menu")).toBeVisible();
+    move(60, 1);
+    expect(screen.queryByTestId("map-point-menu")).toBeNull();
+  });
+
   it("opens the emergency card for the pressed point without editing the ride", async () => {
     const onPointAction = vi.fn();
     const { factory } = await renderMap({ onPointAction });
