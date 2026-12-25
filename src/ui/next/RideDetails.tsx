@@ -13,6 +13,8 @@ import { LeavePicker } from "@/ui/next/LeavePicker";
 import { NewToYou } from "@/ui/next/NewToYou";
 import { OtherWay } from "@/ui/next/OtherWay";
 import { surfaceLine } from "@/ui/next/RideCard";
+import { RoadsOnRide } from "@/ui/next/RoadMarks";
+import type { useRoadMarks } from "@/ui/next/useRoadMarks";
 import type { BackBy, ReadRides } from "@/ui/next/useFreshHome";
 import { PlannerElevationProfile } from "@/ui/planner/PlannerElevationProfile";
 import { PlannerFuelAlong } from "@/ui/planner/PlannerFuelAlong";
@@ -21,7 +23,7 @@ import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
 /** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel. */
-export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch, onTurnRound, readRides, onTakeHome, backBy }: {
+export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch, onTurnRound, readRides, onTakeHome, backBy, roads }: {
   readonly card: RouteCardVm;
   readonly route: PlannerActiveRoute;
   readonly document: RideDocument;
@@ -50,6 +52,8 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   /** Takes the ride with another way home; absent when this ride is not the planner's to change. */
   readonly onTakeHome: ((line: readonly Coordinate[]) => void) | undefined;
   readonly backBy: BackBy;
+  /** The rider's own roads, and marking one. */
+  readonly roads: Pick<ReturnType<typeof useRoadMarks>, "marks" | "mark" | "forget">;
 }) {
   const { bike } = document.intent;
   const range = bike.fuelRangeMiles;
@@ -91,6 +95,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
           <button key={kind} type="button" className="og-next__row og-next__row--jump" data-testid={`next-longest-${kind}`} onClick={() => onShowStretch(stretch)}>
             <i data-surface={kind} aria-hidden="true" /><span>{text}</span><Icon name="frame" /></button>
         ))}
+        <RoadsOnRide line={route.geometry} instructions={route.instructions} distanceMeters={card.distanceMeters} marks={roads.marks} onMark={roads.mark} onForget={roads.forget} onShow={onShowStretch} />
         <NewToYou document={document} route={route} readRides={readRides} onTake={onTakeHome} backBy={backBy} looseMeters={card.surfaceMeters === undefined ? null : card.surfaceMeters.gravel + card.surfaceMeters.dirt} />
       </section>
       {providers?.mapLayers === undefined ? null : (

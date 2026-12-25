@@ -11,8 +11,9 @@
 
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { RideRepositoryPort } from "@/application/persistence/ride-repository";
+import { ringsOffMarkedRoads } from "@/application/persistence/marked-road-repository";
 import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
-import type { ProviderCandidate, ProviderRouteRequest } from "@/application/planner/route-provider";
+import { MAX_PROVIDER_AVOID_RINGS, type ProviderCandidate, type ProviderRouteRequest } from "@/application/planner/route-provider";
 import { surfaceRunSpans } from "@/application/roads/engine-road-evidence";
 import { haversine } from "@/domain/geometry/analysis";
 import { isKeptStretch } from "@/domain/road/spans";
@@ -68,7 +69,8 @@ const REACHES: readonly number[] = [1_200, 4_000];
 const MIN_SAVED_SECONDS = 15 * 60;
 /** A way around that adds more than this is another ride. */
 const MAX_ADDED_METERS = 40_000;
-const MAX_RINGS = 14;
+/** Spots along one stretch to stay off. */
+const MAX_SPOTS = 12;
 /** A way that is back here on the ride so soon has turned round. */
 const BEHIND_METERS = 250;
 const FURTHER_METERS = 2_000;
@@ -189,7 +191,7 @@ export function unpavedAhead(runs: readonly { readonly from: number; readonly to
 export function spotsAlong(line: readonly Coordinate[], { fromMeters, toMeters }: { readonly fromMeters: number; readonly toMeters: number }): readonly (readonly Coordinate[])[] {
   const chain = chainage(line);
   const [from, to] = [fromMeters + 60, toMeters - 60];
-  const count = Math.max(1, Math.min(MAX_RINGS - 2, Math.ceil((to - from) / 250)));
+  const count = Math.max(1, Math.min(MAX_SPOTS, Math.ceil((to - from) / 250)));
   return Array.from({ length: count }, (_, index) => squareAround(pointAlong(line, chain, from + ((to - from) * (index + 0.5)) / count).coordinate));
 }
 
@@ -241,24 +243,34 @@ export function createWaysOff(deps: {
         { requestId: `way-off-${attempt}`, includeAlternatives: false, profileFor, extraAvoidRings: currentRiderReportRings(), resolveGeometry: async (ref) => (await deps.geometry.get(ref))?.payload ?? null },
       );
       if (!built.ok) throw new Error("A way could not be asked for on this ride's terms.");
+      const marks = ringsOffMarkedRoads({ places: [line[0]!, line.at(-1)!], ownLine: line });
       const turns = turnAlongs(planned, chain);
       const offTurn = (along: number, step: number): number => turns.reduce((at, turn) => (Math.abs(at - turn) < BEFORE_TURN_METERS ? turn + step : at), along);
       const seconds = plannedSecondsBetween(planned);
 
-      const way = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[]): Promise<WayOff | "turns-round" | null> => {
+      type Answer = WayOff | "turns-round" | "no-road" | null;
+      /** A way over a road the rider would rather not ride beats none at all; it is only asked for when there is no other. */
+      const way = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[]): Promise<Exclude<Answer, "no-road">> => {
+        const first = await wayOffRoads(name, from, meet, stayOff, marks);
+        if (marks.length === 0 || signal.aborted || !(first === "no-road" || (first === null && ask.kind === "around"))) return first === "no-road" ? null : first;
+        const second = await wayOffRoads(name, from, meet, stayOff, []);
+        return second === "no-road" ? null : second;
+      };
+      const wayOffRoads = async (name: string, from: number, meet: number | null, stayOff: readonly (readonly Coordinate[])[], alsoOff: readonly (readonly Coordinate[])[]): Promise<Answer> => {
         const [leave, target] = [pointAlong(line, chain, from), pointAlong(line, chain, meet ?? total)];
         const request = wayBetween(built.request, name, leave.coordinate, target.coordinate);
         deps.provider.beginAttempt({ rideId: navigation.plan.rideId, rideRevision: navigation.plan.rideRevision, planningGeneration: Date.now() });
         const candidate = await deps.provider.candidates({
           ...request,
           originHeadingDegrees: bearingOf(line[leave.segmentIndex]!, line[leave.segmentIndex + 1]!),
-          avoidPolygons: [...request.avoidPolygons, ...stayOff].slice(-MAX_RINGS),
+          avoidPolygons: [...[...request.avoidPolygons, ...alsoOff].slice(0, MAX_PROVIDER_AVOID_RINGS - stayOff.length), ...stayOff],
         }, signal).then(pickOf, (caught: unknown) => {
           // "There is no such road" is an answer. Silence is not, and is never passed off as one.
           if (NO_SUCH_WAY.has((caught as { readonly code?: unknown } | null)?.code)) return undefined;
           throw caught;
         });
-        if (candidate === undefined || signal.aborted) return null;
+        if (signal.aborted) return null;
+        if (candidate === undefined) return "no-road";
         const whole = measured(candidate);
         if (whole.geometry.length < 2 || haversine(whole.geometry[0]!, leave.coordinate) > ON_LINE_METERS) return null;
         const soon = pointAlong(whole.geometry, chainage(whole.geometry), BEHIND_METERS).coordinate;

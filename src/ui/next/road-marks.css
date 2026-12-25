@@ -1,0 +1,19 @@
+/* What was just done to a road, and its Undo: a pill with the button inside it. */
+.og-next .og-next__said { right: auto; display: flex; align-items: center; max-width: calc(100% - 28px); min-height: 48px; padding: 0 4px 0 18px; border-radius: var(--og-radius-card); }
+.og-next .og-next__said span { padding: 8px 0; white-space: normal; line-height: 1.25; }
+.og-next .og-next__said button { flex: none; min-width: 64px; min-height: 48px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* The ride's own roads: a tap shows one, the star saves it, the last button keeps rides off it. */
+.og-next__road-marks { margin-top: 14px; }
+.og-next__road-marks > div { display: flex; align-items: center; border-top: 1px solid var(--og-line); }
+.og-next .og-next__road-marks button { min-height: 48px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.og-next__road-marks button:first-child { display: flex; flex: 1; align-items: baseline; gap: 8px; min-width: 0; padding: 14px 0; font-weight: 700; text-align: left; }
+.og-next__road-marks span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.og-next__road-marks small { flex: none; font-size: var(--og-text-meta); font-weight: 600; color: var(--og-ink-2); font-variant-numeric: tabular-nums; }
+.og-next .og-next__road-marks .og-next__square { width: 48px; height: 48px; color: var(--og-ink-2); }
+.og-next .og-next__road-marks .og-next__square[aria-pressed="true"] { color: var(--og-route); }
+.og-next .og-next__road-marks [data-never][aria-pressed="true"] { color: var(--og-warn); }
+.og-next__road-marks [data-never][aria-pressed="true"] .og-next__icon { fill: none; stroke-width: 3; }
+.og-next__road-marks .og-next__told { margin: 0 0 10px; }
+.og-next__road-marks [data-tone="warn"] { color: var(--og-warn); font-weight: 700; }
+/* Where to?: the roads the rider saved, then the good ones near them. */
+.og-next__roads + .og-next__roads { grid-row: 7; }

@@ -425,6 +425,22 @@ function areaFeature(id: string, ring: readonly Coordinate[]): GraphHopperAreaFe
   };
 }
 
+/** Past this many, the small ones share one area: each named area costs the engine a rule on every road. */
+const MOST_NAMED_AVOID_AREAS = 16;
+
+function avoidAreaFeatures(rings: readonly (readonly Coordinate[])[]): readonly GraphHopperAreaFeature[] {
+  const named = rings.length > MOST_NAMED_AVOID_AREAS ? MOST_NAMED_AVOID_AREAS - 1 : rings.length;
+  const together = rings.slice(named);
+  return [
+    ...rings.slice(0, named).map((ring, index) => areaFeature(`opengravel_avoid_${index}`, closeRing(ring))),
+    ...(together.length === 0 ? [] : [{
+      type: "Feature" as const,
+      id: `opengravel_avoid_${named}`,
+      geometry: { type: "MultiPolygon" as const, coordinates: together.map((ring) => [closeRing(ring).map(({ lon, lat }) => [lon, lat] as const)]) },
+    }]),
+  ];
+}
+
 /**
  * Build the thin-corridor features for one span mode, numbering them from
  * `idOffset` so must and prefer spans share one id space (as the legacy lock
@@ -792,9 +808,7 @@ export function createGraphHopperRequest(
     spans.filter((span) => span.mode === "avoid"),
     mustFeatures.length + preferFeatures.length,
   );
-  const avoidFeatures = request.avoidPolygons.map((ring, index) =>
-    areaFeature(`opengravel_avoid_${index}`, closeRing(ring)),
-  );
+  const avoidFeatures = avoidAreaFeatures(request.avoidPolygons);
   // The drawn corridor as a band the route is held to (OGV-D-285). A round trip
   // carries no sketch (it is refused above), so the band is point-to-point only.
   const sketchBand = roundTrip === undefined

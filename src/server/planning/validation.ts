@@ -25,6 +25,7 @@ import type {
   ProviderSketch,
 } from "@/application/planner/route-provider";
 import {
+  MAX_PROVIDER_AVOID_RINGS,
   MAX_PROVIDER_ROAD_SPANS,
   MAX_PROVIDER_SKETCH_ANCHORS,
   MAX_PROVIDER_KEPT_LINE_POINTS,
@@ -56,7 +57,7 @@ export const MAX_SHAPING_POINTS = 32;
  */
 export const MAX_BODY_FIELDS = 8192;
 export const MAX_BODY_DEPTH = 6;
-export const MAX_POLYGON_RINGS = 16;
+export const MAX_POLYGON_RINGS = MAX_PROVIDER_AVOID_RINGS;
 export const MAX_POLYGON_POINTS = 2_000;
 export const MAX_PROFILE_LENGTH = 64;
 export const MAX_REQUEST_ID_LENGTH = 128;

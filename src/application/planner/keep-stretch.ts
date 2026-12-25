@@ -45,12 +45,12 @@ export interface KeepableStretch {
 
 interface SurfaceRunShare { readonly kind: string; readonly from: number; readonly to: number }
 
-interface RoadPiece { readonly name: string; readonly from: number; readonly to: number }
+export interface RoadPiece { readonly name: string; readonly from: number; readonly to: number }
 
 const plainName = (name: string | undefined): string => (name ?? "").replace(/\s*\(.*?\)/g, "").split(/[;,]/)[0]?.trim() ?? "";
 
 /** The roads of a ride in the order it takes them, each once per time it is ridden. */
-function piecesOf(chain: readonly number[], instructions: readonly RouteInstruction[] | undefined): readonly RoadPiece[] {
+export function piecesOf(chain: readonly number[], instructions: readonly RouteInstruction[] | undefined): readonly RoadPiece[] {
   const total = chain.at(-1) ?? 0;
   const starts = (instructions ?? []).flatMap((step) => {
     const at = step.geometryIndex === undefined ? undefined : chain[step.geometryIndex];

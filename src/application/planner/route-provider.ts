@@ -123,6 +123,9 @@ export interface ProviderRoadSpan {
  */
 export const MAX_PROVIDER_ROAD_SPANS = 8;
 
+/** The most rings a request may keep clear of: a rider's own areas, spots and roads. */
+export const MAX_PROVIDER_AVOID_RINGS = 120;
+
 /** The most anchors one span may carry: an entry, an exit, and bounded slack. */
 export const MAX_PROVIDER_SPAN_ANCHORS = 8;
 

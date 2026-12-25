@@ -1,7 +1,8 @@
 import type { Coordinate } from "@/domain/ride/types";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
+import { markRoad } from "@/application/persistence/marked-road-repository";
 import type { ProviderRouteRequest } from "@/application/planner/route-provider";
 import { keptLoss } from "@/application/planner/keep-stretch";
 import { createGuidedReroutePlanner, TURN_BACK_CHECK } from "@/application/ride-session/guided-reroute";
@@ -104,6 +105,37 @@ describe("createGuidedReroutePlanner", () => {
     expect(await planner.plan({ navigation: weak, signal: new AbortController().signal })).toEqual({ status: "unavailable", reason: "gps" });
     expect(await planner.plan({ navigation: navigation({ activity: "free" }), signal: new AbortController().signal })).toEqual({ status: "unavailable", reason: "not-guided" });
     expect(port.candidates).not.toHaveBeenCalled();
+  });
+});
+
+describe("createGuidedReroutePlanner: a road the rider never wants", () => {
+  afterEach(() => window.localStorage.clear());
+  const road: Coordinate[] = Array.from({ length: 41 }, (_, index) => ({ lon: -75.6, lat: 40.5 + index * 0.001 }));
+  const plan = async (first: "answered" | "no route" | "an error") => {
+    markRoad("never", "River Rd", road);
+    const port = provider();
+    const answer = port.candidates.getMockImplementation()!;
+    port.candidates.mockImplementation(async (request) => {
+      const result = await answer(request);
+      if (port.requests.length > 1 || first === "answered") return result;
+      if (first === "an error") throw new Error("No eligible route");
+      return { candidates: [] };
+    });
+    const planner = createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document })) } as never, geometry: createMemoryGeometryStore(), provider: port });
+    return { requests: port.requests, status: (await planner.plan({ navigation: navigation(), signal: new AbortController().signal })).status };
+  };
+
+  it("keeps the way back off it", async () => {
+    const { requests, status } = await plan("answered");
+    expect(status).toBe("planned");
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.avoidPolygons.length).toBeGreaterThan(5);
+  });
+  it.each(["no route", "an error"] as const)("never leaves the rider with no way back because of it, after %s", async (first) => {
+    const { requests, status } = await plan(first);
+    expect(status).toBe("planned");
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.avoidPolygons).toEqual([]);
   });
 });
 

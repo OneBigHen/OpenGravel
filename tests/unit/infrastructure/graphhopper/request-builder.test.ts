@@ -445,6 +445,20 @@ describe("GraphHopper request builder", () => {
     ).not.toHaveProperty("custom_model");
   });
 
+  it("puts the squares past the first few in one area, so a road ruled out costs one rule and not a hundred", () => {
+    const rings = Array.from({ length: 40 }, (_, index) => AVOID_RING.map(({ lon, lat }) => ({ lon: lon + index, lat })));
+    const model = createGraphHopperRequest(request({ avoidPolygons: rings }), { details: REQUESTED_DETAILS }).custom_model!;
+    const areas = model.areas!.features;
+    expect(areas).toHaveLength(16);
+    expect(areas[15]!.geometry).toMatchObject({ type: "MultiPolygon" });
+    expect(areas[15]!.geometry.coordinates).toHaveLength(25);
+    for (const area of areas) expect(model.priority).toContainEqual({ if: `in_${area.id}`, multiply_by: "0" });
+    // Every ring is still there, each closed.
+    const drawn = areas.flatMap(({ geometry }) => (geometry.type === "Polygon" ? [geometry.coordinates[0]!] : geometry.coordinates.map(([ring]) => ring!)));
+    expect(drawn).toHaveLength(40);
+    for (const ring of drawn) expect(ring.at(-1)).toEqual(ring[0]);
+  });
+
   it("maps avoid polygons to closed FeatureCollection areas with in_area rules", () => {
     const body = createGraphHopperRequest(request({ avoidPolygons: [AVOID_RING] }), {
       details: REQUESTED_DETAILS,

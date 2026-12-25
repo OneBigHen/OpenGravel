@@ -37,10 +37,11 @@ import type {
   SurfaceIntent,
   TimeIntent,
 } from "@/domain/ride/types";
-import type {
-  ProviderRoadSpan,
-  ProviderRouteRequest,
-  ProviderRouteOptions,
+import {
+  MAX_PROVIDER_AVOID_RINGS,
+  type ProviderRoadSpan,
+  type ProviderRouteRequest,
+  type ProviderRouteOptions,
 } from "./route-provider";
 
 /** The internal profile used until the profile policy lands (Task 2.2/3.1). */
@@ -416,9 +417,8 @@ export async function buildProviderRequest(
     }
   }
 
-  for (const ring of context.extraAvoidRings ?? []) {
-    avoidPolygons.push(ring.map(copyCoordinate));
-  }
+  // In the order given, as many as a request may carry: what the rider reported stands first.
+  avoidPolygons.push(...(context.extraAvoidRings ?? []).slice(0, Math.max(0, MAX_PROVIDER_AVOID_RINGS - avoidPolygons.length)).map((ring) => ring.map(copyCoordinate)));
 
   // Road spans are resolved here for the same reason avoid areas are: the
   // server holds no store, so the browser is the side that can turn a span's

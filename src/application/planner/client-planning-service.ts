@@ -31,6 +31,7 @@ import { getActivityMode } from "@/application/map/activity-mode";
  * the controller rather than counted twice, so the two can never disagree.
  */
 
+import { ringsOffMarkedRoads } from "@/application/persistence/marked-road-repository";
 import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
@@ -100,6 +101,8 @@ export interface ClientPlanningBeginInput {
    * it (a stop, its time): that same ride is the first answer (`keep-ride`).
    */
   readonly keepLine?: readonly Coordinate[];
+  /** The same question on other terms (a road ruled out), not a wish for other loops. */
+  readonly sameLoops?: boolean;
 }
 
 /** The surface a store container consumes. */
@@ -368,6 +371,7 @@ export function createClientPlanningService(
       profileFor: options.profileFor ?? ((intent) => getActivityMode() === "hike" ? "hike" : graphHopperProfileFor(intent)),
       includeAlternatives: options.includeAlternatives ?? true,
       riderReportRings: () => (getActivityMode() === "hike" ? [] : currentRiderReportRings()),
+      markedRoadRings: (places) => (getActivityMode() === "hike" ? [] : ringsOffMarkedRoads({ places })),
     },
     geometryStore,
     pipeline: createStubCandidatePipeline({
@@ -394,6 +398,7 @@ export function createClientPlanningService(
         intent: input.intent,
         versions: options.versions ?? DEFAULT_CLIENT_PLAN_VERSIONS,
         ...(input.keepLine === undefined ? {} : { keepLine: input.keepLine }),
+        ...(input.sameLoops === undefined ? {} : { sameLoops: input.sameLoops }),
       });
       // Ownership is moved synchronously inside `begin`, which is what makes
       // reading the generation back here the same generation the providers will

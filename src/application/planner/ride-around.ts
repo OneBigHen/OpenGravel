@@ -13,12 +13,13 @@ import { stoppingNotices, type LineBlock, type LineCheck } from "@/application/r
 import { wayBetween } from "@/application/ride-session/guided-reroute";
 import { angleBetween, bearingOf, chainage, legTurnsBack, nearestAlong, pointAlong, type LinePoint } from "@/application/ride-session/rejoin-splice";
 import { buildRerouteRequest } from "@/application/ride-session/reroute";
+import { ringsOffMarkedRoads } from "@/application/persistence/marked-road-repository";
 import { currentRiderReportRings } from "@/application/persistence/rider-report-repository";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate, RideIntent } from "@/domain/ride/types";
 import { profileFor } from "@/infrastructure/routing/graphhopper/profiles";
 
-import type { ProviderCandidate, ProviderRouteRequest } from "./route-provider";
+import { MAX_PROVIDER_AVOID_RINGS, type ProviderCandidate, type ProviderRouteRequest } from "./route-provider";
 
 /** The router is asked for a way from this far before the shut stretch to this far after it, then from further. */
 const REACHES: readonly number[] = [1_200, 4_000];
@@ -34,7 +35,6 @@ const TOGETHER_METERS = 1_000;
 export const MAX_WAYS_AROUND = 4;
 /** A way around longer than this is another ride. */
 const MAX_ADDED_METERS = 40_000;
-const MAX_RINGS = 14;
 
 export interface WayAround {
   readonly line: readonly Coordinate[];
@@ -126,10 +126,11 @@ export async function findWayAround(
   if (!built.ok) return null;
   const chain = chainage(line);
   const total = chain.at(-1)!;
+  const marks = ringsOffMarkedRoads({ places: [line[0]!, line.at(-1)!], ownLine: line });
   provider.beginAttempt({ rideId: "ride-around", rideRevision: 1, planningGeneration: 1 });
 
   /** One stretch, left and met again `reach` metres away on each side. */
-  async function replace(index: number, reach: number): Promise<Replacement | null> {
+  async function replace(index: number, reach: number, alsoOff: readonly (readonly Coordinate[])[]): Promise<Replacement | null> {
     const block = blocks[index]!;
     // Never back past the closure before, or on past the one after.
     const earliest = ((blocks[index - 1]?.toMeters ?? -block.fromMeters) + block.fromMeters) / 2;
@@ -140,7 +141,7 @@ export async function findWayAround(
     const answer = await provider.candidates({
       ...request,
       originHeadingDegrees: bearingOf(line[from.segmentIndex]!, line[from.segmentIndex + 1]!),
-      avoidPolygons: [...request.avoidPolygons, ...block.avoid].slice(-MAX_RINGS),
+      avoidPolygons: [...[...request.avoidPolygons, ...alsoOff].slice(0, MAX_PROVIDER_AVOID_RINGS - block.avoid.length), ...block.avoid],
     }, signal).catch(() => null);
     const candidate = answer?.candidates.find((entry) => entry.providerMetadata?.["bestRide"] === true) ?? answer?.candidates[0];
     const found = candidate === undefined ? null : trimmed(candidate, line, chain, block,
@@ -149,9 +150,12 @@ export async function findWayAround(
   }
 
   const chosen = await Promise.all(blocks.map(async (_, index) => {
-    for (const reach of REACHES) {
-      const found = await replace(index, reach);
-      if (found !== null) return found;
+    // A way over a road the rider would rather not ride beats none past a closed one.
+    for (const alsoOff of marks.length === 0 ? [marks] : [marks, []]) {
+      for (const reach of REACHES) {
+        const found = await replace(index, reach, alsoOff);
+        if (found !== null || signal.aborted) return found;
+      }
     }
     return null;
   }));
