@@ -91,6 +91,36 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("next-ask-open")).toContainText("1 h");
   });
 
+  test("a trip said in one line: the place is picked, then its stop, and the words go on changing it (#534)", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    const say = async (words: string): Promise<void> => {
+      await page.getByTestId("next-ask-open").click();
+      await page.getByTestId("next-say").fill(words);
+      await page.getByTestId("next-ask-go").click();
+    };
+    const where = page.getByTestId("next-where");
+    await say("take me to Hawk Mountain, the curvy way, then gas");
+    await expect(where.getByRole("combobox")).toHaveValue("Hawk Mountain");
+    const planned = page.waitForRequest((request) => request.url().endsWith("/api/route-plan"));
+    await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    expect((await planned).postData()).toContain("mostly-pavement");
+    await expect(page.getByTestId("next-ask-open")).toContainText("Hawk Mountain", { timeout: 20_000 });
+    await page.getByTestId("next-wanted-stop").click({ timeout: 20_000 });
+    await expect(where.getByRole("combobox")).toHaveValue("gas");
+    await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    await expect(where).toHaveCount(0);
+    await expect(page.getByTestId("next-wanted-stop")).toHaveCount(0);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    const dirt = page.waitForRequest((request) => request.url().endsWith("/api/route-plan"));
+    await say("more gravel");
+    expect((await dirt).postData()).toContain("dirt-preferred");
+    await expect(page.getByTestId("next-ask-open")).toContainText("Hawk Mountain", { timeout: 20_000 });
+    const without = page.waitForRequest((request) => request.url().endsWith("/api/route-plan"));
+    await say("skip the gas");
+    expect(((await without).postDataJSON() as { request: { stops?: unknown[] } }).request.stops ?? []).toHaveLength(0);
+  });
+
   test("says so when a ride starts somewhere else than the rider stands", async ({ page }) => {
     const notice = "Starts 0.2 mi away. The road at your start isn't open to motorcycles.";
     await page.route("**/api/route-plan", async (route) => {

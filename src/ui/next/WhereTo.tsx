@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { PlaceMatch } from "@/application/geocoding/place-search";
+import { chainage } from "@/application/ride-session/rejoin-splice";
 import type { Coordinate } from "@/domain/ride/types";
 import { GoodRoads, type GoodRoadsAsk } from "@/ui/next/GoodRoads";
 import { Icon } from "@/ui/next/icons";
@@ -27,6 +28,15 @@ const STOPS = [
   { label: "Moto shops", words: "motorcycle shop", mark: "moto" },
 ] as const satisfies readonly { readonly label: string; readonly words: string; readonly mark: Mark }[];
 
+/** What was already asked for in the rider's own words, looked up as it opens. */
+export interface Wanted {
+  readonly words: string;
+  /** "Around halfway": the nearest to the middle of the ride first. */
+  readonly halfway?: true;
+  /** Asked for in a town by name, so it is looked for there and not along the ride. */
+  readonly near?: string;
+}
+
 /** The ride on the map, which a place can become a stop of. */
 export interface JoinRide {
   readonly line: readonly Coordinate[];
@@ -34,8 +44,6 @@ export interface JoinRide {
   readonly first: boolean;
   /** The rider's own trip, not a loop the home offered: gas for it is a stop on the way. */
   readonly onTheWay?: boolean;
-  /** The kind of stop already asked for, looked up as it opens. */
-  readonly wanted?: string | undefined;
   readonly onJoin: (place: PlaceMatch) => void;
 }
 
@@ -51,7 +59,7 @@ export function townNamed(query: string, places: readonly PlaceMatch[]): PlaceMa
 }
 
 /** "Where to?": type a place or tap a kind of stop, pick one, and it is where the ride goes, or a stop on the one there is. */
-export function WhereTo({ search, from, saved, roads, ride, onGo, onClose }: {
+export function WhereTo({ search, from, saved, roads, ride, wanted: said, onGo, onClose }: {
   readonly search: ComposerPlaceSearch;
   /** Where the rider is, or where the ride starts. */
   readonly from: Coordinate | undefined;
@@ -60,12 +68,14 @@ export function WhereTo({ search, from, saved, roads, ride, onGo, onClose }: {
   /** Set while there is a ride for a road to go in. */
   readonly roads?: GoodRoadsAsk | undefined;
   readonly ride?: JoinRide | undefined;
+  readonly wanted?: Wanted | undefined;
   readonly onGo: (place: PlaceMatch) => void;
   readonly onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [stop, setStop] = useState<{ readonly text: string } | undefined>(undefined);
-  const wanted = useRef(ride?.wanted);
+  const [wanted] = useState(said);
+  const opening = useRef(wanted?.words);
   useEffect(() => {
     const dialog = ref.current;
     if (dialog === null) return;
@@ -73,7 +83,7 @@ export function WhereTo({ search, from, saved, roads, ride, onGo, onClose }: {
     else dialog.setAttribute("open", "");
     // A dialog focuses its first button; the rider came to type.
     dialog.querySelector("input")?.focus({ preventScroll: true });
-    const words = wanted.current;
+    const words = opening.current;
     if (words !== undefined) queueMicrotask(() => setStop({ text: words }));
   }, []);
   const near = from ?? search.bias;
@@ -89,8 +99,10 @@ export function WhereTo({ search, from, saved, roads, ride, onGo, onClose }: {
   const port = useMemo<typeof search.port>(() => ({
     search: async (query, options) => {
       setAsked(query);
-      if (line === undefined) return search.port.search(query, options);
-      const [along, anywhere] = await Promise.all([search.port.along?.(query, line, options) ?? null, search.port.search(query, options)]);
+      if (line === undefined || (wanted?.near !== undefined && query === wanted.words)) { if (line !== undefined) setOffRide(null); return search.port.search(query, options); }
+      const [found, anywhere] = await Promise.all([search.port.along?.(query, line, options) ?? null, search.port.search(query, options)]);
+      const middle = wanted?.halfway === true && query === wanted.words && found !== null ? chainage(line).at(-1)! / 2 : null;
+      const along = found === null || middle === null ? found : [...found].sort((a, b) => Math.abs((a.alongMeters ?? 0) - middle) - Math.abs((b.alongMeters ?? 0) - middle));
       // A town by that name is what was meant, not the shops named after it.
       const town = anywhere.status !== "ok" ? undefined : townNamed(query, anywhere.places);
       if (options?.signal?.aborted !== true) setOffRide(town !== undefined ? null : along === null ? "Could not look along this ride. Others:" : along.length === 0 ? "None on this ride that we know of. Others:" : null);
@@ -98,7 +110,7 @@ export function WhereTo({ search, from, saved, roads, ride, onGo, onClose }: {
       return { status: "ok", places: town === undefined ? along : [town, ...along.filter((place) => place.id !== town.id)] };
     },
     reverse: (at, options) => search.port.reverse(at, options),
-  }), [search.port, line]);
+  }), [search.port, line, wanted]);
   return (
     <dialog ref={ref} className="og-next__ask og-next__where" aria-label="Where to?" data-testid="next-where"
       onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>

@@ -2,7 +2,8 @@
  * "Two hours, some gravel, stop for coffee, back by five": a rider's own words
  * turned into the choices the home's question already has (#534). Plain rules,
  * on the phone, with no signal needed. What it does not understand it leaves
- * alone, and it never names a place or a road.
+ * alone. A place that is named is only ever words for the place search: the rider
+ * picks the real one.
  */
 
 import { nextClockTime } from "@/application/planner/home-by";
@@ -16,15 +17,29 @@ export interface SaidRide {
   readonly leaveAt?: string;
   /** An instant, or "dark" for the sunset. */
   readonly backBy?: string;
-  /** The first kind of stop that was asked for, in the words the place search knows. */
-  readonly stop?: SaidStop;
+  /** The kinds of stop that were asked for, in the order said. */
+  readonly stops?: readonly SaidStop[];
+  /** Somewhere to go, in the rider's words: the place search finds the real one. */
+  readonly to?: string;
+  /** "Skip the coffee": the kind of stop to take off, or "stop" for any, "all" for every one. */
+  readonly drop?: string;
+  readonly noTolls?: true;
   /** "Shorter", "longer": a step along the lengths on the list, from the ride there is. */
   readonly length?: "shorter" | "longer";
   /** "Less gravel": a step down from the kind of road there is. */
   readonly gravel?: "less";
 }
 
-export interface SaidStop { readonly label: string; readonly words: string; readonly icon: "coffee" | "gas" | "food" | "view" }
+export interface SaidStop {
+  readonly label: string;
+  /** What the place search is asked for. */
+  readonly words: string;
+  readonly icon: "coffee" | "gas" | "food" | "view";
+  /** "Around halfway": the ones nearest the middle of the ride come first. */
+  readonly halfway?: true;
+  /** "In Kempton": looked for there, whether or not the ride goes by. */
+  readonly near?: string;
+}
 
 const NUMBERS: Readonly<Record<string, number>> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, couple: 2,
@@ -41,9 +56,42 @@ const STOPS: readonly (readonly [RegExp, SaidStop])[] = [
   [/\b(?:overlooks?|views?|viewpoints?|scenic stops?)\b/, { label: "overlook", words: "overlooks", icon: "view" }],
 ];
 
+/** A place name ends where the next thing said begins. */
+const NAME_ENDS = /,|\b(?:and|then|with|for|via|by|before|after|but|please|leav(?:e|ing)|start(?:ing)?|stop(?:ping)?|back|home by|avoid(?:ing)?|without|no|on the way|along the way|halfway|tomorrow|today|tonight|this|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|at \d.*|the (?:curvy|twisty|scenic|long|fast(?:est)?|quick(?:est)?|dirt|gravel) way|in (?:\d|an? |the )|using|taking)\b/;
+const GO_TO = /\b(?:take (?:me|us)|bring (?:me|us)|get (?:me|us)|go|going|ride|riding|run|trip|head|heading|directions|navigate|route me)(?: (?:out|over|up|down))? to (.+)/;
+/** "To somewhere nice", "to the start", "to get gas": no place the search could know. */
+const NO_NAME = /^(?:some(?:where|place)?|any(?:where)?|a|an|be|do|get|see|find|the (?:start|end|finish)|where|my)\b/;
+const nameIn = (said: string): string | null => {
+  const name = said.split(NAME_ENDS)[0]!.replace(/^the /, "").trim();
+  return name.length < 2 || NO_NAME.test(said.trim()) || /^(?:coffee|gas|fuel|food|lunch|breakfast|dinner|eat|home)$/.test(name) ? null : name;
+};
+const titled = (name: string): string => name.replace(/(^|[ -])([a-z])/g, (_, gap: string, letter: string) => gap + letter.toUpperCase());
+
+const DROP = /\b(?:no|skip|drop|remove|cancel|lose|forget|without|don't need|take (?:off|out))(?: more)?(?: the| that| my| any| all)*(?: last| first)? (coffees?|cafe|gas|fuel|food|lunch|breakfast|dinner|overlooks?|views?|stops?)\b/;
+const NO_TOLLS = /\b(?:no|avoid|avoiding|without|skip|stay off)(?: the| any| all)* (?:toll(?: ?roads?|s)?|turnpikes?|pike)\b/;
+
+/** Each kind of stop once, in the order said, with where on the ride or in which town. */
+function stopsIn(said: string): readonly SaidStop[] {
+  const found = STOPS.flatMap(([says, stop]) => { const at = says.exec(said); return at === null ? [] : [{ stop, at: at.index, end: at.index + at[0].length }]; }).sort((a, b) => a.at - b.at);
+  return found.map(({ stop, at, end }, index) => {
+    const after = said.slice(end, found[index + 1]?.at);
+    const before = said.slice(Math.max(found[index - 1]?.end ?? 0, at - 24), at);
+    const place = /^(?: stop| break| shop| station| place)* (?:in|near|around|at) ([a-z].*)/.exec(after);
+    const near = place === null || /^(?:noon|midday|mid|half|about|around|night|lunch|sunset|sunrise|dark)/.test(place[1]!) || /^(?:the|[a-z]+ (?:hours?|minutes?|miles?|o'?clock))\b/.test(place[1]!) || numberOf(place[1]!.split(" ")[0]!) >= 0 ? null : nameIn(place[1]!);
+    if (near !== null) return { ...stop, words: `${stop.words} in ${titled(near)}`, near: titled(near) };
+    return /\b(?:half ?way|midway|in the middle|half way)\b/.test(after) || /\b(?:half ?way|midway)[ ,a-z]*$/.test(before) && index === 0 ? { ...stop, halfway: true as const } : stop;
+  });
+}
+
+/** Whether this place name says what kind of stop it is ("Main Street Coffee"). */
+export function isStopKind(kind: string, name: string): boolean {
+  const asked = STOPS.find(([says]) => says.test(kind));
+  return asked !== undefined && asked[0].test(name.toLowerCase());
+}
+
 /** Said of the ride there is: "an hour longer", "too long", "not so far". */
-const LONGER = new RegExp(`\\b(?:(?:an?|one|half an?|${NUMBER}) (?:hours?|hrs?|minutes?|mins?) (?:longer|more)|(?:make it |a (?:bit|little) |much )?(?:longer|farther|further)|too short|not long enough)\\b`);
-const SHORTER = new RegExp(`\\b(?:(?:an?|one|half an?|${NUMBER}) (?:hours?|hrs?|minutes?|mins?) (?:shorter|less)|(?:make it |a (?:bit|little) |much )?(?:shorter|quicker)|too (?:long|far)|not (?:so|as|that) (?:long|far))\\b`);
+const LONGER = new RegExp(`\\b(?:(?:an?|one|half an?|${NUMBER}) (?:hours?|hrs?|minutes?|mins?) (?:longer|more(?! \\w))|(?:make it |a (?:bit|little) |much )?(?:longer|farther|further)|too short|not long enough)\\b`);
+const SHORTER = new RegExp(`\\b(?:(?:an?|one|half an?|${NUMBER}) (?:hours?|hrs?|minutes?|mins?) (?:shorter|less(?! \\w))|(?:make it |a (?:bit|little) |much )?(?:shorter|quicker)|too (?:long|far)|not (?:so|as|that) (?:long|far))\\b`);
 const LESS_GRAVEL = /\b(?:less|not (?:so|as|that) much|too much|fewer) (?:gravel|dirt|unpaved)\b/;
 
 const TASTES: readonly (readonly [RegExp, RoadTaste])[] = [
@@ -108,9 +156,18 @@ function minutesIn(text: string): number | null {
 
 /** What was understood; an empty object when nothing was. */
 export function rideSaid(words: string, nowMs: number): SaidRide {
-  const text = words.toLowerCase().replace(/[’]/g, "'").replace(/[,;!?]|\.(?!\d|m\b)/g, " ").replace(/\s+/g, " ").trim();
+  const whole = words.toLowerCase().replace(/[’]/g, "'").replace(/[,;!?]|\.(?!\d|m\b)/g, " , ").replace(/\s+/g, " ").trim();
+  const going = GO_TO.exec(whole);
+  const to = going === null ? null : nameIn(going[1]!);
+  // A name is not a wish: "Coffee Run Road" asks for no coffee.
+  const clauses = to === null || going === null ? whole : `${whole.slice(0, going.index)}, ${going[1]!.replace(/^the /, "").slice(to.length)}`;
   // "No coffee" and "skip the gas" are not stops.
-  const wanted = text.replace(/\b(?:no|skip(?: the)?|without|don't need) (?:coffee|gas|fuel|food|lunch)\b/g, "");
+  const dropped = DROP.exec(clauses)?.[1];
+  const wanted = clauses.replace(new RegExp(DROP, "g"), "");
+  const noTolls = NO_TOLLS.test(clauses);
+  const stops = stopsIn(wanted);
+  // What a stop's town is called says nothing about the roads or the hours either.
+  const text = stops.reduce((left, { near }) => (near === undefined ? left : left.replace(near.toLowerCase(), " ")), clauses).replace(/ ?, ?/g, " ").replace(/\s+/g, " ").trim();
   const back = /\b(?:back|home|done|return(?:ing)?|finish(?:ed)?)(?: home| here)? (?:by|before|at|around|for) (.+)/.exec(text);
   // Without that clock time, so "back by 5" is not five of anything; what is said after it still counts.
   const asked = back === null ? text : `${text.slice(0, back.index)}| ${text.slice(back.index + back[0].length - back[1]!.replace(/^\S+/, "").length)}`;
@@ -122,11 +179,12 @@ export function rideSaid(words: string, nowMs: number): SaidRide {
   const length = minutesIn(asked.replace(LONGER, " ").replace(SHORTER, " "));
   const less = LESS_GRAVEL.test(text);
   const taste = less ? undefined : TASTES.find(([says]) => says.test(text))?.[1];
-  const stop = STOPS.find(([says]) => says.test(wanted))?.[1];
   return {
     ...(length === null || !(length > 0) ? {} : { minutes: RIDE_HOURS.reduce<number>((best, each) => (Math.abs(each - length) < Math.abs(best - length) ? each : best), RIDE_HOURS[0]) }),
     ...(step === undefined || length !== null ? {} : { length: step }), ...(less ? { gravel: "less" as const } : {}),
     ...(taste === undefined ? {} : { taste }), ...(leaveAt === null ? {} : { leaveAt }),
-    ...(backBy === null ? {} : { backBy }), ...(stop === undefined ? {} : { stop }),
+    ...(backBy === null ? {} : { backBy }), ...(stops.length === 0 ? {} : { stops }),
+    ...(to === null ? {} : { to: titled(to) }), ...(noTolls ? { noTolls: true as const } : {}),
+    ...(dropped === undefined ? {} : { drop: /^stops$/.test(dropped) ? "all" : dropped }),
   };
 }

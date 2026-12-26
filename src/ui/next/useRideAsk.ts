@@ -10,7 +10,7 @@ import { authorRoadSpan, removeRoadSpanCommand } from "@/application/planner/roa
 import { MAX_PROVIDER_SPAN_ANCHORS } from "@/application/planner/route-provider";
 import { clockWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { goesAlong, runsAgainst } from "@/application/planner/other-way";
-import { RIDE_HOURS, ROAD_TASTES, tasteOf } from "@/application/planner/ride-set";
+import { RIDE_HOURS, ROAD_TASTES, tasteOf, type RoadTaste } from "@/application/planner/ride-set";
 import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertion";
 import { haversine } from "@/domain/geometry/analysis";
 import type { RideCommand, RideCommandResult } from "@/domain/ride/commands";
@@ -275,6 +275,7 @@ export function useRideAsk(input: {
     run((current) => surfacePreferenceCommand(current, taste.surface));
     run((current) => loopHeadingCommand(current, heading));
     run((current) => departureCommand(current, departureAt(wanted.leaveAt)));
+    if (wanted.noTolls === true) run((current) => tollPolicyCommand(current, true));
     if (along !== undefined && anchors !== undefined && geometryStore !== undefined) {
       const before = keptIn(rideDocumentStore.getState().document.intent);
       if (before !== null) run((current) => removeRoadSpanCommand(current, before.id));
@@ -287,7 +288,7 @@ export function useRideAsk(input: {
   }, [rideDocumentStore, geometryStore, leaveOpenRide, locate, recorder, begin]);
 
   /** "Go to a place", or to a spot on the map: the way there from the rider, planned at once. */
-  const goTo = useCallback(async (place: PlaceMatch | Coordinate): Promise<void> => {
+  const goTo = useCallback(async (place: PlaceMatch | Coordinate, said?: { readonly taste?: RoadTaste | undefined; readonly leaveAt: string | null; readonly noTolls?: true | undefined }): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { revision } = rideDocumentStore.getState().document;
@@ -301,6 +302,14 @@ export function useRideAsk(input: {
     run((current) => ("lon" in place
       ? { ...directionsCommand(current, { coordinate: place, label: "", provider: "map" }, fix), finish: placeFinishCommand(current, place).point } as RideCommand
       : directionsCommand(current, { ...place, placeId: place.id }, fix)));
+    // What was said with the place ("the curvy way, leaving at nine") is part of the same step.
+    if (said?.taste !== undefined) {
+      const { roadCharacter, surface } = ROAD_TASTES[said.taste];
+      run((current) => roadCharacterCommand(current, roadCharacter));
+      run((current) => surfacePreferenceCommand(current, surface));
+    }
+    if (said !== undefined) run((current) => departureCommand(current, departureAt(said.leaveAt)));
+    if (said?.noTolls === true) run((current) => tollPolicyCommand(current, true));
     done();
     // The way to a place has its own arrival, and no loop to be back from.
     setHomeBy(String(rideDocumentStore.getState().document.rideId), null);
@@ -346,7 +355,7 @@ export function useRideAsk(input: {
   }, [leaveOpenRide, recorder, begin, rideDocumentStore]);
 
   /** `ride` is the ride on the screen: turned round since, the way it was before this stop is turned round with it. */
-  const removeStop = useCallback(async (stopId: StopId, ride: readonly Coordinate[]): Promise<void> => {
+  const removeStop = useCallback(async (stopId: StopId, ride: readonly Coordinate[], more: readonly StopId[] = []): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { run, done } = recorder();
@@ -354,6 +363,7 @@ export function useRideAsk(input: {
     const held = without.current.get(leaving[0]!);
     const line = held !== undefined && runsAgainst(held, ride) ? [...held].reverse() : held;
     for (const id of leaving) run((current) => removeStopCommand(current, id));
+    for (const id of more) if (rideDocumentStore.getState().document.intent.stops.some((stop) => stop.id === id)) run((current) => removeStopCommand(current, id));
     done(line !== undefined);
     // The way to this stop is part of the ride as it was before every later one.
     const at = [...without.current.keys()].indexOf(leaving[0]!);
@@ -455,6 +465,18 @@ export function useRideAsk(input: {
     void begin();
   }, [leaveOpenRide, recorder, begin]);
 
+  /** The same trip on another kind of road ("make it twistier"), with its places as they are. */
+  const changeRoads = useCallback(async (taste: RoadTaste, noTolls: boolean): Promise<void> => {
+    setFailure(null);
+    await leaveOpenRide();
+    const { run, done } = recorder();
+    run((current) => roadCharacterCommand(current, ROAD_TASTES[taste].roadCharacter));
+    run((current) => surfacePreferenceCommand(current, ROAD_TASTES[taste].surface));
+    if (noTolls) run((current) => tollPolicyCommand(current, true));
+    done(true);
+    void begin();
+  }, [leaveOpenRide, recorder, begin]);
+
   const goBack = useCallback((): void => {
     if (replaced === null) return;
     setFailure(null);
@@ -520,7 +542,7 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, rideWithout, ...(replaced?.revision === document.revision ? { replaced: replaced.name, offRoad: replaced.offRoad ?? null } : { replaced: null, offRoad: null }), otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
+  return { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, rideWithout, ...(replaced?.revision === document.revision ? { replaced: replaced.name, offRoad: replaced.offRoad ?? null } : { replaced: null, offRoad: null }), otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {

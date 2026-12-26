@@ -63,6 +63,29 @@ describe("the ride question, in the rider's own words (#534)", () => {
     expect(screen.getByRole("radio", { name: /Most dirt/ })).toBeChecked();
   });
 
+  it("a place to go is searched for by its name, with its roads and its stops", () => {
+    const onAsk = open();
+    say("take me to Hawk Mountain, the curvy way, lunch in Kempton, no tolls");
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent("To Hawk Mountain, you pick which · Twisty pavement · Food stop in Kempton, you pick where · No toll roads");
+    expect(screen.getByTestId("next-ask-go")).toHaveTextContent("Find Hawk Mountain");
+    fireEvent.click(screen.getByTestId("next-ask-go"));
+    expect(onAsk.mock.calls[0]![0]).toMatchObject({ to: { name: "Hawk Mountain", taste: "curvy" }, noTolls: true, stops: [{ words: "food in Kempton" }] });
+  });
+
+  it("said of the ride there is, only what was said changes", () => {
+    const onAsk = vi.fn();
+    render(<AskPanel ask={ask} changing trip="Jim Thorpe" sunsetFor={() => null} onAsk={onAsk} onDraw={() => undefined} onFreeRide={undefined} onClose={() => undefined} />);
+    say("skip the coffee");
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent(/^This ride · Without the coffee stop$/);
+    expect(screen.getByTestId("next-ask-go")).toHaveTextContent("Change the ride");
+    say("more gravel");
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent(/^Still to Jim Thorpe · Most dirt$/);
+    fireEvent.click(screen.getByTestId("next-ask-go"));
+    expect(onAsk.mock.calls[0]![0]).toMatchObject({ sameTrip: "dirt" });
+    say("two hours, more gravel");
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent(/^2 h · Most dirt$/);
+  });
+
   it("a choice tapped after the words wins", () => {
     const onAsk = open();
     say("two hours of dirt roads");
