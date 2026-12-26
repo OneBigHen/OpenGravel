@@ -730,6 +730,30 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
   });
 
+  test("a ride is called the same after the app was closed, though the rides beside it are gone", async ({ page }) => {
+    // Both rides mostly on one road: beside each other the second is named after another of its roads.
+    await page.route("**/api/route-plan", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const [index, candidate] of (body.bundle?.candidates ?? []).entries()) {
+        candidate.instructions = ["Morgantown Road", `Side ${"ABCDEFGH"[index]} Road`].map((roadName, at) => ({ type: "continue", text: `Continue onto ${roadName}`, distanceMeters: 9_000 - at * 4_000, durationSeconds: 600, geometryIndex: at, roadName }));
+      }
+      await route.fulfill({ response, json: body });
+    });
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await cards(page).nth(1).click();
+    const name = page.getByTestId("next-ride-lead").locator("strong").first();
+    await expect(name).toHaveText(/^Side [A-H] Rd loop$/);
+    const called = await name.innerText();
+    await page.reload();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await expect(cards(page)).toHaveCount(1);
+    await expect(name).toHaveText(called);
+    // The quiet look for a ride with more gravel may still be on its way.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("changing stops on a small phone keeps its way back clear of the search box", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await openNext(page);
