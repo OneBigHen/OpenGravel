@@ -19,19 +19,27 @@ public class OpenGravelListenPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// This long without a new word ends the sentence.
     private static let pauseSeconds = 1.2
+    /// A Bluetooth helmet can take a moment to switch to its microphone; longer than this and the rider is told.
+    private static let openSeconds = 4.0
+    /// iOS's own "No speech detected" (kAFAssistantErrorDomain): silence, not a fault.
+    private static let nothingSaid = 1110
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
-    /// Everything about the sentence being heard; touched on the main queue only.
+    /// The sentence being heard; touched on the main queue only.
     private var hearing: Hearing?
+    /// Opening and closing the microphone waits for the audio hardware, seconds at
+    /// worst. It must never hold up the map, so it happens here, one after another.
+    private let audio = DispatchQueue(label: "rodeo.henning.opengravel.listen", qos: .userInitiated)
 
     private final class Hearing {
         let call: CAPPluginCall
-        let engine = AVAudioEngine()
         let request = SFSpeechAudioBufferRecognitionRequest()
+        // Main queue only.
         var task: SFSpeechRecognitionTask?
         var text = ""
         var ending: DispatchWorkItem?
-        var tapped = false
+        // Audio queue only.
+        var engine: AVAudioEngine?
         var before: (category: AVAudioSession.Category, mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions)?
 
         init(call: CAPPluginCall) { self.call = call }
@@ -94,59 +102,118 @@ public class OpenGravelListenPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func begin(_ hearing: Hearing, seconds: Double, phrases: [String]) {
-        guard let recognizer, recognizer.isAvailable else {
+        guard recognizer?.isAvailable == true else {
             fail("Speech recognition is busy.", "unavailable")
             return
         }
         hearing.request.requiresOnDeviceRecognition = true
         hearing.request.shouldReportPartialResults = true
         hearing.request.contextualStrings = phrases
+        #if DEBUG
+        // A simulator has no rider and can't load the on-device model: the next
+        // recorded sentence in this folder is heard instead, by Apple's servers.
+        if let next = Self.nextRecordedSentence() {
+            hearing.request.requiresOnDeviceRecognition = false
+            recognize(hearing, seconds: seconds)
+            hearing.request.append(next)
+            return
+        }
+        #endif
+        after(Self.openSeconds, hearing) { $0.fail("The microphone did not start.", "unavailable") }
+        audio.async {
+            let open = Self.open(hearing)
+            DispatchQueue.main.async {
+                // Given up on meanwhile: `close` has already queued letting go of it.
+                guard self.hearing === hearing else { return }
+                if open {
+                    self.recognize(hearing, seconds: seconds)
+                } else {
+                    self.fail("The microphone could not be started.", "unavailable")
+                }
+            }
+        }
+    }
+
+    /// Audio queue only.
+    private static func open(_ hearing: Hearing) -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        hearing.before = (session.category, session.mode, session.categoryOptions)
         do {
-            let session = AVAudioSession.sharedInstance()
-            hearing.before = (session.category, session.mode, session.categoryOptions)
             // The helmet's own microphone when there is one; music goes quiet meanwhile.
             try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
-            let input = hearing.engine.inputNode
+            let engine = AVAudioEngine()
+            let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
-            guard format.sampleRate > 0, format.channelCount > 0 else {
-                fail("No microphone.", "unavailable")
-                return
-            }
+            guard format.sampleRate > 0, format.channelCount > 0 else { return false }
             let request = hearing.request
             input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
-            hearing.tapped = true
-            hearing.engine.prepare()
-            try hearing.engine.start()
+            hearing.engine = engine
+            engine.prepare()
+            try engine.start()
+            return true
         } catch {
-            fail("The microphone could not be started.", "unavailable")
-            return
+            return false
         }
-        end(hearing, after: seconds)
+    }
+
+    /// Audio queue only: lets go of the microphone and gives the sound back to whoever had it.
+    private static func letGo(_ hearing: Hearing) {
+        if let engine = hearing.engine {
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            hearing.engine = nil
+        }
+        guard let before = hearing.before else { return }
+        hearing.before = nil
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        try? session.setCategory(before.category, mode: before.mode, options: before.options)
+    }
+
+    #if DEBUG
+    private static var sentencesHeard = 0
+
+    private static func nextRecordedSentence() -> AVAudioPCMBuffer? {
+        guard let folder = ProcessInfo.processInfo.environment["OG_LISTEN_FOLDER"],
+              let file = try? AVAudioFile(forReading: URL(fileURLWithPath: "\(folder)/\(sentencesHeard + 1).wav")),
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: buffer)) != nil else { return nil }
+        sentencesHeard += 1
+        return buffer
+    }
+    #endif
+
+    private func recognize(_ hearing: Hearing, seconds: Double) {
         let deadline = Date().addingTimeInterval(seconds)
-        hearing.task = recognizer.recognitionTask(with: hearing.request) { [weak self, weak hearing] result, error in
+        after(seconds, hearing) { $0.finish() }
+        hearing.task = recognizer?.recognitionTask(with: hearing.request) { [weak self, weak hearing] result, error in
             DispatchQueue.main.async {
                 guard let self, let hearing, self.hearing === hearing else { return }
                 if let result {
                     let text = result.bestTranscription.formattedString
                     if text != hearing.text, !text.isEmpty {
                         hearing.text = text
-                        self.end(hearing, after: min(Self.pauseSeconds, max(0, deadline.timeIntervalSinceNow)))
+                        self.after(min(Self.pauseSeconds, max(0, deadline.timeIntervalSinceNow)), hearing) { $0.finish() }
                     }
                     if result.isFinal { self.finish() }
-                } else if error != nil {
-                    // Nothing said is an error to iOS; here it is an empty answer.
-                    self.drop()
+                } else if let error {
+                    if (error as NSError).code == Self.nothingSaid {
+                        self.drop()
+                    } else {
+                        self.fail("Speech recognition stopped.", "unavailable")
+                    }
                 }
             }
         }
     }
 
-    private func end(_ hearing: Hearing, after seconds: Double) {
+    /// One clock per sentence: a new deadline replaces the last.
+    private func after(_ seconds: Double, _ hearing: Hearing, _ then: @escaping (OpenGravelListenPlugin) -> Void) {
         hearing.ending?.cancel()
         let work = DispatchWorkItem { [weak self, weak hearing] in
             guard let self, let hearing, self.hearing === hearing else { return }
-            self.finish()
+            then(self)
         }
         hearing.ending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
@@ -173,21 +240,13 @@ public class OpenGravelListenPlugin: CAPPlugin, CAPBridgedPlugin {
         close()?.call.reject(message, code)
     }
 
-    /// Lets go of the microphone and gives the sound back to whoever had it.
-    @discardableResult
     private func close() -> Hearing? {
         guard let hearing else { return nil }
         self.hearing = nil
         hearing.ending?.cancel()
-        if hearing.tapped { hearing.engine.inputNode.removeTap(onBus: 0) }
-        hearing.engine.stop()
         hearing.request.endAudio()
         hearing.task?.cancel()
-        if let before = hearing.before {
-            let session = AVAudioSession.sharedInstance()
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
-            try? session.setCategory(before.category, mode: before.mode, options: before.options)
-        }
+        audio.async { Self.letGo(hearing) }
         return hearing
     }
 }

@@ -576,6 +576,28 @@ describe("ride document persistence wiring", () => {
     expect(store.getState().saveStatus.state).toBe("saved");
   });
 
+  it("puts the ride on the phone again when its save never landed, and leaves a stored one alone", async () => {
+    const document = createRideDocument({ now: NOW });
+    let stored: typeof document | null = null;
+    const saveRide = vi.fn().mockImplementation(async (saved: typeof document) => {
+      stored = saved;
+      return { ok: true };
+    });
+    const loadRide = vi.fn().mockImplementation(async () => (stored === null ? null : { ok: true, document: stored }));
+    const store = createRideDocumentStore({
+      repository: repository({ saveRide, loadRide, readRideRevision: undefined }),
+      now: (): string => NOW,
+      document,
+    });
+
+    await act(() => store.getState().ensureSaved());
+    await waitFor(() => expect(saveRide).toHaveBeenCalledTimes(1));
+    expect(stored).toBe(document);
+
+    await act(() => store.getState().ensureSaved());
+    expect(saveRide).toHaveBeenCalledTimes(1);
+  });
+
   it("restores from the IndexedDB pointer when the localStorage hint is stale", async () => {
     const fresh = createRideDocument({ now: NOW });
     const stale = createRideDocument({ now: "2026-09-16T12:00:00.000Z" });

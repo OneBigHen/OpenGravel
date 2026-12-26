@@ -493,6 +493,25 @@ describe("dark chrome and honest states", () => {
     expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
   });
 
+  it("shows the ride, not a far-off default map, until the first fix takes over", async () => {
+    const { store, controller, hosts, tick } = await harness({ position: "none", handedOff: true });
+    const extent = store.getState().cameraExtent;
+    expect(extent).not.toBeNull();
+    for (const point of store.getState().routeLine) {
+      expect(point.lon).toBeGreaterThanOrEqual(extent!.minLon);
+      expect(point.lon).toBeLessThanOrEqual(extent!.maxLon);
+      expect(point.lat).toBeGreaterThanOrEqual(extent!.minLat);
+      expect(point.lat).toBeLessThanOrEqual(extent!.maxLat);
+    }
+    expect(store.getState().rideCamera).toBeNull();
+    await waitFor(() => expect(hosts.hosts[0]?.fits.length).toBeGreaterThan(0));
+    await act(async () => {
+      await controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.4385, lat: 40.1385 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: 212, speedMps: 0 }, NOW));
+      tick();
+    });
+    await waitFor(() => expect(store.getState().rideCamera).not.toBeNull());
+  });
+
   it("keeps the sheet open for a moment after the initial paused recovery is resumed", async () => {
     const { store } = await harness({ autoResume: false });
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "open");

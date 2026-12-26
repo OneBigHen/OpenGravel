@@ -2126,6 +2126,18 @@ export function createRideFocusStore(
       clearZoomHold();
     }
 
+    /** Until the phone knows where the rider is, the map shows the ride, not wherever it was made to open. The first good fix takes over. */
+    function frameUntilFirstFix(): void {
+      if (!running || get().cameraToken !== 0 || get().rideCamera !== null) return;
+      requestRideFit(buildRideScene({
+        routeId: get().navigation?.plan.route?.routeId ?? null,
+        routeLine: get().routeLine,
+        position: { coordinate: null, quality: "unavailable" },
+      }), get().follow);
+      // The last ride's old position is no place to wait at.
+      followedAt = null;
+    }
+
     /** Recovers the session the pointer names, or states why it cannot (8 §13). */
     async function recover(handedOff = false): Promise<void> {
       const read = pointer.read();
@@ -2238,6 +2250,7 @@ export function createRideFocusStore(
           if (recorded !== undefined && recorded !== null) set({ recordedLine: recorded });
           await syncNavigationEngine(report.state);
           refresh();
+          frameUntilFirstFix();
           if (starting && running) {
             await get().resume();
             if (!running) return;
