@@ -66,6 +66,7 @@ export const LOCAL_DATA_STORAGE_KEYS = [
   "og-activity-mode",
   "og-hike-tip-dismissed",
   "og-legend-seen",
+  "og-ride-name",
   CAMERA_ROUTE_ONLY_STORAGE_KEY,
   SPOTIFY_CLIENT_ID_STORAGE_KEY,
   VOICE_MUTED_STORAGE_KEY,

@@ -57,6 +57,8 @@ import { askedFact, bestOf, RideCard, rideLetter, surfaceLine } from "@/ui/next/
 import { clockLength } from "@/ui/next/ride-numbers";
 import { noGravel, useMoreGravel } from "@/ui/next/useMoreGravel";
 import { useBackCloses } from "@/ui/hooks/use-back-closes";
+import { isPreparedCandidate } from "@/application/planner/prepared-line";
+import { keepName, keptName } from "@/ui/next/kept-name";
 import { aboveSheet } from "@/ui/next/useDrawFromHome";
 import type { BackBy } from "@/ui/next/useFreshHome";
 import { askAgain, askLabel, askOf, firstAsk, isBlank, isOwn, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
@@ -186,10 +188,17 @@ export function NextPlanner({
   const farEnds = useMemo(() => roadEnds(document.intent.stops), [document.intent.stops]);
   const words = useMemo(() => {
     const { stops } = document.intent;
-    return rideSetWords(rides, loop, document.title, stops[stops.findIndex((stop) => farEnds.has(stop.id)) - 1]?.label ?? null, loop ? null : document.intent.finish?.label ?? null);
-  }, [rides, loop, document.title, document.intent, farEnds]);
+    const said = rideSetWords(rides, loop, document.title, stops[stops.findIndex((stop) => farEnds.has(stop.id)) - 1]?.label ?? null, loop ? null : document.intent.finish?.label ?? null);
+    // The ride kept from last time stands alone, and goes on being called what it was.
+    const was = document.title === null && said.length === 1 && isPreparedCandidate(selectedCandidate ?? undefined) ? keptName(String(selectedCandidate!.geometryRef)) : null;
+    return was === null ? said : said.map((ride) => (ride.via === null ? { ...ride, name: was } : { ...ride, via: was }));
+  }, [rides, loop, document.title, document.intent, farEnds, selectedCandidate]);
   const chosen = Math.max(0, rides.findIndex((ride) => ride.card.routeId === session.selectedRouteId));
   const ride = rides[chosen];
+  const calledNow = document.title === null ? words[chosen]?.via ?? words[chosen]?.name ?? null : null;
+  useEffect(() => {
+    if (calledNow !== null && selectedCandidate != null && !isPreparedCandidate(selectedCandidate)) keepName(String(selectedCandidate.geometryRef), calledNow);
+  }, [calledNow, selectedCandidate]);
   const taste = tasteOf(document.intent);
   const facts = useMemo(() => rides.map(({ card }) => askedFact(card, taste, loop)), [rides, taste, loop]);
   const best = bestOf(facts);
