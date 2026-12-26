@@ -44,6 +44,8 @@ import {
   plannedSecondsBetween,
   pointAlong,
   pointInRing,
+  REJOIN_FINISH_CLEARANCE_METERS,
+  REJOIN_TURN_CLEARANCE_METERS,
   rejoinTargets,
   ringSpanAlong,
   sliceRoute,
@@ -61,6 +63,7 @@ import {
 } from "./rejoin-splice";
 import { withApproachStyle, type DayPick } from "./approach-style";
 import { buildRerouteRequest } from "./reroute";
+import { stopPassed, type NextStop } from "./ride-stops";
 import type { SurfaceRunSpan } from "./surface-ahead";
 
 export interface RerouteDetour {
@@ -105,6 +108,8 @@ export type GuidedRerouteResult =
         readonly addedSeconds: number;
         readonly closureChecked: boolean;
       };
+      /** Present when a stop was left out: what that saves, and nothing when the ride goes by it anyway. */
+      readonly skipped?: { readonly label: string; readonly savedSeconds: number; readonly closureChecked: boolean };
       /** Present when what was left of the road the rider keeps is not ridden any more, or not all of it. */
       readonly keptRoad?: { readonly name: string; readonly loss: KeptLoss };
     }
@@ -120,6 +125,8 @@ export interface GuidedReroutePlanner {
 export interface RerouteAsk {
   readonly navigation: SessionNavigationState;
   readonly detour?: RerouteDetour;
+  /** The next stop, which the rider no longer wants. */
+  readonly skip?: NextStop;
   /** The bound route ahead of the rider; a loop rides back onto it. */
   readonly aheadLine?: readonly Coordinate[];
   /** Ride all of `aheadLine` from its start (DV-07, "Head to the start"). */
@@ -278,6 +285,32 @@ function addedStopsAhead(route: RerouteBoundRoute | undefined, position: Coordin
     return [{ label, coordinate, alongMeters }];
   });
 }
+
+/** Closer than this along the line, a marker is that stop's. */
+const SKIPPED_MARKER_METERS = 150;
+
+/** The same route without the words "Arrive at" the skipped stop, so nothing says it, keeps it or counts it any more. */
+function withoutStop(route: RerouteBoundRoute, stop: NextStop): RerouteBoundRoute {
+  if (route.instructions === undefined) return route;
+  const chain = chainage(route.line);
+  return {
+    ...route,
+    instructions: route.instructions.map((instruction): RouteInstruction => {
+      const at = instruction.geometryIndex === undefined ? undefined : chain[instruction.geometryIndex];
+      if (instruction.type !== "via" || at === undefined || Math.abs(at - stop.alongMeters) > SKIPPED_MARKER_METERS) return instruction;
+      const { text: _text, roadName: _roadName, ...rest } = instruction;
+      return { ...rest, text: "Continue", type: "continue" };
+    }),
+  };
+}
+
+/** Where to leave the line before a skipped stop and join it after, the closest first. */
+const SKIP_LEADS_METERS = [800, 2_400, 6_000];
+/**
+ * Around one of the ride's own stops the road is the one the rider chose. Only
+ * a real trip to the side saves this much of it; less is just a faster road.
+ */
+const OWN_STOP_MUST_SAVE = 1 / 3;
 
 /** A new line may start this far from the rider (road snapping); more is a jump. */
 const START_JUMP_METERS = 40;
@@ -749,6 +782,98 @@ export function createGuidedReroutePlanner(deps: {
     });
   }
 
+  /**
+   * Leave the next stop out and keep the ride: straight across from just before
+   * it to just after it when that saves time, else the same road without the stop.
+   */
+  async function planSkip(args: {
+    readonly navigation: SessionNavigationState;
+    readonly intent: RideIntent;
+    readonly route: RerouteBoundRoute;
+    readonly skip: NextStop;
+    readonly addedStops: readonly AddedStop[];
+    readonly planningGeneration: number;
+    readonly signal: AbortSignal;
+  }): Promise<GuidedRerouteResult | null> {
+    const { navigation, route, skip, planningGeneration, signal } = args;
+    const position = navigation.position.coordinate;
+    const planned = plannedRouteOf(route);
+    if (position === null || planned === null) return null;
+    const { line } = route;
+    const chain = chainage(line);
+    const total = chain.at(-1) ?? 0;
+    const matched = Math.min(total, Math.max(0, route.alongMeters));
+    const fromAlong = nearestAlong(line, chain, position, matched, matched + NEAREST_AHEAD_WINDOW_METERS);
+    const here = pointAlong(line, chain, fromAlong);
+    if (haversine(here.coordinate, position) > ON_LINE_METERS) return null;
+    const request = await rideRequest(navigation, position, args.intent, line, planningGeneration);
+    if (request === null) return null;
+
+    const at = Math.max(fromAlong, Math.min(total, skip.alongMeters));
+    let reach = fromAlong;
+    const kept = [...request.stops.map((stop) => (reach = nearestAlong(line, chain, stop, reach))), ...args.addedStops.map((stop) => stop.alongMeters)];
+    const turns = turnAlongs(planned, chain);
+    const floor = Math.max(fromAlong, ...kept.filter((along) => along <= at));
+    const ceiling = Math.min(total - REJOIN_FINISH_CLEARANCE_METERS, ...kept.filter((along) => along > at));
+    const clear = (along: number, step: number): number => {
+      let moved = along;
+      for (const turn of step < 0 ? [...turns].reverse() : turns) if (Math.abs(moved - turn) < REJOIN_TURN_CLEARANCE_METERS) moved = turn + step * REJOIN_TURN_CLEARANCE_METERS;
+      return moved;
+    };
+    const pairs = SKIP_LEADS_METERS.flatMap((lead) => {
+      const before = clear(Math.max(floor, at - lead), -1);
+      const after = clear(Math.min(ceiling, at + lead), 1);
+      if (after > ceiling || after <= at) return [];
+      // Too close to leave the line first: from where the rider is, the way they are going.
+      return [{ exit: before <= fromAlong + 50 || before < floor ? null : pointAlong(line, chain, before), rejoin: pointAlong(line, chain, after) }];
+    });
+    deps.provider.beginAttempt({ rideId: navigation.plan.rideId, rideRevision: navigation.plan.rideRevision, planningGeneration });
+    const plannedSeconds = plannedSecondsBetween(planned);
+    const straight = await Promise.all(pairs.map(async ({ exit, rejoin }, index) => {
+      if (exit === null && floor > fromAlong) return null;
+      const way = wayBetween(request, `skip-${index}`, exit?.coordinate ?? request.origin, rejoin.coordinate);
+      const candidate = await deps.provider.candidates(exit === null ? withRiderHeading(way, navigation) : {
+        ...way, originHeadingDegrees: bearingOf(line[exit.segmentIndex] as Coordinate, line[exit.segmentIndex + 1] as Coordinate),
+      }, signal).then(pickOf, () => undefined);
+      if (candidate === undefined) return null;
+      const leg = planned.surfaceRuns === undefined ? legOf(candidate) : surfaceUnknown(legOf(candidate));
+      const first = leg.geometry[0];
+      if (first === undefined || haversine(first, exit?.coordinate ?? position) > START_JUMP_METERS || legTurnsBack(leg) || connectorProblem(leg, line, rejoin) !== null) return null;
+      const head = exit === null ? null : sliceRoute(planned, here, exit);
+      const lead = exit === null ? leg : head === null ? null : joinLegs(head, leg, true);
+      const whole = lead === null ? null : splice(lead, planned, rejoin);
+      if (whole === null) return null;
+      const saved = plannedSeconds(fromAlong, total) - whole.durationSeconds;
+      const givenUp = plannedSeconds(exit?.alongMeters ?? fromAlong, rejoin.alongMeters);
+      return skip.stopId !== undefined && saved < givenUp * OWN_STOP_MUST_SAVE ? null : { whole, saved, closureChecked: closuresChecked(candidate) };
+    }));
+    if (signal.aborted) throw signal.reason;
+    let best: { readonly whole: SplicedRoute; readonly saved: number; readonly closureChecked: boolean } | null = null;
+    // A wider cut has to earn the planned road it gives up.
+    for (const option of straight) if (option !== null && option.saved >= (best?.saved ?? 0) + WIDER_MUST_SAVE_SECONDS) best = option;
+    if (best === null) {
+      const join = clear(fromAlong + Math.min(400, (total - fromAlong) / 2), 1);
+      const target = pointAlong(line, chain, join);
+      const head = join >= total ? null : sliceRoute(planned, here, target);
+      const whole = head === null ? null : splice(head, planned, target);
+      if (whole === null) return null;
+      best = { whole, saved: 0, closureChecked: true };
+    }
+    const { whole } = best;
+    const stored = await deps.geometry.put({ kind: "line", coordinates: whole.geometry }, { kind: "route", now: now() });
+    return deepFreeze({
+      status: "planned" as const,
+      route: { planningGeneration, routeId: newRouteCandidateId() },
+      routeGeometryRef: stored.geometryRef,
+      durationSeconds: whole.durationSeconds,
+      distanceMeters: whole.distanceMeters,
+      instructions: whole.instructions,
+      ...(whole.speedLimits === undefined ? {} : { speedLimits: whole.speedLimits }),
+      ...(whole.surfaceRuns === undefined ? {} : { surfaceRuns: whole.surfaceRuns }),
+      skipped: { label: skip.label, savedSeconds: best.saved, closureChecked: best.closureChecked },
+    });
+  }
+
   /** Whether the new way still rides the road the rider keeps; the rider is told when it does not. */
   async function withKeptRoadSaid(result: GuidedRerouteResult, input: RerouteAsk): Promise<GuidedRerouteResult> {
     const { aheadLine } = input;
@@ -772,8 +897,26 @@ export function createGuidedReroutePlanner(deps: {
     },
   };
 
-  async function planOn(input: RerouteAsk): Promise<GuidedRerouteResult> {
-    const { navigation } = input;
+  /** The same question about the stops still ahead only, and without the one to skip. */
+  async function withStopsAhead(asked: RerouteAsk): Promise<RerouteAsk> {
+    const { navigation, skip } = asked;
+    const route = skip === undefined || asked.route === undefined ? asked.route : withoutStop(asked.route, skip);
+    // Riding the whole line from its start visits every stop.
+    const ridden = asked.followLine === true ? undefined : route ?? (asked.aheadLine === undefined ? undefined : { line: asked.aheadLine, alongMeters: 0 });
+    if (navigation.remainingStopIds.length === 0 || (ridden === undefined && skip === undefined)) return { ...asked, ...(route === undefined ? {} : { route }) };
+    const loaded = await deps.rides.loadRide(navigation.plan.rideId);
+    const stops = loaded !== null && loaded.ok ? loaded.document.intent.stops : [];
+    const chain = ridden === undefined ? [] : chainage(ridden.line);
+    const remainingStopIds = navigation.remainingStopIds.filter((id) => {
+      const stop = stops.find((entry) => entry.id === id);
+      return id !== skip?.stopId && (stop === undefined || ridden === undefined || !stopPassed(ridden.line, chain, ridden.alongMeters, stop.coordinate));
+    });
+    return { ...asked, navigation: { ...navigation, remainingStopIds }, ...(route === undefined ? {} : { route }) };
+  }
+
+  async function planOn(asked: RerouteAsk): Promise<GuidedRerouteResult> {
+    const input = await withStopsAhead(asked);
+    const { navigation, skip } = input;
     const activity = navigation.activity === "paused" ? navigation.resumeActivity : navigation.activity;
     if (activity !== "guided" || navigation.plan.route === null) return { status: "unavailable", reason: "not-guided" };
     if (navigation.position.quality !== "fresh-good" || navigation.position.coordinate === null) {
@@ -800,6 +943,11 @@ export function createGuidedReroutePlanner(deps: {
     // Riding away from the way to an added stop twice means the rider has changed their mind about it.
     const far = ignoredInARow >= IGNORED_BEFORE_FAR;
     const addedStops = far ? [] : addedStopsAhead(input.route, position);
+
+    if (skip !== undefined && input.route !== undefined) {
+      const without = await planSkip({ navigation, intent: loaded.document.intent, route: input.route, skip, addedStops, planningGeneration, signal: input.signal });
+      if (without !== null) return without;
+    }
 
     if (input.route !== undefined && input.detour !== undefined && input.followLine !== true) {
       const added = await planStop({

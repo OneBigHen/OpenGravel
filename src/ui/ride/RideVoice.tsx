@@ -15,6 +15,7 @@ import { formatDuration } from "@/application/planner/measurements";
 import type { RideFocusSecondary, RideFocusViewModel } from "@/application/ride-session/ride-focus-view-model";
 import { RIDE_PHRASES, aloud, rideRequest, type RideListenPort } from "@/application/ride-session/ride-voice";
 import { isVoiceMuted, setVoiceMuted } from "@/application/ride-session/voice-mute";
+import type { NextStop } from "@/application/ride-session/ride-stops";
 import type { WayOff } from "@/application/ride-session/ways-off";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -53,11 +54,14 @@ export interface RideVoiceInput {
   /** Something lies over the card. A question nobody can see is over: no late "yes" may answer it. */
   readonly covered: boolean;
   readonly canReroute: boolean;
+  /** The stop a rider can leave out. */
+  readonly nextStop: NextStop | null;
   readonly road: RoadAhead;
   readonly roadContext: RoadNewsContext;
   /** The Free Ride's own way back, when it has been measured. */
   readonly wayHome: { readonly durationSeconds: number; readonly savedHome: boolean } | null;
   readonly onGo: (place: PlaceMatch) => void;
+  readonly onSkip: (stop: NextStop) => void;
   /** A way off the ride being followed, or `null` for a Free Ride's way back. */
   readonly onHome: (way: WayOff | null) => void;
 }
@@ -174,6 +178,13 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
     };
   };
 
+  const skip = (): VoiceCard => {
+    const { nextStop, canReroute, noSignal, onSkip } = now.current;
+    if (nextStop === null) return { title: "No stop to skip" };
+    if (noSignal || !canReroute) return { title: noSignal ? "No signal" : "Can't change this ride", text: "Ride on past it: the directions carry on after the stop." };
+    return { title: `Skip ${nextStop.label}?`, yes: { label: "Skip it", run: () => onSkip(nextStop) } };
+  };
+
   const answer = async (words: string, asked: VoiceCard | null): Promise<VoiceCard | null> => {
     const request = rideRequest(words);
     const { secondary, guidance, guided } = now.current;
@@ -186,6 +197,7 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
       case "another": return asked?.another?.() ?? (asked === null ? { title: "Didn't catch that", text: TRY } : { title: "That was the last one" });
       case "find": return find(request.query, request.said, request.category);
       case "home": return home();
+      case "skip": return skip();
       case "mute": setVoiceMuted(true); return { title: "Voice off" };
       case "unmute": setVoiceMuted(false); return { title: "Voice on" };
       case "next-turn":
