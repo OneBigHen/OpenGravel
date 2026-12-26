@@ -143,7 +143,7 @@ the primary button.
 ## Decision log
 
 - 2026-12-26 The way there and home, on the map. Once a far ride's way there or home is picked, the router's
-  own line for it is drawn dashed in the ride's colour, lighter than the ride, and the map frames the whole day.
+  own line for it is drawn as the map's dashed ember preview line beside the ride, and the map frames the whole day.
 - 2026-12-25 Where you are, and quieter section names. The Ride / Library bar tints the place you are in the
   link colour, as iOS tab bars do, so it no longer reads as two equal words. In the ride question, Time, Roads
   and Leave are small grey section names under the one title, the same voice as the Layers sections.
