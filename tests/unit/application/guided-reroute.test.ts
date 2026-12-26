@@ -675,7 +675,7 @@ describe("createGuidedReroutePlanner: Head to the start rides the planned line i
       navigation: navigation({ position: { ...navigation().position, coordinate: far, headingDegrees: 90, speedMps: 15 } }),
       aheadLine: line,
       followLine: true,
-      approachStyle: "twisty",
+      day: { there: "twisty" },
       route: { line, alongMeters: 0, instructions },
       signal: new AbortController().signal,
     });
@@ -683,6 +683,30 @@ describe("createGuidedReroutePlanner: Head to the start rides the planned line i
     expect(requests.at(-1)?.destination).toEqual(line[0]);
     expect(requests.at(-1)?.profile).toBe("motorcycle_twisty");
     expect(requests.at(-1)?.options.roadCharacter).toBe("curvy");
+  });
+
+  it.each([[true], [false]])("rides back to where the rider set out from when they asked for it, and still starts without it (answered: %s) (#533)", async (answered) => {
+    const geometry = createMemoryGeometryStore();
+    const planner = createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: ride })) } as never, geometry, provider: {
+      ...router, candidates: vi.fn(async (request: ProviderRouteRequest) => {
+        if (!answered && request.requestId.endsWith("-back")) throw new Error("no way");
+        return router.candidates(request);
+      }),
+    } });
+    const far = { lon: line[0]!.lon - 60_000 * lonPerMeter, lat: LAT };
+    const result = await planner.plan({
+      navigation: navigation({ position: { ...navigation().position, coordinate: far, headingDegrees: 90, speedMps: 0 } }),
+      aheadLine: line, followLine: true, day: { there: "twisty", back: "fastest" }, route: { line, alongMeters: 0, instructions }, signal: new AbortController().signal,
+    });
+    if (result.status !== "planned") throw new Error(result.reason);
+    const route = ((await geometry.get(result.routeGeometryRef))!.payload as unknown as { coordinates: typeof line }).coordinates;
+    expect(result.wayBack).toBe(answered ? "added" : "missing");
+    expect(route.slice(1, 1 + line.length)).toEqual(line);
+    expect(route.at(-1)).toEqual(answered ? far : line.at(-1));
+    expect(result.instructions!.filter((instruction) => instruction.type === "finish")).toEqual([expect.objectContaining({ geometryIndex: route.length - 1 })]);
+    expect(result.distanceMeters).toBeCloseTo(chainage(route).at(-1)!, -1);
+    expect(result.instructions!.some((instruction) => instruction.text.includes("way back"))).toBe(answered);
+    if (answered) expect(requests.find((request) => request.requestId.endsWith("-back"))?.profile).toBe("motorcycle_fastest");
   });
 
   it("a ride from Explore with no turn list of its own still goes to the start, then follows its line exactly", async () => {

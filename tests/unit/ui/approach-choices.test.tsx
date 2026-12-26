@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pickedApproachStyle } from "@/application/ride-session/approach-style";
+import { pickedDay } from "@/application/ride-session/approach-style";
 import { ApproachChoices, type ApproachProvider } from "@/ui/next/ApproachChoices";
 
 afterEach(() => {
@@ -17,7 +17,7 @@ function provider(fail = false): () => ApproachProvider {
   return () => ({
     candidates: async (request) => {
       if (fail) throw new Error("router down");
-      return { candidates: [{ durationSeconds: SECONDS[request.profile]!, distanceMeters: 95_000 }] };
+      return { candidates: [{ durationSeconds: SECONDS[request.profile]!, distanceMeters: 95_000, geometry: [request.origin, request.destination] }] };
     },
   });
 }
@@ -32,8 +32,29 @@ describe("the way to a far ride's start (#532)", () => {
     expect(screen.getByTestId("approach-twisty")).toHaveTextContent("1:30");
     expect(screen.getByTestId("approach-twisty")).toHaveTextContent("59 mi");
     fireEvent.click(screen.getByTestId("approach-twisty"));
-    expect(pickedApproachStyle("ridge")).toBe("twisty");
+    expect(pickedDay("ridge")).toEqual({ there: "twisty" });
     expect(screen.getByTestId("approach-open")).toHaveTextContent("There the twisty way");
+  });
+
+  it("adds the way back and says what time each part of the day happens (#533)", async () => {
+    const lines: number[] = [];
+    render(<ApproachChoices entryId="ridge" rider={rider} start={start} rideSeconds={7_200} newProvider={provider()} onLines={(found) => lines.push(found.length)} now={() => Date.parse("2026-12-25T15:00:00Z")} />);
+    expect(screen.queryByTestId("way-back-open")).toBeNull();
+    fireEvent.click(screen.getByTestId("approach-open"));
+    fireEvent.click(await screen.findByTestId("approach-fastest"));
+    expect(screen.getByTestId("approach-day")).toHaveTextContent(/At the start .*Ride done /);
+    expect(screen.getByTestId("approach-day")).not.toHaveTextContent("Back here");
+    fireEvent.click(screen.getByTestId("way-back-open"));
+    fireEvent.click(await screen.findByTestId("way-back-twisty"));
+    expect(pickedDay("ridge")).toEqual({ there: "fastest", back: "twisty" });
+    // 10 AM here: 1:05 there, 2:00 of ride, 1:30 back.
+    const at = new Date(Date.parse("2026-12-25T15:00:00Z") + 16_500_000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    expect(screen.getByTestId("approach-day")).toHaveTextContent(`Back here ${at}`);
+    expect(lines.at(-1)).toBe(2);
+    fireEvent.click(screen.getByTestId("way-back-open"));
+    fireEvent.click(screen.getByTestId("way-back-none"));
+    expect(pickedDay("ridge")).toEqual({ there: "fastest" });
+    expect(lines.at(-1)).toBe(1);
   });
 
   it("offers no gravel to a bike that isn't known to take it", async () => {
@@ -47,7 +68,7 @@ describe("the way to a far ride's start (#532)", () => {
     render(<ApproachChoices entryId="ridge" rider={rider} start={start} newProvider={provider(true)} />);
     fireEvent.click(screen.getByTestId("approach-open"));
     expect(await screen.findByRole("status")).toHaveTextContent(/Finding|Couldn/);
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Couldn't find a way there just now."));
-    expect(pickedApproachStyle("ridge")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Couldn't find a way just now."));
+    expect(pickedDay("ridge")).toBeNull();
   });
 });

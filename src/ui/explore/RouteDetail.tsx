@@ -61,7 +61,8 @@ import { AlsoOnLine } from "@/ui/credit/AlsoOnLine";
 import { RideCreditLine } from "@/ui/credit/RideCreditLine";
 import { noticeText, stoppingNotices, stopsInShort } from "@/application/route-intelligence/line-check";
 import { entryAround } from "@/application/planner/ride-around";
-import type { BikeConstraintSnapshot } from "@/domain/ride/types";
+import type { BikeConstraintSnapshot, Coordinate } from "@/domain/ride/types";
+import { estimatedRideMinutes } from "@/application/explore/ride-time-estimate";
 import { ApproachChoices } from "@/ui/next/ApproachChoices";
 import { useLineCheck } from "@/ui/explore/use-line-check";
 import { RoadGate, aroundCost } from "@/ui/next/RoadGate";
@@ -508,6 +509,7 @@ export function RouteDetail({
   const toStartLabel = approachLabel(toStartMeters);
   // The bike the ways there must suit (#532), read once: a new object each render would ask the router again.
   const approachBike = useMemo(() => bikeLimits?.() ?? null, [bikeLimits]);
+  const [ways, setWays] = useState<readonly (readonly Coordinate[])[]>([]);
   const showHeaderMeta = startDistance !== null || provenanceSource !== "";
   // A library ride says whether it is worth the trip: its score in words, the
   // library's reason, and the source's claims, all from the pack.
@@ -799,6 +801,7 @@ export function RouteDetail({
     const stops = !ridable || stopping.length === 0 ? null
       : `${short ?? noticeText(stopping[0]!)}${gate.around == null ? "" : ` A way around ${aroundCost(gate.around)}.`}`;
     const note = [farStart, unchecked].filter((part) => part !== null).join("\n");
+    const rideMinutes = entry.estimatedTimeMinutes ?? estimatedRideMinutes(entry.distanceKm);
     const curves = rideFacts.find((fact) => fact.key === "curvature")?.text ?? null;
     return (
       <RidePage entry={entry} line={mapLine} rating={words?.rating ?? null} kind={[libraryEyebrow, words?.setting ?? ""].filter((part) => part !== "").join(" · ")} surface={surfaceFact ?? unmeasuredSurface(entry.libraryDetail?.facts.surface.value)} curves={curves} away={farStart === null ? startDistance : null}
@@ -821,7 +824,9 @@ export function RouteDetail({
         note={note === "" ? null : note}
         farStart={farStart !== null}
         approach={farStart === null || riderOrigin === undefined || mapLine[0] === undefined || !fullGeometry ? null
-          : <ApproachChoices entryId={entry.id} rider={{ lon: riderOrigin[0], lat: riderOrigin[1] }} start={mapLine[0]} bike={approachBike} />}
+          : <ApproachChoices entryId={entry.id} rider={{ lon: riderOrigin[0], lat: riderOrigin[1] }} start={mapLine[0]} end={mapLine.at(-1)} bike={approachBike} onLines={setWays}
+              rideSeconds={rideMinutes === null ? null : rideMinutes * 60} />}
+        ways={ways}
         problem={saved ? null : status}
         overlay={<>{gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}{selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}</>}
       >

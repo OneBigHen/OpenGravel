@@ -13,7 +13,7 @@
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
-import { isApproachStyle, type ApproachStyle } from "./approach-style";
+import { isApproachStyle, type ApproachStyle, type DayPick } from "./approach-style";
 
 export const APPROACH_STORAGE_KEY = "opengravel.ride.approach";
 /** A tapped "Ride to the start" that is never followed through goes stale. */
@@ -46,6 +46,8 @@ interface ApproachNote {
   readonly meters?: number;
   /** The way there the rider picked on the ride's page (#532); absent plans it in the ride's own style. */
   readonly style?: ApproachStyle;
+  /** The way back to where they set out from, when they picked one (#533). */
+  readonly back?: ApproachStyle;
 }
 
 function browserStorage(): ApproachStorage | null {
@@ -97,7 +99,7 @@ export function startingLine(options: { readonly storage?: ApproachStorage | nul
 /** Remember that this ride is to be ridden from where the rider is now. */
 export function requestApproach(
   rideId: string,
-  options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly autoStart?: boolean; readonly preview?: readonly Coordinate[]; readonly meters?: number; readonly style?: ApproachStyle } = {},
+  options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly autoStart?: boolean; readonly preview?: readonly Coordinate[]; readonly meters?: number; readonly style?: ApproachStyle; readonly back?: ApproachStyle } = {},
 ): void {
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   if (storage === null) return;
@@ -107,7 +109,8 @@ export function requestApproach(
     const known = read(storage, now);
     const meters = options.meters ?? (known?.rideId === rideId ? known.meters : undefined);
     const style = options.style ?? (known?.rideId === rideId ? known.style : undefined);
-    const note: ApproachNote = { rideId, requestedAt: now, autoStart: options.autoStart !== false, ...(meters === undefined ? {} : { meters }), ...(style === undefined ? {} : { style }) };
+    const back = options.back ?? (options.style === undefined && known?.rideId === rideId ? known.back : undefined);
+    const note: ApproachNote = { rideId, requestedAt: now, autoStart: options.autoStart !== false, ...(meters === undefined ? {} : { meters }), ...(style === undefined ? {} : { style }), ...(back === undefined ? {} : { back }) };
     storage.setItem(APPROACH_STORAGE_KEY, JSON.stringify(note));
     opening = note.autoStart && options.preview ? { rideId, requestedAt: now, line: options.preview } : null;
   } catch {
@@ -131,6 +134,7 @@ function read(storage: ApproachStorage, now: number): ApproachNote | null {
       rideId: parsed.rideId, requestedAt: parsed.requestedAt, autoStart,
       ...(typeof parsed.meters === "number" ? { meters: parsed.meters } : {}),
       ...(isApproachStyle(parsed.style) ? { style: parsed.style } : {}),
+      ...(isApproachStyle(parsed.back) ? { back: parsed.back } : {}),
     };
   } catch {
     return null;
@@ -221,9 +225,9 @@ export function clearApproach(options: { readonly storage?: ApproachStorage | nu
   }
 }
 
-/** The way there picked for this ride, when one was; the note is kept. */
-export function approachStyleFor(rideId: string, options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {}): ApproachStyle | null {
+/** The ways there and back picked for this ride, when they were; the note is kept. */
+export function dayFor(rideId: string, options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {}): DayPick | null {
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   const note = storage === null ? null : read(storage, options.now ?? Date.now());
-  return note !== null && note.rideId === rideId ? note.style ?? null : null;
+  return note === null || note.rideId !== rideId || note.style === undefined ? null : { there: note.style, ...(note.back === undefined ? {} : { back: note.back }) };
 }

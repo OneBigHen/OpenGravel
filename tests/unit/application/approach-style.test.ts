@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { approachStyleFor, requestApproach } from "@/application/ride-session/approach-request";
+import { dayFor, requestApproach } from "@/application/ride-session/approach-request";
 import {
   APPROACH_STYLE_TTL_MS,
   approachProfile,
   approachRequest,
   approachStylesFor,
-  pickedApproachStyle,
-  rememberApproachStyle,
+  pickedDay,
+  rememberDay,
 } from "@/application/ride-session/approach-style";
 
 function memory() {
@@ -37,18 +37,18 @@ describe("ways to a ride's start (#532)", () => {
 
   it("remembers the pick for that ride's page only, and not for ever", () => {
     const storage = memory();
-    rememberApproachStyle("ridge", "twisty", { storage, now: 1_000 });
-    expect(pickedApproachStyle("ridge", { storage, now: 2_000 })).toBe("twisty");
-    expect(pickedApproachStyle("creek", { storage, now: 2_000 })).toBeNull();
-    expect(pickedApproachStyle("ridge", { storage, now: 1_000 + APPROACH_STYLE_TTL_MS + 1 })).toBeNull();
+    rememberDay("ridge", { there: "twisty", back: "fastest" }, { storage, now: 1_000 });
+    expect(pickedDay("ridge", { storage, now: 2_000 })).toEqual({ there: "twisty", back: "fastest" });
+    expect(pickedDay("creek", { storage, now: 2_000 })).toBeNull();
+    expect(pickedDay("ridge", { storage, now: 1_000 + APPROACH_STYLE_TTL_MS + 1 })).toBeNull();
   });
 
   it("carries the pick on the ride's note to the ride screen, and keeps it when asked again", () => {
     const storage = memory();
     requestApproach("ride-1", { storage, now: 1_000, style: "twisty" });
-    expect(approachStyleFor("ride-1", { storage, now: 2_000 })).toBe("twisty");
+    expect(dayFor("ride-1", { storage, now: 2_000 })).toEqual({ there: "twisty" });
     requestApproach("ride-1", { storage, now: 3_000, autoStart: false });
-    expect(approachStyleFor("ride-1", { storage, now: 4_000 })).toBe("twisty");
-    expect(approachStyleFor("ride-2", { storage, now: 4_000 })).toBeNull();
+    expect(dayFor("ride-1", { storage, now: 4_000 })).toEqual({ there: "twisty" });
+    expect(dayFor("ride-2", { storage, now: 4_000 })).toBeNull();
   });
 });

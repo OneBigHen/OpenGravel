@@ -2534,8 +2534,7 @@
   left: calc(max(12px, var(--og-safe-left)) + 54px);
 }
 .og-ride__sheet { gap: 8px; padding: 12px; }
-.og-ride .og-editbar { display: none; }
-.og-ride__screen-note {
+.og-ride .og-editbar { display: none; } .og-ride__screen-note {
   display: flex;
   align-items: center;
   gap: var(--og-space-2);

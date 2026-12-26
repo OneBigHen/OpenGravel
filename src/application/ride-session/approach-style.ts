@@ -92,26 +92,33 @@ function sessionStore(): StyleStorage | null {
   }
 }
 
-/** Remember the way there picked on a ride's page, by the page's ride id. */
-export function rememberApproachStyle(entryId: string, style: ApproachStyle, options: { readonly storage?: StyleStorage | null; readonly now?: number } = {}): void {
+/** What the rider picked for the day around a far ride: the way there and, when they want one, the way back. */
+export interface DayPick {
+  readonly there: ApproachStyle;
+  /** Back to where they set out from, after the ride; absent ends the day where the ride ends. */
+  readonly back?: ApproachStyle;
+}
+
+/** Remember the ways picked on a ride's page, by the page's ride id. */
+export function rememberDay(entryId: string, pick: DayPick, options: { readonly storage?: StyleStorage | null; readonly now?: number } = {}): void {
   const storage = options.storage === undefined ? sessionStore() : options.storage;
   try {
-    storage?.setItem(APPROACH_STYLE_STORAGE_KEY, JSON.stringify({ entryId, style, at: options.now ?? Date.now() }));
+    storage?.setItem(APPROACH_STYLE_STORAGE_KEY, JSON.stringify({ entryId, style: pick.there, back: pick.back, at: options.now ?? Date.now() }));
   } catch {
     // Without it Start plans the way there as before.
   }
 }
 
-/** The way there picked on this ride's page, or null. */
-export function pickedApproachStyle(entryId: string, options: { readonly storage?: StyleStorage | null; readonly now?: number } = {}): ApproachStyle | null {
+/** The ways picked on this ride's page, or null. */
+export function pickedDay(entryId: string, options: { readonly storage?: StyleStorage | null; readonly now?: number } = {}): DayPick | null {
   const storage = options.storage === undefined ? sessionStore() : options.storage;
   try {
     const raw = storage?.getItem(APPROACH_STYLE_STORAGE_KEY) ?? null;
     if (raw === null) return null;
-    const parsed = JSON.parse(raw) as { entryId?: unknown; style?: unknown; at?: unknown };
+    const parsed = JSON.parse(raw) as { entryId?: unknown; style?: unknown; back?: unknown; at?: unknown };
     const now = options.now ?? Date.now();
-    if (parsed.entryId !== entryId || typeof parsed.at !== "number" || now - parsed.at > APPROACH_STYLE_TTL_MS) return null;
-    return isApproachStyle(parsed.style) ? parsed.style : null;
+    if (parsed.entryId !== entryId || typeof parsed.at !== "number" || now - parsed.at > APPROACH_STYLE_TTL_MS || !isApproachStyle(parsed.style)) return null;
+    return { there: parsed.style, ...(isApproachStyle(parsed.back) ? { back: parsed.back } : {}) };
   } catch {
     return null;
   }

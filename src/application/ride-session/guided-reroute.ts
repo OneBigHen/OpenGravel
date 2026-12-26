@@ -59,7 +59,7 @@ import {
   type RejoinOption,
   type SplicedRoute,
 } from "./rejoin-splice";
-import { withApproachStyle, type ApproachStyle } from "./approach-style";
+import { withApproachStyle, type DayPick } from "./approach-style";
 import { buildRerouteRequest } from "./reroute";
 import type { SurfaceRunSpan } from "./surface-ahead";
 
@@ -78,6 +78,8 @@ export type GuidedRerouteResult =
       readonly distanceMeters: number;
       /** Of that, the way to the ride's own start ("Head to the start"). */
       readonly approachMeters?: number;
+      /** Whether the way back the rider picked is part of it; absent when none was picked. */
+      readonly wayBack?: "added" | "missing";
       readonly instructions?: readonly RouteInstruction[];
       /** Carried over from the planned line when the reroute rejoined it (RM-6). */
       readonly speedLimits?: readonly SpeedLimitSpan[];
@@ -122,8 +124,8 @@ export interface RerouteAsk {
   readonly aheadLine?: readonly Coordinate[];
   /** Ride all of `aheadLine` from its start (DV-07, "Head to the start"). */
   readonly followLine?: boolean;
-  /** The way to the start the rider picked on the ride's page (#532); absent: the ride's own style. */
-  readonly approachStyle?: ApproachStyle;
+  /** The ways there and back the rider picked on the ride's page (#532, #533); absent: there in the ride's own style, and no way back. */
+  readonly day?: DayPick;
   /**
    * The bound route and where the rider last matched it (RM-6). With it, a
    * missed turn routes only the way back onto this line and keeps the rest.
@@ -384,7 +386,7 @@ export function createGuidedReroutePlanner(deps: {
     readonly route: RerouteBoundRoute;
     readonly planningGeneration: number;
     readonly signal: AbortSignal;
-    readonly approachStyle?: ApproachStyle;
+    readonly day?: DayPick;
   }): Promise<GuidedRerouteResult | null> {
     const { navigation, route, planningGeneration, signal } = args;
     const position = navigation.position.coordinate;
@@ -404,10 +406,17 @@ export function createGuidedReroutePlanner(deps: {
       planningGeneration,
     });
     const between = wayBetween(request, "start", request.origin, start);
-    const connectorRequest = args.approachStyle === undefined ? between : withApproachStyle(between, args.approachStyle);
+    const connectorRequest = args.day === undefined ? between : withApproachStyle(between, args.day.there);
+    const lineEnd = line[line.length - 1] as Coordinate;
     let answer: Awaited<ReturnType<typeof deps.provider.candidates>>;
+    let backLeg: ProviderCandidate | null;
     try {
-      answer = await deps.provider.candidates(withRiderHeading(connectorRequest, navigation), signal);
+      [answer, backLeg] = await Promise.all([
+        deps.provider.candidates(withRiderHeading(connectorRequest, navigation), signal),
+        // The day goes on without a way back rather than not at all.
+        args.day?.back === undefined ? null
+          : deps.provider.candidates(withApproachStyle(wayBetween(request, "back", lineEnd, request.origin), args.day.back), signal).then((found) => pickOf(found) ?? null).catch(() => null),
+      ]);
     } catch (caught) {
       if (signal.aborted) throw caught;
       return null;
@@ -419,7 +428,10 @@ export function createGuidedReroutePlanner(deps: {
     if (haversine(connector.geometry[connector.geometry.length - 1] as Coordinate, start) > 30) return null;
     const head = connector.geometry.slice(0, -1);
     const offset = head.length;
-    const geometry = [...head, ...line];
+    const back = backLeg !== null && backLeg.geometry.length > 1 && (backLeg.instructions ?? []).some((instruction) => instruction.type === "finish")
+      && (backLeg.instructions ?? []).every((instruction) => instruction.geometryIndex !== undefined)
+      && haversine(backLeg.geometry[0] as Coordinate, lineEnd) <= 30 ? backLeg : null;
+    const geometry = [...head, ...line, ...(back === null ? [] : back.geometry.slice(1))];
     const connectorInstructions = (connector.instructions ?? [])
       .filter((instruction) => instruction.type !== "finish" && instruction.type !== "arrive");
     const connectorMeters = chainage(connector.geometry).at(-1) ?? connector.distanceMeters;
@@ -437,7 +449,17 @@ export function createGuidedReroutePlanner(deps: {
           ...instruction,
           geometryIndex: (instruction.geometryIndex as number) + offset,
         }));
-    const joined: RouteInstruction[] = [...connectorInstructions, ...plannedInstructions];
+    const lineEndIndex = offset + line.length - 1;
+    const backMeters = back === null ? 0 : chainage(back.geometry).at(-1) ?? back.distanceMeters;
+    const joined: RouteInstruction[] = [
+      ...connectorInstructions,
+      ...(back === null ? plannedInstructions : plannedInstructions.filter((instruction) => instruction.type !== "finish" && instruction.type !== "arrive")),
+      ...(back?.instructions ?? []).map((instruction, index): RouteInstruction => ({
+        ...instruction,
+        ...(index === 0 ? { text: "End of the ride. Now the way back", type: "continue" as const } : {}),
+        geometryIndex: (instruction.geometryIndex as number) + lineEndIndex,
+      })),
+    ];
     const stored = await deps.geometry.put(
       { kind: "line", coordinates: geometry },
       { kind: "route", now: now() },
@@ -446,9 +468,10 @@ export function createGuidedReroutePlanner(deps: {
       status: "planned" as const,
       route: { planningGeneration, routeId: newRouteCandidateId() },
       routeGeometryRef: stored.geometryRef,
-      durationSeconds: connector.durationSeconds + lineSeconds,
-      distanceMeters: connectorMeters + lineMeters,
+      durationSeconds: connector.durationSeconds + lineSeconds + (back?.durationSeconds ?? 0),
+      distanceMeters: connectorMeters + lineMeters + backMeters,
       approachMeters: connectorMeters,
+      ...(args.day?.back === undefined ? {} : { wayBack: back === null ? "missing" as const : "added" as const }),
       instructions: joined,
       ...(route.speedLimits === undefined ? {} : {
         speedLimits: route.speedLimits.map((span) => ({ ...span, fromIndex: span.fromIndex + offset, toIndex: span.toIndex + offset })),
@@ -812,7 +835,7 @@ export function createGuidedReroutePlanner(deps: {
     // line is free to take other roads between them, so a rider on the
     // planned line could be called off the route (QA-18).
     if (input.followLine === true && input.route !== undefined && input.detour === undefined) {
-      const toStart = await planToStart({ navigation, intent: loaded.document.intent, route: input.route, planningGeneration, signal: input.signal, ...(input.approachStyle === undefined ? {} : { approachStyle: input.approachStyle }) });
+      const toStart = await planToStart({ navigation, intent: loaded.document.intent, route: input.route, planningGeneration, signal: input.signal, ...(input.day === undefined ? {} : { day: input.day }) });
       if (toStart !== null) return toStart;
     }
 

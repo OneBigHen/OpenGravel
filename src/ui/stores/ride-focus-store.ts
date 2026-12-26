@@ -130,8 +130,8 @@ import {
 import { routeLengthMeters } from "@/domain/offline/capabilities";
 import { emitTelemetry } from "@/ui/telemetry/emit-telemetry";
 import { RECORDING_OFF_NOTICE } from "@/ui/ride/recording-row";
-import { approachStyleFor, clearApproach, hasApproach, takeApproach } from "@/application/ride-session/approach-request";
-import type { ApproachStyle } from "@/application/ride-session/approach-style";
+import { clearApproach, dayFor, hasApproach, takeApproach } from "@/application/ride-session/approach-request";
+import type { DayPick } from "@/application/ride-session/approach-style";
 
 /** How long a ride that just opened may look for its first fix before the screen says there is none. */
 const OPENING_MAX_MS = 8_000;
@@ -830,8 +830,8 @@ export function createRideFocusStore(
     let farFromStartDismissed = false;
     /** The rider asked to ride this ride from its start (the note is used up by then). */
     let startAsked = false;
-    /** The way to the start the rider picked on the ride's page (#532), read before the note is used up. */
-    let approachStyle: ApproachStyle | null = null;
+    /** The ways there and back the rider picked on the ride's page (#532, #533), read before the note is used up. */
+    let day: DayPick | null = null;
     let noFixSince: number | null = null;
     let lastLocationRetryAt = Number.NEGATIVE_INFINITY;
 
@@ -951,10 +951,10 @@ export function createRideFocusStore(
       }
       // The rider already chose "Ride to the start" on the ride's card: no
       // second question, the way to the start is planned now.
-      const pickedStyle = approachStyleFor(String(navigation.plan.rideId));
+      const pickedDay = dayFor(String(navigation.plan.rideId));
       if (position.quality === "fresh-good" && !get().rerouteBusy && takeApproach({ rideId: String(navigation.plan.rideId) })) {
         startAsked = true;
-        approachStyle = pickedStyle;
+        day = pickedDay;
         void get().headToStart();
         return;
       }
@@ -2803,7 +2803,7 @@ export function createRideFocusStore(
             ...(detour === undefined ? {} : { detour }),
             ...(aheadLine === undefined || aheadLine.length < 2 ? {} : { aheadLine }),
             ...(wholeRoute ? { followLine: true } : {}),
-            ...(wholeRoute && approachStyle !== null ? { approachStyle } : {}),
+            ...(wholeRoute && day !== null ? { day } : {}),
             ...(boundRoute === null ? {} : { route: boundRoute }),
             ...(rerouteOptions?.reason === undefined ? {} : { reason: rerouteOptions.reason }),
             signal: abort.signal,
@@ -2864,7 +2864,7 @@ export function createRideFocusStore(
             : plan.rejoin !== undefined
             ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride ${plan.rejoin.backOnRideMeters < 160 ? "just ahead" : `in ${formatDistance(plan.rejoin.backOnRideMeters)}`}${plan.rejoin.closureChecked ? "" : " · closures not checked"}`
             : `${plan.approachMeters !== undefined
-                ? `${formatDistance(plan.approachMeters)} to the start`
+                ? `${formatDistance(plan.approachMeters)} to the start${plan.wayBack === "missing" ? " · no way back found, the ride ends at its own end" : plan.wayBack === "added" ? " · then the way back" : ""}`
                 : `${rerouteOptions?.reason === "report" ? "Around the spot you marked" : detour === undefined ? "New route" : `Via ${detour.label}`} · ${formatDistance(plan.distanceMeters)} to go`}`}${plan.keptRoad === undefined ? "" : ` · leaves out ${plan.keptRoad.loss === "all" ? "" : "part of "}${plan.keptRoad.name}`}`,
         });
         refresh();

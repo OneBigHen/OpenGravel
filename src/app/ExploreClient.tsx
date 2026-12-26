@@ -27,7 +27,7 @@ import { rideThereDocument, type ThingsSpot } from "@/application/explore/ride-t
 import type { RiderOpportunity } from "@/application/discover/rider-opportunities";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { requestApproach } from "@/application/ride-session/approach-request";
-import { pickedApproachStyle } from "@/application/ride-session/approach-style";
+import { pickedDay } from "@/application/ride-session/approach-style";
 import { openCatalogRide, saveCatalogRide } from "@/application/explore/ride-this";
 import { ExplorePanel } from "@/ui/explore/ExplorePanel";
 import { RouteDetailSkeleton } from "@/ui/explore/RouteDetailSkeleton";
@@ -244,9 +244,9 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
     });
     // "Ride to the start": the planner starts the ride by itself and the ride
     // screen plans the way there (approach-request.ts).
-    // The way there picked on the ride's page rides along (#532).
-    const picked = pickedApproachStyle(entry.id);
-    const style = picked === null ? {} : { style: picked };
+    // The ways there and back picked on the ride's page ride along (#532, #533).
+    const picked = pickedDay(entry.id);
+    const style = picked === null ? {} : { style: picked.there, ...(picked.back === undefined ? {} : { back: picked.back }) };
     if (options.fromHere === true) requestApproach(String(opened.rideId), { preview: entry.geometry, ...style });
     // "Ride this" from far away: the rider looks at it on the map first, and
     // Start then routes them to the start instead of asking again.
