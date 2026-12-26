@@ -15,6 +15,7 @@ import { createRideNavigationEngine, type ResolvedNavigationRoute } from "@/appl
 import { guidedNativeNavigationPayload } from "@/application/ride-session/native-navigation-contract";
 import type { PositionSource } from "@/application/ride-session/position-pipeline";
 import { nativeNavigationBridge } from "@/infrastructure/native/ferrostar-bridge";
+import { nativeListen } from "@/infrastructure/native/native-listen";
 import { createFerrostarPositionSource } from "@/infrastructure/native/ferrostar-position-source";
 import { buildGuidedNavigationRoute } from "@/application/ride-session/navigation-route";
 import { saveBacktrack } from "@/application/breadcrumb/backtrack";
@@ -169,6 +170,7 @@ export function RideClient({
   // same HTTP client the planner calls: which upstream answers is a server
   // concern, and an unavailable one is one quiet line in the sheet.
   const placeSearch = useMemo(() => createHttpPlaceSearch(), []);
+  const listen = useMemo(() => nativeListen(), []);
   const discoverSource = useMemo(
     () => createHttpDiscoverSource({ basePath: assetBasePath }),
     [assetBasePath],
@@ -615,6 +617,7 @@ export function RideClient({
       placesSource={placesSource}
       mapLayersSource={mapLayersSource}
       placeSearch={placeSearch}
+      listen={listen}
       usableRangeMiles={usableFuelRange}
       ridePacks={ridePacks}
       readKeptRoad={readKeptRoad}

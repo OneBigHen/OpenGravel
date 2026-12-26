@@ -35,6 +35,8 @@ import type {
 } from "@/application/ride-session/ports/ride-focus-environment";
 import type { MapHostFactory } from "@/application/map/map-host";
 import type { MapLayersSource } from "@/application/map-layers";
+import { isVoiceMuted, setVoiceMuted } from "@/application/ride-session/voice-mute";
+import type { RideListenPort } from "@/application/ride-session/ride-voice";
 import type { PlaceSearchPort } from "@/application/geocoding/place-search";
 import { asPlaceId, type NearbyPlace, type PlacesSource } from "@/application/places";
 import type {
@@ -283,6 +285,8 @@ async function harness(options: {
   readonly mapLayersSource?: MapLayersSource;
   /** The app's own place search, for "search along this ride". */
   readonly placeSearch?: PlaceSearchPort;
+  /** The phone's own ears, in an app build that has them. */
+  readonly listen?: RideListenPort;
   /** The active bike's usable range, for the ride sheet's "next gas" line. */
   readonly usableRangeMiles?: number | null;
   /** The optional music port: absent in browsers, present on a device. */
@@ -450,6 +454,7 @@ async function harness(options: {
       {...(options.placesSource === undefined ? {} : { placesSource: options.placesSource })}
       {...(options.mapLayersSource === undefined ? {} : { mapLayersSource: options.mapLayersSource })}
       {...(options.placeSearch === undefined ? {} : { placeSearch: options.placeSearch })}
+      {...(options.listen === undefined ? {} : { listen: options.listen })}
       {...(options.usableRangeMiles === undefined ? {} : { usableRangeMiles: options.usableRangeMiles })}
       {...(options.spotifyPlayer === undefined ? {} : { spotifyPlayer: options.spotifyPlayer })}
       {...(options.safety === undefined ? {} : { safety: options.safety })}
@@ -3833,5 +3838,130 @@ describe("the redesigned ride screen (/?ui=next)", () => {
     await act(async () => { fireEvent.click(within(start).getByTestId("ride-far-dismiss")); });
     expect(screen.getByTestId("ride-maneuver")).toBeInTheDocument();
     expect(screen.getByTestId("ride-reroute-now")).toBeInTheDocument();
+  });
+});
+
+describe("asking the ride out loud", () => {
+  /** Hears these sentences, one a listen, then silence. */
+  function ears(...sentences: (string | "denied")[]) {
+    const left = [...sentences];
+    return {
+      available: vi.fn(async () => true),
+      listen: vi.fn(async () => { const next = left.shift() ?? ""; return next === "denied" ? { status: "denied" as const } : { status: "heard" as const, text: next }; }),
+      stop: vi.fn(),
+      say: vi.fn(async () => undefined),
+    };
+  }
+  const place = (name: string, lon: number, openNow?: boolean) => ({ id: name, label: `${name}, PA`, name, context: "PA", coordinate: { lon, lat: 40.1385 }, provider: "fixture", ...(openNow === undefined ? {} : { openNow }) });
+  const gas = (): PlaceSearchPort => ({
+    search: vi.fn(async () => ({ status: "ok" as const, places: [place("Shut Gas", -75.437, false), place("Near Gas", -75.436), place("Far Gas", -75.43)] })),
+    reverse: vi.fn(async () => null),
+  });
+  const ask = async (): Promise<void> => { const button = await screen.findByTestId("ride-voice"); await act(async () => { fireEvent.click(button); }); };
+  afterEach(() => setVoiceMuted(false));
+
+  it("has no microphone where the phone can't listen, and still three buttons where it can", async () => {
+    await harness({ position: "fresh", listen: { ...ears(), available: async () => false }, reroutePlanner: replanner(), placeSearch: gas() });
+    expect(screen.queryByTestId("ride-voice")).toBeNull();
+    expect(screen.getByTestId("ride-search-along")).toBeVisible();
+    cleanup();
+    await harness({ position: "fresh", listen: ears(), reroutePlanner: replanner(), placeSearch: gas() });
+    await screen.findByTestId("ride-voice");
+    expect(screen.queryByTestId("ride-search-along")).toBeNull();
+    expect(screen.getByTestId("ride-voice")).toHaveClass("og-ride__rail-button");
+  });
+
+  it("finds gas, asks first, and goes only on a yes", async () => {
+    const listen = ears("find gas", "next one", "yes");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    await ask();
+    await waitFor(() => expect(navigateTo).toHaveBeenCalledWith({ coordinate: { lon: -75.43, lat: 40.1385 }, label: "Far Gas" }));
+    expect(listen.listen).toHaveBeenCalledTimes(3);
+    // An open one is offered before the one that is shut, and each is asked aloud.
+    expect(listen.say).toHaveBeenNthCalledWith(1, expect.stringMatching(/^Near Gas\. .*Add stop\?$/));
+    expect(listen.say).toHaveBeenNthCalledWith(2, expect.stringMatching(/^Far Gas\./));
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+  });
+
+  it("leaves the ride alone on a no or on silence, and the button still answers", async () => {
+    const listen = ears("find gas", "no", "find gas");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    await ask();
+    await waitFor(() => expect(listen.listen).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId("ride-voice-card")).toBeNull());
+    expect(navigateTo).not.toHaveBeenCalled();
+
+    await ask();
+    await waitFor(() => expect(listen.listen).toHaveBeenCalledTimes(4));
+    expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Near Gas");
+    expect(navigateTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("ride-voice-yes"));
+    expect(navigateTo).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+  });
+
+  it("a yes to nothing changes nothing", async () => {
+    const listen = ears("yes");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    await ask();
+    expect(await screen.findByTestId("ride-voice-title")).toHaveTextContent("Didn't catch that");
+    expect(navigateTo).not.toHaveBeenCalled();
+  });
+
+  it("gives the next turn, and how far is left", async () => {
+    const listen = ears("next turn", "how far");
+    await harness({ position: "fresh", instruction: "turn", listen });
+    await ask();
+    expect(await screen.findByTestId("ride-voice-title")).toHaveTextContent(/^Turn left onto Gravel Pike in \d+ ft$/);
+    expect(listen.say).toHaveBeenCalledWith(expect.stringMatching(/ feet$/));
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent(/^1\.7 mi left$/));
+  });
+
+  it("mutes itself: the answer is only on the card, and nothing listens on", async () => {
+    const listen = ears("mute", "find gas");
+    await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    await ask();
+    expect(await screen.findByTestId("ride-voice-title")).toHaveTextContent("Voice off");
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Near Gas"));
+    expect(listen.say).not.toHaveBeenCalled();
+    expect(listen.listen).toHaveBeenCalledTimes(2);
+  });
+
+  it("says where to allow the microphone, and a press while listening stops it", async () => {
+    const listen = ears("denied");
+    await harness({ position: "fresh", listen });
+    await ask();
+    expect(await screen.findByTestId("ride-voice-text")).toHaveTextContent("iPhone Settings");
+
+    let hear: (heard: { status: "heard"; text: string }) => void = () => undefined;
+    listen.listen.mockImplementation(() => new Promise((resolve) => { hear = resolve; }));
+    await ask();
+    expect(screen.getByTestId("ride-voice")).toHaveAttribute("aria-pressed", "true");
+    await ask();
+    expect(listen.stop).toHaveBeenCalled();
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+    // What was half heard lands nowhere.
+    await act(async () => hear({ status: "heard", text: "mute" }));
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+    expect(isVoiceMuted()).toBe(false);
+  });
+
+  it("offers nothing without a good fix or an answer from the search", async () => {
+    await harness({ position: "poor", listen: ears("find gas"), placeSearch: gas(), reroutePlanner: replanner() });
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Waiting for GPS"));
+    cleanup();
+    await harness({ position: "fresh", listen: ears("find gas"), reroutePlanner: replanner(), placeSearch: { search: async () => ({ status: "unavailable", reason: "down" }), reverse: async () => null } });
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Place search didn't answer"));
+    expect(screen.queryByTestId("ride-voice-yes")).toBeNull();
   });
 });
