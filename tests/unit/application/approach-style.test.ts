@@ -6,6 +6,7 @@ import {
   approachProfile,
   approachRequest,
   approachStylesFor,
+  APPROACH_STYLES,
   pickedDay,
   rememberDay,
 } from "@/application/ride-session/approach-style";
@@ -38,9 +39,9 @@ describe("ways to a ride's start (#532)", () => {
   it("remembers the pick for that ride's page only, and not for ever", () => {
     const storage = memory();
     rememberDay("ridge", { there: "twisty", back: "fastest" }, { storage, now: 1_000 });
-    expect(pickedDay("ridge", { storage, now: 2_000 })).toEqual({ there: "twisty", back: "fastest" });
-    expect(pickedDay("creek", { storage, now: 2_000 })).toBeNull();
-    expect(pickedDay("ridge", { storage, now: 1_000 + APPROACH_STYLE_TTL_MS + 1 })).toBeNull();
+    expect(pickedDay("ridge", APPROACH_STYLES, { storage, now: 2_000 })).toEqual({ there: "twisty", back: "fastest" });
+    expect(pickedDay("creek", APPROACH_STYLES, { storage, now: 2_000 })).toBeNull();
+    expect(pickedDay("ridge", APPROACH_STYLES, { storage, now: 1_000 + APPROACH_STYLE_TTL_MS + 1 })).toBeNull();
   });
 
   it("carries the pick on the ride's note to the ride screen, and keeps it when asked again", () => {

@@ -9,6 +9,7 @@
  * of the ride: it is never saved, shared or sent to the router.
  */
 
+import { defaultLoopToleranceMinutes } from "@/application/planner/build-plan-request";
 import { formatDuration } from "@/application/planner/measurements";
 import { HOME_BY_STORAGE_KEY } from "@/application/persistence/local-data-keys";
 
@@ -21,6 +22,8 @@ export interface HomeBy {
   readonly stopMinutes: number;
   /** Kept in hand: a ride that eats into it is said to be tight. */
   readonly reserveMinutes: number;
+  /** "Two hours, back by five": the ride itself is no longer than this, however much time is left. */
+  readonly rideMinutes?: number;
 }
 
 export const STOP_CHOICES = [0, 15, 30, 60] as const;
@@ -55,7 +58,10 @@ export function loopAskFor(home: HomeBy, leaveMs: number): LoopAsk | null {
   const toleranceMinutes = Math.max(15, Math.round(Math.min(room, LONGEST_MINUTES) * 0.08));
   const minutes = Math.min(LONGEST_MINUTES, room - toleranceMinutes);
   // Written so that a time nobody chose yet leaves no room either.
-  return minutes >= SHORTEST_MINUTES ? { minutes, toleranceMinutes } : null;
+  if (!(minutes >= SHORTEST_MINUTES)) return null;
+  const { rideMinutes } = home;
+  return rideMinutes === undefined || rideMinutes >= minutes ? { minutes, toleranceMinutes }
+    : { minutes: rideMinutes, toleranceMinutes: Math.min(room - rideMinutes, defaultLoopToleranceMinutes(rideMinutes)) };
 }
 
 /** Whether the time to be back is behind a ride that leaves at `leaveMs`, long enough to stop talking about it. */

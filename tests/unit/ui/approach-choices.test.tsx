@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { pickedDay } from "@/application/ride-session/approach-style";
+import { APPROACH_STYLES, pickedDay, rememberDay } from "@/application/ride-session/approach-style";
 import { ApproachChoices, type ApproachProvider } from "@/ui/next/ApproachChoices";
 
 afterEach(() => {
@@ -32,7 +32,7 @@ describe("the way to a far ride's start (#532)", () => {
     expect(screen.getByTestId("approach-twisty")).toHaveTextContent("1:30");
     expect(screen.getByTestId("approach-twisty")).toHaveTextContent("59 mi");
     fireEvent.click(screen.getByTestId("approach-twisty"));
-    expect(pickedDay("ridge")).toEqual({ there: "twisty" });
+    expect(pickedDay("ridge", APPROACH_STYLES)).toEqual({ there: "twisty" });
     expect(screen.getByTestId("approach-open")).toHaveTextContent("Twisty way there");
   });
 
@@ -46,15 +46,27 @@ describe("the way to a far ride's start (#532)", () => {
     expect(screen.getByTestId("approach-day")).not.toHaveTextContent("Back here");
     fireEvent.click(screen.getByTestId("way-back-open"));
     fireEvent.click(await screen.findByTestId("way-back-twisty"));
-    expect(pickedDay("ridge")).toEqual({ there: "fastest", back: "twisty" });
+    expect(pickedDay("ridge", APPROACH_STYLES)).toEqual({ there: "fastest", back: "twisty" });
     // 10 AM here: 1:05 there, 2:00 of ride, 1:30 back.
     const at = new Date(Date.parse("2026-12-25T15:00:00Z") + 16_500_000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
     expect(screen.getByTestId("approach-day")).toHaveTextContent(`Back here ${at}`);
     expect(lines.at(-1)).toBe(2);
     fireEvent.click(screen.getByTestId("way-back-open"));
     fireEvent.click(screen.getByTestId("way-back-none"));
-    expect(pickedDay("ridge")).toEqual({ there: "fastest" });
+    expect(pickedDay("ridge", APPROACH_STYLES)).toEqual({ there: "fastest" });
     expect(lines.at(-1)).toBe(1);
+  });
+
+  it("can drop the way back when no way can be found, and forgets gravel for a bike that takes none", async () => {
+    rememberDay("ridge", { there: "fastest", back: "twisty" });
+    render(<ApproachChoices entryId="ridge" rider={rider} start={start} newProvider={provider(true)} />);
+    fireEvent.click(screen.getByTestId("way-back-open"));
+    fireEvent.click(screen.getByTestId("way-back-none"));
+    expect(pickedDay("ridge", APPROACH_STYLES)).toEqual({ there: "fastest" });
+    cleanup();
+    rememberDay("ridge", { there: "gravel" });
+    render(<ApproachChoices entryId="ridge" rider={rider} start={start} bike={{ category: "street", maintainedGravel: "avoid", roughTracks: "avoid" }} newProvider={provider()} />);
+    expect(screen.getByTestId("approach-open")).toHaveTextContent("How do you want to get there?");
   });
 
   it("offers no gravel to a bike that isn't known to take it", async () => {
@@ -69,6 +81,6 @@ describe("the way to a far ride's start (#532)", () => {
     fireEvent.click(screen.getByTestId("approach-open"));
     expect(await screen.findByRole("status")).toHaveTextContent(/Finding|Couldn/);
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Couldn't find a way just now."));
-    expect(pickedDay("ridge")).toBeNull();
+    expect(pickedDay("ridge", APPROACH_STYLES)).toBeNull();
   });
 });

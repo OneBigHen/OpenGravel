@@ -58,7 +58,7 @@ function BackBy({ home, leaveMs, sunset, onChange }: {
     <div className="og-next__back" data-testid="next-back-by">
       <div className="og-next__back-at">
         <input type="time" aria-label="Back by" data-testid="next-back-by-time" value={home.at === "" ? "" : toLocalField(home.at).slice(11)}
-          onChange={(event) => onChange({ at: nextClockTime(event.target.value, leaveMs) ?? "", stopMinutes: home.stopMinutes, reserveMinutes: home.reserveMinutes })} />
+          onChange={(event) => onChange({ at: nextClockTime(event.target.value, leaveMs) ?? "", stopMinutes: home.stopMinutes, reserveMinutes: home.reserveMinutes, ...(home.rideMinutes === undefined ? {} : { rideMinutes: home.rideMinutes }) })} />
         {dark === null ? null : <button type="button" aria-pressed={home.dark === true} data-testid="next-back-by-dark" onClick={() => onChange({ ...home, at: dark, dark: true })}>Sunset {clockWords(dark)}</button>}
       </div>
       <MinutesRow name="og-next-stops" legend="Stops" choices={STOP_CHOICES} value={home.stopMinutes} onChange={(stopMinutes) => onChange({ ...home, stopMinutes })} />
@@ -97,14 +97,14 @@ export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }:
     const leaveAt = heard.leaveAt === undefined ? ask.leaveAt : heard.leaveAt === "now" ? null : heard.leaveAt;
     const dark = heard.backBy !== "dark" ? null : sunsetFor(leaveAt);
     const back = heard.backBy === undefined || (heard.backBy === "dark" && dark === null) ? null
-      : { at: dark ?? heard.backBy, ...(dark === null ? {} : { dark: true as const }), stopMinutes: heard.stop === undefined ? 0 : ONE_STOP_MINUTES, reserveMinutes: DEFAULT_RESERVE_MINUTES };
+      : { at: dark ?? heard.backBy, ...(dark === null ? {} : { dark: true as const }), stopMinutes: heard.stop === undefined ? 0 : ONE_STOP_MINUTES, reserveMinutes: DEFAULT_RESERVE_MINUTES, ...(heard.minutes === undefined ? {} : { rideMinutes: heard.minutes }) };
     setDraft({
       minutes: heard.minutes ?? ask.minutes, taste: heard.taste ?? ask.taste, leaveAt, stop: heard.stop,
       homeBy: back ?? (heard.minutes !== undefined || ask.homeBy === null ? null : withDeparture(ask.homeBy, leaveMsOf(ask.leaveAt), leaveMsOf(leaveAt), sunsetFor(leaveAt))),
     });
   };
   const understood = said.trim() === "" ? null : [
-    homeBy !== null ? `Back by ${homeBy.at === "" ? "a time" : clockWords(homeBy.at)}` : `${draft.minutes / 60} h`, ROAD_TASTES[draft.taste].label,
+    ...(homeBy?.rideMinutes === undefined ? [] : [`${homeBy.rideMinutes / 60} h`]), homeBy !== null ? `Back by ${homeBy.at === "" ? "a time" : clockWords(homeBy.at)}` : `${draft.minutes / 60} h`, ROAD_TASTES[draft.taste].label,
     ...(draft.leaveAt === null ? [] : [`Leave ${leaveWords(draft.leaveAt, openedMs)}`]), ...(draft.stop === undefined ? [] : [`${draft.stop.label.charAt(0).toUpperCase()}${draft.stop.label.slice(1)} stop, you pick where`]),
   ].join(" · ");
   useEffect(() => {

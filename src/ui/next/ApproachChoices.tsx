@@ -17,9 +17,10 @@ import type { ProviderRouteRequest } from "@/application/planner/route-provider"
 import {
   APPROACH_STYLE_WORDS,
   approachRequest,
-  approachStylesFor,
   pickedDay,
   rememberDay,
+  VERY_FAR_METERS,
+  waysFor,
   type ApproachStyle,
 } from "@/application/ride-session/approach-style";
 import { haversine } from "@/domain/geometry/analysis";
@@ -32,9 +33,6 @@ export interface ApproachProvider {
 }
 
 type Way = { readonly style: ApproachStyle; readonly seconds: number; readonly meters: number; readonly line: readonly Coordinate[] };
-
-/** Past this, straight as the crow flies, only the fastest way is worth asking for. */
-const VERY_FAR_METERS = 300 * METERS_PER_MILE;
 
 const milesOf = (meters: number): string => (meters / METERS_PER_MILE >= 10 ? String(Math.round(meters / METERS_PER_MILE)) : (meters / METERS_PER_MILE).toFixed(1));
 const lengthOf = (seconds: number): string => `${clockLength(seconds).value}\u00a0${clockLength(seconds).unit}`;
@@ -103,9 +101,10 @@ function WayRow({ name, question, summary, open, onOpen, ways, again, picked, on
               </button>
             </li>
           ))}
-          {none === undefined || picked === null ? null : <li data-wide><button type="button" data-testid={`${name}-none`} onClick={() => onPick(null)}><strong>{none}</strong></button></li>}
         </ul>
       )}
+      {!open || none === undefined || picked === null ? null
+        : <ul className="og-approach__ways"><li data-wide><button type="button" data-testid={`${name}-none`} onClick={() => onPick(null)}><strong>{none}</strong></button></li></ul>}
     </>
   );
 }
@@ -128,9 +127,9 @@ export function ApproachChoices({ entryId, rider, start, end = start, rideSecond
   const category = bike?.category;
   const gravelOk = bike?.maintainedGravel;
   const veryFar = haversine(rider, start) > VERY_FAR_METERS;
-  const styles = useMemo(() => (veryFar ? ["fastest" as const] : approachStylesFor(category === undefined || gravelOk === undefined ? null : { category, maintainedGravel: gravelOk, roughTracks: "avoid" })), [category, gravelOk, veryFar]);
+  const styles = useMemo(() => waysFor(category === undefined || gravelOk === undefined ? null : { category, maintainedGravel: gravelOk, roughTracks: "avoid" }, veryFar ? Infinity : 0), [category, gravelOk, veryFar]);
   const [open, setOpen] = useState<"there" | "back" | null>(null);
-  const [day, setDay] = useState(() => pickedDay(entryId));
+  const [day, setDay] = useState(() => pickedDay(entryId, styles));
   const there = useWays({ id: `approach-${entryId}`, from: rider, to: start, styles, bike, wanted: open === "there" || day !== null, newProvider });
   const back = useWays({ id: `way-back-${entryId}`, from: end, to: rider, styles, bike, wanted: open === "back" || day?.back !== undefined, newProvider });
   const wayThere = there.ways?.find((way) => way.style === day?.there);

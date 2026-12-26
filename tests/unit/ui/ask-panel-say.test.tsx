@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { loopAskFor } from "@/application/planner/home-by";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 
 afterEach(cleanup);
@@ -38,6 +39,18 @@ describe("the ride question, in the rider's own words (#534)", () => {
     expect(screen.queryByTestId("next-say-heard")).toBeNull();
     fireEvent.click(screen.getByTestId("next-ask-go"));
     expect(onAsk.mock.calls[0]![0]).toMatchObject(ask);
+  });
+
+  it("two hours, back by a time, is two hours and not all the time that is left", () => {
+    const onAsk = open();
+    say("two hours, some gravel, leave tomorrow at 9, back by 5 pm");
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent("2 h · Back by 5 PM · Some gravel · Leave Tomorrow 9 AM");
+    expect(screen.getByTestId("next-back-by-left")).toHaveTextContent("Up to 2 h 18 min of riding");
+    fireEvent.click(screen.getByTestId("next-ask-go"));
+    const { homeBy, leaveAt } = onAsk.mock.calls[0]![0] as RideAsk;
+    expect(loopAskFor(homeBy!, Date.parse(leaveAt!))).toEqual({ minutes: 120, toleranceMinutes: 18 });
+    // With less time left than that, the time to be back still wins.
+    expect(loopAskFor(homeBy!, Date.parse(homeBy!.at) - 100 * 60_000)!.minutes).toBeLessThan(90);
   });
 
   it("a choice tapped after the words wins", () => {

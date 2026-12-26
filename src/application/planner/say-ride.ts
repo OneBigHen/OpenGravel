@@ -26,6 +26,8 @@ const NUMBERS: Readonly<Record<string, number>> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, couple: 2,
 };
 const NUMBER = `(?:\\d+(?:\\.\\d+)?|${Object.keys(NUMBERS).join("|")})`;
+/** The hour of a clock: whole, and never "a" or "an", so "back by afternoon" is no time at all. */
+const HOUR = `(?:\\d{1,2}(?!\\d)|(?:${Object.keys(NUMBERS).filter((word) => !["a", "an", "couple"].includes(word)).join("|")})\\b)`;
 const numberOf = (word: string): number => NUMBERS[word] ?? Number(word);
 
 const STOPS: readonly (readonly [RegExp, SaidStop])[] = [
@@ -45,15 +47,16 @@ const TASTES: readonly (readonly [RegExp, RoadTaste])[] = [
 ];
 
 /** "5", "5:30", "17:30", "half past five": the next time the clock says so after `fromMs`. */
-function clockIn(words: string, fromMs: number): string | null {
+function clockIn(said: string, fromMs: number): string | null {
+  const words = said.replace(/^(?:around|about|like|maybe|roughly) /, "");
   if (/^noon\b|^midday\b/.test(words)) return nextClockTime("12:00", fromMs);
-  const half = new RegExp(`^half past (${NUMBER})\\b`).exec(words);
-  const match = half ?? new RegExp(`^(${NUMBER})(?:[: ](\\d{2}|thirty|fifteen|forty five))?\\s*(am|pm|a\\.m\\.?|p\\.m\\.?|o'?clock|in the morning|in the afternoon|in the evening|tonight)?`).exec(words);
+  const half = new RegExp(`^half past (${HOUR})`).exec(words);
+  const match = half ?? new RegExp(`^(${HOUR})(?:[: ](\\d{2}|thirty|fifteen|forty five))?\\s*(am|pm|a\\.m\\.?|p\\.m\\.?|o'?clock|in the morning|in the afternoon|in the evening|tonight)?`).exec(words);
   if (match === null) return null;
   const hour = numberOf(match[1]!);
   if (!Number.isInteger(hour) || hour > 23) return null;
-  const said = match[2];
-  const minutes = half !== null ? 30 : said === undefined ? 0 : ({ thirty: 30, fifteen: 15, "forty five": 45 } as Record<string, number>)[said] ?? Number(said);
+  const past = match[2];
+  const minutes = half !== null ? 30 : past === undefined ? 0 : ({ thirty: 30, fifteen: 15, "forty five": 45 } as Record<string, number>)[past] ?? Number(past);
   const part = half === null ? match[3] ?? "" : "";
   const at = (hours: number): string | null => nextClockTime(`${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`, fromMs);
   if (hour === 0 || hour > 12) return at(hour);
@@ -100,12 +103,12 @@ export function rideSaid(words: string, nowMs: number): SaidRide {
   // "No coffee" and "skip the gas" are not stops.
   const wanted = text.replace(/\b(?:no|skip(?: the)?|without|don't need) (?:coffee|gas|fuel|food|lunch)\b/g, "");
   const back = /\b(?:back|home|done|return(?:ing)?|finish(?:ed)?)(?: home| here)? (?:by|before|at|around|for) (.+)/.exec(text);
-  const leaveAt = leaveIn(back === null ? text : text.replace(back[0], ""), nowMs) ?? (/\b(?:right now|leave now|leaving now)\b/.test(text) ? "now" : null);
+  // Without that clock time, so "back by 5" is not five of anything; what is said after it still counts.
+  const asked = back === null ? text : `${text.slice(0, back.index)}| ${text.slice(back.index + back[0].length - back[1]!.replace(/^\S+/, "").length)}`;
+  const leaveAt = leaveIn(asked, nowMs) ?? (/\b(?:right now|leave now|leaving now)\b/.test(text) ? "now" : null);
   const from = leaveAt === null || leaveAt === "now" ? nowMs : Date.parse(leaveAt);
   const backBy = back === null ? null : /^(?:dark|sunset|sundown|the sun|it'?s dark|it gets dark|nightfall)/.test(back[1]!) ? "dark" : clockIn(back[1]!, from);
-  // Without the clock times, so "back by 5" is not five of anything.
-  const asked = back === null ? null : text.replace(back[0], "");
-  const length = minutesIn(asked ?? text);
+  const length = minutesIn(asked);
   const taste = TASTES.find(([says]) => says.test(text))?.[1];
   const stop = STOPS.find(([says]) => says.test(wanted))?.[1];
   return {

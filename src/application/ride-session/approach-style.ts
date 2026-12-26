@@ -6,6 +6,7 @@
  * router's, and this only picks which of its profiles to ask.
  */
 
+import { METERS_PER_MILE } from "@/application/planner/measurements";
 import type { ProviderRouteRequest } from "@/application/planner/route-provider";
 import type { BikeConstraintSnapshot, Coordinate } from "@/domain/ride/types";
 import { characterProfileFor } from "@/infrastructure/routing/graphhopper/profiles";
@@ -26,6 +27,14 @@ type BikeLimits = Pick<BikeConstraintSnapshot, "category" | "maintainedGravel" |
 export function approachStylesFor(bike: BikeLimits | null | undefined): readonly ApproachStyle[] {
   const gravel = bike != null && bike.maintainedGravel === "allow" && bike.category !== "street";
   return gravel ? APPROACH_STYLES : APPROACH_STYLES.filter((style) => style !== "gravel");
+}
+
+/** Past this, straight as the crow flies, only the fastest way is worth asking for. */
+export const VERY_FAR_METERS = 300 * METERS_PER_MILE;
+
+/** The ways this bike may be sent over that distance. */
+export function waysFor(bike: BikeLimits | null | undefined, meters: number): readonly ApproachStyle[] {
+  return meters > VERY_FAR_METERS ? APPROACH_STYLES.slice(0, 1) : approachStylesFor(bike);
 }
 
 const ROAD_CHARACTER = { fastest: "efficient", twisty: "curvy", gravel: "balanced" } as const;
@@ -109,16 +118,16 @@ export function rememberDay(entryId: string, pick: DayPick, options: { readonly 
   }
 }
 
-/** The ways picked on this ride's page, or null. */
-export function pickedDay(entryId: string, options: { readonly storage?: StyleStorage | null; readonly now?: number } = {}): DayPick | null {
+/** The ways picked on this ride's page, or null. Only ways in `allowed`: the rider may have changed bikes since. */
+export function pickedDay(entryId: string, allowed: readonly ApproachStyle[], options: { readonly storage?: StyleStorage | null; readonly now?: number } = {}): DayPick | null {
   const storage = options.storage === undefined ? sessionStore() : options.storage;
   try {
     const raw = storage?.getItem(APPROACH_STYLE_STORAGE_KEY) ?? null;
     if (raw === null) return null;
     const parsed = JSON.parse(raw) as { entryId?: unknown; style?: unknown; back?: unknown; at?: unknown };
     const now = options.now ?? Date.now();
-    if (parsed.entryId !== entryId || typeof parsed.at !== "number" || now - parsed.at > APPROACH_STYLE_TTL_MS || !isApproachStyle(parsed.style)) return null;
-    return { there: parsed.style, ...(isApproachStyle(parsed.back) ? { back: parsed.back } : {}) };
+    if (parsed.entryId !== entryId || typeof parsed.at !== "number" || now - parsed.at > APPROACH_STYLE_TTL_MS || !isApproachStyle(parsed.style) || !allowed.includes(parsed.style)) return null;
+    return { there: parsed.style, ...(isApproachStyle(parsed.back) && allowed.includes(parsed.back) ? { back: parsed.back } : {}) };
   } catch {
     return null;
   }
