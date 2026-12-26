@@ -21,6 +21,11 @@ import {
 
 export { RECORDING_BATCH_MAX_AGE_MS, RECORDING_BATCH_POINT_LIMIT };
 
+/** How soon a failed write is tried again: iOS drops the database while the app is in the background. */
+export const RECORDING_RETRY_MS = 5_000;
+/** Points held in memory while writes fail: over 5 hours at one fix a second. */
+export const RECORDING_UNSAVED_POINT_LIMIT = 20_000;
+
 export interface RecordingControllerOptions {
   readonly recordingId: RecordingId;
   readonly repository: RecordingRepositoryPort;
@@ -213,31 +218,37 @@ export function createRecordingController(
     return run;
   }
 
+  /** Writes everything held, one bounded batch at a time; what fails stays held, in order. */
   async function drain(): Promise<RecordingAppendResult> {
-    if (buffer.length === 0) return { outcome: "accepted" };
-    const batch = buffer;
-    const written = await repository.appendBatch(recordingId, batch);
-    if (written.ok) {
-      buffer = [];
-      if (status === "storage-full" || status === "storage-failed") status = "open";
+    while (buffer.length > 0) {
+      const batch = buffer.slice(0, RECORDING_BATCH_POINT_LIMIT);
+      const written = await repository.appendBatch(recordingId, batch);
+      if (written.ok) {
+        buffer = buffer.slice(batch.length);
+        continue;
+      }
       if (deadline !== null) cancelScheduled(deadline);
       deadline = null;
-      return { outcome: "accepted" };
+      if (written.reason === "quota") {
+        status = "storage-full";
+        return { outcome: "failed", reason: "quota", unsavedPointCount: buffer.length };
+      }
+      if (written.reason === "corrupt") {
+        status = "corrupt";
+        return { outcome: "failed", reason: "corrupt", unsavedPointCount: buffer.length };
+      }
+      status = "storage-failed";
+      // The write failed, not the ride: keep recording, and try again without the rider.
+      deadline = schedule(() => {
+        deadline = null;
+        void enqueue(async () => (status === "storage-failed" ? drain() : null));
+      }, RECORDING_RETRY_MS);
+      return { outcome: "failed", reason: "write-failed", unsavedPointCount: buffer.length };
     }
-    if (written.reason === "quota") {
-      status = "storage-full";
-      if (deadline !== null) cancelScheduled(deadline);
-      deadline = null;
-      return { outcome: "failed", reason: "quota", unsavedPointCount: buffer.length };
-    }
-    status = written.reason === "corrupt" ? "corrupt" : "storage-failed";
+    if (status === "storage-full" || status === "storage-failed") status = "open";
     if (deadline !== null) cancelScheduled(deadline);
     deadline = null;
-    return {
-      outcome: "failed",
-      reason: written.reason === "corrupt" ? "corrupt" : "write-failed",
-      unsavedPointCount: buffer.length,
-    };
+    return { outcome: "accepted" };
   }
 
   return {
@@ -274,10 +285,11 @@ export function createRecordingController(
         if (status === "storage-full") {
           return { outcome: "rejected", reason: "storage-full" };
         }
-        if (status === "storage-failed" || status === "corrupt") {
+        const unsaved = status === "storage-failed";
+        if (unsaved && buffer.length >= RECORDING_UNSAVED_POINT_LIMIT) {
           return { outcome: "rejected", reason: "not-open" };
         }
-        if (status !== "open") return { outcome: "rejected", reason: "not-open" };
+        if (status !== "open" && !unsaved) return { outcome: "rejected", reason: "not-open" };
         if (!isRecordingPosition(position)) return { outcome: "rejected", reason: "invalid" };
         // Own the buffered value: a caller cannot mutate an accepted point
         // before its bounded batch reaches IndexedDB.
@@ -295,6 +307,8 @@ export function createRecordingController(
         buffer.push(accepted);
         collector.visit([accepted]);
         telemetry.add(accepted);
+        // While writes fail, the retry above owns the clock.
+        if (unsaved) return { outcome: "accepted" };
         if (buffer.length === 1) {
           deadline = schedule(() => {
             deadline = null;

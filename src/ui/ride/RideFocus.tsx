@@ -124,7 +124,7 @@ import { LayeredMap } from "@/ui/layers/LayeredMap";
 import type { CameraView } from "@/ui/map/PlannerMap";
 import { RidePlacesMap } from "@/ui/places/RidePlacesMap";
 import { RideDetour } from "@/ui/ride/RideDetour";
-import { RideOpening } from "@/ui/ride/RideOpening";
+import { RideOpeningStatus } from "@/ui/ride/RideOpening";
 import { RoadBlockedMenuRow, RoadBlockedOverlay, RoadBlockedRailButton, RoadBlockedToast, roadBlockedRailShown, useRoadBlocked } from "@/ui/ride/RoadBlocked";
 import { RideStopSearch } from "@/ui/ride/RideStopSearch";
 import { RideFuelLine } from "@/ui/ride/RideFuelLine";
@@ -888,11 +888,11 @@ export function RideFocus({
         <RidePlacesMap
           {...mapProps}
           source={placesSource}
-          controls={terminal === null}
+          controls={surfaceReady && terminal === null}
           layers={mapLayers}
         />
       )}
-      <RouteOutline line={availableRouteLine} />
+      <RouteOutline line={!surfaceReady && !routeLineAvailable && openingLine ? openingLine : availableRouteLine} />
     </div>
   );
 
@@ -940,16 +940,13 @@ export function RideFocus({
     );
   }
 
-  /*
-    Start never shows a title page (round 3, restructure call 8). While the
-    ride opens, the screen is already the ride: the maneuver card and the
-    metric strip in their places, the map filling in behind. The way back to
-    the planner appears only if opening fails.
-  */
+  // Keep the same map mounted through journal and recording recovery.
+  // Publish the recovery outcome only alongside its working controls.
   if (status === "loading" || (status === "ready" && viewModel === null)) {
     return (
       <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-layout={next ? "next" : undefined}>
-        <RideOpening message={statusMessage} line={routeLineAvailable ? availableRouteLine : openingLine} />
+        {map}
+        <RideOpeningStatus starting={openingLine != null} />
       </main>
     );
   }

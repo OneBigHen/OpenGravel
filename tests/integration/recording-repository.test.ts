@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   RECORDING_BATCH_POINT_LIMIT,
   RECORDING_BATCH_MAX_AGE_MS,
+  RECORDING_RETRY_MS,
   createRecordingController,
 } from "@/application/ride-session/recording-controller";
 import { createRideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
@@ -387,6 +388,36 @@ describe("recording failures", () => {
     expect(await controller.retry()).toEqual({ outcome: "accepted" });
     expect(controller.snapshot()).toMatchObject({ status: "open", bufferedPointCount: 0 });
     expect(await database.recordingBatches.count()).toBe(1);
+  });
+
+  it("keeps recording through a failed write and saves every point once storage is back", async () => {
+    const database = new VNextDatabase(databaseName());
+    const repository = createRecordingRepository({ database });
+    const scheduled: { readonly work: () => void; readonly delayMs: number }[] = [];
+    const controller = createRecordingController({
+      recordingId: asRecordingId("rec_lost-connection"),
+      repository,
+      schedule: (work, delayMs) => scheduled.push({ work, delayMs }),
+      cancelScheduled: () => undefined,
+    });
+    await controller.start();
+    const lost = new Error("Connection to Indexed Database server lost");
+    vi.spyOn(database.recordingBatches, "add").mockRejectedValueOnce(lost).mockRejectedValueOnce(lost);
+
+    for (let index = 0; index < 40; index += 1) await controller.append(point(index));
+    expect(controller.snapshot()).toMatchObject({ status: "storage-failed", bufferedPointCount: 40 });
+    expect(controller.snapshot().summary.pointCount).toBe(40);
+
+    // Nobody presses Retry: the first try fails again, the next one gets through.
+    for (let tries = 0; tries < 2; tries += 1) {
+      const retry = scheduled.at(-1);
+      expect(retry?.delayMs).toBe(RECORDING_RETRY_MS);
+      retry?.work();
+      await vi.waitFor(() => expect(controller.snapshot().status).toBe(tries === 0 ? "storage-failed" : "open"));
+      if (tries === 0) await vi.waitFor(() => expect(scheduled.at(-1)).not.toBe(retry));
+    }
+    expect(controller.snapshot().bufferedPointCount).toBe(0);
+    await expect(controller.finish()).resolves.toMatchObject({ outcome: "finished", summary: { pointCount: 40 } });
   });
 
   it("returns a typed corrupt failure when the lifecycle row becomes unreadable", async () => {

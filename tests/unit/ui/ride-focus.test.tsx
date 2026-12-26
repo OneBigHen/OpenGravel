@@ -293,6 +293,7 @@ async function harness(options: {
   readonly ridePacks?: RidePackLookup;
   /** The rider pressed Start on the last screen (8 §13), and every state on the way in. */
   readonly handedOff?: boolean;
+  readonly earlyMap?: boolean;
   readonly onState?: (state: ReturnType<ReturnType<typeof createRideFocusStore>["getState"]>) => void;
   readonly readRouteLine?: RideFocusStoreOptions["readRouteLine"];
   readonly createNavigationEngine?: RideFocusStoreOptions["createNavigationEngine"];
@@ -342,6 +343,7 @@ async function harness(options: {
     clearInterval: () => undefined,
   });
   if (options.onState !== undefined) store.subscribe(options.onState);
+  if (options.earlyMap) store.setState({ mapReady: true });
   await store.getState().start(options.handedOff);
   // Recovery restores a moving session paused (8 §13); on a fresh visit this is
   // the explicit Resume a rider performs, and on a reload the test performs it
@@ -471,11 +473,14 @@ afterEach(() => {
 
 describe("dark chrome and honest states", () => {
   it("keeps the route visible while opening and while a ready map still waits for paint", async () => {
-    const { store } = await harness();
+    const { store, hosts } = await harness();
     const line = [{ lat: 40, lon: -75 }, { lat: 41, lon: -76 }];
     act(() => store.setState({ status: "loading", routeLine: line, routeLineAvailable: true }));
     expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
+    expect(screen.getByTestId("planner-map")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Ride readouts" })).toBeNull();
     act(() => store.setState({ status: "ready", mapReady: true }));
+    expect(hosts.hosts).toHaveLength(1);
     expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
   });
 
@@ -1719,6 +1724,14 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     // The rider's own first command dismisses the recovery note: it is a
     // statement about the state they just left.
     expect(screen.queryByTestId("ride-status")).not.toBeInTheDocument();
+  });
+
+  it("starts the ride clock and wake lock even if the map was ready before navigation", async () => {
+    const { environment, store, tick } = await harness({ handedOff: true, earlyMap: true });
+    expect(environment.rideActiveCalls.at(-1)).toBe(true);
+    const before = store.getState().viewModel;
+    act(() => tick());
+    expect(store.getState().viewModel).not.toBe(before);
   });
 
   it("a ride the rider just started never shows as restored or paused", async () => {

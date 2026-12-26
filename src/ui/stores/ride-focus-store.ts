@@ -704,10 +704,14 @@ export function createRideFocusStore(
 
   /** The page may be about to go (reload, tab switch, app switch): save what the throttle is holding. */
   function attachPageListeners(): void {
-    if (freeRideTelemetry === undefined || typeof window === "undefined") return;
-    const onPageHide = (): void => flushLiveTelemetry();
+    if ((freeRideTelemetry === undefined && recording === undefined) || typeof window === "undefined") return;
+    // iOS can drop the app any time after it leaves the screen, so the GPS points still
+    // held go to storage on the way out, and any that failed go again on the way back.
+    const savePoints = (): void => { void recording?.retry().catch(() => undefined); };
+    const onPageHide = (): void => { flushLiveTelemetry(); savePoints(); };
     const onVisibility = (): void => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") flushLiveTelemetry();
+      if (document.visibilityState === "hidden") flushLiveTelemetry();
+      savePoints();
     };
     window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onVisibility);
@@ -2217,6 +2221,8 @@ export function createRideFocusStore(
               statusMessage: controller.snapshot()?.activity === "paused" ? "The ride is paused. Resume when you're ready."
                 : lostWhileRiding ? "The app reopened. Your ride is still going." : null,
             });
+            // The map may have been ready first: the clock and the wake lock start here, not with it.
+            refresh();
           }
           return;
         }
