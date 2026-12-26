@@ -17,6 +17,7 @@ import type { GeometryRef } from "@/domain/ride/ids";
 import type { Coordinate, RideDocument, RideIntent, SketchIntent } from "@/domain/ride/types";
 import type { SketchEndpointPolicy } from "@/domain/sketch/types";
 import type { RouteBundle } from "@/domain/route/types";
+import { isPreparedCandidate } from "./prepared-line";
 import { buildSketchDraft, sketchTraceIssue } from "./sketch-authoring";
 
 /** How long the pen rests after a lift before the draft is snapped. */
@@ -70,10 +71,13 @@ export async function previewSketchIntent(input: {
   };
 }
 
-/** Whether a bundle is a snap-as-you-go preview. */
+/**
+ * Whether a bundle is a snap-as-you-go preview. A ride brought back whole counts
+ * its own generation from one, like the first stroke of a page: it is never one.
+ */
 export function isSketchPreviewBundle(
-  bundle: Pick<RouteBundle, "planningGeneration"> | null,
+  bundle: Pick<RouteBundle, "planningGeneration" | "candidates"> | null,
   previewGenerations: readonly number[],
 ): boolean {
-  return bundle !== null && previewGenerations.includes(bundle.planningGeneration);
+  return bundle !== null && previewGenerations.includes(bundle.planningGeneration) && !isPreparedCandidate(bundle.candidates[0]);
 }

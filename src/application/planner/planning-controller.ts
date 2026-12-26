@@ -753,8 +753,14 @@ class PlanningSessionController implements PlanningController {
   private remember(): void {
     const { committed, phase, rideId, rideRevision, selectionSource, selectedRouteId, selectedRouteFingerprint } = this.state;
     if (committed === null || phase !== "ready" || committed.rideId !== rideId || committed.rideRevision !== rideRevision) return;
-    this.answered = [{ bundle: committed, selectionSource, selectedRouteId, selectedRouteFingerprint },
-      ...this.answered.filter(({ bundle }) => bundle.rideId !== rideId || bundle.rideRevision !== rideRevision || bundle.planningGeneration !== committed.planningGeneration)].slice(0, REMEMBERED_ANSWERS);
+    const answered = [{ bundle: committed, selectionSource, selectedRouteId, selectedRouteFingerprint },
+      ...this.answered.filter(({ bundle }) => bundle.rideId !== rideId || bundle.rideRevision !== rideRevision || bundle.planningGeneration !== committed.planningGeneration)];
+    if (answered.length > REMEMBERED_ANSWERS) {
+      // A revision asked again and again (every stroke of a drawing) makes room out of its own answers, not another ride's.
+      const own = answered.map(({ bundle }) => bundle.rideId === rideId && bundle.rideRevision === rideRevision).lastIndexOf(true);
+      answered.splice(own > 0 ? own : answered.length - 1, 1);
+    }
+    this.answered = answered;
   }
 
   selectRoute(routeId: RouteCandidateId): void {

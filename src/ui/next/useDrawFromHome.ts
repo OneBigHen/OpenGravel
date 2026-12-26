@@ -35,7 +35,7 @@ export function useDrawFromHome({ rideDocumentStore, planningSessionStore, ridin
 }): { readonly draw: (kind: DrawKind, view?: MapExtent) => void; readonly penOut: boolean } {
   const penOut = useStore(plannerUiStore, (state) => state.activeTool === "sketch");
   const stop = useRef<(() => void) | null>(null);
-  const [trip, setTrip] = useState<{ readonly entry: string | null; readonly revision: number; readonly sketch: string | null } | null>(null);
+  const [trip, setTrip] = useState<{ readonly cleared: boolean; readonly entry: string | null; readonly revision: number; readonly sketch: string | null } | null>(null);
 
   const draw = useCallback((kind: DrawKind, view?: MapExtent): void => {
     onNoPlanner(false);
@@ -47,7 +47,7 @@ export function useDrawFromHome({ rideDocumentStore, planningSessionStore, ridin
       if (kind === "new") planningSessionStore.getState().cancel();
       if (kind === "new") clearToBlank(rideDocumentStore);
       // The drawing the pen starts from: a new one starts from none, whatever the last ride had.
-      setTrip({ entry: kind === "new" ? entry : null, revision, sketch: rideDocumentStore.getState().document.intent.sketch?.id ?? null });
+      setTrip({ cleared: kind === "new", entry, revision, sketch: rideDocumentStore.getState().document.intent.sketch?.id ?? null });
       plannerUiStore.getState().requestPen(kind);
       // A rider who moved the map to draw there finds the pen there, not back at their own dot.
       plannerUiStore.getState().setCameraUserOwned(false);
@@ -70,9 +70,10 @@ export function useDrawFromHome({ rideDocumentStore, planningSessionStore, ridin
         if ((document.intent.sketch?.id ?? null) === trip.sketch) {
           // Cancelled: the ride that was here comes back, with its own line.
           // Back to the step the ride stood at: the planner may have added its own since (the phone's location).
+          // A ride opened whole stands before its first step: no entry, and still a ride to go back to.
           const at = (): string | null => { const { history } = rideDocumentStore.getState().document; return history.entries[history.cursor]?.entryId ?? null; };
           let undone = false;
-          while (trip.entry !== null && at() !== trip.entry && rideDocumentStore.getState().undo() !== null) undone = true;
+          while (trip.cleared && at() !== trip.entry && rideDocumentStore.getState().undo() !== null) undone = true;
           const back = rideDocumentStore.getState().document;
           home();
           if (undone) void planningSessionStore.getState().begin({ rideId: back.rideId, rideRevision: back.revision, intent: back.intent, backTo: trip.revision });
