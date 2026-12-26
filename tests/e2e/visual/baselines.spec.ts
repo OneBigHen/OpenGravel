@@ -127,6 +127,34 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
     await expect(page.locator(".og-next__card--wait")).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByTestId("next-planner").getByText("Finding good rides…")).toHaveCount(0);
   },
+  // The new home's place search, empty: the stops and the roads worth riding.
+  "next-where": async (page) => {
+    await page.goto("/?ui=next");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
+    await page.getByTestId("next-where-open").click();
+    await expect(page.getByTestId("next-where")).toBeVisible();
+    await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  },
+  // The Library the new home opens.
+  "next-library": async (page) => {
+    await page.goto("/explore?ui=next");
+    await expect(page.getByRole("heading", { name: "Library" }).first()).toBeAttached();
+    await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  },
+  // The question the time pill opens: how long, what kind, when to leave.
+  "next-ask": async (page) => {
+    await page.goto("/?ui=next");
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
+    await page.getByTestId("next-ask-open").click();
+    await expect(page.getByTestId("next-ask")).toBeVisible();
+  },
+  // One Library ride's own page, as a tap on the map opens it.
+  "next-ride-page": async (page) => {
+    await page.goto("/explore/sample-ridge-loop?ui=next");
+    await expect(page.getByTestId("ride-page")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("ride-page-start")).toBeEnabled();
+    await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  },
   explore: async (page) => {
     await page.goto("/explore");
     await expect(page.getByRole("heading", { name: "Explore" }).first()).toBeVisible();
@@ -282,9 +310,10 @@ async function looksTheSame(a: Buffer, b: Buffer): Promise<boolean> {
 
 for (const theme of THEMES) {
   test.describe(`any hour ${theme}`, () => {
-    for (const state of Object.keys(STATES).filter((name) => !["active-ride", "route-sheet-expanded", "loop-planned", "planner-error", "next-home"].includes(name))) {
+    for (const state of Object.keys(STATES).filter((name) => !["active-ride", "route-sheet-expanded", "loop-planned", "planner-error", "next-home", "next-ask"].includes(name))) {
       // (These redraw their own animated or slow-settling content between two browsers; they are
-      // pinned by the gallery's own clock instead, and their pair check is a follow-up.)
+      // pinned by the gallery's own clock instead, and their pair check is a follow-up. The ride
+      // question names the next morning, "Tomorrow" at 2 pm and "Today" at 4 am, as it should.)
       test(`${state} looks the same at 2 pm and 4 am`, async ({ browser }, testInfo) => {
         const device = DEVICES[0];
         const afternoon = await drawAt(browser, device, theme, state, HOURS[0]);

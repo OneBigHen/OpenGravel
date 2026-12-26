@@ -467,6 +467,8 @@ export function NextPlanner({
   const [asking, setAsking] = useState(false);
   /** The search is open: for somewhere to go, or for a stop on the ride. */
   const [finding, setFinding] = useState<"trip" | "stop" | null>(null);
+  /** A stop said with the ride ("coffee halfway"), until its place is picked. */
+  const [wantedStop, setWantedStop] = useState<RideAsk["stop"]>(undefined);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
   useBackCloses([
     ...(moving !== null ? [() => { setLook(null); stopMoving(); }] : []),
@@ -562,7 +564,7 @@ export function NextPlanner({
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
           {moving !== null && kept !== null ? <KeptEnds ends={moving} name={kept.name} unsaved={endsUnsaved} onMove={move} onSettle={() => showEnds(moving)} onDone={() => { setLook(null); void keepEnds(); }} onLetGo={() => { setLook(null); letGo(); }} /> : <>
           {noRide || restoring || opening ? null : <button type="button" className="og-next__x" data-testid="next-close" aria-label={road === null ? "Close this ride" : `Let ${road.name} go`}
-            onClick={() => { setLevel("low"); setStartError(null); void close(road !== null ? road.name : shareName === "" && kept !== null ? "the last rides" : shareName); }}><Icon name="remove" /></button>}
+            onClick={() => { setLevel("low"); setStartError(null); setWantedStop(undefined); void close(road !== null ? road.name : shareName === "" && kept !== null ? "the last rides" : shareName); }}><Icon name="remove" /></button>}
           {rides.length === 0 || !(planning || loop) ? null : planning
             ? <span className="og-next__x og-next__x--second" role="status" data-testid="next-checking"><span className="og-visually-hidden">Checking more roads</span><i className="og-next__spin" /></span>
             : <button type="button" className="og-next__x og-next__x--second" data-testid="next-other" aria-label="Show other rides" onClick={otherWay}><Icon name="other" /></button>}
@@ -597,13 +599,18 @@ export function NextPlanner({
               <p role={problem !== null && !outside ? "alert" : undefined}>{outside ? "We make them in the Mid-Atlantic, New York to northern Virginia. Good rides near you:" : problem ?? (road !== null ? "Loops from where you are, with this road in every one." : ownRide ? "Not planned yet." : openingRides.length > 0 ? <>New loops from your door, or a ready-made ride on the map: <span className="og-next__key">road</span> or <span className="og-next__key" data-line="gravel">gravel</span>.</> : "Up to three loops, ready to ride. We only need to know where you start.")}</p>
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
-          {rides.length === 0 || (due === null && kept === null && suggested === null) || (exactLine && due === null) || rideStart.resuming ? null : <div className="og-next__clock">
+          {rides.length === 0 || (due === null && kept === null && suggested === null && wantedStop === undefined) || (exactLine && due === null) || rideStart.resuming ? null : <div className="og-next__clock">
+            {wantedStop !== undefined ? planning ? null : <>
+              <button type="button" data-ask="" data-testid="next-wanted-stop" onClick={() => setFinding("stop")}><Icon name={wantedStop.icon} />Pick your {wantedStop.label} stop</button>
+              <button type="button" onClick={() => setWantedStop(undefined)}>No stop</button>
+            </> : <>
             {due === null || findWith ? null : <button type="button" data-testid="next-clock" aria-label={`Back by ${clockWords(due.at)}. Change it`} onClick={() => setAsking(true)}>{stopped === 0 || home === null ? <>Back by <b>{clockWords(due.at)}</b></> : <><b>{stopped}</b>{"\u00a0min\u00a0stopped"}</>}{leaving === null || dayWords(due.at, Date.parse(leaving)) === "Today" ? "" : ` ${dayWords(due.at, Date.parse(leaving)).toLowerCase()}`}{home === null ? ". The ride to its start is not counted" : ""}</button>}
             {home === null || findWith ? null : fits.every((each) => each?.verdict === "late")
               ? <button type="button" data-testid="next-clock-shorter" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Shorter rides</button>
               : <button type="button" data-testid="next-clock-stop" aria-label={`Add a ${ONE_STOP_MINUTES} minute stop`} onClick={() => setHomeBy(String(rideId), { ...home, stopMinutes: stopped + ONE_STOP_MINUTES })}>+{ONE_STOP_MINUTES} min{kept === null && suggested === null ? " stop" : ""}</button>}
             <KeepChip kept={kept} suggested={suggested} focused={endsClosed} onKeep={() => void keep()} onOpen={() => { setLevel("low"); setEndsClosed(true); showEnds(adjust()); }} />
             {findWith ? <button type="button" data-testid="next-with-it" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Find more with it</button> : null}
+            </>}
           </div>}
           {none !== null ? <p className="og-next__none" data-testid="next-no-gravel"><span>{none}</span>
             {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt", homeBy: null }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}
@@ -648,12 +655,12 @@ export function NextPlanner({
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
       {finding !== null && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => setFinding(null)} saved={{ marks, joins: joinsRoads, onRide: rideSaved }}
         roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(null); joinRoad(entry, exit, name); } }}
-        ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", onTheWay: !loop || document.title !== null,
-          onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); joinStop(place.coordinate, place.name); } }}
-        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setLevel("low"); void goTo(place); }} /> : null}
+        ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", wanted: finding === "stop" ? wantedStop?.words : undefined, onTheWay: !loop || document.title !== null,
+          onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setWantedStop(undefined); joinStop(place.coordinate, place.name); } }}
+        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setWantedStop(undefined); setLevel("low"); void goTo(place); }} /> : null}
       {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
       {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
-        onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
+        onAsk={(wanted) => { setAsking(false); setWantedStop(wanted.stop); setLevel("low"); void ask(wanted); }}
         onFreeRide={freeRide === undefined ? undefined : () => {
           setAsking(false);
           void freeRide(document).then((outcome) => { if (outcome.outcome === "rejected") setStartError(outcome.message); }, () => setStartError("Free ride could not start. Try again."));

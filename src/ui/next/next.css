@@ -95,7 +95,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next .og-next__row--stop > :last-child { margin: 0 -12px 0 auto; background: none; }
 .og-next__tabs { position: absolute; z-index: var(--og-z-nav); inset: auto 0 0; display: flex; justify-content: center; height: var(--og-next-tabs); padding-bottom: calc(var(--og-next-tabs) - 56px); border-top: 1px solid var(--og-line); background: var(--og-surface); transition: transform var(--og-dur-base) var(--og-ease); }
 .og-next__tabs a { flex: 1; max-width: 220px; display: flex; align-items: center; justify-content: center; gap: 9px; font-weight: 700; color: var(--og-ink-2); text-decoration: none; }
-.og-next__tabs a[aria-current], .og-next__toll b { color: var(--og-ink); }
+.og-next__toll b { color: var(--og-ink); } .og-next__tabs a[aria-current] { color: var(--og-primary-text); } /* The place you are is tinted, as iOS tab bars do. */
 .og-next:not([data-sheet="low"]) .og-next__tabs { transform: translateY(110%); visibility: hidden; }
 .og-next__ask { position: fixed; inset: auto 0 0; width: 100%; max-width: 560px; max-height: calc(100dvh - var(--og-safe-top) - 20px); margin: 0 auto; padding: 0; overflow-y: auto; border: 0; border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0; background: var(--og-surface); color: var(--og-ink); }
 .og-next__ask::backdrop { background: var(--og-scrim); }
@@ -106,7 +106,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__choices[data-kind="leave"] { grid-template-columns: repeat(3, 1fr); }
 /* An iPhone sizes its own date field, too short and too wide, until its look is taken off. */
 .og-next__choices .og-next__when { position: static; grid-column: 1 / -1; -webkit-appearance: none; appearance: none; min-width: 0; height: 52px; padding: 0 14px; border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-control); background: var(--og-surface); color: var(--og-ink); font: inherit; opacity: 1; }
-.og-next__choices legend { margin-bottom: 8px; padding: 0; font-weight: 700; }
+.og-next__choices legend { margin-bottom: 8px; padding: 0; font-size: var(--og-text-meta); font-weight: 600; color: var(--og-ink-2); } /* Quiet section names under one title. */
 .og-next__choices label { position: relative; display: block; }
 .og-next__choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .og-next__choices label > span { display: grid; align-content: center; min-height: 58px; padding: 8px 14px; border-radius: var(--og-radius-control); background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); transition: background-color var(--og-dur-fast) var(--og-ease), box-shadow var(--og-dur-fast) var(--og-ease); font-size: var(--og-text-meta); color: var(--og-ink-2); }
@@ -123,7 +123,7 @@ button.og-next__resume { max-width: calc(100% - 28px); right: auto; min-height: 
 .og-next__key { white-space: nowrap; font-weight: 700; color: var(--og-ink); }
 .og-next__key::before { content: ""; display: inline-block; width: 22px; height: 3px; margin-right: 6px; background: var(--og-route); vertical-align: 0.25em; }
 .og-next__key[data-line="gravel"]::before { background: repeating-linear-gradient(90deg, var(--og-map-brown) 0 6px, transparent 6px 8px); }
-.og-next__told { margin: 10px 4px 0; font-size: var(--og-text-meta); color: var(--og-ink-2); }
+.og-next__told { margin: 10px 4px 0; font-size: var(--og-text-meta); color: var(--og-ink-2); } .og-next__say { display: flex; margin-top: 14px; border-radius: var(--og-radius-control); box-shadow: inset 0 0 0 1px var(--og-line-strong); } .og-next__say:focus-within { box-shadow: inset 0 0 0 2px var(--og-focus-ring); } .og-next__say input { flex: 1; min-width: 0; min-height: 52px; padding: 0 0 0 14px; border: 0; outline: 0; background: none; color: var(--og-ink); font: inherit; font-size: var(--og-text-body); } .og-next__ask .og-next__say input:focus-visible { outline: 0; } .og-next__say input::placeholder { color: var(--og-ink-2); } .og-next__say button { display: grid; place-items: center; width: 52px; border: 0; background: none; color: var(--og-ink); }
 .og-next-return { position: fixed; z-index: var(--og-z-overlay); left: 50%; top: calc(var(--og-safe-top) + 64px); min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--og-radius-pill); background: var(--og-ink); color: var(--og-surface); font: inherit; font-weight: 700; transform: translateX(-50%); box-shadow: var(--og-shadow-float); }
 @media (min-width: 761px), (min-width: 560px) and (max-height: 500px) {
   .og-next__sheet { inset: 84px auto 16px 16px; width: var(--og-next-side); overflow: hidden; border-radius: var(--og-radius-sheet); transform: none; box-shadow: var(--og-shadow-float); }

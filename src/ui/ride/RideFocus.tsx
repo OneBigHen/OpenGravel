@@ -978,7 +978,7 @@ export function RideFocus({
   // Publish the recovery outcome only alongside its working controls.
   if (status === "loading" || (status === "ready" && viewModel === null)) {
     return (
-      <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-layout={next ? "next" : undefined}>
+      <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-sheet="closed" data-layout={next ? "next" : undefined}>
         {map}
         <RideOpeningStatus starting={openingLine != null} />
       </main>

@@ -478,6 +478,8 @@ describe("dark chrome and honest states", () => {
     const { store, hosts } = await harness();
     const line = [{ lat: 40, lon: -75 }, { lat: 41, lon: -76 }];
     act(() => store.setState({ status: "loading", routeLine: line, routeLineAvailable: true }));
+    // The map's own buttons stay away until the ride is up, as they do behind a closed menu.
+    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
     expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
     expect(screen.getByTestId("planner-map")).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Ride readouts" })).toBeNull();

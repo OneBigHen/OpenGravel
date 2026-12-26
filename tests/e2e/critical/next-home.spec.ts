@@ -56,6 +56,23 @@ test.describe("the redesigned home", () => {
     await expect(page).toHaveURL(/\/ride$/);
   });
 
+  test("a ride said in one line is the ride asked for, and its stop is picked from real places (#534)", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("three hours of twisty roads, stop for coffee");
+    await expect(page.getByTestId("next-say-heard")).toHaveText("3 h · Twisty pavement · Coffee stop, you pick where");
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-ask-open")).toContainText("3 h");
+    await page.getByTestId("next-wanted-stop").click({ timeout: 20_000 });
+    await expect(page.getByTestId("next-where").getByRole("combobox")).toHaveValue("coffee");
+    await expect(page.getByRole("button", { name: "Stop on this ride" })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Back to the map" }).click();
+    await page.getByRole("button", { name: "No stop" }).click();
+    await expect(page.getByTestId("next-wanted-stop")).toHaveCount(0);
+  });
+
   test("says so when a ride starts somewhere else than the rider stands", async ({ page }) => {
     const notice = "Starts 0.2 mi away. The road at your start isn't open to motorcycles.";
     await page.route("**/api/route-plan", async (route) => {

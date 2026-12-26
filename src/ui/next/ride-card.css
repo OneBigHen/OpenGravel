@@ -1,12 +1,12 @@
 /* The home's rides, side by side: the picked one is outlined, and the strip under each says where its gravel is. */
 .og-next__pager { display: flex; gap: 6px; padding: 10px 16px 0; }
-.og-next .og-next__pager .og-next__card { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; min-height: 54px; padding: 7px 9px 8px; border-radius: var(--og-radius-control); }
+.og-next .og-next__pager .og-next__card { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; min-height: 54px; padding: 7px 7px 8px; border-radius: var(--og-radius-control); }
 .og-next .og-next__pager .og-next__card[aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring); }
 /* The others are a hairline outline on the sheet, not filled blocks: only the picked ride has a fill. */
 .og-next .og-next__pager .og-next__card:not([aria-pressed="true"], .og-next__card--wait) { background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); }
 .og-next .og-next__pager .og-next__card--wait { animation: og-next-wait 1.4s ease-in-out infinite alternate; }
 .og-next .og-next__pager .og-next__card--wait { align-content: center; color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.25; }
-.og-next__pager .og-next__nums > :nth-child(n + 2) { letter-spacing: -0.025em; white-space: nowrap; }
+.og-next__pager .og-next__nums > :nth-child(n + 2) { letter-spacing: -0.035em; white-space: nowrap; }
 .og-next__nums i { margin-right: 6px; font-style: normal; font-weight: 700; color: var(--og-ink-2); }
 .og-next__card[aria-pressed="true"] .og-next__nums i { color: var(--og-selected-ring); }
 .og-next__nums [data-best] { font-weight: 700; color: var(--og-ink); }
@@ -32,7 +32,7 @@
 /* Back by a time: the one line under the rides, and its part of the question. */
 .og-next__clock { display: flex; align-items: center; gap: 8px; padding: 6px 16px 0; }
 .og-next .og-next__clock button { min-height: 44px; padding: 0; border: 0; background: none; color: var(--og-ink-2); font: inherit; font-size: var(--og-text-meta); line-height: 1.25; text-align: left; }
-.og-next .og-next__clock b { color: var(--og-ink); }
+.og-next .og-next__clock b { color: var(--og-ink); } .og-next .og-next__clock [data-ask] { display: flex; align-items: center; gap: 8px; padding: 0 16px 0 12px; border-radius: var(--og-radius-pill); box-shadow: inset 0 0 0 1px var(--og-line-strong); color: var(--og-ink); font-weight: 700; }
 .og-next .og-next__clock button + button { flex: none; margin-left: auto; padding: 0 14px; border-radius: var(--og-radius-card); background: var(--og-surface-2); color: var(--og-ink); font-weight: 700; }
 .og-next__choices [data-wide] { grid-column: 1 / -1; }
 .og-next__choices[data-kind="time"] [data-wide] > span { min-height: 48px; font-size: var(--og-text-body); }
@@ -43,7 +43,7 @@
 .og-next__ask .og-next__ask-foot .og-next__go { margin-top: 8px; }
 .og-next__choices[data-kind="minutes"] label > span { min-height: 44px; padding: 0 4px; justify-content: center; font-weight: 700; color: var(--og-ink); }
 .og-next__back-at { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
-.og-next__ask .og-next__back-at > * { min-width: 0; white-space: nowrap; height: 52px; padding: 0 14px; border-radius: var(--og-radius-control); background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); color: var(--og-ink); font: 700 var(--og-text-body)/1 var(--og-face-body); }
+.og-next__ask .og-next__back-at > * { min-width: 0; white-space: nowrap; height: 52px; padding: 0 8px; border-radius: var(--og-radius-control); background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); color: var(--og-ink); font: 700 var(--og-text-body)/1 var(--og-face-body); }
 .og-next__ask .og-next__back-at input { -webkit-appearance: none; appearance: none; border: 1px solid var(--og-line-strong); background: var(--og-surface); }
 .og-next__ask .og-next__back-at [aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring); }
 /* A phone on its side: the whole panel scrolls, so the weather and the climb can be reached, and Start stays under the thumb. */
@@ -58,8 +58,8 @@
   .og-next .og-next__sheet[data-side] .og-next__card { padding-inline: 7px; }
   .og-next__sheet[data-side] .og-next__nums > * { white-space: normal; }
 }
+.og-next__pager:has(> :nth-child(3)) .og-next__mi { display: none; }
 @media (max-width: 360px) {
-  .og-next--home .og-next__pager .og-next__card { padding-inline: 7px; }
-  .og-next__pager .og-next__mi { display: none; }
+  .og-next--home .og-next__pager .og-next__nums > :nth-child(n + 2) { font-size: var(--og-text-caption); }
 }
 @media (prefers-reduced-motion: reduce) { .og-next .og-next__pager .og-next__card--wait { animation: none; } }

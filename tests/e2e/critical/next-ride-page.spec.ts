@@ -4,6 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
  * The redesign's page for one Library ride (`/?ui=next`): the home's map and
  * sheet, and one Start that starts the ride. Off unless asked for.
  */
+interface Place { readonly lon: number; readonly lat: number }
+/** Half an hour of highway from the sample ride's start. */
+const FAR: Place = { lon: -105.52, lat: 39.46 };
 const NEAR = { longitude: -75.1, latitude: 40.18, accuracy: 10 };
 
 async function openRide(page: Page): Promise<void> {
@@ -41,6 +44,48 @@ test.describe("a library ride's page in the redesign", () => {
     await expect(page.getByTestId("ride-focus")).toBeVisible();
     await page.goto("/");
     await expect(page.getByTestId("next-ride-lead")).toContainText(name, { timeout: 20_000 });
+  });
+
+  test("far from the start, the whole day is one plan: there, the ride and back (#532, #533)", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ longitude: FAR.lon, latitude: FAR.lat, accuracy: 10 });
+    // The fixture router has one canned line; here every way must really join the two places it was asked for.
+    await page.route("**/api/route-plan", async (route) => {
+      const { request } = route.request().postDataJSON() as { request: { origin: Place; destination: Place } };
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const candidate of body.bundle?.candidates ?? []) Object.assign(candidate, {
+        geometry: [request.origin, request.destination], distanceMeters: 60_000, durationSeconds: 3_600, speedLimits: undefined,
+        instructions: [
+          { text: "Head out", type: "depart", distanceMeters: 60_000, durationSeconds: 3_600, geometryIndex: 0 },
+          { text: "Arrive", type: "finish", distanceMeters: 0, durationSeconds: 0, geometryIndex: 1 },
+        ],
+      });
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto("/explore/sample-ridge-loop?ui=next");
+    await page.getByTestId("approach-open").click();
+    await expect(page.getByTestId("approach-fastest")).toContainText("mi");
+    await page.getByTestId("approach-twisty").click();
+    await expect(page.getByTestId("approach-day")).toContainText(/At the start .*Ride done /);
+    await page.getByTestId("way-back-open").click();
+    await page.getByTestId("way-back-fastest").click();
+    await expect(page.getByTestId("approach-day")).toContainText("Back here");
+    const asked: { origin?: unknown; profile?: string }[] = [];
+    page.on("request", (request) => { if (request.url().endsWith("/api/route-plan")) asked.push(JSON.parse(request.postData() ?? "{}") as typeof asked[number]); });
+    await page.getByTestId("ride-page-start").click();
+    await expect(page.getByTestId("ride-focus")).toBeVisible({ timeout: 60_000 });
+    // The ride screen asks for the very ways that were picked, from where the rider is now.
+    let step = 0;
+    await expect.poll(async () => {
+      // A phone keeps reporting where it is; one old fix is not enough to plan from.
+      step += 1;
+      await page.context().setGeolocation({ longitude: FAR.lon, latitude: FAR.lat + step * 0.00001, accuracy: 10 });
+      return JSON.stringify(asked);
+    }, { timeout: 20_000 }).toContain("motorcycle_twisty");
+    expect(JSON.stringify(asked)).toContain("motorcycle_fastest");
+    await expect(page.getByTestId("ride-focus")).toContainText("then the way back", { timeout: 20_000 });
   });
 
   test("Start stops at a closed road until the rider has read it", async ({ page }) => {

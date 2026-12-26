@@ -27,6 +27,7 @@ import { rideThereDocument, type ThingsSpot } from "@/application/explore/ride-t
 import type { RiderOpportunity } from "@/application/discover/rider-opportunities";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { requestApproach } from "@/application/ride-session/approach-request";
+import { pickedDay, waysFor } from "@/application/ride-session/approach-style";
 import { openCatalogRide, saveCatalogRide } from "@/application/explore/ride-this";
 import { ExplorePanel } from "@/ui/explore/ExplorePanel";
 import { RouteDetailSkeleton } from "@/ui/explore/RouteDetailSkeleton";
@@ -238,15 +239,17 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
    */
   async function openRideFromExplore(entry: CatalogEntry, options: { readonly fromHere?: boolean; readonly fromAfar?: number } = {}): Promise<void> {
     const garage = garageStorage.read();
-    const opened = await openCatalogRide(entry, library, geometryStore, {
-      bike: snapshotOf(activeGarageBike(garage)),
-    });
+    const bike = snapshotOf(activeGarageBike(garage));
+    const opened = await openCatalogRide(entry, library, geometryStore, { bike });
     // "Ride to the start": the planner starts the ride by itself and the ride
     // screen plans the way there (approach-request.ts).
-    if (options.fromHere === true) requestApproach(String(opened.rideId), { preview: entry.geometry });
+    // The ways there and back picked on the ride's page ride along (#532, #533).
+    const picked = pickedDay(entry.id, waysFor(bike, options.fromAfar ?? 0));
+    const style = picked === null ? {} : { style: picked.there, ...(picked.back === undefined ? {} : { back: picked.back }) };
+    if (options.fromHere === true) requestApproach(String(opened.rideId), { preview: entry.geometry, ...style });
     // "Ride this" from far away: the rider looks at it on the map first, and
     // Start then routes them to the start instead of asking again.
-    else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar });
+    else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar, ...style });
     router.push("/");
   }
 
