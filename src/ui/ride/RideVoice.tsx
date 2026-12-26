@@ -26,8 +26,8 @@ import "./road-news.css";
 /** An answer has been read by then; a question waits longer. */
 const ANSWER_MS = 10_000;
 const QUESTION_MS = 25_000;
-/** With no answer from the place search by then, there is no signal worth waiting for. */
-const SEARCH_MS = 12_000;
+/** With no answer from the place search by then, there is no signal worth waiting for. Shorter than a card stays. */
+const SEARCH_MS = 8_000;
 
 const TRY = "Try “find gas”, “how far”, “next turn” or “head home”.";
 
@@ -50,6 +50,8 @@ export interface RideVoiceInput {
   readonly secondary: RideFocusSecondary | null;
   readonly guidance: RideFocusViewModel["guidance"] | null;
   readonly noSignal: boolean;
+  /** Something lies over the card. A question nobody can see is over: no late "yes" may answer it. */
+  readonly covered: boolean;
   readonly canReroute: boolean;
   readonly road: RoadAhead;
   readonly roadContext: RoadNewsContext;
@@ -71,7 +73,7 @@ export interface RideVoice {
 }
 
 export function useRideVoice(input: RideVoiceInput): RideVoice {
-  const { listen } = input;
+  const { listen, covered } = input;
   const [readyPort, setReadyPort] = useState<RideListenPort | null>(null);
   const [listening, setListening] = useState(false);
   const [card, setCard] = useState<VoiceCard | null>(null);
@@ -86,15 +88,20 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
     if (listen === undefined) return;
     let current = true;
     void listen.available().then((yes) => { if (current && yes) setReadyPort(listen); });
+    return () => { current = false; };
+  }, [listen]);
+
+  // The ride ending, the menu opening or the screen going away ends the conversation, whatever stage it is at.
+  useEffect(() => {
+    if (listen === undefined || covered) return;
     return () => {
-      current = false;
       turn.current += 1;
       looking.current?.abort();
       listen.stop();
       setListening(false);
       setCard(null);
     };
-  }, [listen]);
+  }, [listen, covered]);
 
   const close = (): void => {
     turn.current += 1;
@@ -107,7 +114,11 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
   // What was said and answered clears itself: nobody reaches for a phone to do it.
   useEffect(() => {
     if (card === null || listening) return;
-    const timer = window.setTimeout(() => setCard(null), card.yes === undefined ? ANSWER_MS : QUESTION_MS);
+    const timer = window.setTimeout(() => {
+      // A question still being read out goes with its card: nothing listens for its yes any more.
+      turn.current += 1;
+      setCard(null);
+    }, card.yes === undefined ? ANSWER_MS : QUESTION_MS);
     return () => window.clearTimeout(timer);
   }, [card, listening]);
 

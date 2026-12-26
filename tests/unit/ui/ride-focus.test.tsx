@@ -3954,6 +3954,35 @@ describe("asking the ride out loud", () => {
     expect(isVoiceMuted()).toBe(false);
   });
 
+  it("never takes a yes for a question the menu has covered, or that has gone", async () => {
+    const listen = ears("find gas");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    let hear: (heard: { status: "heard"; text: string }) => void = () => undefined;
+    listen.say.mockImplementationOnce(async () => { listen.listen.mockImplementationOnce(() => new Promise((resolve) => { hear = resolve; })); });
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-listening")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    expect(listen.stop).toHaveBeenCalled();
+    await act(async () => hear({ status: "heard", text: "yes" }));
+    expect(navigateTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+
+    // Read out for longer than the question stands: nothing listens for its yes.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let spoken: () => void = () => undefined;
+    listen.say.mockImplementationOnce(() => new Promise<undefined>((resolve) => { spoken = () => resolve(undefined); }));
+    listen.listen.mockResolvedValueOnce({ status: "heard", text: "find gas" }).mockResolvedValueOnce({ status: "heard", text: "yes" });
+    await act(async () => { fireEvent.click(screen.getByTestId("ride-voice")); await vi.advanceTimersByTimeAsync(50); });
+    expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Near Gas");
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+    await act(async () => { spoken(); await vi.advanceTimersByTimeAsync(50); });
+    expect(navigateTo).not.toHaveBeenCalled();
+  });
+
   it("offers nothing without a good fix or an answer from the search", async () => {
     await harness({ position: "poor", listen: ears("find gas"), placeSearch: gas(), reroutePlanner: replanner() });
     await ask();

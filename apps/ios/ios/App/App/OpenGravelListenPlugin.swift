@@ -38,7 +38,7 @@ public class OpenGravelListenPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     override public func load() {
-        // A phone call or Siri takes the microphone: what was heard so far is the answer.
+        // A phone call or Siri takes the microphone: half a sentence is no answer.
         NotificationCenter.default.addObserver(
             self, selector: #selector(interrupted), name: AVAudioSession.interruptionNotification, object: nil)
     }
@@ -136,7 +136,7 @@ public class OpenGravelListenPlugin: CAPPlugin, CAPBridgedPlugin {
                     if result.isFinal { self.finish() }
                 } else if error != nil {
                     // Nothing said is an error to iOS; here it is an empty answer.
-                    self.finish()
+                    self.drop()
                 }
             }
         }
@@ -155,12 +155,18 @@ public class OpenGravelListenPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc private func interrupted(_ note: Notification) {
         guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
               AVAudioSession.InterruptionType(rawValue: raw) == .began else { return }
-        DispatchQueue.main.async { self.finish() }
+        DispatchQueue.main.async { self.drop() }
     }
 
     private func finish() {
         guard let done = close() else { return }
         done.call.resolve(["text": done.text])
+    }
+
+    /// Cut off: a "yes" that was the start of something longer must not count.
+    private func drop() {
+        hearing?.text = ""
+        finish()
     }
 
     private func fail(_ message: String, _ code: String) {

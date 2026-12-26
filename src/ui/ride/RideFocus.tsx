@@ -759,6 +759,7 @@ export function RideFocus({
     secondary: viewModel?.secondary ?? null,
     guidance: viewModel?.guidance ?? null,
     noSignal: noSignalRide.noSignal,
+    covered: sheetVisible,
     canReroute: rerouteAvailable || navigation?.activity === "free",
     road: roadAhead,
     roadContext,
