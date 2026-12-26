@@ -679,6 +679,34 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).first()).toBeVisible();
   });
 
+  test("drawing starts from the details with the pen in hand, and Cancel brings the ride back", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    const name = await page.getByTestId("next-ride-lead").innerText();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-draw").click();
+    await expect(page.getByTestId("map-edit-bar")).toHaveAttribute("data-mode", "drawing");
+    await expect(page.getByTestId("map-edit-bar")).toHaveAttribute("data-map-ready", "true", { timeout: 20_000 });
+    await expect(page.getByTestId("next-return")).toHaveCount(0);
+    await page.getByTestId("map-edit-cancel").click();
+    await expect(page.getByTestId("next-ride-lead")).toHaveText(name, { timeout: 20_000, useInnerText: true });
+  });
+
+  test("changing stops on a small phone keeps its way back clear of the search box", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByRole("button", { name: "Change stops" }).click();
+    const back = await page.getByTestId("next-return").boundingBox();
+    const trip = await page.locator(".og-trip").boundingBox();
+    expect(back!.height).toBeLessThanOrEqual(46);
+    expect(back!.y).toBeGreaterThanOrEqual(trip!.y + trip!.height);
+  });
+
   test("a ride can leave tomorrow, and is planned for then", async ({ page }) => {
     const asked: (boolean | undefined)[] = [];
     page.on("request", (request) => {
