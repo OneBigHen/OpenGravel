@@ -35,6 +35,22 @@ describe("buildReturnIntent", () => {
     expect(result.intent.sketch).toBeNull();
   });
 
+  it("rides home the way the rider picked on a far ride's page (#533)", () => {
+    const home = { kind: "saved-home" as const, coordinate: { lon: -77.2, lat: 40.2 }, label: "Home" };
+    const ask = (style: "fastest" | "twisty" | "gravel", authoredIntent = intent) =>
+      buildReturnIntent({ authoredIntent, currentPosition: { lon: -77, lat: 40 }, target: home, mode: "head-home", style });
+    const fastest = ask("fastest");
+    expect(fastest.ok && fastest.intent).toMatchObject({ roadCharacter: "efficient", traffic: "minimize-delay" });
+    const twisty = ask("twisty");
+    expect(twisty.ok && twisty.intent.roadCharacter).toBe("curvy");
+    const gravelBike = { ...intent, bike: { ...intent.bike, maintainedGravel: "allow" as const } };
+    const gravel = ask("gravel", gravelBike);
+    expect(gravel.ok && gravel.intent.surface.preference).toBe("dirt-preferred");
+    // A bike not known to take gravel keeps its own surface: its limits win over the pick.
+    const street = ask("gravel", { ...intent, bike: { ...intent.bike, maintainedGravel: "avoid" as const } });
+    expect(street.ok && street.intent.surface).toEqual(intent.surface);
+  });
+
   it("never treats old route geometry as a reverse route", () => {
     expect(buildReturnIntent({
       authoredIntent: intent,

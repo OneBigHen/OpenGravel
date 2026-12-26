@@ -50,6 +50,11 @@ export function buildReturnIntent(input: {
    * missed turn): ride back onto it and on to the target, not straight there.
    */
   readonly rejoin?: readonly Coordinate[] | undefined;
+  /**
+   * The way home the rider picked on a far ride's page (#533): fastest, twisty,
+   * or gravel for a bike that takes it. Absent: the ride's own road character.
+   */
+  readonly style?: "fastest" | "twisty" | "gravel" | undefined;
 }): BuildReturnIntentResult {
   if (validateCoordinate(input.currentPosition).length > 0) {
     return deepFreeze({ ok: false, reason: "invalid-current-position" });
@@ -117,7 +122,12 @@ export function buildReturnIntent(input: {
       sketch: null,
       longTrip: null,
       time: { kind: "none" },
-      ...(fatigue ? { roadCharacter: "efficient" as const, traffic: "minimize-delay" as const } : {}),
+      ...(fatigue || input.style === "fastest" ? { roadCharacter: "efficient" as const, traffic: "minimize-delay" as const } : {}),
+      ...(!fatigue && input.style === "twisty" ? { roadCharacter: "curvy" as const } : {}),
+      // Gravel only where the bike already takes it: the bike's limits stay authoritative.
+      ...(!fatigue && input.style === "gravel" && input.authoredIntent.bike.maintainedGravel === "allow"
+        ? { roadCharacter: "balanced" as const, surface: { ...input.authoredIntent.surface, preference: "dirt-preferred" as const } }
+        : {}),
     },
     selectionRole: fatigue ? "lower-workload" : "best-ride",
     requiresFreshPlan: true,
