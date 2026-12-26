@@ -27,6 +27,7 @@ import { rideThereDocument, type ThingsSpot } from "@/application/explore/ride-t
 import type { RiderOpportunity } from "@/application/discover/rider-opportunities";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { requestApproach } from "@/application/ride-session/approach-request";
+import { pickedApproachStyle } from "@/application/ride-session/approach-style";
 import { openCatalogRide, saveCatalogRide } from "@/application/explore/ride-this";
 import { ExplorePanel } from "@/ui/explore/ExplorePanel";
 import { RouteDetailSkeleton } from "@/ui/explore/RouteDetailSkeleton";
@@ -243,10 +244,13 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
     });
     // "Ride to the start": the planner starts the ride by itself and the ride
     // screen plans the way there (approach-request.ts).
-    if (options.fromHere === true) requestApproach(String(opened.rideId), { preview: entry.geometry });
+    // The way there picked on the ride's page rides along (#532).
+    const picked = pickedApproachStyle(entry.id);
+    const style = picked === null ? {} : { style: picked };
+    if (options.fromHere === true) requestApproach(String(opened.rideId), { preview: entry.geometry, ...style });
     // "Ride this" from far away: the rider looks at it on the map first, and
     // Start then routes them to the start instead of asking again.
-    else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar });
+    else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar, ...style });
     router.push("/");
   }
 

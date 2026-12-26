@@ -69,9 +69,9 @@
   visibility: hidden;
 }
 
-.og-layers[data-open="true"] .og-layers__button {
-  background: var(--og-primary);
-  color: var(--og-on-primary);
+.og-layers[data-open="true"] .og-layers__button { /* Open is a chosen state (DESIGN §2), not a rust action. */
+  background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring), var(--og-glass-shadow);
+  color: var(--og-ink);
 }
 
 .og-layers__badge {
@@ -115,8 +115,8 @@
   flex: none;
   align-items: center;
   gap: var(--og-space-2);
-  padding: var(--og-space-2) var(--og-space-2) var(--og-space-2) var(--og-space-4);
-  border-bottom: 1px solid var(--og-line);
+  padding: var(--og-space-3) var(--og-space-3) var(--og-space-1) var(--og-space-4);
+  border-bottom: 0;
 }
 
 .og-layers__head h2 {
@@ -142,9 +142,9 @@
   cursor: pointer;
 }
 
-.og-layers__close {
-  color: var(--og-ink-2);
-  font-size: var(--og-text-headline);
+.og-layers__close { /* A round, quiet close like the home's, not a bare glyph. */
+  min-width: 36px; min-height: 36px; margin: 4px; padding: 0; background: var(--og-surface-2);
+  color: var(--og-ink-2); font-size: var(--og-text-headline);
   line-height: 1;
 }
 
@@ -158,10 +158,10 @@
 .og-layers__group h3 {
   margin: var(--og-space-4) 0 var(--og-space-1);
   color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--og-text-meta);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .og-layers__group ul {
@@ -307,13 +307,13 @@
 }
 
 .og-layers__look[data-on="true"] .og-layers__look-art {
-  box-shadow: 0 0 0 3px var(--og-primary), var(--og-shadow-float);
+  box-shadow: 0 0 0 1.5px var(--og-selected-ring), var(--og-shadow-float);
 }
 
 .og-layers__look[data-on="true"] .og-layers__name,
 .og-layers__tile[data-on="true"] .og-layers__name,
 .og-layers__lens[data-on="true"] .og-layers__name {
-  color: var(--og-primary-text);
+  color: var(--og-ink);
   font-weight: 700;
 }
 
@@ -352,7 +352,7 @@
 
 .og-layers__tile[data-on="true"] .og-layers__swatch,
 .og-layers__lens[data-on="true"] .og-layers__swatch {
-  box-shadow: 0 0 0 3px var(--og-surface), 0 0 0 5px var(--og-primary);
+  box-shadow: 0 0 0 2px var(--og-surface), 0 0 0 3.5px var(--og-primary); /* On is a switch state, so it keeps the green, thinner. */
 }
 
 .og-layers__lens .og-layers__legend {
