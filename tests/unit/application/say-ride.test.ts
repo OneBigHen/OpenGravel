@@ -5,10 +5,10 @@ import { rideSaid } from "@/application/planner/say-ride";
 // Friday, 2026-05-15, 10:00 on the phone's own clock.
 const now = new Date(2026, 4, 15, 10, 0).getTime();
 const at = (day: number, hour: number, minute = 0): string => new Date(2026, 4, day, hour, minute).toISOString();
-const coffee = { label: "coffee", words: "coffee" };
-const gas = { label: "gas", words: "gas" };
-const food = { label: "food", words: "food" };
-const view = { label: "overlook", words: "overlooks" };
+const coffee = { label: "coffee", words: "coffee", icon: "coffee" } as const;
+const gas = { label: "gas", words: "gas", icon: "gas" } as const;
+const food = { label: "food", words: "food", icon: "food" } as const;
+const view = { label: "overlook", words: "overlooks", icon: "view" } as const;
 
 describe("a ride said in the rider's own words (#534)", () => {
   it.each<[string, ReturnType<typeof rideSaid>]>([

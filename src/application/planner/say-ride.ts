@@ -20,7 +20,7 @@ export interface SaidRide {
   readonly stop?: SaidStop;
 }
 
-export interface SaidStop { readonly label: string; readonly words: string }
+export interface SaidStop { readonly label: string; readonly words: string; readonly icon: "coffee" | "gas" | "food" | "view" }
 
 const NUMBERS: Readonly<Record<string, number>> = {
   a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, couple: 2,
@@ -29,10 +29,10 @@ const NUMBER = `(?:\\d+(?:\\.\\d+)?|${Object.keys(NUMBERS).join("|")})`;
 const numberOf = (word: string): number => NUMBERS[word] ?? Number(word);
 
 const STOPS: readonly (readonly [RegExp, SaidStop])[] = [
-  [/\b(?:coffees?|cafe|espresso)\b/, { label: "coffee", words: "coffee" }],
-  [/\b(?:gas|fuel|petrol|fill up)\b/, { label: "gas", words: "gas" }],
-  [/\b(?:food|lunch|breakfast|dinner|bite|eat|restaurant|diner|burgers?|bbq|pizza)\b/, { label: "food", words: "food" }],
-  [/\b(?:overlooks?|views?|viewpoints?|scenic stops?)\b/, { label: "overlook", words: "overlooks" }],
+  [/\b(?:coffees?|cafe|espresso)\b/, { label: "coffee", words: "coffee", icon: "coffee" }],
+  [/\b(?:gas|fuel|petrol|fill up)\b/, { label: "gas", words: "gas", icon: "gas" }],
+  [/\b(?:food|lunch|breakfast|dinner|bite|eat|restaurant|diner|burgers?|bbq|pizza)\b/, { label: "food", words: "food", icon: "food" }],
+  [/\b(?:overlooks?|views?|viewpoints?|scenic stops?)\b/, { label: "overlook", words: "overlooks", icon: "view" }],
 ];
 
 const TASTES: readonly (readonly [RegExp, RoadTaste])[] = [

@@ -37,7 +37,7 @@ type Way = { readonly style: ApproachStyle; readonly seconds: number; readonly m
 const VERY_FAR_METERS = 300 * METERS_PER_MILE;
 
 const milesOf = (meters: number): string => (meters / METERS_PER_MILE >= 10 ? String(Math.round(meters / METERS_PER_MILE)) : (meters / METERS_PER_MILE).toFixed(1));
-const lengthOf = (seconds: number): string => `${clockLength(seconds).value} ${clockLength(seconds).unit}`;
+const lengthOf = (seconds: number): string => `${clockLength(seconds).value}\u00a0${clockLength(seconds).unit}`;
 
 /** The router's ways between two places, asked once there is a reason to; null until it has answered. */
 function useWays({ id, from, to, styles, bike, wanted, newProvider }: {
@@ -147,7 +147,7 @@ export function ApproachChoices({ entryId, rider, start, end = start, rideSecond
   };
   const clock = (seconds: number): string => new Date(now() + seconds * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const saying = (where: string, style: ApproachStyle, way: Way | undefined): string =>
-    `${APPROACH_STYLE_WORDS[style]} ${where}${way === undefined ? "" : ` · ${lengthOf(way.seconds)} · ${milesOf(way.meters)} mi`}`;
+    `${APPROACH_STYLE_WORDS[style]} ${where}${way === undefined ? "" : ` · ${lengthOf(way.seconds)} · ${milesOf(way.meters)}\u00a0mi`}`;
   const doneAt = wayThere === undefined || rideSeconds === null ? null : wayThere.seconds + rideSeconds;
   const backAt = doneAt === null || wayBack === undefined ? null : doneAt + wayBack.seconds;
   const last = backAt ?? doneAt;

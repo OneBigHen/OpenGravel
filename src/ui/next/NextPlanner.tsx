@@ -600,13 +600,17 @@ export function NextPlanner({
               {outside && start !== null ? <NearbyRides from={start} /> : null}</div>
           )}
           {rides.length === 0 || (due === null && kept === null && suggested === null && wantedStop === undefined) || (exactLine && due === null) || rideStart.resuming ? null : <div className="og-next__clock">
-            {wantedStop === undefined || planning ? null : <button type="button" data-testid="next-wanted-stop" onClick={() => setFinding("stop")}>Pick a <b>{wantedStop.label}</b> stop</button>}
+            {wantedStop !== undefined ? planning ? null : <>
+              <button type="button" data-ask="" data-testid="next-wanted-stop" onClick={() => setFinding("stop")}><Icon name={wantedStop.icon} />Pick your {wantedStop.label} stop</button>
+              <button type="button" onClick={() => setWantedStop(undefined)}>No stop</button>
+            </> : <>
             {due === null || findWith ? null : <button type="button" data-testid="next-clock" aria-label={`Back by ${clockWords(due.at)}. Change it`} onClick={() => setAsking(true)}>{stopped === 0 || home === null ? <>Back by <b>{clockWords(due.at)}</b></> : <><b>{stopped}</b>{"\u00a0min\u00a0stopped"}</>}{leaving === null || dayWords(due.at, Date.parse(leaving)) === "Today" ? "" : ` ${dayWords(due.at, Date.parse(leaving)).toLowerCase()}`}{home === null ? ". The ride to its start is not counted" : ""}</button>}
             {home === null || findWith ? null : fits.every((each) => each?.verdict === "late")
               ? <button type="button" data-testid="next-clock-shorter" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Shorter rides</button>
               : <button type="button" data-testid="next-clock-stop" aria-label={`Add a ${ONE_STOP_MINUTES} minute stop`} onClick={() => setHomeBy(String(rideId), { ...home, stopMinutes: stopped + ONE_STOP_MINUTES })}>+{ONE_STOP_MINUTES} min{kept === null && suggested === null ? " stop" : ""}</button>}
             <KeepChip kept={kept} suggested={suggested} focused={endsClosed} onKeep={() => void keep()} onOpen={() => { setLevel("low"); setEndsClosed(true); showEnds(adjust()); }} />
             {findWith ? <button type="button" data-testid="next-with-it" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Find more with it</button> : null}
+            </>}
           </div>}
           {none !== null ? <p className="og-next__none" data-testid="next-no-gravel"><span>{none}</span>
             {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt", homeBy: null }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}
