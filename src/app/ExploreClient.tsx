@@ -27,7 +27,7 @@ import { rideThereDocument, type ThingsSpot } from "@/application/explore/ride-t
 import type { RiderOpportunity } from "@/application/discover/rider-opportunities";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { requestApproach } from "@/application/ride-session/approach-request";
-import { pickedDay, waysFor } from "@/application/ride-session/approach-style";
+import { pickedDay, saveDayWith, waysFor } from "@/application/ride-session/approach-style";
 import { openCatalogRide, saveCatalogRide } from "@/application/explore/ride-this";
 import { askForStop } from "@/ui/next/add-stop";
 import { ExplorePanel } from "@/ui/explore/ExplorePanel";
@@ -274,7 +274,8 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   /** Keep a catalog ride in My rides without leaving the page it was read on. */
   async function saveRide(entry: CatalogEntry): Promise<void> {
     const garage = garageStorage.read();
-    await saveCatalogRide(entry, library, { bike: snapshotOf(activeGarageBike(garage)) });
+    const saved = await saveCatalogRide(entry, library, { bike: snapshotOf(activeGarageBike(garage)) });
+    saveDayWith(String(saved.document.rideId), entry.id);
   }
 
   // A route page renders from its own fetch; only the list waits on the catalog.

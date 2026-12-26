@@ -2217,7 +2217,7 @@ export function createRideFocusStore(
           const lastFix = report.state.position;
           const sinceFixMs = lastFix === null ? Number.NaN : Date.parse(now()) - Date.parse(lastFix.observedAt);
           const lostWhileRiding = canGoOn && report.pausedByRecovery && !handedOff && lastFix !== null && lastFix.speedMps !== null &&
-            lastFix.speedMps > MOVING_SPEED_MPS && sinceFixMs >= 0 && sinceFixMs <= LOST_WHILE_RIDING_MS;
+            lastFix.speedMps > MOVING_SPEED_MPS && Math.abs(sinceFixMs) <= LOST_WHILE_RIDING_MS;
           // Start or Resume was tapped a moment ago, so any pause is over, the rider's own
           // included. (Loading the ride before opening it here had already saved it as paused,
           // and the rider was asked for Resume twice.)

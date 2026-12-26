@@ -1,5 +1,8 @@
 "use client";
 
+import { activeBike, snapshotOf } from "@/application/garage/garage-model";
+import { approachStylesFor } from "@/application/ride-session/approach-style";
+import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { useEffect, useMemo, useState } from "react";
 
 import { createBrowserMiles } from "@/app/miles-client";
@@ -15,6 +18,9 @@ import { createHttpMapLayersSource } from "@/infrastructure/map-layers/http-map-
 import { createRoadProgressReader } from "@/application/roads/explorable-roads";
 import { createLocalStorageRiderSettings } from "@/infrastructure/storage/rider-settings-storage";
 import { createBrowserRidePackService } from "@/app/ride-pack-client";
+
+/** The ways to a far start that the bike in the garage may take. */
+const bikeWays = () => approachStylesFor(snapshotOf(activeBike(createLocalStorageGarageStorage().read())));
 
 /** Browser composition root for the rides library and its IndexedDB adapter. */
 export function RidesClient({ mapboxToken }: { readonly mapboxToken?: string } = {}) {
@@ -52,6 +58,7 @@ export function RidesClient({ mapboxToken }: { readonly mapboxToken?: string } =
     milesFor={milesFor}
     service={service}
     ridePacks={ridePacks}
+    bikeWays={bikeWays}
     importService={importService}
     roadProgressReader={roadProgressReader}
     geometryStore={geometryStore}

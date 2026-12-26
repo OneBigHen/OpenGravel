@@ -53,6 +53,16 @@ describe("the ride question, in the rider's own words (#534)", () => {
     expect(loopAskFor(homeBy!, Date.parse(homeBy!.at) - 100 * 60_000)!.minutes).toBeLessThan(90);
   });
 
+  it("changes the ride there is: shorter, less gravel, and back again", () => {
+    render(<AskPanel ask={{ ...ask, taste: "dirt" }} changing sunsetFor={() => null} onAsk={vi.fn()} onDraw={() => undefined} onFreeRide={undefined} onClose={() => undefined} />);
+    say("shorter, less gravel");
+    expect(screen.getByRole("radio", { name: /2 h/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Some gravel/ })).toBeChecked();
+    say("longer");
+    expect(screen.getByRole("radio", { name: /5 h/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Most dirt/ })).toBeChecked();
+  });
+
   it("a choice tapped after the words wins", () => {
     const onAsk = open();
     say("two hours of dirt roads");

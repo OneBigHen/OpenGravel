@@ -721,6 +721,7 @@ the primary button.
 - 2026-12-26: **A far ride is a whole day.** Once a way there is picked, one more row offers the way back to here, and a single line says when they are at the start, done and back. The ways are drawn quieter than the ride. No way back is planned unless it is picked, and one that cannot be found never stops the ride (#533).
 - 2026-12-26: **Say the ride.** The ride question opens with one line to type or dictate into ("2 hours, some gravel, back by 5"). It is read on the phone by plain rules and sets the very choices below it, so what was understood is seen and one tap fixes it. A stop is only a kind of place until the rider picks a real one. The mic opens the keyboard; the app records no sound (#534).
 - 2026-12-26: "Add a stop" floats on a Library ride's map exactly where the home has "Where to?", and opens the same search on "Stop on this ride". The picked ways there and back stay with the ride.
+- 2026-12-26: With a ride on the map the said line changes it ("shorter, more gravel, add coffee"); a stop alone keeps the ride. A saved ride keeps its ways there and back on this phone. They are never shared: the way there starts at the rider's door.
 
 ## Open proposals
 

@@ -28,6 +28,12 @@ describe("ride handoff marker", () => {
     expect(consumeRideHandoff(1_000 + HANDOFF_MAX_AGE_MS + 1)).toBe(false);
   });
 
+  it("still starts the ride when the phone sets its clock back after the tap", () => {
+    markRideHandoff(100_000);
+    expect(peekRideHandoff(98_500)).toBe(true);
+    expect(consumeRideHandoff(100_000 - HANDOFF_MAX_AGE_MS - 1)).toBe(false);
+  });
+
   it("can be looked at without using it up", () => {
     markRideHandoff(1_000);
     expect(peekRideHandoff(1_500)).toBe(true);

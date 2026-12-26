@@ -42,6 +42,7 @@ import { RideRowMenu } from "./RideRowMenu";
 import { emitTelemetry } from "@/ui/telemetry/emit-telemetry";
 import { approachLabel, distanceToRideStartMeters } from "@/application/ride-session/approach-request";
 import { useRiderOrigin } from "@/ui/hooks/use-rider-origin";
+import type { ApproachStyle } from "@/application/ride-session/approach-style";
 import { useOpenSavedRide } from "@/ui/planner/hooks/useOpenCuratedRide";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { BestMiles } from "@/application/ride-metrics/best-miles";
@@ -233,6 +234,8 @@ export interface RidesLibraryProps {
   readonly units?: "imperial" | "metric";
   /** Keeps a saved ride for no signal (R3-7); absent, no switch is shown. */
   readonly ridePacks?: RidePackService;
+  /** The ways to a far start the rider's bike may take (#533). */
+  readonly bikeWays?: () => readonly ApproachStyle[];
 }
 
 interface RoadProgressCache {
@@ -240,9 +243,9 @@ interface RoadProgressCache {
   readonly entries: Readonly<Record<string, RecordedRoadProgressState>>;
 }
 
-export function RidesLibrary({ service: library, onOpen, importService, mapboxToken, roadProgressReader, geometryStore, milesFor, units = "imperial", ridePacks }: RidesLibraryProps) {
+export function RidesLibrary({ service: library, onOpen, importService, mapboxToken, roadProgressReader, geometryStore, milesFor, units = "imperial", ridePacks, bikeWays }: RidesLibraryProps) {
   // Saved means exact (R3-1): a ride opens on its own kept line, not a new plan.
-  const openSavedRide = useOpenSavedRide({ libraryService: library, geometryStore });
+  const openSavedRide = useOpenSavedRide({ libraryService: library, geometryStore, bikeWays });
   const searchParams = useSearchParams();
   // `/rides?tab=ridden` is where a finished ride lands (R3-2): the tab the
   // rider asked for wins over the usual "whichever segment has rides" guess.

@@ -49,7 +49,8 @@ export function peekRideHandoff(now: number = Date.now()): boolean {
     const value = window.sessionStorage.getItem(KEY);
     if (value === null) return false;
     const markedAt = Number(value);
-    return Number.isFinite(markedAt) && now - markedAt >= 0 && now - markedAt <= HANDOFF_MAX_AGE_MS;
+    // Either way round: the phone may have set its clock back since the tap.
+    return Number.isFinite(markedAt) && Math.abs(now - markedAt) <= HANDOFF_MAX_AGE_MS;
   } catch {
     return false;
   }

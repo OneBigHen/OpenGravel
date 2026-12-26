@@ -665,7 +665,13 @@ export function NextPlanner({
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); closeFinding(); setWantedStop(undefined); setLevel("low"); void goTo(place); }} /> : null}
       {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
       {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
-        onAsk={(wanted) => { setAsking(false); setWantedStop(wanted.stop); setLevel("low"); void ask(wanted); }}
+        changing={ride !== undefined}
+        onAsk={(wanted) => {
+          setAsking(false); setWantedStop(wanted.stop); setLevel("low");
+          // "Add coffee" and nothing else: the ride stays, and the places on it are shown.
+          if (wanted.stop !== undefined && chosenLine.length > 1 && (["minutes", "taste", "leaveAt", "homeBy"] as const).every((each) => wanted[each] === currentAsk[each])) { setFinding("stop"); return; }
+          void ask(wanted);
+        }}
         onFreeRide={freeRide === undefined ? undefined : () => {
           setAsking(false);
           void freeRide(document).then((outcome) => { if (outcome.outcome === "rejected") setStartError(outcome.message); }, () => setStartError("Free ride could not start. Try again."));

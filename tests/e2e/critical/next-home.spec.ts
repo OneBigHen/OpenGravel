@@ -73,6 +73,24 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("next-wanted-stop")).toHaveCount(0);
   });
 
+  test("words change the ride there is: a stop alone keeps it, and shorter makes it shorter (#534)", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    const card = page.getByTestId("next-ride-card").first();
+    const id = await card.getAttribute("data-route-id");
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("add gas");
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-where").getByRole("combobox")).toHaveValue("gas");
+    await page.getByTestId("next-where").getByRole("button", { name: "Back to the map" }).click();
+    expect(await card.getAttribute("data-route-id")).toBe(id);
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("shorter");
+    await expect(page.getByTestId("next-say-heard")).toContainText("1 h");
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-ask-open")).toContainText("1 h");
+  });
+
   test("says so when a ride starts somewhere else than the rider stands", async ({ page }) => {
     const notice = "Starts 0.2 mi away. The road at your start isn't open to motorcycles.";
     await page.route("**/api/route-plan", async (route) => {

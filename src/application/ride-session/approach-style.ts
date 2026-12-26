@@ -116,6 +116,65 @@ export function rememberDay(entryId: string, pick: DayPick, options: { readonly 
   } catch {
     // Without it Start plans the way there as before.
   }
+  if (options.storage === undefined) keep((now) => ({ ...now, days: { ...now.days, [entryId]: pick } }));
+}
+
+/** The days of saved rides: which catalog ride each saved one came from, and the ways last picked for that ride. */
+export const SAVED_DAYS_STORAGE_KEY = "og-saved-days";
+const MOST_SAVED_DAYS = 200;
+interface SavedDays { readonly rides: Readonly<Record<string, string>>; readonly days: Readonly<Record<string, DayPick>> }
+
+function localStore(): StyleStorage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+function savedDays(storage: StyleStorage): SavedDays {
+  try {
+    const parsed = record(JSON.parse(storage.getItem(SAVED_DAYS_STORAGE_KEY) ?? "null"));
+    const days = Object.entries(record(parsed.days)).flatMap(([id, value]): [string, DayPick][] => {
+      const { there, back } = record(value);
+      return isApproachStyle(there) ? [[id, { there, ...(isApproachStyle(back) ? { back } : {}) }]] : [];
+    });
+    return { rides: Object.fromEntries(Object.entries(record(parsed.rides)).filter((each): each is [string, string] => typeof each[1] === "string")), days: Object.fromEntries(days) };
+  } catch {
+    return { rides: {}, days: {} };
+  }
+}
+
+function keep(change: (now: SavedDays) => SavedDays, storage: StyleStorage | null = localStore()): void {
+  if (storage === null) return;
+  const { rides, days } = change(savedDays(storage));
+  const newest = <T,>(all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).slice(-MOST_SAVED_DAYS));
+  try {
+    storage.setItem(SAVED_DAYS_STORAGE_KEY, JSON.stringify({ rides: newest(rides), days: newest(days) }));
+  } catch {
+    // Without it the saved ride opens as it always has.
+  }
+}
+
+/** A ride was saved from its page: its day goes with it, also when the ways are picked, or changed, afterwards (#533). */
+export function saveDayWith(rideId: string, entryId: string): void {
+  keep((now) => ({ ...now, rides: { ...now.rides, [rideId]: entryId } }));
+}
+
+/** The day a saved ride was planned with, in ways this bike may take; null when none was picked. */
+export function savedDay(rideId: string, allowed: readonly ApproachStyle[]): DayPick | null {
+  const storage = localStore();
+  if (storage === null) return null;
+  const { rides, days } = savedDays(storage);
+  const entryId = rides[rideId];
+  const day = entryId === undefined ? undefined : days[entryId];
+  if (day === undefined || !allowed.includes(day.there)) return null;
+  return { there: day.there, ...(day.back !== undefined && allowed.includes(day.back) ? { back: day.back } : {}) };
 }
 
 /** The ways picked on this ride's page, or null. Only ways in `allowed`: the rider may have changed bikes since. */

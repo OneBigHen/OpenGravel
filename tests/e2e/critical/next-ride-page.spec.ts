@@ -46,7 +46,7 @@ test.describe("a library ride's page in the redesign", () => {
     await expect(page.getByTestId("next-ride-lead")).toContainText(name, { timeout: 20_000 });
   });
 
-  test("far from the start, the whole day is one plan: there, the ride and back (#532, #533)", async ({ page }) => {
+  for (const saved of [false, true]) test(`far from the start, the whole day is one plan: there, the ride and back${saved ? ", also once it is saved and opened again" : ""} (#532, #533)`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ longitude: FAR.lon, latitude: FAR.lat, accuracy: 10 });
@@ -74,7 +74,17 @@ test.describe("a library ride's page in the redesign", () => {
     await expect(page.getByTestId("approach-day")).toContainText("Back here");
     const asked: { origin?: unknown; profile?: string }[] = [];
     page.on("request", (request) => { if (request.url().endsWith("/api/route-plan")) asked.push(JSON.parse(request.postData() ?? "{}") as typeof asked[number]); });
-    await page.getByTestId("ride-page-start").click();
+    if (saved) {
+      const name = await page.getByRole("heading", { level: 1 }).innerText();
+      await page.getByTestId("ride-page-save").click();
+      await expect(page.getByTestId("ride-page-save")).toHaveAttribute("aria-pressed", "true");
+      // Another day: only what the phone keeps is left.
+      await page.evaluate(() => window.sessionStorage.clear());
+      await page.goto("/rides?tab=saved");
+      await page.getByRole("button", { name: `Open ${name}` }).click();
+      await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+      await page.getByTestId("start-ride").click();
+    } else await page.getByTestId("ride-page-start").click();
     await expect(page.getByTestId("ride-focus")).toBeVisible({ timeout: 60_000 });
     // The ride screen asks for the very ways that were picked, from where the rider is now.
     let step = 0;

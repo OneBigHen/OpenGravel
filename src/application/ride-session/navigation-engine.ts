@@ -237,8 +237,8 @@ export function createRideNavigationEngine(
    * so it alone has a queue, and nothing on the guidance path waits for it, for
    * storage, or for a spoken sentence.
    */
-  function acceptFix(fix: PositionPipelineState["lastFix"]): Promise<void> {
-    if (fix === null) return Promise.resolve();
+  function acceptFix(received: PositionPipelineState["lastFix"]): Promise<void> {
+    if (received === null) return Promise.resolve();
     const navigationBefore = options.session.navigationState();
     if (
       navigationBefore === null ||
@@ -248,6 +248,12 @@ export function createRideNavigationEngine(
       return Promise.resolve();
     }
     const eventAt = now();
+    // The phone set its clock back: this fix is new, though it reads as older than the last one.
+    const before = options.session.snapshot();
+    const last = before?.position?.observedAt;
+    const setBack = before !== null && last !== undefined && Date.parse(eventAt) < Date.parse(before.updatedAt) &&
+      Date.parse(received.observedAt) < Date.parse(last);
+    const fix = setBack ? { ...received, observedAt: last } : received;
     const dispatched = send(positionUpdatedEvent(fix, eventAt));
     // The state this very fix produced; a refused fix leaves the old fix in place.
     const appliedState = options.session.snapshot();
