@@ -211,8 +211,12 @@ const GLIDE_FAR_METERS = 250;
 const SIDE_COLUMN_SHARE = 0.3;
 /** The longest a ride's opening veil waits for the rider's own spot on the map to be drawn. */
 const OPEN_ON_FOLLOW_MAX_MS = 8_000;
-/** Where the rider sits in the open map, from its top: low, to show the road ahead. */
-const FOLLOW_RIDER_HEIGHT = 0.78;
+/**
+ * How far the rider stands above the bottom controls, as a share of the map over
+ * them. The card at the top does not count: it grows and shrinks through a ride,
+ * and the arrow used to slide with it.
+ */
+const FOLLOW_RIDER_RISE = 0.17;
 /** How often a following camera reports its viewport to what loads for it. */
 const FOLLOW_VIEWPORT_MS = 8_000;
 /** A press that moves this far over a following map is the rider panning. */
@@ -3170,7 +3174,9 @@ export async function createMapLibreHost(
     const openWidth = Math.max(1, width - left - column(followInsets.right));
     const openHeight = Math.max(1, height - followInsets.top - followInsets.bottom);
     const x = left + openWidth / 2 - width / 2;
-    const y = followInsets.top + openHeight * FOLLOW_RIDER_HEIGHT - height / 2;
+    const floor = height - followInsets.bottom;
+    // A card that fills the screen still leaves the rider in the lower half of what is open.
+    const y = Math.max(floor - floor * FOLLOW_RIDER_RISE, followInsets.top + openHeight / 2) - height / 2;
     const duration = !animate || options.reducedMotion === true ? 0 : glideFor(camera.center);
     // The camera starts from its last frame at this moment, so the arrow does too.
     if (puckStep !== null && puckStep.ms > 0 && puckStep.to.coordinate.lat === camera.center.lat && puckStep.to.coordinate.lon === camera.center.lon) stepPuck(puckStep.to, duration);

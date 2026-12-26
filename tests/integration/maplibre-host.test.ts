@@ -2131,6 +2131,19 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
       host.dispose();
     });
 
+    it("holds the rider at one height while the card at the top grows and shrinks", async () => {
+      const { host, easeTo } = await following();
+      const height = (top: number): number => { host.followCamera?.(camera(40), { ...INSETS, top }); return easeTo.mock.lastCall?.[0].offset[1] as number; };
+      const usual = height(120);
+      expect(height(170)).toBe(usual);
+      expect(height(260)).toBe(usual);
+      // 680 px over the bottom controls, less 17%.
+      expect(usual).toBe(Math.round(680 * 0.83 - 400));
+      // Almost no map left: under the card, never behind it.
+      expect(height(600) + 400).toBeGreaterThan(600);
+      host.dispose();
+    });
+
     it("moves the arrow with the camera, in small steps that outlast the wait for the next fix", async () => {
       const { host, easeTo, spots } = await following();
       host.applyScene(scene(at(40)));
