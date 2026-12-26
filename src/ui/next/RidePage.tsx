@@ -31,11 +31,14 @@ import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet"
 import { useMinuteClock } from "@/ui/planner/hooks/usePlannerDaylight";
 import { hasSidePanel, useSidePanel } from "@/ui/planner/usePhonePlanner";
 
+const NO_WAYS: readonly (readonly Coordinate[])[] = [];
 const REST: MapInsets = { top: 88, right: 30, bottom: 320, left: 30 };
 
 /** The ride's line with its two ends, on the same map the home draws. */
-function RidePageMap({ retryToken, onLoadStatus, entry, line, map, insets, moved, onMoved, onTap }: {
+function RidePageMap({ retryToken, onLoadStatus, entry, line, ways, map, insets, moved, onMoved, onTap }: {
   readonly retryToken: number;
+  /** The picked ways there and home, drawn lighter than the ride itself. */
+  readonly ways: readonly (readonly Coordinate[])[];
   readonly onLoadStatus: (status: MapLoadStatus) => void;
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
@@ -53,17 +56,22 @@ function RidePageMap({ retryToken, onLoadStatus, entry, line, map, insets, moved
     if (last !== undefined && !loop) points.push({ id: "ride-page-finish" as PointId, kind: "finish", coordinate: last, label: null });
     const id = entry.id as RouteCandidateId;
     return {
-      mode: "explore", routes: line.length < 2 ? [] : [{ id, role: null, geometry: line, state: "selected", tint: 0 }], selectedRouteId: id, points,
+      mode: "explore",
+      routes: [
+        ...(line.length < 2 ? [] : [{ id, role: null, geometry: line, state: "selected" as const, tint: 0 }]),
+        ...ways.map((way, index) => ({ id: `${entry.id}-way-${index}` as RouteCandidateId, role: null, geometry: way, state: "preview" as const, tint: 0 })),
+      ],
+      selectedRouteId: id, points,
       preview: null, avoidAreas: [], roadSpans: [], sketch: null, avoidHandles: [], previewArea: null, selectedObject: null,
     };
-  }, [entry.id, line]);
+  }, [entry.id, line, ways]);
   // A ride with no line of ours still has an area to frame.
   const extent = useMemo(() => sceneExtent(scene) ?? (entry.bounds === null ? null
     : { minLon: entry.bounds.west, minLat: entry.bounds.south, maxLon: entry.bounds.east, maxLat: entry.bounds.north }), [scene, entry.bounds]);
   const onIntent = useCallback((intent: MapIntent): void => { if (intent.type === "camera-changed") onMoved(); else if (isMapTap(intent)) onTap(); }, [onMoved, onTap]);
   return (
     <PlannerMap retryToken={retryToken} onLoadStatus={onLoadStatus} scene={scene} label={`Map of ${entry.name}`} onIntent={onIntent} hostFactory={map.hostFactory} basemap={map.basemap} activeTool="pan"
-      longPressEnabled={false} insets={insets} fitKey={moved ? null : `${entry.id}|${insets.bottom}|${insets.left}`} fitExtent={extent}
+      longPressEnabled={false} insets={insets} fitKey={moved ? null : `${entry.id}|${insets.bottom}|${insets.left}|${ways.length}`} fitExtent={extent}
       {...(map.assetBasePath === undefined ? {} : { assetBasePath: map.assetBasePath })} />
   );
 }
@@ -87,7 +95,7 @@ function RideNumbers({ entry, surface }: { readonly entry: CatalogEntry; readonl
   );
 }
 
-export function RidePage({ entry, line, rating = null, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, warning = null, note, farStart = false, problem, approach = null, children, overlay }: {
+export function RidePage({ entry, line, rating = null, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, warning = null, note, farStart = false, problem, approach = null, ways = NO_WAYS, children, overlay }: {
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
   /** "4.5 of 5 on BestBikingRoads": riders' own rating there, never ours. */
@@ -118,6 +126,8 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   readonly problem: string | null;
   /** "How do you want to get there?" for a start far away (#532). */
   readonly approach?: ReactNode;
+  /** The picked ways there and home, for the map. */
+  readonly ways?: readonly (readonly Coordinate[])[];
   readonly children: ReactNode;
   readonly overlay: ReactNode;
 }) {
@@ -155,7 +165,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   return (
     <main id="main" className="og-next og-ride-page" data-layout="next" data-testid="ride-page" data-sheet={wide ? "low" : level}>
       <div className="og-next__map">
-        {map === null ? stillMap : <RidePageMap onLoadStatus={setStatus} retryToken={retry} entry={entry} line={line} map={map} insets={insets} moved={moved} onMoved={onMoved} onTap={onMapTap} />}
+        {map === null ? stillMap : <RidePageMap onLoadStatus={setStatus} retryToken={retry} entry={entry} line={line} ways={ways} map={map} insets={insets} moved={moved} onMoved={onMoved} onTap={onMapTap} />}
       </div>
       <header className="og-next__top">
         <Link className="og-next__round" href={back.href} scroll={backScroll} aria-label={back.label}><Icon name="back" /></Link>

@@ -29,10 +29,13 @@ import { clockLength } from "@/ui/next/ride-numbers";
 
 export interface ApproachProvider {
   beginAttempt?(identity: { readonly rideId: string; readonly rideRevision: number; readonly planningGeneration: number }): void;
-  candidates(request: ProviderRouteRequest, signal: AbortSignal): Promise<{ readonly candidates: readonly { readonly distanceMeters: number; readonly durationSeconds: number }[] }>;
+  candidates(request: ProviderRouteRequest, signal: AbortSignal): Promise<{ readonly candidates: readonly { readonly distanceMeters: number; readonly durationSeconds: number; readonly geometry?: readonly Coordinate[] }[] }>;
 }
 
-type Way = { readonly style: ApproachStyle; readonly seconds: number; readonly meters: number };
+type Way = { readonly style: ApproachStyle; readonly seconds: number; readonly meters: number; readonly line: readonly Coordinate[] };
+
+/** The picked ways' lines, for the map: the router's own lines, drawn as they came. */
+export interface TripLines { readonly there: readonly Coordinate[] | null; readonly home: readonly Coordinate[] | null }
 type State = { readonly status: "idle" } | { readonly status: "loading" } | { readonly status: "ready"; readonly ways: readonly Way[] };
 type Leg = "there" | "home";
 
@@ -89,7 +92,7 @@ function LegChoice({ leg, entryId, from, to, styles, bike, newProvider, picked, 
       try {
         const answer = await provider.candidates(approachRequest({ requestId: `${id}-${turn}`, origin: from, start: to, style, bike }), abort.signal);
         const best = answer.candidates[0];
-        return best === undefined || !(best.durationSeconds > 0) ? null : { style, seconds: best.durationSeconds, meters: best.distanceMeters };
+        return best === undefined || !(best.durationSeconds > 0) ? null : { style, seconds: best.durationSeconds, meters: best.distanceMeters, line: best.geometry ?? [] };
       } catch {
         return null;
       }
@@ -140,7 +143,7 @@ function LegChoice({ leg, entryId, from, to, styles, bike, newProvider, picked, 
   );
 }
 
-export function ApproachChoices({ entryId, rider, start, end = null, rideSeconds = null, bike = null, newProvider = createClientRouteCandidateProvider, now = Date.now }: {
+export function ApproachChoices({ entryId, rider, start, end = null, rideSeconds = null, bike = null, newProvider = createClientRouteCandidateProvider, now = Date.now, onLines }: {
   readonly entryId: string;
   readonly rider: Coordinate;
   readonly start: Coordinate;
@@ -152,6 +155,8 @@ export function ApproachChoices({ entryId, rider, start, end = null, rideSeconds
   /** One provider per way, so the asks never share an attempt. */
   readonly newProvider?: () => ApproachProvider;
   readonly now?: () => number;
+  /** Told the picked ways' lines whenever a pick or its answer changes. */
+  readonly onLines?: (lines: TripLines) => void;
 }) {
   const category = bike?.category;
   const gravelOk = bike?.maintainedGravel;
@@ -164,6 +169,9 @@ export function ApproachChoices({ entryId, rider, start, end = null, rideSeconds
   const homeWay = homeWays.find((way) => way.style === home);
   // Home is asked from the end of the ride, so its times count from when the ride is done.
   const doneAfter = thereWay === undefined || rideSeconds === null ? null : thereWay.seconds + rideSeconds;
+  const thereLine = thereWay !== undefined && thereWay.line.length >= 2 ? thereWay.line : null;
+  const homeLine = homeWay !== undefined && homeWay.line.length >= 2 ? homeWay.line : null;
+  useEffect(() => { onLines?.({ there: thereLine, home: homeLine }); }, [onLines, thereLine, homeLine]);
   const at = now();
   const day = thereWay === undefined ? null : [
     `at the start ${clockAt(at + thereWay.seconds * 1000)}`,

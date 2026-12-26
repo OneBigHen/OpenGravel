@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pickedApproachStyle } from "@/application/ride-session/approach-style";
 import { ApproachChoices, type ApproachProvider } from "@/ui/next/ApproachChoices";
@@ -17,7 +17,7 @@ function provider(fail = false): () => ApproachProvider {
   return () => ({
     candidates: async (request) => {
       if (fail) throw new Error("router down");
-      return { candidates: [{ durationSeconds: SECONDS[request.profile]!, distanceMeters: 95_000 }] };
+      return { candidates: [{ durationSeconds: SECONDS[request.profile]!, distanceMeters: 95_000, geometry: [request.origin, request.destination] }] };
     },
   });
 }
@@ -70,5 +70,15 @@ describe("the way to a far ride's start (#532)", () => {
   it("asks no way home from a ride that ends near the rider", () => {
     render(<ApproachChoices entryId="ridge" rider={rider} start={start} newProvider={provider()} />);
     expect(screen.queryByTestId("home-leg-open")).toBeNull();
+  });
+
+  it("hands the picked way's own line to the map", async () => {
+    const onLines = vi.fn();
+    render(<ApproachChoices entryId="ridge" rider={rider} start={start} newProvider={provider()} onLines={onLines} />);
+    expect(onLines).toHaveBeenLastCalledWith({ there: null, home: null });
+    fireEvent.click(screen.getByTestId("approach-open"));
+    await waitFor(() => expect(screen.getByTestId("approach-fastest")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("approach-fastest"));
+    expect(onLines).toHaveBeenLastCalledWith({ there: [rider, start], home: null });
   });
 });

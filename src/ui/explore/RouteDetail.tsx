@@ -63,7 +63,7 @@ import { noticeText, stoppingNotices, stopsInShort } from "@/application/route-i
 import { entryAround } from "@/application/planner/ride-around";
 import type { BikeConstraintSnapshot, Coordinate } from "@/domain/ride/types";
 import { haversine } from "@/domain/geometry/analysis";
-import { ApproachChoices } from "@/ui/next/ApproachChoices";
+import { ApproachChoices, type TripLines } from "@/ui/next/ApproachChoices";
 import { useLineCheck } from "@/ui/explore/use-line-check";
 import { RoadGate, aroundCost } from "@/ui/next/RoadGate";
 import { useRoadGate } from "@/ui/next/useRoadGate";
@@ -399,6 +399,9 @@ export function RouteDetail({
   // A rider who already let OpenGravel see their location does not get asked
   // again; without it the start distance is simply absent.
   const { origin: riderOrigin } = useRiderOrigin();
+  // The ways there and home the rider picked on a far ride's page, drawn on its map (#532, #533).
+  const [tripLines, setTripLines] = useState<TripLines>({ there: null, home: null });
+  const tripWays = useMemo(() => [tripLines.there, tripLines.home].filter((line): line is readonly Coordinate[] => line !== null), [tripLines]);
   const night = useResolvedTheme() === "night";
   const riderTimeZone = useSyncExternalStore(
     subscribeToDeviceTimeZone,
@@ -831,9 +834,10 @@ export function RouteDetail({
         warning={stops}
         note={note === "" ? null : note}
         farStart={farStart !== null}
+        ways={tripWays}
         approach={farStart === null || riderOrigin === undefined || mapLine[0] === undefined || !fullGeometry ? null
           : <ApproachChoices entryId={entry.id} rider={{ lon: riderOrigin[0], lat: riderOrigin[1] }} start={mapLine[0]} bike={approachBike}
-            end={homeFrom(mapLine, riderOrigin)} rideSeconds={entry.estimatedTimeMinutes === undefined || !Number.isFinite(entry.estimatedTimeMinutes) ? null : entry.estimatedTimeMinutes * 60} />}
+            end={homeFrom(mapLine, riderOrigin)} onLines={setTripLines} rideSeconds={entry.estimatedTimeMinutes === undefined || !Number.isFinite(entry.estimatedTimeMinutes) ? null : entry.estimatedTimeMinutes * 60} />}
         problem={saved ? null : status}
         overlay={<>{gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}{selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}</>}
       >
