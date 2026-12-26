@@ -120,3 +120,42 @@ export function pickedApproachStyle(entryId: string, options: { readonly storage
 export function isApproachStyle(value: unknown): value is ApproachStyle {
   return value === "fastest" || value === "twisty" || value === "gravel";
 }
+
+/** The way home picked on a far ride's page (#533), and where home is. */
+export interface HomeWay {
+  readonly style: ApproachStyle;
+  readonly home: Coordinate;
+}
+
+export const HOME_WAY_STORAGE_KEY = "opengravel.ride.home-way";
+/** Long enough for the way there, a long ride and the stops: the rest of a riding day. */
+const HOME_WAY_TTL_MS = 16 * 60 * 60_000;
+
+/** Remember the way home, keyed by the page's ride id until the ride opens, then by the ride's own id. */
+export function rememberHomeWay(key: string, way: HomeWay | null, options: { readonly storage?: StyleStorage | null; readonly now?: number } = {}): void {
+  const storage = options.storage === undefined ? sessionStore() : options.storage;
+  try {
+    if (way === null) storage?.removeItem(HOME_WAY_STORAGE_KEY);
+    else storage?.setItem(HOME_WAY_STORAGE_KEY, JSON.stringify({ key, style: way.style, home: { lon: way.home.lon, lat: way.home.lat }, at: options.now ?? Date.now() }));
+  } catch {
+    // Without it the ride screen simply offers no way home of its own.
+  }
+}
+
+/** The way home remembered under this key, or null. */
+export function homeWayFor(key: string, options: { readonly storage?: StyleStorage | null; readonly now?: number } = {}): HomeWay | null {
+  const storage = options.storage === undefined ? sessionStore() : options.storage;
+  try {
+    const raw = storage?.getItem(HOME_WAY_STORAGE_KEY) ?? null;
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as { key?: unknown; style?: unknown; home?: { lon?: unknown; lat?: unknown }; at?: unknown };
+    const now = options.now ?? Date.now();
+    if (parsed.key !== key || typeof parsed.at !== "number" || now - parsed.at > HOME_WAY_TTL_MS || !isApproachStyle(parsed.style)) return null;
+    const lon = parsed.home?.lon;
+    const lat = parsed.home?.lat;
+    if (typeof lon !== "number" || typeof lat !== "number" || Math.abs(lon) > 180 || Math.abs(lat) > 90) return null;
+    return { style: parsed.style, home: { lon, lat } };
+  } catch {
+    return null;
+  }
+}

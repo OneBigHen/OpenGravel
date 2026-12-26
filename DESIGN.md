@@ -142,6 +142,9 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-26 Ride home, in the same ride. Over a far ride's last 2 miles, the ride sheet offers "Ride home the
+  twisty way" (the way picked on its page) as one quiet action row; one tap plans it from where the rider is and the
+  line, numbers and recording carry on.
 - 2026-12-26 The way there and home, on the map. Once a far ride's way there or home is picked, the router's
   own line for it is drawn as the map's dashed ember preview line beside the ride, and the map frames the whole day.
 - 2026-12-25 Where you are, and quieter section names. The Ride / Library bar tints the place you are in the

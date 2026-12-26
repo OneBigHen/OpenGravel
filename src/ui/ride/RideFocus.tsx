@@ -153,6 +153,7 @@ import { readRoadsNear } from "@/application/safety/emergency-roads";
 import type { RideSafety } from "@/application/safety/ride-safety";
 import { RIDE_METRIC_PRESETS, RIDE_METRIC_REGISTRY } from "@/application/ride-metrics/registry";
 import type { SpotifyPlayerPort } from "@/application/ride-session/ports/spotify-player";
+import { APPROACH_STYLE_WORDS, homeWayFor } from "@/application/ride-session/approach-style";
 import type { StoreApi } from "zustand/vanilla";
 import { haversine } from "@/domain/geometry/analysis";
 import { RECORDING_STOP_ASK_MS, recordingRowCopy, stopFollowingHint } from "@/ui/ride/recording-row";
@@ -199,6 +200,8 @@ export interface RideFocusProps {
 }
 
 /** The recovery screen's copy, per state: what happened, and what to do. */
+/** How close to the ride's end the way home picked on its page is offered (#533); earlier, it would cut the ride short. */
+const RIDE_HOME_OFFER_METERS = 3_000;
 const RECOVERY_COPY: Readonly<Record<Exclude<RideFocusStoreStatus, "ready" | "absent">, string>> = {
   loading: "Starting your ride…",
   unrecoverable: "This ride's journal could not be replayed, so it can't be resumed.",
@@ -753,6 +756,9 @@ export function RideFocus({
   }, [progressFraction, routeBendList, routeMeters]);
 
   const keptRoad = useKeptRoad(navigation?.plan.rideId ?? null, readKeptRoad);
+  const homeRideId = navigation?.plan.rideId ?? null;
+  // Read once per ride: the note is written on the ride's page, before the ride opens.
+  const homeWay = useMemo(() => (homeRideId === null ? null : homeWayFor(String(homeRideId))), [homeRideId]);
   const scene = useMemo(
     () => {
       const projected = buildRideScene({
@@ -2110,6 +2116,14 @@ export function RideFocus({
           instead (recording, suggestions, ways home).
         */}
         {terminal !== null || !noSignalRide.noSignal || navigation?.activity !== "guided" ? null : <RideNoSignalRows />}
+        {/* The way home picked on a far ride's page (#533): one tap rides it from here, in this same ride. */}
+        {terminal !== null || !rerouteAvailable || navigation?.activity !== "guided" || homeWay === null
+          || remainingMeters === null || remainingMeters > RIDE_HOME_OFFER_METERS ? null : (
+          <button type="button" className="og-ride__action" data-testid="ride-home" disabled={rerouteBusy}
+            onClick={(): void => { setSheetOpen(false); void store.getState().rideHome(homeWay.home, homeWay.style); }}>
+            Ride home the {APPROACH_STYLE_WORDS[homeWay.style].toLowerCase()} way
+          </button>
+        )}
         {terminal !== null || !rerouteAvailable || navigation?.activity !== "guided" ? null : (
           <RideDetour
             offRoute={navigation.offRouteState === "off-route"}

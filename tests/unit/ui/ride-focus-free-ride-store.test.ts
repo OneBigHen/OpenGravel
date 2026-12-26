@@ -796,6 +796,31 @@ describe("Ride Focus reroute", () => {
     ride.database.close();
   });
 
+  it("rides home the way picked on a far ride's page, and keeps that way on every re-plan (#533)", async () => {
+    const reroutePlan = vi.fn<GuidedReroutePlanner["plan"]>(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
+    const returnPlan = vi.fn(async (request: { readonly mode: import("@/application/free-ride/return-routing").ReturnMode; readonly style?: string }) => ({
+      status: "planned" as const,
+      route: { planningGeneration: (request.style === undefined ? 0 : 40) + returnPlan.mock.calls.length, routeId: asRouteCandidateId(`route_home_${returnPlan.mock.calls.length}`) },
+      routeGeometryRef: "geo_home" as GeometryRef,
+      durationSeconds: 300,
+      distanceMeters: 1_609,
+    }));
+    const ride = await makeRide({ suggestions: "off", readSavedHome: () => null, returnPlanner: { plan: returnPlan }, reroutePlanner: { plan: reroutePlan } });
+    const home = { lon: -77.4, lat: 40.3 };
+    await ride.store.getState().rideHome(home, "twisty");
+    const target = { kind: "saved-home", coordinate: home, label: "Home" };
+    expect(returnPlan).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "head-home", target, style: "twisty" }));
+    expect(ride.controller.snapshot()?.activity).toBe("guided");
+
+    ride.advance();
+    await ride.store.getState().reroute();
+    expect(returnPlan).toHaveBeenLastCalledWith(expect.objectContaining({ mode: "head-home", target, style: "twisty" }));
+    expect(ride.store.getState().rerouteMessage).toBe("Twisty way home · 1 mi to go");
+    expect(reroutePlan).not.toHaveBeenCalled();
+    ride.store.getState().stop();
+    ride.database.close();
+  });
+
   it("replans by itself once the rider is off the route, then waits out a cooldown", async () => {
     const plan = vi.fn<GuidedReroutePlanner["plan"]>(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
     const ride = await guidedRide({ plan });

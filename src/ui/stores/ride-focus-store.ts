@@ -131,7 +131,7 @@ import { routeLengthMeters } from "@/domain/offline/capabilities";
 import { emitTelemetry } from "@/ui/telemetry/emit-telemetry";
 import { RECORDING_OFF_NOTICE } from "@/ui/ride/recording-row";
 import { approachStyleFor, clearApproach, hasApproach, takeApproach } from "@/application/ride-session/approach-request";
-import type { ApproachStyle } from "@/application/ride-session/approach-style";
+import { APPROACH_STYLE_WORDS, type ApproachStyle } from "@/application/ride-session/approach-style";
 
 /**
  * What the surface is doing right now.
@@ -384,6 +384,11 @@ export interface RideFocusStoreActions {
   rideRoad(entry: Coordinate, exit: Coordinate, name: string): Promise<void>;
   /** Finds a lower-workload legal return without changing the authored ride. */
   easierWayBack(): Promise<void>;
+  /**
+   * Rides home the way picked on a far ride's page (#533), from wherever the
+   * rider is, in this same ride: its line, numbers and recording carry on.
+   */
+  rideHome(home: Coordinate, style: ApproachStyle): Promise<void>;
   /** Routes legally back to the first accepted session position; never reverses route geometry. */
   turnAround(): Promise<void>;
   /** A curvy loop of `minutes` from where the rider is now, back to here. */
@@ -677,6 +682,8 @@ export function createRideFocusStore(
     readonly sessionId: string;
     readonly mode: Extract<ReturnMode, "head-home" | "fatigue" | "turn-around" | "loop">;
     readonly target: ExplicitReturnTarget;
+    /** The way home picked on a far ride's page, kept for every re-plan of this return. */
+    readonly style?: ApproachStyle;
   } | null = null;
   let rerouteMessageAt = Number.NEGATIVE_INFINITY;
   /** The session whose Free Ride telemetry was dropped at its end, so it is dropped once. */
@@ -1779,9 +1786,11 @@ export function createRideFocusStore(
         readonly resume?: ExplicitReturnTarget;
         readonly via?: RerouteDetour;
         readonly loopMinutes?: number;
+        /** The way home picked on a far ride's page (#533). */
+        readonly style?: ApproachStyle;
       } = {},
     ): Promise<void> {
-      const replan = options.resume !== undefined;
+      const replan = options.resume !== undefined && options.style === undefined;
       const state = controller.snapshot();
       if (
         !running ||
@@ -1840,7 +1849,9 @@ export function createRideFocusStore(
       const abort = new AbortController();
       pendingReturnAbort = abort;
       if (guided) lastRerouteAt = Date.parse(now());
-      const planningCopy = options.via !== undefined
+      const planningCopy = options.style !== undefined
+        ? `Planning the ${APPROACH_STYLE_WORDS[options.style].toLowerCase()} way home…`
+        : options.via !== undefined
         ? `Finding a route via ${options.via.label}…`
         : chosenPlace !== null
           ? `Planning a route to ${chosenPlace}…`
@@ -1873,6 +1884,7 @@ export function createRideFocusStore(
           ...(replan ? { fallbackToBest: true } : {}),
           ...(mode === "loop" && !replan ? { loopMinutes: options.loopMinutes ?? 60 } : {}),
           ...(rejoin.length === 0 ? {} : { rejoin }),
+          ...(options.style === undefined ? {} : { style: options.style }),
         });
       } catch {
         plan = { status: "unavailable", reason: "no-route" };
@@ -1943,7 +1955,9 @@ export function createRideFocusStore(
           quality: boundNavigation.position.quality,
         },
       });
-      const successCopy = options.via !== undefined
+      const successCopy = options.style !== undefined && options.via === undefined
+        ? `${APPROACH_STYLE_WORDS[options.style]} way home · ${formatDistance(plan.distanceMeters)} to go`
+        : options.via !== undefined
         ? `Via ${options.via.label} · ${formatDistance(plan.distanceMeters)} to go`
         : chosenPlace !== null
           ? `Route to ${chosenPlace} · ${formatDistance(plan.distanceMeters)} to go`
@@ -1954,7 +1968,7 @@ export function createRideFocusStore(
           : mode === "fatigue"
             ? `Easier route · ${formatDistance(plan.distanceMeters)} to go`
             : `Turned around · ${formatDistance(plan.distanceMeters)} to go`;
-      activeReturn = { sessionId: applied.state.sessionId, mode, target };
+      activeReturn = { sessionId: applied.state.sessionId, mode, target, ...(options.style === undefined ? {} : { style: options.style }) };
       if (navigation.position.coordinate !== null) {
         plannedFrom = { sessionId: applied.state.sessionId, coordinate: navigation.position.coordinate };
       }
@@ -2699,6 +2713,10 @@ export function createRideFocusStore(
         await planRecoveryReturn("fatigue");
       },
 
+      async rideHome(home: Coordinate, style: ApproachStyle): Promise<void> {
+        await planRecoveryReturn("head-home", { resume: { kind: "saved-home", coordinate: home, label: "Home" }, style });
+      },
+
       async turnAround(): Promise<void> {
         await planRecoveryReturn("turn-around");
       },
@@ -2741,6 +2759,7 @@ export function createRideFocusStore(
           await planRecoveryReturn(activeReturn.mode, {
             resume: activeReturn.target,
             ...(detour === undefined ? {} : { via: detour }),
+            ...(activeReturn.style === undefined ? {} : { style: activeReturn.style }),
           });
           return;
         }

@@ -6,8 +6,10 @@ import {
   approachProfile,
   approachRequest,
   approachStylesFor,
+  homeWayFor,
   pickedApproachStyle,
   rememberApproachStyle,
+  rememberHomeWay,
 } from "@/application/ride-session/approach-style";
 
 function memory() {
@@ -50,5 +52,19 @@ describe("ways to a ride's start (#532)", () => {
     requestApproach("ride-1", { storage, now: 3_000, autoStart: false });
     expect(approachStyleFor("ride-1", { storage, now: 4_000 })).toBe("twisty");
     expect(approachStyleFor("ride-2", { storage, now: 4_000 })).toBeNull();
+  });
+
+  it("keeps the way home and where home is, moved from the page's id to the ride's (#533)", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value), removeItem: (key: string) => void store.delete(key) };
+    const way = { style: "twisty" as const, home: { lon: -75.1, lat: 40.2 } };
+    rememberHomeWay("ridge", way, { storage, now: 0 });
+    expect(homeWayFor("ridge", { storage, now: 1_000 })).toEqual(way);
+    rememberHomeWay("ride_1", homeWayFor("ridge", { storage, now: 1_000 }), { storage, now: 1_000 });
+    expect(homeWayFor("ride_1", { storage, now: 2_000 })).toEqual(way);
+    expect(homeWayFor("ridge", { storage, now: 2_000 })).toBeNull();
+    expect(homeWayFor("ride_1", { storage, now: 17 * 60 * 60_000 })).toBeNull();
+    store.set("opengravel.ride.home-way", JSON.stringify({ key: "ride_1", style: "teleport", home: { lon: 0, lat: 0 }, at: 1_000 }));
+    expect(homeWayFor("ride_1", { storage, now: 2_000 })).toBeNull();
   });
 });

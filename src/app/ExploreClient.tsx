@@ -27,7 +27,7 @@ import { rideThereDocument, type ThingsSpot } from "@/application/explore/ride-t
 import type { RiderOpportunity } from "@/application/discover/rider-opportunities";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { requestApproach } from "@/application/ride-session/approach-request";
-import { pickedApproachStyle } from "@/application/ride-session/approach-style";
+import { homeWayFor, pickedApproachStyle, rememberHomeWay } from "@/application/ride-session/approach-style";
 import { openCatalogRide, saveCatalogRide } from "@/application/explore/ride-this";
 import { ExplorePanel } from "@/ui/explore/ExplorePanel";
 import { RouteDetailSkeleton } from "@/ui/explore/RouteDetailSkeleton";
@@ -247,6 +247,9 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
     // The way there picked on the ride's page rides along (#532).
     const picked = pickedApproachStyle(entry.id);
     const style = picked === null ? {} : { style: picked };
+    // The way home picked there too (#533), now under the ride's own id for the ride screen.
+    const homeWay = homeWayFor(entry.id);
+    if (homeWay !== null) rememberHomeWay(String(opened.rideId), homeWay);
     if (options.fromHere === true) requestApproach(String(opened.rideId), style);
     // "Ride this" from far away: the rider looks at it on the map first, and
     // Start then routes them to the start instead of asking again.

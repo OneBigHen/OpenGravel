@@ -22,6 +22,7 @@ import {
   approachStylesFor,
   pickedApproachStyle,
   rememberApproachStyle,
+  rememberHomeWay,
   type ApproachStyle,
 } from "@/application/ride-session/approach-style";
 import type { BikeConstraintSnapshot, Coordinate } from "@/domain/ride/types";
@@ -185,7 +186,7 @@ export function ApproachChoices({ entryId, rider, start, end = null, rideSeconds
         onWays={setThereWays} onPick={(style) => { rememberApproachStyle(entryId, style); setThere(style); }} />
       {end === null ? null : (
         <LegChoice leg="home" entryId={entryId} from={end} to={rider} styles={styles} bike={bike} newProvider={newProvider} picked={home} arriveAfterSeconds={doneAfter} now={now}
-          onWays={setHomeWays} onPick={setHome} />
+          onWays={setHomeWays} onPick={(style) => { rememberHomeWay(entryId, { style, home: rider }); setHome(style); }} />
       )}
       {day === null ? null : <p className="og-approach__day" data-testid="trip-day">Leaving now: {day}.</p>}
     </div>

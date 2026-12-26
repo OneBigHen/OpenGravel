@@ -20,7 +20,7 @@ import { LIVE_RIDER_NAME_STORAGE_KEY, LIVE_SESSION_STORAGE_KEY } from "@/applica
 import { HIKE_EXPLORE_ORIGIN_KEY, HIKE_EXPLORE_STATE_KEY } from "@/application/map/explore-origin";
 import { KEPT_ROUTE_STORAGE_KEY } from "@/application/explore/ride-this";
 import { APPROACH_STORAGE_KEY } from "@/application/ride-session/approach-request";
-import { APPROACH_STYLE_STORAGE_KEY } from "@/application/ride-session/approach-style";
+import { APPROACH_STYLE_STORAGE_KEY, HOME_WAY_STORAGE_KEY } from "@/application/ride-session/approach-style";
 import { NATIVE_LOCATION_OK_KEY } from "@/infrastructure/native/native-geolocation";
 export const LOCAL_DATA_STORAGE_KEYS = [
   THINGS_STORAGE_KEY,
@@ -30,6 +30,7 @@ export const LOCAL_DATA_STORAGE_KEYS = [
   ROAD_NEWS_STORAGE_KEY,
   APPROACH_STORAGE_KEY,
   APPROACH_STYLE_STORAGE_KEY,
+  HOME_WAY_STORAGE_KEY,
   KEPT_ROUTE_STORAGE_KEY,
   MARKED_ROADS_STORAGE_KEY,
   HIKE_EXPLORE_ORIGIN_KEY,
