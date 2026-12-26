@@ -564,7 +564,7 @@ export function NextPlanner({
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
           {moving !== null && kept !== null ? <KeptEnds ends={moving} name={kept.name} unsaved={endsUnsaved} onMove={move} onSettle={() => showEnds(moving)} onDone={() => { setLook(null); void keepEnds(); }} onLetGo={() => { setLook(null); letGo(); }} /> : <>
           {noRide || restoring || opening ? null : <button type="button" className="og-next__x" data-testid="next-close" aria-label={road === null ? "Close this ride" : `Let ${road.name} go`}
-            onClick={() => { setLevel("low"); setStartError(null); void close(road !== null ? road.name : shareName === "" && kept !== null ? "the last rides" : shareName); }}><Icon name="remove" /></button>}
+            onClick={() => { setLevel("low"); setStartError(null); setWantedStop(undefined); void close(road !== null ? road.name : shareName === "" && kept !== null ? "the last rides" : shareName); }}><Icon name="remove" /></button>}
           {rides.length === 0 || !(planning || loop) ? null : planning
             ? <span className="og-next__x og-next__x--second" role="status" data-testid="next-checking"><span className="og-visually-hidden">Checking more roads</span><i className="og-next__spin" /></span>
             : <button type="button" className="og-next__x og-next__x--second" data-testid="next-other" aria-label="Show other rides" onClick={otherWay}><Icon name="other" /></button>}
@@ -657,7 +657,7 @@ export function NextPlanner({
         roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(null); joinRoad(entry, exit, name); } }}
         ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", wanted: finding === "stop" ? wantedStop?.words : undefined, onTheWay: !loop || document.title !== null,
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setWantedStop(undefined); joinStop(place.coordinate, place.name); } }}
-        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setLevel("low"); void goTo(place); }} /> : null}
+        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setWantedStop(undefined); setLevel("low"); void goTo(place); }} /> : null}
       {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
       {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
         onAsk={(wanted) => { setAsking(false); setWantedStop(wanted.stop); setLevel("low"); void ask(wanted); }}
