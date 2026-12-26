@@ -703,6 +703,17 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("start-ride")).toBeVisible();
   });
 
+  test("on a tablet nothing lies over the open Layers", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openNext(page);
+    await expect(page.getByTestId("next-find")).toBeVisible();
+    await page.getByTestId("map-layers").getByRole("button", { name: /Layers/ }).first().click();
+    await expect(page.getByRole("heading", { name: "Layers" })).toBeVisible();
+    await expect(page.getByTestId("next-find")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("next-find")).toBeVisible();
+  });
+
   test("switching homes and back keeps the ride", async ({ page }) => {
     await openNext(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
