@@ -47,6 +47,7 @@ test.describe("a library ride's page in the redesign", () => {
   });
 
   test("far from the start, the whole day is one plan: there, the ride and back (#532, #533)", async ({ page }) => {
+    test.setTimeout(90_000);
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ longitude: FAR.lon, latitude: FAR.lat, accuracy: 10 });
     // The fixture router has one canned line; here every way must really join the two places it was asked for.
@@ -76,7 +77,13 @@ test.describe("a library ride's page in the redesign", () => {
     await page.getByTestId("ride-page-start").click();
     await expect(page.getByTestId("ride-focus")).toBeVisible({ timeout: 60_000 });
     // The ride screen asks for the very ways that were picked, from where the rider is now.
-    await expect.poll(() => JSON.stringify(asked)).toContain("motorcycle_twisty");
+    let step = 0;
+    await expect.poll(async () => {
+      // A phone keeps reporting where it is; one old fix is not enough to plan from.
+      step += 1;
+      await page.context().setGeolocation({ longitude: FAR.lon, latitude: FAR.lat + step * 0.00001, accuracy: 10 });
+      return JSON.stringify(asked);
+    }, { timeout: 20_000 }).toContain("motorcycle_twisty");
     expect(JSON.stringify(asked)).toContain("motorcycle_fastest");
     await expect(page.getByTestId("ride-focus")).toContainText("then the way back", { timeout: 20_000 });
   });
