@@ -88,7 +88,7 @@ export interface RouteDetailProps {
    * Open the ride on the map to start it. `fromAfar` is the metres to its start when the rider is
    * far from its start: Start then routes them to the start first.
    */
-  readonly onUse: (entry: CatalogEntry, options?: { readonly fromAfar?: number }) => Promise<void> | void;
+  readonly onUse: (entry: CatalogEntry, options?: { readonly fromAfar?: number; readonly addStop?: boolean }) => Promise<void> | void;
   /** Open the ride and plan the way from the rider to its start first. */
   readonly onRideToStart?: (entry: CatalogEntry) => Promise<void> | void;
   /** Keep this ride in the rider's own library without leaving the page. */
@@ -823,6 +823,8 @@ export function RouteDetail({
         warning={stops}
         note={note === "" ? null : note}
         farStart={farStart !== null}
+        stop={!startsHere ? null : <button type="button" className="og-next__pill og-next__to" data-testid="ride-page-add-stop" disabled={busy !== null || !fullGeometry}
+          onClick={() => void runAction("use", () => onUse(entry, { addStop: true, ...(toStartLabel === null ? {} : { fromAfar: toStartMeters }) }))}><Icon name="search" /><span>Add a stop</span></button>}
         approach={farStart === null || riderOrigin === undefined || mapLine[0] === undefined || !fullGeometry ? null
           : <ApproachChoices entryId={entry.id} rider={{ lon: riderOrigin[0], lat: riderOrigin[1] }} start={mapLine[0]} end={mapLine.at(-1)} bike={approachBike} onLines={setWays}
               rideSeconds={rideMinutes === null ? null : rideMinutes * 60} />}

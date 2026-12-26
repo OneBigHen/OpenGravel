@@ -209,6 +209,28 @@ test.describe("a library ride's page in the redesign", () => {
     expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([name]);
   });
 
+  test("a stop is added from the ride's own page: one tap opens the stop search on that ride (#533)", async ({ page }) => {
+    await page.route("**/api/geocode/along", async (route) => {
+      const { line } = route.request().postDataJSON() as { line: [number, number][] };
+      const [lon, lat] = line[Math.floor(line.length / 2)]!;
+      await route.fulfill({ json: { places: [{ id: "og:1", label: "Wawa, Ottsville, PA", name: "Wawa", context: "8 Durham Rd, Ottsville, PA", coordinate: { lat, lon }, provider: "opengravel", kind: "shop", alongMeters: 9_000 }] } });
+    });
+    await openRide(page);
+    await page.getByTestId("ride-page-add-stop").click();
+    const where = page.getByTestId("next-where");
+    await expect(where.getByRole("button", { name: "Stop on this ride" })).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+    await where.getByRole("combobox").fill("wawa");
+    await where.getByRole("option", { name: /Wawa/ }).first().click();
+    await expect(where).toHaveCount(0);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-grip").click();
+    await expect(page.getByTestId("next-details")).toContainText("Wawa");
+    // Asked for once: a reload is the plain home.
+    await page.reload();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await expect(page.getByTestId("next-where")).toHaveCount(0);
+  });
+
   test("leaving at another time keeps the ride's own line", async ({ page }) => {
     await openRide(page);
     await openOnHome(page);

@@ -47,6 +47,7 @@ import { KeepChip, KeptEnds, keptWarning } from "@/ui/next/KeepStretch";
 import { useKeepStretch, type MovingEnds } from "@/ui/next/useKeepStretch";
 import { TollLine } from "@/ui/next/TollLine";
 import { WhereTo } from "@/ui/next/WhereTo";
+import { stopAskedFor, stopAskDone } from "@/ui/next/add-stop";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { RoadGate } from "@/ui/next/RoadGate";
 import { useRoadGate, type GateAnswer } from "@/ui/next/useRoadGate";
@@ -466,19 +467,23 @@ export function NextPlanner({
 
   const [asking, setAsking] = useState(false);
   /** The search is open: for somewhere to go, or for a stop on the ride. */
-  const [finding, setFinding] = useState<"trip" | "stop" | null>(null);
+  const [searching, setFinding] = useState<"trip" | "stop" | null>(null);
+  /** "Add a stop" on a ride's own page: the search opens by itself, as soon as that ride's line is here. */
+  const [stopNext, setStopNext] = useState(stopAskedFor);
+  const finding = searching ?? (stopNext && chosenLine.length > 1 && !restoring ? "stop" : null);
+  const closeFinding = (): void => { stopAskDone(); setStopNext(false); setFinding(null); };
   /** A stop said with the ride ("coffee halfway"), until its place is picked. */
   const [wantedStop, setWantedStop] = useState<RideAsk["stop"]>(undefined);
   const [sharing, setSharing] = useState<"panel" | "phone" | null>(null);
   useBackCloses([
     ...(moving !== null ? [() => { setLook(null); stopMoving(); }] : []),
-    ...(sharing !== null ? [() => setSharing(null)] : []), ...(finding !== null ? [() => setFinding(null)] : []), ...(asking ? [() => setAsking(false)] : []),
+    ...(sharing !== null ? [() => setSharing(null)] : []), ...(finding !== null ? [() => closeFinding()] : []), ...(asking ? [() => setAsking(false)] : []),
     ...(level !== "low" && !wide ? [() => setLevel("low")] : []),
   ]);
   // A trip of the rider's own takes the road in; loops are asked for again, along it.
   const joinsRoads = ride !== undefined && (!loop || document.title !== null);
   const rideSaved: SavedRoadsAsk["onRide"] = ({ name, line }) => {
-    setFinding(null);
+    closeFinding();
     setLevel("low");
     const ends = joinsRoads && start !== null ? rideRoadViaPoints(line.map(({ lon, lat }) => [lon, lat] as const), [start.lon, start.lat]) : null;
     if (ends !== null) { joinRoad({ lon: ends[0][0], lat: ends[0][1] }, { lon: ends[1][0], lat: ends[1][1] }, name ?? NO_NAME); return; }
@@ -653,11 +658,11 @@ export function NextPlanner({
       {sharing !== null && shareSource !== null && shareService !== undefined ? (sharing === "panel"
         ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
-      {finding !== null && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => setFinding(null)} saved={{ marks, joins: joinsRoads, onRide: rideSaved }}
-        roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { setFinding(null); joinRoad(entry, exit, name); } }}
+      {finding !== null && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => closeFinding()} saved={{ marks, joins: joinsRoads, onRide: rideSaved }}
+        roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { closeFinding(); joinRoad(entry, exit, name); } }}
         ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", wanted: finding === "stop" ? wantedStop?.words : undefined, onTheWay: !loop || document.title !== null,
-          onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setWantedStop(undefined); joinStop(place.coordinate, place.name); } }}
-        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setWantedStop(undefined); setLevel("low"); void goTo(place); }} /> : null}
+          onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); closeFinding(); setWantedStop(undefined); joinStop(place.coordinate, place.name); } }}
+        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); closeFinding(); setWantedStop(undefined); setLevel("low"); void goTo(place); }} /> : null}
       {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
       {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
         onAsk={(wanted) => { setAsking(false); setWantedStop(wanted.stop); setLevel("low"); void ask(wanted); }}
