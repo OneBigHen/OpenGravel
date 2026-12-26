@@ -3941,6 +3941,17 @@ describe("asking the ride out loud", () => {
     expect(screen.queryByTestId("ride-voice-card")).toBeNull();
   });
 
+  it("skip it, said to a place on offer, is a no", async () => {
+    const listen = ears("find gas", "skip it");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    await ask();
+    await waitFor(() => expect(listen.listen).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId("ride-voice-card")).toBeNull());
+    expect(navigateTo).not.toHaveBeenCalled();
+  });
+
   it("a yes to nothing changes nothing", async () => {
     const listen = ears("yes");
     const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
@@ -4096,8 +4107,9 @@ describe("the ride's stops", () => {
     expect(left(controller)).toHaveLength(3);
   });
 
-  it("can be skipped out loud, after a yes", async () => {
-    const said = ["skip this stop", "yes"];
+  // The second is what a phone makes of "can you skip this stop" when it stops listening early.
+  it.each([["skip this stop", "yes"], ["Can you skip this", "skip it"]])("can be skipped out loud: %s, %s", async (...words) => {
+    const said = [...words];
     const listen = { available: async () => true, listen: vi.fn(async () => ({ status: "heard" as const, text: said.shift() ?? "" })), stop: vi.fn(), say: vi.fn(async () => undefined) };
     const plan = without(0);
     const { store } = await ridden({ plan }, listen);

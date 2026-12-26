@@ -10,7 +10,7 @@ import { PLACE_QUERY_MAX_LENGTH } from "@/application/geocoding/place-search";
 
 export type RideRequest =
   | { readonly kind: "find"; /** What to ask the place search. */ readonly query: string; /** The rider's own words. */ readonly said: string; readonly category: boolean }
-  | { readonly kind: "how-far" | "next-turn" | "home" | "skip" | "mute" | "unmute" | "yes" | "no" | "another" | "unknown" };
+  | { readonly kind: "how-far" | "next-turn" | "home" | "skip" | "skip-it" | "mute" | "unmute" | "yes" | "no" | "another" | "unknown" };
 
 /** The microphone, as the ride uses it. Only the iPhone app has one. */
 export interface RideListenPort {
@@ -33,6 +33,8 @@ const EXACT: readonly (readonly [RegExp, Exclude<RideRequest["kind"], "find" | "
   [/^(mute|quiet|be quiet|shut up|voice off|stop talking|mute( the)? voice|turn off( the)? voice|turn( the)? voice off)$/, "mute"],
   [/^(unmute|un mute|voice on|talk to me|unmute( the)? voice|turn on( the)? voice|turn( the)? voice on)$/, "unmute"],
   [/^((take|get|bring) me home|(head|go|going|lets go|lets head|ride)( back)? home|home|way home|early way home)$/, "home"],
+  // Also what is left of "skip this stop" when the phone stops listening early.
+  [/^skip( (it|this|that|one|(this|that) one))?$/, "skip-it"],
   [/^(skip|leave out) (?!(it|this|that|one|(this|that) one)$)[a-z0-9 ]+$/, "skip"],
   [/^((whats|what is|when is|wheres|where is)( the| my)? next( turn)?|next turn|where do i turn|whats next|which way|repeat|say (that|it) again|repeat that)$/, "next-turn"],
   [/^(how far|how long|how much (longer|further|farther|more)|how (far|long|many miles|much time)( is| are| do i have| have i got)?( it)?( left| to go| until the end| to the end| till the end)?|time left|miles left|eta|(when|what time) (do|will|am|are) (i|we)( get| be| getting)? (there|back|arrive|done)|are we there yet)$/, "how-far"],

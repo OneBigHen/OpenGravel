@@ -39,6 +39,8 @@ interface VoiceCard {
   readonly text?: string | undefined;
   /** What a yes does. */
   readonly yes?: { readonly label: string; readonly run: () => void };
+  /** This asks whether to skip something, so "skip it" is a yes. */
+  readonly skips?: true;
   /** What "next one" shows instead. */
   readonly another?: (() => VoiceCard) | undefined;
 }
@@ -184,7 +186,7 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
     const { nextStop, canReroute, noSignal, onSkip } = now.current;
     if (nextStop === null) return { title: "No stop to skip" };
     if (noSignal || !canReroute) return { title: noSignal ? "No signal" : "Can't change this ride", text: "Ride on past it: the directions carry on after the stop." };
-    return { title: `Skip ${nextStop.label}?`, yes: { label: "Skip it", run: () => onSkip(nextStop) } };
+    return { title: `Skip ${nextStop.label}?`, skips: true, yes: { label: "Skip it", run: () => onSkip(nextStop) } };
   };
 
   const answer = async (words: string, asked: VoiceCard | null): Promise<VoiceCard | null> => {
@@ -200,6 +202,11 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
       case "find": return find(request.query, request.said, request.category);
       case "home": return home();
       case "skip": return skip();
+      case "skip-it":
+        // On a question it answers that question: "Skip Wawa?" is a yes, "Sunoco, 4 miles" is a no.
+        if (asked?.yes === undefined) return skip();
+        if (asked.skips === true) asked.yes.run();
+        return null;
       case "mute": setVoiceMuted(true); return { title: "Voice off" };
       case "unmute": setVoiceMuted(false); return { title: "Voice on" };
       case "next-turn":
