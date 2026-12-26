@@ -55,6 +55,7 @@
 
 import { getActivityMode, subscribeActivityMode } from "@/application/map/activity-mode";
 import { solarPositionAt, type SolarPosition } from "@/application/map/solar-position";
+import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 import { FLYOVER_PITCH, FLYOVER_ZOOM, flyoverDurationMs, flyoverFrame, flyoverPath, turnToward } from "@/application/map/flyover";
 import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection } from "./info-layers";
@@ -194,8 +195,21 @@ const FIT_DURATION_MS = 450;
  * under reduced motion.
  */
 const CONTROL_CAMERA_DURATION_MS = 220;
-/** One fix a second: the follow camera glides from one to the next. */
-const FOLLOW_DURATION_MS = 950;
+/**
+ * One fix a second, more or less: the arrow and the camera glide from one to the
+ * next, on one clock. A glide outlasts the wait for the next fix, so the map never
+ * comes to a stop in between (it did, once a second, while a glide took 950 ms).
+ */
+const GLIDE_STRETCH = 1.2;
+const GLIDE_FIRST_MS = 1_200;
+const GLIDE_LEAST_MS = 400;
+const GLIDE_MOST_MS = 2_400;
+/** Farther than this is another place (a tunnel, a phone that slept), not a stretch to glide along. */
+const GLIDE_FAR_METERS = 250;
+/** The arrow is redrawn this often while it glides: about every second frame. */
+const PUCK_STEP_MS = 30;
+/** Only a column beside the map moves the rider off its middle; the round buttons do not. */
+const SIDE_COLUMN_SHARE = 0.3;
 /** The longest a ride's opening veil waits for the rider's own spot on the map to be drawn. */
 const OPEN_ON_FOLLOW_MAX_MS = 8_000;
 /** Where the rider sits in the open map, from its top: low, to show the road ahead. */
@@ -2247,6 +2261,73 @@ export async function createMapLibreHost(
     applySatelliteRoads(map);
   }
 
+  /** The step from one fix to the next that the arrow and the camera are both in. */
+  let glide: { readonly to: Coordinate; readonly startedAt: number; readonly ms: number } | null = null;
+
+  /** How long to take to `to`. The first of the two to ask starts the clock, the other joins it. */
+  function glideFor(to: Coordinate): number {
+    const at = performance.now();
+    if (glide !== null && glide.to.lat === to.lat && glide.to.lon === to.lon) {
+      return Math.max(GLIDE_LEAST_MS, glide.startedAt + glide.ms - at);
+    }
+    const wait = glide === null ? null : at - glide.startedAt;
+    // A long wait is a stop, not a slow phone: the next glide is an ordinary one.
+    const ms = wait === null || wait > GLIDE_MOST_MS ? GLIDE_FIRST_MS : Math.max(GLIDE_LEAST_MS, wait * GLIDE_STRETCH);
+    glide = { to, startedAt: at, ms };
+    return ms;
+  }
+
+  type PuckSpot = NonNullable<MapScene["riderPosition"]>;
+  let puckShown: PuckSpot | null = null;
+  let puckFrame: number | null = null;
+
+  function stopPuck(): void {
+    if (puckFrame !== null) cancelAnimationFrame(puckFrame);
+    puckFrame = null;
+  }
+
+  /** Moves the arrow to where the rider is: along with the camera while it follows, at once otherwise. */
+  function syncPuck(current: HostAttempt, scene: MapScene): void {
+    stopPuck();
+    const target = scene.riderPosition ?? null;
+    const from = puckShown;
+    const draw = (spot: PuckSpot | null): void => {
+      puckShown = spot;
+      current.map.getSource(MAP_SOURCE_IDS.riderPosition)?.setData(riderPositionFeatureCollection({ ...scene, riderPosition: spot }));
+    };
+    if (target === null || from === null || latestFollow === null || openingOnFollow || options.reducedMotion === true
+      || typeof requestAnimationFrame !== "function" || document.visibilityState === "hidden"
+      || haversine(from.coordinate, target.coordinate) > GLIDE_FAR_METERS) {
+      draw(target);
+      return;
+    }
+    const ms = glideFor(target.coordinate);
+    const startedAt = performance.now();
+    const turn = from.heading == null || target.heading == null ? null : ((target.heading - from.heading + 540) % 360) - 180;
+    let drawnAt = startedAt;
+    // What else changed (a weaker fix) shows at once; only the place takes its time.
+    draw({ ...target, coordinate: from.coordinate, ...(turn === null ? {} : { heading: from.heading! }) });
+    const step = (): void => {
+      puckFrame = null;
+      if (disposed || attempt !== current) return;
+      const at = performance.now();
+      const part = Math.min(1, (at - startedAt) / ms);
+      if (part === 1 || at - drawnAt >= PUCK_STEP_MS) {
+        drawnAt = at;
+        draw(part === 1 ? target : {
+          ...target,
+          coordinate: {
+            lat: from.coordinate.lat + (target.coordinate.lat - from.coordinate.lat) * part,
+            lon: from.coordinate.lon + (target.coordinate.lon - from.coordinate.lon) * part,
+          },
+          ...(turn === null ? {} : { heading: (from.heading! + turn * part + 360) % 360 }),
+        });
+      }
+      if (part < 1) puckFrame = requestAnimationFrame(step);
+    };
+    puckFrame = requestAnimationFrame(step);
+  }
+
   function syncScene(current: HostAttempt, scene: MapScene): void {
     syncRideDeclutter(current, scene.mode === "ride");
     const plan = planSceneSync(current.fingerprints, scene);
@@ -2270,7 +2351,6 @@ export async function createMapLibreHost(
       [MAP_SOURCE_IDS.sketch, plan.sketch],
       [MAP_SOURCE_IDS.sketchDraft, plan.sketchDraft],
       [MAP_SOURCE_IDS.changedSpan, plan.changedSpan],
-      [MAP_SOURCE_IDS.riderPosition, plan.riderPosition],
       [MAP_SOURCE_IDS.places, plan.places],
       [MAP_SOURCE_IDS.infoLayers, plan.infoLayers],
       [MAP_SOURCE_IDS.scrubMarker, plan.scrubMarker],
@@ -2279,6 +2359,7 @@ export async function createMapLibreHost(
       if (!changed) continue;
       current.map.getSource(sourceId)?.setData(sourceData(sourceId, scene));
     }
+    if (plan.riderPosition) syncPuck(current, scene);
     syncTrafficFlow(current.map, scene.infoLayers?.trafficFlowTiles ?? null);
     syncUsgsTopo(current.map, scene.infoLayers?.usgsTopoTiles ?? null);
     syncRadarTiles(current.map, scene.infoLayers?.radarTiles ?? null);
@@ -3001,7 +3082,8 @@ export async function createMapLibreHost(
     const clamped = clampToMap(measuredInsets);
     if (latestFollow !== null) {
       latestFollow = { camera: latestFollow.camera, insets: clamped };
-      runFollow(current, latestFollow.camera, clamped, false);
+      // The turn card grew or shrank: move over to the new spot, on the clock of the glide under way.
+      runFollow(current, latestFollow.camera, clamped, !openingOnFollow && glide !== null);
     } else if (latestFit !== null) {
       latestFit = { extent: latestFit.extent, insets: clamped };
       attributionOffset = clamped.bottom;
@@ -3044,9 +3126,11 @@ export async function createMapLibreHost(
     followTilted = true;
     const width = container.clientWidth;
     const height = container.clientHeight;
-    const openWidth = Math.max(1, width - followInsets.left - followInsets.right);
+    const column = (inset: number): number => (inset > width * SIDE_COLUMN_SHARE ? inset : 0);
+    const left = column(followInsets.left);
+    const openWidth = Math.max(1, width - left - column(followInsets.right));
     const openHeight = Math.max(1, height - followInsets.top - followInsets.bottom);
-    const x = followInsets.left + openWidth / 2 - width / 2;
+    const x = left + openWidth / 2 - width / 2;
     const y = followInsets.top + openHeight * FOLLOW_RIDER_HEIGHT - height / 2;
     current.map.easeTo({
       center: [camera.center.lon, camera.center.lat],
@@ -3054,7 +3138,7 @@ export async function createMapLibreHost(
       pitch: camera.pitch,
       ...(camera.bearing === null ? {} : { bearing: camera.bearing }),
       offset: [Math.round(x), Math.round(y)],
-      duration: !animate || options.reducedMotion === true ? 0 : FOLLOW_DURATION_MS,
+      duration: !animate || options.reducedMotion === true ? 0 : glideFor(camera.center),
       easing: (t: number): number => t,
       essential: true,
     });
@@ -3070,6 +3154,8 @@ export async function createMapLibreHost(
    */
   function teardownAttempt(current: HostAttempt | null): void {
     if (current === null) return;
+    stopPuck();
+    puckShown = null;
     // The arrows' drift loop belongs to this renderer: stop it before the map goes.
     stopWindDrift(null);
     for (const [setup, cleanup] of overlays) {

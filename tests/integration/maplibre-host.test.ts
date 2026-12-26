@@ -2096,6 +2096,72 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
     host.dispose();
   });
 
+  describe("following a rider", () => {
+    const at = (lat: number, heading = 0): Partial<MapScene> => ({ mode: "ride", riderPosition: { coordinate: { lat, lon: -75 }, confidence: "good", heading } });
+    const camera = (lat: number) => ({ center: { lat, lon: -75 }, zoom: 16, pitch: 45, bearing: 0 });
+    const INSETS = { top: 100, right: 80, bottom: 120, left: 16 };
+    const following = async () => {
+      vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout", "Date"] });
+      const element = container();
+      Object.defineProperty(element, "clientWidth", { value: 400 });
+      Object.defineProperty(element, "clientHeight", { value: 800 });
+      const host = await createMapLibreHost(element, OPTIONS);
+      const map = currentMap();
+      const easeTo = vi.fn();
+      Object.assign(map, { easeTo });
+      map.fire("style.load");
+      map.fire("load");
+      const spots: number[] = [];
+      const sources = map as unknown as { getSource: (id: string) => { setData(data: unknown): void } | undefined };
+      const getSource = sources.getSource.bind(map);
+      const source = getSource("ogv-rider-position")!;
+      sources.getSource = (id) => (id !== "ogv-rider-position" ? getSource(id) : { ...source, setData: (data: unknown) => {
+        const [feature] = (data as { features: readonly { geometry: { coordinates: readonly number[] } }[] }).features;
+        if (feature !== undefined) spots.push(feature.geometry.coordinates[1]!);
+      } });
+      return { host, easeTo, spots };
+    };
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("keeps the rider on the middle of the screen beside the round buttons, and beside a side column on the middle of what is left", async () => {
+      const { host, easeTo } = await following();
+      host.followCamera?.(camera(40), INSETS);
+      expect(easeTo.mock.lastCall?.[0].offset[0]).toBe(0);
+      host.followCamera?.(camera(40), { ...INSETS, left: 200, right: 0 });
+      expect(easeTo.mock.lastCall?.[0].offset[0]).toBe(100);
+      host.dispose();
+    });
+
+    it("moves the arrow with the camera, in small steps that outlast the wait for the next fix", async () => {
+      const { host, easeTo, spots } = await following();
+      host.applyScene(scene(at(40)));
+      host.followCamera?.(camera(40), INSETS);
+      for (let fix = 1; fix <= 4; fix += 1) {
+        vi.advanceTimersByTime(1_000);
+        host.applyScene(scene(at(40 + fix * 0.0002)));
+        host.followCamera?.(camera(40 + fix * 0.0002), INSETS);
+      }
+      expect(easeTo.mock.lastCall?.[0].duration).toBeCloseTo(1_200, -1);
+      vi.advanceTimersByTime(1_000);
+      const steps = spots.slice(1).map((spot, index) => spot - spots[index]!);
+      expect(spots.length).toBeGreaterThan(80);
+      expect(Math.min(...steps)).toBeGreaterThanOrEqual(-1e-9);
+      expect(Math.max(...steps)).toBeLessThan(0.0002 / 10);
+      vi.advanceTimersByTime(1_000);
+      expect(spots.at(-1)).toBeCloseTo(40.0008, 6);
+      host.dispose();
+    });
+
+    it("does not glide to a place far away", async () => {
+      const { host, spots } = await following();
+      host.applyScene(scene(at(40)));
+      host.followCamera?.(camera(40), INSETS);
+      host.applyScene(scene(at(40.1)));
+      expect(spots.at(-1)).toBeCloseTo(40.1, 6);
+      host.dispose();
+    });
+  });
+
   it("shows a ride's map as it stands when no follow frame comes", async () => {
     vi.useFakeTimers();
     try {
