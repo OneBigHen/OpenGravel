@@ -6,6 +6,9 @@
  * time, miles and when the rider would be at the start. Every way is the
  * router's answer; nothing is guessed. The pick rides along to Start, which
  * plans that way again from the live fix.
+ *
+ * A ride that ends away from the rider also asks "And home?", and once the
+ * ways are known the day reads in one line: at the start, done, home (#533).
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -31,36 +34,60 @@ export interface ApproachProvider {
 
 type Way = { readonly style: ApproachStyle; readonly seconds: number; readonly meters: number };
 type State = { readonly status: "idle" } | { readonly status: "loading" } | { readonly status: "ready"; readonly ways: readonly Way[] };
+type Leg = "there" | "home";
 
-const atClock = (seconds: number, now: number): string =>
-  new Date(now + seconds * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const clockAt = (ms: number): string => new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
-export function ApproachChoices({ entryId, rider, start, bike = null, newProvider = createClientRouteCandidateProvider, now = Date.now }: {
+const LEG_WORDS: Readonly<Record<Leg, { readonly ask: string; readonly picked: string; readonly at: string; readonly finding: string; readonly none: string; readonly list: string }>> = {
+  there: {
+    ask: "How do you want to get there?",
+    picked: "There",
+    at: "At the start",
+    finding: "Finding the ways there…",
+    none: "Couldn't find a way there just now. Start still guides you to the start.",
+    list: "Ways to the start",
+  },
+  home: {
+    ask: "And home?",
+    picked: "Home",
+    at: "Home",
+    finding: "Finding the ways home…",
+    none: "Couldn't find a way home just now.",
+    list: "Ways home",
+  },
+};
+
+/** One leg's question: it asks the router once per way when opened, and shows each answer. */
+function LegChoice({ leg, entryId, from, to, styles, bike, newProvider, picked, arriveAfterSeconds, now, onWays, onPick }: {
+  readonly leg: Leg;
   readonly entryId: string;
-  readonly rider: Coordinate;
-  readonly start: Coordinate;
-  readonly bike?: Pick<BikeConstraintSnapshot, "category" | "maintainedGravel" | "roughTracks"> | null;
-  /** One provider per way, so the three asks never share an attempt. */
-  readonly newProvider?: () => ApproachProvider;
-  readonly now?: () => number;
+  readonly from: Coordinate;
+  readonly to: Coordinate;
+  readonly styles: readonly ApproachStyle[];
+  readonly bike: Pick<BikeConstraintSnapshot, "category" | "maintainedGravel" | "roughTracks"> | null;
+  readonly newProvider: () => ApproachProvider;
+  readonly picked: ApproachStyle | null;
+  /** Seconds from now until this leg begins (none for the way there); `null` while that is not known. */
+  readonly arriveAfterSeconds: number | null;
+  readonly now: () => number;
+  readonly onWays: (ways: readonly Way[]) => void;
+  readonly onPick: (style: ApproachStyle) => void;
 }) {
-  const category = bike?.category;
-  const gravelOk = bike?.maintainedGravel;
-  const styles = useMemo(() => approachStylesFor(category === undefined || gravelOk === undefined ? null : { category, maintainedGravel: gravelOk, roughTracks: "avoid" }), [category, gravelOk]);
+  const words = LEG_WORDS[leg];
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<State>({ status: "idle" });
-  const [picked, setPicked] = useState<ApproachStyle | null>(() => pickedApproachStyle(entryId));
   const generation = useRef(0);
 
   useEffect(() => {
     if (!open) return;
     const abort = new AbortController();
     const turn = ++generation.current;
+    const id = `${leg === "there" ? "approach" : "home"}-${entryId}`;
     void Promise.all(styles.map(async (style): Promise<Way | null> => {
       const provider = newProvider();
-      provider.beginAttempt?.({ rideId: `approach-${entryId}`, rideRevision: 0, planningGeneration: turn });
+      provider.beginAttempt?.({ rideId: id, rideRevision: 0, planningGeneration: turn });
       try {
-        const answer = await provider.candidates(approachRequest({ requestId: `approach-${entryId}-${turn}`, origin: rider, start, style, bike }), abort.signal);
+        const answer = await provider.candidates(approachRequest({ requestId: `${id}-${turn}`, origin: from, start: to, style, bike }), abort.signal);
         const best = answer.candidates[0];
         return best === undefined || !(best.durationSeconds > 0) ? null : { style, seconds: best.durationSeconds, meters: best.distanceMeters };
       } catch {
@@ -68,49 +95,91 @@ export function ApproachChoices({ entryId, rider, start, bike = null, newProvide
       }
     })).then((ways) => {
       if (abort.signal.aborted || turn !== generation.current) return;
-      setState({ status: "ready", ways: ways.filter((way): way is Way => way !== null) });
+      const found = ways.filter((way): way is Way => way !== null);
+      setState({ status: "ready", ways: found });
+      onWays(found);
     });
     return () => abort.abort();
     // The rider's fix moves by metres while they read: the ways are asked again only when opened again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, entryId, styles]);
 
-  const pick = (style: ApproachStyle): void => {
-    rememberApproachStyle(entryId, style);
-    setPicked(style);
-    setOpen(false);
-  };
   const chosen = state.status === "ready" ? state.ways.find((way) => way.style === picked) : undefined;
-  const summary = picked === null ? "How do you want to get there?"
-    : chosen === undefined ? `There the ${APPROACH_STYLE_WORDS[picked].toLowerCase()} way`
-    : `There the ${APPROACH_STYLE_WORDS[picked].toLowerCase()} way · ${clockLength(chosen.seconds).value} ${clockLength(chosen.seconds).unit}`;
+  const summary = picked === null ? words.ask
+    : chosen === undefined ? `${words.picked} the ${APPROACH_STYLE_WORDS[picked].toLowerCase()} way`
+    : `${words.picked} the ${APPROACH_STYLE_WORDS[picked].toLowerCase()} way · ${clockLength(chosen.seconds).value} ${clockLength(chosen.seconds).unit}`;
+  const testid = leg === "there" ? "approach" : "home-leg";
 
   return (
-    <div className="og-approach" data-testid="approach">
-      <button type="button" className="og-approach__ask" aria-expanded={open} data-testid="approach-open" onClick={() => { if (!open) setState({ status: "loading" }); setOpen(!open); }}>
+    <>
+      <button type="button" className="og-approach__ask" aria-expanded={open} data-testid={`${testid}-open`} onClick={() => { if (!open) setState({ status: "loading" }); setOpen(!open); }}>
         <span>{summary}</span><i aria-hidden="true" />
       </button>
       {!open ? null : state.status !== "ready" ? (
-        <p className="og-approach__note" role="status">Finding the ways there…</p>
+        <p className="og-approach__note" role="status">{words.finding}</p>
       ) : state.ways.length === 0 ? (
-        <p className="og-approach__note" role="status">Couldn&apos;t find a way there just now. Start still guides you to the start.</p>
+        <p className="og-approach__note" role="status">{words.none}</p>
       ) : (
-        <ul className="og-approach__ways" aria-label="Ways to the start">
+        <ul className="og-approach__ways" aria-label={words.list}>
           {state.ways.map((way) => {
             const length = clockLength(way.seconds);
             const miles = way.meters / METERS_PER_MILE;
             return (
               <li key={way.style}>
-                <button type="button" aria-pressed={picked === way.style} data-testid={`approach-${way.style}`} onClick={() => pick(way.style)}>
+                <button type="button" aria-pressed={picked === way.style} data-testid={`${testid}-${way.style}`} onClick={() => { onPick(way.style); setOpen(false); }}>
                   <strong>{APPROACH_STYLE_WORDS[way.style]}</strong>
                   <span className="og-approach__nums"><b>{length.value}</b> {length.unit} · <b>{miles >= 10 ? Math.round(miles) : miles.toFixed(1)}</b> mi</span>
-                  <span className="og-approach__at">At the start {atClock(way.seconds, now())}</span>
+                  {arriveAfterSeconds === null ? null : <span className="og-approach__at">{words.at} {clockAt(now() + (arriveAfterSeconds + way.seconds) * 1000)}</span>}
                 </button>
               </li>
             );
           })}
         </ul>
       )}
+    </>
+  );
+}
+
+export function ApproachChoices({ entryId, rider, start, end = null, rideSeconds = null, bike = null, newProvider = createClientRouteCandidateProvider, now = Date.now }: {
+  readonly entryId: string;
+  readonly rider: Coordinate;
+  readonly start: Coordinate;
+  /** Where the ride ends, when that is away from the rider; `null` for a loop, which has no way home to choose. */
+  readonly end?: Coordinate | null;
+  /** The ride's own time, when known, for the day's times. */
+  readonly rideSeconds?: number | null;
+  readonly bike?: Pick<BikeConstraintSnapshot, "category" | "maintainedGravel" | "roughTracks"> | null;
+  /** One provider per way, so the asks never share an attempt. */
+  readonly newProvider?: () => ApproachProvider;
+  readonly now?: () => number;
+}) {
+  const category = bike?.category;
+  const gravelOk = bike?.maintainedGravel;
+  const styles = useMemo(() => approachStylesFor(category === undefined || gravelOk === undefined ? null : { category, maintainedGravel: gravelOk, roughTracks: "avoid" }), [category, gravelOk]);
+  const [there, setThere] = useState<ApproachStyle | null>(() => pickedApproachStyle(entryId));
+  const [home, setHome] = useState<ApproachStyle | null>(null);
+  const [thereWays, setThereWays] = useState<readonly Way[]>([]);
+  const [homeWays, setHomeWays] = useState<readonly Way[]>([]);
+  const thereWay = thereWays.find((way) => way.style === there);
+  const homeWay = homeWays.find((way) => way.style === home);
+  // Home is asked from the end of the ride, so its times count from when the ride is done.
+  const doneAfter = thereWay === undefined || rideSeconds === null ? null : thereWay.seconds + rideSeconds;
+  const at = now();
+  const day = thereWay === undefined ? null : [
+    `at the start ${clockAt(at + thereWay.seconds * 1000)}`,
+    ...(doneAfter === null ? [] : [`done ${clockAt(at + doneAfter * 1000)}`]),
+    ...(doneAfter === null || homeWay === undefined ? [] : [`home ${clockAt(at + (doneAfter + homeWay.seconds) * 1000)}`]),
+  ].join(" · ");
+
+  return (
+    <div className="og-approach" data-testid="approach">
+      <LegChoice leg="there" entryId={entryId} from={rider} to={start} styles={styles} bike={bike} newProvider={newProvider} picked={there} arriveAfterSeconds={0} now={now}
+        onWays={setThereWays} onPick={(style) => { rememberApproachStyle(entryId, style); setThere(style); }} />
+      {end === null ? null : (
+        <LegChoice leg="home" entryId={entryId} from={end} to={rider} styles={styles} bike={bike} newProvider={newProvider} picked={home} arriveAfterSeconds={doneAfter} now={now}
+          onWays={setHomeWays} onPick={setHome} />
+      )}
+      {day === null ? null : <p className="og-approach__day" data-testid="trip-day">Leaving now: {day}.</p>}
     </div>
   );
 }

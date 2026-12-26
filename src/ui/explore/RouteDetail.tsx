@@ -61,7 +61,8 @@ import { AlsoOnLine } from "@/ui/credit/AlsoOnLine";
 import { RideCreditLine } from "@/ui/credit/RideCreditLine";
 import { noticeText, stoppingNotices, stopsInShort } from "@/application/route-intelligence/line-check";
 import { entryAround } from "@/application/planner/ride-around";
-import type { BikeConstraintSnapshot } from "@/domain/ride/types";
+import type { BikeConstraintSnapshot, Coordinate } from "@/domain/ride/types";
+import { haversine } from "@/domain/geometry/analysis";
 import { ApproachChoices } from "@/ui/next/ApproachChoices";
 import { useLineCheck } from "@/ui/explore/use-line-check";
 import { RoadGate, aroundCost } from "@/ui/next/RoadGate";
@@ -124,6 +125,16 @@ function serverTimeZone(): string {
 }
 
 /** A library ride the source never placed: no line and no area, so a live map would only show the app's default view. */
+/** Past this, a ride's end is somewhere the rider still has to ride home from. */
+const HOME_AFTER_METERS = 5_000;
+
+/** Where the way home begins: the ride's end, when that is far from the rider (a far loop too); `null` when the ride ends near home. */
+function homeFrom(line: readonly Coordinate[], rider: readonly [number, number]): Coordinate | null {
+  const end = line.at(-1);
+  const here = { lon: rider[0], lat: rider[1] };
+  return end === undefined || haversine(end, here) < HOME_AFTER_METERS ? null : end;
+}
+
 function lineHasNoPoints(entry: CatalogEntry): boolean {
   return entry.geometry.length === 0 && (entry.previewGeometry ?? []).length === 0;
 }
@@ -821,7 +832,8 @@ export function RouteDetail({
         note={note === "" ? null : note}
         farStart={farStart !== null}
         approach={farStart === null || riderOrigin === undefined || mapLine[0] === undefined || !fullGeometry ? null
-          : <ApproachChoices entryId={entry.id} rider={{ lon: riderOrigin[0], lat: riderOrigin[1] }} start={mapLine[0]} bike={approachBike} />}
+          : <ApproachChoices entryId={entry.id} rider={{ lon: riderOrigin[0], lat: riderOrigin[1] }} start={mapLine[0]} bike={approachBike}
+            end={homeFrom(mapLine, riderOrigin)} rideSeconds={entry.estimatedTimeMinutes === undefined || !Number.isFinite(entry.estimatedTimeMinutes) ? null : entry.estimatedTimeMinutes * 60} />}
         problem={saved ? null : status}
         overlay={<>{gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}{selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}</>}
       >

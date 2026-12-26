@@ -50,4 +50,25 @@ describe("the way to a far ride's start (#532)", () => {
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Couldn't find a way there just now."));
     expect(pickedApproachStyle("ridge")).toBeNull();
   });
+
+  it("asks the way home from a ride that ends far away, and reads the day in one line (#533)", async () => {
+    const at = new Date(2026, 11, 26, 9, 0).getTime();
+    render(<ApproachChoices entryId="ridge" rider={rider} start={start} end={start} rideSeconds={3_600} newProvider={provider()} now={() => at} />);
+    fireEvent.click(screen.getByTestId("approach-open"));
+    await waitFor(() => expect(screen.getByTestId("approach-fastest")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("approach-fastest"));
+    // 9:00 + 1:05 there, + 1:00 riding.
+    expect(screen.getByTestId("trip-day")).toHaveTextContent("Leaving now: at the start 10:05 AM · done 11:05 AM.");
+    fireEvent.click(screen.getByTestId("home-leg-open"));
+    await waitFor(() => expect(screen.getByTestId("home-leg-twisty")).toBeInTheDocument());
+    expect(screen.getByTestId("home-leg-twisty")).toHaveTextContent("Home 12:35 PM");
+    fireEvent.click(screen.getByTestId("home-leg-twisty"));
+    expect(screen.getByTestId("home-leg-open")).toHaveTextContent("Home the twisty way · 1:30");
+    expect(screen.getByTestId("trip-day")).toHaveTextContent("· home 12:35 PM.");
+  });
+
+  it("asks no way home from a ride that ends near the rider", () => {
+    render(<ApproachChoices entryId="ridge" rider={rider} start={start} newProvider={provider()} />);
+    expect(screen.queryByTestId("home-leg-open")).toBeNull();
+  });
 });
