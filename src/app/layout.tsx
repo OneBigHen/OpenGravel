@@ -141,13 +141,13 @@ export const viewport: Viewport = {
 const STYLE_RECOVERY_SCRIPT = `(function(){
 var tried=new Set();
 function recover(link){
-  if(!link||link.tagName!=="LINK"||!link.relList.contains("stylesheet")||!link.href||link.sheet||tried.has(link.href))return;
+  if(!link||link.tagName!=="LINK"||!link.relList.contains("stylesheet")||!link.href||tried.has(link.href))return;
   tried.add(link.href);
   var retry=link.cloneNode(false);
   link.after(retry);
 }
 window.addEventListener("error",function(e){recover(e.target);},true);
-window.addEventListener("load",function(){document.querySelectorAll('link[rel~="stylesheet"]').forEach(recover);},{once:true});
+window.addEventListener("load",function(){document.querySelectorAll('link[rel~="stylesheet"]').forEach(function(l){if(!l.sheet)recover(l);});},{once:true});
 })();`;
 
 /**

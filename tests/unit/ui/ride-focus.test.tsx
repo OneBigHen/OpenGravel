@@ -2208,12 +2208,14 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     expect(panel).toBeVisible();
     fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
     fireEvent.touchMove(panel, { touches: [{ clientX: 104, clientY: 240 }] });
+    fireEvent.touchEnd(panel);
     expect(panel).not.toBeVisible();
 
     // A short drag or a sideways one is a tap or a scroll, not a dismissal.
     fireEvent.click(screen.getByTestId("ride-menu"));
     fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
     fireEvent.touchMove(panel, { touches: [{ clientX: 220, clientY: 160 }] });
+    fireEvent.touchEnd(panel);
     expect(panel).toBeVisible();
 
     fireEvent.click(screen.getByTestId("ride-stop"));
@@ -2227,6 +2229,7 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     expect(store.getState().stopConfirm).toBe(true);
     fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
     fireEvent.touchMove(panel, { touches: [{ clientX: 100, clientY: 260 }] });
+    fireEvent.touchEnd(panel);
     expect(store.getState().stopConfirm).toBe(false);
     expect(panel).not.toBeVisible();
   });

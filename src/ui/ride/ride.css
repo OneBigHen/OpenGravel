@@ -2802,4 +2802,4 @@
   color: var(--og-on-primary);
 }
 /* A grip says the sheet can be swiped down to the map (owner, 2026-12-25). */
-.og-ride__sheet:not(:has(.og-ride__terminal))::before { content: ""; flex: none; width: 36px; height: 5px; margin: -6px auto 0; border-radius: var(--og-radius-pill); background: var(--og-line-strong); }
+.og-ride__sheet:not(:has(.og-ride__terminal))::before { content: ""; position: sticky; top: 5px; z-index: 2; flex: none; width: 36px; height: 5px; margin: -6px auto 0; border-radius: var(--og-radius-pill); background: var(--og-line-strong); }

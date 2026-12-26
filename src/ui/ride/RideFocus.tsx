@@ -459,7 +459,7 @@ export function RideFocus({
   /** The rider opened the sheet (DV-10); some states hold it open by themselves. */
   const [sheetOpen, setSheetOpen] = useState(false);
   /** Where a finger came down on the sheet, to tell a swipe down from a tap or a scroll. */
-  const swipeRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const swipeRef = useRef<{ readonly x: number; readonly y: number; away: boolean } | null>(null);
   // The sheet shows the stop finder alone, opened from the map's search button.
   const [finding, setFinding] = useState(false);
   /** The redesign: a calmer top, today's ride underneath. */
@@ -1116,16 +1116,21 @@ export function RideFocus({
     const touch = event.touches[0];
     // Only from the top of its scroll: further down, a drag down is the rider scrolling back up.
     swipeRef.current = touch !== undefined && event.touches.length === 1 && event.currentTarget.scrollTop <= 0
-      ? { x: touch.clientX, y: touch.clientY } : null;
+      ? { x: touch.clientX, y: touch.clientY, away: false } : null;
   };
   const onSheetTouchMove = (event: ReactTouchEvent<HTMLElement>): void => {
     const start = swipeRef.current;
     const touch = event.touches[0];
     if (start === null || touch === undefined) return;
     const down = touch.clientY - start.y;
-    if (down <= SWIPE_CLOSE_PX || down <= Math.abs(touch.clientX - start.x) * 1.5) return;
+    start.away = down > SWIPE_CLOSE_PX && down > Math.abs(touch.clientX - start.x) * 1.5;
+  };
+  // Closed only once the finger is up: a sheet that goes mid-swipe hands the rest of it to the
+  // map underneath, which takes it for a pan and stops following the rider.
+  const onSheetTouchEnd = (): void => {
+    const away = swipeRef.current?.away === true;
     swipeRef.current = null;
-    dismissSheet();
+    if (away) dismissSheet();
   };
   /**
    * The finish card's one export: the line this ride was ridden on, as a GPX
@@ -1781,6 +1786,8 @@ export function RideFocus({
         hidden={!sheetVisible}
         onTouchStart={onSheetTouchStart}
         onTouchMove={onSheetTouchMove}
+        onTouchEnd={onSheetTouchEnd}
+        onTouchCancel={onSheetTouchEnd}
       >
         {terminal === null ? null : rideCard !== null && recapShown ? (
           /*
