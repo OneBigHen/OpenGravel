@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { createMemoryGeometryStore } from "@/application/geometry/memory-geometry-store";
+import { preparedRouteAnswer } from "@/application/explore/ride-this";
 import { isSketchPreviewBundle, previewSketchIntent } from "@/application/planner/sketch-preview";
 import { createRideDocument } from "@/domain/ride/create";
-import { newRideId } from "@/domain/ride/ids";
+import { asGeometryRef, newRideId } from "@/domain/ride/ids";
 
 const NOW = "2026-09-27T12:00:00.000Z";
 const STROKE = [
@@ -47,8 +48,14 @@ describe("previewSketchIntent (OGV-D-285)", () => {
 
 describe("isSketchPreviewBundle", () => {
   it("recognises a preview by the planning generation it ran under", () => {
-    expect(isSketchPreviewBundle({ planningGeneration: 4 }, [2, 4])).toBe(true);
-    expect(isSketchPreviewBundle({ planningGeneration: 5 }, [2, 4])).toBe(false);
+    expect(isSketchPreviewBundle({ planningGeneration: 4, candidates: [] }, [2, 4])).toBe(true);
+    expect(isSketchPreviewBundle({ planningGeneration: 5, candidates: [] }, [2, 4])).toBe(false);
     expect(isSketchPreviewBundle(null, [2, 4])).toBe(false);
+  });
+
+  it("never takes a ride brought back whole for the first stroke of a page, which counts from one too", () => {
+    const kept = preparedRouteAnswer({ version: 1, rideId: newRideId(), rideRevision: 3, geometryRef: asGeometryRef("geom_kept"), distanceMeters: 1, durationSeconds: 1, preparedAt: "2026-12-26T12:00:00.000Z", origin: "planned" });
+    expect(kept.planningGeneration).toBe(1);
+    expect(isSketchPreviewBundle(kept, [1, 2])).toBe(false);
   });
 });

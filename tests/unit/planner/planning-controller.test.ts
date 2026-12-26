@@ -479,6 +479,20 @@ describe("a change that leaves the answer as it is", () => {
     expect(alpha.calls).toHaveLength(3);
   });
 
+  it("keeps the ride there was through a long drawing, however many strokes were put on roads", async () => {
+    const { controller, alpha } = await settled();
+    controller.selectRoute(asRouteCandidateId("alpha-1"));
+    for (let stroke = 1; stroke <= 12; stroke += 1) {
+      void begin(controller, 5);
+      await flush();
+      alpha.settle(stroke, [rawCandidate("alpha")]);
+      await flush();
+    }
+    expect(controller.carry({ rideId: RIDE_ID, fromRevision: 4, rideRevision: 6 })).toBe(true);
+    expect(controller.snapshot().selectedRouteId).toBe("alpha-1");
+    expect(controller.snapshot().committedBundle?.candidates).toHaveLength(2);
+  });
+
   it("going back while the new question is still being answered drops that answer when it arrives", async () => {
     const { controller, alpha } = await settled();
     void begin(controller, 5);

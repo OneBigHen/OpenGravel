@@ -702,6 +702,34 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("next-ride-lead")).toHaveText(name, { timeout: 20_000, useInnerText: true });
   });
 
+  for (const reopened of [false, true]) test(`a line drawn and then cancelled leaves the ride that was there${reopened ? ", also after the app was closed" : ""}`, async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    if (reopened) {
+      await page.reload();
+      await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    }
+    const name = await page.getByTestId("next-ride-lead").innerText();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-draw").click();
+    const bar = page.getByTestId("map-edit-bar");
+    await expect(bar).toHaveAttribute("data-map-ready", "true", { timeout: 20_000 });
+    const box = (await page.getByTestId("planner-map").boundingBox())!;
+    const snapped = page.waitForResponse((response) => response.url().includes("/api/route-plan") && (response.request().postDataJSON() as RoutePlanRequestBody).request.sketch !== undefined, { timeout: 30_000 });
+    await page.mouse.move(box.x + 120, box.y + 320);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 220, box.y + 380, { steps: 8 });
+    await page.mouse.move(box.x + 300, box.y + 480, { steps: 8 });
+    await page.mouse.up();
+    await snapped;
+    await expect(bar).toContainText("On roads", { timeout: 20_000 });
+    await page.getByTestId("map-edit-cancel").click();
+    await expect(page.getByTestId("next-ride-lead")).toHaveText(name, { timeout: 20_000, useInnerText: true });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  });
+
   test("changing stops on a small phone keeps its way back clear of the search box", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await openNext(page);
