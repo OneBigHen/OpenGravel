@@ -2186,6 +2186,27 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
       host.dispose();
     });
 
+    it("takes up the next step from where the arrow was last drawn, when a fix keeps the phone busy", async () => {
+      const { host, spots } = await following();
+      const stall = (ms: number): void => { const now = performance.now.bind(performance); vi.spyOn(performance, "now").mockImplementation(() => now() + ms); };
+      host.applyScene(scene(at(40)));
+      host.followCamera?.(camera(40), INSETS);
+      vi.advanceTimersByTime(1_000);
+      host.applyScene(scene(at(40.0002)));
+      host.followCamera?.(camera(40.0002), INSETS);
+      vi.advanceTimersByTime(600);
+      const before = spots.at(-1)!;
+      expect(before).toBeGreaterThan(40.00005);
+      stall(150);
+      host.applyScene(scene(at(40.0004)));
+      expect(spots.at(-1)).toBeCloseTo(before, 8);
+      host.followCamera?.(camera(40.0004), INSETS);
+      vi.advanceTimersByTime(16);
+      expect(spots.at(-1)! - before).toBeLessThan(0.00001);
+      vi.restoreAllMocks();
+      host.dispose();
+    });
+
     it("does not glide to a place far away", async () => {
       const { host, spots } = await following();
       host.applyScene(scene(at(40)));

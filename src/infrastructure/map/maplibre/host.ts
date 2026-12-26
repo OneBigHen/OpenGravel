@@ -2281,11 +2281,23 @@ export async function createMapLibreHost(
   /** The arrow over the map, and the step it is in: from one fix to the next, on the camera's clock. */
   let marker: PuckMarker | null = null;
   let puckStep: { readonly from: PuckSpot; readonly to: PuckSpot; readonly turn: number; readonly startedAt: number; readonly ms: number } | null = null;
+  /** Where the arrow last stood: what the next step starts from, as the camera starts from its last frame. */
+  let puckDrawn: PuckSpot | null = null;
   let puckFrame: number | null = null;
 
   function stopPuck(): void {
     if (puckFrame !== null) cancelAnimationFrame(puckFrame);
     puckFrame = null;
+  }
+
+  /**
+   * Starts a step from the last thing drawn, not from where the clock says the
+   * arrow should be by now: a new fix keeps the phone busy for some frames, and
+   * the camera loses that time too.
+   */
+  function stepPuck(to: PuckSpot, ms: number): void {
+    const from = puckDrawn ?? to;
+    puckStep = { from, to, turn: (((to.heading ?? 0) - (from.heading ?? 0) + 540) % 360) - 180, startedAt: performance.now(), ms };
   }
 
   function puckNow(): PuckSpot | null {
@@ -2308,6 +2320,7 @@ export async function createMapLibreHost(
     const spot = puckNow();
     const map = attempt?.map;
     if (marker === null || spot === null || map === undefined) return;
+    puckDrawn = spot;
     const { lon, lat } = spot.coordinate;
     const [southWest, northEast] = map.getBounds().toArray();
     // A tilted map also has an answer for what is behind it.
@@ -2330,6 +2343,7 @@ export async function createMapLibreHost(
     current.map.getSource(MAP_SOURCE_IDS.riderPosition)?.setData(riderPositionFeatureCollection(scene, pinned));
     if (target === null || !pinned) {
       puckStep = null;
+      puckDrawn = null;
       marker?.hide();
       return;
     }
@@ -2337,14 +2351,10 @@ export async function createMapLibreHost(
       marker = createPuckMarker(current.map.getCanvasContainer());
       marker.paint(palette);
     }
-    const from = puckNow();
-    const glides = from !== null && latestFollow !== null && !openingOnFollow && options.reducedMotion !== true
+    const glides = puckDrawn !== null && latestFollow !== null && !openingOnFollow && options.reducedMotion !== true
       && typeof requestAnimationFrame === "function" && document.visibilityState !== "hidden"
-      && haversine(from.coordinate, target.coordinate) <= GLIDE_FAR_METERS;
-    puckStep = {
-      from: from ?? target, to: target, startedAt: performance.now(), ms: glides ? glideFor(target.coordinate) : 0,
-      turn: from === null ? 0 : (((target.heading ?? 0) - (from.heading ?? 0) + 540) % 360) - 180,
-    };
+      && haversine(puckDrawn.coordinate, target.coordinate) <= GLIDE_FAR_METERS;
+    stepPuck(target, glides ? glideFor(target.coordinate) : 0);
     placePuck();
     if (!glides) return;
     const step = (): void => {
@@ -3161,13 +3171,16 @@ export async function createMapLibreHost(
     const openHeight = Math.max(1, height - followInsets.top - followInsets.bottom);
     const x = left + openWidth / 2 - width / 2;
     const y = followInsets.top + openHeight * FOLLOW_RIDER_HEIGHT - height / 2;
+    const duration = !animate || options.reducedMotion === true ? 0 : glideFor(camera.center);
+    // The camera starts from its last frame at this moment, so the arrow does too.
+    if (puckStep !== null && puckStep.ms > 0 && puckStep.to.coordinate.lat === camera.center.lat && puckStep.to.coordinate.lon === camera.center.lon) stepPuck(puckStep.to, duration);
     current.map.easeTo({
       center: [camera.center.lon, camera.center.lat],
       zoom: camera.zoom,
       pitch: camera.pitch,
       ...(camera.bearing === null ? {} : { bearing: camera.bearing }),
       offset: [Math.round(x), Math.round(y)],
-      duration: !animate || options.reducedMotion === true ? 0 : glideFor(camera.center),
+      duration,
       easing: (t: number): number => t,
       essential: true,
     });
@@ -3185,6 +3198,7 @@ export async function createMapLibreHost(
     if (current === null) return;
     stopPuck();
     puckStep = null;
+    puckDrawn = null;
     marker?.remove();
     marker = null;
     // The arrows' drift loop belongs to this renderer: stop it before the map goes.
