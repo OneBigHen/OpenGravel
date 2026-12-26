@@ -722,6 +722,7 @@ the primary button.
 - 2026-12-26: **Say the ride.** The ride question opens with one line to type or dictate into ("2 hours, some gravel, back by 5"). It is read on the phone by plain rules and sets the very choices below it, so what was understood is seen and one tap fixes it. A stop is only a kind of place until the rider picks a real one. The mic opens the keyboard; the app records no sound (#534).
 - 2026-12-26: "Add a stop" floats on a Library ride's map exactly where the home has "Where to?", and opens the same search on "Stop on this ride". The picked ways there and back stay with the ride.
 - 2026-12-26: With a ride on the map the said line changes it ("shorter, more gravel, add coffee"); a stop alone keeps the ride. A saved ride keeps its ways there and back on this phone. They are never shared: the way there starts at the rider's door.
+- 2026-12-26: The said line plans a whole trip ("take me to Hawk Mountain, the curvy way, lunch in Kempton"). A name only fills the place search; the rider picks the real place, then each stop in the order said. Said of the ride there is, only what was said changes, and the button reads "Change the ride" (#534).
 
 ## Open proposals
 

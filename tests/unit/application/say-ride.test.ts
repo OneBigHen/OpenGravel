@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { rideSaid } from "@/application/planner/say-ride";
+import { isStopKind, rideSaid } from "@/application/planner/say-ride";
 
 // Friday, 2026-05-15, 10:00 on the phone's own clock.
 const now = new Date(2026, 4, 15, 10, 0).getTime();
@@ -12,8 +12,8 @@ const view = { label: "overlook", words: "overlooks", icon: "view" } as const;
 
 describe("a ride said in the rider's own words (#534)", () => {
   it.each<[string, ReturnType<typeof rideSaid>]>([
-    ["Two hours, some gravel, stop for coffee around halfway, back by five.", { minutes: 120, taste: "mixed", stop: coffee, backBy: at(15, 17) }],
-    ["two hours of twisties, coffee halfway, home before dark, avoid the turnpike", { minutes: 120, taste: "curvy", stop: coffee, backBy: "dark" }],
+    ["Two hours, some gravel, stop for coffee around halfway, back by five.", { minutes: 120, taste: "mixed", stops: [{ ...coffee, halfway: true }], backBy: at(15, 17) }],
+    ["two hours of twisties, coffee halfway, home before dark, avoid the turnpike", { minutes: 120, taste: "curvy", stops: [{ ...coffee, halfway: true }], backBy: "dark", noTolls: true }],
     ["2 hours", { minutes: 120 }],
     ["2h twisty", { minutes: 120, taste: "curvy" }],
     ["a couple of hours", { minutes: 120 }],
@@ -46,7 +46,7 @@ describe("a ride said in the rider's own words (#534)", () => {
     ["leaving at noon for three hours", { leaveAt: at(15, 12), minutes: 180 }],
     ["tomorrow morning, two hours", { leaveAt: at(16, 9), minutes: 120 }],
     ["tomorrow at 10, some dirt", { leaveAt: at(16, 10), taste: "mixed" }],
-    ["saturday at 8 am, twisty, lunch", { leaveAt: at(16, 8), taste: "curvy", stop: food }],
+    ["saturday at 8 am, twisty, lunch", { leaveAt: at(16, 8), taste: "curvy", stops: [food] }],
     ["sunday afternoon", { leaveAt: at(17, 13) }],
     ["tomorrow, back by 3", { leaveAt: at(16, 9), backBy: at(16, 15) }],
     ["back by afternoon", {}],
@@ -57,23 +57,49 @@ describe("a ride said in the rider's own words (#534)", () => {
     ["back by five, leaving at 2", { leaveAt: at(15, 14), backBy: at(15, 17) }],
     ["home by 5:30 pm, two hours, some gravel", { minutes: 120, taste: "mixed", backBy: at(15, 17, 30) }],
     ["home before it gets dark, three hours", { minutes: 180, backBy: "dark" }],
-    ["add gas", { stop: gas }],
+    ["add gas", { stops: [gas] }],
     ["shorter", { length: "shorter" }],
     ["make it a bit longer", { length: "longer" }],
     ["an hour longer, more gravel", { length: "longer", taste: "dirt" }],
     ["that's too long, less gravel", { length: "shorter", gravel: "less" }],
+    ["two hours, more gravel", { minutes: 120, taste: "dirt" }],
+    ["two hours, less gravel", { minutes: 120, gravel: "less" }],
+    ["one hour more", { length: "longer" }],
     ["too much dirt", { gravel: "less" }],
     ["shorter, two hours", { minutes: 120 }],
-    ["twistier and add coffee", { taste: "curvy", stop: coffee }],
-    ["stop for a view", { stop: view }],
-    ["skip the coffee, two hours", { minutes: 120 }],
+    ["twistier and add coffee", { taste: "curvy", stops: [coffee] }],
+    ["stop for a view", { stops: [view] }],
+    ["skip the coffee, two hours", { minutes: 120, drop: "coffee" }],
+    ["skip that stop", { drop: "stop" }],
+    ["no more stops", { drop: "all" }],
+    ["take me to Hawk Mountain, the curvy way, lunch in Kempton", { to: "Hawk Mountain", taste: "curvy", stops: [{ ...food, words: "food in Kempton", near: "Kempton" }] }],
+    ["go to jim thorpe and stop for gas then coffee", { to: "Jim Thorpe", stops: [gas, coffee] }],
+    ["ride to Coffee Run tomorrow at 9", { to: "Coffee Run", leaveAt: at(16, 9) }],
+    ["head up to the Water Gap avoiding tolls", { to: "Water Gap", noTolls: true }],
+    ["go to five points for lunch", { to: "Five Points", stops: [food] }],
+    ["go to somewhere nice", {}],
+    ["take me to the Holiday Diner on sunday", { to: "Holiday Diner", leaveAt: at(17, 9) }],
+    ["going to be out two hours", { minutes: 120 }],
+    ["two hours, lunch at noon", { minutes: 120, stops: [food] }],
+    ["coffee at 10, two hours", { minutes: 120, stops: [coffee] }],
+    ["halfway coffee, gas near Lehighton", { stops: [{ ...coffee, halfway: true }, { ...gas, words: "gas in Lehighton", near: "Lehighton" }] }],
+    ["back to back curves", { taste: "curvy" }],
+    ["no tolls", { noTolls: true }],
     ["take me somewhere nice", {}],
     ["", {}],
   ])("%s", (words, understood) => {
     expect(rideSaid(words, now)).toEqual(understood);
   });
 
-  it("never carries a place or a road", () => {
-    expect(Object.keys(rideSaid("take River Road to Hawk Mountain, lunch in Kempton, two hours", now)).sort()).toEqual(["minutes", "stop"]);
+  it("a place is only words for the search, never a spot on the map", () => {
+    expect(rideSaid("take River Road to Hawk Mountain, lunch in Kempton, two hours", now)).toEqual({ minutes: 120, stops: [{ ...food, words: "food in Kempton", near: "Kempton" }] });
+    expect(JSON.stringify(rideSaid("take me to 40.6, -75.9 for lunch at 41.1", now))).not.toMatch(/lat|lon|coordinate/);
+  });
+
+  it("knows a stop's kind by its name", () => {
+    expect(isStopKind("coffee", "Strange Brew Cafe")).toBe(true);
+    expect(isStopKind("lunch", "Deer Lake Diner")).toBe(true);
+    expect(isStopKind("gas", "Hawk Mountain")).toBe(false);
+    expect(isStopKind("stop", "Hawk Mountain")).toBe(false);
   });
 });
