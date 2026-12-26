@@ -663,7 +663,7 @@ export function NextPlanner({
         </div>
         <div ref={bodyRef} className="og-next__more" inert={!open} data-testid="next-details">
           {open && activeRoute !== null ? <RideDetails card={ride.card} route={activeRoute} document={document} providers={preparationProviders} leavesAt={later} asksWhen={!loop || document.title !== null}
-            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit} onKeepDrawing={() => onDraw("extend")} onShowStretch={showStretch} roads={rideMarks}
+            onLeave={rideStart.resuming ? undefined : (at) => { if (!exactLine) setLevel("low"); void leaveAt(at, exactLine, chosenLine); }} onEdit={onEdit} onDraw={() => onDraw("new")} onKeepDrawing={() => onDraw("extend")} onShowStretch={showStretch} roads={rideMarks}
             onTurnRound={rideStart.resuming || exactLine || planning || !canTurnRound(document.intent) ? undefined : (line) => { setLevel("low"); void turnRound(line, activeRoute.geometry); }}
             readRides={readRides} backBy={backBy} onTakeHome={rideStart.resuming || exactLine || planning ? undefined : (line) => { setLevel("low"); void takeHome(line, activeRoute.geometry); }}
             onAddStop={joinStop} onFindStop={composerSearch === undefined ? undefined : () => setFinding("stop")} stops={viewModel.itinerary.filter((row) => row.ref.kind !== "stop" || !farEnds.has(row.ref.stopId))} onRemoveStop={(id) => { setLevel("low"); void removeStop(id, chosenLine); }} /> : null}

@@ -726,6 +726,7 @@ the primary button.
 - 2026-12-26: **Ask the ride.** In an app build that can listen, the ride's middle round button is a microphone (Stops stays in the Menu; a phone still has three buttons). It understands a few whole sentences on the phone itself: gas, food or any place, how far, next turn, head home, voice on or off. Anything that would move the route is a question first, on the road-news card and aloud, and only a yes does it (#534).
 - 2026-12-26: The flag ("What stopped you?") shows only while the bike is stopped, so it sits above the ride's other round buttons. In the middle it pushed the microphone up at every light, and a tap meant for one hit the other.
 - 2026-12-26: The ride Menu has "Skip <the next stop>" under Pause, only while a named stop is ahead, and "skip this stop" works out loud (asked back first). It says what it saved, or "same road" when the ride goes by the place anyway.
+- 2026-12-26: "Draw a new route" in a ride's details opens a blank map with the pen in hand; Cancel brings the ride back. It used to share a row with "Change stops", which opened the older editing screen with drawing two menus deep.
 
 ## Open proposals
 
