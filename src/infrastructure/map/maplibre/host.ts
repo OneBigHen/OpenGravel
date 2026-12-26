@@ -128,6 +128,7 @@ import {
   sketchFeatureCollection,
 } from "@/infrastructure/map/maplibre/geojson";
 import { createPlacePillImages, type PlacePillImage } from "@/infrastructure/map/maplibre/place-images";
+import { createPuckMarker, type PuckMarker } from "./puck-marker";
 import { createPuckImage } from "@/infrastructure/map/maplibre/puck-image";
 import { scaleOpacity } from "@/infrastructure/map/maplibre/scale-opacity";
 import { type RoadOpacityEntry, basemapRoadChanges, basemapRoadOpacityFactor, rideFocusChanges } from "@/infrastructure/map/maplibre/ride-focus-dim";
@@ -206,8 +207,6 @@ const GLIDE_LEAST_MS = 400;
 const GLIDE_MOST_MS = 2_400;
 /** Farther than this is another place (a tunnel, a phone that slept), not a stretch to glide along. */
 const GLIDE_FAR_METERS = 250;
-/** The arrow is redrawn this often while it glides: about every second frame. */
-const PUCK_STEP_MS = 30;
 /** Only a column beside the map moves the rider off its middle; the round buttons do not. */
 const SIDE_COLUMN_SHARE = 0.3;
 /** The longest a ride's opening veil waits for the rider's own spot on the map to be drawn. */
@@ -1560,6 +1559,7 @@ export async function createMapLibreHost(
     palette = readMapPalette(container);
     placePillImages = createPlacePillImages(palette);
     puckImage = createPuckImage(palette);
+    marker?.paint(palette);
     windArrowImages = createWindArrowImages(palette);
     const themed: readonly { readonly id: string; readonly data: PlacePillImage["data"]; readonly options: unknown }[] = [
       ...placePillImages,
@@ -2278,7 +2278,9 @@ export async function createMapLibreHost(
   }
 
   type PuckSpot = NonNullable<MapScene["riderPosition"]>;
-  let puckShown: PuckSpot | null = null;
+  /** The arrow over the map, and the step it is in: from one fix to the next, on the camera's clock. */
+  let marker: PuckMarker | null = null;
+  let puckStep: { readonly from: PuckSpot; readonly to: PuckSpot; readonly turn: number; readonly startedAt: number; readonly ms: number } | null = null;
   let puckFrame: number | null = null;
 
   function stopPuck(): void {
@@ -2286,44 +2288,70 @@ export async function createMapLibreHost(
     puckFrame = null;
   }
 
-  /** Moves the arrow to where the rider is: along with the camera while it follows, at once otherwise. */
+  function puckNow(): PuckSpot | null {
+    if (puckStep === null) return null;
+    const { from, to, turn, startedAt, ms } = puckStep;
+    const part = ms === 0 ? 1 : Math.min(1, (performance.now() - startedAt) / ms);
+    if (part === 1) return to;
+    return {
+      ...to,
+      coordinate: {
+        lat: from.coordinate.lat + (to.coordinate.lat - from.coordinate.lat) * part,
+        lon: from.coordinate.lon + (to.coordinate.lon - from.coordinate.lon) * part,
+      },
+      heading: ((from.heading ?? 0) + turn * part + 360) % 360,
+    };
+  }
+
+  /** Puts the arrow where the rider is on the map as it stands this very frame. */
+  function placePuck(): void {
+    const spot = puckNow();
+    const map = attempt?.map;
+    if (marker === null || spot === null || map === undefined) return;
+    const { lon, lat } = spot.coordinate;
+    const [southWest, northEast] = map.getBounds().toArray();
+    // A tilted map also has an answer for what is behind it.
+    if (southWest === undefined || northEast === undefined || lon < southWest[0] || lon > northEast[0] || lat < southWest[1] || lat > northEast[1]) {
+      marker.hide();
+      return;
+    }
+    marker.place({ ...map.project([lon, lat]), turn: (spot.heading ?? 0) - (map.getBearing?.() ?? 0), pitch: map.getPitch?.() ?? 0, strong: spot.confidence === "good" });
+  }
+
+  /** Riding, with a direction: the arrow lies over the map. Anything else is the map's own dot. */
+  function arrowOverMap({ mode, riderPosition }: MapScene): boolean {
+    return mode === "ride" && riderPosition != null && riderPosition.heading != null && riderPosition.confidence !== "stale";
+  }
+
   function syncPuck(current: HostAttempt, scene: MapScene): void {
     stopPuck();
     const target = scene.riderPosition ?? null;
-    const from = puckShown;
-    const draw = (spot: PuckSpot | null): void => {
-      puckShown = spot;
-      current.map.getSource(MAP_SOURCE_IDS.riderPosition)?.setData(riderPositionFeatureCollection({ ...scene, riderPosition: spot }));
-    };
-    if (target === null || from === null || latestFollow === null || openingOnFollow || options.reducedMotion === true
-      || typeof requestAnimationFrame !== "function" || document.visibilityState === "hidden"
-      || haversine(from.coordinate, target.coordinate) > GLIDE_FAR_METERS) {
-      draw(target);
+    const pinned = arrowOverMap(scene);
+    current.map.getSource(MAP_SOURCE_IDS.riderPosition)?.setData(riderPositionFeatureCollection(scene, pinned));
+    if (target === null || !pinned) {
+      puckStep = null;
+      marker?.hide();
       return;
     }
-    const ms = glideFor(target.coordinate);
-    const startedAt = performance.now();
-    const turn = from.heading == null || target.heading == null ? null : ((target.heading - from.heading + 540) % 360) - 180;
-    let drawnAt = startedAt;
-    // What else changed (a weaker fix) shows at once; only the place takes its time.
-    draw({ ...target, coordinate: from.coordinate, ...(turn === null ? {} : { heading: from.heading! }) });
+    if (marker === null) {
+      marker = createPuckMarker(current.map.getCanvasContainer());
+      marker.paint(palette);
+    }
+    const from = puckNow();
+    const glides = from !== null && latestFollow !== null && !openingOnFollow && options.reducedMotion !== true
+      && typeof requestAnimationFrame === "function" && document.visibilityState !== "hidden"
+      && haversine(from.coordinate, target.coordinate) <= GLIDE_FAR_METERS;
+    puckStep = {
+      from: from ?? target, to: target, startedAt: performance.now(), ms: glides ? glideFor(target.coordinate) : 0,
+      turn: from === null ? 0 : (((target.heading ?? 0) - (from.heading ?? 0) + 540) % 360) - 180,
+    };
+    placePuck();
+    if (!glides) return;
     const step = (): void => {
       puckFrame = null;
-      if (disposed || attempt !== current) return;
-      const at = performance.now();
-      const part = Math.min(1, (at - startedAt) / ms);
-      if (part === 1 || at - drawnAt >= PUCK_STEP_MS) {
-        drawnAt = at;
-        draw(part === 1 ? target : {
-          ...target,
-          coordinate: {
-            lat: from.coordinate.lat + (target.coordinate.lat - from.coordinate.lat) * part,
-            lon: from.coordinate.lon + (target.coordinate.lon - from.coordinate.lon) * part,
-          },
-          ...(turn === null ? {} : { heading: (from.heading! + turn * part + 360) % 360 }),
-        });
-      }
-      if (part < 1) puckFrame = requestAnimationFrame(step);
+      if (disposed || attempt !== current || puckStep === null) return;
+      placePuck();
+      if (performance.now() - puckStep.startedAt < puckStep.ms) puckFrame = requestAnimationFrame(step);
     };
     puckFrame = requestAnimationFrame(step);
   }
@@ -2359,7 +2387,8 @@ export async function createMapLibreHost(
       if (!changed) continue;
       current.map.getSource(sourceId)?.setData(sourceData(sourceId, scene));
     }
-    if (plan.riderPosition) syncPuck(current, scene);
+    // A ride that starts or ends changes the mark without a new fix.
+    if (plan.riderPosition || arrowOverMap(scene) !== (puckStep !== null)) syncPuck(current, scene);
     syncTrafficFlow(current.map, scene.infoLayers?.trafficFlowTiles ?? null);
     syncUsgsTopo(current.map, scene.infoLayers?.usgsTopoTiles ?? null);
     syncRadarTiles(current.map, scene.infoLayers?.radarTiles ?? null);
@@ -3155,7 +3184,9 @@ export async function createMapLibreHost(
   function teardownAttempt(current: HostAttempt | null): void {
     if (current === null) return;
     stopPuck();
-    puckShown = null;
+    puckStep = null;
+    marker?.remove();
+    marker = null;
     // The arrows' drift loop belongs to this renderer: stop it before the map goes.
     stopWindDrift(null);
     for (const [setup, cleanup] of overlays) {
@@ -3193,6 +3224,8 @@ export async function createMapLibreHost(
     current.map.off("moveend", onMoveEnd);
     for (const event of ["zoomend", "rotateend", "pitchend"]) current.map.off(event, onGestureEnd);
     current.map.off("move", onCameraMove);
+    current.map.off("move", placePuck);
+    current.map.off("resize", placePuck);
     current.map.off("resize", onMapResize);
     current.map.off("error", onMapError);
     current.map.off("sourcedata", onSourceData);
@@ -3770,6 +3803,8 @@ export async function createMapLibreHost(
     // it moves, not only when it settles: a rotation the rider is dragging must
     // be visible under the finger doing it (05 §9).
     map.on("move", onCameraMove);
+    map.on("move", placePuck);
+    map.on("resize", placePuck);
     map.on("resize", onMapResize);
     // The renderer's asynchronous failures (worker, style, source, tile) arrive
     // here and nowhere else. Without this listener a worker 404 leaves

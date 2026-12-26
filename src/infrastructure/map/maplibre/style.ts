@@ -276,7 +276,7 @@ const OFF_ROUTE_LAYOUT = { "line-join": "round", "line-cap": "butt" } as const;
 /** The palette's width multiplier, clamped to a sane range (1 when unreadable). */
 const PUCK_ICON_SIZE = 1.35;
 
-function emphasisOf(palette: MapPalette): number {
+export function emphasisOf(palette: MapPalette): number {
   const value = Number.parseFloat(palette.emphasis);
   return Number.isFinite(value) ? Math.min(2, Math.max(1, value)) : 1;
 }
@@ -1225,7 +1225,7 @@ export function riderPositionLayers(palette: MapPalette): readonly MapLayerSpec[
       paint: {
         "circle-radius": ["case", ["has", "heading"], 26 * emphasisOf(palette), 18 * emphasisOf(palette)],
         "circle-color": palette.signalBlue,
-        "circle-opacity": ["match", ["get", "confidence"], "good", 0.18, 0.08],
+        "circle-opacity": ["case", ["has", "unseen"], 0, ["match", ["get", "confidence"], "good", 0.18, 0.08]],
         "circle-pitch-alignment": "map",
       },
     },
@@ -1265,7 +1265,7 @@ export function riderPositionLayers(palette: MapPalette): readonly MapLayerSpec[
         "icon-ignore-placement": false,
       },
       paint: {
-        "icon-opacity": ["case", ["has", "heading"], ["match", ["get", "confidence"], "good", 1, 0.75], 0],
+        "icon-opacity": ["case", ["has", "unseen"], 0, ["has", "heading"], ["match", ["get", "confidence"], "good", 1, 0.75], 0],
       },
     },
   ];

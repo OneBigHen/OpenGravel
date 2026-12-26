@@ -231,7 +231,7 @@ describe("pacing", () => {
 
   it("the FOSSGIS server is paced by default; Stadia is not", async () => {
     const starts: number[] = [];
-    const fetcher: typeof fetch = async () => { starts.push(Date.now()); return jsonResponse(200, tripBody()); };
+    const fetcher: typeof fetch = async () => { starts.push(performance.now()); return jsonResponse(200, tripBody()); };
     const fossgis = createValhallaRouter({ env: {}, fetcher });
     await fossgis.route({ ...REQUEST, origin: { lon: -72.5, lat: 44.2 } }, new AbortController().signal);
     await fossgis.route({ ...REQUEST, origin: { lon: -72.4, lat: 44.2 } }, new AbortController().signal);
