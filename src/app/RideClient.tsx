@@ -57,7 +57,7 @@ import { createBrowserRideEnvironment } from "@/infrastructure/ride/browser-ride
 import { createBrowserLeanMotion } from "@/infrastructure/motion/browser-lean-motion";
 import { createBrowserRideSafety } from "@/infrastructure/live/browser-ride-safety";
 import { createFixturePositionSource } from "@/infrastructure/ride/fixture-position-source";
-import { consumeRideHandoff, peekRideHandoff } from "@/infrastructure/storage/ride-handoff-marker";
+import { consumeRideHandoff, peekRideHandoff, rideHandoffPreview } from "@/infrastructure/storage/ride-handoff-marker";
 import { createMapLibreHost } from "@/infrastructure/map/maplibre/host";
 import { createHttpPlacesSource } from "@/infrastructure/places/http-places-source";
 import { createHttpMapLayersSource } from "@/infrastructure/map-layers/http-map-layers-source";
@@ -206,6 +206,10 @@ export function RideClient({
     return answer;
   }, [crashMotion]);
   const pointer = useMemo(() => createLocalStorageRideFocusPointer(), []);
+  const [openingLine, setOpeningLine] = useState(() => {
+    const hint = pointer.read();
+    return hint.status === "found" ? rideHandoffPreview(hint.pointer.sessionId) : null;
+  });
   const homeLocation = useMemo(() => createHomeLocationStorage(), []);
   const localRoads = useMemo(() => recapRoads(), []);
   const { store, rides, library, milesFor, activitySync, safety } = useMemo(() => {
@@ -562,6 +566,7 @@ export function RideClient({
       await store.getState().start(parameters.get("record") !== "1" && peekRideHandoff());
       if (cancelled) return;
       consumeRideHandoff();
+      setOpeningLine(null);
       if (parameters.get("record") !== "1") return;
       const rideIdValue = parameters.get("rideId");
       const revisionText = parameters.get("revision");
@@ -603,6 +608,7 @@ export function RideClient({
   return (
     <>
     <RideFocus
+      openingLine={openingLine}
       store={store}
       mapHostFactory={hostFactory}
       basemap={basemap}

@@ -293,6 +293,9 @@ async function harness(options: {
   readonly ridePacks?: RidePackLookup;
   /** The rider pressed Start on the last screen (8 §13), and every state on the way in. */
   readonly handedOff?: boolean;
+  readonly earlyMap?: boolean;
+  /** A clock the test moves by hand, for the store only. */
+  readonly clock?: () => string;
   readonly onState?: (state: ReturnType<ReturnType<typeof createRideFocusStore>["getState"]>) => void;
   readonly readRouteLine?: RideFocusStoreOptions["readRouteLine"];
   readonly createNavigationEngine?: RideFocusStoreOptions["createNavigationEngine"];
@@ -330,7 +333,7 @@ async function harness(options: {
     readRouteLine: options.readRouteLine ?? (async () => LINE),
     ...(options.createNavigationEngine === undefined ? {} : { createNavigationEngine: options.createNavigationEngine }),
     ...(options.telemetryFromEngine === undefined ? {} : { telemetryFromEngine: options.telemetryFromEngine }),
-    now: () => instant,
+    now: options.clock ?? ((): string => instant),
     ...(options.riderSettings === undefined ? {} : { riderSettings: options.riderSettings }),
     ...(options.reroutePlanner === undefined ? {} : { reroutePlanner: options.reroutePlanner }),
     ...(options.telemetry === undefined ? {} : { telemetry: options.telemetry }),
@@ -342,6 +345,7 @@ async function harness(options: {
     clearInterval: () => undefined,
   });
   if (options.onState !== undefined) store.subscribe(options.onState);
+  if (options.earlyMap) store.setState({ mapReady: true });
   await store.getState().start(options.handedOff);
   // Recovery restores a moving session paused (8 §13); on a fresh visit this is
   // the explicit Resume a rider performs, and on a reload the test performs it
@@ -470,6 +474,18 @@ afterEach(() => {
 });
 
 describe("dark chrome and honest states", () => {
+  it("keeps the route visible while opening and while a ready map still waits for paint", async () => {
+    const { store, hosts } = await harness();
+    const line = [{ lat: 40, lon: -75 }, { lat: 41, lon: -76 }];
+    act(() => store.setState({ status: "loading", routeLine: line, routeLineAvailable: true }));
+    expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
+    expect(screen.getByTestId("planner-map")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Ride readouts" })).toBeNull();
+    act(() => store.setState({ status: "ready", mapReady: true }));
+    expect(hosts.hosts).toHaveLength(1);
+    expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
+  });
+
   it("keeps the sheet open for a moment after the initial paused recovery is resumed", async () => {
     const { store } = await harness({ autoResume: false });
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "open");
@@ -496,7 +512,15 @@ describe("dark chrome and honest states", () => {
 
   it("shows the journal warning even when ride controls are closed", async () => {
     const { store } = await harness({ position: "fresh" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // One failed write that the next one makes good (iOS, back from the background) is not news.
     act(() => store.setState({ journalWriteFailed: true, statusMessage: "Recording is off." }));
+    act(() => vi.advanceTimersByTime(5_000));
+    act(() => store.setState({ journalWriteFailed: false }));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(screen.queryByTestId("ride-journal-warning")).not.toBeInTheDocument();
+    act(() => store.setState({ journalWriteFailed: true }));
+    act(() => vi.advanceTimersByTime(15_000));
 
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
     expect(screen.getByTestId("ride-journal-warning")).toBeVisible();
@@ -1712,6 +1736,14 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     expect(screen.queryByTestId("ride-status")).not.toBeInTheDocument();
   });
 
+  it("starts the ride clock and wake lock even if the map was ready before navigation", async () => {
+    const { environment, store, tick } = await harness({ handedOff: true, earlyMap: true });
+    expect(environment.rideActiveCalls.at(-1)).toBe(true);
+    const before = store.getState().viewModel;
+    act(() => tick());
+    expect(store.getState().viewModel).not.toBe(before);
+  });
+
   it("a ride the rider just started never shows as restored or paused", async () => {
     const seen: string[] = [];
     const { controller, store } = await harness({
@@ -1727,6 +1759,18 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.filter((line) => line !== "guided")).toEqual([]);
     expect(screen.queryByTestId("ride-status")).not.toBeInTheDocument();
+  });
+
+  it("says the ride is starting while its first fix is on the way, then says there is none", async () => {
+    let instant = NOW;
+    const { store, tick } = await harness({ handedOff: true, position: "none", clock: () => instant });
+    expect(store.getState().opening).toBe("starting");
+    expect(screen.getByTestId("ride-opening")).toHaveTextContent("Starting your ride…");
+    expect(screen.queryByTestId("ride-maneuver")).not.toBeInTheDocument();
+    instant = new Date(Date.parse(NOW) + 8_000).toISOString();
+    act(() => tick());
+    expect(screen.queryByTestId("ride-opening")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ride-maneuver")).toHaveTextContent("No GPS fix yet");
   });
 
   it("finishes the ride through the two-step stop, and clears the pointer", async () => {
@@ -2155,6 +2199,39 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     expect(screen.queryByText(/finish/i)).toBeNull();
     fireEvent.click(screen.getByTestId("ride-keep-riding"));
     expect(store.getState().stopConfirm).toBe(false);
+  });
+
+  it("a swipe down puts the menu away, and Keep riding goes back to the map, not the menu (owner, 2026-12-25)", async () => {
+    const { store } = await harness({ position: "fresh" });
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    const panel = screen.getByTestId("ride-panel");
+    expect(panel).toBeVisible();
+    fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
+    fireEvent.touchMove(panel, { touches: [{ clientX: 104, clientY: 240 }] });
+    fireEvent.touchEnd(panel);
+    expect(panel).not.toBeVisible();
+
+    // A short drag or a sideways one is a tap or a scroll, not a dismissal.
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
+    fireEvent.touchMove(panel, { touches: [{ clientX: 220, clientY: 160 }] });
+    fireEvent.touchEnd(panel);
+    expect(panel).toBeVisible();
+
+    fireEvent.click(screen.getByTestId("ride-stop"));
+    expect(store.getState().stopConfirm).toBe(true);
+    fireEvent.click(screen.getByTestId("ride-keep-riding"));
+    expect(store.getState().stopConfirm).toBe(false);
+    expect(panel).not.toBeVisible();
+
+    // A swipe on the question is its safe answer, Keep riding.
+    fireEvent.click(screen.getByTestId("ride-end"));
+    expect(store.getState().stopConfirm).toBe(true);
+    fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
+    fireEvent.touchMove(panel, { touches: [{ clientX: 100, clientY: 260 }] });
+    fireEvent.touchEnd(panel);
+    expect(store.getState().stopConfirm).toBe(false);
+    expect(panel).not.toBeVisible();
   });
 
   it("the strip's X is the way out without the Menu: it asks the same question, and Keep riding backs out", async () => {

@@ -114,6 +114,12 @@ export interface MapHostOptions {
    * any other host ignores it.
    */
   readonly basemapLook?: "map" | "night";
+  /**
+   * Keep the opening veil up until the first {@link MapHost.followCamera} frame has its
+   * tiles, so a ride never opens on a region, a fly-over and an empty road in turn.
+   * Bounded: the veil lifts by itself if no follow frame ever comes.
+   */
+  readonly openOnFollow?: boolean;
   /** Draw the day map in OpenGravel's own colours (Day terrain) instead of the supplier's. */
   readonly dayTerrain?: boolean;
 }
@@ -206,6 +212,8 @@ export interface MapHost {
    * and a host without a camera simply do not follow.
    */
   followCamera?(camera: RideCamera, insets: MapInsets): void;
+  /** No follow frame is coming (a paused ride): show the map as it stands. */
+  showOpeningMap?(): void;
   /**
    * Non-pointer transitions the workspace owns (Escape, tool change, ride
    * revision). Pointer events belong to the host, which is what owns the DOM.

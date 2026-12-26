@@ -139,11 +139,15 @@ export const viewport: Viewport = {
 };
 
 const STYLE_RECOVERY_SCRIPT = `(function(){
-var KEY="og-style-reload";
-function recover(){try{var last=Number(sessionStorage.getItem(KEY)||0);if(Date.now()-last<30000)return;sessionStorage.setItem(KEY,String(Date.now()));}catch(e){return}location.reload();}
-function isSheet(n){return n&&n.tagName==="LINK"&&/stylesheet/i.test(n.rel||"");}
-window.addEventListener("error",function(e){if(isSheet(e.target))recover();},true);
-window.addEventListener("load",function(){var links=document.querySelectorAll('link[rel="stylesheet"]');for(var i=0;i<links.length;i++){if(!links[i].sheet){recover();return;}}});
+var tried=new Set();
+function recover(link){
+  if(!link||link.tagName!=="LINK"||!link.relList.contains("stylesheet")||!link.href||tried.has(link.href))return;
+  tried.add(link.href);
+  var retry=link.cloneNode(false);
+  link.after(retry);
+}
+window.addEventListener("error",function(e){recover(e.target);},true);
+window.addEventListener("load",function(){document.querySelectorAll('link[rel~="stylesheet"]').forEach(function(l){if(!l.sheet)recover(l);});},{once:true});
 })();`;
 
 /**
@@ -186,7 +190,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: STANDALONE_HEIGHT_SCRIPT }} />
         {/* A stylesheet that fails to load (a restart mid-request, a dropped
             connection) would leave the page in browser-default styling (AQ-03).
-            Reload once to fetch it again; the stamp stops a reload loop. */}
+            Retry each failed sheet once without restarting an active ride. */}
         <script
           dangerouslySetInnerHTML={{
             __html: STYLE_RECOVERY_SCRIPT,

@@ -32,7 +32,7 @@ import { waypointsFromIntent } from "@/application/library/library-service";
 import { longestUnpaved, onLine, stretchExtent, type Stretch } from "@/application/planner/stretch-extent";
 import { milesWords } from "@/application/planner/surface-facts";
 import { chainage, pointAlong } from "@/application/ride-session/rejoin-splice";
-import { distanceToRideStartMeters, needsApproach, settleAutoStart, startingFor, toStartLine } from "@/application/ride-session/approach-request";
+import { distanceToRideStartMeters, needsApproach, settleAutoStart, startingFor, startingLine, toStartLine } from "@/application/ride-session/approach-request";
 import { heldOff, lineOfRoad, NO_NAME, roadAt, type RideRoad } from "@/application/roads/marked-roads";
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
@@ -454,6 +454,7 @@ export function NextPlanner({
   const freeRide = rideActions?.freeRide;
 
   // Started on its own page: this screen only hands the ride over, so it looks like the ride already.
+  const [libraryLine] = useState(() => startingLine());
   const [handingOver, setHandingOver] = useState(() => startingFor() > 0);
   // The server cannot know a ride is starting: its picture is matched first, then swapped before the paint.
   const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
@@ -528,7 +529,7 @@ export function NextPlanner({
           onLoadStatus={(status) => plannerUiStore.getState().setMapLoadStatus(status)}
           {...(assetBasePath === undefined ? {} : { assetBasePath })} />}
       </div>
-      {handing ? <div className="og-ride og-next__starting" data-layout="next" data-testid="next-starting"><RideOpening /></div> : null}
+      {handing ? <div className="og-ride og-next__starting" data-layout="next" data-testid="next-starting"><RideOpening line={libraryLine ?? activeRoute?.geometry} /></div> : null}
 
       <header className="og-next__top">
         <button type="button" className="og-next__pill" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}><span>{title}</span><Icon name="down" /></button>

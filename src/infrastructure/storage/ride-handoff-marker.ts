@@ -9,10 +9,21 @@
  * (older than {@link HANDOFF_MAX_AGE_MS}) still comes back paused.
  */
 
+import type { Coordinate } from "@/domain/ride/types";
+
+// Display only, for the client-side transition. Never persist a second copy
+// of the ride or use a preview for guidance.
+let preview: { sessionId: string; line: readonly Coordinate[] } | null = null;
+
+export function rideHandoffPreview(sessionId: string, now = Date.now()): readonly Coordinate[] | null {
+  return preview?.sessionId === sessionId && peekRideHandoff(now) ? preview.line : null;
+}
+
 const KEY = "opengravel-vnext-ride-handoff";
 export const HANDOFF_MAX_AGE_MS = 30_000;
 
-export function markRideHandoff(now: number = Date.now()): void {
+export function markRideHandoff(now: number = Date.now(), outline: typeof preview = null): void {
+  preview = outline;
   try {
     window.sessionStorage.setItem(KEY, String(now));
   } catch {
@@ -23,6 +34,7 @@ export function markRideHandoff(now: number = Date.now()): void {
 /** True once for a handoff marked in this tab within the last 30 s. */
 export function consumeRideHandoff(now: number = Date.now()): boolean {
   const fresh = peekRideHandoff(now);
+  preview = null;
   try {
     window.sessionStorage.removeItem(KEY);
   } catch {

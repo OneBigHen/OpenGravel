@@ -196,6 +196,8 @@ const FIT_DURATION_MS = 450;
 const CONTROL_CAMERA_DURATION_MS = 220;
 /** One fix a second: the follow camera glides from one to the next. */
 const FOLLOW_DURATION_MS = 950;
+/** The longest a ride's opening veil waits for the rider's own spot on the map to be drawn. */
+const OPEN_ON_FOLLOW_MAX_MS = 8_000;
 /** Where the rider sits in the open map, from its top: low, to show the road ahead. */
 const FOLLOW_RIDER_HEIGHT = 0.78;
 /** How often a following camera reports its viewport to what loads for it. */
@@ -361,6 +363,9 @@ const SATELLITE_ID = "og-satellite";
 const RADAR_TILE_SOURCE_ID = "ogv-radar-tiles";
 
 interface MapLibreMap {
+  resize?(): void;
+  triggerRepaint?(): void;
+  loaded?(): boolean;
   getCanvas(): HTMLCanvasElement;
   getCanvasContainer(): HTMLElement;
   getBounds(): { toArray(): readonly (readonly [number, number])[] };
@@ -976,8 +981,12 @@ export async function createMapLibreHost(
   }
   /** The published load health; `loading` until an attempt says otherwise. */
   let status: MapLoadStatus = { state: "loading", reason: null };
-  /** Unattended recoveries spent by this host: one, ever (4.0s). */
+  /** Unattended recoveries per load (4.0s). */
   let automaticRetries = 0;
+  let lostInBackground: HostAttempt | null = null;
+  /** The veil is waiting for the first follow frame ({@link MapHostOptions.openOnFollow}). */
+  let openingOnFollow = options.openOnFollow === true;
+  const openingTimer = openingOnFollow ? setTimeout(() => showOpeningMap(), OPEN_ON_FOLLOW_MAX_MS) : null;
   /** The renderer attempt currently mounted, or `null` while booting or failed. */
   let attempt: HostAttempt | null = null;
   /** The imported renderer module; `null` until — or unless — it arrives. */
@@ -3263,8 +3272,23 @@ export async function createMapLibreHost(
   }
 
   function markPainted(current: HostAttempt): void {
-    if (disposed || attempt !== current) return;
+    if (disposed || attempt !== current || current === lostInBackground || openingOnFollow) return;
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "true");
+  }
+
+  function showOpeningMap(): void {
+    if (!openingOnFollow) return;
+    openingOnFollow = false;
+    if (openingTimer !== null) clearTimeout(openingTimer);
+    // A map with nothing drawn yet keeps the ordinary veil and its ordinary end.
+    if (attempt !== null && status.state === "ready") markPainted(attempt);
+  }
+
+  /** The follow frame's own tiles and the ride's line are in: the ride can open on it. */
+  function onRender(): void {
+    const current = attempt;
+    if (!openingOnFollow || current === null || !current.styleReady || latestFollow === null) return;
+    if (current.map.loaded?.() === true) showOpeningMap();
   }
 
   /** Renderer data arrived: a tile, a source update, or a settled map. */
@@ -3318,8 +3342,33 @@ export async function createMapLibreHost(
    * fresh context is built in a fresh child, never a revived one.
    */
   function onContextLost(): void {
-    if (disposed) return;
+    if (disposed || attempt === null || lostInBackground === attempt) return;
+    const painted = container.getAttribute(MAP_PAINTED_ATTRIBUTE) === "true";
+    container.setAttribute(MAP_PAINTED_ATTRIBUTE, "false");
+    if (document.visibilityState === "hidden") {
+      // iOS can reclaim WebGL while the ride keeps recording. A new canvas
+      // cannot draw in the background and may itself be reclaimed there.
+      lostInBackground = attempt;
+      clearWatchdog(attempt);
+      // A separate suspension after a successful paint is a new loss.
+      // A failed replacement still gets no further automatic attempts.
+      if (painted && status.state === "ready") automaticRetries = 0;
+      return;
+    }
     failAttempt("context-lost");
+  }
+
+  function onVisibilityChange(): void {
+    if (disposed || document.visibilityState !== "visible" || attempt === null) return;
+    if (lostInBackground === attempt) {
+      lostInBackground = null;
+      failAttempt("context-lost");
+      return;
+    }
+    // WebKit can discard the displayed frame without losing the context.
+    // Keep the existing camera, tiles and ride when the canvas is intact.
+    attempt.map.resize?.();
+    attempt.map.triggerRepaint?.();
   }
 
   /** Rebuilds the map on the token-free basemap after Mapbox refused a request. */
@@ -3516,6 +3565,7 @@ export async function createMapLibreHost(
     // A new renderer has painted nothing yet.
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "false");
     if (disposed) return;
+    lostInBackground = null;
     const replacing = attempt !== null;
     teardownAttempt(attempt);
     attempt = null;
@@ -3645,6 +3695,7 @@ export async function createMapLibreHost(
     map.on("sourcedata", onSourceData);
     map.on("sourcedataloading", onSourceLoading);
     map.on("idle", onIdle);
+    map.on("render", onRender);
     // A lost context is a failed renderer, not a working one (4.0s).
     map.on("webglcontextlost", onContextLost);
   }
@@ -3722,8 +3773,11 @@ export async function createMapLibreHost(
       latestFollow = { camera, insets: clamped };
       const current = attempt;
       if (current === null || !current.styleReady) return;
-      runFollow(current, camera, clamped, true);
+      // Behind the veil there is nothing to glide across: go straight there.
+      runFollow(current, camera, clamped, !openingOnFollow);
     },
+
+    showOpeningMap,
 
     dispatch(event: InteractionEvent): void {
       if (disposed) return;
@@ -4001,7 +4055,9 @@ export async function createMapLibreHost(
       cameraListeners.clear();
       errorListeners.clear();
       statusListeners.clear();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("offline", onDeviceOffline);
+      if (openingTimer !== null) clearTimeout(openingTimer);
       signalWatch.dispose();
       const current = attempt;
       attempt = null;
@@ -4042,6 +4098,7 @@ export async function createMapLibreHost(
   }
   // Connectivity is a live fact, not a start-up one: the map is built once and
   // has to survive the signal disappearing underneath it.
+  document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("offline", onDeviceOffline);
   // Two independent StrictMode creates can both be past the first claim sweep;
   // sweeping again after the await keeps "one host per container" true whichever

@@ -7,6 +7,7 @@
  * and draws the real line. An unavailable line draws nothing.
  */
 
+import { memo } from "react";
 import type { Coordinate } from "@/domain/ride/types";
 
 /** The outline's fixed drawing box; the SVG scales it to the map. */
@@ -16,28 +17,32 @@ const PAD = 0.12;
 /** An SVG path for the line, fitted to the box with the map's own aspect (equirectangular). */
 export function outlinePath(line: readonly Coordinate[]): string | null {
   if (line.length < 2) return null;
-  const lats = line.map((point) => point.lat);
-  const midLat = (Math.min(...lats) + Math.max(...lats)) / 2;
-  const xScale = Math.cos((midLat * Math.PI) / 180);
-  const xs = line.map((point) => point.lon * xScale);
-  const ys = line.map((point) => -point.lat);
-  const minX = Math.min(...xs);
-  const minY = Math.min(...ys);
-  const span = Math.max(Math.max(...xs) - minX, Math.max(...ys) - minY);
+  // A long imported track can exceed WebKit's function argument limit.
+  let south = Infinity, north = -Infinity, west = Infinity, east = -Infinity;
+  for (const { lat, lon } of line) {
+    south = Math.min(south, lat);
+    north = Math.max(north, lat);
+    west = Math.min(west, lon);
+    east = Math.max(east, lon);
+  }
+  const xScale = Math.cos(((south + north) * Math.PI) / 360);
+  const width = (east - west) * xScale;
+  const height = north - south;
+  const span = Math.max(width, height);
   if (!Number.isFinite(span) || span <= 0) return null;
   const scale = (BOX * (1 - 2 * PAD)) / span;
-  const offsetX = (BOX - (Math.max(...xs) - minX) * scale) / 2;
-  const offsetY = (BOX - (Math.max(...ys) - minY) * scale) / 2;
-  return xs
-    .map((x, index) => {
-      const px = offsetX + (x - minX) * scale;
-      const py = offsetY + ((ys[index] ?? 0) - minY) * scale;
+  const offsetX = (BOX - width * scale) / 2;
+  const offsetY = (BOX - height * scale) / 2;
+  return line
+    .map(({ lat, lon }, index) => {
+      const px = offsetX + (lon - west) * xScale * scale;
+      const py = offsetY + (north - lat) * scale;
       return `${index === 0 ? "M" : "L"}${px.toFixed(1)} ${py.toFixed(1)}`;
     })
     .join("");
 }
 
-export function RouteOutline({ line }: { readonly line: readonly Coordinate[] }) {
+export const RouteOutline = memo(function RouteOutline({ line }: { readonly line: readonly Coordinate[] }) {
   const path = outlinePath(line);
   if (path === null) return null;
   return (
@@ -51,4 +56,4 @@ export function RouteOutline({ line }: { readonly line: readonly Coordinate[] })
       <path d={path} />
     </svg>
   );
-}
+});
