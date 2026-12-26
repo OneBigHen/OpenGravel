@@ -13,6 +13,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(RideActivityPlugin())
         bridge?.registerPluginInstance(OpenGravelNavigationPlugin())
         bridge?.registerPluginInstance(OpenGravelSpotifyPlugin())
+        bridge?.registerPluginInstance(OpenGravelRideReaderPlugin())
         holdLaunchPicture()
     }
 

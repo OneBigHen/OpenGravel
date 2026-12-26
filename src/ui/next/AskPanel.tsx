@@ -7,6 +7,7 @@ import { DEFAULT_RESERVE_MINUTES, loopAskFor, nextClockTime, RESERVE_CHOICES, ST
 import { clockWords, dayWords, toLocalField } from "@/application/planner/leave-time";
 import { formatDuration } from "@/application/planner/measurements";
 import { RIDE_HOURS, ROAD_TASTES, type RoadTaste } from "@/application/planner/ride-set";
+import { hearRide, type OnDeviceRideReader } from "@/application/planner/on-device-ride-reader";
 import { readRideWords, understoodWords } from "@/application/planner/ride-words";
 import { Icon } from "@/ui/next/icons";
 import { LeavePicker } from "@/ui/next/LeavePicker";
@@ -68,7 +69,7 @@ function BackBy({ home, leaveMs, sunset, onChange }: {
 }
 
 /** The one question the home asks: how long, and what kind of road. */
-export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }: {
+export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose, reader = null }: {
   readonly ask: RideAsk;
   /** Sunset on the day a ride leaves (`null` is now), or `null` when that is not known. */
   readonly sunsetFor: (leaveAt: string | null) => string | null;
@@ -77,6 +78,8 @@ export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }:
   readonly onDraw: () => void;
   readonly onFreeRide: (() => void) | undefined;
   readonly onClose: () => void;
+  /** The phone's own model, in the native app on a phone that has one; the rules read alone without it. */
+  readonly reader?: OnDeviceRideReader | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(ask);
@@ -92,18 +95,24 @@ export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }:
   const hear = (): void => {
     const text = said.trim();
     if (text === "" || text === heardFrom) return;
-    const first = readRideWords(text, openedMs);
-    const words = readRideWords(text, openedMs, sunsetFor(first.leaveAt === undefined ? draft.leaveAt : first.leaveAt));
-    const leaveAt = words.leaveAt === undefined ? draft.leaveAt : words.leaveAt;
-    setDraft({
-      minutes: words.minutes ?? draft.minutes,
-      taste: words.taste ?? draft.taste,
-      leaveAt,
-      // A length said on its own asks for that length; a time to be back said asks for that.
-      homeBy: words.homeBy ?? (words.minutes === undefined && homeBy !== null ? withDeparture(homeBy, leaveMs, leaveMsOf(leaveAt), sunsetFor(leaveAt)) : null),
-    });
-    setHeard(understoodWords(words));
     setHeardFrom(text);
+    const first = readRideWords(text, openedMs);
+    if (reader !== null) setHeard("Reading that on your phone…");
+    void hearRide(text, openedMs, sunsetFor(first.leaveAt === undefined ? draft.leaveAt : first.leaveAt), reader).then((words) => {
+      setDraft((current) => {
+        const leaveAt = words.leaveAt === undefined ? current.leaveAt : words.leaveAt;
+        const currentLeaveMs = leaveMsOf(current.leaveAt);
+        return {
+          minutes: words.minutes ?? current.minutes,
+          taste: words.taste ?? current.taste,
+          leaveAt,
+          // A length said on its own asks for that length; a time to be back said asks for that.
+          homeBy: words.homeBy ?? (words.minutes === undefined && current.homeBy !== null
+            ? withDeparture(current.homeBy, currentLeaveMs, leaveMsOf(leaveAt), sunsetFor(leaveAt)) : null),
+        };
+      });
+      setHeard(understoodWords(words));
+    });
   };
   useEffect(() => {
     const dialog = ref.current;

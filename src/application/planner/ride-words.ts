@@ -171,25 +171,29 @@ function stopsSaid(text: string): readonly string[] {
 /** Reads a sentence into the ride question's choices. `sunset` is today's (or the leaving day's), when known. */
 export function readRideWords(said: string, nowMs: number, sunset: string | null = null): RideWords & { readonly stops: readonly string[] } {
   const text = ` ${said.toLowerCase().replace(/[,.!?;]+(?=\s|$)/g, " ").replace(/\s+/g, " ").trim()} `;
-  const understood: string[] = [];
   const saidMinutes = minutesSaid(text);
   const minutes = saidMinutes === null ? undefined : nearestLength(saidMinutes);
-  if (minutes !== undefined) understood.push(`${minutes / 60} h`);
   const taste = tasteSaid(text) ?? undefined;
-  if (taste !== undefined) understood.push(ROAD_TASTES[taste].label.toLowerCase());
   const leaveAt = leaveSaid(text, nowMs);
-  if (leaveAt === null) understood.push("leave now");
-  else if (leaveAt !== undefined) understood.push(`leave ${dayWords(leaveAt, nowMs).toLowerCase()} ${clockWords(leaveAt)}`);
   const homeBy = backSaid(text, leaveAt == null ? nowMs : Date.parse(leaveAt), sunset);
-  if (homeBy !== undefined) understood.push(homeBy.dark === true ? `back by sunset, ${clockWords(homeBy.at)}` : `back by ${clockWords(homeBy.at)}`);
-  return {
+  const words = {
     ...(minutes === undefined ? {} : { minutes }),
     ...(taste === undefined ? {} : { taste }),
     ...(leaveAt === undefined ? {} : { leaveAt }),
     ...(homeBy === undefined ? {} : { homeBy }),
-    understood,
-    stops: stopsSaid(text),
   };
+  return { ...words, understood: understoodOf(words, nowMs), stops: stopsSaid(text) };
+}
+
+/** The choices that were set, in the question's own words, for the rider to check. */
+export function understoodOf(words: Omit<RideWords, "understood">, nowMs: number): string[] {
+  const understood: string[] = [];
+  if (words.minutes !== undefined) understood.push(`${words.minutes / 60} h`);
+  if (words.taste !== undefined) understood.push(ROAD_TASTES[words.taste].label.toLowerCase());
+  if (words.leaveAt === null) understood.push("leave now");
+  else if (words.leaveAt !== undefined) understood.push(`leave ${dayWords(words.leaveAt, nowMs).toLowerCase()} ${clockWords(words.leaveAt)}`);
+  if (words.homeBy !== undefined) understood.push(words.homeBy.dark === true ? `back by sunset, ${clockWords(words.homeBy.at)}` : `back by ${clockWords(words.homeBy.at)}`);
+  return understood;
 }
 
 /** The sentence that tells the rider what was understood, or that nothing was. */

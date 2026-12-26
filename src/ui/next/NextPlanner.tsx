@@ -37,6 +37,7 @@ import { heldOff, lineOfRoad, NO_NAME, roadAt, type RideRoad } from "@/applicati
 import { ANOTHER_RIDE_OPEN, buildRideHandoff } from "@/application/ride-session/ride-focus-handoff";
 import { isExactLineCandidate, isSavedLineCandidate } from "@/application/explore/ride-this";
 import { buildSketchCorridor } from "@/application/planner/sketch-corridor";
+import type { OnDeviceRideReader } from "@/application/planner/on-device-ride-reader";
 import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
 import { shareSourceFromRide } from "@/domain/sharing/from-ride";
@@ -105,6 +106,8 @@ type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspacePr
   /** Opens it with the pen armed: a new drawing, or more of this one. */
   /** `view` is the ground on screen, when the rider moved the map there themselves. */
   readonly onDraw: (kind: "new" | "extend", view?: MapExtent) => void;
+  /** The phone's own model for the ride question, in the native app on a phone that has one. */
+  readonly rideReader?: OnDeviceRideReader | null;
 };
 
 function SaveButton({ onError, name, onKeep, onSaved, ...input }: Omit<Parameters<typeof useOneTapSave>[0], "automaticName"> & {
@@ -129,7 +132,7 @@ function SaveButton({ onError, name, onKeep, onSaved, ...input }: Omit<Parameter
 
 export function NextPlanner({
   rideDocumentStore, planningSessionStore, mapHostFactory, basemap = "empty", libraryService, assetBasePath, geometryStore,
-  rideActions, places, shareService, preparationProviders, bikes = [], onEdit, onDraw,
+  rideActions, places, shareService, preparationProviders, bikes = [], onEdit, onDraw, rideReader = null,
 }: NextPlannerProps) {
   const router = useRouter();
   const document = useStore(rideDocumentStore, (state) => state.document);
@@ -651,7 +654,7 @@ export function NextPlanner({
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); joinStop(place.coordinate, place.name); } }}
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); setFinding(null); setLevel("low"); void goTo(place); }} /> : null}
       {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
-      {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
+      {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} reader={rideReader} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
         onAsk={(wanted) => { setAsking(false); setLevel("low"); void ask(wanted); }}
         onFreeRide={freeRide === undefined ? undefined : () => {
           setAsking(false);

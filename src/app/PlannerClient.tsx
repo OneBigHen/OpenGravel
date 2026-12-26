@@ -77,6 +77,7 @@ import { createPlaceMemoryStore } from "@/infrastructure/storage/place-memory-st
 import { OfflineAreaStore } from "@/infrastructure/offline/offline-area-store";
 import { InstalledOfflineAreasProvider } from "@/ui/planner/installed-offline-areas";
 import { publishTelemetryIntent } from "@/infrastructure/telemetry/browser-event-bridge";
+import { nativeRideReader } from "@/infrastructure/native/on-device-ride-reader";
 
 /** Drops the on-screen keyboard before a ride opens: a focused box makes iOS keep a dead viewport over the ride. */
 function blurFocusedField(): void {
@@ -462,6 +463,8 @@ export function PlannerClient({
   const { draw, penOut } = useDrawFromHome({ rideDocumentStore, planningSessionStore, riding: rideInProgress, open: loadWorkspace, setEditing, onNoPlanner: setNoPlanner });
   // The old planner is a second away, not in everyone's first download; fetched once the home is up, so it is there with no signal too.
   useEffect(() => { const timer = window.setTimeout(() => { loadWorkspace().catch(() => undefined); }, 4_000); return () => window.clearTimeout(timer); }, []);
+  // The phone's own model, in the native app on a phone that has one (#534); the web reads the ride question with rules alone.
+  const [rideReader] = useState(() => (typeof window === "undefined" ? null : nativeRideReader()));
   // One set of props for both faces of the planner: they draw the same ride.
   const planner = {
     ...(mapboxToken === undefined ? {} : { mapboxToken }),
@@ -491,7 +494,7 @@ export function PlannerClient({
       <InstalledOfflineAreasProvider regions={offlineRegions}>
         <RidePacksProvider value={ridePacks}>
           {next && !editing ? (
-            <NextPlanner {...planner} onEdit={edit} onDraw={draw} />
+            <NextPlanner {...planner} onEdit={edit} onDraw={draw} rideReader={rideReader} />
           ) : (
             <PlannerWorkspace {...planner} />
           )}
