@@ -302,6 +302,8 @@ async function harness(options: {
   readonly clock?: () => string;
   readonly onState?: (state: ReturnType<ReturnType<typeof createRideFocusStore>["getState"]>) => void;
   readonly readRouteLine?: RideFocusStoreOptions["readRouteLine"];
+  readonly readRideStops?: RideFocusStoreOptions["readRideStops"];
+  readonly itinerary?: readonly StopId[];
   readonly createNavigationEngine?: RideFocusStoreOptions["createNavigationEngine"];
   readonly telemetryFromEngine?: RideFocusStoreOptions["telemetryFromEngine"];
 } = {}): Promise<Harness> {
@@ -316,7 +318,7 @@ async function harness(options: {
         rideId: RIDE_ID,
         rideRevision: 7,
         route: ROUTE,
-        itinerary: [newStopId() as StopId],
+        itinerary: options.itinerary ?? [newStopId() as StopId],
         at: instant,
       })
     : null;
@@ -335,6 +337,7 @@ async function harness(options: {
     environment: () => environment.port,
     pointer,
     readRouteLine: options.readRouteLine ?? (async () => LINE),
+    ...(options.readRideStops === undefined ? {} : { readRideStops: options.readRideStops }),
     ...(options.createNavigationEngine === undefined ? {} : { createNavigationEngine: options.createNavigationEngine }),
     ...(options.telemetryFromEngine === undefined ? {} : { telemetryFromEngine: options.telemetryFromEngine }),
     now: options.clock ?? ((): string => instant),
@@ -4026,5 +4029,80 @@ describe("asking the ride out loud", () => {
     await ask();
     await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Place search didn't answer"));
     expect(screen.queryByTestId("ride-voice-yes")).toBeNull();
+  });
+});
+
+describe("the ride's stops", () => {
+  // 20 km due east along one road: lunch at 5 km, an unnamed checkpoint at 9 km, coffee at 15 km.
+  const road = Array.from({ length: 81 }, (_, index) => ({ lon: -75.5 + index * 0.00294, lat: 40.1385 }));
+  const stop = (id: string, index: number, label?: string) => ({
+    id: id as StopId, kind: "stop" as const, coordinate: road[index]!, provenance: { type: "map" as const, selectedAt: NOW }, ...(label === undefined ? {} : { label }),
+  });
+  const rideStops = [stop("stop_lunch", 20, "Lunch"), stop("stop_check", 36), stop("stop_coffee", 60, "Coffee")];
+
+  async function ridden(reroutePlanner: GuidedReroutePlanner, listen?: RideListenPort) {
+    const at = { along: 100 };
+    const harnessed = await harness({
+      position: "fresh", reroutePlanner, itinerary: rideStops.map(({ id }) => id), readRideStops: async () => rideStops, readRouteLine: async () => road,
+      ...(listen === undefined ? {} : { listen }),
+      createNavigationEngine: () => ({
+        snapshot: () => ({ status: "active", message: null, frame: { distanceAlongMeters: at.along } }) as never,
+        start: async () => ({ status: "active", message: null }) as never, syncLifecycle: async () => undefined, stop: async () => undefined, flush: async () => undefined,
+      }) as never,
+    });
+    const rideTo = async (meters: number): Promise<void> => { at.along = meters; await act(async () => { harnessed.tick(); }); };
+    await rideTo(200);
+    return { ...harnessed, rideTo };
+  }
+  const left = (controller: Harness["controller"]) => controller.snapshot()?.remainingStopIds;
+
+  it("are done once the rider has gone by them, and never before", async () => {
+    const { store, controller, rideTo } = await ridden(replanner());
+    await waitFor(() => expect(store.getState().nextStop).toMatchObject({ label: "Lunch", stopId: "stop_lunch" }));
+    await rideTo(4_900);
+    expect(left(controller)).toHaveLength(3);
+    await rideTo(5_200);
+    await waitFor(() => expect(left(controller)).toEqual(["stop_check", "stop_coffee"]));
+    // A checkpoint without a name is nothing to skip.
+    await waitFor(() => expect(store.getState().nextStop).toBeNull());
+    await rideTo(9_300);
+    await waitFor(() => expect(store.getState().nextStop).toMatchObject({ label: "Coffee" }));
+    expect(controller.snapshot()?.completedStopIds).toEqual(["stop_lunch", "stop_check"]);
+  });
+
+  const without = (savedSeconds: number) => vi.fn<GuidedReroutePlanner["plan"]>(async () => ({
+    status: "planned" as const, route: { planningGeneration: 12, routeId: "route_without" as never }, routeGeometryRef: "geo_without" as never,
+    durationSeconds: 900, distanceMeters: 15_000, skipped: { label: "Lunch", savedSeconds, closureChecked: true },
+  }));
+
+  it("can be skipped from the menu", async () => {
+    const plan = without(720);
+    const { store, controller } = await ridden({ plan });
+    await waitFor(() => expect(store.getState().nextStop).not.toBeNull());
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    await act(async () => { fireEvent.click(screen.getByTestId("ride-skip-stop")); });
+    await waitFor(() => expect(store.getState().rerouteMessage).toBe("Lunch skipped · 12 min shorter"));
+    expect(plan.mock.calls[0]![0]).toMatchObject({ skip: { stopId: "stop_lunch" } });
+    expect(left(controller)).toEqual(["stop_check", "stop_coffee"]);
+  });
+
+  it("stay when leaving one out fails", async () => {
+    const { store, controller } = await ridden({ plan: vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const })) });
+    await waitFor(() => expect(store.getState().nextStop).not.toBeNull());
+    await act(async () => { await store.getState().skipStop(store.getState().nextStop!); });
+    expect(store.getState().rerouteError).toBe("Couldn't leave out Lunch right now. Your route is unchanged.");
+    expect(left(controller)).toHaveLength(3);
+  });
+
+  it("can be skipped out loud, after a yes", async () => {
+    const said = ["skip this stop", "yes"];
+    const listen = { available: async () => true, listen: vi.fn(async () => ({ status: "heard" as const, text: said.shift() ?? "" })), stop: vi.fn(), say: vi.fn(async () => undefined) };
+    const plan = without(0);
+    const { store } = await ridden({ plan }, listen);
+    await waitFor(() => expect(store.getState().nextStop).not.toBeNull());
+    const button = await screen.findByTestId("ride-voice");
+    await act(async () => { fireEvent.click(button); });
+    await waitFor(() => expect(store.getState().rerouteMessage).toBe("Lunch skipped · same road"));
+    expect(listen.say).toHaveBeenCalledWith("Skip Lunch?");
   });
 });

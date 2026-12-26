@@ -432,6 +432,7 @@ export function RideFocus({
   const foundMiles = rideCard?.best;
   const miles = useMemo(() => (milesFor === undefined || riddenRideId === null ? undefined : milesFor(riddenRideId, foundMiles)), [milesFor, riddenRideId, foundMiles]);
   const rerouteAvailable = useStore(store, (state) => state.rerouteAvailable);
+  const nextStop = useStore(store, (state) => state.nextStop);
   const rerouteBusy = useStore(store, (state) => state.rerouteBusy);
   const findingStart = useStore(store, (state) => state.findingStart);
   const rerouteMessage = useStore(store, (state) => state.rerouteMessage);
@@ -761,6 +762,8 @@ export function RideFocus({
     noSignal: noSignalRide.noSignal,
     covered: sheetVisible,
     canReroute: rerouteAvailable || navigation?.activity === "free",
+    nextStop,
+    onSkip: (stop) => { void store.getState().skipStop(stop); },
     road: roadAhead,
     roadContext,
     wayHome,
@@ -2031,6 +2034,17 @@ export function RideFocus({
                 }}
               >
                 <span className="og-ride__sheet-row-label">Pause</span>
+              </button>
+            )}
+            {nextStop === null || !rerouteAvailable || navigation?.activity !== "guided" ? null : (
+              <button
+                type="button"
+                className="og-ride__sheet-row"
+                data-testid="ride-skip-stop"
+                disabled={rerouteBusy}
+                onClick={(): void => { setSheetOpen(false); void store.getState().skipStop(nextStop); }}
+              >
+                <span className="og-ride__sheet-row-label">Skip {nextStop.label}</span>
               </button>
             )}
 

@@ -322,6 +322,10 @@ export function RideClient({
         geometry,
         provider: createClientRouteCandidateProvider(),
       }),
+      readRideStops: async (rideId) => {
+        const loaded = await rides.loadRide(rideId);
+        return loaded !== null && loaded.ok ? loaded.document.intent.stops : null;
+      },
       // Its own provider: looking ahead must never cancel a reroute.
       waysOff: createWaysOff({ rides, geometry, provider: createClientRouteCandidateProvider() }),
       // Free Ride offers (#14): shared routes within a ride of here.
