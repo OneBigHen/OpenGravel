@@ -63,3 +63,8 @@
   .og-next__pager .og-next__mi { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .og-next .og-next__pager .og-next__card--wait { animation: none; } }
+/* The ride question, said in words: one field above the choices, filled by typing or the keyboard's own dictation. */
+.og-next__say { margin: 14px 0 4px; }
+.og-next__say input { width: 100%; height: 48px; padding: 0 16px; border: 0; border-radius: var(--og-radius-control); background: var(--og-surface-2); box-shadow: inset 0 0 0 1px var(--og-line); color: var(--og-ink); font: 500 var(--og-text-body)/1.2 var(--og-face-body); }
+.og-next__say input::placeholder { color: var(--og-ink-2); }
+.og-next__say input:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--og-selected-ring); }

@@ -142,6 +142,10 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-26 The ride question takes a sentence (owner: "voice to text on all the stuff"). One field above the
+  choices: "Say or type: 3 hours, twisty, back by 5". The phone's keyboard mic does the listening, and the words
+  are read on the phone into the same Time, Roads and Leave choices, which then show as picked, with one line
+  saying what was understood. Nothing is sent anywhere, and the rider still taps Show rides.
 - 2026-12-25 The sheet’s glass sits on its own background layer. A filter on the sheet itself clipped the map controls in landscape and on desktop. The desktop home pictures now show Where to and the location arrow on the map.
 
 - 2026-12-25 Recovery on the home and Library. Keep a map retry visible, show failed saves and plans in the sheet, and leave saved rides available when the catalog fails. At phone widths a weather warning gives up its sky icon to leave room for Where to.

@@ -7,6 +7,7 @@ import { DEFAULT_RESERVE_MINUTES, loopAskFor, nextClockTime, RESERVE_CHOICES, ST
 import { clockWords, dayWords, toLocalField } from "@/application/planner/leave-time";
 import { formatDuration } from "@/application/planner/measurements";
 import { RIDE_HOURS, ROAD_TASTES, type RoadTaste } from "@/application/planner/ride-set";
+import { readRideWords, understoodWords } from "@/application/planner/ride-words";
 import { Icon } from "@/ui/next/icons";
 import { LeavePicker } from "@/ui/next/LeavePicker";
 
@@ -84,6 +85,26 @@ export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }:
   const leaveMsOf = (leaveAt: string | null): number => (leaveAt === null ? openedMs : Date.parse(leaveAt));
   const leaveMs = leaveMsOf(draft.leaveAt);
   const { homeBy } = draft;
+  const [said, setSaid] = useState("");
+  const [heard, setHeard] = useState<string | null>(null);
+  const [heardFrom, setHeardFrom] = useState("");
+  // Read on the phone itself: the keyboard's own dictation turns speech into the words (#534).
+  const hear = (): void => {
+    const text = said.trim();
+    if (text === "" || text === heardFrom) return;
+    const first = readRideWords(text, openedMs);
+    const words = readRideWords(text, openedMs, sunsetFor(first.leaveAt === undefined ? draft.leaveAt : first.leaveAt));
+    const leaveAt = words.leaveAt === undefined ? draft.leaveAt : words.leaveAt;
+    setDraft({
+      minutes: words.minutes ?? draft.minutes,
+      taste: words.taste ?? draft.taste,
+      leaveAt,
+      // A length said on its own asks for that length; a time to be back said asks for that.
+      homeBy: words.homeBy ?? (words.minutes === undefined && homeBy !== null ? withDeparture(homeBy, leaveMs, leaveMsOf(leaveAt), sunsetFor(leaveAt)) : null),
+    });
+    setHeard(understoodWords(words));
+    setHeardFrom(text);
+  };
   useEffect(() => {
     const dialog = ref.current;
     if (dialog === null) return;
@@ -96,6 +117,11 @@ export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }:
       onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="og-next__ask-body">
         <h2 id="og-next-ask-title" tabIndex={-1} autoFocus>What kind of ride?</h2>
+        <form className="og-next__say" onSubmit={(event) => { event.preventDefault(); hear(); }}>
+          <input type="text" aria-label="Say or type the ride" data-testid="next-ask-say" enterKeyHint="done" autoComplete="off" autoCorrect="on"
+            placeholder="Say or type: 3 hours, twisty, back by 5" value={said} onChange={(event) => setSaid(event.target.value)} onBlur={hear} />
+        </form>
+        {heard === null ? null : <p className="og-next__told" role="status" data-testid="next-ask-heard">{heard}</p>}
         <fieldset className="og-next__choices" data-kind="time">
           <legend>Time</legend>
           {RIDE_HOURS.map((minutes) => (
