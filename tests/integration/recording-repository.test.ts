@@ -24,6 +24,7 @@ import {
   recordingDiscardedEvent,
 } from "@/application/ride-session/ride-session-controller";
 import { asRecordingId } from "@/domain/recording/ids";
+import { movingAverageSpeedMps } from "@/domain/recording/telemetry";
 import { newRideId } from "@/domain/ride/ids";
 import { asRideSessionId } from "@/domain/ride-session/ids";
 import { VNextDatabase } from "@/infrastructure/storage/db";
@@ -388,6 +389,45 @@ describe("recording failures", () => {
     expect(await controller.retry()).toEqual({ outcome: "accepted" });
     expect(controller.snapshot()).toMatchObject({ status: "open", bufferedPointCount: 0 });
     expect(await database.recordingBatches.count()).toBe(1);
+  });
+
+  it("the owner's ride (#535): a failed save twenty seconds after pulling away no longer freezes the numbers", async () => {
+    const database = new VNextDatabase(databaseName());
+    const scheduled: (() => void)[] = [];
+    const controller = createRecordingController({
+      recordingId: asRecordingId("rec_owner-ride"),
+      repository: createRecordingRepository({ database }),
+      schedule: (work) => scheduled.push(work),
+      cancelScheduled: () => undefined,
+    });
+    await controller.start();
+    const METERS_PER_SECOND = 45 * 0.44704;
+    const PARKED = 419; // 6:59, then 0:20 of riding: "7:19 total".
+    const go = (second: number) => controller.append({
+      coordinate: { lon: -75.4, lat: 40 + (Math.max(0, second - PARKED) * METERS_PER_SECOND) / 111_195 },
+      observedAt: at(second), accuracyMeters: 5, speedMps: second <= PARKED ? 0 : METERS_PER_SECOND, pausedDurationMs: 0,
+    });
+    const shown = () => {
+      const { telemetry, summary } = controller.snapshot();
+      return { moving: telemetry.movingMs / 1_000, miles: telemetry.acceptedDistanceMeters / 1609.344, mph: movingAverageSpeedMps(telemetry)! / 0.44704, total: summary.elapsedSeconds };
+    };
+    for (let second = 0; second <= PARKED + 20; second += 1) await go(second);
+    // Exactly the photo: Moving 0:20, 0.2 mi, Average 45, 7:19 total. The four agree; they had only stopped.
+    expect(shown()).toMatchObject({ moving: 20, total: 439 });
+    expect(shown().miles).toBeCloseTo(0.25, 2);
+    expect(shown().mph).toBeCloseTo(45, 0);
+
+    vi.spyOn(database.recordingBatches, "add").mockRejectedValue(new Error("Connection to Indexed Database server lost"));
+    for (let second = PARKED + 21; second <= PARKED + 620; second += 1) await go(second);
+    expect(controller.snapshot().status).toBe("storage-failed");
+    // Ten minutes on, storage still gone: the numbers went on with the ride.
+    expect(shown()).toMatchObject({ moving: 620, total: 1_039 });
+    expect(shown().miles).toBeCloseTo(7.75, 1);
+
+    vi.restoreAllMocks();
+    scheduled.at(-1)!();
+    await vi.waitFor(() => expect(controller.snapshot().bufferedPointCount).toBe(0));
+    await expect(controller.finish()).resolves.toMatchObject({ outcome: "finished", summary: { pointCount: 1_040 } });
   });
 
   it("keeps recording through a failed write and saves every point once storage is back", async () => {

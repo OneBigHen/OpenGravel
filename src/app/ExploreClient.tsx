@@ -29,6 +29,7 @@ import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage
 import { requestApproach } from "@/application/ride-session/approach-request";
 import { pickedDay, waysFor } from "@/application/ride-session/approach-style";
 import { openCatalogRide, saveCatalogRide } from "@/application/explore/ride-this";
+import { askForStop } from "@/ui/next/add-stop";
 import { ExplorePanel } from "@/ui/explore/ExplorePanel";
 import { RouteDetailSkeleton } from "@/ui/explore/RouteDetailSkeleton";
 import { exploreReturnHref, rememberListPosition } from "@/ui/explore/list-position";
@@ -237,7 +238,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
    * planner opens on that line with Start ride already there instead of planning
    * the same ride again. The title is the route's own name.
    */
-  async function openRideFromExplore(entry: CatalogEntry, options: { readonly fromHere?: boolean; readonly fromAfar?: number } = {}): Promise<void> {
+  async function openRideFromExplore(entry: CatalogEntry, options: { readonly fromHere?: boolean; readonly fromAfar?: number; readonly addStop?: boolean } = {}): Promise<void> {
     const garage = garageStorage.read();
     const bike = snapshotOf(activeGarageBike(garage));
     const opened = await openCatalogRide(entry, library, geometryStore, { bike });
@@ -250,6 +251,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
     // "Ride this" from far away: the rider looks at it on the map first, and
     // Start then routes them to the start instead of asking again.
     else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar, ...style });
+    if (options.addStop === true) askForStop();
     router.push("/");
   }
 
@@ -296,7 +298,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
           variants={detailVariants}
           activeBike={bike}
           bikeLimits={bikeLimits}
-          onUse={(entry, useOptions) => openRideFromExplore(entry, useOptions?.fromAfar === undefined ? {} : { fromAfar: useOptions.fromAfar })}
+          onUse={openRideFromExplore}
           onRideToStart={(entry) => openRideFromExplore(entry, { fromHere: true })}
           onSave={saveRide}
           {...(mapboxToken === undefined ? {} : { mapboxToken })}

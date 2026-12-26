@@ -90,7 +90,7 @@ function RideNumbers({ entry, surface }: { readonly entry: CatalogEntry; readonl
   );
 }
 
-export function RidePage({ entry, line, rating = null, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, warning = null, note, farStart = false, problem, approach = null, ways = NO_WAYS, children, overlay }: {
+export function RidePage({ entry, line, rating = null, kind, surface, curves, away, back, backScroll, place = "library", map, stillMap, credit, share, primary, save, warning = null, note, farStart = false, problem, approach = null, stop = null, ways = NO_WAYS, children, overlay }: {
   readonly entry: CatalogEntry;
   readonly line: readonly Coordinate[];
   /** "4.5 of 5 on BestBikingRoads": riders' own rating there, never ours. */
@@ -121,6 +121,8 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   readonly problem: string | null;
   /** "How do you want to get there?" for a start far away (#532). */
   readonly approach?: ReactNode;
+  /** "Add a stop", on the map where the home has its search. */
+  readonly stop?: ReactNode;
   readonly ways?: readonly (readonly Coordinate[])[];
   readonly children: ReactNode;
   readonly overlay: ReactNode;
@@ -168,6 +170,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
       <section ref={sheetRef} className="og-next__sheet" data-side={wide || undefined} aria-label="This ride"
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>
         {map !== null && moved ? <button type="button" className="og-next__round og-next__find" aria-label="Show the whole ride" onClick={() => setMoved(false)}><Icon name="frame" /></button> : null}
+        {stop}
         <div ref={headRef} onPointerDown={onPointerDown}>
           <button type="button" className="og-next__grip" data-testid="ride-page-grip" aria-expanded={level !== "low"} onClick={step}
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}><i /></button>
