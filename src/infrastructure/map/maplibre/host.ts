@@ -196,6 +196,8 @@ const FIT_DURATION_MS = 450;
 const CONTROL_CAMERA_DURATION_MS = 220;
 /** One fix a second: the follow camera glides from one to the next. */
 const FOLLOW_DURATION_MS = 950;
+/** The longest a ride's opening veil waits for the rider's own spot on the map to be drawn. */
+const OPEN_ON_FOLLOW_MAX_MS = 8_000;
 /** Where the rider sits in the open map, from its top: low, to show the road ahead. */
 const FOLLOW_RIDER_HEIGHT = 0.78;
 /** How often a following camera reports its viewport to what loads for it. */
@@ -363,6 +365,7 @@ const RADAR_TILE_SOURCE_ID = "ogv-radar-tiles";
 interface MapLibreMap {
   resize?(): void;
   triggerRepaint?(): void;
+  loaded?(): boolean;
   getCanvas(): HTMLCanvasElement;
   getCanvasContainer(): HTMLElement;
   getBounds(): { toArray(): readonly (readonly [number, number])[] };
@@ -981,6 +984,9 @@ export async function createMapLibreHost(
   /** Unattended recoveries per load (4.0s). */
   let automaticRetries = 0;
   let lostInBackground: HostAttempt | null = null;
+  /** The veil is waiting for the first follow frame ({@link MapHostOptions.openOnFollow}). */
+  let openingOnFollow = options.openOnFollow === true;
+  const openingTimer = openingOnFollow ? setTimeout(() => showOpeningMap(), OPEN_ON_FOLLOW_MAX_MS) : null;
   /** The renderer attempt currently mounted, or `null` while booting or failed. */
   let attempt: HostAttempt | null = null;
   /** The imported renderer module; `null` until — or unless — it arrives. */
@@ -3266,8 +3272,23 @@ export async function createMapLibreHost(
   }
 
   function markPainted(current: HostAttempt): void {
-    if (disposed || attempt !== current || current === lostInBackground) return;
+    if (disposed || attempt !== current || current === lostInBackground || openingOnFollow) return;
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "true");
+  }
+
+  function showOpeningMap(): void {
+    if (!openingOnFollow) return;
+    openingOnFollow = false;
+    if (openingTimer !== null) clearTimeout(openingTimer);
+    // A map with nothing drawn yet keeps the ordinary veil and its ordinary end.
+    if (attempt !== null && status.state === "ready") markPainted(attempt);
+  }
+
+  /** The follow frame's own tiles and the ride's line are in: the ride can open on it. */
+  function onRender(): void {
+    const current = attempt;
+    if (!openingOnFollow || current === null || !current.styleReady || latestFollow === null) return;
+    if (current.map.loaded?.() === true) showOpeningMap();
   }
 
   /** Renderer data arrived: a tile, a source update, or a settled map. */
@@ -3674,6 +3695,7 @@ export async function createMapLibreHost(
     map.on("sourcedata", onSourceData);
     map.on("sourcedataloading", onSourceLoading);
     map.on("idle", onIdle);
+    map.on("render", onRender);
     // A lost context is a failed renderer, not a working one (4.0s).
     map.on("webglcontextlost", onContextLost);
   }
@@ -3751,8 +3773,11 @@ export async function createMapLibreHost(
       latestFollow = { camera, insets: clamped };
       const current = attempt;
       if (current === null || !current.styleReady) return;
-      runFollow(current, camera, clamped, true);
+      // Behind the veil there is nothing to glide across: go straight there.
+      runFollow(current, camera, clamped, !openingOnFollow);
     },
+
+    showOpeningMap,
 
     dispatch(event: InteractionEvent): void {
       if (disposed) return;
@@ -4032,6 +4057,7 @@ export async function createMapLibreHost(
       statusListeners.clear();
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("offline", onDeviceOffline);
+      if (openingTimer !== null) clearTimeout(openingTimer);
       signalWatch.dispose();
       const current = attempt;
       attempt = null;

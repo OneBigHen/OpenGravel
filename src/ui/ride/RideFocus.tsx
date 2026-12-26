@@ -347,6 +347,17 @@ function positionAgeText(ageMs: number | null): string {
   return `Your position from this device's GPS, updated ${Math.round(seconds / 60)} min ago.`;
 }
 
+/** True once `active` has held for `ms` without a break. */
+function useLasting(active: boolean, ms: number): boolean {
+  const [lasts, setLasts] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setTimeout(() => setLasts(true), ms);
+    return () => { window.clearTimeout(timer); setLasts(false); };
+  }, [active, ms]);
+  return lasts;
+}
+
 export function RideFocus({
   openingLine,
   store,
@@ -423,6 +434,7 @@ export function RideFocus({
   const newerVersionReady = useStore(store, (state) => state.newerVersionReady);
   const riderSettings = useStore(store, (state) => state.riderSettings);
   const surfaceReady = status === "ready" && viewModel !== null;
+  const opening = useStore(store, (state) => state.opening);
   const subscribeMusic = useCallback(
     (listener: () => void): (() => void) => spotifyPlayer?.subscribe(listener) ?? ((): void => undefined),
     [spotifyPlayer],
@@ -602,12 +614,9 @@ export function RideFocus({
   const saveWarning = terminal === null ? recordingHud?.saveWarningText ?? null : null;
   // The recorder tries again by itself within seconds, so only trouble that lasts is worth a word at speed.
   const saveTrouble = saveWarning !== null;
-  const [saveTroubleLasts, setSaveTroubleLasts] = useState(false);
-  useEffect(() => {
-    if (!saveTrouble) return;
-    const timer = window.setTimeout(() => setSaveTroubleLasts(true), SAVE_TROUBLE_MS);
-    return () => { window.clearTimeout(timer); setSaveTroubleLasts(false); };
-  }, [saveTrouble]);
+  const saveTroubleLasts = useLasting(saveTrouble, SAVE_TROUBLE_MS);
+  // The same goes for the ride itself: iOS fails the first write after the app was away, and the next one works.
+  const journalTroubleLasts = useLasting(journalWriteFailed, SAVE_TROUBLE_MS);
   const sheetVisible = sheetOpen || sheetHeld;
   /**
    * The end question takes the sheet's place: a row left under it would read as
@@ -820,6 +829,11 @@ export function RideFocus({
     () => (rideCamera === null || !insetsReady ? null : { key: `follow:${rideCamera.token}`, camera: rideCamera.camera }),
     [insetsReady, rideCamera],
   );
+  // The map opens on the rider's own spot, drawn: no region, fly-over or empty road on the way there.
+  const openingHostFactory = useMemo<MapHostFactory>(
+    () => (container, options) => mapHostFactory(container, { ...options, openOnFollow: true }), [mapHostFactory]);
+  const waitsForRider = !surfaceReady || (terminal === null && navigation?.activity !== "paused" && !cameraHeld);
+  useEffect(() => { if (!waitsForRider) hostRef.current?.showOpeningMap?.(); }, [camera, waitsForRider]);
   /** The renderer's handle, kept so the rail moves this map and no other. */
   const onHost = useCallback((host: MapHost | null): void => {
     hostRef.current = host;
@@ -867,7 +881,7 @@ export function RideFocus({
   const mapProps = {
     scene,
     onIntent: onMapIntent,
-    hostFactory: mapHostFactory,
+    hostFactory: openingHostFactory,
     basemap,
     ...(assetBasePath === undefined ? {} : { assetBasePath }),
     // The map turns dark with the screen: Night contrast where the deployment
@@ -1255,6 +1269,10 @@ export function RideFocus({
               <p className="og-ride__maneuver-action" data-testid={trackLeft ? "breadcrumb-off-line" : undefined}>{track.text}</p>
             </>}
           </div>
+        ) : opening !== null ? (
+          <div className="og-ride__maneuver" data-testid="ride-opening" role="status">
+            <p className="og-ride__maneuver-action">{opening === "starting" ? "Starting your ride…" : "Opening ride…"}</p>
+          </div>
         ) : (routeless && guidance.kind === "waiting" && position.tone === "good") || startAlone ? null : (
           <div
             className="og-ride__maneuver"
@@ -1497,7 +1515,7 @@ export function RideFocus({
 
         {!noSignalRide.noSignal || terminal !== null ? null : <RideNoSignalChip kept={noSignalRide.kept !== null} />}
 
-        {journalWriteFailed ? (
+        {journalTroubleLasts ? (
           <div className="og-ride__save-warning" data-testid="ride-journal-warning" role="alert">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.5" />

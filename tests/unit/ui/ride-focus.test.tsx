@@ -294,6 +294,8 @@ async function harness(options: {
   /** The rider pressed Start on the last screen (8 §13), and every state on the way in. */
   readonly handedOff?: boolean;
   readonly earlyMap?: boolean;
+  /** A clock the test moves by hand, for the store only. */
+  readonly clock?: () => string;
   readonly onState?: (state: ReturnType<ReturnType<typeof createRideFocusStore>["getState"]>) => void;
   readonly readRouteLine?: RideFocusStoreOptions["readRouteLine"];
   readonly createNavigationEngine?: RideFocusStoreOptions["createNavigationEngine"];
@@ -331,7 +333,7 @@ async function harness(options: {
     readRouteLine: options.readRouteLine ?? (async () => LINE),
     ...(options.createNavigationEngine === undefined ? {} : { createNavigationEngine: options.createNavigationEngine }),
     ...(options.telemetryFromEngine === undefined ? {} : { telemetryFromEngine: options.telemetryFromEngine }),
-    now: () => instant,
+    now: options.clock ?? ((): string => instant),
     ...(options.riderSettings === undefined ? {} : { riderSettings: options.riderSettings }),
     ...(options.reroutePlanner === undefined ? {} : { reroutePlanner: options.reroutePlanner }),
     ...(options.telemetry === undefined ? {} : { telemetry: options.telemetry }),
@@ -510,7 +512,15 @@ describe("dark chrome and honest states", () => {
 
   it("shows the journal warning even when ride controls are closed", async () => {
     const { store } = await harness({ position: "fresh" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // One failed write that the next one makes good (iOS, back from the background) is not news.
     act(() => store.setState({ journalWriteFailed: true, statusMessage: "Recording is off." }));
+    act(() => vi.advanceTimersByTime(5_000));
+    act(() => store.setState({ journalWriteFailed: false }));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(screen.queryByTestId("ride-journal-warning")).not.toBeInTheDocument();
+    act(() => store.setState({ journalWriteFailed: true }));
+    act(() => vi.advanceTimersByTime(15_000));
 
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
     expect(screen.getByTestId("ride-journal-warning")).toBeVisible();
@@ -1749,6 +1759,18 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.filter((line) => line !== "guided")).toEqual([]);
     expect(screen.queryByTestId("ride-status")).not.toBeInTheDocument();
+  });
+
+  it("says the ride is starting while its first fix is on the way, then says there is none", async () => {
+    let instant = NOW;
+    const { store, tick } = await harness({ handedOff: true, position: "none", clock: () => instant });
+    expect(store.getState().opening).toBe("starting");
+    expect(screen.getByTestId("ride-opening")).toHaveTextContent("Starting your ride…");
+    expect(screen.queryByTestId("ride-maneuver")).not.toBeInTheDocument();
+    instant = new Date(Date.parse(NOW) + 8_000).toISOString();
+    act(() => tick());
+    expect(screen.queryByTestId("ride-opening")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ride-maneuver")).toHaveTextContent("No GPS fix yet");
   });
 
   it("finishes the ride through the two-step stop, and clears the pointer", async () => {

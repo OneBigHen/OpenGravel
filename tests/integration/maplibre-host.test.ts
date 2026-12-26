@@ -2075,6 +2075,41 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
     }
   });
 
+  it("opens a ride on the rider's own spot: the veil stays until that frame is drawn", async () => {
+    const element = container();
+    const host = await createMapLibreHost(element, { ...OPTIONS, openOnFollow: true });
+    const map = currentMap();
+    const loaded = vi.fn(() => false);
+    Object.assign(map, { loaded, easeTo: vi.fn() });
+    map.fire("style.load");
+    map.fire("load");
+    map.fire("idle");
+    expect(element.getAttribute("data-map-painted")).toBe("false");
+    host.followCamera?.({ center: { lat: 40, lon: -75 }, zoom: 16, pitch: 45, bearing: 0 }, { top: 0, right: 0, bottom: 0, left: 0 });
+    // Nothing glides behind the veil.
+    expect((map as unknown as { easeTo: ReturnType<typeof vi.fn> }).easeTo.mock.lastCall?.[0]).toMatchObject({ duration: 0 });
+    map.fire("render");
+    expect(element.getAttribute("data-map-painted")).toBe("false");
+    loaded.mockReturnValue(true);
+    map.fire("render");
+    expect(element.getAttribute("data-map-painted")).toBe("true");
+    host.dispose();
+  });
+
+  it("shows a ride's map as it stands when no follow frame comes", async () => {
+    vi.useFakeTimers();
+    try {
+      const element = container();
+      const host = await createMapLibreHost(element, { ...OPTIONS, openOnFollow: true });
+      currentMap().fire("style.load");
+      currentMap().fire("load");
+      expect(element.getAttribute("data-map-painted")).toBe("false");
+      vi.advanceTimersByTime(8_000);
+      expect(element.getAttribute("data-map-painted")).toBe("true");
+      host.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("rebuilds after a lost WebGL context, restoring the scene and the camera", async () => {
     const element = container();
     const host = await createMapLibreHost(element, OPTIONS);
