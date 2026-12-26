@@ -10,10 +10,13 @@
 import { createPuckImage } from "./puck-image";
 import { emphasisOf, type MapPalette } from "./style";
 
-/** On screen: the size the map draws the same picture at (`PUCK_ICON_SIZE`). */
-const ARROW_PX = 48.6;
-/** The halo's radius, as the map's own (`riderPositionLayers`). */
-const HALO_RADIUS_PX = 26;
+/**
+ * On screen, measured: the tilted map drew its nearer half, where the rider
+ * stands, larger than its own numbers (48.6 and 26). These keep the arrow and its
+ * halo the size riders had.
+ */
+const ARROW_PX = 53.5;
+const HALO_RADIUS_PX = 30;
 
 export interface PuckMarker {
   paint(palette: MapPalette): void;
