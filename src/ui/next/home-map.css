@@ -7,7 +7,7 @@
   .og-next--home .og-layers { top: auto; bottom: calc(var(--og-next-covered, 40%) + 76px); }
   .og-next--home .og-layers__button-label { display: none; } .og-next--home .og-layers__button { width: 52px; height: 52px; background: var(--og-surface); }
   .og-next--home :is(.og-map__zoom, .og-map__dimension, .og-map__flyover), .og-next--home:not([data-sheet="low"]) .og-layers, .og-next--home:is(:has(.og-layers[data-open="true"]), :has(.og-info-card)) :is(.og-next__sheet, .og-next__sheet > *) { visibility: hidden; }
-  .og-next--home[data-sheet="mid"] .og-next__top { opacity: 0; visibility: hidden; }
+  .og-next--home[data-sheet="mid"] .og-next__top { opacity: 0; visibility: hidden; } .og-next--home[data-sheet="mid"] .og-next__resume { top: calc(var(--og-safe-top) + 6px); }
 }
 /* The weather where the ride starts, at the thumb like the rest. A warning is red here, not hidden in the details. */
 .og-next__air { position: absolute; left: 14px; top: -64px; }

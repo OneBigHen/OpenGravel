@@ -662,6 +662,14 @@ test.describe("the redesigned home", () => {
     await start.click();
     await expect(page.getByRole("alert").filter({ hasText: "still open" })).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
+    // Half open, the note about the open ride stands clear of the buttons over the sheet.
+    await page.setViewportSize({ width: 402, height: 800 });
+    if (await page.getByTestId("next-planner").getAttribute("data-sheet") === "low") await page.getByTestId("next-grip").click();
+    await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "mid");
+    await expect.poll(async () => {
+      const [note, to] = await Promise.all([page.getByTestId("next-resume").boundingBox(), page.getByTestId("next-where-open").boundingBox()]);
+      return to!.y - (note!.y + note!.height);
+    }).toBeGreaterThanOrEqual(0);
     await page.getByTestId("next-resume").click();
     await expect(page.getByTestId("ride-focus")).toBeVisible();
   });
