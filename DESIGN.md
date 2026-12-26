@@ -719,6 +719,7 @@ the primary button.
 - 2026-12-25: **On the line is not the same as riding it.** A rider who goes back the way they came is told once, after 100 m, on the card and by voice: "Turn around". Still going back at 480 m, they mean it and get another way. Turned for home before the far end of an out-and-back road, they are simply on their way home.
 - 2026-12-25: **No U-turns in traffic.** A ride that turns round in the road is sent round the block when that costs three minutes or less, and a corner overshot by a few hundred metres is cut off. A U-turn stays only at a stop, or where no other road goes there.
 - 2026-12-26: **A far ride is a whole day.** Once a way there is picked, one more row offers the way back to here, and a single line says when they are at the start, done and back. The ways are drawn quieter than the ride. No way back is planned unless it is picked, and one that cannot be found never stops the ride (#533).
+- 2026-12-26: **Say the ride.** The ride question opens with one line to type or dictate into ("2 hours, some gravel, back by 5"). It is read on the phone by plain rules and sets the very choices below it, so what was understood is seen and one tap fixes it. A stop is only a kind of place until the rider picks a real one. The mic opens the keyboard; the app records no sound (#534).
 
 ## Open proposals
 

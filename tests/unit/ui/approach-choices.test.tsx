@@ -33,7 +33,7 @@ describe("the way to a far ride's start (#532)", () => {
     expect(screen.getByTestId("approach-twisty")).toHaveTextContent("59 mi");
     fireEvent.click(screen.getByTestId("approach-twisty"));
     expect(pickedDay("ridge")).toEqual({ there: "twisty" });
-    expect(screen.getByTestId("approach-open")).toHaveTextContent("There the twisty way");
+    expect(screen.getByTestId("approach-open")).toHaveTextContent("Twisty way there");
   });
 
   it("adds the way back and says what time each part of the day happens (#533)", async () => {

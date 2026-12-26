@@ -70,7 +70,7 @@ function useWays({ id, from, to, styles, bike, wanted, newProvider }: {
 }
 
 /** One quiet row that opens into the ways to pick from. */
-function WayRow({ name, question, summary, open, onOpen, ways, again, picked, onPick, none, at }: {
+function WayRow({ name, question, summary, open, onOpen, ways, again, picked, onPick, none }: {
   readonly name: "approach" | "way-back";
   readonly question: string;
   readonly summary: string;
@@ -82,7 +82,6 @@ function WayRow({ name, question, summary, open, onOpen, ways, again, picked, on
   readonly onPick: (style: ApproachStyle | null) => void;
   /** The words for having no such way, when that may be picked. */
   readonly none?: string;
-  readonly at: (way: Way) => string;
 }) {
   return (
     <>
@@ -99,12 +98,12 @@ function WayRow({ name, question, summary, open, onOpen, ways, again, picked, on
             <li key={way.style}>
               <button type="button" aria-pressed={picked === way.style} data-testid={`${name}-${way.style}`} onClick={() => onPick(way.style)}>
                 <strong>{APPROACH_STYLE_WORDS[way.style]}</strong>
-                <span className="og-approach__nums"><b>{clockLength(way.seconds).value}</b> {clockLength(way.seconds).unit} · <b>{milesOf(way.meters)}</b> mi</span>
-                <span className="og-approach__at">{at(way)}</span>
+                <span><b>{clockLength(way.seconds).value}</b> {clockLength(way.seconds).unit}</span>
+                <span>{milesOf(way.meters)} mi</span>
               </button>
             </li>
           ))}
-          {none === undefined || picked === null ? null : <li><button type="button" data-testid={`${name}-none`} onClick={() => onPick(null)}><strong>{none}</strong></button></li>}
+          {none === undefined || picked === null ? null : <li data-wide><button type="button" data-testid={`${name}-none`} onClick={() => onPick(null)}><strong>{none}</strong></button></li>}
         </ul>
       )}
     </>
@@ -147,8 +146,8 @@ export function ApproachChoices({ entryId, rider, start, end = start, rideSecond
     setOpen(null);
   };
   const clock = (seconds: number): string => new Date(now() + seconds * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  const saying = (words: string, style: ApproachStyle, way: Way | undefined): string =>
-    `${words} ${APPROACH_STYLE_WORDS[style].toLowerCase()} way${way === undefined ? "" : ` · ${lengthOf(way.seconds)} · ${milesOf(way.meters)} mi`}`;
+  const saying = (where: string, style: ApproachStyle, way: Way | undefined): string =>
+    `${APPROACH_STYLE_WORDS[style]} ${where}${way === undefined ? "" : ` · ${lengthOf(way.seconds)} · ${milesOf(way.meters)} mi`}`;
   const doneAt = wayThere === undefined || rideSeconds === null ? null : wayThere.seconds + rideSeconds;
   const backAt = doneAt === null || wayBack === undefined ? null : doneAt + wayBack.seconds;
   const last = backAt ?? doneAt;
@@ -158,13 +157,13 @@ export function ApproachChoices({ entryId, rider, start, end = start, rideSecond
   return (
     <div className="og-approach" data-testid="approach">
       <WayRow name="approach" question="Ways to the start" open={open === "there"} onOpen={() => setOpen(open === "there" ? null : "there")} {...there}
-        summary={day === null ? "How do you want to get there?" : saying("There the", day.there, wayThere)} picked={day?.there ?? null}
-        onPick={(style) => pick(style === null ? null : { ...day, there: style })} at={(way) => `At the start ${clock(way.seconds)}`} />
+        summary={day === null ? "How do you want to get there?" : saying("way there", day.there, wayThere)} picked={day?.there ?? null}
+        onPick={(style) => pick(style === null ? null : { ...day, there: style })} />
       {veryFar && open === "there" ? <p className="og-approach__note">That is a long way, so only the fastest way is planned.</p> : null}
       {day === null ? null : (
         <WayRow name="way-back" question="Ways back to here" open={open === "back"} onOpen={() => setOpen(open === "back" ? null : "back")} {...back}
-          summary={day.back === undefined ? "Add the way back here?" : saying("Back the", day.back, wayBack)} picked={day.back ?? null} none="No way back"
-          onPick={(style) => pick({ there: day.there, ...(style === null ? {} : { back: style }) })} at={(way) => (doneAt === null ? "" : `Back here ${clock(doneAt + way.seconds)}`)} />
+          summary={day.back === undefined ? "Add the way back here?" : saying("way back", day.back, wayBack)} picked={day.back ?? null} none="No way back"
+          onPick={(style) => pick({ there: day.there, ...(style === null ? {} : { back: style }) })} />
       )}
       {wayThere === undefined || open !== null ? null : (
         <p className="og-approach__day" data-testid="approach-day">

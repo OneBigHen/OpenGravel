@@ -34,6 +34,8 @@ export interface JoinRide {
   readonly first: boolean;
   /** The rider's own trip, not a loop the home offered: gas for it is a stop on the way. */
   readonly onTheWay?: boolean;
+  /** The kind of stop already asked for, looked up as it opens. */
+  readonly wanted?: string | undefined;
   readonly onJoin: (place: PlaceMatch) => void;
 }
 
@@ -63,6 +65,7 @@ export function WhereTo({ search, from, saved, roads, ride, onGo, onClose }: {
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [stop, setStop] = useState<{ readonly text: string } | undefined>(undefined);
+  const wanted = useRef(ride?.wanted);
   useEffect(() => {
     const dialog = ref.current;
     if (dialog === null) return;
@@ -70,6 +73,8 @@ export function WhereTo({ search, from, saved, roads, ride, onGo, onClose }: {
     else dialog.setAttribute("open", "");
     // A dialog focuses its first button; the rider came to type.
     dialog.querySelector("input")?.focus({ preventScroll: true });
+    const words = wanted.current;
+    if (words !== undefined) queueMicrotask(() => setStop({ text: words }));
   }, []);
   const near = from ?? search.bias;
   // What the field is asking about: the rides by that name are looked up beside the places.
