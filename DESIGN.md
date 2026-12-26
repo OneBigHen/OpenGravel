@@ -724,6 +724,7 @@ the primary button.
 - 2026-12-26: With a ride on the map the said line changes it ("shorter, more gravel, add coffee"); a stop alone keeps the ride. A saved ride keeps its ways there and back on this phone. They are never shared: the way there starts at the rider's door.
 - 2026-12-26: The said line plans a whole trip ("take me to Hawk Mountain, the curvy way, lunch in Kempton"). A name only fills the place search; the rider picks the real place, then each stop in the order said. Said of the ride there is, only what was said changes, and the button reads "Change the ride" (#534).
 - 2026-12-26: **Ask the ride.** In an app build that can listen, the ride's middle round button is a microphone (Stops stays in the Menu; a phone still has three buttons). It understands a few whole sentences on the phone itself: gas, food or any place, how far, next turn, head home, voice on or off. Anything that would move the route is a question first, on the road-news card and aloud, and only a yes does it (#534).
+- 2026-12-26: The flag ("What stopped you?") shows only while the bike is stopped, so it sits above the ride's other round buttons. In the middle it pushed the microphone up at every light, and a tap meant for one hit the other.
 
 ## Open proposals
 

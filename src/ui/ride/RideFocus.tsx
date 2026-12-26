@@ -1734,6 +1734,8 @@ export function RideFocus({
                   />
                 </div>
               </div>
+              {/* Comes and goes as the bike stops and moves, so it sits above the rest: a thumb on its way to the microphone or Mute still finds it there. */}
+              {roadBlockedRailShown(navigation?.position ?? null) ? <RoadBlockedRailButton state={roadBlocked} /> : null}
               {recenterShown ? (
                 <button
                   type="button"
@@ -1782,7 +1784,6 @@ export function RideFocus({
                   </svg>
                 </button>
               )}
-              {roadBlockedRailShown(navigation?.position ?? null) ? <RoadBlockedRailButton state={roadBlocked} /> : null}
               <button
                 type="button"
                 className="og-ride__rail-button"
