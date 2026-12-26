@@ -101,6 +101,23 @@ describe("route progress continuity", () => {
     expect(restored.distanceAlongMeters).toBeGreaterThan(3_900);
   });
 
+  it("puts a reopened ride back at its own place where the loop leaves and comes home by the same street", () => {
+    // Live 2026-12-26: a 65 mi loop reopened near its start read as nearly home, and adding gas left 2.3 mi of it.
+    const loop: ProgressRoute = {
+      mode: "guided",
+      geometry: [metres(0, 0), metres(3_000, 0), metres(3_000, 3_000), metres(-500, 3_000), metres(-500, 8), metres(400, 8)],
+      maneuvers: [],
+    };
+    const model = buildProgressModel(loop);
+    const total = model.totalDistanceMeters;
+    const reopened = (lastAlongMeters: number): number =>
+      matchRouteProgress(model, fix(300, 60, 0, null), undefined, { justStarted: false, lastAlongMeters }).distanceAlongMeters;
+    expect(reopened(200)).toBeLessThan(400);
+    expect(reopened(total - 200)).toBeGreaterThan(total - 400);
+    // Ridden on with the app closed: where the rider is now counts, not where they were.
+    expect(matchRouteProgress(model, fix(3_000, 1_500, 0, null), undefined, { justStarted: false, lastAlongMeters: 200 }).distanceAlongMeters).toBeCloseTo(4_500, -2);
+  });
+
   it("still finds a rider who starts mid-route, away from the start", () => {
     const loop: ProgressRoute = {
       mode: "guided",

@@ -58,6 +58,7 @@ import { createBrowserRideEnvironment } from "@/infrastructure/ride/browser-ride
 import { createBrowserLeanMotion } from "@/infrastructure/motion/browser-lean-motion";
 import { createBrowserRideSafety } from "@/infrastructure/live/browser-ride-safety";
 import { createFixturePositionSource } from "@/infrastructure/ride/fixture-position-source";
+import { createRideProgressStorage } from "@/infrastructure/storage/ride-progress-storage";
 import { consumeRideHandoff, peekRideHandoff, rideHandoffPreview } from "@/infrastructure/storage/ride-handoff-marker";
 import { createMapLibreHost } from "@/infrastructure/map/maplibre/host";
 import { createHttpPlacesSource } from "@/infrastructure/places/http-places-source";
@@ -420,6 +421,7 @@ export function RideClient({
         const navigationEngine = createRideNavigationEngine({
           session: sessions,
           routeStartsHere,
+          progressMemory: createRideProgressStorage(),
           ...(speech === undefined ? {} : { speech }),
           ...(announceSurface === undefined ? {} : { surfaceVoice: announceSurface }),
           route,

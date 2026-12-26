@@ -52,6 +52,15 @@ export interface ResolvedNavigationRoute extends ProgressRoute {
   readonly binding?: SessionRouteBinding | null;
 }
 
+/** Where on its route an open ride was last seen, kept while the app is closed. */
+export interface RideProgressMemory {
+  read(sessionId: string, routeId: string): number | null;
+  write(sessionId: string, routeId: string, alongMeters: number): void;
+}
+
+/** Remembered again once this much further along (or back). */
+const REMEMBER_EVERY_METERS = 100;
+
 export interface RideNavigationEngineOptions {
   readonly session: RideSessionController;
   /** `null` is valid for Free Ride: GPS continues without route progress. */
@@ -69,6 +78,8 @@ export interface RideNavigationEngineOptions {
   readonly onSessionFix?: (fix: PositionFix, state: RideSessionState) => void;
   /** The route was just planned from where the rider is (a reroute, a way home), not reopened. */
   readonly routeStartsHere?: boolean;
+  /** So a ride that is reopened, or resumed after a pause, picks up at its own place on the route. */
+  readonly progressMemory?: RideProgressMemory;
   /** Receipt clock for journal events; GPS observation time stays on the fix. */
   readonly now?: () => string;
 }
@@ -153,6 +164,8 @@ export function createRideNavigationEngine(
   let toldToTurnAround = false;
   const now = options.now ?? ((): string => new Date().toISOString());
   let frame: ProgressFrame | null = null;
+  /** How far along the route the rider was last seen on it; `null` before that is known. */
+  let remembered: number | null = null;
   let status: RideNavigationEngineState["status"] = "idle";
   let message: string | null = null;
   /** Why turn guidance is off while the ride keeps tracking; `null` when usable. */
@@ -296,7 +309,15 @@ export function createRideNavigationEngine(
     // ride restored deep into a loop must not snap back to the opening leg.
     const sinceStartMs = Date.parse(fix.observedAt) - Date.parse(navigation.startedAt);
     const justStarted = options.routeStartsHere === true || !Number.isFinite(sinceStartMs) || sinceStartMs < JUST_STARTED_MS;
-    const matchedFrame = matchRouteProgress(model, fix, frame ?? undefined, { justStarted });
+    const route = navigation.plan.route;
+    if (frame === null && route !== null) remembered = options.progressMemory?.read(navigation.sessionId, route.routeId) ?? null;
+    // Never seen on this route yet, however long ago Start was: still on the way to its start.
+    const unseen = options.progressMemory !== undefined && route !== null && remembered === null;
+    const matchedFrame = matchRouteProgress(model, fix, frame ?? undefined, { justStarted: justStarted || unseen, lastAlongMeters: remembered });
+    if (route !== null && matchedFrame.offRouteState === "on-route" && (remembered === null || Math.abs(matchedFrame.distanceAlongMeters - remembered) >= REMEMBER_EVERY_METERS)) {
+      remembered = matchedFrame.distanceAlongMeters;
+      options.progressMemory?.write(navigation.sessionId, route.routeId, remembered);
+    }
     frame = sourceOffRoute === null
       ? matchedFrame
       : {
