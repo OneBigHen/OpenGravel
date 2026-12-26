@@ -24,6 +24,10 @@ public class OpenGravelListenPlugin: CAPPlugin, CAPBridgedPlugin {
     /// iOS's own "No speech detected" (kAFAssistantErrorDomain): silence, not a fault.
     private static let nothingSaid = 1110
 
+    /// iOS closes an app that asks for the microphone without saying why, so a build missing those words can't listen.
+    private static let mayAsk = ["NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"]
+        .allSatisfy { Bundle.main.object(forInfoDictionaryKey: $0) != nil }
+
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     /// The sentence being heard; touched on the main queue only.
     private var hearing: Hearing?
@@ -52,14 +56,14 @@ public class OpenGravelListenPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func isAvailable(_ call: CAPPluginCall) {
-        call.resolve(["available": recognizer?.supportsOnDeviceRecognition == true])
+        call.resolve(["available": Self.mayAsk && recognizer?.supportsOnDeviceRecognition == true])
     }
 
     @objc func listen(_ call: CAPPluginCall) {
         let seconds = min(15, max(2, call.getDouble("maxSeconds") ?? 6))
         let phrases = call.getArray("phrases", String.self) ?? []
         DispatchQueue.main.async {
-            guard self.recognizer?.supportsOnDeviceRecognition == true else {
+            guard Self.mayAsk, self.recognizer?.supportsOnDeviceRecognition == true else {
                 call.reject("Speech can't be recognised on this phone.", "unavailable")
                 return
             }
@@ -140,7 +144,7 @@ public class OpenGravelListenPlugin: CAPPlugin, CAPBridgedPlugin {
         hearing.before = (session.category, session.mode, session.categoryOptions)
         do {
             // The helmet's own microphone when there is one; music goes quiet meanwhile.
-            try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .allowBluetooth, .defaultToSpeaker])
+            try session.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .allowBluetoothHFP, .defaultToSpeaker])
             try session.setActive(true, options: .notifyOthersOnDeactivation)
             let engine = AVAudioEngine()
             let input = engine.inputNode
