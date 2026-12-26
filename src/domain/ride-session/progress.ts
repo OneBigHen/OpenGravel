@@ -342,12 +342,30 @@ const FIRST_FIX_START_LEAN_MAX = 60;
  */
 const LEAVING_START_METERS = 1_000;
 const NOT_THERE_YET_PENALTY = 1_000;
+/** The same for a rider still where the ride last saw them, further on; less sure, as they may have ridden on unseen. */
+const ELSEWHERE_PENALTY = 200;
 
-function firstFixLean(routeDistanceMeters: number, fromStartMeters: number | null): number {
-  if (fromStartMeters === null) return 0;
-  const lean = Math.min(Math.max(0, routeDistanceMeters) * 0.01, FIRST_FIX_START_LEAN_MAX);
-  const reachable = 500 + fromStartMeters * 3;
-  return fromStartMeters <= LEAVING_START_METERS && routeDistanceMeters > reachable ? lean + NOT_THERE_YET_PENALTY : lean;
+/** Where the rider most likely still is, when no recent fix says: the start, or where the ride last saw them. */
+interface LastPlace {
+  readonly alongMeters: number;
+  /** From there to this fix. */
+  readonly awayMeters: number;
+}
+
+function lastPlace(model: ProgressModel, fix: PositionFix, alongMeters: number): LastPlace {
+  const segment = model.segments.find((entry) => entry.startDistanceMeters + entry.lengthMeters >= alongMeters) ?? model.segments.at(-1)!;
+  const share = Math.max(0, Math.min(1, (alongMeters - segment.startDistanceMeters) / segment.lengthMeters));
+  const { start, finish } = segment;
+  return { alongMeters, awayMeters: haversine({ lon: start.lon + (finish.lon - start.lon) * share, lat: start.lat + (finish.lat - start.lat) * share }, fix.coordinate) };
+}
+
+function firstFixLean(routeDistanceMeters: number, last: LastPlace | null): number {
+  if (last === null) return 0;
+  const moved = Math.abs(routeDistanceMeters - last.alongMeters);
+  const lean = Math.min(moved * 0.01, FIRST_FIX_START_LEAN_MAX);
+  const reachable = 500 + last.awayMeters * 3;
+  if (last.awayMeters > LEAVING_START_METERS || moved <= reachable) return lean;
+  return lean + (last.alongMeters <= LEAVING_START_METERS ? NOT_THERE_YET_PENALTY : ELSEWHERE_PENALTY);
 }
 
 /** Riding against the line this squarely is not riding that part of it. */
@@ -361,7 +379,7 @@ function bestProjection(
   model: ProgressModel,
   fix: PositionFix,
   previous: ProgressFrame | undefined,
-  firstFix = false,
+  lastAlongMeters: number | null = null,
 ): { readonly projection: Projection; readonly ambiguous: boolean; readonly againstDegrees: number | null } {
   if (model.segments.length === 0) throw new InvalidProgressRouteError();
   const heading =
@@ -373,7 +391,7 @@ function bestProjection(
   const useHeading =
     heading !== null &&
     ((fix.speedMps ?? 0) >= 1.5 || (fix.speedMps === null && measuredMovement >= 5));
-  const fromStart = firstFix ? haversine(model.geometry[0]!, fix.coordinate) : null;
+  const last = lastAlongMeters === null ? null : lastPlace(model, fix, lastAlongMeters);
   const leap = previous === undefined ? Infinity
     : previous.distanceAlongMeters + Math.max(LEAVING_START_METERS, measuredMovement * 4);
   const segmentIndices = new Set(model.unindexedSegmentIndices);
@@ -422,7 +440,7 @@ function bestProjection(
           projected.distanceMeters +
           headingPenalty +
           continuityPenalty(projected.routeDistanceMeters, fix, previous) +
-          firstFixLean(projected.routeDistanceMeters, fromStart),
+          firstFixLean(projected.routeDistanceMeters, last),
       };
     })
     .sort((first, second) => first.score - second.score);
@@ -546,6 +564,8 @@ export interface MatchProgressOptions {
    * where the rider is, mid-ride, passes `true`. Default `true`.
    */
   readonly justStarted?: boolean;
+  /** How far along this ride was last seen, for a first fix after the app was closed or the ride paused. */
+  readonly lastAlongMeters?: number | null;
 }
 
 /** Match one fix without mutating either the model or the previous frame. */
@@ -559,7 +579,9 @@ export function matchRouteProgress(
   const continuity = previous !== undefined && Number.isFinite(gapMs) && gapMs > CONTINUITY_MAX_GAP_MS
     ? undefined
     : previous;
-  const { projection, ambiguous, againstDegrees } = bestProjection(model, fix, continuity, previous === undefined && options.justStarted !== false);
+  const lastAlongMeters = continuity !== undefined ? null
+    : previous?.distanceAlongMeters ?? options.lastAlongMeters ?? (options.justStarted !== false ? 0 : null);
+  const { projection, ambiguous, againstDegrees } = bestProjection(model, fix, continuity, lastAlongMeters);
   const total = model.totalDistanceMeters;
   const distanceAlongMeters = Math.max(0, Math.min(total, projection.routeDistanceMeters));
   const accuracy = fix.accuracyMeters ?? 30;

@@ -422,3 +422,40 @@ describe("a rider who turned round on their own ride", () => {
     }
   });
 });
+
+describe("a ride reopened long after Start", () => {
+  /** Out along a street, round, and home by the same street. */
+  const loop = (binding: Parameters<typeof routeFor>[0]): ResolvedNavigationRoute => ({
+    ...routeFor(binding, "instr_loop"),
+    geometry: [[0, 0], [3_000, 0], [3_000, 3_000], [-500, 3_000], [-500, 8], [400, 8]].map(([east, north]) => ({
+      lon: START_LON + east! / METERS_PER_DEGREE_LON, lat: LAT + north! / 111_195,
+    })),
+  });
+
+  it("goes on from the place it was at, and one never yet on its route is still at the start", async () => {
+    const { time, bindingA, controller, positions } = await guidedRide();
+    const kept = new Map<string, number>();
+    const progressMemory = {
+      read: (sessionId: string, routeId: string) => kept.get(`${sessionId} ${routeId}`) ?? null,
+      write: (sessionId: string, routeId: string, along: number) => { kept.set(`${sessionId} ${routeId}`, along); },
+    };
+    const open = async (eastMeters: number, northMeters: number, heading: number): Promise<number> => {
+      const engine = createRideNavigationEngine({ session: controller, route: loop(bindingA), positionSource: positions.source, progressMemory, now: time.now });
+      await engine.start();
+      time.advance(1_000);
+      positions.fix(eastMeters, time.now(), northMeters, heading);
+      const left = engine.snapshot().frame!.distanceRemainingMeters;
+      await engine.stop();
+      return left;
+    };
+    time.advance(40 * 60_000);
+    expect(await open(200, 60, 270)).toBeGreaterThan(12_000);
+    expect(await open(300, 0, 90)).toBeGreaterThan(12_000);
+    time.advance(40 * 60_000);
+    expect(await open(300, 6, 270)).toBeGreaterThan(12_000);
+    // Seen again on the last street, home is what is left.
+    expect(await open(-500, 1_500, 180)).toBeLessThan(3_000);
+    time.advance(40 * 60_000);
+    expect(await open(100, 6, 90)).toBeLessThan(1_000);
+  });
+});

@@ -11,6 +11,7 @@ import { deleteOfflineRegionDatabase } from "@/infrastructure/offline/region-dow
 import { deleteRidePackDatabase } from "@/infrastructure/offline/ride-pack-stores";
 import { PLACE_NAME_STORAGE_KEY } from "@/infrastructure/storage/place-name-storage";
 import { RIDE_FOCUS_POINTER_KEY } from "@/infrastructure/storage/ride-focus-pointer";
+import { RIDE_PROGRESS_STORAGE_KEY } from "@/infrastructure/storage/ride-progress-storage";
 import { HOME_LOCATION_STORAGE_KEY } from "@/infrastructure/storage/home-location-storage";
 import { RIDER_SETTINGS_STORAGE_KEY } from "@/infrastructure/storage/rider-settings-storage";
 import { FREE_RIDE_TELEMETRY_STORAGE_KEY } from "@/infrastructure/storage/free-ride-telemetry-storage";
@@ -40,6 +41,7 @@ export const LOCAL_DATA_STORAGE_KEYS = [
   TELEMETRY_CONSENT_STORAGE_KEY,
   BOOTSTRAP_POINTER_KEY,
   RIDE_FOCUS_POINTER_KEY,
+  RIDE_PROGRESS_STORAGE_KEY,
   HOME_LOCATION_STORAGE_KEY,
   DRAFT_DIRTY_STORAGE_KEY,
   PLACE_NAME_STORAGE_KEY,
