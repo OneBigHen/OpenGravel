@@ -723,6 +723,7 @@ the primary button.
 - 2026-12-26: "Add a stop" floats on a Library ride's map exactly where the home has "Where to?", and opens the same search on "Stop on this ride". The picked ways there and back stay with the ride.
 - 2026-12-26: With a ride on the map the said line changes it ("shorter, more gravel, add coffee"); a stop alone keeps the ride. A saved ride keeps its ways there and back on this phone. They are never shared: the way there starts at the rider's door.
 - 2026-12-26: The said line plans a whole trip ("take me to Hawk Mountain, the curvy way, lunch in Kempton"). A name only fills the place search; the rider picks the real place, then each stop in the order said. Said of the ride there is, only what was said changes, and the button reads "Change the ride" (#534).
+- 2026-12-26: **Ask the ride.** In an app build that can listen, the ride's middle round button is a microphone (Stops stays in the Menu; a phone still has three buttons). It understands a few whole sentences on the phone itself: gas, food or any place, how far, next turn, head home, voice on or off. Anything that would move the route is a question first, on the road-news card and aloud, and only a yes does it (#534).
 
 ## Open proposals
 

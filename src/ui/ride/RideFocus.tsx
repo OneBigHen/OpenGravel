@@ -127,6 +127,8 @@ import { RideDetour } from "@/ui/ride/RideDetour";
 import { RideOpeningStatus } from "@/ui/ride/RideOpening";
 import { RoadBlockedMenuRow, RoadBlockedOverlay, RoadBlockedRailButton, RoadBlockedToast, roadBlockedRailShown, useRoadBlocked } from "@/ui/ride/RoadBlocked";
 import { RideStopSearch } from "@/ui/ride/RideStopSearch";
+import { RideVoiceButton, RideVoiceCard, useRideVoice } from "@/ui/ride/RideVoice";
+import type { RideListenPort } from "@/application/ride-session/ride-voice";
 import { RideFuelLine } from "@/ui/ride/RideFuelLine";
 import "./ride-curve.css";
 
@@ -189,6 +191,8 @@ export interface RideFocusProps {
   readonly discoverSource?: RideInterestDiscoverSource;
   /** Optional native Spotify App Remote player; absent in browsers/PWAs. */
   readonly spotifyPlayer?: SpotifyPlayerPort;
+  /** The phone's own ears, for asking the ride out loud; absent in browsers and older app builds. */
+  readonly listen?: RideListenPort | undefined;
   /** Live location sharing and crash detection; absent where not composed. */
   readonly safety?: RideSafety;
   /** Asks for motion access from the Share tap (iOS gates it on a gesture). */
@@ -367,6 +371,7 @@ export function RideFocus({
   placesSource,
   mapLayersSource,
   placeSearch,
+  listen,
   discoverSource,
   spotifyPlayer,
   safety,
@@ -744,6 +749,24 @@ export function RideFocus({
     keptHomes: noSignalRide.stored?.waysHome, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
+  const voice = useRideVoice({
+    listen: terminal === null ? listen : undefined,
+    search: placeSearch,
+    guided: navigation?.activity === "guided",
+    line: availableRouteLine,
+    position: navigation?.position ?? null,
+    alongMeters,
+    secondary: viewModel?.secondary ?? null,
+    guidance: viewModel?.guidance ?? null,
+    noSignal: noSignalRide.noSignal,
+    covered: sheetVisible,
+    canReroute: rerouteAvailable || navigation?.activity === "free",
+    road: roadAhead,
+    roadContext,
+    wayHome,
+    onGo: (place) => { void store.getState().navigateTo({ coordinate: place.coordinate, label: place.name }); },
+    onHome: (way) => { void (way === null ? store.getState().headHome() : store.getState().takeWayOff(way)); },
+  });
   const rideInterest = useRideInterest({
     discoverSource,
     mapLayersSource,
@@ -1599,7 +1622,9 @@ export function RideFocus({
           no, so there is no "Later". A critical alert outranks an optional road,
           and so does the open menu.
         */}
-        {rideOffer !== null && !sheetVisible && terminal === null && alert === null ? (
+        {voice.card !== null && !sheetVisible && terminal === null ? (
+          <RideVoiceCard voice={voice} />
+        ) : rideOffer !== null && !sheetVisible && terminal === null && alert === null ? (
           <RideOfferCard
             key={rideOffer.id}
             summary={rideOffer.summary}
@@ -1738,8 +1763,8 @@ export function RideFocus({
                   </svg>
                 </button>
               )}
-              {/* Gas, food and anywhere along the rest of the route. */}
-              {!rerouteAvailable || navigation?.activity !== "guided" ? null : (
+              {/* Gas, food and anywhere along the rest of the route: asked out loud where the phone can listen, and in the Menu always. */}
+              {voice.ready ? <RideVoiceButton voice={voice} /> : !rerouteAvailable || navigation?.activity !== "guided" ? null : (
                 <button
                   type="button"
                   className="og-ride__rail-button"
