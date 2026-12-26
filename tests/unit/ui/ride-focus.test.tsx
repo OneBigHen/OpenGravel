@@ -3948,6 +3948,8 @@ describe("asking the ride out loud", () => {
     act(() => store.setState({ navigateTo }));
     await ask();
     expect(await screen.findByTestId("ride-voice-title")).toHaveTextContent("Didn't catch that");
+    // What it heard is said back: misheard, or not something it can do.
+    expect(screen.getByTestId("ride-voice-text")).toHaveTextContent("Heard “yes”.");
     expect(navigateTo).not.toHaveBeenCalled();
   });
 

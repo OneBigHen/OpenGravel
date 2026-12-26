@@ -40,9 +40,11 @@ const EXACT: readonly (readonly [RegExp, Exclude<RideRequest["kind"], "find" | "
 
 const FIND = /^(?:(?:can you |could you |please )?(?:find|find me|look for|search for|show me|get me to|take me to|go to|navigate to|wheres|where is|how far is|how far to|how far is it to|i need|i want|we need|stop for|stop at)(?: me)?) (?:to )?(?:the |a |an |some |any )?(?:(?:nearest|closest|next) )?(.+?)(?: (?:near me|nearby|near here|around here|close by|on the way|along the way|ahead|please))*$/;
 
-/** The rider's words without case, punctuation or a leading "hey". */
+/** The rider's words without case, punctuation, a leading "hey" or a "please". */
 function plain(words: string): string {
-  return words.normalize("NFKD").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").replace(/^ ?(hey|hi|ok|okay|um|uh|and) (?=\S)/, "").trim();
+  return words.normalize("NFKD").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").replace(/^ ?(hey|hi|ok|okay|um|uh|and) (?=\S)/, "").trim()
+    // Good manners change nothing about what is asked.
+    .replace(/^(please |((can|could|would) you|lets|let us|i want to|i wanna) (please )?(?=(skip|leave out|mute|unmute|find|repeat|say)\b))/, "").replace(/(?<=\S) please$/, "");
 }
 
 export function rideRequest(words: string): RideRequest {

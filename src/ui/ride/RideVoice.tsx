@@ -30,6 +30,8 @@ const QUESTION_MS = 25_000;
 /** With no answer from the place search by then, there is no signal worth waiting for. Shorter than a card stays. */
 const SEARCH_MS = 8_000;
 
+/** More than this of a misheard sentence is not worth reading on a bike. */
+const HEARD_MOST = 40;
 const TRY = "Try “find gas”, “how far”, “next turn” or “head home”.";
 
 interface VoiceCard {
@@ -210,7 +212,9 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
       }
       case "unknown": break;
     }
-    return { title: words === "" ? "Didn't hear anything" : "Didn't catch that", text: TRY };
+    // Said back, so a rider knows whether they were misheard or asked for something it cannot do.
+    const heard = words.trim();
+    return heard === "" ? { title: "Didn't hear anything", text: TRY } : { title: "Didn't catch that", text: `Heard “${heard.length > HEARD_MOST ? `${heard.slice(0, HEARD_MOST).trimEnd()}…` : heard}”. ${TRY}` };
   };
 
   /** One sentence in, one answer out; a question is listened to again by itself, once. */
