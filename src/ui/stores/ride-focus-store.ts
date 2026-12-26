@@ -466,6 +466,8 @@ export interface RideFocusStoreOptions {
       readonly loopMinutes?: number;
       /** `loop` mode: shaping through these points (a loop's rest, a shared route). */
       readonly rejoin?: readonly Coordinate[];
+      /** `head-home`: the way home the rider picked on a far ride's page (#533). */
+      readonly style?: "fastest" | "twisty" | "gravel";
     }): Promise<ReturnPlanResult>;
   };
   /** The numbers of a way home, without planning one to ride. */

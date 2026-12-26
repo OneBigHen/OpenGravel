@@ -60,6 +60,8 @@ export function createReturnPlanner(deps: {
     readonly loopMinutes?: number;
     /** `loop` mode, re-planning: shaping through the rest of the loop. */
     readonly rejoin?: readonly Coordinate[];
+    /** `head-home`: the way home the rider picked on a far ride's page (#533). */
+    readonly style?: "fastest" | "twisty" | "gravel";
   }
   type Routed = { readonly status: "routed"; readonly chosen: ProviderCandidate; readonly planningGeneration: number };
 
@@ -81,6 +83,7 @@ export function createReturnPlanner(deps: {
       via: input.via,
       loopMinutes: input.loopMinutes,
       rejoin: input.rejoin,
+      style: input.style,
     });
     if (!built.ok) return { status: "unavailable", reason: "invalid-target" };
     const planningGeneration = ++generation;

@@ -45,6 +45,27 @@ describe("createReturnPlanner", () => {
     if (result.status === "planned") expect(await geometry.get(result.routeGeometryRef)).toMatchObject({ payload: { coordinates: [{ lon: -77, lat: 40 }, { lon: -76.8, lat: 40.1 }] } });
   });
 
+  it("asks for the picked way home: twisty asks for curvy roads (#533)", async () => {
+    let request: ProviderRouteRequest | null = null;
+    const provider = {
+      beginAttempt: vi.fn(),
+      candidates: vi.fn(async (next: ProviderRouteRequest) => {
+        request = next;
+        return { candidates: [{ providerId: "api", profile: "motorcycle", geometry: [{ lon: -77, lat: 40 }, { lon: -77.2, lat: 40.2 }], distanceMeters: 30_000, durationSeconds: 1_800, providerMetadata: { candidateId: "route_home", bestRide: true } }] };
+      }),
+    };
+    const planner = createReturnPlanner({
+      rides: { loadRide: vi.fn(async () => ({ ok: true as const, document })) } as never,
+      geometry: createMemoryGeometryStore(), provider, now: () => "2026-09-22T12:01:00.000Z",
+    });
+    const result = await planner.plan({
+      navigation, target: { kind: "saved-home", coordinate: { lon: -77.2, lat: 40.2 }, label: "Home" },
+      mode: "head-home", style: "twisty", signal: new AbortController().signal,
+    });
+    expect(result).toMatchObject({ status: "planned" });
+    expect(request).toMatchObject({ destination: { lon: -77.2, lat: 40.2 }, options: { roadCharacter: "curvy" } });
+  });
+
   it("plans the same lower-workload return from an active guided ride", async () => {
     const geometry = createMemoryGeometryStore();
     const provider = {
