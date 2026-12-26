@@ -80,6 +80,12 @@ export interface RideDocumentState {
   readonly keepMyCopy: () => Promise<void>;
   /** Re-attempts the latest failed checkpoint without pretending export exists. */
   readonly retrySave: () => void;
+  /**
+   * Checks the phone really holds this version of the ride, and saves it again if
+   * not. A ride under way reads the stored copy to reroute or add a stop, so one
+   * that never landed would refuse both for the whole ride.
+   */
+  readonly ensureSaved: () => Promise<void>;
   /** The one mutation entry; wraps the domain reducer and surfaces its result. */
   readonly dispatch: (command: RideCommand) => RideCommandResult;
   /**
@@ -271,6 +277,16 @@ export function createRideDocumentStore(
     },
 
     retrySave: (): void => {
+      retryCheckpoint?.();
+    },
+
+    async ensureSaved(): Promise<void> {
+      if (repository === null) return;
+      const { rideId } = store.getState().document;
+      const stored = await repository.loadRide(rideId).catch(() => null);
+      const { document } = store.getState();
+      if (document.rideId !== rideId) return;
+      if (stored !== null && stored.ok && stored.document.revision >= document.revision) return;
       retryCheckpoint?.();
     },
 

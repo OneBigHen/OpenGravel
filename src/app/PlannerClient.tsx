@@ -365,6 +365,8 @@ export function PlannerClient({
         read.status === "found" && read.pointer.rideId === request.rideId
           ? read.pointer.sessionId
           : null;
+      // Never in the way of Start: it goes on while the phone checks.
+      if (rideDocumentStore.getState().document.rideId === request.rideId) void rideDocumentStore.getState().ensureSaved();
       const outcome = await startRideFromHandoff({
         controller: rideSessions.controller,
         pointer: rideSessions.pointer,
@@ -388,7 +390,7 @@ export function PlannerClient({
       }
       return outcome;
     },
-    [geometryStore, planningSessionStore, recordingWorkflow, rideInProgress, rideSessions, router, startTurns],
+    [geometryStore, planningSessionStore, recordingWorkflow, rideDocumentStore, rideInProgress, rideSessions, router, startTurns],
   );
   const recordRide = useCallback(
     async (document: RideDocument) => {
