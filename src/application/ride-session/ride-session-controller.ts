@@ -318,10 +318,21 @@ export function createRideSessionController(
     return "durable";
   }
 
+  /**
+   * Phones set their clock back when they hear the right time again. What happens now still
+   * comes after what already happened: otherwise Resume, Finish and every GPS fix would be
+   * refused as out of order until the clock caught up, on a ride that said "Ride paused".
+   */
+  function inOrder(event: RideSessionEvent): RideSessionEvent {
+    if (state === null || event.type === "session.started" || !(Date.parse(event.at) < Date.parse(state.updatedAt))) return event;
+    return { ...event, at: state.updatedAt };
+  }
+
   async function applyEvent(
-    event: RideSessionEvent,
+    asked: RideSessionEvent,
     routePointer?: RideFocusPointer,
   ): Promise<RideSessionCommandResult> {
+    const event = inOrder(asked);
     if (disposed) {
       return { outcome: "rejected", code: "no-session", message: "the ride-session controller is disposed", state, persistence: "unsaved" };
     }

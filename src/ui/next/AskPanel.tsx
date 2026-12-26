@@ -69,9 +69,16 @@ function BackBy({ home, leaveMs, sunset, onChange }: {
   );
 }
 
+/** The next length on the list, shorter or longer; the same one at the end of it. */
+function nextLength(minutes: number, way: "shorter" | "longer"): number {
+  return (way === "longer" ? RIDE_HOURS.find((each) => each > minutes) : [...RIDE_HOURS].reverse().find((each) => each < minutes)) ?? minutes;
+}
+
 /** The one question the home asks: how long, and what kind of road. */
-export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }: {
+export function AskPanel({ ask, changing = false, sunsetFor, onAsk, onDraw, onFreeRide, onClose }: {
   readonly ask: RideAsk;
+  /** There is a ride already: the words may change it ("shorter", "more gravel"). */
+  readonly changing?: boolean;
   /** Sunset on the day a ride leaves (`null` is now), or `null` when that is not known. */
   readonly sunsetFor: (leaveAt: string | null) => string | null;
   readonly onAsk: (ask: RideAsk) => void;
@@ -98,9 +105,10 @@ export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }:
     const dark = heard.backBy !== "dark" ? null : sunsetFor(leaveAt);
     const back = heard.backBy === undefined || (heard.backBy === "dark" && dark === null) ? null
       : { at: dark ?? heard.backBy, ...(dark === null ? {} : { dark: true as const }), stopMinutes: heard.stop === undefined ? 0 : ONE_STOP_MINUTES, reserveMinutes: DEFAULT_RESERVE_MINUTES, ...(heard.minutes === undefined ? {} : { rideMinutes: heard.minutes }) };
+    const minutes = heard.minutes ?? (heard.length === undefined ? ask.minutes : nextLength(ask.minutes, heard.length));
     setDraft({
-      minutes: heard.minutes ?? ask.minutes, taste: heard.taste ?? ask.taste, leaveAt, stop: heard.stop,
-      homeBy: back ?? (heard.minutes !== undefined || ask.homeBy === null ? null : withDeparture(ask.homeBy, leaveMsOf(ask.leaveAt), leaveMsOf(leaveAt), sunsetFor(leaveAt))),
+      minutes, taste: heard.taste ?? (heard.gravel === "less" ? (ask.taste === "dirt" ? "mixed" : "curvy") : ask.taste), leaveAt, stop: heard.stop,
+      homeBy: back ?? (heard.minutes !== undefined || heard.length !== undefined || ask.homeBy === null ? null : withDeparture(ask.homeBy, leaveMsOf(ask.leaveAt), leaveMsOf(leaveAt), sunsetFor(leaveAt))),
     });
   };
   const understood = said.trim() === "" ? null : [
@@ -120,7 +128,7 @@ export function AskPanel({ ask, sunsetFor, onAsk, onDraw, onFreeRide, onClose }:
       <div className="og-next__ask-body">
         <h2 id="og-next-ask-title" tabIndex={-1} autoFocus>What kind of ride?</h2>
         <div className="og-next__say">
-          <input ref={field} type="text" enterKeyHint="done" autoComplete="off" aria-label="Say or type the ride you want" data-testid="next-say" placeholder="2 hours, some gravel, back by 5" value={said}
+          <input ref={field} type="text" enterKeyHint="done" autoComplete="off" aria-label="Say or type the ride you want" data-testid="next-say" placeholder={changing ? "Shorter, more gravel, add coffee" : "2 hours, some gravel, back by 5"} value={said}
             onChange={(event) => say(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} />
           <button type="button" aria-label="Talk: opens the keyboard, then tap its microphone" onClick={() => field.current?.focus()}><Icon name="mic" /></button>
         </div>

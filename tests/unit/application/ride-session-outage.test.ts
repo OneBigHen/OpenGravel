@@ -145,3 +145,21 @@ describe("storage slower than the GPS (live QA 2026-12-22)", () => {
     expect(reopened).toMatchObject({ status: "restored", droppedEvents: [], state: { position: { observedAt: at(300) } } });
   });
 });
+
+describe("a phone whose clock is set back mid-ride", () => {
+  it("still resumes, follows the rider and comes back in one piece", async () => {
+    const real = createRideSessionRepository({ databaseName: "clock-set-back" });
+    let clock = 10;
+    const live = createRideSessionController({ repository: real, now: () => at(clock) });
+    const { sessionId } = (await live.start({ activity: "free", rideId: newRideId(), rideRevision: 1, at: at(10) })).state!;
+    await live.dispatch(sessionPausedEvent(at(10), "interruption"));
+    clock = 7;
+    expect((await live.dispatch(sessionResumedEvent(at(clock)))).outcome).toBe("applied");
+    const fix = { coordinate: { lon: -75.8, lat: 40.7 }, observedAt: at(8), accuracyMeters: 6, headingDegrees: 90, speedMps: 12 };
+    expect((await live.dispatch(positionUpdatedEvent(fix, at(8)))).persistence).toBe("durable");
+    expect(live.snapshot()).toMatchObject({ activity: "free", position: fix, updatedAt: at(10) });
+
+    const reopened = createRideSessionController({ repository: real, now: () => at(9) });
+    expect(await reopened.resume(sessionId)).toMatchObject({ status: "restored", droppedEvents: [], pausedByRecovery: true, state: { position: fix } });
+  });
+});

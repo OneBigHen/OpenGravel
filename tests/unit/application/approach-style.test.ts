@@ -9,6 +9,8 @@ import {
   APPROACH_STYLES,
   pickedDay,
   rememberDay,
+  saveDayWith,
+  savedDay,
 } from "@/application/ride-session/approach-style";
 
 function memory() {
@@ -51,5 +53,20 @@ describe("ways to a ride's start (#532)", () => {
     requestApproach("ride-1", { storage, now: 3_000, autoStart: false });
     expect(dayFor("ride-1", { storage, now: 4_000 })).toEqual({ there: "twisty" });
     expect(dayFor("ride-2", { storage, now: 4_000 })).toBeNull();
+  });
+});
+
+describe("a saved ride keeps its day (#533)", () => {
+  it("with the ways picked before or after saving, and only ways the bike may take", () => {
+    window.localStorage.clear();
+    rememberDay("ridge", { there: "twisty" });
+    saveDayWith("ride-1", "ridge");
+    expect(savedDay("ride-1", APPROACH_STYLES)).toEqual({ there: "twisty" });
+    rememberDay("ridge", { there: "fastest", back: "gravel" });
+    expect(savedDay("ride-1", APPROACH_STYLES)).toEqual({ there: "fastest", back: "gravel" });
+    expect(savedDay("ride-1", ["fastest", "twisty"])).toEqual({ there: "fastest" });
+    expect(savedDay("ride-2", APPROACH_STYLES)).toBeNull();
+    window.localStorage.setItem("og-saved-days", "{broken");
+    expect(savedDay("ride-1", APPROACH_STYLES)).toBeNull();
   });
 });

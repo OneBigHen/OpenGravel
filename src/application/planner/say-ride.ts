@@ -18,6 +18,10 @@ export interface SaidRide {
   readonly backBy?: string;
   /** The first kind of stop that was asked for, in the words the place search knows. */
   readonly stop?: SaidStop;
+  /** "Shorter", "longer": a step along the lengths on the list, from the ride there is. */
+  readonly length?: "shorter" | "longer";
+  /** "Less gravel": a step down from the kind of road there is. */
+  readonly gravel?: "less";
 }
 
 export interface SaidStop { readonly label: string; readonly words: string; readonly icon: "coffee" | "gas" | "food" | "view" }
@@ -36,6 +40,11 @@ const STOPS: readonly (readonly [RegExp, SaidStop])[] = [
   [/\b(?:food|lunch|breakfast|dinner|bite|eat|restaurant|diner|burgers?|bbq|pizza)\b/, { label: "food", words: "food", icon: "food" }],
   [/\b(?:overlooks?|views?|viewpoints?|scenic stops?)\b/, { label: "overlook", words: "overlooks", icon: "view" }],
 ];
+
+/** Said of the ride there is: "an hour longer", "too long", "not so far". */
+const LONGER = new RegExp(`\\b(?:(?:an?|one|half an?|${NUMBER}) (?:hours?|hrs?|minutes?|mins?) (?:longer|more)|(?:make it |a (?:bit|little) |much )?(?:longer|farther|further)|too short|not long enough)\\b`);
+const SHORTER = new RegExp(`\\b(?:(?:an?|one|half an?|${NUMBER}) (?:hours?|hrs?|minutes?|mins?) (?:shorter|less)|(?:make it |a (?:bit|little) |much )?(?:shorter|quicker)|too (?:long|far)|not (?:so|as|that) (?:long|far))\\b`);
+const LESS_GRAVEL = /\b(?:less|not (?:so|as|that) much|too much|fewer) (?:gravel|dirt|unpaved)\b/;
 
 const TASTES: readonly (readonly [RegExp, RoadTaste])[] = [
   // What the rider does not want is read first: "no gravel" is not a wish for gravel.
@@ -108,11 +117,15 @@ export function rideSaid(words: string, nowMs: number): SaidRide {
   const leaveAt = leaveIn(asked, nowMs) ?? (/\b(?:right now|leave now|leaving now)\b/.test(text) ? "now" : null);
   const from = leaveAt === null || leaveAt === "now" ? nowMs : Date.parse(leaveAt);
   const backBy = back === null ? null : /^(?:dark|sunset|sundown|the sun|it'?s dark|it gets dark|nightfall)/.test(back[1]!) ? "dark" : clockIn(back[1]!, from);
-  const length = minutesIn(asked);
-  const taste = TASTES.find(([says]) => says.test(text))?.[1];
+  const step = SHORTER.test(asked) ? "shorter" as const : LONGER.test(asked) ? "longer" as const : undefined;
+  // "An hour longer" is not an hour's ride.
+  const length = minutesIn(asked.replace(LONGER, " ").replace(SHORTER, " "));
+  const less = LESS_GRAVEL.test(text);
+  const taste = less ? undefined : TASTES.find(([says]) => says.test(text))?.[1];
   const stop = STOPS.find(([says]) => says.test(wanted))?.[1];
   return {
     ...(length === null || !(length > 0) ? {} : { minutes: RIDE_HOURS.reduce<number>((best, each) => (Math.abs(each - length) < Math.abs(best - length) ? each : best), RIDE_HOURS[0]) }),
+    ...(step === undefined || length !== null ? {} : { length: step }), ...(less ? { gravel: "less" as const } : {}),
     ...(taste === undefined ? {} : { taste }), ...(leaveAt === null ? {} : { leaveAt }),
     ...(backBy === null ? {} : { backBy }), ...(stop === undefined ? {} : { stop }),
   };
