@@ -23,6 +23,8 @@ export { RECORDING_BATCH_MAX_AGE_MS, RECORDING_BATCH_POINT_LIMIT };
 
 /** How soon a failed write is tried again: iOS drops the database while the app is in the background. */
 export const RECORDING_RETRY_MS = 5_000;
+/** A full phone is asked less often: only the rider can free the space. */
+export const RECORDING_FULL_RETRY_MS = 30_000;
 /** Points held in memory while writes fail: over 5 hours at one fix a second. */
 export const RECORDING_UNSAVED_POINT_LIMIT = 20_000;
 
@@ -218,6 +220,13 @@ export function createRecordingController(
     return run;
   }
 
+  function tryAgain(delayMs: number): void {
+    deadline = schedule(() => {
+      deadline = null;
+      void enqueue(async () => (status === "storage-failed" || status === "storage-full" ? drain() : null));
+    }, delayMs);
+  }
+
   /** Writes everything held, one bounded batch at a time; what fails stays held, in order. */
   async function drain(): Promise<RecordingAppendResult> {
     while (buffer.length > 0) {
@@ -231,6 +240,7 @@ export function createRecordingController(
       deadline = null;
       if (written.reason === "quota") {
         status = "storage-full";
+        tryAgain(RECORDING_FULL_RETRY_MS);
         return { outcome: "failed", reason: "quota", unsavedPointCount: buffer.length };
       }
       if (written.reason === "corrupt") {
@@ -239,10 +249,7 @@ export function createRecordingController(
       }
       status = "storage-failed";
       // The write failed, not the ride: keep recording, and try again without the rider.
-      deadline = schedule(() => {
-        deadline = null;
-        void enqueue(async () => (status === "storage-failed" ? drain() : null));
-      }, RECORDING_RETRY_MS);
+      tryAgain(RECORDING_RETRY_MS);
       return { outcome: "failed", reason: "write-failed", unsavedPointCount: buffer.length };
     }
     if (status === "storage-full" || status === "storage-failed") status = "open";

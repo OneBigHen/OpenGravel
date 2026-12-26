@@ -69,7 +69,7 @@
  */
 
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type TouchEvent as ReactTouchEvent } from "react";
 import Link from "next/link";
 import { useStore } from "zustand";
 
@@ -303,8 +303,8 @@ const LOOP_LENGTHS = [60, 120, 180] as const;
 const SHEET_AUTO_CLOSE_MS = 8_000;
 /** How far down a finger has to travel on the sheet to put it away. */
 const SWIPE_CLOSE_PX = 64;
-/** How often points that failed to save are tried again during the ride. */
-const SAVE_RETRY_MS = 30_000;
+/** How long points have to go unsaved before the map says so. */
+const SAVE_TROUBLE_MS = 15_000;
 
 /** Why "Reroute now" is unavailable: the store's own rule, said the same way. */
 const REROUTE_FIX_REASON = "Rerouting needs a fresh, accurate GPS fix.";
@@ -447,7 +447,7 @@ export function RideFocus({
   /** The rider opened the sheet (DV-10); some states hold it open by themselves. */
   const [sheetOpen, setSheetOpen] = useState(false);
   /** Where a finger came down on the sheet, to tell a swipe down from a tap or a scroll. */
-  const swipeRef = useRef<{ readonly id: number; readonly x: number; readonly y: number } | null>(null);
+  const swipeRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
   // The sheet shows the stop finder alone, opened from the map's search button.
   const [finding, setFinding] = useState(false);
   /** The redesign: a calmer top, today's ride underneath. */
@@ -600,14 +600,14 @@ export function RideFocus({
   // never get back to the map: End, Keep riding and the menu looped into each
   // other (owner, 2026-12-25). It is a chip on the map now, and the sheet says it in full.
   const saveWarning = terminal === null ? recordingHud?.saveWarningText ?? null : null;
-  // Points that failed to save are tried again by themselves while the ride goes on:
-  // a rider on the bike can't be asked to press Retry.
-  const canRetrySave = recordingHud?.canRetrySave === true && terminal === null;
+  // The recorder tries again by itself within seconds, so only trouble that lasts is worth a word at speed.
+  const saveTrouble = saveWarning !== null;
+  const [saveTroubleLasts, setSaveTroubleLasts] = useState(false);
   useEffect(() => {
-    if (!canRetrySave) return;
-    const timer = window.setInterval(() => { void store.getState().retryRecordingSave(); }, SAVE_RETRY_MS);
-    return () => window.clearInterval(timer);
-  }, [canRetrySave, store]);
+    if (!saveTrouble) return;
+    const timer = window.setTimeout(() => setSaveTroubleLasts(true), SAVE_TROUBLE_MS);
+    return () => { window.clearTimeout(timer); setSaveTroubleLasts(false); };
+  }, [saveTrouble]);
   const sheetVisible = sheetOpen || sheetHeld;
   /**
    * The end question takes the sheet's place: a row left under it would read as
@@ -1096,16 +1096,22 @@ export function RideFocus({
     if (sheetHeld || !sheetOpen) return;
     setSheetOpen(false);
   };
-  const onSheetPointerDown = (event: ReactPointerEvent<HTMLElement>): void => {
+  // Touch events, not pointer events: a phone cancels the pointer as soon as it takes a drag
+  // for a scroll, and this sheet scrolls, so a pointer swipe never ended on a real iPhone.
+  const onSheetTouchStart = (event: ReactTouchEvent<HTMLElement>): void => {
+    const touch = event.touches[0];
     // Only from the top of its scroll: further down, a drag down is the rider scrolling back up.
-    swipeRef.current = event.currentTarget.scrollTop <= 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+    swipeRef.current = touch !== undefined && event.touches.length === 1 && event.currentTarget.scrollTop <= 0
+      ? { x: touch.clientX, y: touch.clientY } : null;
   };
-  const onSheetPointerUp = (event: ReactPointerEvent<HTMLElement>): void => {
+  const onSheetTouchMove = (event: ReactTouchEvent<HTMLElement>): void => {
     const start = swipeRef.current;
+    const touch = event.touches[0];
+    if (start === null || touch === undefined) return;
+    const down = touch.clientY - start.y;
+    if (down <= SWIPE_CLOSE_PX || down <= Math.abs(touch.clientX - start.x) * 1.5) return;
     swipeRef.current = null;
-    if (start === null || start.id !== event.pointerId) return;
-    const down = event.clientY - start.y;
-    if (down > SWIPE_CLOSE_PX && down > Math.abs(event.clientX - start.x) * 1.5) dismissSheet();
+    dismissSheet();
   };
   /**
    * The finish card's one export: the line this ride was ridden on, as a GPX
@@ -1547,7 +1553,7 @@ export function RideFocus({
           </p>
         )}
 
-        {alert !== null || saveWarning === null || sheetVisible ? null : (
+        {alert !== null || !saveTroubleLasts || sheetVisible ? null : (
           <button type="button" className="og-ride__alert" data-testid="ride-save-alert" onClick={openSheet}>
             Ride points not saved
           </button>
@@ -1755,9 +1761,8 @@ export function RideFocus({
         aria-label="Ride controls"
         data-finding={finding ? "true" : undefined}
         hidden={!sheetVisible}
-        onPointerDown={onSheetPointerDown}
-        onPointerUp={onSheetPointerUp}
-        onPointerCancel={(): void => { swipeRef.current = null; }}
+        onTouchStart={onSheetTouchStart}
+        onTouchMove={onSheetTouchMove}
       >
         {terminal === null ? null : rideCard !== null && recapShown ? (
           /*

@@ -2184,14 +2184,14 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     fireEvent.click(screen.getByTestId("ride-menu"));
     const panel = screen.getByTestId("ride-panel");
     expect(panel).toBeVisible();
-    fireEvent.pointerDown(panel, { pointerId: 1, clientX: 100, clientY: 120 });
-    fireEvent.pointerUp(panel, { pointerId: 1, clientX: 104, clientY: 240 });
+    fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
+    fireEvent.touchMove(panel, { touches: [{ clientX: 104, clientY: 240 }] });
     expect(panel).not.toBeVisible();
 
     // A short drag or a sideways one is a tap or a scroll, not a dismissal.
     fireEvent.click(screen.getByTestId("ride-menu"));
-    fireEvent.pointerDown(panel, { pointerId: 2, clientX: 100, clientY: 120 });
-    fireEvent.pointerUp(panel, { pointerId: 2, clientX: 220, clientY: 160 });
+    fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
+    fireEvent.touchMove(panel, { touches: [{ clientX: 220, clientY: 160 }] });
     expect(panel).toBeVisible();
 
     fireEvent.click(screen.getByTestId("ride-stop"));
@@ -2203,8 +2203,8 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     // A swipe on the question is its safe answer, Keep riding.
     fireEvent.click(screen.getByTestId("ride-end"));
     expect(store.getState().stopConfirm).toBe(true);
-    fireEvent.pointerDown(panel, { pointerId: 3, clientX: 100, clientY: 120 });
-    fireEvent.pointerUp(panel, { pointerId: 3, clientX: 100, clientY: 260 });
+    fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
+    fireEvent.touchMove(panel, { touches: [{ clientX: 100, clientY: 260 }] });
     expect(store.getState().stopConfirm).toBe(false);
     expect(panel).not.toBeVisible();
   });
