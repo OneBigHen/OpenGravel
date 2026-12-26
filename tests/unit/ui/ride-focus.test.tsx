@@ -3406,6 +3406,21 @@ describe("the ride screen's number scale and controls (small-screen design syste
     expect(first()).toBe("ride-overview");
   });
 
+  it("shows the flag above the others when the bike stops, so none of them moves under a thumb", async () => {
+    const { controller, tick } = await harness({ position: "fresh", mapLayersSource: stopLayersSource(), reroutePlanner: replanner() });
+    const buttons = (): (string | null)[] =>
+      within(screen.getByTestId("ride-rail")).getAllByRole("button")
+        .filter((button) => !screen.getByTestId("ride-rail-extra").contains(button))
+        .map((button) => button.getAttribute("data-testid"));
+    const riding = ["ride-overview", "ride-search-along", "ride-mute"];
+    expect(buttons()).toEqual(riding);
+    await act(async () => {
+      await controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.42, lat: 40.11 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: 212, speedMps: 0 }, NOW));
+      tick();
+    });
+    expect(buttons()).toEqual(["ride-road-blocked", ...riding]);
+  });
+
   it("draws the maneuver card at 96 px with the distance at 44 px and the surface as its second row", () => {
     const card = rule(".og-ride__maneuver");
     expect(card).toMatch(/min-height:\s*96px/);
