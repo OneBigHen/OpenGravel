@@ -247,7 +247,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
     // The way there picked on the ride's page rides along (#532).
     const picked = pickedApproachStyle(entry.id);
     const style = picked === null ? {} : { style: picked };
-    if (options.fromHere === true) requestApproach(String(opened.rideId), style);
+    if (options.fromHere === true) requestApproach(String(opened.rideId), { preview: entry.geometry, ...style });
     // "Ride this" from far away: the rider looks at it on the map first, and
     // Start then routes them to the start instead of asking again.
     else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar, ...style });

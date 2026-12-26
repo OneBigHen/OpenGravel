@@ -133,6 +133,9 @@ import { RECORDING_OFF_NOTICE } from "@/ui/ride/recording-row";
 import { approachStyleFor, clearApproach, hasApproach, takeApproach } from "@/application/ride-session/approach-request";
 import type { ApproachStyle } from "@/application/ride-session/approach-style";
 
+/** How long a ride that just opened may look for its first fix before the screen says there is none. */
+const OPENING_MAX_MS = 8_000;
+
 /**
  * What the surface is doing right now.
  *
@@ -319,6 +322,11 @@ export interface RideFocusStoreState {
    * keeps the device's own display setting, because unknown is not daylight.
    */
   readonly sunlight: SunState | null;
+  /**
+   * The ride was just started, or came back while moving, and its first good fix or turn
+   * is still on the way: the screen says that instead of a warning. A few seconds at most.
+   */
+  readonly opening: "starting" | "reopening" | null;
   /**
    * The rider is far from a guided ride's start (DV-07): the surface asks
    * whether to head there, instead of silently re-planning from here.
@@ -705,10 +713,14 @@ export function createRideFocusStore(
 
   /** The page may be about to go (reload, tab switch, app switch): save what the throttle is holding. */
   function attachPageListeners(): void {
-    if (freeRideTelemetry === undefined || typeof window === "undefined") return;
-    const onPageHide = (): void => flushLiveTelemetry();
+    if ((freeRideTelemetry === undefined && recording === undefined) || typeof window === "undefined") return;
+    // iOS can drop the app any time after it leaves the screen, so the GPS points still
+    // held go to storage on the way out, and any that failed go again on the way back.
+    const savePoints = (): void => { void recording?.retry().catch(() => undefined); };
+    const onPageHide = (): void => { flushLiveTelemetry(); savePoints(); };
     const onVisibility = (): void => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") flushLiveTelemetry();
+      if (document.visibilityState === "hidden") flushLiveTelemetry();
+      savePoints();
     };
     window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onVisibility);
@@ -822,6 +834,17 @@ export function createRideFocusStore(
     let approachStyle: ApproachStyle | null = null;
     let noFixSince: number | null = null;
     let lastLocationRetryAt = Number.NEGATIVE_INFINITY;
+
+    /** When an opening that found no fix says so after all. */
+    let openingUntil = 0;
+
+    function openingOver(navigation: SessionNavigationState | null, viewModel: RideFocusViewModel | null, atMs: number): boolean {
+      if (navigation === null || viewModel === null || !movingActivity(navigation) || atMs >= openingUntil) return true;
+      if (viewModel.warnings.some((warning) => warning.id === "location-denied")) return true;
+      if (viewModel.position.quality !== "fresh-good") return false;
+      // A routed ride has its fix; its first turn, or how far off the line it is, comes a beat later.
+      return navigation.plan.route === null || viewModel.guidance.kind === "maneuver" || navigation.offRouteState === "off-route" || navigation.offRouteState === "rejoining";
+    }
 
     function clearSnapBack(): void {
       if (snapBackTimer !== null) clearTimeout(snapBackTimer);
@@ -1154,6 +1177,7 @@ export function createRideFocusStore(
         surfaceRuns,
         turnIndexes,
       });
+      if (get().opening !== null && openingOver(navigation, viewModel, Date.parse(instant))) set({ opening: null });
       followRider(viewModel);
       if (navigation !== null) {
         checkFarFromStart(navigation);
@@ -2217,11 +2241,15 @@ export function createRideFocusStore(
           if (starting && running) {
             await get().resume();
             if (!running) return;
+            openingUntil = Date.parse(now()) + OPENING_MAX_MS;
             set({
               status: "ready",
+              opening: handedOff ? "starting" : "reopening",
               statusMessage: controller.snapshot()?.activity === "paused" ? "The ride is paused. Resume when you're ready."
                 : lostWhileRiding ? "The app reopened. Your ride is still going." : null,
             });
+            // The map may have been ready first: the clock and the wake lock start here, not with it.
+            refresh();
           }
           return;
         }
@@ -2299,6 +2327,7 @@ export function createRideFocusStore(
       zoomHold: null,
       northUp: false,
       sunlight: null,
+      opening: null,
       farFromStart: null,
       riderSettings: riderSettingsStorage?.read() ?? createRiderSettings(),
 

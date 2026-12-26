@@ -7,7 +7,7 @@
  * way there and joins it to the ride's own line in the same session. This note
  * only carries the rider's decision across the page changes between the card
  * they tapped and the ride screen, so the question is not asked a second time.
- * It holds no geometry; the way to the start is always planned by the router.
+ * The stored note holds no geometry; the way to the start is always planned by the router.
  */
 
 import { haversine } from "@/domain/geometry/analysis";
@@ -83,10 +83,21 @@ function spokenApproach(meters: number): string | null {
   return `${spoken} mi`;
 }
 
+// Only for the client-side Library → planner transition, never for guidance.
+let opening: { rideId: string; requestedAt: number; line: readonly Coordinate[] } | null = null;
+
+export function startingLine(options: { readonly storage?: ApproachStorage | null; readonly now?: number } = {}): readonly Coordinate[] | null {
+  const storage = options.storage === undefined ? browserStorage() : options.storage;
+  const now = options.now ?? Date.now();
+  if (opening === null || storage === null || now >= opening.requestedAt + STARTING_MS) return null;
+  const note = read(storage, now);
+  return note?.autoStart && note.rideId === opening.rideId && note.requestedAt === opening.requestedAt ? opening.line : null;
+}
+
 /** Remember that this ride is to be ridden from where the rider is now. */
 export function requestApproach(
   rideId: string,
-  options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly autoStart?: boolean; readonly meters?: number; readonly style?: ApproachStyle } = {},
+  options: { readonly storage?: ApproachStorage | null; readonly now?: number; readonly autoStart?: boolean; readonly preview?: readonly Coordinate[]; readonly meters?: number; readonly style?: ApproachStyle } = {},
 ): void {
   const storage = options.storage === undefined ? browserStorage() : options.storage;
   if (storage === null) return;
@@ -98,6 +109,7 @@ export function requestApproach(
     const style = options.style ?? (known?.rideId === rideId ? known.style : undefined);
     const note: ApproachNote = { rideId, requestedAt: now, autoStart: options.autoStart !== false, ...(meters === undefined ? {} : { meters }), ...(style === undefined ? {} : { style }) };
     storage.setItem(APPROACH_STORAGE_KEY, JSON.stringify(note));
+    opening = note.autoStart && options.preview ? { rideId, requestedAt: now, line: options.preview } : null;
   } catch {
     // Without the note the ride screen asks the ordinary question instead.
   }

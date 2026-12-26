@@ -123,8 +123,8 @@ for (const { size, look, answer } of CASES) {
     // The two choices and Cancel sit fully on screen, above the stat bar.
     for (const id of ["road-blocked-gate", "road-blocked-rough", "road-blocked-cancel"]) {
       await expect(page.getByTestId(id)).toBeVisible();
-      const choice = await page.getByTestId(id).boundingBox();
-      expect(choice!.y + choice!.height).toBeLessThanOrEqual(size.height + 0.5);
+      // Once the sheet has finished sliding up: the last pixel of the slide is not where it rests.
+      await expect.poll(async () => { const choice = await page.getByTestId(id).boundingBox(); return choice!.y + choice!.height; }, { timeout: 3_000 }).toBeLessThanOrEqual(size.height + 0.5);
     }
     await page.waitForTimeout(700);
     await page.screenshot({ path: info.outputPath(`sheet-${size.width}-${look}-${answer.replace(" ", "-")}.png`) });

@@ -99,6 +99,7 @@ interface FakeRenderer {
 }
 
 interface FakeMapInstance {
+  triggerRepaint(): void;
   readonly sources: Map<string, Record<string, unknown>>;
   readonly layers: Set<string>;
   readonly images: Set<string>;
@@ -150,6 +151,7 @@ const fake = vi.hoisted((): FakeRenderer => {
   };
 
   class FakeMap implements FakeMapInstance {
+    triggerRepaint = vi.fn();
     readonly sources = new Map<string, Record<string, unknown>>();
     readonly layers = new Set<string>();
     readonly images = new Set<string>();
@@ -2038,6 +2040,74 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
 
     host.dispose();
     visibility.mockRestore();
+  });
+
+  it("repaints an intact map on return and defers lost contexts until the app is visible", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const element = container();
+    const host = await createMapLibreHost(element, OPTIONS);
+    const change = (value: DocumentVisibilityState) => {
+      visibility.mockReturnValue(value);
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    try {
+      const first = currentMap();
+      first.fire("style.load");
+      first.fire("load");
+      change("hidden");
+      change("visible");
+      expect(first.triggerRepaint).toHaveBeenCalledOnce();
+      expect(fake.state.instances).toHaveLength(1);
+      for (const count of [1, 2]) {
+        change("hidden");
+        currentMap().fire("webglcontextlost");
+        expect(fake.state.instances).toHaveLength(count);
+        expect(element.getAttribute("data-map-painted")).toBe("false");
+        change("visible");
+        expect(fake.state.instances).toHaveLength(count + 1);
+        currentMap().fire("style.load");
+        currentMap().fire("load");
+        expect(element.getAttribute("data-map-painted")).toBe("true");
+      }
+    } finally {
+      host.dispose();
+      visibility.mockRestore();
+    }
+  });
+
+  it("opens a ride on the rider's own spot: the veil stays until that frame is drawn", async () => {
+    const element = container();
+    const host = await createMapLibreHost(element, { ...OPTIONS, openOnFollow: true });
+    const map = currentMap();
+    const loaded = vi.fn(() => false);
+    Object.assign(map, { loaded, easeTo: vi.fn() });
+    map.fire("style.load");
+    map.fire("load");
+    map.fire("idle");
+    expect(element.getAttribute("data-map-painted")).toBe("false");
+    host.followCamera?.({ center: { lat: 40, lon: -75 }, zoom: 16, pitch: 45, bearing: 0 }, { top: 0, right: 0, bottom: 0, left: 0 });
+    // Nothing glides behind the veil.
+    expect((map as unknown as { easeTo: ReturnType<typeof vi.fn> }).easeTo.mock.lastCall?.[0]).toMatchObject({ duration: 0 });
+    map.fire("render");
+    expect(element.getAttribute("data-map-painted")).toBe("false");
+    loaded.mockReturnValue(true);
+    map.fire("render");
+    expect(element.getAttribute("data-map-painted")).toBe("true");
+    host.dispose();
+  });
+
+  it("shows a ride's map as it stands when no follow frame comes", async () => {
+    vi.useFakeTimers();
+    try {
+      const element = container();
+      const host = await createMapLibreHost(element, { ...OPTIONS, openOnFollow: true });
+      currentMap().fire("style.load");
+      currentMap().fire("load");
+      expect(element.getAttribute("data-map-painted")).toBe("false");
+      vi.advanceTimersByTime(8_000);
+      expect(element.getAttribute("data-map-painted")).toBe("true");
+      host.dispose();
+    } finally { vi.useRealTimers(); }
   });
 
   it("rebuilds after a lost WebGL context, restoring the scene and the camera", async () => {
