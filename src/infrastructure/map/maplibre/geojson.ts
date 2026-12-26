@@ -469,8 +469,11 @@ export function avoidAreaFeatureCollection(scene: MapScene): GeoJsonFeatureColle
  * styling question instead of a second source to keep in step. The mark is drawn
  * from its own source so a 1 Hz position stream re-uploads one point and never the
  * route line it is following.
+ *
+ * `unseen` keeps the rider's place for names to stay clear of, while the arrow
+ * itself lies over the map (`puck-marker`).
  */
-export function riderPositionFeatureCollection(scene: MapScene): GeoJsonFeatureCollection {
+export function riderPositionFeatureCollection(scene: MapScene, unseen = false): GeoJsonFeatureCollection {
   const rider = scene.riderPosition ?? null;
   if (rider === null) return EMPTY;
   return {
@@ -482,6 +485,7 @@ export function riderPositionFeatureCollection(scene: MapScene): GeoJsonFeatureC
         properties: {
           id: "rider-position",
           confidence: rider.confidence,
+          ...(unseen ? { unseen: true } : {}),
           ...(rider.heading === undefined || rider.heading === null || rider.confidence === "stale"
             ? {}
             : { heading: rider.heading }),

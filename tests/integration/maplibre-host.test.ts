@@ -2111,15 +2111,14 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
       Object.assign(map, { easeTo });
       map.fire("style.load");
       map.fire("load");
+      // North is up the screen: a pixel for every millionth of a degree.
       const spots: number[] = [];
-      const sources = map as unknown as { getSource: (id: string) => { setData(data: unknown): void } | undefined };
-      const getSource = sources.getSource.bind(map);
-      const source = getSource("ogv-rider-position")!;
-      sources.getSource = (id) => (id !== "ogv-rider-position" ? getSource(id) : { ...source, setData: (data: unknown) => {
-        const [feature] = (data as { features: readonly { geometry: { coordinates: readonly number[] } }[] }).features;
-        if (feature !== undefined) spots.push(feature.geometry.coordinates[1]!);
-      } });
-      return { host, easeTo, spots };
+      Object.assign(map, {
+        getBounds: () => ({ toArray: () => [[-76, 39], [-74, 41]] }),
+        project: ([, lat]: readonly [number, number]) => { spots.push(lat); return { x: 200, y: (40 - lat) * 1e6 }; },
+      });
+      const arrow = (): HTMLElement | null => element.querySelector<HTMLElement>("[data-rider-arrow]");
+      return { host, map, easeTo, spots, arrow };
     };
     afterEach(() => { vi.useRealTimers(); });
 
@@ -2149,6 +2148,41 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
       expect(Math.max(...steps)).toBeLessThan(0.0002 / 10);
       vi.advanceTimersByTime(1_000);
       expect(spots.at(-1)).toBeCloseTo(40.0008, 6);
+      host.dispose();
+    });
+
+    it("puts the arrow back under the rider the moment the map moves, and tells the map about each fix once", async () => {
+      const { host, map, arrow } = await following();
+      host.applyScene(scene(at(40, 90)));
+      host.followCamera?.(camera(40), INSETS);
+      expect(arrow()?.style.transform).toBe("translate3d(200px, 0px, 0px)");
+      expect(arrow()?.querySelector("canvas")?.style.transform).toBe("rotate(90deg)");
+      Object.assign(map, { project: () => ({ x: 120, y: 300 }), getBearing: () => 60 });
+      map.fire("move");
+      expect(arrow()?.style.transform).toBe("translate3d(120px, 300px, 0px)");
+      expect(arrow()?.querySelector("canvas")?.style.transform).toBe("rotate(30deg)");
+      vi.advanceTimersByTime(3_000);
+      const told = fake.state.dataWrites.filter((write) => write.source === MAP_SOURCE_IDS.riderPosition && JSON.stringify(write.data).includes("unseen"));
+      expect(told).toHaveLength(1);
+      Object.assign(map, { getBounds: () => ({ toArray: () => [[-74, 41], [-73, 42]] }) });
+      map.fire("move");
+      expect(arrow()?.style.visibility).toBe("hidden");
+      host.dispose();
+      expect(arrow()).toBeNull();
+    });
+
+    it("leaves the map's own dot to a ride that is over, a stale fix and a rider with no direction", async () => {
+      const { host, arrow } = await following();
+      const last = (): string => JSON.stringify(fake.state.dataWrites.filter((write) => write.source === MAP_SOURCE_IDS.riderPosition).at(-1)?.data);
+      const riding = at(40);
+      for (const other of [{ ...riding, mode: "plan" as const }, { ...riding, riderPosition: { ...riding.riderPosition!, confidence: "stale" as const } }, { ...riding, riderPosition: { ...riding.riderPosition!, heading: null } }]) {
+        host.applyScene(scene(riding));
+        expect(arrow()?.style.visibility).toBe("visible");
+        expect(last()).toContain("unseen");
+        host.applyScene(scene(other));
+        expect(arrow()?.style.visibility).toBe("hidden");
+        expect(last()).not.toContain("unseen");
+      }
       host.dispose();
     });
 
