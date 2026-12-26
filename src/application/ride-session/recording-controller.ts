@@ -3,6 +3,7 @@ import {
   RECORDING_BATCH_POINT_LIMIT,
   type RecordingRepositoryPort,
   type RecordingTailIssue,
+  type RecordingWriteResult,
 } from "@/application/persistence/recording-repository";
 import type { RecordingId } from "@/domain/recording/ids";
 import { recordingDiscardedEvent } from "@/domain/ride-session/create";
@@ -20,6 +21,12 @@ import {
 } from "@/domain/recording/telemetry";
 
 export { RECORDING_BATCH_MAX_AGE_MS, RECORDING_BATCH_POINT_LIMIT };
+/**
+ * The most points a recording holds in memory while writes keep failing: about
+ * two hours at one fix a second. Past it, new points are refused rather than
+ * letting a ride with broken storage grow without bound.
+ */
+export const RECORDING_UNSAVED_POINT_LIMIT = 7_200;
 
 export interface RecordingControllerOptions {
   readonly recordingId: RecordingId;
@@ -215,8 +222,13 @@ export function createRecordingController(
 
   async function drain(): Promise<RecordingAppendResult> {
     if (buffer.length === 0) return { outcome: "accepted" };
-    const batch = buffer;
-    const written = await repository.appendBatch(recordingId, batch);
+    // Points held through a failed write go out in bounded batches, oldest first.
+    let written: RecordingWriteResult = { ok: true };
+    while (buffer.length > 0) {
+      written = await repository.appendBatch(recordingId, buffer.slice(0, RECORDING_BATCH_POINT_LIMIT));
+      if (!written.ok) break;
+      buffer = buffer.slice(RECORDING_BATCH_POINT_LIMIT);
+    }
     if (written.ok) {
       buffer = [];
       if (status === "storage-full" || status === "storage-failed") status = "open";
@@ -274,10 +286,15 @@ export function createRecordingController(
         if (status === "storage-full") {
           return { outcome: "rejected", reason: "storage-full" };
         }
-        if (status === "storage-failed" || status === "corrupt") {
+        if (status === "corrupt") return { outcome: "rejected", reason: "not-open" };
+        // A failed write is usually passing on a phone (the page was hidden, a
+        // transaction aborted). The ride goes on, so its points keep coming into
+        // the bounded buffer and the next batch tries again. Rejecting them lost
+        // the rest of the ride after one bad write (#535: 0.2 mi in 20 minutes).
+        if (status === "storage-failed" && buffer.length >= RECORDING_UNSAVED_POINT_LIMIT) {
           return { outcome: "rejected", reason: "not-open" };
         }
-        if (status !== "open") return { outcome: "rejected", reason: "not-open" };
+        if (status !== "open" && status !== "storage-failed") return { outcome: "rejected", reason: "not-open" };
         if (!isRecordingPosition(position)) return { outcome: "rejected", reason: "invalid" };
         // Own the buffered value: a caller cannot mutate an accepted point
         // before its bounded batch reaches IndexedDB.
@@ -301,9 +318,15 @@ export function createRecordingController(
             void enqueue(drain);
           }, RECORDING_BATCH_MAX_AGE_MS);
         }
-        return buffer.length >= RECORDING_BATCH_POINT_LIMIT
-          ? drain()
-          : { outcome: "accepted" };
+        // After a failed write, try again once per batch's worth of new points, not on every point.
+        const due =
+          status === "storage-failed"
+            ? buffer.length % RECORDING_BATCH_POINT_LIMIT === 0
+            : buffer.length >= RECORDING_BATCH_POINT_LIMIT;
+        if (!due) return { outcome: "accepted" };
+        const drained = await drain();
+        // Still failing: the point is held, and the rider has been told once already.
+        return drained.outcome === "failed" && drained.reason === "write-failed" ? { outcome: "accepted" } : drained;
       });
     },
 

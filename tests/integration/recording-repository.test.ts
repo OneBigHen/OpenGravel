@@ -389,6 +389,28 @@ describe("recording failures", () => {
     expect(await database.recordingBatches.count()).toBe(1);
   });
 
+  it("keeps recording through a passing write failure and saves the held points on the next batch (#535)", async () => {
+    const database = new VNextDatabase(databaseName());
+    const repository = createRecordingRepository({ database });
+    const controller = createRecordingController({
+      recordingId: asRecordingId("rec_blip"),
+      repository,
+    });
+    await controller.start();
+    // One write fails (a backgrounded page, an aborted transaction); the next works.
+    vi.spyOn(database.recordingBatches, "add").mockRejectedValueOnce(new Error("transaction aborted"));
+
+    for (let index = 0; index < RECORDING_BATCH_POINT_LIMIT; index += 1) await controller.append(point(index));
+    expect(controller.snapshot()).toMatchObject({ status: "storage-failed", bufferedPointCount: RECORDING_BATCH_POINT_LIMIT });
+
+    // The ride goes on: new points are held, not refused, and the next batch's worth saves them all.
+    for (let index = RECORDING_BATCH_POINT_LIMIT; index < RECORDING_BATCH_POINT_LIMIT * 2; index += 1) {
+      expect(await controller.append(point(index))).toEqual({ outcome: "accepted" });
+    }
+    expect(controller.snapshot()).toMatchObject({ status: "open", bufferedPointCount: 0 });
+    expect(controller.snapshot().summary.pointCount).toBe(RECORDING_BATCH_POINT_LIMIT * 2);
+  });
+
   it("returns a typed corrupt failure when the lifecycle row becomes unreadable", async () => {
     const database = new VNextDatabase(databaseName());
     const repository = createRecordingRepository({ database });
