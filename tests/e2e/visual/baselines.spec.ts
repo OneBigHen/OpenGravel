@@ -131,6 +131,9 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
   "next-where": async (page) => {
     await page.goto("/?ui=next");
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
+    // The panel behind the search grows two rows once the last ride is in: a slow run showed them, a fast one did not.
+    await expect(page.locator(".og-next__card--wait")).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId("next-keep")).toBeVisible({ timeout: 30_000 });
     await page.getByTestId("next-where-open").click();
     await expect(page.getByTestId("next-where")).toBeVisible();
     await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
