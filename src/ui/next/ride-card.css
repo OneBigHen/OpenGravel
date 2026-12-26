@@ -59,7 +59,7 @@
   .og-next__sheet[data-side] .og-next__nums > * { white-space: normal; }
 }
 @media (max-width: 360px) {
-  .og-next--home .og-next__pager .og-next__nums > :nth-child(n + 2) { font-size: 0.8125rem; }
+  .og-next--home .og-next__pager .og-next__nums > :nth-child(n + 2) { letter-spacing: -0.055em; }
   .og-next__pager .og-next__mi { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .og-next .og-next__pager .og-next__card--wait { animation: none; } }
