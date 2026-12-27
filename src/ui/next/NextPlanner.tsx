@@ -65,6 +65,7 @@ import { askAgain, askLabel, askOf, firstAsk, isBlank, isOwn, roadEnds, useRideA
 import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { neverWarning, type SavedRoadsAsk } from "@/ui/next/RoadMarks";
 import { PassingNote } from "@/ui/next/PassingNote";
+import { StartButton } from "@/ui/next/StartButton";
 import { capital, useRoadMarks } from "@/ui/next/useRoadMarks";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { RideOpening } from "@/ui/ride/RideOpening";
@@ -652,9 +653,9 @@ export function NextPlanner({
             onChange={(avoid) => { setLevel("low"); void avoidTolls(avoid); }} />}
           <div className="og-next__act">
             {ride !== undefined ? <>
-              <button type="button" className="og-next__go" data-testid="start-ride" disabled={refusal !== null || rideStart.state === "starting"} onClick={handleStartPressed}>
+              <StartButton disabled={refusal !== null || rideStart.state === "starting"} onPress={handleStartPressed}>
                 {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}
-                {endsAt === null || rideStart.state === "starting" ? null : <small data-testid="next-ends-at">{endsAt}</small>}</button>
+                {endsAt === null || rideStart.state === "starting" ? null : <small data-testid="next-ends-at">{endsAt}</small>}</StartButton>
               <SaveButton onError={setSaveError} key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={shareName} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
