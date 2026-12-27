@@ -732,6 +732,7 @@ the primary button.
 - 2026-12-27: A ride you had stays yours until a drawing is Done. If the phone closes the app with the pen out, it reopens on that ride; it used to come back on a loop it picked itself.
 - 2026-12-27: "Go back to …" can be put away (owner: "i should be able to swipe or easily get rid of that and keep moving"): an X, a swipe left, right or up, and after 12 seconds it goes by itself.
 - 2026-12-27: Start takes no taps for its first 0.7 s. It comes up exactly where "Find rides near me" stood, and a tap meant for that one started a ride.
+- 2026-12-27: A plain trip or loop nobody started comes back for a day, then the home opens on rides from here (owner: remembering is "sometimes ... too good"). "Go back to …" still has it. A ride with a name, a drawing, stops or a later leaving time always comes back.
 
 ## Open proposals
 

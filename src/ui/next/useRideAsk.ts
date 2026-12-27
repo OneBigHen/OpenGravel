@@ -18,6 +18,7 @@ import type { RoadSpanId, StopId } from "@/domain/ride/ids";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { Coordinate, DepartureIntent, LoopHeading, RideDocument, StopPoint } from "@/domain/ride/types";
 import type { RideAsk } from "@/ui/next/AskPanel";
+import { isPlainRide } from "@/ui/stores/last-open";
 import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
 import type { PlanningSessionStore } from "@/ui/stores/planning-session-store";
 import {
@@ -175,10 +176,12 @@ export function useRideAsk(input: {
   readonly riding: () => Promise<boolean>;
   /** The ride from last time, if any, is back. */
   readonly settled: boolean;
+  /** The ride that came back is from more than a day ago, and nobody asked for it. */
+  readonly leftBehind: boolean;
   /** Startup has settled and this ride has no answer, plan or error of its own. */
   readonly idle: boolean;
 }) {
-  const { document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled, idle } = input;
+  const { document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled, leftBehind, idle } = input;
   const [locating, setLocating] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -541,6 +544,24 @@ export function useRideAsk(input: {
     plannerUiStore.getState().setCameraUserOwned(false);
     setReplaced(name === "" || steps === 0 ? null : { name, steps, revision: rideDocumentStore.getState().document.revision, from: before.revision, home });
   }, [leaveOpenRide, planningSessionStore, plannerUiStore, rideDocumentStore]);
+
+  // A plain ride from more than a day ago makes room for today's: rides from where the
+  // rider is, or the plain map when the phone cannot say. "Go back to …" still has it.
+  useLayoutEffect(() => {
+    if (!settled || !leftBehind || checked.current === rideId || !isPlainRide(document)) return;
+    checked.current = rideId;
+    opened.current = rideId;
+    setAsking(true);
+    void (async () => {
+      const { revision } = rideDocumentStore.getState().document;
+      if (await riding()) return;
+      const fix = await Promise.race([quietFix(), new Promise<null>((resolve) => { setTimeout(() => resolve(null), MOVED_WAIT_MS); })]);
+      const { document: old } = rideDocumentStore.getState();
+      if (old.rideId !== rideId || old.revision !== revision) return;
+      if (fix?.status === "located") await ask(askAgain(old), "any", fix);
+      else if (isOwn(old)) await close("your last ride");
+    })().finally(() => setAsking(false));
+  }, [settled, leftBehind, rideId, document, riding, quietFix, ask, close, rideDocumentStore]);
 
   const otherWay = useCallback((): void => {
     const { document: current } = rideDocumentStore.getState();
