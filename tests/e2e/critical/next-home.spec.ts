@@ -725,6 +725,25 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("next-ride-lead")).toHaveText(name, { timeout: 20_000, useInnerText: true });
   });
 
+  test("the app closed with the pen out comes back on the ride that was there", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    await page.getByRole("combobox").fill("Jim Thorpe");
+    await page.getByTestId("place-option").first().click();
+    await expect(page.getByTestId("next-ride-lead")).toContainText("Jim Thorpe", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-draw").click();
+    await expect(page.getByTestId("map-edit-bar")).toHaveAttribute("data-map-ready", "true", { timeout: 20_000 });
+    // Long enough for anything that was going to be stored to have been.
+    await page.waitForTimeout(2_000);
+    await page.reload();
+    await expect(page.getByTestId("next-ride-lead")).toContainText("Jim Thorpe", { timeout: 20_000 });
+  });
+
   for (const reopened of [false, true]) test(`a line drawn and then cancelled leaves the ride that was there${reopened ? ", also after the app was closed" : ""}`, async ({ page }) => {
     await openNext(page);
     await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });

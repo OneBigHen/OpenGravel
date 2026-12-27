@@ -64,6 +64,7 @@ import type { BackBy } from "@/ui/next/useFreshHome";
 import { askAgain, askLabel, askOf, firstAsk, isBlank, isOwn, roadEnds, useRideAsk } from "@/ui/next/useRideAsk";
 import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { neverWarning, type SavedRoadsAsk } from "@/ui/next/RoadMarks";
+import { PassingNote } from "@/ui/next/PassingNote";
 import { capital, useRoadMarks } from "@/ui/next/useRoadMarks";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
 import { RideOpening } from "@/ui/ride/RideOpening";
@@ -220,7 +221,7 @@ export function NextPlanner({
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
-  const { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, replaced, offRoad, rideWithout, otherWay, locating, asking: setting, failure, tooFar } = useRideAsk({
+  const { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, dropBack, close, replaced, offRoad, rideWithout, otherWay, locating, asking: setting, failure, tooFar } = useRideAsk({
     document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
@@ -570,8 +571,8 @@ export function NextPlanner({
       {/* The open ride's own Resume stands on its card; with no card (no signal, nothing planned) this is the way back. */}
       {rideMarks.told !== null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{rideMarks.told.text}</span>{rideMarks.told.undo === null ? null : <button type="button" onClick={rideMarks.told.undo}>Undo</button>}</div>
         : rideOpen && (!rideStart.resuming || (ride === undefined && !restoring)) ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
-        : offRoad !== null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{waiting ? `Finding rides without ${offRoad}` : !stillOn ? `${capital(offRoad)} is off your rides` : `Some of ${offRoad} is still on this ride`}</span><button type="button" onClick={() => { setLevel("low"); goBack(); }}>Undo</button></div>
-        : replaced !== null && !waiting ? <button type="button" className="og-next__resume" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced}</span></button> : null}
+        : offRoad !== null ? <PassingNote key={`off:${offRoad}`} role="status" data-testid="next-road-told" waiting={waiting} onGone={dropBack}><span>{waiting ? `Finding rides without ${offRoad}` : !stillOn ? `${capital(offRoad)} is off your rides` : `Some of ${offRoad} is still on this ride`}</span><button type="button" onClick={() => { setLevel("low"); goBack(); }}>Undo</button></PassingNote>
+        : replaced !== null && !waiting ? <PassingNote key={`back:${document.revision}`} onGone={dropBack}><button type="button" className="og-next__back" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced}</span></button></PassingNote> : null}
 
       <section ref={sheetRef} className="og-next__sheet" data-side={wide || undefined} aria-label="Rides" onPointerDownCapture={() => keepShown.current()}
         onClickCapture={(event) => { if (justDragged()) { event.stopPropagation(); event.preventDefault(); } }}>

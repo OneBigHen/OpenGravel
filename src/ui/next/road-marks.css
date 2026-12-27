@@ -1,7 +1,7 @@
 /* What was just done to a road, and its Undo: a pill with the button inside it. */
-.og-next .og-next__said { right: auto; display: flex; align-items: center; max-width: calc(100% - 28px); min-height: 48px; padding: 0 4px 0 18px; border-radius: var(--og-radius-card); }
+.og-next .og-next__said { right: auto; display: flex; align-items: center; max-width: calc(100% - 28px); min-height: 48px; padding: 0 4px 0 18px; border-radius: var(--og-radius-card); touch-action: none; } .og-next .og-next__said:has(.og-next__back) { border-radius: var(--og-radius-pill); }
 .og-next .og-next__said span { padding: 8px 0; white-space: normal; line-height: 1.25; }
-.og-next .og-next__said button { flex: none; min-width: 64px; min-height: 48px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.og-next .og-next__said button { flex: none; min-width: 64px; min-height: 48px; padding: 0 14px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .og-next .og-next__said .og-next__back { flex: 0 1 auto; min-width: 0; padding: 0; text-align: left; text-decoration: none; } .og-next .og-next__said .og-next__away { display: grid; place-items: center; min-width: 48px; padding: 0; opacity: 0.7; }
 /* The ride's own roads: a tap shows one, the star saves it, the last button keeps rides off it. */
 .og-next__road-marks { margin-top: 14px; }
 .og-next__road-marks > div { display: flex; align-items: center; border-top: 1px solid var(--og-line); }

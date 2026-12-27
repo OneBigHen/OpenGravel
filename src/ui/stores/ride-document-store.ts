@@ -89,6 +89,12 @@ export interface RideDocumentState {
   /** The one mutation entry; wraps the domain reducer and surfaces its result. */
   readonly dispatch: (command: RideCommand) => RideCommandResult;
   /**
+   * While held, what is stored stays the ride as it was: a page closed with the
+   * pen out reopens on that ride, not on the blank map under the drawing.
+   * Letting go saves whatever the ride is by then.
+   */
+  readonly holdSaving: (held: boolean) => void;
+  /**
    * Whole-ride undo (03 §27, 04 §20). It returns the crossed entry's label so the
    * surface can say what it undid, or `null` at the origin. Undo is a move, not a
    * command: it never appends history, and it clears `lastResult` because the last
@@ -185,6 +191,7 @@ export function createRideDocumentStore(
   let checkpointBurstTimer: ReturnType<typeof setTimeout> | null = null;
   let scheduledCheckpoint: CheckpointRequest | null = null;
   let checkpointGeneration = 0;
+  let savingHeld = false;
   let scheduleCheckpoint: ((document: RideDocument) => void) | null = null;
   let flushCheckpoint: ((force?: boolean) => void) | null = null;
   let retryCheckpoint: (() => void) | null = null;
@@ -340,6 +347,14 @@ export function createRideDocumentStore(
           break;
       }
       return result;
+    },
+
+    holdSaving(held: boolean): void {
+      if (held === savingHeld) return;
+      // The ride being set aside is stored as it stands before the hold.
+      if (held) flushCheckpoint?.();
+      savingHeld = held;
+      if (!held && scheduledCheckpoint !== null) scheduleCheckpoint?.(get().document);
     },
 
     undo(): HistoryMoveResult {
@@ -543,7 +558,7 @@ export function createRideDocumentStore(
       generation,
       skipConflictRead: false,
     };
-    if (store.getState().conflict !== null) {
+    if (savingHeld || store.getState().conflict !== null) {
       checkpointTimer = null;
       return;
     }
@@ -567,7 +582,7 @@ export function createRideDocumentStore(
   };
 
   flushCheckpoint = (force = false): void => {
-    if (repository === null || store.getState().conflict !== null) return;
+    if (savingHeld || repository === null || store.getState().conflict !== null) return;
     if (!force && !hasOutstandingCheckpoint()) return;
     const document = store.getState().document;
     cancelPendingCheckpoint();

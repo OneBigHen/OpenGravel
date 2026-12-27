@@ -45,6 +45,9 @@ export function useDrawFromHome({ rideDocumentStore, planningSessionStore, ridin
       const { revision, history } = rideDocumentStore.getState().document;
       const entry = history.entries[history.cursor]?.entryId ?? null;
       if (kind === "new") planningSessionStore.getState().cancel();
+      // Until the pen is put away the ride that was here is the one stored: iOS
+      // may close the page mid-drawing, and it reopens on that ride.
+      if (kind === "new") rideDocumentStore.getState().holdSaving(true);
       if (kind === "new") clearToBlank(rideDocumentStore);
       // The drawing the pen starts from: a new one starts from none, whatever the last ride had.
       setTrip({ cleared: kind === "new", entry, revision, sketch: rideDocumentStore.getState().document.intent.sketch?.id ?? null });
@@ -74,11 +77,13 @@ export function useDrawFromHome({ rideDocumentStore, planningSessionStore, ridin
           const at = (): string | null => { const { history } = rideDocumentStore.getState().document; return history.entries[history.cursor]?.entryId ?? null; };
           let undone = false;
           while (trip.cleared && at() !== trip.entry && rideDocumentStore.getState().undo() !== null) undone = true;
+          rideDocumentStore.getState().holdSaving(false);
           const back = rideDocumentStore.getState().document;
           home();
           if (undone) void planningSessionStore.getState().begin({ rideId: back.rideId, rideRevision: back.revision, intent: back.intent, backTo: trip.revision });
           return;
         }
+        rideDocumentStore.getState().holdSaving(false);
         // Done: home once the line is on roads. A failed plan stays here, where the drawing can be fixed.
         const arrived = (): boolean => {
           const { snapshot } = planningSessionStore.getState();
