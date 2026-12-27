@@ -29,6 +29,12 @@ export function openWords(place: { readonly hours?: OpeningHours; readonly openN
   return { open: false, words: next === undefined ? "Closed now" : `Closed, opens ${clockWords(next)}` };
 }
 
+/** The same for a place met partway along a ride: only the moment the rider is there matters. */
+export function openWhenThere(hours: OpeningHours | undefined, instant: number | null): { readonly open: boolean; readonly words: string } | null {
+  const there = instant === null ? null : openingAt(hours, instant);
+  return there === null ? null : { open: there.open, words: there.open ? "Open when you get there" : "Closed when you get there" };
+}
+
 export function openingAt(hours: OpeningHours | undefined, instant: number) {
   if (!hours || !Number.isFinite(instant)) return null;
   try {

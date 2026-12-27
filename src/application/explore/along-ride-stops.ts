@@ -13,6 +13,7 @@ import {
   type AlongStop,
 } from "@/application/map-layers/along";
 import type { MapLayerId } from "@/application/map-layers/catalog";
+import { openWhenThere } from "@/application/places/opening-hours";
 import type { Coordinate } from "@/domain/ride/types";
 
 /** The stop layers "Along this ride" asks for, in the order a rider needs them. */
@@ -30,6 +31,8 @@ export interface AlongRideStopRow {
   readonly layer: AlongRideStopLayer;
   /** "Gas", "Overlook", "Waterfall". */
   readonly label: string;
+  /** Whether it is open when the rider gets there; `null` when nobody has said. */
+  readonly there: { readonly open: boolean; readonly words: string } | null;
   readonly name: string;
   /** The provider's one supporting line: street and town, or a brand. */
   readonly detail: string | null;
@@ -82,10 +85,13 @@ export function isAlongRideStopLayer(layer: MapLayerId): layer is AlongRideStopL
 /**
  * The closest few stops per category, in route order. Distance off the route
  * decides "best": a station on the road beats a detour, and repeated stops of
- * one category are spaced out so the list covers the ride.
+ * one category are spaced out so the list covers the ride. One that is shut
+ * when the rider gets there comes after every one that may be open.
  */
 export function alongRideStopRows(
   stops: readonly AlongStop[],
+  /** When the rider passes this many metres along the ride; `null` when unknown. */
+  arrivesAt: (alongMeters: number) => number | null = () => null,
 ): readonly AlongRideStopRow[] {
   const byLayer = new Map<AlongRideStopLayer, AlongRideStopRow[]>();
   for (const stop of stops) {
@@ -98,6 +104,7 @@ export function alongRideStopRows(
       id: stop.feature.id,
       layer: stop.feature.layerId,
       label: rowLabel(stop.feature.layerId, stop.feature.kinds ?? []),
+      there: openWhenThere(stop.feature.hours, arrivesAt(stop.alongMeters)),
       name: stop.feature.name,
       detail: stop.feature.detail,
       coordinate: { lon, lat },
@@ -112,7 +119,7 @@ export function alongRideStopRows(
   const kept: AlongRideStopRow[] = [];
   for (const layer of ALONG_RIDE_STOP_LAYERS) {
     const candidates = (byLayer.get(layer) ?? []).sort(
-      (left, right) => left.offMeters - right.offMeters || left.mile - right.mile,
+      (left, right) => Number(left.there?.open === false) - Number(right.there?.open === false) || left.offMeters - right.offMeters || left.mile - right.mile,
     );
     const chosen: AlongRideStopRow[] = [];
     for (const candidate of candidates) {

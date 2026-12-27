@@ -2,6 +2,7 @@
 
 import type { LibraryServicePort } from "@/application/library/library-service";
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
+import { arrivalAlong } from "@/application/planner/arrival-along";
 import { rideTruth } from "@/application/planner/ride-truth";
 import type { PointRowVm, RouteCardVm } from "@/application/planner/planner-view-model";
 import { longestUnknown, longestUnpaved, type Stretch } from "@/application/planner/stretch-extent";
@@ -113,7 +114,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
       </section>
       {providers?.mapLayers === undefined ? null : (
         <section>
-          <PlannerFuelAlong title="Gas" route={route} source={providers.mapLayers} onAddStop={onAddStop}
+          <PlannerFuelAlong title="Gas" route={route} arrivesAt={(meters) => arrivalAlong(leavesAt ?? new Date().toISOString(), route, meters)} source={providers.mapLayers} onAddStop={onAddStop}
             usableRangeMiles={range !== undefined && Number.isFinite(range) ? Math.max(0, range - (bike.reserveMiles ?? 0)) : null} />
         </section>
       )}

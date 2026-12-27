@@ -55,6 +55,7 @@ function alongStop(id: string, mile: number, layer: AlongRideStopRow["layer"] = 
     id,
     layer,
     label: "Gas",
+    there: null,
     name: id,
     detail: null,
     coordinate: line[0]!,

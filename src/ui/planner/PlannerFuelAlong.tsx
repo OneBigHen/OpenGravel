@@ -19,6 +19,7 @@ import {
   type LngLat,
   type MapLayersSource,
 } from "@/application/map-layers";
+import { openWhenThere } from "@/application/places/opening-hours";
 import type { Coordinate } from "@/domain/ride/types";
 
 export interface PlannerFuelAlongProps {
@@ -27,6 +28,8 @@ export interface PlannerFuelAlongProps {
   /** The bike's range minus its reserve, in miles; `null` when unknown. */
   readonly usableRangeMiles: number | null;
   readonly onAddStop?: ((coordinate: Coordinate, name: string) => void) | undefined;
+  /** When the rider passes this many metres along the ride; absent when nobody knows when it leaves. */
+  readonly arrivesAt?: ((alongMeters: number) => number | null) | undefined;
   /** A heading over the answer, which goes away with it. */
   readonly title?: string;
   readonly headingLevel?: "h2" | "h3";
@@ -49,7 +52,7 @@ function offRouteLabel(offMeters: number): string {
   return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi off`;
 }
 
-export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, title, headingLevel: Heading = "h3" }: PlannerFuelAlongProps) {
+export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, arrivesAt, title, headingLevel: Heading = "h3" }: PlannerFuelAlongProps) {
   const routeId = route?.routeId ?? null;
   const line = useMemo<readonly LngLat[]>(
     () => (route === null ? [] : route.geometry.map((point) => [point.lon, point.lat] as const)),
@@ -84,6 +87,7 @@ export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, t
   if (heading !== null && current?.status === "unavailable") return <>{heading}<p className="og-fuel__line" data-testid="fuel-line">Gas stops not checked: no answer right now</p></>;
   if (current === null || current.status !== "ready") return null;
 
+  const hoursWords = (stop: AlongStop): string => openWhenThere(stop.feature.hours, arrivesAt?.(stop.alongMeters) ?? null)?.words.toLowerCase() ?? "hours not checked";
   const totalMeters = lineLengthMeters(line);
   // A bike with no usable range left is a garage problem, not a fuel verdict.
   const usableMiles =
@@ -113,7 +117,7 @@ export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, t
         {heading}
         <p className="og-fuel__line og-fuel__line--lead" data-testid="fuel-line">At most {riderMiles(summary.longestGapMeters)} mi without gas{rangeMiles === null ? "" : `, range ${rangeMiles} mi`}</p>
         <p className="og-fuel__line">
-          First pump {firstMile === 0 ? "at the start" : `at mile ${firstMile}`}: {first.feature.name} · hours not checked
+          First pump {firstMile === 0 ? "at the start" : `at mile ${firstMile}`}: {first.feature.name} · {hoursWords(first)}
         </p>
       </>
     );
@@ -138,7 +142,7 @@ export function PlannerFuelAlong({ route, source, usableRangeMiles, onAddStop, t
               <span className="og-fuel__mile">Mile {Math.round(stop.alongMeters / METERS_PER_MILE)}</span>
               <span className="og-fuel__name">
                 {stop.feature.name}
-                <small>{offRouteLabel(stop.offMeters)} · hours not checked</small>
+                <small>{offRouteLabel(stop.offMeters)} · {hoursWords(stop)}</small>
               </span>
               {onAddStop === undefined || point === null ? null : (
                 <button
