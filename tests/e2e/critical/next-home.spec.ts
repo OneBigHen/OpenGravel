@@ -26,6 +26,9 @@ const cards = (page: Page) => page.getByTestId("next-ride-card");
 
 const toHex = (rgb: string) => `#${rgb.match(/\d+/g)!.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`;
 
+/** On a phone the answer changes in iOS Settings; Playwright's Safari keeps the first one for the life of the page. */
+const LATE_YES = "this browser cannot change its mind about location while a page is open";
+
 test.describe("the redesigned home", () => {
   test.use({ viewport: { width: 440, height: 956 }, hasTouch: true });
 
@@ -214,7 +217,8 @@ test.describe("the redesigned home", () => {
     await expect(page).toHaveURL(new RegExp(`/explore/${id}$`));
   });
 
-  test("asks for location only when the rider taps", async ({ page }) => {
+  test("asks for location only when the rider taps", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", LATE_YES);
     await page.goto("/?ui=next");
     await expect(page.getByTestId("next-empty")).toBeVisible();
     // Refused: say why, and offer another way to start.
@@ -226,7 +230,8 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
   });
 
-  test("the arrow says why it can't find the rider, and centres on them when it can, even after a pan (#513)", async ({ page }) => {
+  test("the arrow says why it can't find the rider, and centres on them when it can, even after a pan (#513)", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", LATE_YES);
     await page.goto("/?ui=next");
     await expect(page.getByTestId("next-empty")).toBeVisible();
     await settledExtent(page);
@@ -603,9 +608,10 @@ test.describe("the redesigned home", () => {
     }
     await page.getByTestId("next-details").evaluate((node) => {
       const box = node.getBoundingClientRect();
-      const finger = (y: number) => new Touch({ identifier: 1, target: node, clientX: box.x + 40, clientY: y });
+      const finger = (y: number) => ({ identifier: 1, target: node, clientX: box.x + 40, clientY: y });
       for (const [type, y] of [["touchstart", 150], ["touchmove", 220], ["touchmove", 320], ["touchend", 320]] as const) {
-        node.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [finger(y)], changedTouches: [finger(y)] }));
+        // A plain event with the fingers on it: Safari does not let a page build a real one.
+        node.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === "touchend" ? [] : [finger(y)], changedTouches: [finger(y)] }));
       }
     });
     // Back upright, the details are as they were.

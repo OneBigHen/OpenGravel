@@ -74,7 +74,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as
     await expectNoSidewaysScroll(page);
   });
 
-  test(`a trail system is a place to ride to, with its permit and season (${size.width}x${size.height})`, async ({ page }) => {
+  test(`a trail system is a place to ride to, with its permit and season (${size.width}x${size.height})`, async ({ page, browserName }) => {
     await page.setViewportSize(size);
     await page.goto("/explore/mi-orv-route-slc");
 
@@ -94,6 +94,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as
     const directions = page.getByTestId("ride-to-trailhead");
     await expect(directions).toBeVisible();
     await expect(directions).toHaveText(/Directions to the area/);
+    // Apple Maps on an iPhone, Google Maps everywhere else.
     await expect(directions).toHaveAttribute("href", browserName === "webkit" ? /^https:\/\/maps\.apple\.com\/.*46\./ : /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=46\./);
     await expect(page.getByTestId("ride-credit").getByRole("link")).toHaveAttribute("href", /michigan\.gov/);
     // There is no line to follow and no tank to plan around.

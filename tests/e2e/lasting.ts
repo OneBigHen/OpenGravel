@@ -14,9 +14,9 @@ export { expect, type BrowserContext, type Page } from "@playwright/test";
  * in an ordinary window with a folder of its own, as on a rider's phone.
  */
 export const test = base.extend({
-  context: async ({ context, playwright, browserName, contextOptions, baseURL, viewport, hasTouch, permissions, geolocation, storageState }, use) => {
+  context: async ({ context, playwright, browserName, contextOptions, baseURL, viewport, hasTouch, permissions, geolocation, storageState }, provide) => {
     if (browserName !== "webkit") {
-      await use(context);
+      await provide(context);
       return;
     }
     const folder = mkdtempSync(join(tmpdir(), "og-lasting-"));
@@ -30,9 +30,9 @@ export const test = base.extend({
       localStorage.setItem("og-e2e-seeded", "1");
       for (const { name, value } of items) localStorage.setItem(name, value);
     }, seeds);
-    await use(lasting);
+    await provide(lasting);
     await lasting.close();
     await rm(folder, { recursive: true, force: true });
   },
-  page: async ({ context }, use) => { await use(context.pages()[0] ?? await context.newPage()); },
+  page: async ({ context }, provide) => { await provide(context.pages()[0] ?? await context.newPage()); },
 });

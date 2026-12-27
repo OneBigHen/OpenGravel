@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { rideMapReady, startRide } from "./ride-focus-helpers";
 
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["geolocation"], geolocation: { latitude: 40.1385, longitude: -75.4385 } });
 test.describe.configure({ timeout: 120_000 });
 
 /**

@@ -180,9 +180,11 @@ for (const clock of CLOCKS) for (const width of [320, 1024]) {
     await expect(page.getByTestId("surface-preference")).toBeVisible();
     const replan = page.waitForRequest((request) => request.url().includes("/api/route-plan") && request.method() === "POST"
       && request.postDataJSON().request.options.surfacePreference === "pavement");
+    // Watched from before the tap: the words last only until the first answer.
+    const updating = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
     await page.getByTestId("surface-preference-pavement").check();
     await replan;
-    await expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+    await updating;
     await expect(page.getByTestId("status-line")).toHaveText("Ride ready.");
   });
 }
