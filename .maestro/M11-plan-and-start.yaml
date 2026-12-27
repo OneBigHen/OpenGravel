@@ -1,32 +1,20 @@
-# M11 — plan a ride and start it (iOS).
-# Moved from apps/ios/maestro/plan-and-start.yaml; see apps/ios/maestro/README.md.
-# Requires a booted iOS simulator and a built OpenGravel app whose
-# CAPACITOR_SERVER_URL points at a reachable deployment.
+# M11: take the ride the home screen offers and start it.
 appId: org.onebighen.opengravel
 name: M11 plan a ride and start it
 properties:
   missionId: "M11"
 ---
-- launchApp:
-    clearState: true
+- runFlow: parts/open-app.yaml
+- assertVisible: "Rides to choose from"
+- takeScreenshot: M11-1-rides
+- tapOn: "Start.*"
 - extendedWaitUntil:
-    visible: "Where to, or describe a ride"
-    timeout: 45000
-- takeScreenshot: 01-first-screen
-- tapOn: "Where to, or describe a ride"
-- inputText: "Phoenixville"
-- extendedWaitUntil:
-    visible: "Phoenixville.*"
-    timeout: 20000
-- takeScreenshot: 02-search
-- pressKey: Enter
-- tapOn: "Create ride"
-- extendedWaitUntil:
-    visible: "Ride ready.*"
+    visible: "End ride"
     timeout: 60000
-- takeScreenshot: 03-ride-ready
-- tapOn: "Start ride"
+- runScript: { file: parts/tell.js, env: { ORDER: ride } }
 - extendedWaitUntil:
-    visible: ".*GPS.*"
+    visible: "Speed, [0-9]+ mile.*"
     timeout: 30000
-- takeScreenshot: 04-riding
+- assertVisible: "Distance left, [0-9]+.*"
+- assertVisible: "Arrival, .*"
+- takeScreenshot: M11-2-riding

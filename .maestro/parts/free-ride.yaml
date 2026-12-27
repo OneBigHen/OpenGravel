@@ -1,0 +1,15 @@
+# Starts a ride with no route and moves, so the app has a position and a speed.
+appId: org.onebighen.opengravel
+---
+- runFlow: open-app.yaml
+- tapOn: ".* · .*gravel"
+- scrollUntilVisible:
+    element: "Free ride"
+- tapOn: "Free ride"
+- extendedWaitUntil:
+    visible: "End ride"
+    timeout: 60000
+- runScript: { file: tell.js, env: { ORDER: ride } }
+- extendedWaitUntil:
+    visible: "Speed, [0-9]+ mile.*"
+    timeout: 30000

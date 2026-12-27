@@ -1,48 +1,32 @@
-# M14 — ride continuity: resume a ride midway (iOS).
-# The proposal's example mission. Plans a ride, starts it, pauses, relaunches
-# the app (state kept), and resumes — navigation must continue from the
-# rider's current position, never route back to the start.
-#
-# Same simulator-GPS precondition as M12.
+# M14: the app is killed mid-ride, opened again, and carries on with the same ride.
 appId: org.onebighen.opengravel
-name: M14 resume ride midway
+name: M14 resume a ride midway
 properties:
   missionId: "M14"
 ---
-- launchApp:
-    clearState: true
+- runFlow: parts/open-app.yaml
+- tapOn: "Start.*"
 - extendedWaitUntil:
-    visible: "Where to, or describe a ride"
-    timeout: 45000
-- tapOn: "Where to, or describe a ride"
-- inputText: "Phoenixville"
-- extendedWaitUntil:
-    visible: "Phoenixville.*"
-    timeout: 20000
-- pressKey: Enter
-- tapOn: "Create ride"
-- extendedWaitUntil:
-    visible: "Ride ready.*"
+    visible: "End ride"
     timeout: 60000
-- tapOn: "Start ride"
+- runScript: { file: parts/tell.js, env: { ORDER: ride } }
 - extendedWaitUntil:
-    visible: ".*GPS.*"
+    visible: "Speed, [0-9]+ mile.*"
     timeout: 30000
-- takeScreenshot: 01-riding
-# Pause, then relaunch the app WITHOUT clearing state: the paused ride must
-# be restored, not restarted.
-- tapOn: "Pause"
-- extendedWaitUntil:
-    visible: "Paused"
-    timeout: 15000
+- takeScreenshot: M14-1-riding
+- stopApp
 - launchApp:
     clearState: false
 - extendedWaitUntil:
-    visible: "Paused"
-    timeout: 45000
-- takeScreenshot: 02-restored
+    visible: "Resume"
+    timeout: 90000
+- takeScreenshot: M14-2-reopened
 - tapOn: "Resume"
 - extendedWaitUntil:
-    visible: ".*GPS.*"
+    visible: "End ride"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Speed, [0-9]+ mile.*"
     timeout: 30000
-- takeScreenshot: 03-resumed-midway
+- assertVisible: "Distance left, [0-9]+.*"
+- takeScreenshot: M14-3-riding-again

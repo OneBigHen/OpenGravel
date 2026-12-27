@@ -43,13 +43,19 @@ export const MAPTERHORN_TILES = "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp";
 /**
  * HD relief for 3D terrain and hill shading. Mapterhorn draws ridges and
  * stream cuts the old z14 Mapzen tiles smeared, and costs no Mapbox quota.
+ *
+ * The images are 512 px but are declared as 256: MapLibre keeps one picture per
+ * terrain tile and layer group, four times `tileSize` on a side. At 512 that is
+ * 2048 px and 21 MB each, a tilted ride view passed 2 GB, and iOS killed the page
+ * over and over (iPhone 16 Pro Max, 2026-12-27). At 256 the ground is as sharp for
+ * a third of the memory.
  */
 export function terrainSourceSpec(): Readonly<Record<string, unknown>> {
   return {
     type: "raster-dem",
     tiles: [MAPTERHORN_TILES],
     encoding: "terrarium",
-    tileSize: 512,
+    tileSize: 256,
     maxzoom: 16,
     attribution: "<a href='https://mapterhorn.com/attribution'>© Mapterhorn</a>",
   };

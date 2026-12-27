@@ -150,6 +150,7 @@ import {
   readMapPalette,
   routeLayers as styleRouteLayers,
   type MapStyleSpec,
+  type MapLayerSpec,
 } from "@/infrastructure/map/maplibre/style";
 import {
   BUILDING_EXTRUSION_LAYER_ID,
@@ -745,6 +746,24 @@ function sourceData(sourceId: string, scene: MapScene): unknown {
       return infoFeatureCollection(scene);
     default:
       return { type: "FeatureCollection", features: [] };
+  }
+}
+
+/** What only planning draws: empty on every ride. */
+const PLANNING_SOURCES: ReadonlySet<string> = new Set([
+  MAP_SOURCE_IDS.avoidAreas, MAP_SOURCE_IDS.avoidPreview, MAP_SOURCE_IDS.roadSpans, MAP_SOURCE_IDS.roadSpanPreview,
+  MAP_SOURCE_IDS.sketch, MAP_SOURCE_IDS.sketchDraft, MAP_SOURCE_IDS.changedSpan,
+]);
+
+/**
+ * Hides a planning layer that has nothing to draw. On 3D terrain MapLibre keeps a
+ * picture per terrain tile for every run of lines and fills between two label
+ * layers, empty or not; these made four of a ride's seven runs.
+ */
+function hideWhenEmpty(map: MapLibreMap, layers: readonly MapLayerSpec[], sourceId: string, data: unknown): void {
+  const visibility = (data as { readonly features: readonly unknown[] }).features.length > 0 ? "visible" : "none";
+  for (const { id, source } of layers) {
+    if (source === sourceId && map.getLayer(id) !== undefined) map.setLayoutProperty?.(id, "visibility", visibility);
   }
 }
 
@@ -2411,7 +2430,9 @@ export async function createMapLibreHost(
     ];
     for (const [sourceId, changed] of parts) {
       if (!changed) continue;
-      current.map.getSource(sourceId)?.setData(sourceData(sourceId, scene));
+      const data = sourceData(sourceId, scene);
+      current.map.getSource(sourceId)?.setData(data);
+      if (PLANNING_SOURCES.has(sourceId)) hideWhenEmpty(current.map, overlayLayers(palette), sourceId, data);
     }
     // A ride that starts or ends changes the mark without a new fix.
     if (plan.riderPosition || arrowOverMap(scene) !== (puckStep !== null)) syncPuck(current, scene);
