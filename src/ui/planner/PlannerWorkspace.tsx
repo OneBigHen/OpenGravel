@@ -772,7 +772,7 @@ export function PlannerWorkspace({
         retryToken: mapRetryToken,
       }}
     >
-        <GreatRoadsOnMap host={mapHost} library={routeLibrary} rides={greatRoads?.rides ?? []} />
+        <GreatRoadsOnMap host={mapHost} library={routeLibrary} rides={activeTool === "sketch" ? [] : greatRoads?.rides ?? []} />{/* under the pen, only the rider's own line */}
         <PlannerWorkspaceDock
           placeSheet={placeFlow.sheet} onDismissPlace={placeFlow.dismissSheet} rideOptionsHost={rideOptionsHost}
           showOptions={placeFlow.optionsOpen} onFullSheet={() => plannerUiStore.getState().setSheetDetent("expanded")}
