@@ -112,7 +112,7 @@ export default defineConfig({
           {
             name: "critical-webkit",
             testIgnore: "**/visual/baselines.spec.ts",
-            use: { ...devices["Desktop Safari"], viewport: DESKTOP_VIEWPORT, serviceWorkers: "block" },
+            use: { ...devices["Desktop Safari"], viewport: DESKTOP_VIEWPORT, serviceWorkers: "block" as const },
           },
         ]
       : []),
