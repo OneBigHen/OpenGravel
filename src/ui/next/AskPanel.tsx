@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEFAULT_RESERVE_MINUTES, loopAskFor, nextClockTime, ONE_STOP_MINUTES, RESERVE_CHOICES, STOP_CHOICES, suggestedHomeBy, withDeparture, type HomeBy } from "@/application/planner/home-by";
 import { clockWords, dayWords, leaveWords, toLocalField } from "@/application/planner/leave-time";
 import { formatDuration } from "@/application/planner/measurements";
+import type { RideWordsPort } from "@/application/planner/plain-words";
 import { rideSaid, type SaidStop } from "@/application/planner/say-ride";
 import { RIDE_HOURS, ROAD_TASTES, type RoadTaste } from "@/application/planner/ride-set";
 import { Icon } from "@/ui/next/icons";
@@ -81,13 +82,18 @@ function nextLength(minutes: number, way: "shorter" | "longer"): number {
   return (way === "longer" ? RIDE_HOURS.find((each) => each > minutes) : [...RIDE_HOURS].reverse().find((each) => each < minutes)) ?? minutes;
 }
 
+/** Typing has stopped for this long before words nobody understood are worth a remark. */
+const STUCK_MS = 900;
+
 /** The one question the home asks: how long, and what kind of road. */
-export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw, onFreeRide, onClose }: {
+export function AskPanel({ ask, changing = false, trip, words: reader, sunsetFor, onAsk, onDraw, onFreeRide, onClose }: {
   readonly ask: RideAsk;
   /** There is a ride already: the words may change it ("shorter", "more gravel"). */
   readonly changing?: boolean;
   /** Where the ride there is goes, when it is a trip and no loop. */
   readonly trip?: string | undefined;
+  /** Reads what the rules can't, on the phones that can. */
+  readonly words?: RideWordsPort | undefined;
   /** Sunset on the day a ride leaves (`null` is now), or `null` when that is not known. */
   readonly sunsetFor: (leaveAt: string | null) => string | null;
   readonly onAsk: (ask: RideAsk) => void;
@@ -105,9 +111,31 @@ export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw
   const { homeBy } = draft;
   const [said, setSaid] = useState("");
   const field = useRef<HTMLInputElement>(null);
-  /** The words set the same choices the rows below show, so what was understood is seen, and one tap fixes it. */
+  /** Words the rules made nothing of: waiting for more, being read by the phone's own model, or not understood by either. */
+  const [stuck, setStuck] = useState<"waiting" | "reading" | "missed" | null>(null);
+  const turn = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => { turn.current += 1; clearTimeout(timer.current); }, []);
   const say = (words: string): void => {
     setSaid(words);
+    const mine = ++turn.current;
+    clearTimeout(timer.current);
+    if (understand(words)) { setStuck(null); return; }
+    setStuck("waiting");
+    if (!/\S\s+\S/.test(words)) return;
+    timer.current = setTimeout(() => {
+      if (reader === undefined) { setStuck("missed"); return; }
+      setStuck("reading");
+      void reader.read(words).then((plain) => {
+        // More words, or a choice tapped meanwhile, came later and count.
+        if (mine === turn.current) setStuck(plain !== null && understand(plain) ? null : "missed");
+      });
+    }, STUCK_MS);
+  };
+  /** A choice tapped is what the rider wants, whatever the words still being read turn out to say. */
+  const choose = (next: RideAsk): void => { turn.current += 1; clearTimeout(timer.current); setStuck(null); setDraft(next); };
+  /** The words set the same choices the rows below show, so what was understood is seen, and one tap fixes it. */
+  const understand = (words: string): boolean => {
     // Every word again from what the question opened with: a word taken back is taken back below too.
     const heard = rideSaid(words, openedMs);
     const leaveAt = heard.leaveAt === undefined ? ask.leaveAt : heard.leaveAt === "now" ? null : heard.leaveAt;
@@ -122,12 +150,13 @@ export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw
       to: heard.to === undefined ? undefined : { name: heard.to, ...(heard.taste === undefined ? {} : { taste: heard.taste }) },
       homeBy: back ?? (heard.minutes !== undefined || heard.length !== undefined || ask.homeBy === null ? null : withDeparture(ask.homeBy, leaveMsOf(ask.leaveAt), leaveMsOf(leaveAt), sunsetFor(leaveAt))),
     });
+    return Object.keys(heard).length > 0;
   };
   const { to, sameTrip } = draft;
   /** Something said of the ride there is that leaves its length and roads alone. */
   const only = changing && sameTrip === undefined && (draft.drop !== undefined || draft.noTolls !== undefined || draft.stops !== undefined)
     && draft.minutes === ask.minutes && draft.taste === ask.taste && draft.leaveAt === ask.leaveAt && homeBy === ask.homeBy;
-  const understood = said.trim() === "" ? null : [
+  const understood = said.trim() === "" || stuck === "waiting" ? null : stuck === "reading" ? "Working that out…" : stuck === "missed" ? "Didn't catch that. Pick below, or say it another way." : [
     ...(to !== undefined ? [`To ${to.name}, you pick which`, ...(to.taste === undefined ? [] : [ROAD_TASTES[to.taste].label])] : sameTrip !== undefined && trip !== undefined ? [`Still to ${trip}`, ROAD_TASTES[sameTrip].label] : only ? ["This ride"] : [...(homeBy?.rideMinutes === undefined ? [] : [`${homeBy.rideMinutes / 60} h`]), homeBy !== null ? `Back by ${homeBy.at === "" ? "a time" : clockWords(homeBy.at)}` : `${draft.minutes / 60} h`, ROAD_TASTES[draft.taste].label]),
     ...(draft.leaveAt === null ? [] : [`Leave ${leaveWords(draft.leaveAt, openedMs)}`]), ...(draft.stops ?? []).map((stop) => `${stop.label.charAt(0).toUpperCase()}${stop.label.slice(1)} stop${stop.near === undefined ? stop.halfway === true ? " about halfway" : "" : ` in ${stop.near}`}, you pick where`),
     ...(draft.drop === undefined || !changing ? [] : [draft.drop === "all" ? "No stops" : draft.drop === "stop" ? "Without that stop" : `Without the ${draft.drop} stop`]), ...(draft.noTolls === undefined ? [] : ["No toll roads"]),
@@ -153,20 +182,20 @@ export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw
         <fieldset className="og-next__choices" data-kind="time">
           <legend>Time</legend>
           {RIDE_HOURS.map((minutes) => (
-            <label key={minutes}><input type="radio" name="og-next-time" checked={homeBy === null && draft.minutes === minutes} onChange={() => setDraft({ ...draft, minutes, homeBy: null, sameTrip: undefined })} /><span>{minutes / 60} h</span></label>
+            <label key={minutes}><input type="radio" name="og-next-time" checked={homeBy === null && draft.minutes === minutes} onChange={() => choose({ ...draft, minutes, homeBy: null, sameTrip: undefined })} /><span>{minutes / 60} h</span></label>
           ))}
           <label data-wide><input type="radio" name="og-next-time" data-testid="next-ask-back-by" checked={homeBy !== null}
-            onChange={() => setDraft({ ...draft, homeBy: { at: suggestedHomeBy(leaveMs), stopMinutes: 0, reserveMinutes: DEFAULT_RESERVE_MINUTES } })} /><span>Back by a time</span></label>
+            onChange={() => choose({ ...draft, homeBy: { at: suggestedHomeBy(leaveMs), stopMinutes: 0, reserveMinutes: DEFAULT_RESERVE_MINUTES } })} /><span>Back by a time</span></label>
         </fieldset>
-        {homeBy === null ? null : <BackBy home={homeBy} leaveMs={leaveMs} sunset={sunsetFor(draft.leaveAt)} onChange={(home) => setDraft({ ...draft, homeBy: home })} />}
+        {homeBy === null ? null : <BackBy home={homeBy} leaveMs={leaveMs} sunset={sunsetFor(draft.leaveAt)} onChange={(home) => choose({ ...draft, homeBy: home })} />}
         <fieldset className="og-next__choices" data-kind="road">
           <legend>Roads</legend>
           {TASTES.map((taste) => (
-            <label key={taste}><input type="radio" name="og-next-road" checked={draft.taste === taste} onChange={() => setDraft({ ...draft, taste, ...(sameTrip === undefined ? {} : { sameTrip: taste }) })} />
+            <label key={taste}><input type="radio" name="og-next-road" checked={draft.taste === taste} onChange={() => choose({ ...draft, taste, ...(sameTrip === undefined ? {} : { sameTrip: taste }) })} />
               <span><strong>{ROAD_TASTES[taste].label}</strong>{ROAD_TASTES[taste].note}</span></label>
           ))}
         </fieldset>
-        <LeavePicker name="next-ask-leave" legend="Leave" leaveAt={draft.leaveAt} onChange={(leaveAt) => setDraft({ ...draft, leaveAt,
+        <LeavePicker name="next-ask-leave" legend="Leave" leaveAt={draft.leaveAt} onChange={(leaveAt) => choose({ ...draft, leaveAt,
           homeBy: homeBy === null ? null : withDeparture(homeBy, leaveMs, leaveMsOf(leaveAt), sunsetFor(leaveAt)) })} />
         <div className="og-next__ask-foot"><button type="button" className="og-next__go" data-testid="next-ask-go" disabled={to === undefined && homeBy !== null && loopAskFor(homeBy, leaveMs) === null} onClick={() => onAsk(draft)}>{to !== undefined ? `Find ${to.name}` : only || sameTrip !== undefined ? "Change the ride" : "Show rides"}</button></div>
         <div className="og-next__also">

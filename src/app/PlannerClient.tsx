@@ -23,6 +23,7 @@ import type { GeometryStore } from "@/application/geometry/geometry-store";
 import type { RideDocument } from "@/domain/ride/types";
 import { createClientPlanningService } from "@/application/planner/client-planning-service";
 import { createPlaceNameCache } from "@/application/geocoding/place-names";
+import { nativeWords } from "@/infrastructure/native/native-words";
 import { placeDriveTime } from "@/infrastructure/geocoding/place-drive-time";
 import { createHttpPlaceSearch } from "@/application/geocoding/place-search";
 import {
@@ -456,6 +457,7 @@ export function PlannerClient({
     () => ({ start: startRide, backToRide, record: recordRide, freeRide: startFreeRide, startBreadcrumb, inProgress: rideInProgress }),
     [startRide, backToRide, recordRide, startFreeRide, startBreadcrumb, rideInProgress],
   );
+  const rideWords = useMemo(() => nativeWords(), []);
   // The home. Hikes stay on the planner before it, and so
   // does anything the new home hands over (stops, drawing) until the rider is done.
   const hiking = useActivityMode() === "hike";
@@ -509,7 +511,7 @@ export function PlannerClient({
       <InstalledOfflineAreasProvider regions={offlineRegions}>
         <RidePacksProvider value={ridePacks}>
           {next && !editing ? (
-            <NextPlanner {...planner} onEdit={edit} onDraw={draw} />
+            <NextPlanner {...planner} rideWords={rideWords} onEdit={edit} onDraw={draw} />
           ) : (
             <PlannerWorkspace {...planner} />
           )}
