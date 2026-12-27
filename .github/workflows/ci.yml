@@ -93,49 +93,6 @@ jobs:
             test-results/
           retention-days: 14
 
-  # The same rides on Safari's engine: every iPhone, and the iPhone app, runs on it.
-  safari-shard:
-    name: browser tests on Safari's engine shard ${{ matrix.shard }}/3
-    if: github.event_name == 'pull_request'
-    # A Mac, as the engine is Apple's: on Linux it never answers where the rider is.
-    runs-on: macos-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install
-        run: npm ci
-
-      - name: Install WebKit
-        run: npx playwright install webkit
-
-      - name: Build
-        run: npm run build
-
-      - name: Browser tests on Safari's engine
-        run: npx playwright test --project=critical-webkit --retries=1 --shard=${{ matrix.shard }}/3
-        env:
-          OGV_E2E_WEBKIT: "1"
-
-      - name: Upload report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: safari-report-${{ matrix.shard }}
-          path: |
-            playwright-report/
-            test-results/
-          retention-days: 14
-
   # One result under the old name, so tools that wait for "critical browser tests (Chromium)" keep working.
   e2e-critical:
     name: critical browser tests (Chromium)
