@@ -6,7 +6,6 @@ import {
   type AlongRideSuggestion,
 } from "@/application/explore/opportunity-projection";
 import {
-  ALONG_RIDE_STOP_LABEL,
   ALONG_RIDE_STOP_LAYERS,
   ALONG_RIDE_STOP_SOURCE,
   alongRideMileLabel,
@@ -423,7 +422,7 @@ function AlongStopRow({
   // is worth tapping, so a narrow screen never truncates it.
   const detail = [
     alongRideOffRouteLabel(stop.offMeters),
-    ALONG_RIDE_STOP_LABEL[stop.layer],
+    stop.label,
     stop.detail,
   ]
     .filter((part): part is string => part !== null && part !== "")

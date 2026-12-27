@@ -49,6 +49,7 @@ describe("along-ride stops", () => {
       "view-near",
       "fuel-near",
       "fuel-far",
+      "view-far",
     ]);
     expect(rows.find((row) => row.id === "fuel-near")).toMatchObject({
       name: "Sheetz",
@@ -57,6 +58,12 @@ describe("along-ride stops", () => {
       layer: "fuel",
       coordinate: { lon: -75.56, lat: 40.8 },
     });
+  });
+
+  it("calls a waterfall a waterfall, not an overlook", () => {
+    const falls = stop("viewpoints", "falls", "Buttermilk Falls", 4, 0.2);
+    const rows = alongRideStopRows([{ ...falls, feature: { ...falls.feature, kinds: ["waterfall"] } }, stop("viewpoints", "view", "Flagstaff", 12, 0.6)]);
+    expect(rows.map((row) => row.label)).toEqual(["Waterfall", "Overlook"]);
   });
 
   it("leaves categories that a provider did not answer empty", () => {

@@ -55,7 +55,7 @@ type StopSuggestion = Extract<AlongRideSuggestion, { kind: "stop" }>;
 type RoadSuggestion = Extract<AlongRideSuggestion, { kind: "road" }>;
 
 /** Mixed route-context policy lives here, independent of presentation and fetch state. */
-const SUGGESTION_LIMIT = 6;
+const SUGGESTION_LIMIT = 12;
 const ROAD_LIMIT = 2;
 const EVENT_LIMIT = RIDER_OPPORTUNITY_EVENT_LIMIT;
 

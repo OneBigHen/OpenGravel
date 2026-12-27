@@ -28,6 +28,8 @@ export type AlongRideStopLayer = (typeof ALONG_RIDE_STOP_LAYERS)[number];
 export interface AlongRideStopRow {
   readonly id: string;
   readonly layer: AlongRideStopLayer;
+  /** "Gas", "Overlook", "Waterfall". */
+  readonly label: string;
   readonly name: string;
   /** The provider's one supporting line: street and town, or a brand. */
   readonly detail: string | null;
@@ -46,6 +48,12 @@ export const ALONG_RIDE_STOP_LABEL: Readonly<Record<AlongRideStopLayer, string>>
   viewpoints: "Overlook",
 };
 
+/** A view that is something more exact than an overlook says so. */
+function rowLabel(layer: AlongRideStopLayer, kinds: readonly string[]): string {
+  const exact = layer === "viewpoints" ? /waterfall|lighthouse/.exec(kinds[0] ?? "")?.[0] : undefined;
+  return exact === undefined ? ALONG_RIDE_STOP_LABEL[layer] : `${exact[0]!.toUpperCase()}${exact.slice(1)}`;
+}
+
 /** The same layers as a source note reads them. */
 export const ALONG_RIDE_STOP_SOURCE: Readonly<Record<AlongRideStopLayer, string>> = {
   fuel: "Gas stations",
@@ -56,13 +64,13 @@ export const ALONG_RIDE_STOP_SOURCE: Readonly<Record<AlongRideStopLayer, string>
 
 const CATEGORY_LIMIT: Readonly<Record<AlongRideStopLayer, number>> = {
   fuel: 2,
-  food: 1,
+  food: 2,
   coffee: 1,
-  viewpoints: 2,
+  viewpoints: 3,
 };
 
 /** A short list; the panel mixes these with road windows, not replaces them. */
-export const ALONG_RIDE_STOP_LIMIT = 5;
+export const ALONG_RIDE_STOP_LIMIT = 8;
 
 /** Two stations of one kind a few miles apart are one decision, not two. */
 const SAME_CATEGORY_SPACING_METERS = 3 * METERS_PER_MILE;
@@ -89,6 +97,7 @@ export function alongRideStopRows(
     const row: AlongRideStopRow = {
       id: stop.feature.id,
       layer: stop.feature.layerId,
+      label: rowLabel(stop.feature.layerId, stop.feature.kinds ?? []),
       name: stop.feature.name,
       detail: stop.feature.detail,
       coordinate: { lon, lat },

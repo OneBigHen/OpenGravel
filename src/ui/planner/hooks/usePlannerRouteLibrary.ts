@@ -9,21 +9,19 @@
  * deployment without a pack returns `null` and the planner is exactly as it was.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { loadRouteLibrary, type RouteLibrary } from "@/application/route-library/client";
 
 export function usePlannerRouteLibrary(enabled: boolean): RouteLibrary | null {
   const [library, setLibrary] = useState<RouteLibrary | null>(null);
-  const started = useRef(false);
   useEffect(() => {
-    if (!enabled || started.current) return;
-    started.current = true;
+    if (!enabled || library !== null) return;
     let active = true;
     void loadRouteLibrary().then((loaded) => {
       if (active) setLibrary(loaded);
     });
     return () => { active = false; };
-  }, [enabled]);
+  }, [enabled, library]);
   return library;
 }

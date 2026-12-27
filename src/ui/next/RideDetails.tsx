@@ -1,5 +1,6 @@
 "use client";
 
+import type { LibraryServicePort } from "@/application/library/library-service";
 import type { PreparationProviderRegistry } from "@/application/preparation/providers";
 import { rideTruth } from "@/application/planner/ride-truth";
 import type { PointRowVm, RouteCardVm } from "@/application/planner/planner-view-model";
@@ -16,15 +17,19 @@ import { surfaceLine } from "@/ui/next/RideCard";
 import { RoadsOnRide } from "@/ui/next/RoadMarks";
 import type { useRoadMarks } from "@/ui/next/useRoadMarks";
 import type { BackBy, ReadRides } from "@/ui/next/useFreshHome";
+import { PassportRideLine } from "@/ui/passport/PassportRideLine";
+import { PlannerAlongOpportunities } from "@/ui/planner/PlannerAlongOpportunities";
 import { PlannerElevationProfile } from "@/ui/planner/PlannerElevationProfile";
 import { PlannerFuelAlong } from "@/ui/planner/PlannerFuelAlong";
+import { PlannerGreatRoads } from "@/ui/planner/PlannerGreatRoads";
 import { PlannerRouteWeather } from "@/ui/planner/PlannerRouteWeather";
 import { RoadLooks } from "@/ui/planner/RoadLooks";
 import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
+import { usePlannerGreatRoads } from "@/ui/planner/hooks/usePlannerGreatRoads";
 
-/** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel. */
-export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onDraw, onKeepDrawing, onShowStretch, onTurnRound, readRides, onTakeHome, backBy, roads }: {
+/** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel, what is on the way. */
+export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onDraw, onKeepDrawing, onShowStretch, onTurnRound, readRides, onTakeHome, backBy, roads, libraryService }: {
   readonly card: RouteCardVm;
   readonly route: PlannerActiveRoute;
   readonly document: RideDocument;
@@ -57,8 +62,11 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   readonly backBy: BackBy;
   /** The rider's own roads, and marking one. */
   readonly roads: Pick<ReturnType<typeof useRoadMarks>, "marks" | "mark" | "forget">;
+  /** Which passport places the rider already has. */
+  readonly libraryService: Pick<LibraryServicePort, "listExploreRides"> | undefined;
 }) {
   const { bike } = document.intent;
+  const { greatRoads } = usePlannerGreatRoads(route, document.provenance);
   const range = bike.fuelRangeMiles;
   const [surface, ...checks] = card.truth ?? rideTruth({ distanceMeters: route.distanceMeters });
   // The same words as the heading, not a percentage of the miles in it.
@@ -109,6 +117,11 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
             usableRangeMiles={range !== undefined && Number.isFinite(range) ? Math.max(0, range - (bike.reserveMiles ?? 0)) : null} />
         </section>
       )}
+      <section>
+        <PassportRideLine line={route.geometry} libraryService={libraryService} />
+        <PlannerAlongOpportunities route={route} departure={document.intent.departure} source={providers?.mapLayers} onAddStop={onAddStop} />
+        {greatRoads === undefined ? null : <PlannerGreatRoads rides={greatRoads.rides} sources={greatRoads.sources} />}
+      </section>
       {onFindStop === undefined ? null : <button type="button" className="og-next__row" onClick={onFindStop} data-testid="next-add-stop"><Icon name="pin" />Add a stop</button>}
       <button type="button" className="og-next__row" onClick={onDraw} data-testid="next-draw"><Icon name="draw" />Draw a new route</button>
       <button type="button" className="og-next__row" onClick={onEdit}><Icon name="ride" />Change stops</button>
