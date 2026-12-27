@@ -271,6 +271,22 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
   });
 
+  test("opening on last time's ride keeps one screen and one map", async ({ page }) => {
+    // The whole planner was built a second time as the saved ride came in: the map
+    // flashed, and what a rider had started doing was gone.
+    await openNext(page);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    await page.addInitScript(() => {
+      const maps = new Set<Element>();
+      const look = (): void => { document.querySelectorAll(".og-map").forEach((map) => maps.add(map)); document.documentElement.dataset["mapsSeen"] = String(maps.size); };
+      new MutationObserver(look).observe(document, { childList: true, subtree: true });
+    });
+    await page.reload();
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    await settledExtent(page);
+    await expect(page.locator("html")).toHaveAttribute("data-maps-seen", "1");
+  });
+
   test("a trip is named after the place it goes to", async ({ page }) => {
     await openNext(page);
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });

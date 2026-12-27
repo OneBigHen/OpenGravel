@@ -494,33 +494,35 @@ export function useRideAsk(input: {
 
   // Opening on rides: once the phone knows where it is (it never asks for
   // location by itself), the first set is planned without a tap.
-  const opened = useRef(false);
+  // Each of these is once per ride: the ride from last time arrives after this screen does.
+  const { rideId } = document;
+  const opened = useRef<string | null>(null);
   const ready = idle && document.intent.start !== null && isBlank(document);
   // Before the paint, so the button that asks for rides never shows in between.
   useLayoutEffect(() => {
-    if (!ready || opened.current) return;
-    opened.current = true;
+    if (!ready || opened.current === rideId) return;
+    opened.current = rideId;
     setAsking(true);
     const patience = new Promise<null>((resolve) => { setTimeout(() => resolve(null), MOVED_WAIT_MS); });
     void Promise.race([movedTo(), patience])
       .then((fix) => ask(askAgain(rideDocumentStore.getState().document), "any", fix ?? undefined))
       .finally(() => setAsking(false));
-  }, [ready, ask, movedTo, rideDocumentStore]);
+  }, [ready, rideId, ask, movedTo, rideDocumentStore]);
 
   // Last time's loops are shown at once. A rider who has gone somewhere else since gets new ones
   // from there, unless they have already done something with these or are riding one.
-  const checked = useRef(false);
+  const checked = useRef<string | null>(null);
   useEffect(() => {
-    if (!settled || checked.current) return;
-    checked.current = true;
-    if (opened.current) return;
+    if (!settled || checked.current === rideId) return;
+    checked.current = rideId;
+    if (opened.current === rideId) return;
     const { document: before } = rideDocumentStore.getState();
     void movedTo().then(async (fix) => {
       if (fix === null || await riding()) return;
       const { document: current } = rideDocumentStore.getState();
       if (current.rideId === before.rideId && current.revision === before.revision) await ask(askAgain(current), "any", fix);
     });
-  }, [settled, movedTo, riding, ask, rideDocumentStore]);
+  }, [settled, rideId, movedTo, riding, ask, rideDocumentStore]);
 
   /** The X on a ride: back to the plain map. One tap on "Go back to …" undoes it. */
   const close = useCallback(async (name: string): Promise<void> => {
@@ -528,7 +530,7 @@ export function useRideAsk(input: {
     // An answer still on its way must not bring back a ride the rider closed.
     planningSessionStore.getState().cancel();
     await leaveOpenRide();
-    opened.current = true;
+    opened.current = rideDocumentStore.getState().document.rideId;
     const { document: before } = rideDocumentStore.getState();
     const home = homeByOf(String(before.rideId));
     const steps = clearToBlank(rideDocumentStore);
