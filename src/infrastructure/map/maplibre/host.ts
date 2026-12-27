@@ -53,6 +53,7 @@
  * placement armed — the behaviour the 4.0 review found.
  */
 
+import { SEASON_CREDIT, SEASON_MAX_ZOOM, SEASON_MIN_ZOOM, type MapSeason } from "@/application/map/seasons";
 import { getActivityMode, subscribeActivityMode } from "@/application/map/activity-mode";
 import { solarPositionAt, type SolarPosition } from "@/application/map/solar-position";
 import { haversine } from "@/domain/geometry/analysis";
@@ -384,6 +385,8 @@ interface MapLibreLayerSpec {
 
 /** The satellite raster source and layer id (M3, OGV-D-265). */
 const SATELLITE_ID = "og-satellite";
+/** A season's pictures, over the aerial photo so their gaps show it. */
+const SEASON_ID = "og-satellite-season";
 
 /** The animated rain radar's raster source and layer id (map-experience wave 3). */
 const RADAR_TILE_SOURCE_ID = "ogv-radar-tiles";
@@ -1106,6 +1109,8 @@ export async function createMapLibreHost(
       ? options.mapboxToken.trim()
       : null;
   let satelliteVisible = false;
+  let satelliteSeason: MapSeason | null = null;
+  let seasonDrawn: MapSeason | null = null;
   let terrainOn = false;
   /** Stops a flyover in progress (a new one, or the map going away). */
   let stopFlyover: (() => void) | null = null;
@@ -1881,6 +1886,27 @@ export async function createMapLibreHost(
       }
     } catch {
       recordError({ kind: "source", detail: SATELLITE_ID });
+    }
+  }
+
+  /** Draws the chosen season, or takes it off; a changed season is a new source, never a mix of two. */
+  function syncSeason(map: MapLibreMap): void {
+    try {
+      const wanted = satelliteVisible ? satelliteSeason : null;
+      const drawn = map.getLayer(SEASON_ID) === undefined ? null : seasonDrawn;
+      if (drawn === wanted) return;
+      if (map.getLayer(SEASON_ID) !== undefined) map.removeLayer(SEASON_ID);
+      if (map.getSource(SEASON_ID) !== undefined) map.removeSource(SEASON_ID);
+      seasonDrawn = wanted;
+      if (wanted === null) return;
+      map.addSource(SEASON_ID, {
+        type: "raster", tileSize: 512, minzoom: SEASON_MIN_ZOOM, maxzoom: SEASON_MAX_ZOOM, attribution: SEASON_CREDIT,
+        tiles: [`${window.location.origin}${assetUrl(options.assetBasePath, `/api/map-tiles/season/${wanted}`)}/{z}/{x}/{y}`],
+      });
+      const firstLabel = map.getStyle?.()?.layers?.find((layer) => layer.type === "symbol")?.id;
+      map.addLayer({ id: SEASON_ID, type: "raster", source: SEASON_ID }, belowOverlay(map, firstLabel));
+    } catch {
+      recordError({ kind: "source", detail: SEASON_ID });
     }
   }
 
@@ -3319,6 +3345,7 @@ export async function createMapLibreHost(
     applyHikeStyle(current.map);
     addSources(current.map);
     addSatellite(current.map);
+    syncSeason(current.map);
     addOverlayLayers(current.map);
     runOverlays(current);
     if (terrainOn || getActivityMode() === "hike") applyTerrain(current.map);
@@ -3411,6 +3438,7 @@ export async function createMapLibreHost(
     applyHikeStyle(current.map);
     addSources(current.map);
     addSatellite(current.map);
+    syncSeason(current.map);
     addOverlayLayers(current.map);
     runOverlays(current);
     if (terrainOn || getActivityMode() === "hike") applyTerrain(current.map);
@@ -4105,8 +4133,20 @@ export async function createMapLibreHost(
       try {
         map.setLayoutProperty?.(SATELLITE_ID, "visibility", visible ? "visible" : "none");
         applySatelliteRoads(map);
+        syncSeason(map);
       } catch {
         recordError({ kind: "source", detail: SATELLITE_ID });
+      }
+    },
+
+    setSatelliteSeason(season: MapSeason | null, reach = false): void {
+      satelliteSeason = season;
+      const map = attempt?.map;
+      if (map === undefined || map.getLayer(SATELLITE_ID) === undefined) return;
+      syncSeason(map);
+      // Farther out the season is not drawn, and a tap that changes nothing reads as broken.
+      if (reach && season !== null && satelliteVisible && (map.getZoom?.() ?? SEASON_MIN_ZOOM) < SEASON_MIN_ZOOM + 0.5) {
+        map.easeTo?.({ zoom: SEASON_MIN_ZOOM + 1.5, duration: options.reducedMotion === true ? 0 : CONTROL_CAMERA_DURATION_MS });
       }
     },
 

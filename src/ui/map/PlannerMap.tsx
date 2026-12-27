@@ -57,7 +57,7 @@
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
 import { MapSpotName, type SpotNames } from "@/ui/map/MapSpotName";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { Coordinate } from "@/domain/ride/types";
 
 import { DEFAULT_MAP_EXTENT, drawnRoutesKey, sceneExtent, type MapExtent } from "@/application/map/build-map-scene";
@@ -84,6 +84,8 @@ import {
   LOOK_LABEL,
   LOOK_NOTE,
   readLookChoice,
+  readSeasonChoice,
+  subscribeLookChoice,
   writeLookChoice,
   type BasemapLook,
 } from "@/ui/map/basemap-look";
@@ -653,6 +655,7 @@ export function PlannerMap({
         : desired === "night" && host.supportsNightLook !== true
           ? "map"
           : desired;
+      if (forcedLook === undefined) host.setSatelliteSeason?.(readSeasonChoice());
       if (resolved === "satellite") host.setSatellite?.(true);
       if (resolved === "night" || themeLookRef.current === "night") host.setBasemapLook?.("night");
       // A sheet-owned surface already holds this value; only its fallback (an
@@ -850,6 +853,12 @@ export function PlannerMap({
     // Under Night every look sits on the dark map (satellite draws over it).
     host?.setBasemapLook?.(next === "night" || themeLookRef.current === "night" ? "night" : "map");
   }, []);
+
+  // The season picked in the layers sheet; a map that insists on its own look shows none.
+  const season = useSyncExternalStore(subscribeLookChoice, readSeasonChoice, () => null);
+  useEffect(() => {
+    if (forcedLook === undefined) hostRef.current?.setSatelliteSeason?.(season, true);
+  }, [season, forcedLook]);
 
   /** The rider's own pick: it is remembered, and it closes the menu. */
   const chooseLook = useCallback((next: BasemapLook): void => {

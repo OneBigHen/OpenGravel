@@ -19,8 +19,10 @@ import type { MapLayersSource } from "@/application/map-layers";
 import type { Coordinate } from "@/domain/ride/types";
 import {
   readLookChoice,
+  readSeasonChoice,
   subscribeLookChoice,
   writeLookChoice,
+  writeSeasonChoice,
   type BasemapLook,
 } from "@/ui/map/basemap-look";
 import { PlannerMap } from "@/ui/map/PlannerMap";
@@ -93,13 +95,14 @@ function LayeredMapWith({
   // is the default so hydration agrees, then the stored choice arrives. Writing
   // it notifies this store, so the sheet and the map change in one commit.
   const look = useSyncExternalStore(subscribeLookChoice, readLookChoice, () => "map" as const);
+  const season = useSyncExternalStore(subscribeLookChoice, readSeasonChoice, () => null);
   const [lookOptions, setLookOptions] = useState<readonly BasemapLook[]>(["map"]);
   const chooseLook = useCallback((next: BasemapLook): void => {
     writeLookChoice(next);
   }, []);
   const mapStyle = useMemo<MapStyleChoice>(
-    () => ({ look, options: lookOptions, onChoose: chooseLook }),
-    [look, lookOptions, chooseLook],
+    () => ({ look, options: lookOptions, onChoose: chooseLook, season, onSeason: writeSeasonChoice }),
+    [look, lookOptions, chooseLook, season],
   );
   const cameraRoute = useMemo(() => {
     const route = map.scene.routes.find((candidate) => candidate.id === map.scene.selectedRouteId);

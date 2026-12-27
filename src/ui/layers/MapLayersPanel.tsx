@@ -12,6 +12,8 @@
  * control on the right.
  */
 
+import "./seasons.css";
+
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import {
@@ -23,6 +25,8 @@ import {
   type MapLayerDefinition,
   type MapLayerId,
 } from "@/application/map-layers";
+
+import { MAP_SEASONS, SEASON_CREDIT, type MapSeason } from "@/application/map/seasons";
 
 import type { MapLayerStatus } from "./useMapLayers";
 import { LayerIcon } from "./LayerIcon";
@@ -36,6 +40,9 @@ export interface MapStyleChoice {
   readonly look: BasemapLook;
   readonly options: readonly BasemapLook[];
   readonly onChoose: (look: BasemapLook) => void;
+  /** The satellite look's season; `null` is the plain aerial photo. */
+  readonly season?: MapSeason | null;
+  readonly onSeason?: (season: MapSeason | null) => void;
 }
 
 export interface MapLayersPanelProps {
@@ -118,6 +125,17 @@ function MapStyleRows({ style }: { readonly style: MapStyleChoice }) {
           );
         })}
       </ul>
+      {style.look !== "satellite" || style.onSeason === undefined ? null : (
+        <>
+          <div className="og-layers__seasons" role="radiogroup" aria-label="Satellite season">
+            {[{ id: null, label: "Sharpest" }, ...MAP_SEASONS].map(({ id, label }) => (
+              <button key={label} type="button" role="radio" className="og-chip" aria-checked={(style.season ?? null) === id} data-armed={(style.season ?? null) === id}
+                data-testid={`map-season-${id ?? "photo"}`} onClick={() => style.onSeason?.(id)}>{label}</button>
+            ))}
+          </div>
+          {(style.season ?? null) === null ? null : <p className="og-layers__credit">{style.season === "latest" ? "The last clear pass, up to two months back." : "How it looked in its last full season."} Zoomed far out you see the plain photo. {SEASON_CREDIT}.</p>}
+        </>
+      )}
       {lookPreviewUrl("map") === null ? null : <p className="og-layers__credit">Previews © Mapbox © OpenStreetMap</p>}
     </section>
   );
