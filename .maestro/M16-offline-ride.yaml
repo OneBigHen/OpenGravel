@@ -4,8 +4,7 @@
 # app sync, then with the network dropped.
 #
 # HONEST LIMITATION: Maestro has no command to toggle airplane mode on an iOS
-# simulator. The CI job (see .github/workflows/acceptance.yml) drops the
-# simulator's network before this flow runs; run locally, toggle airplane mode
+# simulator. Toggle airplane mode
 # in the simulator (or unplug) between the launchApp below and the ride start.
 # The deterministic no-network routing assertions live in the Playwright
 # offline suite (tests/e2e/critical/offline.spec.ts); this flow covers the
