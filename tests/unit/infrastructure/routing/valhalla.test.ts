@@ -6,7 +6,9 @@ import { createIntervalLimiter, LimiterBusyError } from "@/infrastructure/routin
 import {
   createValhallaRouter,
   decodePolyline6,
+  FOSSGIS_MATCH_URL,
   FOSSGIS_ROUTE_URL,
+  matchParts,
   MAX_VALHALLA_LOCATIONS,
   STADIA_ROUTE_URL,
   VALHALLA_CLIENT_ID,
@@ -163,6 +165,62 @@ describe("decoding and parsing", () => {
     expect(route.geometry).toHaveLength(3);
     expect(route.instructions.map((instruction) => instruction.type)).toEqual(["continue", "via", "turn", "finish"]);
     expect(route.instructions[2]!.geometryIndex).toBe(1);
+  });
+});
+
+describe("matching a line to its roads", () => {
+  it("asks for a long line in parts and joins them as one ride", async () => {
+    const asked: { url: string; shape: { lat: number; lon: number }[] }[] = [];
+    const router = createValhallaRouter({ env: {}, limiter: null, fetcher: async (url, init) => {
+      const { shape } = JSON.parse(String(init?.body)) as { shape: { lat: number; lon: number }[] };
+      asked.push({ url: String(url), shape });
+      return jsonResponse(200, { trip: { legs: [{ shape: encode(shape.map(({ lat, lon }) => [lat, lon])), maneuvers: [
+        { type: 1, instruction: "Drive north.", begin_shape_index: 0 }, { type: 4, instruction: "Arrived.", begin_shape_index: shape.length - 1 },
+      ] }] } });
+    } });
+    // About 220 km of longitude at 40 degrees north.
+    const line = Array.from({ length: 27 }, (_, index) => ({ lat: 40, lon: -105 + index / 10 }));
+    const got = await router.match(line, new AbortController().signal);
+    expect(asked.map(({ url }) => url)).toEqual([FOSSGIS_MATCH_URL, FOSSGIS_MATCH_URL]);
+    // The second part starts where the first ended, and nothing is lost.
+    expect(asked[1]!.shape[0]).toEqual(asked[0]!.shape.at(-1));
+    // One point more: the cut is made between two of the line's own.
+    expect(got.geometry).toHaveLength(line.length + 1);
+    expect(got.instructions.map(({ type }) => type)).toEqual(["continue", "via", "finish"]);
+  });
+
+  it("keeps the rest of a line that broke at a gate", async () => {
+    const piece = (from: number): unknown => ({ legs: [{ shape: encode([[40, from], [40, from + 0.1]]), maneuvers: [{ type: 1, begin_shape_index: 0 }, { type: 10, instruction: "Turn right.", begin_shape_index: 1 }] }] });
+    const router = createValhallaRouter({ env: {}, limiter: null, fetcher: async () => jsonResponse(200, { trip: piece(-105), alternates: [{ trip: piece(-104.8) }] }) });
+    const got = await router.match([{ lat: 40, lon: -105 }, { lat: 40, lon: -104.7 }], new AbortController().signal);
+    expect(got.geometry.map(({ lon }) => lon)).toEqual([-105, -104.9, -104.8, -104.7]);
+    expect(got.instructions.filter(({ type }) => type === "turn")).toHaveLength(2);
+    // Nobody matched the stretch in between.
+    expect(got.breaks).toEqual([1]);
+  });
+
+  it("cuts a long line on a straight, never on a corner", () => {
+    // Corners every 2 km, and one straight of 6 km before the 150 km limit.
+    const line = [{ lat: 40, lon: -105 }];
+    while (line.length < 120) {
+      const last = line.at(-1)!;
+      const step = line.length === 70 ? 0.054 : 0.018;
+      line.push(line.length % 2 === 0 ? { lat: last.lat + step, lon: last.lon } : { lat: last.lat, lon: last.lon + step * 1.3 });
+    }
+    const parts = matchParts(line);
+    expect(parts).toHaveLength(2);
+    const seam = parts[0]!.at(-1)!;
+    expect(parts[1]![0]).toEqual(seam);
+    expect(line).not.toContainEqual(seam);
+    expect([...parts[0]!.slice(0, -1), ...parts[1]!.slice(1)]).toEqual(line);
+    expect(matchParts(line.slice(0, 10))).toEqual([line.slice(0, 10)]);
+    expect(matchParts([])).toEqual([]);
+  });
+
+  it("does not ask a shared server to match a line across the country", async () => {
+    const fetcher = async (): Promise<Response> => { throw new Error("asked"); };
+    const line = Array.from({ length: 400 }, (_, index) => ({ lat: 40, lon: -120 + index / 10 }));
+    await expect(createValhallaRouter({ env: {}, limiter: null, fetcher }).match(line, new AbortController().signal)).rejects.toMatchObject({ code: "no-route" });
   });
 });
 

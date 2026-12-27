@@ -35,6 +35,7 @@ function fakeRouter(answer: BasicRoute | Error = LINE): ValhallaRouter & { calls
   return {
     upstream: "fossgis",
     calls,
+    match: async () => { throw new Error("not asked here"); },
     async route(request) {
       calls.push(request);
       if (answer instanceof Error) throw answer;

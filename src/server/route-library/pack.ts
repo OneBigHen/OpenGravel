@@ -1,10 +1,13 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { gunzipSync } from "node:zlib";
 
+import { decodeLine, encodeLine, splitSegments } from "@/application/route-library/geometry";
 import type { RideDetail } from "@/application/route-library/types";
+import type { Coordinate } from "@/domain/ride/types";
 
 /** The environment variable that points at the published pack (`current.sqlite`). */
 export const ROUTE_LIBRARY_PACK_ENV = "OGV_ROUTE_LIBRARY_PACK";
@@ -51,6 +54,8 @@ interface OpenPack {
   readonly ride: StatementSync;
   readonly alias: StatementSync;
   readonly tombstone: StatementSync | null;
+  /** Every line in the pack, hashed; read the first time a line is looked for. */
+  lines?: ReadonlySet<string>;
 }
 
 let open: OpenPack | null = null;
@@ -158,6 +163,21 @@ export function packRide(id: string): PackRide | null {
   }
   if (row === undefined) return null;
   return { id: row.id, detail: JSON.parse(gunzipSync(row.detail).toString("utf8")) as RideDetail, line: row.line, points: row.points };
+}
+
+const lineKey = (encoded: string): string => createHash("sha256").update(encoded).digest("base64");
+
+/**
+ * True when this is, point for point, the line of a ride in the library: one
+ * anybody can already read. A rider's own file or recording never is.
+ */
+export function packHasLine(line: readonly Coordinate[]): boolean {
+  const current = pack();
+  if (current === null || line.length < 2) return false;
+  current.lines ??= new Set((current.database.prepare("SELECT line FROM ride WHERE points > 1").all() as { line: string }[])
+    // The app draws a ride's segments as one line.
+    .map(({ line: stored }) => lineKey(stored.includes(";") ? encodeLine(splitSegments(stored).flatMap(decodeLine)) : stored)));
+  return current.lines.has(lineKey(encodeLine(line)));
 }
 
 /** A ride the library removed, so an old link can say so instead of a bare 404. */

@@ -17,7 +17,7 @@ import type { ProviderRouteRequest } from "@/application/planner/route-provider"
 import type { Coordinate } from "@/domain/ride/types";
 import { newRouteCandidateId } from "@/domain/route/ids";
 import { MAX_ROUTE_INSTRUCTIONS, type RouteScoreComponents, type RouteWarning } from "@/domain/route/types";
-import type { CoverageBox } from "@/infrastructure/routing/graphhopper/fallback-provider";
+import { insideCoverage, type CoverageBox } from "@/infrastructure/routing/graphhopper/fallback-provider";
 import { ValhallaRoutingError, type ValhallaRouter } from "@/infrastructure/routing/valhalla/router";
 
 import type { PlanRideInput, PlanServiceResult } from "./plan-service";
@@ -48,11 +48,6 @@ export function ridePoints(request: ProviderRouteRequest): readonly Coordinate[]
   ];
 }
 
-function inside(box: CoverageBox, point: Coordinate): boolean {
-  const [minLon, minLat, maxLon, maxLat] = box;
-  return point.lon >= minLon && point.lon <= maxLon && point.lat >= minLat && point.lat <= maxLat;
-}
-
 /**
  * True when any point is outside the router's coverage box. An unknown box
  * (the router did not say) is not "outside": GraphHopper is asked first, and an
@@ -60,7 +55,7 @@ function inside(box: CoverageBox, point: Coordinate): boolean {
  */
 export function leavesCoverage(request: ProviderRouteRequest, box: CoverageBox | null): boolean {
   if (box === null) return false;
-  return ridePoints(request).some((point) => !inside(box, point));
+  return ridePoints(request).some((point) => !insideCoverage(box, point));
 }
 
 const UNSCORED_KEYS = [

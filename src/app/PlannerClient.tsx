@@ -2,11 +2,11 @@
 
 import { RidePacksProvider } from "@/ui/offline/ride-packs-context";
 import { createBrowserRidePackService } from "@/app/ride-pack-client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlanningTelemetry } from "@/app/use-planning-telemetry";
 import dynamic from "next/dynamic";
 import { onDemand } from "@/ui/on-demand";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 // The renderer's own stylesheet (canvas positioning, attribution controls). It is
 // vendored with the dependency rather than forked, so MapLibre's control layout
@@ -469,7 +469,14 @@ export function PlannerClient({
     setNoPlanner(false);
     loadWorkspace().then(() => { setPlannerUp(true); keepPlannerAddress(true); }, () => setNoPlanner(true));
   }, []);
-  useEffect(() => { if (new URLSearchParams(window.location.search).has(EDIT_PARAM)) queueMicrotask(edit); }, [edit]);
+  // Ride in the menu, or Back, changes the address on the same page: what is on screen follows it.
+  const addressed = useSearchParams().has(EDIT_PARAM);
+  const wasAddressed = useRef(false);
+  useEffect(() => {
+    if (addressed === wasAddressed.current) return;
+    wasAddressed.current = addressed;
+    queueMicrotask(() => { if (addressed) edit(); else setPlannerUp(false); });
+  }, [addressed, edit]);
   const { draw, penOut } = useDrawFromHome({ rideDocumentStore, planningSessionStore, riding: rideInProgress, open: loadWorkspace, setEditing, onNoPlanner: setNoPlanner });
   // The old planner is a second away, not in everyone's first download; fetched once the home is up, so it is there with no signal too.
   useEffect(() => { const timer = window.setTimeout(() => { loadWorkspace().catch(() => undefined); }, 4_000); return () => window.clearTimeout(timer); }, []);
@@ -522,7 +529,8 @@ function keepPlannerAddress(on: boolean): void {
   const url = new URL(window.location.href);
   if (url.pathname !== "/" || url.searchParams.has(EDIT_PARAM) === on) return;
   if (on) url.searchParams.set(EDIT_PARAM, ""); else url.searchParams.delete(EDIT_PARAM);
-  window.history.replaceState(window.history.state, "", url);
+  // `null`: Next keeps its own state and hears about the change.
+  window.history.replaceState(null, "", url);
 }
 
 /** The ride the planner is about to restore, from the cached pointer, if any. */

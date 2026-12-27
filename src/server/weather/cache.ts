@@ -11,7 +11,9 @@
  *
  * Keys are rounded to the cell the weather route has always used (0.05°, a few
  * kilometres) because a National Weather Service forecast covers a grid cell,
- * not a coordinate. Two points inside one cell cost one upstream request.
+ * not a coordinate. Two points inside one cell cost one upstream request. A
+ * snapshot also holds the alerts, and those stop at a county line or the shore,
+ * so it is kept for its own place alone.
  *
  * The forecast is asked for at the first rider's own place, to 0.01°, never at
  * the corner of the cell: beside the sea that corner is often in it, where the
@@ -60,7 +62,7 @@ export function weatherCell(kind: WeatherCacheKind, lat: number, lon: number): W
   const roundedLon = Number(roundedCoordinate(lon).toFixed(2));
   const asked = kind === "snapshot" || kind === "forecast";
   return {
-    key: `${kind}:${roundedLat.toFixed(2)},${roundedLon.toFixed(2)}`,
+    key: `${kind}:${(kind === "snapshot" ? lat : roundedLat).toFixed(2)},${(kind === "snapshot" ? lon : roundedLon).toFixed(2)}`,
     lat: asked ? Number(lat.toFixed(2)) : roundedLat,
     lon: asked ? Number(lon.toFixed(2)) : roundedLon,
   };

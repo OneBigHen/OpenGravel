@@ -1,7 +1,7 @@
 /** `/api/line-turns`: the turns and road facts along a line that came without any (`src/server/line-turns`). */
 
 import { createApiGuard, guarded } from "@/server/api-guard";
-import { lineFacts, parseLine } from "@/server/line-turns/line-turns";
+import { elsewhereFromEnv, lineFacts, parseLine } from "@/server/line-turns/line-turns";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,7 +16,7 @@ export async function POST(request: Request): Promise<Response> {
     if (line === null) {
       return Response.json({ error: { code: "validation", message: "This line can't be read." } }, { status: 400, headers: HEADERS });
     }
-    const facts = await lineFacts(line, { signal: request.signal });
+    const facts = await lineFacts(line, { signal: request.signal, elsewhere: elsewhereFromEnv() });
     if (facts === null) {
       return Response.json({ error: { code: "provider-unavailable", message: "The router did not answer." } }, { status: 503, headers: HEADERS });
     }

@@ -118,7 +118,7 @@ export function createFallbackRouteProvider(options: FallbackRouteProviderOption
 
     async candidates(request: ProviderRouteRequest, signal: AbortSignal): Promise<ProviderCandidateSet> {
       const box = await options.coverage().catch(() => null);
-      if (box !== null && !requestPoints(request).every((point) => inside(box, point))) {
+      if (box !== null && !requestPoints(request).every((point) => insideCoverage(box, point))) {
         return askHosted(request, signal, undefined);
       }
       try {
@@ -149,7 +149,7 @@ function requestPoints(request: ProviderRouteRequest): readonly Coordinate[] {
   ];
 }
 
-function inside(box: CoverageBox, point: Coordinate): boolean {
+export function insideCoverage(box: CoverageBox, point: Coordinate): boolean {
   const [minLon, minLat, maxLon, maxLat] = box;
   return point.lon >= minLon && point.lon <= maxLon && point.lat >= minLat && point.lat <= maxLat;
 }

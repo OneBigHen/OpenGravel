@@ -73,7 +73,7 @@ It is free, it runs in your browser, it needs no account, and you can host the w
 - **Rides without signal**, and full offline maps and routing when you build a region pack ([`infra/maps`](infra/maps)).
 
 ### 📍 Where it works
-Its own loops cover the **Mid-Atlantic, from New York to northern Virginia**. Everywhere else in the US the library and turn-by-turn still work, on a plain motorcycle route that says so.
+Its own loops cover the **Mid-Atlantic, from New York to northern Virginia**. Everywhere else in the US the Library still works, with turn-by-turn on its rides, and any other trip gets a plain motorcycle route that says so. Outside our own map those routes and turns come from the public [FOSSGIS Valhalla](https://valhalla.openstreetmap.de/) server, or Stadia Maps if you set a key. Your own files and recordings are never sent there.
 
 ## Why another route app?
 

@@ -23,6 +23,7 @@ import * as preparationProviders from "@/app/preparation-providers";
  */
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 /**

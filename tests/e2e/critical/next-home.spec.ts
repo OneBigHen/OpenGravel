@@ -44,6 +44,17 @@ test.describe("the redesigned home", () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
+  test("Ride in the menu leaves the planner, and Back returns to it", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/?edit");
+    await expect(page.getByTestId("next-return")).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("navigation").getByRole("link", { name: "Ride", exact: true }).first().click();
+    await expect(page.getByTestId("next-planner")).toBeVisible();
+    await expect(page.getByTestId("next-return")).toHaveCount(0);
+    await page.goBack();
+    await expect(page.getByTestId("next-return")).toBeVisible({ timeout: 20_000 });
+  });
+
   test("opens with rides, and Start is one tap", async ({ page }) => {
     await openNext(page);
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
