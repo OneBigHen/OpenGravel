@@ -731,6 +731,7 @@ the primary button.
 - 2026-12-26: With the pen in hand the map shows only the rider's own line and the roads found for it. Library rides nearby used to appear as thin white lines, unnamed, in the middle of a drawing.
 - 2026-12-27: A ride you had stays yours until a drawing is Done. If the phone closes the app with the pen out, it reopens on that ride; it used to come back on a loop it picked itself.
 - 2026-12-27: "Go back to …" can be put away (owner: "i should be able to swipe or easily get rid of that and keep moving"): an X, a swipe left, right or up, and after 12 seconds it goes by itself.
+- 2026-12-27: Start takes no taps for its first 0.7 s. It comes up exactly where "Find rides near me" stood, and a tap meant for that one started a ride.
 
 ## Open proposals
 

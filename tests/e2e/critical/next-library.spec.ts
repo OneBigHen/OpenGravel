@@ -97,6 +97,27 @@ test.describe("the redesigned library", () => {
     await expect(page.getByTestId("next-go-back")).toHaveCount(0);
   });
 
+  test("a tap meant for the button Start replaces does not start a ride", async ({ page }) => {
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
+    // Pressed in the page the instant Start is there: a finger already on its way down.
+    await page.addInitScript(() => {
+      const watch = new MutationObserver(() => {
+        const start = document.querySelector<HTMLButtonElement>('[data-testid="start-ride"]');
+        if (start === null) return;
+        watch.disconnect();
+        setTimeout(() => { document.documentElement.dataset.pressed = "yes"; start.click(); }, 300);
+      });
+      watch.observe(document, { subtree: true, childList: true });
+    });
+    await page.goto("/?ui=next");
+    await expect(page.locator("html")).toHaveAttribute("data-pressed", "yes", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.waitForTimeout(1_500);
+    await expect(page.getByTestId("start-ride")).toBeVisible();
+    await expect(page.getByTestId("ride-focus")).toHaveCount(0);
+  });
+
   for (const way of ["the X", "a swipe"]) test(`"Go back to …" is put away with ${way}, and the plain map stays`, async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
