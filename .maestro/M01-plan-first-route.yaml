@@ -5,13 +5,17 @@ properties:
   missionId: "M01"
 ---
 - runFlow: parts/open-app.yaml
-- tapOn: "Where to?"
+# WebKit reports this button as far taller than it is (it rides on the sliding card),
+# so the middle of that box is a ride below it.
+- tapOn:
+    text: "Where to?"
+    point: "50%,5%"
 - inputText: "Lehighton"
 - extendedWaitUntil:
-    visible: "Lehighton, .*"
+    visible: "Lehighton.*Carbon County.*"
     timeout: 30000
 - takeScreenshot: M01-1-found
-- tapOn: "Lehighton, .*"
+- tapOn: "Lehighton.*Carbon County.*"
 - extendedWaitUntil:
     visible: "Start.*"
     timeout: 60000

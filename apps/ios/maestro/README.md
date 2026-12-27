@@ -5,7 +5,7 @@ planned ride, free ride, record, the app killed mid-ride, and the signal lost mi
 
 They need macOS, one booted iOS simulator, Maestro and a built app. No CI job runs them. Build the
 app with `CAPACITOR_SERVER_URL=http://localhost:3259` during `npm run sync`, start an OpenGravel
-server anywhere the Mac can reach, and give its address to the runner:
+server anywhere the Mac can reach (M01 needs one with place search), and give its address to the runner:
 
 ```sh
 node apps/ios/maestro/run.mjs http://localhost:3000          # all of them
