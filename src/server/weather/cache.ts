@@ -12,6 +12,10 @@
  * Keys are rounded to the cell the weather route has always used (0.05°, a few
  * kilometres) because a National Weather Service forecast covers a grid cell,
  * not a coordinate. Two points inside one cell cost one upstream request.
+ *
+ * The forecast is asked for at the first rider's own place, to 0.01°, never at
+ * the corner of the cell: beside the sea that corner is often in it, where the
+ * service has no land forecast and answers with boat warnings (Cape May).
  */
 
 export const WEATHER_ALERT_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -31,7 +35,7 @@ export const WEATHER_CACHE_TTL_MS = Math.min(
 /** What a cache entry holds; the weather endpoints never share a key. */
 export type WeatherCacheKind = "snapshot" | "forecast" | "wind" | "dirt";
 
-/** One rounded forecast cell and the key it is stored under. */
+/** Where to ask, and the rounded cell the answer is stored under. */
 export interface WeatherCell {
   readonly key: string;
   readonly lat: number;
@@ -54,10 +58,11 @@ function roundedCoordinate(value: number): number {
 export function weatherCell(kind: WeatherCacheKind, lat: number, lon: number): WeatherCell {
   const roundedLat = Number(roundedCoordinate(lat).toFixed(2));
   const roundedLon = Number(roundedCoordinate(lon).toFixed(2));
+  const asked = kind === "snapshot" || kind === "forecast";
   return {
     key: `${kind}:${roundedLat.toFixed(2)},${roundedLon.toFixed(2)}`,
-    lat: roundedLat,
-    lon: roundedLon,
+    lat: asked ? Number(lat.toFixed(2)) : roundedLat,
+    lon: asked ? Number(lon.toFixed(2)) : roundedLon,
   };
 }
 

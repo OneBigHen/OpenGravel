@@ -66,7 +66,7 @@ It is free, it runs in your browser, it needs no account, and you can host the w
 - **Record** any ride and keep it in your Library.
 
 ### 🔒 Yours, not ours
-- **No account and no tracking by default.** Rides, bikes and recordings live in your browser. Telemetry is off until you opt in.
+- **No account.** Rides, bikes and recordings live in your browser, and the app's own telemetry is off until you opt in.
 - **GPX in, GPX out.** Import from Garmin, Calimoto, Kurviger, REVER or any other app, and export to your GPS.
 - **Share a link**, with a preview of what it shows before anything leaves your device.
 - **Installs** on iPhone, Android and desktop as a web app. There's also an iOS app in [`apps/ios`](apps/ios), not in the App Store yet.

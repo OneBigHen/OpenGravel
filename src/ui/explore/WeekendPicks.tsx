@@ -13,6 +13,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
+import type { Coordinate } from "@/domain/ride/types";
 import type { CatalogEntry } from "@/application/explore/catalog";
 import type { WeatherSnapshot } from "@/application/preparation/providers";
 import {
@@ -128,19 +129,22 @@ export function WeekendPicks({ entries, origin, bike, hiddenIds }: WeekendPicksP
   useEffect(() => {
     if (basePicks === null) return;
     // One request per distinct start; the answer serves every card that starts there.
-    const idsByKey = new Map<string, string[]>();
+    const idsByKey = new Map<string, { readonly ids: string[]; readonly at: Coordinate }>();
     for (const pick of basePicks) {
       const key = startKey(pick.entry);
-      if (key === null) continue;
-      idsByKey.set(key, [...(idsByKey.get(key) ?? []), pick.entry.id]);
+      const at = pick.entry.geometry[0];
+      if (key === null || at === undefined) continue;
+      const known = idsByKey.get(key);
+      if (known === undefined) idsByKey.set(key, { ids: [pick.entry.id], at });
+      else known.ids.push(pick.entry.id);
     }
-    for (const [key, ids] of idsByKey) {
+    for (const [key, { ids, at }] of idsByKey) {
       if (requested.current.has(key) || requested.current.size >= MAX_REQUESTS) continue;
       requested.current.add(key);
       const controller = new AbortController();
       controllers.current.push(controller);
-      const [lat, lon] = key.split(",");
-      void fetch(`/api/weather?lat=${lat}&lon=${lon}`, { signal: controller.signal })
+      // The start itself, near enough: the rounded one can be in the sea.
+      void fetch(`/api/weather?lat=${Number(at.lat.toFixed(2))}&lon=${Number(at.lon.toFixed(2))}`, { signal: controller.signal })
         .then((response) => (response.ok ? response.json() : null))
         .then((body: { readonly snapshot?: WeatherSnapshot } | null) => {
           if (controller.signal.aborted) return;
