@@ -4,8 +4,8 @@
  *
  * TomTom Search answered all three until the account ran out of credit on
  * 2026-12-23 and fuel along a ride went dark. The file answers inside its area;
- * TomTom is still asked for ground the file doesn't stock. The file holds no
- * opening hours, so these stops never claim any.
+ * TomTom is still asked for ground the file doesn't stock. A stop whose hours
+ * nobody has given claims none.
  */
 
 import type { PlaceMatch } from "@/application/geocoding/place-search";
@@ -30,6 +30,7 @@ function asFeature(place: IndexedPlace, layerId: MapLayerId): InfoFeature {
     kinds: [place.what.toLowerCase()],
     detail: detail === "" ? null : detail,
     weight: null,
+    ...(place.hours === undefined ? {} : { hours: place.hours }),
     geometry: { type: "Point", coordinates: [place.coordinate.lon, place.coordinate.lat] },
   };
 }
@@ -104,6 +105,7 @@ export function indexedRun(index: PlaceIndex, run: FoodRunId, at: Coordinate): r
       id: place.id, name: place.name, label: [place.name, town].filter(Boolean).join(", "),
       context: [place.what, town, place.street].filter(Boolean).join(" · "),
       coordinate: place.coordinate, provider: "opengravel", kind: wanted.kind,
+      ...(place.hours === undefined ? {} : { hours: place.hours }),
     };
   });
 }

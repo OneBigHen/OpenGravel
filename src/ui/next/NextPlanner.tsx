@@ -23,6 +23,7 @@ import { rideRoadViaPoints } from "@/application/map-layers";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import { selectedOfflineRoute } from "@/application/offline/selected-offline-route";
 import { fitWords, homeByOf, homeFit, isOver, ONE_STOP_MINUTES, setHomeBy, stoppedMinutes, subscribeHomeBy } from "@/application/planner/home-by";
+import type { PlaceMatch } from "@/application/geocoding/place-search";
 import { lingerSeconds } from "@/application/planner/arrive-by";
 import { clockWords, dayWords, endWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { formatDuration, METERS_PER_MILE } from "@/application/planner/measurements";
@@ -46,6 +47,7 @@ import { LayeredMap } from "@/ui/layers/LayeredMap";
 import { ConditionsPill } from "@/ui/place/ConditionsPill";
 import { KeepChip, KeptEnds, keptWarning } from "@/ui/next/KeepStretch";
 import { useKeepStretch, type MovingEnds } from "@/ui/next/useKeepStretch";
+import { shutOnArrival } from "@/ui/next/shut-on-arrival";
 import { TollLine } from "@/ui/next/TollLine";
 import { WhereTo } from "@/ui/next/WhereTo";
 import { stopAskedFor, stopAskDone } from "@/ui/next/add-stop";
@@ -263,6 +265,8 @@ export function NextPlanner({
   const fits = rides.map(({ card }) => fitOf(card.durationSeconds));
   const fit = fits[chosen] ?? null;
   const sunsetFor = useCallback((leaveAt: string | null): string | null => (start === null ? null : sunsetOnDepartureDay(start, leaveAt ?? new Date().toISOString())?.sunset ?? null), [start]);
+  const [goingTo, setGoingTo] = useState<PlaceMatch | null>(null);
+  const shut = loop ? null : shutOnArrival(goingTo, document.intent.finish?.coordinate ?? null, leavesMs, ride?.card.durationSeconds === undefined ? undefined : ride.card.durationSeconds + standing);
   const warningFor = (seconds: number | undefined): string | null => {
     const late = leaving === null ? null : minutesAfterDark(sunset, Date.parse(leaving), seconds);
     const end = loop ? "Home" : "There";
@@ -612,6 +616,7 @@ export function NextPlanner({
                   <span>{surfaceLine(ride.card).replace(/^[a-z]/, (letter) => letter.toUpperCase())}</span>
                   {fit === null || home === null || fit.verdict === "fits" ? null : <span data-testid="next-fit" data-tone="warn">{fitWords(fit, home)}</span>}
                   {kept === null || keptWarning(verdicts[chosen], kept.name) === null ? null : <span data-testid="next-kept-warning" data-tone="warn">{keptWarning(verdicts[chosen], kept.name)}</span>}
+                  {shut === null ? null : <span data-testid="next-shut" data-tone="warn">{shut}</span>}
                   {neverOn === null ? null : <span data-testid="next-never-warning" data-tone="warn">{neverOn}</span>}
                   {warningFor(ride.card.durationSeconds) === null ? words[chosen]!.reason === "" ? null : <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
                   {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
@@ -690,7 +695,7 @@ export function NextPlanner({
         roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { closeFinding(); joinRoad(entry, exit, name); } }}
         ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", onTheWay: !loop || document.title !== null,
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); closeFinding(); const kind = place.kind ?? (finding === "stop" ? wantedStop?.label : undefined); if (kind !== undefined) kinds.current.set(place.name, kind); if (finding === "stop") nextWanted(); joinStop(place.coordinate, place.name); } }}
-        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); const said = wantedTo; closeFinding(); if (said === null) setWantedStops([]); setLevel("low"); void goTo(place, said ?? undefined); }} /> : null}
+        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); const said = wantedTo; closeFinding(); if (said === null) setWantedStops([]); setLevel("low"); setGoingTo(place); void goTo(place, said ?? undefined); }} /> : null}
       {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
       {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
         changing={ride !== undefined} trip={ride !== undefined && !loop && !exactLine && document.intent.finish !== null ? viewModel.finishLabel : undefined}

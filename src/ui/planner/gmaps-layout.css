@@ -553,16 +553,6 @@
   white-space: nowrap;
 }
 
-.og-category-results .og-result-row__open[data-open="true"] {
-  color: var(--og-primary-text);
-  font-weight: 600;
-}
-
-.og-category-results .og-result-row__open[data-open="false"] {
-  color: var(--og-danger);
-  font-weight: 600;
-}
-
 .og-planner .og-planner__sheet .og-category-results .og-result-row .og-result-row__go {
   display: grid;
   flex: none;

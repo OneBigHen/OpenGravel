@@ -1,5 +1,6 @@
 import type { PlaceMatch } from "@/application/geocoding/place-search";
 import type { StopRow } from "./stop-ranking";
+import "./place-open.css";
 
 function arrivalTime(instant: number, timeZone: string | undefined) {
   const at = new Date(instant);
@@ -44,7 +45,7 @@ export function StopResults({ rows, along, gas, onOpen, onAdd, onDirections, onE
         <span>{along ? arrivalLabel(row) : nearbyLabel(row)}</span>
         <span className="og-stop-timing">
           {extra !== null && <b data-testid="stop-detour">{extra ? `+${extra} min` : "On route"}</b>}
-          <span className="og-result-row__open" data-open={row.open}>{row.hours}</span>
+          <span className="og-place-open" data-open={row.open}>{row.hours}</span>
         </span>
         {best || (gas && along && row.open !== false) ? <span className="og-stop-why" data-testid="stop-reason">{row.reason}</span> : null}
         {row.note ? <span className="og-stop-why" data-testid="stop-note">{row.note}</span> : null}

@@ -4,22 +4,40 @@ export interface OpeningHours {
   readonly ranges: readonly (readonly [string, string])[];
 }
 
+const clockWords = (local: string): string => {
+  const hour = Number(local.slice(11, 13));
+  return `${hour % 12 || 12}${local.endsWith(":00") ? "" : local.slice(-3)} ${hour < 12 ? "am" : "pm"}`;
+};
+
+function localAt(zone: string, instant: number): string {
+  const clock = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(instant);
+  const part = (name: string) => clock.find(p => p.type === name)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
+
+/** What a rider needs to know before riding there: open and until when, or shut and when it opens. `null` when nobody knows. */
+export function openWords(place: { readonly hours?: OpeningHours; readonly openNow?: boolean }, instant: number = Date.now()): { readonly open: boolean; readonly words: string } | null {
+  const schedule = openingAt(place.hours, instant);
+  if (schedule === null) return place.openNow === undefined ? null : { open: place.openNow, words: place.openNow ? "Open now" : "Closed now" };
+  if (schedule.open) return { open: true, words: schedule.until === null ? "Open now" : `Open till ${schedule.until}` };
+  const now = localAt(place.hours!.zone, instant);
+  // Later today only: "opens 7 am" without a day would be read as today.
+  const next = place.hours!.ranges.map(([start]) => start).filter((start) => start > now && start.slice(0, 10) === now.slice(0, 10)).sort()[0];
+  return { open: false, words: next === undefined ? "Closed now" : `Closed, opens ${clockWords(next)}` };
+}
+
 export function openingAt(hours: OpeningHours | undefined, instant: number) {
   if (!hours || !Number.isFinite(instant)) return null;
   try {
-    const clock = new Intl.DateTimeFormat("sv-SE", {
-      timeZone: hours.zone, year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-    }).formatToParts(instant);
-    const part = (name: string) => clock.find(p => p.type === name)?.value;
-    const parts = `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+    const parts = localAt(hours.zone, instant);
     const current = hours.ranges.find(([start, end]) => start <= parts && parts < end);
     if (current) {
       const end = current[1];
       if (end.slice(0, 10) !== parts.slice(0, 10)) return { open: true, until: null };
-      const hour = Number(end.slice(11, 13));
-      const minutes = end.endsWith(":00") ? "" : end.slice(-3);
-      return { open: true, until: `${hour % 12 || 12}${minutes} ${hour < 12 ? "am" : "pm"}` };
+      return { open: true, until: clockWords(end) };
     }
     // A date outside the supplied schedule isn't evidence of closure.
     const day = parts.slice(0, 10);

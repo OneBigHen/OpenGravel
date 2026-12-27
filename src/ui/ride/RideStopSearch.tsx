@@ -49,6 +49,7 @@ import {
   searchSpots,
   type AlongRidePlace,
 } from "./along-ride-places";
+import { PlaceOpen } from "@/ui/place/PlaceOpen";
 import "./ride-stop-search.css";
 
 /** Wait this long after the last keystroke before asking, as the planner does. */
@@ -425,7 +426,7 @@ export function RideStopSearch({
                         )}
                         <span className="og-ride-search__name">
                           {row.place.name}
-                          {row.place.context === "" ? null : <small>{row.place.context}</small>}
+                          <small><PlaceOpen place={row.place} after={row.place.context === "" ? "" : " · "} />{row.place.context}</small>
                         </span>
                         {extra === null ? null : (
                           <span className="og-ride-search__extra">{extra}</span>
