@@ -12,7 +12,7 @@ describe("RoadLooks", () => {
   it("shows the photo taken on the road at each spot, labelled with where it is", async () => {
     const answers = [photo("1", 12), photo("2", 300)];
     let call = 0;
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ available: true, photos: [answers[call++] ?? photo("3", 5)] }))));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ available: true, photos: [answers[call++] ?? photo("3", 300)] }))));
     render(<RoadLooks routeId="r1" line={line} distanceMeters={10_000}
       surfaceRuns={[{ kind: "paved", from: 0, to: 0.2 }, { kind: "gravel", from: 0.2, to: 0.3 }, { kind: "paved", from: 0.3, to: 1 }]} />);
     await screen.findAllByTestId("road-look");
@@ -32,5 +32,29 @@ describe("RoadLooks", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("asks between the telling spots until it has enough, and no further", async () => {
+    let call = 0;
+    // Halfway has no photo; every spot after it does.
+    const fetchMock = vi.fn(async () => { call += 1; return new Response(JSON.stringify({ available: true, photos: call === 1 ? [] : [{ ...photo(String(call), 5), capturedAt: "2021-06-01T00:00:00.000Z" }] })); });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<RoadLooks routeId="r1" line={line} distanceMeters={10_000} />);
+    await vi.waitFor(() => expect(screen.getAllByTestId("road-look").length).toBeGreaterThanOrEqual(3));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(screen.getAllByTestId("road-look")[0]).toHaveTextContent("0.8 mi in · 2021");
+  });
+
+  it("asks nothing until its place comes near the screen", async () => {
+    let seen: (entries: { isIntersecting: boolean }[]) => void = () => undefined;
+    vi.stubGlobal("IntersectionObserver", class { constructor(callback: typeof seen) { seen = callback; } observe() {} disconnect() {} });
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ available: true, photos: [photo("9", 5)] })));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<RoadLooks routeId="r1" line={line} distanceMeters={10_000} />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchMock).not.toHaveBeenCalled();
+    seen([{ isIntersecting: true }]);
+    await screen.findByTestId("road-look");
   });
 });

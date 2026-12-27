@@ -6,7 +6,6 @@ import {
   type AlongRideSuggestion,
 } from "@/application/explore/opportunity-projection";
 import {
-  ALONG_RIDE_STOP_LABEL,
   ALONG_RIDE_STOP_LAYERS,
   ALONG_RIDE_STOP_SOURCE,
   alongRideMileLabel,
@@ -22,7 +21,9 @@ import type {
   RoadOpeningSummary,
 } from "@/application/route-intelligence/opening-calendar-contract";
 import type { RiderOpportunitiesBody } from "@/application/discover/rider-opportunities-contract";
+import { arrivalAlong } from "@/application/planner/arrival-along";
 import { departureInstant } from "@/application/preparation/planner-context";
+import "@/ui/place/place-open.css";
 import { OpportunityCard } from "@/ui/explore/OpportunityCard";
 import type { ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { RoadOpeningCard } from "@/ui/explore/RoadOpeningCard";
@@ -212,6 +213,7 @@ export function PlannerAlongOpportunities({
               : [],
           alongStops: alongRideStopRows(
             alongAnswers.flatMap((answer) => answer.stops),
+            (meters) => arrivalAlong(departAt, route, meters),
           ),
           line: route.geometry,
           durationSeconds: route.durationSeconds,
@@ -367,7 +369,7 @@ export function PlannerAlongOpportunities({
                 (suggestion) => suggestion.kind === "along-stop",
               ) ? (
                 <p className="og-along__note">
-                  Stops from Overture Maps, OpenStreetMap and TomTom. Hours and access are not checked.
+                  Stops from Overture Maps, OpenStreetMap and TomTom. Access is not checked, nor hours where none are shown.
                 </p>
               ) : null}
               {actionError?.key === key ? (
@@ -423,7 +425,7 @@ function AlongStopRow({
   // is worth tapping, so a narrow screen never truncates it.
   const detail = [
     alongRideOffRouteLabel(stop.offMeters),
-    ALONG_RIDE_STOP_LABEL[stop.layer],
+    stop.label,
     stop.detail,
   ]
     .filter((part): part is string => part !== null && part !== "")
@@ -434,6 +436,7 @@ function AlongStopRow({
       <span className="og-along__stop-place">
         <span className="og-along__stop-name">{stop.name}</span>
         <small>{detail}</small>
+        {stop.there === null ? null : <small><span className="og-place-open" data-open={stop.there.open}>{stop.there.words}</span></small>}
       </span>
       {onAdd === undefined ? null : (
         <button

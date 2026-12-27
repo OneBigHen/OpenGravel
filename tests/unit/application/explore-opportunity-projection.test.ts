@@ -54,6 +54,8 @@ function alongStop(id: string, mile: number, layer: AlongRideStopRow["layer"] = 
   return {
     id,
     layer,
+    label: "Gas",
+    there: null,
     name: id,
     detail: null,
     coordinate: line[0]!,
@@ -115,14 +117,10 @@ describe("Explore opportunity projections", () => {
       ...context,
       roads: [road],
       stops: [{ ...stop, id: "event", kind: "event", startsAt: null }],
-      alongStops: [1, 2, 3, 4, 5].map((mile) => alongStop(`stop-${mile}`, mile)),
+      alongStops: Array.from({ length: 11 }, (_, index) => index + 1).map((mile) => alongStop(`stop-${mile}`, mile)),
     });
     expect(suggestions.map(label)).toEqual([
-      "along:stop-1",
-      "along:stop-2",
-      "along:stop-3",
-      "along:stop-4",
-      "along:stop-5",
+      ...Array.from({ length: 11 }, (_, index) => `along:stop-${index + 1}`),
       // A road window is time-bound; it keeps the last slot over a durable event.
       "road",
     ]);

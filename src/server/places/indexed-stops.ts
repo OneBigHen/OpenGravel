@@ -35,6 +35,13 @@ function asFeature(place: IndexedPlace, layerId: MapLayerId): InfoFeature {
   };
 }
 
+/**
+ * What the file files as a view and no rider would ride to: an observatory is a
+ * dome or a firm that borrowed the word, and "ZP35" is a climber's rock number.
+ */
+const worthStopping = (kind: StopKind) => (place: IndexedPlace): boolean =>
+  kind !== "view" || (!/observatory/i.test(place.what) && !/^[A-Z]{1,3}-?\d+$/.test(place.name));
+
 /** Stops shown at once on a map view; past this a city is confetti. */
 const VIEW_LIMIT = 100;
 const VIEW_SQUARES = 8;
@@ -42,7 +49,7 @@ const VIEW_SQUARES = 8;
 /** One layer's stops in a view, spread over it: the best of each part of the map before the second best of any. */
 export function indexedStopsInView(index: PlaceIndex, bounds: MapLayerBounds, layerId: MapLayerId): readonly InfoFeature[] | null {
   const kind = LAYER_STOP_KIND[layerId];
-  const places = kind === undefined ? null : index.stopsWithin(bounds, kind, 1_500);
+  const places = kind === undefined ? null : index.stopsWithin(bounds, kind, 1_500)?.filter(worthStopping(kind)) ?? null;
   if (places === null) return null;
   const taken = new Map<string, number>();
   const turn = places.map((place) => {
@@ -57,7 +64,7 @@ export function indexedStopsInView(index: PlaceIndex, bounds: MapLayerBounds, la
 /** One layer's stops in the squares beside a ride, best known first; `null` where the file doesn't look. */
 export function indexedStopsBeside(index: PlaceIndex, line: readonly (readonly [number, number])[], layerId: MapLayerId): readonly InfoFeature[] | null {
   const kind = LAYER_STOP_KIND[layerId];
-  return (kind === undefined ? null : index.stopsBeside(line, kind))?.map((place) => asFeature(place, layerId)) ?? null;
+  return (kind === undefined ? null : index.stopsBeside(line, kind)?.filter(worthStopping(kind)))?.map((place) => asFeature(place, layerId)) ?? null;
 }
 
 /** What each run rides out for: the file's kind, and what makes a place the real thing. `words` spares reading every restaurant of a city. */

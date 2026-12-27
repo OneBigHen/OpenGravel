@@ -55,7 +55,9 @@ type StopSuggestion = Extract<AlongRideSuggestion, { kind: "stop" }>;
 type RoadSuggestion = Extract<AlongRideSuggestion, { kind: "road" }>;
 
 /** Mixed route-context policy lives here, independent of presentation and fetch state. */
-const SUGGESTION_LIMIT = 6;
+const SUGGESTION_LIMIT = 12;
+/** Events, sights and road windows, beside the gas, food and views. */
+const OTHER_LIMIT = 6;
 const ROAD_LIMIT = 2;
 const EVENT_LIMIT = RIDER_OPPORTUNITY_EVENT_LIMIT;
 
@@ -151,7 +153,7 @@ export function alongRideSuggestions(input: {
   }
   roadSuggestions.sort((left, right) => right.score - left.score || idOf(left).localeCompare(idOf(right)));
 
-  const room = Math.max(0, SUGGESTION_LIMIT - alongStops.length);
+  const room = Math.max(0, Math.min(OTHER_LIMIT, SUGGESTION_LIMIT - alongStops.length));
   const keptRoads = roadSuggestions.slice(0, Math.min(ROAD_LIMIT, room));
   const keptStops = stopSuggestions.slice(0, Math.max(0, room - keptRoads.length));
   const positioned: AlongRideSuggestion[] = [...alongStops, ...keptStops];

@@ -13,6 +13,7 @@ import {
   type AlongStop,
 } from "@/application/map-layers/along";
 import type { MapLayerId } from "@/application/map-layers/catalog";
+import { openWhenThere } from "@/application/places/opening-hours";
 import type { Coordinate } from "@/domain/ride/types";
 
 /** The stop layers "Along this ride" asks for, in the order a rider needs them. */
@@ -28,6 +29,10 @@ export type AlongRideStopLayer = (typeof ALONG_RIDE_STOP_LAYERS)[number];
 export interface AlongRideStopRow {
   readonly id: string;
   readonly layer: AlongRideStopLayer;
+  /** "Gas", "Overlook", "Waterfall". */
+  readonly label: string;
+  /** Whether it is open when the rider gets there; `null` when nobody has said. */
+  readonly there: { readonly open: boolean; readonly words: string } | null;
   readonly name: string;
   /** The provider's one supporting line: street and town, or a brand. */
   readonly detail: string | null;
@@ -46,6 +51,12 @@ export const ALONG_RIDE_STOP_LABEL: Readonly<Record<AlongRideStopLayer, string>>
   viewpoints: "Overlook",
 };
 
+/** A view that is something more exact than an overlook says so. */
+function rowLabel(layer: AlongRideStopLayer, kinds: readonly string[]): string {
+  const exact = layer === "viewpoints" ? /waterfall|lighthouse/.exec(kinds[0] ?? "")?.[0] : undefined;
+  return exact === undefined ? ALONG_RIDE_STOP_LABEL[layer] : `${exact[0]!.toUpperCase()}${exact.slice(1)}`;
+}
+
 /** The same layers as a source note reads them. */
 export const ALONG_RIDE_STOP_SOURCE: Readonly<Record<AlongRideStopLayer, string>> = {
   fuel: "Gas stations",
@@ -56,13 +67,13 @@ export const ALONG_RIDE_STOP_SOURCE: Readonly<Record<AlongRideStopLayer, string>
 
 const CATEGORY_LIMIT: Readonly<Record<AlongRideStopLayer, number>> = {
   fuel: 2,
-  food: 1,
+  food: 2,
   coffee: 1,
-  viewpoints: 2,
+  viewpoints: 3,
 };
 
 /** A short list; the panel mixes these with road windows, not replaces them. */
-export const ALONG_RIDE_STOP_LIMIT = 5;
+export const ALONG_RIDE_STOP_LIMIT = 8;
 
 /** Two stations of one kind a few miles apart are one decision, not two. */
 const SAME_CATEGORY_SPACING_METERS = 3 * METERS_PER_MILE;
@@ -74,10 +85,13 @@ export function isAlongRideStopLayer(layer: MapLayerId): layer is AlongRideStopL
 /**
  * The closest few stops per category, in route order. Distance off the route
  * decides "best": a station on the road beats a detour, and repeated stops of
- * one category are spaced out so the list covers the ride.
+ * one category are spaced out so the list covers the ride. One that is shut
+ * when the rider gets there comes after every one that may be open.
  */
 export function alongRideStopRows(
   stops: readonly AlongStop[],
+  /** When the rider passes this many metres along the ride; `null` when unknown. */
+  arrivesAt: (alongMeters: number) => number | null = () => null,
 ): readonly AlongRideStopRow[] {
   const byLayer = new Map<AlongRideStopLayer, AlongRideStopRow[]>();
   for (const stop of stops) {
@@ -89,6 +103,8 @@ export function alongRideStopRows(
     const row: AlongRideStopRow = {
       id: stop.feature.id,
       layer: stop.feature.layerId,
+      label: rowLabel(stop.feature.layerId, stop.feature.kinds ?? []),
+      there: openWhenThere(stop.feature.hours, arrivesAt(stop.alongMeters)),
       name: stop.feature.name,
       detail: stop.feature.detail,
       coordinate: { lon, lat },
@@ -103,7 +119,7 @@ export function alongRideStopRows(
   const kept: AlongRideStopRow[] = [];
   for (const layer of ALONG_RIDE_STOP_LAYERS) {
     const candidates = (byLayer.get(layer) ?? []).sort(
-      (left, right) => left.offMeters - right.offMeters || left.mile - right.mile,
+      (left, right) => Number(left.there?.open === false) - Number(right.there?.open === false) || left.offMeters - right.offMeters || left.mile - right.mile,
     );
     const chosen: AlongRideStopRow[] = [];
     for (const candidate of candidates) {

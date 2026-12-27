@@ -3,6 +3,7 @@
 import { type ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { Icon } from "@/ui/next/icons";
 import { RidePage } from "@/ui/next/RidePage";
+import { RoadLooks } from "@/ui/planner/RoadLooks";
 import { RideClimbs, RideGas, RideRoad } from "@/ui/next/RidePageDetails";
 import { rideWords } from "@/application/route-library/ride-words";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
@@ -735,6 +736,7 @@ export function RouteDetail({
       {fullGeometry ? <RideClimbs entry={entry} source={registry.elevationProfile} /> : null}
       <RoutePreparationSection variant="brief" preparation={preparation} />
       {libraryRide?.kind === "area" ? null : <RideRoad truth={truth} worth={worth} notices={notices} />}
+      {fullGeometry && libraryRide?.kind !== "area" ? <RoadLooks routeId={entry.id} line={entry.geometry} distanceMeters={entry.distanceKm === null ? undefined : entry.distanceKm * 1000} /> : null}
       {fullGeometry ? <RideGas entry={entry} source={mapLayersSource} usableRangeMiles={fuelUsableMiles} /> : null}
       {aboutPart}
       {roadsPart}

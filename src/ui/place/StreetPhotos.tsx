@@ -21,7 +21,7 @@ export function streetPhotoLabel(photo: StreetPhoto): string {
   return photo.capturedAt === null ? where : `${where} · ${MONTH.format(new Date(photo.capturedAt))}`;
 }
 
-export function StreetPhotos({ coordinate, name }: { readonly coordinate: Coordinate; readonly name: string }) {
+export function StreetPhotos({ coordinate, name, title }: { readonly coordinate: Coordinate; readonly name: string; /** A heading over the photos, which goes away with them. */ readonly title?: string }) {
   const lat = coordinate.lat.toFixed(5);
   const lon = coordinate.lon.toFixed(5);
   const [answer, setAnswer] = useState<{ readonly key: string; readonly photos: readonly StreetPhoto[] } | null>(null);
@@ -44,6 +44,7 @@ export function StreetPhotos({ coordinate, name }: { readonly coordinate: Coordi
   if (photos.length === 0) return null;
   return (
     <figure className="og-street-photos" data-testid="street-photos" aria-label={`Street photos near ${name}`}>
+      {title === undefined ? null : <h3 className="og-road-looks__title">{title}</h3>}
       <ul className="og-street-photos__strip">
         {photos.map((photo) => (
           <li key={photo.id}>

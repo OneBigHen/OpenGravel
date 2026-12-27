@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pointAtMeters, roadLookSpots } from "@/application/planner/road-looks";
+import { pointAtMeters, ROAD_LOOK_MIN_GAP_METERS, roadLookSpares, roadLookSpots } from "@/application/planner/road-looks";
 import type { Coordinate } from "@/domain/ride/types";
 
 const M_PER_DEG_LAT = 111_195;
@@ -86,5 +86,21 @@ describe("roadLookSpots", () => {
     const spots = roadLookSpots({ line, distanceMeters: 10_000, surfaceRuns: [{ kind: "gravel", from: 0.5, to: 0.52 }] });
     expect(spots.map((spot) => spot.kind)).toEqual(["halfway"]);
     expect(roadLookSpots({ line, distanceMeters: undefined })).toEqual([]);
+  });
+
+  it("looks at the longest stretch whose surface nobody recorded", () => {
+    const spots = roadLookSpots({ line: straight(10_000), distanceMeters: 10_000, surfaceRuns: [
+      { kind: "paved", from: 0, to: 0.1 }, { kind: "unknown", from: 0.1, to: 0.3 }, { kind: "paved", from: 0.3, to: 1 }] });
+    expect(spots.map((spot) => spot.label)).toEqual(["Surface unknown · 1.2 mi in", "Halfway · 3.1 mi in"]);
+  });
+
+  it("offers spare spots apart from the telling ones, and none on a ride too short for them", () => {
+    const line = straight(10_000);
+    const spots = roadLookSpots({ line, distanceMeters: 10_000 });
+    const all = [...spots, ...roadLookSpares(line, spots)].map((spot) => spot.alongMeters).sort((a, b) => a - b);
+    expect(all).toHaveLength(7);
+    expect(all.slice(1).every((at, index) => at - all[index]! >= ROAD_LOOK_MIN_GAP_METERS)).toBe(true);
+    const short = straight(1_500);
+    expect(roadLookSpares(short, roadLookSpots({ line: short, distanceMeters: 1_500 }))).toEqual([]);
   });
 });

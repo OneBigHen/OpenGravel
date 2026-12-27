@@ -49,6 +49,7 @@ describe("along-ride stops", () => {
       "view-near",
       "fuel-near",
       "fuel-far",
+      "view-far",
     ]);
     expect(rows.find((row) => row.id === "fuel-near")).toMatchObject({
       name: "Sheetz",
@@ -57,6 +58,24 @@ describe("along-ride stops", () => {
       layer: "fuel",
       coordinate: { lon: -75.56, lat: 40.8 },
     });
+  });
+
+  it("calls a waterfall a waterfall, not an overlook", () => {
+    const falls = stop("viewpoints", "falls", "Buttermilk Falls", 4, 0.2);
+    const rows = alongRideStopRows([{ ...falls, feature: { ...falls.feature, kinds: ["waterfall"] } }, stop("viewpoints", "view", "Flagstaff", 12, 0.6)]);
+    expect(rows.map((row) => row.label)).toEqual(["Waterfall", "Overlook"]);
+  });
+
+  it("says a stop is shut when the rider gets there, and offers an open one first", () => {
+    // Zone clock times: leaving at 5 pm, a mile every two minutes.
+    const hours = (to: string) => ({ zone: "America/New_York", ranges: [["2026-12-27T07:00", `2026-12-27T${to}`]] as const });
+    const base = [stop("coffee", "shut", "Early Cup", 10, 0.1), stop("coffee", "open", "Late Cup", 12, 0.8)];
+    const rows = alongRideStopRows(
+      base.map((item, index) => ({ ...item, feature: { ...item.feature, hours: hours(index === 0 ? "17:15" : "21:00") } })),
+      (meters) => Date.parse("2026-12-27T17:00:00-05:00") + (meters / METERS_PER_MILE) * 120_000,
+    );
+    expect(rows.map((row) => [row.id, row.there?.words])).toEqual([["open", "Open when you get there"]]);
+    expect(alongRideStopRows(base).every((row) => row.there === null)).toBe(true);
   });
 
   it("leaves categories that a provider did not answer empty", () => {
