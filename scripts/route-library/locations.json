@@ -89,6 +89,123 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Healy: “outside Healy”. Census place point."
   },
+  "al-alabama-coastal-connection": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-15-alabama-spotlight",
+    "state": "AL",
+    "lat": 30.47208,
+    "lon": -88.3444,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Grand Bay as an endpoint: “from Grand Bay”. Census place point."
+  },
+  "al-bama-slam-off-road-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/alabama_14610/ride_adca.htm",
+    "state": "AL",
+    "lat": 31.37671,
+    "lon": -85.91903,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names New Brockton: “New Brockton”. Census place point."
+  },
+  "al-boggin-on-the-plains": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/alabama_14661/ride_d0e0.htm",
+    "state": "AL",
+    "lat": 32.60712,
+    "lon": -85.49096,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Auburn: “Auburn”. Census place point."
+  },
+  "al-boggs-and-boulders": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/alabama_14552/ride_e9f1.htm",
+    "state": "AL",
+    "lat": 31.30944,
+    "lon": -86.47803,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Andalusia: “Andalusia”. Census place point."
+  },
+  "al-choccolocco-mountain-orv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/alabama_14561/ride_bec1.htm",
+    "state": "AL",
+    "lat": 33.81007,
+    "lon": -85.75522,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Jacksonville: “Jacksonville”. Census place point."
+  },
+  "al-covered-bridges-blount-county": {
+    "rideSource": "https://www.northalabama.org/places-to-visit/trails/motorcycle-trail/covered-bridges/",
+    "state": "AL",
+    "lat": 34.00218,
+    "lon": -86.56135,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Cleveland: “near Cleveland”. Census place point."
+  },
+  "al-hale-mountain-ohv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/alabama_14571/ride_e97c.htm",
+    "state": "AL",
+    "lat": 34.89234,
+    "lon": -86.42582,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names New Market: “New Market”. Census place point."
+  },
+  "al-hawk-pride-mountain-offroad": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/alabama_14224/ride_d04e.htm",
+    "state": "AL",
+    "lat": 34.7185,
+    "lon": -87.70259,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Tuscumbia: “Tuscumbia”. Census place point."
+  },
+  "al-indian-mountain-atv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/alabama_16479/ride_001d.htm",
+    "state": "AL",
+    "lat": 33.92756,
+    "lon": -85.61527,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Piedmont: “Piedmont”. Census place point."
+  },
+  "al-lookout-mountain-parkway": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-15-alabama-spotlight",
+    "state": "AL",
+    "lat": 34.0066,
+    "lon": -86.01608,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Gadsden as an endpoint: “from Gadsden”. Census place point."
+  },
+  "al-minooka-ohv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/alabama_07313/ride_d802.htm",
+    "state": "AL",
+    "lat": 32.97071,
+    "lon": -86.73307,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Jemison: “Jemison”. Census place point."
+  },
+  "al-mount-creek-adventure-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/alabama_15160/ride_14f2.htm",
+    "state": "AL",
+    "lat": 31.56516,
+    "lon": -85.25916,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Abbeville: “Abbeville”. Census place point."
+  },
+  "al-sand-mountain-loop": {
+    "rideSource": "https://www.northalabama.org/places-to-visit/trails/motorcycle-trail/sand-mountain/",
+    "state": "AL",
+    "lat": 34.8768,
+    "lon": -85.81435,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Stevenson: “Stevenson”. Census place point."
+  },
   "al-selma-to-montgomery-march-byway": {
     "rideSource": "https://fhwaapps.fhwa.dot.gov/bywaysp/States/Show/AL",
     "state": "AL",
@@ -107,6 +224,78 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Springville: “The Ridge Off-Road Riding Park, Springville:”. Census place point."
   },
+  "al-top-trails-ohv-park": {
+    "rideSource": "https://www.toptrails.net/",
+    "state": "AL",
+    "lat": 33.43176,
+    "lon": -86.09945,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Talladega: “near Talladega”. Census place point."
+  },
+  "ar-belle-starr-multi-use-trail": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/arkansas_16533/ride_115a.htm",
+    "state": "AR",
+    "lat": 35.02343,
+    "lon": -94.37941,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hartford: “near Hartford”. Census place point."
+  },
+  "ar-bull-shoals-dam-route": {
+    "rideSource": "https://exploreharrison.com/motorcycling/bull-shoals-dam-route/",
+    "state": "AR",
+    "lat": 36.24259,
+    "lon": -93.11765,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Harrison as an endpoint: “from Harrison”. Census place point."
+  },
+  "ar-camden-expedition-scenic-byway": {
+    "rideSource": "https://ardot.gov/divisions/right-of-way/row_sections/beautification-section/scenic-byways/",
+    "state": "AR",
+    "lat": 34.72539,
+    "lon": -92.35856,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Little Rock as an endpoint: “from Little Rock”. Census place point."
+  },
+  "ar-de-gray-lake-loop": {
+    "rideSource": "https://www.ozarkrides.com/de%20gray%20lake%20loop.htm",
+    "state": "AR",
+    "lat": 34.48944,
+    "lon": -93.05025,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hot Springs: “south of Hot Springs”. Census place point."
+  },
+  "ar-devils-retreat": {
+    "rideSource": "https://www.experiencefayetteville.com/experience/motorcycle/devils-retreat",
+    "state": "AR",
+    "lat": 36.07146,
+    "lon": -94.16656,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fayetteville as an endpoint: “from Fayetteville”. Census place point."
+  },
+  "ar-eureka-springs-backroads-route": {
+    "rideSource": "https://exploreharrison.com/motorcycling/eureka-springs-backroads/",
+    "state": "AR",
+    "lat": 36.24259,
+    "lon": -93.11765,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Harrison as an endpoint: “from Harrison”. Census place point."
+  },
+  "ar-five-rivers-rumble": {
+    "rideSource": "https://arkansas.mydigitalpublication.com/publication/?i=565808&p=92&view=issueViewer",
+    "state": "AR",
+    "lat": 36.26337,
+    "lon": -90.97122,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Pocahontas: “in Pocahontas”. Census place point."
+  },
   "ar-flow-of-the-buffalo": {
     "rideSource": "https://www.experiencefayetteville.com/experience/motorcycle/flow-of-the-buffalo",
     "state": "AR",
@@ -115,6 +304,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Fayetteville as an endpoint: “from Fayetteville”. Census place point."
+  },
+  "ar-great-river-off-road-ride": {
+    "rideSource": "https://www.arkansas.com/great-river-road-ride-dual-sport",
+    "state": "AR",
+    "lat": 33.32918,
+    "lon": -91.28479,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lake Village as an endpoint: “begins in Lake Village”. Census place point."
   },
   "ar-great-river-road": {
     "rideSource": "https://ardot.gov/divisions/right-of-way/row_sections/beautification-section/scenic-byways/",
@@ -125,6 +323,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Marianna as an endpoint: “from Marianna”. Census place point."
   },
+  "ar-heart-of-the-ozarks": {
+    "rideSource": "https://www.experiencefayetteville.com/experience/motorcycle/heart-of-the-ozarks",
+    "state": "AR",
+    "lat": 36.07146,
+    "lon": -94.16656,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fayetteville as an endpoint: “from Fayetteville”. Census place point."
+  },
   "ar-lost-mine-run": {
     "rideSource": "https://exploreharrison.com/motorcycling/the-lost-mine-run/",
     "state": "AR",
@@ -134,6 +341,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Harrison as an endpoint: “from Harrison”. Census place point."
   },
+  "ar-mena-loop": {
+    "rideSource": "https://www.ozarkrides.com/the%20mena%20loop.htm",
+    "state": "AR",
+    "lat": 34.58184,
+    "lon": -94.23652,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Mena as an endpoint: “from Mena”. Census place point."
+  },
   "ar-mena-to-daisy": {
     "rideSource": "https://www.ozarkrides.com/mena%20to%20daisy.htm",
     "state": "AR",
@@ -142,6 +358,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Mena as an endpoint: “Mena to”. Census place point."
+  },
+  "ar-moccasin-gap-trails": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/arkansas_08952/ride_91dd.htm",
+    "state": "AR",
+    "lat": 35.39098,
+    "lon": -93.11424,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Dover: “near Dover”. Census place point."
   },
   "ar-mt-magazine-scenic-byway": {
     "rideSource": "https://ozarkrides.com/mt-magazine-scenic-byway/",
@@ -179,6 +404,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Pocahontas as an endpoint: “Pocahontas to”. Census place point."
   },
+  "ar-scenic-byway-71": {
+    "rideSource": "https://www.visitwestarkansas.com/trips/motorcycle-routes/",
+    "state": "AR",
+    "lat": 34.58184,
+    "lon": -94.23652,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Mena: “south of Mena”. Census place point."
+  },
   "ar-scenic-highway-22": {
     "rideSource": "https://www.visitwestarkansas.com/trips/motorcycle-routes/",
     "state": "AR",
@@ -188,8 +422,44 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Dardanelle as an endpoint: “from Dardanelle”. Census place point."
   },
+  "ar-sylamore-scenic-byway": {
+    "rideSource": "https://ardot.gov/divisions/right-of-way/row_sections/beautification-section/scenic-byways/",
+    "state": "AR",
+    "lat": 36.12197,
+    "lon": -92.12591,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Calico Rock as an endpoint: “from Calico Rock”. Census place point."
+  },
   "ar-tri-state-taste": {
     "rideSource": "https://www.experiencefayetteville.com/experience/motorcycle/tri-state-taste",
+    "state": "AR",
+    "lat": 36.07146,
+    "lon": -94.16656,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fayetteville as an endpoint: “from Fayetteville”. Census place point."
+  },
+  "ar-triple-b-backroads-route": {
+    "rideSource": "https://exploreharrison.com/motorcycling/triple-b-backroads-route/",
+    "state": "AR",
+    "lat": 36.24259,
+    "lon": -93.11765,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Harrison as an endpoint: “from Harrison”. Census place point."
+  },
+  "ar-twisted-lady-route": {
+    "rideSource": "https://exploreharrison.com/motorcycling/twisted-lady/",
+    "state": "AR",
+    "lat": 35.82802,
+    "lon": -93.21962,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Deer: “through Deer”. Census place point."
+  },
+  "ar-wandering-wildlife": {
+    "rideSource": "https://www.experiencefayetteville.com/experience/motorcycle/wandering-wildlife",
     "state": "AR",
     "lat": 36.07146,
     "lon": -94.16656,
@@ -232,6 +502,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "The first section ends in Benson, which is the start of section two. Census place point.",
     "rideSource": "https://ridebdr.com/AZBDR"
+  },
+  "az-arizona-peace-trail": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/arizona_16524/ride_beb5.htm",
+    "state": "AZ",
+    "lat": 32.51629,
+    "lon": -114.52178,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Yuma as an endpoint: “from Yuma”. Census place point."
   },
   "az-charouleau-gap": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/arizona_10275/ride_5ff8.htm",
@@ -287,6 +566,15 @@
     "source": "https://www.openstreetmap.org/node/359246361",
     "evidence": "Exact source name in Photon/OpenStreetMap: Harquahala Mountain (natural=peak)."
   },
+  "az-historic-route-66-ash-fork-lupton": {
+    "rideSource": "https://azdot.gov/about/historic-and-scenic-roads/list-scenic-roads",
+    "state": "AZ",
+    "lat": 35.21719,
+    "lon": -112.4913,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ash Fork as an endpoint: “Ash Fork to Lupton”. Census place point."
+  },
   "az-kayenta-monument-valley-scenic-road": {
     "rideSource": "https://azdot.gov/about/historic-and-scenic-roads/list-scenic-roads",
     "state": "AZ",
@@ -313,6 +601,42 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Gila Bend as an endpoint: “from Gila Bend”. Census place point."
+  },
+  "az-red-rock-all-american-road": {
+    "rideSource": "https://azdot.gov/about/historic-and-scenic-roads/list-scenic-roads",
+    "state": "AZ",
+    "lat": 34.85852,
+    "lon": -111.79306,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sedona: “into Sedona”. Census place point."
+  },
+  "az-san-francisco-peaks-scenic-road": {
+    "rideSource": "https://azdot.gov/about/historic-and-scenic-roads/list-scenic-roads",
+    "state": "AZ",
+    "lat": 35.18521,
+    "lon": -111.6207,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Flagstaff as an endpoint: “from Flagstaff”. Census place point."
+  },
+  "az-tuweep-toroweap-sunshine-route": {
+    "rideSource": "https://www.nps.gov/grca/planyourvisit/tuweep.htm",
+    "state": "AZ",
+    "lat": 36.96163,
+    "lon": -112.51636,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fredonia: “8 mi west of Fredonia”. Census place point."
+  },
+  "ca-alabama-hills": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/california_04958/ride_7051.htm",
+    "state": "CA",
+    "lat": 36.57445,
+    "lon": -118.08061,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lone Pine: “Lone Pine”. Census place point."
   },
   "ca-baldy-mesa": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/california_06131/ride_d98c.htm",
@@ -430,6 +754,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Redding: “Redding, CA”. Census place point."
+  },
+  "ca-clay-pit-svra": {
+    "rideSource": "https://www.parks.ca.gov/?page_id=1170",
+    "state": "CA",
+    "lat": 39.49515,
+    "lon": -121.55994,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Oroville: “near Oroville”. Census place point."
   },
   "ca-cleghorn-ohv-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/california_04923/ride_2022.htm",
@@ -845,6 +1178,15 @@
     "evidence": "US Forest Service recreation inventory matches “Nordhoff Ridge Road” (Los Padres National Forest, OHV Road Riding).",
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/california_03836/ride_9d4b.htm"
   },
+  "ca-oceano-dunes-svra": {
+    "rideSource": "https://www.parks.ca.gov/?page_id=1170",
+    "state": "CA",
+    "lat": 35.15317,
+    "lon": -120.67387,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Pismo Beach: “at Pismo Beach”. Census place point."
+  },
   "ca-olancha-dunes": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/california_05522/ride_972c.htm",
     "state": "CA",
@@ -980,6 +1322,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Silverton: “location: Silverton, CO”. Census place point."
   },
+  "co-bangs-canyon": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_14892/ride_13e5.htm",
+    "state": "CO",
+    "lat": 39.08906,
+    "lon": -108.56745,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Grand Junction: “near Grand Junction”. Census place point."
+  },
+  "co-black-bear-pass": {
+    "rideSource": "https://www.colorado.com/activities/four-wheeling-jeep-tours",
+    "state": "CO",
+    "lat": 37.94023,
+    "lon": -107.81815,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Telluride: “into Telluride”. Census place point."
+  },
   "co-captain-jacks-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_14753/ride_1891.htm",
     "state": "CO",
@@ -1016,6 +1376,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Grand Junction: “location: Grand Junction, CO”. Census place point."
   },
+  "co-hartman-rocks": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_03135/ride_8d8b.htm",
+    "state": "CO",
+    "lat": 38.54798,
+    "lon": -106.9246,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Gunnison: “near Gunnison”. Census place point."
+  },
+  "co-imogene-pass": {
+    "rideSource": "https://www.uncovercolorado.com/activities/imogene-pass/",
+    "state": "CO",
+    "lat": 38.02754,
+    "lon": -107.67335,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ouray: “Ouray”. Census place point."
+  },
   "co-kingston-peak-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_02791/ride_58c7.htm",
     "state": "CO",
@@ -1033,6 +1411,42 @@
     "source": "https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_RecreationOpportunities_01/MapServer/0",
     "evidence": "US Forest Service recreation inventory matches “Main Draw OHV Area” (Arapaho & Roosevelt National Forests Pawnee NG, OHV Road Riding).",
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_14897/ride_09b2.htm"
+  },
+  "co-north-divide-trail-system": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_04339/ride_e437.htm",
+    "state": "CO",
+    "lat": 38.99821,
+    "lon": -105.05902,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Woodland Park: “near Woodland Park”. Census place point."
+  },
+  "co-north-fruita-desert": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_14893/ride_976c.htm",
+    "state": "CO",
+    "lat": 39.15557,
+    "lon": -108.72958,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fruita: “near Fruita”. Census place point."
+  },
+  "co-ophir-pass": {
+    "rideSource": "https://ridebdr.com/cobdr/",
+    "state": "CO",
+    "lat": 37.85681,
+    "lon": -107.83124,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ophir as an endpoint: “between Ophir”. Census place point."
+  },
+  "co-peach-valley-ohv": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_03327/ride_ae12.htm",
+    "state": "CO",
+    "lat": 38.46878,
+    "lon": -107.85896,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Montrose: “near Montrose”. Census place point."
   },
   "co-penrose-commons": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_04100/ride_30e9.htm",
@@ -1061,6 +1475,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Paonia: “location: Paonia, CO”. Census place point."
   },
+  "co-rainbow-falls": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_14660/ride_04fe.htm",
+    "state": "CO",
+    "lat": 38.85754,
+    "lon": -104.91286,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Manitou Springs: “near Manitou Springs”. Census place point."
+  },
   "co-rampart-range": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_07937/ride_2644.htm",
     "state": "CO",
@@ -1069,6 +1492,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Sedalia: “location: Sedalia, CO”. Census place point."
+  },
+  "co-resolution-mountain": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_04184/ride_ef08.htm",
+    "state": "CO",
+    "lat": 39.63778,
+    "lon": -106.36246,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Vail: “near Vail”. Census place point."
+  },
+  "co-rimrocker-trail": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_16503/ride_73ad.htm",
+    "state": "CO",
+    "lat": 38.46878,
+    "lon": -107.85896,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Montrose as an endpoint: “from Montrose”. Census place point."
+  },
+  "co-stillwater-pass": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_08645/ride_677d.htm",
+    "state": "CO",
+    "lat": 40.0648,
+    "lon": -105.91939,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Granby: “near Granby”. Census place point."
   },
   "co-straight-creek-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/colorado_15067/ride_6a3d.htm",
@@ -1097,6 +1547,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Meeker: “location: Meeker, CO”. Census place point."
   },
+  "ct-merritt-parkway": {
+    "rideSource": "https://www.kurumi.com/roads/ct/scenic.html",
+    "state": "CT",
+    "lat": 41.02777,
+    "lon": -73.62693,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Greenwich as an endpoint: “Greenwich”. Census place point."
+  },
   "de-camden-to-redden-state-forest": {
     "rideSource": "https://greatmotorcycleroads.com/delaware/",
     "state": "DE",
@@ -1106,6 +1565,42 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Camden as an endpoint: “Camden to”. Census place point."
   },
+  "de-delaware-bayshore-byway": {
+    "rideSource": "https://deldot.gov/Programs/byways/index.shtml?dc=route9",
+    "state": "DE",
+    "lat": 38.77864,
+    "lon": -75.14369,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lewes: “outside Lewes”. Census place point."
+  },
+  "de-harriet-tubman-underground-railroad-byway": {
+    "rideSource": "https://deldot.gov/Programs/byways/index.shtml?dc=railroad",
+    "state": "DE",
+    "lat": 39.09918,
+    "lon": -75.55688,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Camden: “through Camden”. Census place point."
+  },
+  "de-historic-lewes-byway": {
+    "rideSource": "https://deldot.gov/Programs/byways/index.shtml?dc=lewes",
+    "state": "DE",
+    "lat": 38.77864,
+    "lon": -75.14369,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lewes: “through Lewes”. Census place point."
+  },
+  "fl-a1a-scenic-historic-coastal-byway": {
+    "rideSource": "https://www.fdot.gov/roadway/landscape-architecture/florida-scenic-highways-program",
+    "state": "FL",
+    "lat": 29.66996,
+    "lon": -81.21548,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Marineland: “Marineland”. Census place point."
+  },
   "fl-apalachicola-national-forest-ohv": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/florida_15001/ride_6e24.htm",
     "state": "FL",
@@ -1114,6 +1609,96 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Tallahassee: “near Tallahassee”. Census place point."
+  },
+  "fl-big-bend-scenic-byway": {
+    "rideSource": "https://www.fdot.gov/roadway/landscape-architecture/florida-scenic-highways-program",
+    "state": "FL",
+    "lat": 29.72743,
+    "lon": -84.99405,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Apalachicola: “Apalachicola”. Census place point."
+  },
+  "fl-croom-motorcycle-area": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/florida_13349/ride_e7a1.htm",
+    "state": "FL",
+    "lat": 28.51658,
+    "lon": -82.40466,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Brooksville: “Brooksville”. Census place point."
+  },
+  "fl-florida-keys-scenic-highway": {
+    "rideSource": "https://www.fdot.gov/roadway/landscape-architecture/florida-scenic-highways-program",
+    "state": "FL",
+    "lat": 25.12258,
+    "lon": -80.41157,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Key Largo: “Key Largo”. Census place point."
+  },
+  "fl-halifax-heritage-byway": {
+    "rideSource": "https://www.fdot.gov/roadway/landscape-architecture/florida-scenic-highways-program",
+    "state": "FL",
+    "lat": 29.24561,
+    "lon": -81.04704,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Holly Hill as an endpoint: “Holly Hill”. Census place point."
+  },
+  "fl-heritage-crossroads-scenic-highway": {
+    "rideSource": "https://www.fdot.gov/roadway/landscape-architecture/florida-scenic-highways-program",
+    "state": "FL",
+    "lat": 29.47385,
+    "lon": -81.13102,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Flagler Beach as an endpoint: “Flagler Beach”. Census place point."
+  },
+  "fl-indian-river-lagoon-national-scenic-byway": {
+    "rideSource": "https://www.fdot.gov/roadway/landscape-architecture/florida-scenic-highways-program",
+    "state": "FL",
+    "lat": 27.75024,
+    "lon": -80.44333,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Wabasso: “Wabasso”. Census place point."
+  },
+  "fl-indian-river-lagoon-treasure-coast": {
+    "rideSource": "https://www.fdot.gov/roadway/landscape-architecture/florida-scenic-highways-program",
+    "state": "FL",
+    "lat": 27.24398,
+    "lon": -80.24114,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Jensen Beach as an endpoint: “Jensen Beach”. Census place point."
+  },
+  "fl-lemon-bay-myakka-trail-scenic-highway": {
+    "rideSource": "https://www.fdot.gov/roadway/landscape-architecture/florida-scenic-highways-program",
+    "state": "FL",
+    "lat": 27.11697,
+    "lon": -82.41519,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Venice as an endpoint: “Venice”. Census place point."
+  },
+  "fl-ridge-scenic-highway": {
+    "rideSource": "https://www.fdot.gov/roadway/landscape-architecture/florida-scenic-highways-program",
+    "state": "FL",
+    "lat": 28.11282,
+    "lon": -81.61654,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Haines City as an endpoint: “Haines City”. Census place point."
+  },
+  "fl-sugarloaf-green-mountain-byway": {
+    "rideSource": "https://www.motorcyclerideplanner.com/routes/united-states/sugarloaf-green-mountain-byway/",
+    "state": "FL",
+    "lat": 28.5241,
+    "lon": -81.72361,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Clermont: “through Clermont”. Census place point."
   },
   "ga-bdr-x-chattahoochee": {
     "rideSource": "https://ridebdr.com/hoochee/",
@@ -1142,6 +1727,42 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Blairsville: “Davenport Mountain OHV Trails, Blairsville:”. Census place point."
   },
+  "ga-fort-mountain-pass-ga52": {
+    "rideSource": "https://www.motorcyclerideplanner.com/routes/united-states/fort-mountain-pass-ga52/",
+    "state": "GA",
+    "lat": 34.7795,
+    "lon": -84.78652,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Chatsworth: “Chatsworth”. Census place point."
+  },
+  "ga-georgia-coastal-marsh-byway-sr99": {
+    "rideSource": "https://www.motorcyclerideplanner.com/routes/united-states/georgia-coastal-marsh-byway-sr99/",
+    "state": "GA",
+    "lat": 31.13615,
+    "lon": -81.46694,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Brunswick as an endpoint: “between Brunswick”. Census place point."
+  },
+  "ga-georgia-offroad-adventures": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/georgia_09666/ride_8ac0.htm",
+    "state": "GA",
+    "lat": 33.61882,
+    "lon": -83.07504,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Union Point: “near Union Point”. Census place point."
+  },
+  "ga-highland-park-resort": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/georgia_12857/ride_e9fa.htm",
+    "state": "GA",
+    "lat": 34.02316,
+    "lon": -85.24835,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Cedartown: “near Cedartown”. Census place point."
+  },
   "ga-houston-valley-ohv": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/georgia_11801/ride_f9eb.htm",
     "state": "GA",
@@ -1151,6 +1772,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Dalton: “Houston Valley OHV Trails, Dalton:”. Census place point."
   },
+  "ga-iron-mountain-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/georgia_16431/ride_72b3.htm",
+    "state": "GA",
+    "lat": 34.52991,
+    "lon": -83.97958,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Dahlonega: “near Dahlonega”. Census place point."
+  },
+  "ga-lake-burton-ga197": {
+    "rideSource": "https://www.motorcyclerideplanner.com/routes/united-states/lake-burton-smokey-ga197/",
+    "state": "GA",
+    "lat": 34.60929,
+    "lon": -83.52747,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Clarkesville: “Clarkesville”. Census place point."
+  },
   "ga-locust-stake-ohv": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/georgia_06042/ride_f34b.htm",
     "state": "GA",
@@ -1159,6 +1798,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Toccoa: “Locust Stake OHV Trail System, Toccoa:”. Census place point."
+  },
+  "ga-richard-b-russell-scenic-byway": {
+    "rideSource": "https://www.motorcyclerideplanner.com/routes/united-states/richard-b-russell-scenic-byway/",
+    "state": "GA",
+    "lat": 34.7084,
+    "lon": -83.72763,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Helen: “Helen”. Census place point."
   },
   "ga-rock-creek-ohv": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/georgia_10079/ride_eb05.htm",
@@ -1178,6 +1826,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Greensboro: “Town Creek OHV Trail System, Greensboro:”. Census place point."
   },
+  "ga-unicoi-gap-ga75": {
+    "rideSource": "https://www.motorcyclerideplanner.com/routes/united-states/unicoi-gap-chattahoochee-ga75/",
+    "state": "GA",
+    "lat": 34.7084,
+    "lon": -83.72763,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Helen: “into Helen”. Census place point."
+  },
+  "ga-warwoman-road": {
+    "rideSource": "https://www.motorcyclerideplanner.com/routes/united-states/warwoman-road/",
+    "state": "GA",
+    "lat": 34.87663,
+    "lon": -83.40326,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Clayton as an endpoint: “Clayton”. Census place point."
+  },
   "ga-whissenhunt-ohv": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/georgia_09678/ride_3ec3.htm",
     "state": "GA",
@@ -1196,6 +1862,78 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Kahului as an endpoint: “from Kahului”. Census place point."
   },
+  "hi-hamakua-coast-hawaii-belt-road": {
+    "rideSource": "https://www.riders-share.com/blog/article/the-best-motorcycle-rides-in-hawaii",
+    "state": "HI",
+    "lat": 19.68875,
+    "lon": -155.08289,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hilo as an endpoint: “from Hilo”. Census place point."
+  },
+  "hi-saddle-road-daniel-k-inouye-hwy": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-hawaii-spotlight",
+    "state": "HI",
+    "lat": 19.68875,
+    "lon": -155.08289,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hilo as an endpoint: “between Hilo”. Census place point."
+  },
+  "ia-driftless-area-scenic-byway": {
+    "rideSource": "https://iowadot.gov/modes-travel/roads-highways/iowas-byways/program-information",
+    "state": "IA",
+    "lat": 43.30162,
+    "lon": -91.78475,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Decorah: “Decorah”. Census place point."
+  },
+  "ia-iowa-great-river-road": {
+    "rideSource": "https://iowadot.gov/modes-travel/roads-highways/iowas-byways/program-information",
+    "state": "IA",
+    "lat": 43.49702,
+    "lon": -91.28785,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names New Albin as an endpoint: “from New Albin”. Census place point."
+  },
+  "ia-loess-hills-national-scenic-byway": {
+    "rideSource": "https://iowadot.gov/modes-travel/roads-highways/iowas-byways/program-information",
+    "state": "IA",
+    "lat": 42.82677,
+    "lon": -96.55703,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Akron: “Akron”. Census place point."
+  },
+  "id-city-of-rocks-back-country-byway": {
+    "rideSource": "https://www.thearmchairexplorer.com/idaho/city-of-rocks-back-country-byway.php",
+    "state": "ID",
+    "lat": 42.40981,
+    "lon": -113.58044,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Albion: “Albion”. Census place point."
+  },
+  "id-elk-river-back-country-byway": {
+    "rideSource": "https://www.thearmchairexplorer.com/idaho/elk-river-back-country-byway.php",
+    "state": "ID",
+    "lat": 46.85868,
+    "lon": -116.39355,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Bovill as an endpoint: “Bovill”. Census place point."
+  },
+  "id-fort-henry-historic-byway": {
+    "rideSource": "https://www.thearmchairexplorer.com/idaho/fort-henry-historic-byway.php",
+    "state": "ID",
+    "lat": 43.82289,
+    "lon": -111.79099,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Rexburg as an endpoint: “Rexburg”. Census place point."
+  },
   "id-graham-mountain": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/idaho_14905/ride_d06b.htm",
     "state": "ID",
@@ -1205,6 +1943,15 @@
     "source": "https://www.openstreetmap.org/node/358656002",
     "evidence": "Exact source name in Photon/OpenStreetMap: Graham Mountain (natural=peak)."
   },
+  "id-greenhorn": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/idaho_16485/ride_67dc.htm",
+    "state": "ID",
+    "lat": 43.68385,
+    "lon": -114.3342,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sun Valley: “south of Sun Valley”. Census place point."
+  },
   "id-idaho-bdr": {
     "rideSource": "https://ridebdr.com/idbdr/",
     "state": "NV",
@@ -1213,6 +1960,42 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Jarbidge as an endpoint: “from Jarbidge”. Census place point."
+  },
+  "id-idaho-city-trail-system": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/idaho_06385/ride_2262.htm",
+    "state": "ID",
+    "lat": 43.82784,
+    "lon": -115.83047,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Idaho City: “Idaho City”. Census place point."
+  },
+  "id-magruder-road-corridor": {
+    "rideSource": "https://www.fs.usda.gov/r01/nezperce-clearwater/recreation/magruder-road-corridor-0",
+    "state": "ID",
+    "lat": 45.8209,
+    "lon": -115.44115,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Elk City: “near Elk City”. Census place point."
+  },
+  "id-panhandle-rivers-historic-passage": {
+    "rideSource": "https://www.thearmchairexplorer.com/idaho/panhandle-rivers-historic-passage.php",
+    "state": "ID",
+    "lat": 48.18396,
+    "lon": -117.02437,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Oldtown: “at Oldtown”. Census place point."
+  },
+  "id-pend-oreille-scenic-byway": {
+    "rideSource": "https://www.thearmchairexplorer.com/idaho/pend-oreille-scenic-byway.php",
+    "state": "ID",
+    "lat": 48.28169,
+    "lon": -116.56001,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sandpoint as an endpoint: “Sandpoint”. Census place point."
   },
   "id-pittsburg-landing": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/idaho_15205/ride_8ca8.htm",
@@ -1250,6 +2033,33 @@
     "source": "https://www.openstreetmap.org/way/799202862",
     "evidence": "Exact source name in Photon/OpenStreetMap: Telephone Ridge Trail (highway=path)."
   },
+  "id-teton-scenic-byway": {
+    "rideSource": "https://www.thearmchairexplorer.com/idaho/teton-scenic-byway.php",
+    "state": "ID",
+    "lat": 43.60155,
+    "lon": -111.11082,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Victor: “Victor”. Census place point."
+  },
+  "id-western-heritage-historic-byway": {
+    "rideSource": "https://www.thearmchairexplorer.com/idaho/western-heritage-historic-byway.php",
+    "state": "ID",
+    "lat": 43.61149,
+    "lon": -116.40066,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Meridian as an endpoint: “Meridian”. Census place point."
+  },
+  "il-great-river-road-byway": {
+    "rideSource": "https://www.enjoyillinois.com/public/things-to-do/illinois-scenic-byways/",
+    "state": "IL",
+    "lat": 38.97645,
+    "lon": -90.4257,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Grafton: “at Grafton”. Census place point."
+  },
   "il-historic-national-road": {
     "rideSource": "https://www.enjoyillinois.com/public/things-to-do/illinois-scenic-byways/",
     "state": "IL",
@@ -1258,6 +2068,69 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Marshall as an endpoint: “runs from Marshall”. Census place point."
+  },
+  "il-historic-route-66": {
+    "rideSource": "https://www.enjoyillinois.com/public/things-to-do/illinois-scenic-byways/",
+    "state": "IL",
+    "lat": 41.83705,
+    "lon": -87.68494,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Chicago as an endpoint: “from Chicago”. Census place point."
+  },
+  "il-illinois-river-road": {
+    "rideSource": "https://www.enjoyillinois.com/public/things-to-do/illinois-scenic-byways/",
+    "state": "IL",
+    "lat": 41.35405,
+    "lon": -88.82341,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ottawa as an endpoint: “from Ottawa”. Census place point."
+  },
+  "il-lincoln-highway": {
+    "rideSource": "https://www.enjoyillinois.com/public/things-to-do/illinois-scenic-byways/",
+    "state": "IL",
+    "lat": 41.86521,
+    "lon": -90.15872,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fulton: “at Fulton”. Census place point."
+  },
+  "il-meeting-of-the-great-rivers": {
+    "rideSource": "https://www.enjoyillinois.com/public/things-to-do/illinois-scenic-byways/",
+    "state": "IL",
+    "lat": 38.81309,
+    "lon": -90.09207,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hartford: “at Hartford”. Census place point."
+  },
+  "il-ohio-river-scenic-byway": {
+    "rideSource": "https://www.enjoyillinois.com/public/things-to-do/illinois-scenic-byways/",
+    "state": "IL",
+    "lat": 37.00629,
+    "lon": -89.18288,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Cairo as an endpoint: “from Cairo”. Census place point."
+  },
+  "il-sahara-woods-ohv-park": {
+    "rideSource": "https://dnr.illinois.gov/parks/offroad/park.saharawoods.html",
+    "state": "IL",
+    "lat": 37.73772,
+    "lon": -88.54582,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Harrisburg: “near Harrisburg”. Census place point."
+  },
+  "il-tilton-atv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/illinois_14623/ride_fda7.htm",
+    "state": "IL",
+    "lat": 40.09498,
+    "lon": -87.64215,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Tilton: “in Tilton”. Census place point."
   },
   "in-badlands-off-road-park": {
     "rideSource": "http://www.badlandsoffroad.com/check-out-our--faqs",
@@ -1304,6 +2177,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Shoals as an endpoint: “from Shoals”. Census place point."
   },
+  "in-historic-pathways-southeast-indiana-loop": {
+    "rideSource": "http://www.indianashistoricpathways.org/southern-indiana-motorcycle-routes/",
+    "state": "IN",
+    "lat": 38.75883,
+    "lon": -85.39714,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Madison as an endpoint: “Madison”. Census place point."
+  },
   "in-in-145-hoosier-national-forest-french-lick": {
     "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-indiana-spotlight",
     "state": "IN",
@@ -1322,6 +2204,15 @@
     "source": "https://www.openstreetmap.org/way/1208191084",
     "evidence": "Exact source name in Photon/OpenStreetMap: Interlake Off-Road State Recreation Area (landuse=recreation_ground)."
   },
+  "in-ohio-river-scenic-byway": {
+    "rideSource": "https://nsbfoundation.com/blog/the-ohio-river-scenic-byway-indiana/",
+    "state": "IN",
+    "lat": 37.95302,
+    "lon": -86.75926,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Tell City: “Tell City”. Census place point."
+  },
   "in-sr-156-vevay-rising-sun": {
     "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-indiana-spotlight",
     "state": "IN",
@@ -1339,6 +2230,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names French Lick as an endpoint: “French Lick to”. Census place point."
+  },
+  "in-whitewater-canal-scenic-byway": {
+    "rideSource": "https://www.in.gov/indot/public-involvement/planning-efforts-at-indot/indiana-scenic-byways",
+    "state": "IN",
+    "lat": 39.10739,
+    "lon": -84.87577,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lawrenceburg: “at Lawrenceburg”. Census place point."
   },
   "ks-bogie-s-adventures": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/kansas_15168/ride_675d.htm",
@@ -1367,6 +2267,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Leavenworth as an endpoint: “from Leavenworth”. Census place point."
   },
+  "ks-gypsum-hills-scenic-byway": {
+    "rideSource": "https://www.travelks.com/things-to-do/byways-and-highways/byways/gypsum-hills/",
+    "state": "KS",
+    "lat": 37.28514,
+    "lon": -98.58119,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Medicine Lodge: “Medicine Lodge”. Census place point."
+  },
   "ks-otter-creek-atv-area": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/kansas_02334/ride_4a58.htm",
     "state": "KS",
@@ -1375,6 +2284,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Lucas: “near Lucas”. Census place point."
+  },
+  "ks-pony-express-historic-byway": {
+    "rideSource": "https://www.travelks.com/things-to-do/byways-and-highways/byways/pony-express/",
+    "state": "KS",
+    "lat": 39.78518,
+    "lon": -95.09409,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Troy: “Troy”. Census place point."
   },
   "ks-red-hills-track-and-trails": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/kansas_14969/ride_191d.htm",
@@ -1394,6 +2312,15 @@
     "source": "https://www.openstreetmap.org/relation/2652430",
     "evidence": "Exact source name in Photon/OpenStreetMap: Riverside ATV Park (leisure=park)."
   },
+  "ks-santa-fe-trail-cycle-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/kansas_02526/ride_1bda.htm",
+    "state": "KS",
+    "lat": 39.03467,
+    "lon": -95.69619,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Topeka: “in Topeka”. Census place point."
+  },
   "ks-school-creek-orv-area": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/kansas_02534/ride_c2c5.htm",
     "state": "KS",
@@ -1402,6 +2329,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Junction City: “near Junction City”. Census place point."
+  },
+  "ks-syracuse-sand-dunes": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/kansas_14629/ride_38df.htm",
+    "state": "KS",
+    "lat": 37.95358,
+    "lon": -101.79676,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Syracuse: “in Syracuse”. Census place point."
   },
   "ky-bedford-to-burlington": {
     "rideSource": "https://greatmotorcycleroads.com/kentucky/",
@@ -1430,6 +2366,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Stanton: “near Stanton”. Census place point."
   },
+  "ky-lincoln-heritage-scenic-highway": {
+    "rideSource": "https://en.wikipedia.org/wiki/Kentucky_Scenic_Byways",
+    "state": "KY",
+    "lat": 37.56337,
+    "lon": -85.73116,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hodgenville: “in Hodgenville”. Census place point."
+  },
   "ky-mine-made-paradise-adventure-park": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/kentucky_14939/ride_1d47.htm",
     "state": "KY",
@@ -1438,6 +2383,24 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Hindman: “near Hindman”. Census place point."
+  },
+  "ky-old-frankfort-pike": {
+    "rideSource": "https://en.wikipedia.org/wiki/Kentucky_Scenic_Byways",
+    "state": "KY",
+    "lat": 38.19497,
+    "lon": -84.86588,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Frankfort: “near Frankfort”. Census place point."
+  },
+  "ky-ridgetop-scenic-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/Kentucky_Scenic_Byways",
+    "state": "KY",
+    "lat": 37.4302,
+    "lon": -83.98563,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names McKee: “through McKee”. Census place point."
   },
   "ky-the-holler": {
     "state": "KY",
@@ -1475,6 +2438,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Morehead: “near Morehead”. Census place point."
   },
+  "ky-wilderness-road-heritage-highway": {
+    "rideSource": "https://en.wikipedia.org/wiki/Kentucky_Scenic_Byways",
+    "state": "KY",
+    "lat": 37.11678,
+    "lon": -84.07635,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names London: “at London”. Census place point."
+  },
   "la-30-river-road": {
     "rideSource": "https://www.riders-share.com/blog/article/scenic-motorcycle-roads-in-louisiana",
     "state": "LA",
@@ -1484,6 +2456,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source title gives the endpoints “St. Gabriel - Baton Rouge”. Census place point in St. Gabriel."
   },
+  "la-bayou-country-motorcycle-loop": {
+    "rideSource": "https://www.lafayettetravel.com/blog/stories/post/scenic-motorcycle-routes-in-lafayette/",
+    "state": "LA",
+    "lat": 30.2056,
+    "lon": -92.02806,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lafayette as an endpoint: “from Lafayette”. Census place point."
+  },
   "la-bayou-teche-byway": {
     "rideSource": "https://www.louisianabyways.com/",
     "state": "LA",
@@ -1492,6 +2473,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Morgan City as an endpoint: “from Morgan City”. Census place point."
+  },
+  "la-bayous-back-roads-motorcycle-loop": {
+    "rideSource": "https://www.lafayettetravel.com/blog/stories/post/scenic-motorcycle-routes-in-lafayette/",
+    "state": "LA",
+    "lat": 30.2056,
+    "lon": -92.02806,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lafayette as an endpoint: “from Lafayette”. Census place point."
   },
   "la-bonnet-carre-spillway": {
     "state": "LA",
@@ -1511,6 +2501,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Gueydan as an endpoint: “from Gueydan”. Census place point."
   },
+  "la-cajun-prairie-motorcycle-loop": {
+    "rideSource": "https://www.lafayettetravel.com/blog/stories/post/scenic-motorcycle-routes-in-lafayette/",
+    "state": "LA",
+    "lat": 30.2056,
+    "lon": -92.02806,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lafayette as an endpoint: “from Lafayette”. Census place point."
+  },
+  "la-claiborne-multi-use-trails": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/louisiana_02986/ride_32f5.htm",
+    "state": "LA",
+    "lat": 31.04991,
+    "lon": -92.52525,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Forest Hill: “Forest Hill”. Census place point."
+  },
   "la-glenmora-to-washington": {
     "rideSource": "https://greatmotorcycleroads.com/louisiana/",
     "state": "LA",
@@ -1529,6 +2537,42 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Ruston as an endpoint: “from Ruston”. Census place point."
   },
+  "la-livingston-multi-use-trails": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/louisiana_13175/ride_ce1b.htm",
+    "state": "LA",
+    "lat": 31.41875,
+    "lon": -92.4084,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ball: “Ball”. Census place point."
+  },
+  "la-louisiana-river-road": {
+    "rideSource": "https://www.louisianabyways.com/",
+    "state": "LA",
+    "lat": 30.09507,
+    "lon": -90.99254,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Donaldsonville as an endpoint: “between Donaldsonville”. Census place point."
+  },
+  "la-northup-trail": {
+    "rideSource": "https://www.louisianabyways.com/",
+    "state": "LA",
+    "lat": 30.95366,
+    "lon": -92.18811,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Bunkie as an endpoint: “between Bunkie”. Census place point."
+  },
+  "la-plaquemines-offroad-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/louisiana_14772/ride_fc19.htm",
+    "state": "LA",
+    "lat": 30.05342,
+    "lon": -89.9345,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names New Orleans: “near New Orleans”. Census place point."
+  },
   "la-sandstone-multi-use-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/louisiana_03427/ride_c72b.htm",
     "state": "LA",
@@ -1538,6 +2582,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Natchitoches: “near Natchitoches”. Census place point."
   },
+  "la-south-toledo-bend-state-park-ohv": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/louisiana_15071/ride_17a1.htm",
+    "state": "LA",
+    "lat": 31.2569,
+    "lon": -93.34655,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Anacoco: “Anacoco”. Census place point."
+  },
   "la-toledo-bend-loop-pineville": {
     "rideSource": "https://www.motowhere.com/maps/route/The-long-way-around-Toledo-Bend-from-Pineville-almost-no-Interst",
     "state": "LA",
@@ -1546,6 +2599,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Pineville as an endpoint: “from Pineville”. Census place point."
+  },
+  "la-wetlands-cultural-trail": {
+    "rideSource": "https://www.louisianabyways.com/",
+    "state": "LA",
+    "lat": 30.09507,
+    "lon": -90.99254,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Donaldsonville: “Donaldsonville”. Census place point."
+  },
+  "la-zydeco-cajun-prairie-byway": {
+    "rideSource": "https://www.louisianabyways.com/",
+    "state": "LA",
+    "lat": 30.49043,
+    "lon": -92.41906,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Eunice: “through Eunice”. Census place point."
+  },
+  "ma-beartown-state-forest-ohv": {
+    "rideSource": "https://www.mass.gov/info-details/find-a-state-park-ohv-riding-trail",
+    "state": "MA",
+    "lat": 42.30684,
+    "lon": -73.25074,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lee: “in Lee”. Census place point."
   },
   "ma-connecticut-river-byway": {
     "rideSource": "https://www.visitma.com/blog/the-best-drives-in-massachusetts/",
@@ -1574,6 +2654,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Shelburne Falls as an endpoint: “from Shelburne Falls”. Census place point."
   },
+  "ma-hodges-village-dam": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/massachusetts_08366/ride_c18d.htm",
+    "state": "MA",
+    "lat": 42.11588,
+    "lon": -71.87009,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Oxford: “in Oxford”. Census place point."
+  },
   "ma-jacobs-ladder-trail": {
     "rideSource": "https://www.visitma.com/blog/the-best-drives-in-massachusetts/",
     "state": "MA",
@@ -1583,6 +2672,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Lee as an endpoint: “from Lee”. Census place point."
   },
+  "ma-lost-villages-scenic-byway": {
+    "rideSource": "https://motopack.app/routes/ma",
+    "state": "MA",
+    "lat": 42.37153,
+    "lon": -71.95774,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Rutland: “through Rutland”. Census place point."
+  },
   "ma-old-kings-highway": {
     "rideSource": "https://www.visitma.com/blog/the-best-drives-in-massachusetts/",
     "state": "MA",
@@ -1591,6 +2689,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Bourne as an endpoint: “from Bourne”. Census place point."
+  },
+  "ma-pittsfield-state-forest-ohv": {
+    "rideSource": "https://www.mass.gov/info-details/find-a-state-park-ohv-riding-trail",
+    "state": "MA",
+    "lat": 42.45184,
+    "lon": -73.26068,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Pittsfield: “in Pittsfield”. Census place point."
   },
   "ma-route-112-westfield-river": {
     "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-massachusetts-spotlight",
@@ -1646,6 +2753,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Greenfield as an endpoint: “from Greenfield”. Census place point."
   },
+  "ma-trans-mass-trail": {
+    "rideSource": "https://longitudeandgratitude.blog/2014/08/20/a-ride-by-the-book/",
+    "state": "MA",
+    "lat": 42.61467,
+    "lon": -72.59706,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Greenfield: “in Greenfield”. Census place point."
+  },
+  "md-budds-creek-motocross-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/maryland_04282/ride_4cef.htm",
+    "state": "MD",
+    "lat": 38.42743,
+    "lon": -76.74664,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Mechanicsville: “Mechanicsville”. Census place point."
+  },
   "md-cape-to-cape": {
     "rideSource": "https://www.roads.maryland.gov/oed/marylandscenicbyways.pdf",
     "state": "MD",
@@ -1700,6 +2825,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names North East as an endpoint: “from North East”. Census place point."
   },
+  "md-md-67-south-mountain-pleasant-valley": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-maryland-spotlight",
+    "state": "MD",
+    "lat": 39.5079,
+    "lon": -77.65861,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Boonsboro as an endpoint: “from Boonsboro”. Census place point."
+  },
   "md-old-main-streets": {
     "rideSource": "https://www.roads.maryland.gov/oed/marylandscenicbyways.pdf",
     "state": "MD",
@@ -1718,6 +2852,87 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Oldtown: “Promised Land MX, Oldtown:”. Census place point."
   },
+  "md-roots-and-tides": {
+    "rideSource": "https://www.roads.maryland.gov/oed/marylandscenicbyways.pdf",
+    "state": "MD",
+    "lat": 38.68946,
+    "lon": -76.5544,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Chesapeake Beach: “through Chesapeake Beach”. Census place point."
+  },
+  "md-star-spangled-banner": {
+    "rideSource": "https://www.roads.maryland.gov/oed/marylandscenicbyways.pdf",
+    "state": "MD",
+    "lat": 39.30003,
+    "lon": -76.61048,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Baltimore: “through Baltimore”. Census place point."
+  },
+  "md-wolf-den-run-huckleberry-rocks": {
+    "rideSource": "https://dnr.maryland.gov/publiclands/Pages/western/WolfDenRun/ORV-and-Trail-Use.aspx",
+    "state": "MD",
+    "lat": 39.38916,
+    "lon": -79.18328,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Kitzmiller: “Kitzmiller”. Census place point."
+  },
+  "md-wolf-den-run-north-hill": {
+    "rideSource": "https://dnr.maryland.gov/publiclands/Pages/western/WolfDenRun/ORV-and-Trail-Use.aspx",
+    "state": "MD",
+    "lat": 39.38916,
+    "lon": -79.18328,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Kitzmiller: “Kitzmiller”. Census place point."
+  },
+  "md-wolf-den-run-potomac-river": {
+    "rideSource": "https://dnr.maryland.gov/publiclands/Pages/western/WolfDenRun/ORV-and-Trail-Use.aspx",
+    "state": "MD",
+    "lat": 39.38916,
+    "lon": -79.18328,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Kitzmiller: “Kitzmiller”. Census place point."
+  },
+  "me-bold-coast-scenic-byway": {
+    "rideSource": "https://fhwaapps.fhwa.dot.gov/bywaysp/States/Show/ME",
+    "state": "ME",
+    "lat": 44.52918,
+    "lon": -67.8949,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Milbridge as an endpoint: “from Milbridge”. Census place point."
+  },
+  "me-down-east-sunrise-trail": {
+    "rideSource": "https://sunrisetrail.org/",
+    "state": "ME",
+    "lat": 44.58293,
+    "lon": -68.48009,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ellsworth as an endpoint: “from Ellsworth”. Census place point."
+  },
+  "me-houlton-to-phair-junction-atv-trail": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/maine_03155/ride_7783.htm",
+    "state": "ME",
+    "lat": 46.12145,
+    "lon": -67.83221,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Houlton: “Houlton”. Census place point."
+  },
+  "me-katahdin-woods-waters-scenic-byway": {
+    "rideSource": "https://fhwaapps.fhwa.dot.gov/bywaysp/States/Show/ME",
+    "state": "ME",
+    "lat": 45.65922,
+    "lon": -68.69815,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Millinocket: “through Millinocket”. Census place point."
+  },
   "me-moosehead-lake-scenic-byway": {
     "rideSource": "http://filminmaine.com/scenic-byways/",
     "state": "ME",
@@ -1727,6 +2942,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Greenville as an endpoint: “from Greenville”. Census place point."
   },
+  "me-pequawket-trail-scenic-byway": {
+    "rideSource": "http://filminmaine.com/scenic-byways/",
+    "state": "ME",
+    "lat": 43.73534,
+    "lon": -70.5525,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Standish as an endpoint: “between Standish”. Census place point."
+  },
   "me-trans-maine-trail": {
     "rideSource": "http://www.mainelegislature.org/legis/Statutes/23/title23sec1951.html",
     "state": "ME",
@@ -1735,6 +2959,24 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Vanceboro as an endpoint: “from Vanceboro”. Census place point."
+  },
+  "me-turner-atv-trails": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/maine_03535/ride_b04c.htm",
+    "state": "ME",
+    "lat": 44.25781,
+    "lon": -70.25786,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Turner: “in Turner”. Census place point."
+  },
+  "mi-black-river-scenic-byway": {
+    "rideSource": "https://travelironwood.com/motorcycle-rides-around-ironwood/",
+    "state": "MI",
+    "lat": 46.45221,
+    "lon": -90.15043,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ironwood as an endpoint: “from Ironwood”. Census place point."
   },
   "mi-m-134-les-cheneaux": {
     "rideSource": "https://www.uptravel.com/blog/post/scenic-motorcycle-routes/",
@@ -1772,6 +3014,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Ironwood as an endpoint: “from Ironwood”. Census place point."
   },
+  "mi-twupat": {
+    "rideSource": "https://advrider.com/f/threads/trans-wisconsin-upper-peninsula-adventure-trail-twupat.842542/",
+    "state": "MI",
+    "lat": 45.88716,
+    "lon": -84.73171,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names St. Ignace: “St Ignace”. Census place point."
+  },
+  "mi-us-2-top-of-the-lake": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-michigan-spotlight",
+    "state": "MI",
+    "lat": 45.95974,
+    "lon": -86.25095,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Manistique as an endpoint: “from Manistique”. Census place point."
+  },
   "mn-alandale-trail": {
     "state": "MN",
     "lat": 46.17,
@@ -1798,6 +3058,15 @@
     "source": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/trans_ohv_trails_mn/FeatureServer/0",
     "evidence": "Minnesota DNR names the OHM trail “Alvwood/Squaw Lake Trail”. Representative point on agency trail geometry.",
     "rideSource": "https://www.dnr.state.mn.us/ohv/trail_detail.html?id=98"
+  },
+  "mn-apple-blossom-drive": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-minnesota-spotlight",
+    "state": "MN",
+    "lat": 43.82972,
+    "lon": -91.30495,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names La Crescent: “near La Crescent”. Census place point."
   },
   "mn-appleton-area-recreational-park": {
     "state": "MN",
@@ -1988,6 +3257,15 @@
     "evidence": "Minnesota DNR names the OHM trail “Iron Range OHV State Recreation Area, West Unit”. Representative point on agency trail geometry.",
     "rideSource": "https://www.dnr.state.mn.us/ohv/trail_detail.html?id=112"
   },
+  "mn-lady-slipper-scenic-byway": {
+    "rideSource": "https://www.exploreminnesota.com/road-trips/scenic-byways-minnesota",
+    "state": "MN",
+    "lat": 47.37973,
+    "lon": -94.59941,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Cass Lake: “just east of Cass Lake”. Census place point."
+  },
   "mn-lake-of-the-woods-connector-trail": {
     "state": "MN",
     "lat": 48.71417,
@@ -2150,6 +3428,15 @@
     "evidence": "Minnesota DNR names the OHM trail “Schoolcraft Trail”. Representative point on agency trail geometry.",
     "rideSource": "https://www.dnr.state.mn.us/ohv/trail_detail.html?id=50"
   },
+  "mn-skyline-parkway-duluth": {
+    "rideSource": "http://ridermagazine.com/top-5-motorcycle-roads-in-minnesota/",
+    "state": "MN",
+    "lat": 46.77446,
+    "lon": -92.13414,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Duluth: “Duluth”. Census place point."
+  },
   "mn-snake-creek-trail": {
     "state": "MN",
     "lat": 44.23465,
@@ -2194,6 +3481,15 @@
     "source": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/trans_ohv_trails_mn/FeatureServer/0",
     "evidence": "Minnesota DNR names the OHM trail “Spider Lake Trails”. Representative point on agency trail geometry.",
     "rideSource": "https://www.dnr.state.mn.us/ohv/trail_detail.html?id=27"
+  },
+  "mn-st-croix-scenic-byway": {
+    "rideSource": "https://www.exploreminnesota.com/road-trips/scenic-byways-minnesota",
+    "state": "MN",
+    "lat": 44.73178,
+    "lon": -92.85451,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hastings: “near Hastings”. Census place point."
   },
   "mn-st-croix-state-forest-trails": {
     "state": "MN",
@@ -2267,6 +3563,15 @@
     "evidence": "Minnesota DNR names the OHM trail “Warroad/Roseau Trails”. Representative point on agency trail geometry.",
     "rideSource": "https://www.dnr.state.mn.us/ohv/trail_detail.html?id=68"
   },
+  "mn-waters-of-the-dancing-sky-scenic-byway": {
+    "rideSource": "https://dot.state.mn.us/scenicbyways/index.html",
+    "state": "MN",
+    "lat": 48.76541,
+    "lon": -96.94249,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hallock as an endpoint: “from Hallock”. Census place point."
+  },
   "mn-wild-country-trail": {
     "state": "MN",
     "lat": 47.22284,
@@ -2303,6 +3608,51 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names New London as an endpoint: “from New London”. Census place point."
   },
+  "mo-21-st-francois-mountain-run": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-missouri-spotlight",
+    "state": "MO",
+    "lat": 38.2329,
+    "lon": -90.5672,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hillsboro: “south of Hillsboro”. Census place point."
+  },
+  "mo-72-arcadia-valley-dragon": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-missouri-spotlight",
+    "state": "MO",
+    "lat": 37.59584,
+    "lon": -90.62975,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ironton as an endpoint: “between Ironton”. Census place point."
+  },
+  "mo-76-ozark-mountain-high-road": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-missouri-spotlight",
+    "state": "MO",
+    "lat": 36.98675,
+    "lon": -91.96155,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Willow Springs as an endpoint: “from Willow Springs”. Census place point."
+  },
+  "mo-cliff-drive-byway": {
+    "rideSource": "https://www.scenic.org/wp-content/uploads/2023/02/MO-Official-One-Pager_2023_2.pdf",
+    "state": "MO",
+    "lat": 39.12515,
+    "lon": -94.55031,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Kansas City: “in Kansas City”. Census place point."
+  },
+  "mo-cooper-creek-atv-area": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/missouri_07748/ride_3c1a.htm",
+    "state": "MO",
+    "lat": 38.25919,
+    "lon": -93.77514,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Deepwater: “1 mile east of Deepwater”. Census place point."
+  },
   "mo-finger-lakes-state-park": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/missouri_04442/ride_0ec3.htm",
     "state": "MO",
@@ -2311,6 +3661,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Columbia: “Columbia, MO”. Census place point."
+  },
+  "mo-ft-leonard-wood-loop": {
+    "rideSource": "https://ozarkrides.com/ft-leonard-wood-loop/",
+    "state": "MO",
+    "lat": 37.75616,
+    "lon": -92.12775,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fort Leonard Wood: “at Fort Leonard Wood”. Census place point."
   },
   "mo-glade-top-byway": {
     "rideSource": "https://www.scenic.org/wp-content/uploads/2023/02/MO-Official-One-Pager_2023_2.pdf",
@@ -2321,6 +3680,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Ava as an endpoint: “from Ava”. Census place point."
   },
+  "mo-hartville-to-houston": {
+    "rideSource": "https://ozarkrides.com/hartville-to-houston/",
+    "state": "MO",
+    "lat": 37.25032,
+    "lon": -92.51334,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hartville as an endpoint: “from Hartville”. Census place point."
+  },
   "mo-historic-route-66": {
     "rideSource": "https://www.scenic.org/wp-content/uploads/2023/02/MO-Official-One-Pager_2023_2.pdf",
     "state": "MO",
@@ -2329,6 +3697,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names St. Louis as an endpoint: “from St. Louis”. Census place point."
+  },
+  "mo-jesse-james-getaway": {
+    "rideSource": "https://ozarkrides.com/jesse-james-getaway/",
+    "state": "MO",
+    "lat": 37.15089,
+    "lon": -91.35871,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Eminence: “in Eminence”. Census place point."
+  },
+  "mo-lower-truman-run": {
+    "rideSource": "https://ozarkrides.com/lower-truman-run/",
+    "state": "MO",
+    "lat": 38.14002,
+    "lon": -93.72677,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lowry City as an endpoint: “from Lowry City”. Census place point."
+  },
+  "mo-marshfield-to-willow-springs": {
+    "rideSource": "https://ozarkrides.com/marshfield-to-willow-springs/",
+    "state": "MO",
+    "lat": 37.3422,
+    "lon": -92.91104,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Marshfield as an endpoint: “starts in Marshfield”. Census place point."
   },
   "mo-old-trails-road-byway": {
     "rideSource": "https://www.scenic.org/wp-content/uploads/2023/02/MO-Official-One-Pager_2023_2.pdf",
@@ -2339,6 +3734,60 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Napoleon as an endpoint: “from Napoleon”. Census place point."
   },
+  "mo-osage-river-ridge-run": {
+    "rideSource": "https://ozarkrides.com/osage-river-ridge-run/",
+    "state": "MO",
+    "lat": 38.25602,
+    "lon": -92.26718,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names St. Elizabeth: “St. Elizabeth”. Census place point."
+  },
+  "mo-ozark-mountain-highroad-byway": {
+    "rideSource": "https://www.scenic.org/wp-content/uploads/2023/02/MO-Official-One-Pager_2023_2.pdf",
+    "state": "MO",
+    "lat": 36.61229,
+    "lon": -93.29181,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Branson: “5 miles north of Branson”. Census place point."
+  },
+  "mo-ozark-mountain-parkway-byway": {
+    "rideSource": "https://www.scenic.org/wp-content/uploads/2023/02/MO-Official-One-Pager_2023_2.pdf",
+    "state": "MO",
+    "lat": 37.10481,
+    "lon": -93.81867,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Mount Vernon as an endpoint: “from Mt. Vernon”. Census place point."
+  },
+  "mo-pomme-de-terre-loop": {
+    "rideSource": "https://ozarkrides.com/pomme-de-terre-loop/",
+    "state": "MO",
+    "lat": 37.84353,
+    "lon": -93.16766,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Urbana: “in Urbana”. Census place point."
+  },
+  "mo-renegade-run": {
+    "rideSource": "https://ozarkrides.com/renegade-run/",
+    "state": "MO",
+    "lat": 37.0018,
+    "lon": -93.08456,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sparta as an endpoint: “starting in Sparta”. Census place point."
+  },
+  "mo-salem-to-steelville": {
+    "rideSource": "https://ozarkrides.com/salem-to-steelville/",
+    "state": "MO",
+    "lat": 37.63957,
+    "lon": -91.53486,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Salem as an endpoint: “Salem to Steelville”. Census place point."
+  },
   "mo-show-me-santa-fe-trails-byway": {
     "rideSource": "https://www.scenic.org/wp-content/uploads/2023/02/MO-Official-One-Pager_2023_2.pdf",
     "state": "MO",
@@ -2348,6 +3797,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Waverly as an endpoint: “from Waverly”. Census place point."
   },
+  "mo-sparta-to-peel-ferry": {
+    "rideSource": "https://ozarkrides.com/sparta-to-peel-ferry/",
+    "state": "MO",
+    "lat": 37.0018,
+    "lon": -93.08456,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sparta: “in Sparta”. Census place point."
+  },
+  "mo-spirit-of-kansas-city-byway": {
+    "rideSource": "https://www.scenic.org/wp-content/uploads/2023/02/MO-Official-One-Pager_2023_2.pdf",
+    "state": "MO",
+    "lat": 39.12515,
+    "lon": -94.55031,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Kansas City: “8 miles of Kansas City”. Census place point."
+  },
   "mo-st-joe-state-park": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/missouri_09104/ride_e5e6.htm",
     "state": "MO",
@@ -2356,6 +3823,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Park Hills: “Park Hills, MO”. Census place point."
+  },
+  "mo-stockton-lake-loop": {
+    "rideSource": "https://ozarkrides.com/stockton-lake-loop/",
+    "state": "MO",
+    "lat": 37.6067,
+    "lon": -93.41671,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Bolivar: “in Bolivar”. Census place point."
+  },
+  "mo-urbana-to-lebanon": {
+    "rideSource": "https://ozarkrides.com/urbana-to-lebanon/",
+    "state": "MO",
+    "lat": 37.84353,
+    "lon": -93.16766,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Urbana as an endpoint: “from Urbana”. Census place point."
+  },
+  "mo-wheatland-to-warsaw": {
+    "rideSource": "https://ozarkrides.com/wheatland-to-warsaw/",
+    "state": "MO",
+    "lat": 37.94096,
+    "lon": -93.39751,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Wheatland as an endpoint: “from Wheatland”. Census place point."
   },
   "ms-bethel-ohv-trails": {
     "rideSource": "https://www.fs.usda.gov/recarea/mississippi/recreation/ohv/recarea/?recid=28829&actid=93",
@@ -2375,6 +3869,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Saucier: “near Saucier”. Census place point."
   },
+  "ms-blues-highway-us-61": {
+    "rideSource": "http://mdot.ms.gov/documents/Planning/Programs/Scenic%20Byways/ProgramGuidelines.pdf",
+    "state": "MS",
+    "lat": 31.54244,
+    "lon": -91.38565,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Natchez as an endpoint: “from Natchez”. Census place point."
+  },
+  "ms-brices-crossroads-chief-tishomingo-scenic-byway": {
+    "rideSource": "http://mdot.ms.gov/documents/Planning/Programs/Scenic%20Byways/ProgramGuidelines.pdf",
+    "state": "MS",
+    "lat": 34.50549,
+    "lon": -88.64279,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Baldwyn: “near Baldwyn”. Census place point."
+  },
   "ms-chickasaw-atv-trail": {
     "rideSource": "http://www.riderplanet-usa.com/atv/trails/info/mississippi_14737/ride_97db.htm",
     "state": "MS",
@@ -2383,6 +3895,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names New Houlka: “near New Houlka”. Census place point."
+  },
+  "ms-great-river-road-mississippi": {
+    "rideSource": "http://mdot.ms.gov/documents/Planning/Programs/Scenic%20Byways/ProgramGuidelines.pdf",
+    "state": "MS",
+    "lat": 34.1938,
+    "lon": -90.5686,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Clarksdale: “through Clarksdale”. Census place point."
+  },
+  "ms-gulf-coast-scenic-byway-us-90": {
+    "rideSource": "http://mdot.ms.gov/documents/Planning/Programs/Scenic%20Byways/ProgramGuidelines.pdf",
+    "state": "MS",
+    "lat": 30.32345,
+    "lon": -89.35879,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Bay St. Louis as an endpoint: “from Bay St. Louis”. Census place point."
+  },
+  "ms-highway-605-scenic-byway": {
+    "rideSource": "http://mdot.ms.gov/documents/Planning/Programs/Scenic%20Byways/ProgramGuidelines.pdf",
+    "state": "MS",
+    "lat": 30.42666,
+    "lon": -88.93576,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Biloxi: “near Biloxi”. Census place point."
   },
   "ms-little-tiger-atv-motorcycle-trail": {
     "rideSource": "https://www.fs.usda.gov/r08/mississippi/recreation/chickasawhay",
@@ -2393,6 +3932,33 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Ovett: “near Ovett”. Census place point."
   },
+  "ms-meridian-ohv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/mississippi_07341/ride_7264.htm",
+    "state": "MS",
+    "lat": 32.38417,
+    "lon": -88.68945,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Meridian: “Meridian”. Census place point."
+  },
+  "ms-ms-25-north-tombigbee-corridor": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-mississippi-spotlight",
+    "state": "MS",
+    "lat": 34.80738,
+    "lon": -88.19692,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Iuka: “near Iuka”. Census place point."
+  },
+  "ms-noxubee-hills-route-scenic-byway": {
+    "rideSource": "http://mdot.ms.gov/documents/Planning/Programs/Scenic%20Byways/ProgramGuidelines.pdf",
+    "state": "MS",
+    "lat": 33.31144,
+    "lon": -89.17012,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ackerman: “south of Ackerman”. Census place point."
+  },
   "ms-rattlesnake-bay-atv-trail": {
     "rideSource": "https://www.fs.usda.gov/recarea/mississippi/recreation/ohv/recarea/?recid=28829&actid=93",
     "state": "MS",
@@ -2401,6 +3967,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names New Augusta: “near New Augusta”. Census place point."
+  },
+  "ms-tenn-tom-hill-country-ms-30": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-mississippi-spotlight",
+    "state": "MS",
+    "lat": 34.35126,
+    "lon": -89.53698,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Oxford as an endpoint: “from Oxford”. Census place point."
   },
   "ms-tishomingo-foothills-freedom-hills": {
     "rideSource": "https://www.motorcyclerideplanner.com/routes/united-states/tishomingo-foothills-run/",
@@ -2411,6 +3986,24 @@
     "source": "https://www.motorcyclerideplanner.com/routes/united-states/tishomingo-foothills-run/",
     "evidence": "First corridor endpoint coordinates quoted in the source record."
   },
+  "ms-warfield-point-park-atv-trails": {
+    "rideSource": "https://www.washingtoncounty.ms/Warfield-Point-Park/Home",
+    "state": "MS",
+    "lat": 33.38346,
+    "lon": -91.05231,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Greenville: “at Greenville”. Census place point."
+  },
+  "mt-absarokee-scenic-loop": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 45.52759,
+    "lon": -109.45576,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Absarokee as an endpoint: “from Absarokee”. Census place point."
+  },
   "mt-ashley-lake-ohv": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/montana_14798/ride_5655.htm",
     "state": "MT",
@@ -2419,6 +4012,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Kalispell: “near Kalispell”. Census place point."
+  },
+  "mt-bears-paw-mountains-drive": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 48.54191,
+    "lon": -109.67796,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Havre: “connects Havre”. Census place point."
   },
   "mt-big-sheep-creek-backcountry-byway": {
     "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
@@ -2437,6 +4039,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Terry as an endpoint: “from Terry”. Census place point."
+  },
+  "mt-big-snowy-mountains-drive": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 47.05138,
+    "lon": -109.4524,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lewistown as an endpoint: “between Lewistown”. Census place point."
   },
   "mt-bitter-creek-trails": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/montana_15140/ride_0007.htm",
@@ -2473,6 +4084,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Missoula: “near Missoula”. Census place point."
+  },
+  "mt-boulder-river-drive": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 45.83478,
+    "lon": -109.94827,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Big Timber: “south of Big Timber”. Census place point."
   },
   "mt-camp-creek-rec-area": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/montana_14783/ride_9cf5.htm",
@@ -2555,6 +4175,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Glendive: “near Glendive”. Census place point."
   },
+  "mt-gravelly-range-road": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 45.34612,
+    "lon": -111.7313,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ennis: “near Ennis”. Census place point."
+  },
   "mt-highwood-mountains-motorcycle-trails": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/montana_15137/ride_a529.htm",
     "state": "MT",
@@ -2573,6 +4202,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Eureka: “near Eureka”. Census place point."
   },
+  "mt-missouri-breaks-backcountry-byway": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 47.5621,
+    "lon": -109.37728,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Winifred as an endpoint: “between Winifred”. Census place point."
+  },
   "mt-montana-bdr": {
     "rideSource": "https://ridebdr.com/mtbdr",
     "state": "ID",
@@ -2590,6 +4228,24 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names White Sulphur Springs: “near White Sulphur Springs”. Census place point."
+  },
+  "mt-northern-rocky-mountain-front": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 47.81367,
+    "lon": -112.1794,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Choteau as an endpoint: “between Choteau”. Census place point."
+  },
+  "mt-paradise-valley-corridor": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-montana-spotlight",
+    "state": "MT",
+    "lat": 45.66563,
+    "lon": -110.55571,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Livingston as an endpoint: “from Livingston”. Census place point."
   },
   "mt-pipestone-ohv-area": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/montana_13424/ride_d722.htm",
@@ -2618,6 +4274,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Billings: “near Billings”. Census place point."
   },
+  "mt-smith-river-region-drive": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 47.42137,
+    "lon": -111.52332,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ulm as an endpoint: “between Ulm”. Census place point."
+  },
   "mt-south-hills-motorcycle-area": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/montana_14786/ride_3923.htm",
     "state": "MT",
@@ -2626,6 +4291,24 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Billings: “near Billings”. Census place point."
+  },
+  "mt-southern-rocky-mountain-front": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 47.48933,
+    "lon": -112.39216,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Augusta as an endpoint: “between Augusta”. Census place point."
+  },
+  "mt-sun-river-loop": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 47.48933,
+    "lon": -112.39216,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Augusta: “outside of Augusta”. Census place point."
   },
   "mt-sylvia-lake-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/montana_14799/ride_daa6.htm",
@@ -2644,6 +4327,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Terry: “near Terry”. Census place point."
+  },
+  "mt-west-boulder-drive": {
+    "rideSource": "https://www.bigskyfishing.com/scenic-drives/drives-all.php",
+    "state": "MT",
+    "lat": 45.66563,
+    "lon": -110.55571,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Livingston as an endpoint: “between Livingston”. Census place point."
   },
   "mt-wicked-creek-atv-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/montana_09302/ride_87a1.htm",
@@ -2672,6 +4364,33 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Morganton: “near Morganton”. Census place point."
   },
+  "nc-brushy-mountain-motorsports-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/north_carolina_11641/ride_09e8.htm",
+    "state": "NC",
+    "lat": 35.91678,
+    "lon": -81.17595,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Taylorsville: “near Taylorsville”. Census place point."
+  },
+  "nc-busco-beach-atv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/north_carolina_11625/ride_b095.htm",
+    "state": "NC",
+    "lat": 35.37823,
+    "lon": -77.97187,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Goldsboro: “near Goldsboro”. Census place point."
+  },
+  "nc-byway-big-horse-creek-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_North_Carolina_Scenic_Byways",
+    "state": "NC",
+    "lat": 36.49947,
+    "lon": -81.50964,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lansing: “in the Lansing”. Census place point."
+  },
   "nc-byway-black-mountain-rag": {
     "rideSource": "https://en.wikipedia.org/wiki/List_of_North_Carolina_Scenic_Byways",
     "state": "NC",
@@ -2680,6 +4399,105 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Edneyville as an endpoint: “from Edneyville”. Census place point."
+  },
+  "nc-byway-devils-stompin-ground-road": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_North_Carolina_Scenic_Byways",
+    "state": "NC",
+    "lat": 35.72836,
+    "lon": -79.1559,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Pittsboro: “near Pittsboro”. Census place point."
+  },
+  "nc-byway-drovers-road": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_North_Carolina_Scenic_Byways",
+    "state": "NC",
+    "lat": 35.57097,
+    "lon": -82.55272,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Asheville as an endpoint: “between Asheville”. Census place point."
+  },
+  "nc-byway-edenton-windsor-loop": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_North_Carolina_Scenic_Byways",
+    "state": "NC",
+    "lat": 36.05857,
+    "lon": -76.59898,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Edenton: “through Edenton”. Census place point."
+  },
+  "nc-byway-french-broad-overview": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_North_Carolina_Scenic_Byways",
+    "state": "NC",
+    "lat": 35.57097,
+    "lon": -82.55272,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Asheville: “north of Asheville”. Census place point."
+  },
+  "nc-byway-north-durham-country-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_North_Carolina_Scenic_Byways",
+    "state": "NC",
+    "lat": 35.97793,
+    "lon": -78.89811,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Durham: “north of Durham”. Census place point."
+  },
+  "nc-byway-us-421-scenic-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_North_Carolina_Scenic_Byways",
+    "state": "NC",
+    "lat": 36.21384,
+    "lon": -81.6652,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Boone: “near Boone”. Census place point."
+  },
+  "nc-byway-yadkin-valley-scenic-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_North_Carolina_Scenic_Byways",
+    "state": "NC",
+    "lat": 36.26337,
+    "lon": -80.84711,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Elkin as an endpoint: “from Elkin”. Census place point."
+  },
+  "nc-cape-fear-atv-mx-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/north_carolina_11629/ride_e0e3.htm",
+    "state": "NC",
+    "lat": 34.62145,
+    "lon": -78.6063,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Elizabethtown: “near Elizabethtown”. Census place point."
+  },
+  "nc-hollister-atv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/north_carolina_14608/ride_7ab2.htm",
+    "state": "NC",
+    "lat": 36.25828,
+    "lon": -77.93569,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hollister: “near Hollister”. Census place point."
+  },
+  "nc-motorsports-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/north_carolina_11621/ride_85dd.htm",
+    "state": "NC",
+    "lat": 36.32604,
+    "lon": -78.41492,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Henderson: “near Henderson”. Census place point."
+  },
+  "nc-rockcrusher-farm": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/north_carolina_01749/ride_51ec.htm",
+    "state": "NC",
+    "lat": 35.04502,
+    "lon": -83.81794,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hayesville: “near Hayesville”. Census place point."
   },
   "nc-sebdr": {
     "rideSource": "https://ridebdr.com/sebdr/",
@@ -2699,6 +4517,51 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Cullowhee: “near Cullowhee”. Census place point."
   },
+  "nd-des-lacs-scenic-backway": {
+    "rideSource": "https://www.ndtourism.com/articles/take-scenic-north-dakota-drive",
+    "state": "ND",
+    "lat": 48.67281,
+    "lon": -102.07203,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Kenmare: “6 mi south of Kenmare”. Census place point."
+  },
+  "nd-kimball-bottoms-ohv-area": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/north_dakota_06783/ride_30e4.htm",
+    "state": "ND",
+    "lat": 46.81457,
+    "lon": -100.76857,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Bismarck: “8 mi south of Bismarck”. Census place point."
+  },
+  "nd-old-red-old-ten-scenic-byway": {
+    "rideSource": "https://www.ndtourism.com/articles/take-scenic-north-dakota-drive",
+    "state": "ND",
+    "lat": 46.72834,
+    "lon": -101.50265,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Almont: “near Almont”. Census place point."
+  },
+  "nd-rendezvous-region-scenic-backway": {
+    "rideSource": "https://www.ndtourism.com/articles/take-scenic-north-dakota-drive",
+    "state": "ND",
+    "lat": 48.92103,
+    "lon": -97.91699,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Walhalla: “1 mi east of Walhalla”. Census place point."
+  },
+  "nd-roughrider-ohv-trail": {
+    "rideSource": "https://www.parkrec.nd.gov/business/recreation-programs/highway-vehicles-ohv/ohv-trails",
+    "state": "ND",
+    "lat": 46.82948,
+    "lon": -100.88706,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Mandan: “south of Mandan”. Census place point."
+  },
   "nd-sakakawea-scenic-byway": {
     "rideSource": "https://www.ndtourism.com/articles/take-scenic-north-dakota-drive",
     "state": "ND",
@@ -2707,6 +4570,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Washburn as an endpoint: “from Washburn”. Census place point."
+  },
+  "nd-standing-rock-national-native-american-scenic-byway": {
+    "rideSource": "https://www.ndtourism.com/articles/take-scenic-north-dakota-drive",
+    "state": "ND",
+    "lat": 46.08659,
+    "lon": -100.63008,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fort Yates: “in Fort Yates”. Census place point."
+  },
+  "nd-turtle-mountain-ohv-trails": {
+    "rideSource": "https://www.parkrec.nd.gov/business/recreation-programs/highway-vehicles-ohv/ohv-trails",
+    "state": "ND",
+    "lat": 48.8248,
+    "lon": -100.44252,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Bottineau: “6 mi NE of Bottineau”. Census place point."
+  },
+  "nd-turtle-mountain-scenic-byway": {
+    "rideSource": "https://www.ndtourism.com/articles/take-scenic-north-dakota-drive",
+    "state": "ND",
+    "lat": 48.84362,
+    "lon": -99.60935,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Rolla: “north of Rolla”. Census place point."
   },
   "nd-western-north-dakota-motorcycle-loop-williston": {
     "rideSource": "https://www.badattitudeon2wheels.com/blog/western-north-dakota-motorcycle-loop-from-williston",
@@ -2717,6 +4607,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Williston as an endpoint: “loop from Williston”. Census place point."
   },
+  "ne-bessey-ohv-trail-system": {
+    "rideSource": "https://www.fs.usda.gov/recarea/nebraska/recarea/?recid=83484",
+    "state": "NE",
+    "lat": 41.90332,
+    "lon": -100.26979,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Halsey: “at Halsey”. Census place point."
+  },
   "ne-cedar-run-atv-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/nebraska_02011/ride_f077.htm",
     "state": "NE",
@@ -2726,6 +4625,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Republican City: “near Republican City”. Census place point."
   },
+  "ne-gold-rush-scenic-byway": {
+    "rideSource": "https://dot.nebraska.gov/travel/scenic-byways/",
+    "state": "NE",
+    "lat": 42.10257,
+    "lon": -102.87619,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Alliance: “near Alliance”. Census place point."
+  },
+  "ne-loup-loop-broken-bow": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-nebraska-spotlight",
+    "state": "NE",
+    "lat": 41.40519,
+    "lon": -99.64076,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Broken Bow: “west of Broken Bow”. Census place point."
+  },
   "nh-ammonoosuc-recreational-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/new_hampshire_08824/ride_7d4c.htm",
     "state": "NH",
@@ -2734,6 +4651,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Lisbon: “Ammonoosuc Recreational Trail, Lisbon:”. Census place point."
+  },
+  "nh-bear-notch-road": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-new-hampshire-spotlight",
+    "state": "NH",
+    "lat": 44.07377,
+    "lon": -71.28258,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Bartlett: “in Bartlett”. Census place point."
+  },
+  "nh-cat-hole-trails": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/new_hampshire_16368/ride_597b.htm",
+    "state": "NH",
+    "lat": 43.38647,
+    "lon": -72.3345,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Claremont: “near Claremont”. Census place point."
+  },
+  "nh-dixville-notch-route-26": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-new-hampshire-spotlight",
+    "state": "NH",
+    "lat": 44.89495,
+    "lon": -71.49443,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Colebrook as an endpoint: “from Colebrook”. Census place point."
   },
   "nh-hillsborough-recreational-rail-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/new_hampshire_08830/ride_bfd6.htm",
@@ -2753,6 +4697,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Berlin: “Jericho Mountain State Park, Berlin:”. Census place point."
   },
+  "nh-lake-winnipesaukee-loop": {
+    "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-new-hampshire-spotlight",
+    "state": "NH",
+    "lat": 43.59363,
+    "lon": -71.21163,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Wolfeboro: “through Wolfeboro”. Census place point."
+  },
+  "nh-rockingham-recreational-trail": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/new_hampshire_04605/ride_679f.htm",
+    "state": "NH",
+    "lat": 42.88761,
+    "lon": -71.28205,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Derry as an endpoint: “from Derry”. Census place point."
+  },
   "nh-sugar-river-recreation-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/new_hampshire_08842/ride_45b1.htm",
     "state": "NH",
@@ -2761,6 +4723,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Newport: “Sugar River Recreation Trail, Newport:”. Census place point."
+  },
+  "nh-white-mountain-trail-scenic-byway": {
+    "rideSource": "https://nsbfoundation.com/nb/white-mountain-trail-national-scenic-byway/",
+    "state": "NH",
+    "lat": 44.03958,
+    "lon": -71.69544,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names North Woodstock as an endpoint: “From North Woodstock”. Census place point."
+  },
+  "nj-delaware-river-scenic-byway": {
+    "rideSource": "https://visitnj.org/road-trip-new-jersey",
+    "state": "NJ",
+    "lat": 40.22384,
+    "lon": -74.76362,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Trenton as an endpoint: “from Trenton”. Census place point."
+  },
+  "nj-millstone-valley-scenic-byway": {
+    "rideSource": "https://visitnj.org/road-trip-new-jersey",
+    "state": "NJ",
+    "lat": 40.38145,
+    "lon": -74.61398,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Kingston: “through Kingston”. Census place point."
   },
   "nj-ocean-drive-cape-may-ocean-city": {
     "rideSource": "https://www.switchback-moto.com/blog/2026-06-22-new-jersey-spotlight",
@@ -2779,6 +4768,24 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Fort Lee as an endpoint: “from Fort Lee”. Census place point."
+  },
+  "nj-warren-heritage-scenic-byway": {
+    "rideSource": "https://www.nj.gov/transportation/community/scenic/route57.shtm",
+    "state": "NJ",
+    "lat": 40.8537,
+    "lon": -74.82488,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hackettstown: “in Hackettstown”. Census place point."
+  },
+  "nm-abo-pass-trail": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_New_Mexico_Scenic_and_Historic_Byways",
+    "state": "NM",
+    "lat": 34.76657,
+    "lon": -106.80851,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Belen as an endpoint: “between Belen”. Census place point."
   },
   "nm-aden-hills-ohv-area": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/new_mexico_13842/ride_bd84.htm",
@@ -2825,6 +4832,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Red River: “outside Red River”. Census place point."
   },
+  "nm-guadalupe-back-country-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_New_Mexico_Scenic_and_Historic_Byways",
+    "state": "NM",
+    "lat": 32.40079,
+    "lon": -104.24101,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Carlsbad: “near Carlsbad”. Census place point."
+  },
+  "nm-lake-valley-back-country-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_New_Mexico_Scenic_and_Historic_Byways",
+    "state": "NM",
+    "lat": 32.92183,
+    "lon": -107.57717,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hillsboro: “near Hillsboro”. Census place point."
+  },
   "nm-little-apache-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/new_mexico_02155/ride_d1bb.htm",
     "state": "NM",
@@ -2852,6 +4877,24 @@
     "source": "https://www.openstreetmap.org/way/76377210",
     "evidence": "Exact source name in Photon/OpenStreetMap: Old Cloudcroft Highway Trail (highway=path)."
   },
+  "nm-quebradas-back-country-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_New_Mexico_Scenic_and_Historic_Byways",
+    "state": "NM",
+    "lat": 34.05454,
+    "lon": -106.9062,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Socorro: “east of Socorro”. Census place point."
+  },
+  "nm-santa-fe-nf-los-alamos-single-track": {
+    "rideSource": "https://www.onxmaps.com/offroad/dirt-bike-trails-near-me/los-alamos-nm",
+    "state": "NM",
+    "lat": 35.89396,
+    "lon": -106.29002,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Los Alamos: “Los Alamos”. Census place point."
+  },
   "nm-santa-fe-nf-scenic-byway": {
     "rideSource": "https://en.wikipedia.org/wiki/List_of_New_Mexico_Scenic_and_Historic_Byways",
     "state": "NM",
@@ -2870,6 +4913,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Wells as an endpoint: “from Wells”. Census place point."
   },
+  "nv-logandale-trails-system": {
+    "rideSource": "https://travelnevada.com/",
+    "state": "NV",
+    "lat": 36.604,
+    "lon": -114.44929,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Moapa Valley: “in Moapa Valley”. Census place point."
+  },
+  "nv-mormon-well-alamo-road-desert-nwr": {
+    "rideSource": "https://sites.google.com/view/las-vegas-dual-sport-adventure",
+    "state": "NV",
+    "lat": 36.2335,
+    "lon": -115.26404,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Las Vegas: “north of Las Vegas”. Census place point."
+  },
   "nv-nevada-bdr": {
     "rideSource": "https://ridebdr.com/nvbdr/",
     "state": "AZ",
@@ -2878,6 +4939,24 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Oatman as an endpoint: “runs about 900 miles from Oatman”. Census place point."
+  },
+  "nv-rocky-gap-road": {
+    "rideSource": "https://www.advpulse.com/adv-news/a-ride-through-nevadas-vast-red-rock-landscapes/",
+    "state": "NV",
+    "lat": 36.2335,
+    "lon": -115.26404,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Las Vegas: “west of Las Vegas”. Census place point."
+  },
+  "nv-success-loop-ely": {
+    "rideSource": "https://koa.com/campgrounds/ely/local-area/attractions/",
+    "state": "NV",
+    "lat": 39.26493,
+    "lon": -114.87087,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ely: “Ely”. Census place point."
   },
   "nv-wheeler-pass": {
     "rideSource": "https://sites.google.com/view/las-vegas-dual-sport-adventure",
@@ -2915,6 +4994,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Glens Falls as an endpoint: “from Glens Falls”. Census place point."
   },
+  "ny-dude-ranch-trail": {
+    "rideSource": "https://www.dot.ny.gov/display/programs/scenic-byways/dude-ranch-trail",
+    "state": "NY",
+    "lat": 43.42592,
+    "lon": -73.71517,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lake George: “in Lake George”. Census place point."
+  },
   "ny-lakes-to-locks-passage": {
     "rideSource": "https://www.dot.ny.gov/display/programs/scenic-byways/lakes-to-locks-passage",
     "state": "NY",
@@ -2923,6 +5011,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Waterford as an endpoint: “from Waterford”. Census place point."
+  },
+  "ny-lewis-county-atv-trail-system": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/new_york_14195/ride_6461.htm",
+    "state": "NY",
+    "lat": 43.78661,
+    "lon": -75.48781,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lowville: “Lowville”. Census place point."
   },
   "ny-maple-traditions-scenic-byway": {
     "rideSource": "https://www.dot.ny.gov/display/programs/scenic-byways/mapletraditions",
@@ -3005,6 +5102,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Barnesville as an endpoint: “from Barnesville”. Census place point."
   },
+  "oh-byway-granville": {
+    "rideSource": "https://en.wikipedia.org/wiki/Ohio_Scenic_Byway",
+    "state": "OH",
+    "lat": 40.0568,
+    "lon": -82.50414,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Granville: “through Granville”. Census place point."
+  },
+  "oh-byway-hocking-hills": {
+    "rideSource": "https://en.wikipedia.org/wiki/Ohio_Scenic_Byway",
+    "state": "OH",
+    "lat": 39.58623,
+    "lon": -82.52623,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Rockbridge: “at Rockbridge”. Census place point."
+  },
   "oh-byway-johnny-appleseed": {
     "rideSource": "https://en.wikipedia.org/wiki/Ohio_Scenic_Byway",
     "state": "OH",
@@ -3032,6 +5147,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Defiance as an endpoint: “from Defiance”. Census place point."
   },
+  "oh-serpents-wings-hocking-hills": {
+    "rideSource": "https://serpentsbones.com/wings",
+    "state": "OH",
+    "lat": 39.24719,
+    "lon": -82.47826,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names McArthur: “at McArthur”. Census place point."
+  },
   "oh-wayne-nf-monday-creek-ohv": {
     "rideSource": "http://www.fs.usda.gov/r09/wayne/recreation/opportunities/highway-vehicles-ohv",
     "state": "OH",
@@ -3041,6 +5165,33 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Nelsonville: “near Nelsonville”. Census place point."
   },
+  "oh-windy9-black-diamond-run": {
+    "rideSource": "https://www.windy9.com/routes",
+    "state": "OH",
+    "lat": 39.32629,
+    "lon": -82.10019,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Athens as an endpoint: “from Athens”. Census place point."
+  },
+  "oh-windy9-hocking-hills-nipper": {
+    "rideSource": "https://www.windy9.com/routes",
+    "state": "OH",
+    "lat": 39.32629,
+    "lon": -82.10019,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Athens as an endpoint: “from Athens”. Census place point."
+  },
+  "oh-windy9-lazy-rivers": {
+    "rideSource": "https://www.windy9.com/routes",
+    "state": "OH",
+    "lat": 39.32629,
+    "lon": -82.10019,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Athens as an endpoint: “from Athens”. Census place point."
+  },
   "oh-windy9-pioneer-pass": {
     "rideSource": "https://www.windy9.com/routes",
     "state": "OH",
@@ -3049,6 +5200,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Athens as an endpoint: “loop from Athens”. Census place point."
+  },
+  "oh-windy9-pomeroy-dash": {
+    "rideSource": "https://www.windy9.com/routes",
+    "state": "OH",
+    "lat": 39.32629,
+    "lon": -82.10019,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Athens as an endpoint: “from Athens”. Census place point."
+  },
+  "oh-windy9-rim-of-the-world": {
+    "rideSource": "https://www.windy9.com/routes",
+    "state": "OH",
+    "lat": 39.32629,
+    "lon": -82.10019,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Athens as an endpoint: “from Athens”. Census place point."
+  },
+  "oh-windy9-southern-dip": {
+    "rideSource": "https://www.windy9.com/routes",
+    "state": "OH",
+    "lat": 39.32629,
+    "lon": -82.10019,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Athens as an endpoint: “from Athens”. Census place point."
   },
   "oh-windy9-triple-nickel": {
     "rideSource": "https://www.windy9.com/routes",
@@ -3077,6 +5255,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Cleveland: “near Cleveland”. Census place point."
   },
+  "ok-gruber-orv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/oklahoma_list.htm",
+    "state": "OK",
+    "lat": 35.66329,
+    "lon": -95.19834,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Braggs: “near Braggs”. Census place point."
+  },
   "ok-hwy-7-sulphur-to-davis": {
     "rideSource": "https://web1.travelok.com/nz/articles/motorcycling-in-western-oklahoma-top-five-rides",
     "state": "OK",
@@ -3094,6 +5281,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Clayton as an endpoint: “from Clayton”. Census place point."
+  },
+  "ok-lake-stanley-draper-atv-area": {
+    "rideSource": "https://wildatv.com/trails/atv-parks-in-oklahoma/",
+    "state": "OK",
+    "lat": 35.46708,
+    "lon": -97.51366,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Oklahoma City: “Oklahoma City”. Census place point."
   },
   "ok-little-sahara-state-park": {
     "rideSource": "https://en.wikipedia.org/wiki/Little_Sahara_State_Park",
@@ -3122,6 +5318,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Muskogee as an endpoint: “from Muskogee”. Census place point."
   },
+  "ok-muskogee-sunset-tour": {
+    "rideSource": "http://web2.travelok.com/de/articles/five-muskogee-area-motorcycle-rides",
+    "state": "OK",
+    "lat": 35.7438,
+    "lon": -95.3564,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Muskogee: “into Muskogee”. Census place point."
+  },
   "ok-ok-10-tahlequah-to-greenleaf-state-park": {
     "rideSource": "https://www.travelok.com/ch/articles/motorcycling-in-eastern-oklahoma-top-five-rides",
     "state": "OK",
@@ -3130,6 +5335,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Tahlequah as an endpoint: “from Tahlequah”. Census place point."
+  },
+  "ok-osage-nation-heritage-trail": {
+    "rideSource": "http://web2.travelok.com/ie/articles/oklahomasscenicbyways",
+    "state": "OK",
+    "lat": 36.72039,
+    "lon": -97.06601,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ponca City as an endpoint: “between Ponca City”. Census place point."
   },
   "ok-route-66-oklahoma": {
     "rideSource": "http://web2.travelok.com/ie/articles/oklahomasscenicbyways",
@@ -3149,6 +5363,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Broken Bow as an endpoint: “from Broken Bow”. Census place point."
   },
+  "ok-spavinaw-hills-run": {
+    "rideSource": "https://www.travelok.com/ch/articles/motorcycling-in-eastern-oklahoma-top-five-rides",
+    "state": "OK",
+    "lat": 36.31509,
+    "lon": -95.60945,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Claremore as an endpoint: “from Claremore”. Census place point."
+  },
   "ok-us-59-poteau-to-arkansas-line": {
     "rideSource": "http://web2.travelok.com/ie/articles/oklahomasscenicbyways",
     "state": "OK",
@@ -3157,6 +5380,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Poteau as an endpoint: “Poteau to”. Census place point."
+  },
+  "ok-white-water-orv-area": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/oklahoma_list_p3.htm",
+    "state": "OK",
+    "lat": 36.13648,
+    "lon": -96.13197,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sand Springs: “Sand Springs”. Census place point."
   },
   "or-cascade-lakes-scenic-byway": {
     "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-Cascade-Lakes",
@@ -3176,6 +5408,51 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names North Bend as an endpoint: “from North Bend”. Census place point."
   },
+  "or-cow-creek-tour-route": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-Cow-Creek",
+    "state": "OR",
+    "lat": 42.95418,
+    "lon": -123.36449,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Riddle: “near Riddle”. Census place point."
+  },
+  "or-dufur-valley-road-fs44": {
+    "rideSource": "https://www.roadsnw.com/rnw/540",
+    "state": "OR",
+    "lat": 45.45309,
+    "lon": -121.12874,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Dufur as an endpoint: “from Dufur”. Census place point."
+  },
+  "or-east-steens-tour-route": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-East-Steens",
+    "state": "OR",
+    "lat": 43.58828,
+    "lon": -119.06129,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Burns as an endpoint: “Burns”. Census place point."
+  },
+  "or-elkhorn-drive-scenic-byway": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-Elkhorn-Drive",
+    "state": "OR",
+    "lat": 44.77497,
+    "lon": -117.83181,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Baker City as an endpoint: “from Baker City”. Census place point."
+  },
+  "or-grande-tour-route": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-Grande",
+    "state": "OR",
+    "lat": 45.32447,
+    "lon": -118.08689,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names La Grande as an endpoint: “from La Grande”. Census place point."
+  },
   "or-hells-canyon-bdr-x": {
     "rideSource": "https://ridebdr.com/hells-canyon-bdr-x/",
     "state": "OR",
@@ -3193,6 +5470,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Terrebonne: “near Terrebonne”. Census place point."
+  },
+  "or-high-desert-discovery-scenic-byway": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-High-Desert-Discovery",
+    "state": "OR",
+    "lat": 43.58828,
+    "lon": -119.06129,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Burns as an endpoint: “from Burns”. Census place point."
+  },
+  "or-journey-through-time-scenic-byway": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-Journey-Through-Time",
+    "state": "OR",
+    "lat": 45.48375,
+    "lon": -120.73332,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Moro: “through Moro”. Census place point."
+  },
+  "or-myrtle-creek-canyonville-tour-route": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-Myrtle-Creek-Canyonville",
+    "state": "OR",
+    "lat": 42.9273,
+    "lon": -123.27889,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Canyonville as an endpoint: “from Canyonville”. Census place point."
   },
   "or-nicolai-mountain-ohv": {
     "rideSource": "https://www.oregon.gov/ODF/Recreation/pages/MotorizedTrails.aspx",
@@ -3212,6 +5516,15 @@
     "evidence": "The source names New Pine Creek at the state-line start. Census place point.",
     "rideSource": "https://ridebdr.com/orbdr/"
   },
+  "or-oregon-dunes-middle-ohv": {
+    "rideSource": "https://www.fs.usda.gov/",
+    "state": "OR",
+    "lat": 43.66998,
+    "lon": -124.18694,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Winchester Bay: “Winchester Bay”. Census place point."
+  },
   "or-oregon-dunes-north-ohv": {
     "rideSource": "https://www.fs.usda.gov/",
     "state": "OR",
@@ -3220,6 +5533,78 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Florence: “near Florence”. Census place point."
+  },
+  "or-oregon-dunes-south-ohv": {
+    "rideSource": "https://www.fs.usda.gov/",
+    "state": "OR",
+    "lat": 43.40716,
+    "lon": -124.23448,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names North Bend: “North Bend”. Census place point."
+  },
+  "or-over-the-rivers-and-through-the-woods-scenic-byway": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-Over-Rivers-Through-Woods",
+    "state": "OR",
+    "lat": 44.39219,
+    "lon": -122.98329,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Brownsville: “through Brownsville”. Census place point."
+  },
+  "or-paulina-eastlake-road-newberry-crater": {
+    "rideSource": "https://www.roadsnw.com/rnw/79",
+    "state": "OR",
+    "lat": 44.05668,
+    "lon": -121.30799,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Bend: “near Bend”. Census place point."
+  },
+  "or-prospect-ohv": {
+    "rideSource": "https://www.fs.usda.gov/",
+    "state": "OR",
+    "lat": 42.75467,
+    "lon": -122.47111,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Prospect: “near Prospect”. Census place point."
+  },
+  "or-quartzville-road-fs11": {
+    "rideSource": "https://www.roadsnw.com/rnw/46",
+    "state": "OR",
+    "lat": 44.40401,
+    "lon": -122.7015,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sweet Home as an endpoint: “from Sweet Home”. Census place point."
+  },
+  "or-rogue-umpqua-scenic-byway": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-Rogue-Umpqua",
+    "state": "OR",
+    "lat": 43.2236,
+    "lon": -123.35204,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Roseburg as an endpoint: “from Roseburg”. Census place point."
+  },
+  "or-sr244-ukiah-hilgard": {
+    "rideSource": "https://www.roadsnw.com/rnw/93",
+    "state": "OR",
+    "lat": 45.13469,
+    "lon": -118.93321,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ukiah as an endpoint: “from Ukiah”. Census place point."
+  },
+  "or-sr42-coos-bay-roseburg": {
+    "rideSource": "https://www.roadsnw.com/rnw/83",
+    "state": "OR",
+    "lat": 43.2236,
+    "lon": -123.35204,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Roseburg as an endpoint: “from Roseburg”. Census place point."
   },
   "or-sr58-willamette-pass": {
     "rideSource": "https://www.roadsnw.com/rnw/38",
@@ -3230,6 +5615,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Dexter as an endpoint: “from Dexter”. Census place point."
   },
+  "or-sr74-heppner-highway": {
+    "rideSource": "https://www.roadsnw.com/rnw/667",
+    "state": "OR",
+    "lat": 45.50291,
+    "lon": -119.82197,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Ione: “through Ione”. Census place point."
+  },
+  "or-three-capes-scenic-route": {
+    "rideSource": "https://www.roadsnw.com/rnw/37",
+    "state": "OR",
+    "lat": 45.20527,
+    "lon": -123.95424,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Pacific City: “outside Pacific City”. Census place point."
+  },
   "or-umpqua-river-scenic-byway": {
     "rideSource": "https://www.visitoregon.com/oregon-scenic-byways-ranked/",
     "state": "OR",
@@ -3238,6 +5641,24 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Oakland as an endpoint: “from Oakland”. Census place point."
+  },
+  "or-vineyard-and-valley-tour-route": {
+    "rideSource": "https://www.oregon.gov/ODOT/Programs/TDD%20Documents/VVTR-Corridor-Management-Plan.pdf",
+    "state": "OR",
+    "lat": 45.35945,
+    "lon": -122.84224,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sherwood: “in Sherwood”. Census place point."
+  },
+  "or-west-cascades-scenic-byway": {
+    "rideSource": "https://tripcheck.com/Pages/Scenic-Byways-West-Cascades",
+    "state": "OR",
+    "lat": 43.75789,
+    "lon": -122.50308,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Westfir as an endpoint: “from Westfir”. Census place point."
   },
   "pa-anf-marienville-atv-ohm": {
     "rideSource": "https://www.fs.usda.gov/r09/allegheny/recreation/opportunities/highway-vehicles-ohv",
@@ -3266,6 +5687,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Templeton: “Templeton, PA”. Census place point."
   },
+  "pa-conestoga-ridge-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_Pennsylvania_Scenic_Byways",
+    "state": "PA",
+    "lat": 40.1113,
+    "lon": -76.05515,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Blue Ball: “in Blue Ball”. Census place point."
+  },
   "pa-delaware-river-valley-scenic-byway": {
     "rideSource": "https://en.wikipedia.org/wiki/List_of_Pennsylvania_Scenic_Byways",
     "state": "PA",
@@ -3275,6 +5705,42 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Easton as an endpoint: “from Easton”. Census place point."
   },
+  "pa-famous-reading-outdoors": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/pennsylvania_14294/ride_61de.htm",
+    "state": "PA",
+    "lat": 40.67985,
+    "lon": -76.20921,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Pottsville: “at Pottsville”. Census place point."
+  },
+  "pa-governor-casey-scenic-byway": {
+    "rideSource": "https://www.legis.state.pa.us/WU01/LI/LI/CT/HTM/74/00.083..HTM",
+    "state": "PA",
+    "lat": 41.41398,
+    "lon": -75.60625,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Dunmore as an endpoint: “between Dunmore”. Census place point."
+  },
+  "pa-highway-to-the-stars-circuit": {
+    "rideSource": "https://switchback-moto.com/blog/2026-06-22-pennsylvania-spotlight",
+    "state": "PA",
+    "lat": 41.74552,
+    "lon": -77.30369,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Wellsboro: “through Wellsboro”. Census place point."
+  },
+  "pa-journey-through-hallowed-ground": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_Pennsylvania_Scenic_Byways",
+    "state": "PA",
+    "lat": 39.8306,
+    "lon": -77.23415,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Gettysburg: “through Gettysburg”. Census place point."
+  },
   "pa-kennett-square-to-cherry-spring": {
     "rideSource": "https://backroadsusa.com/rip-n-ride-gpx-vault",
     "state": "PA",
@@ -3283,6 +5749,24 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Kennett Square as an endpoint: “from Kennett Square”. Census place point."
+  },
+  "pa-lebanon-cornwall-scenic-byway": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_Pennsylvania_Scenic_Byways",
+    "state": "PA",
+    "lat": 40.26109,
+    "lon": -76.41095,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Cornwall as an endpoint: “between Cornwall”. Census place point."
+  },
+  "pa-lost-trails-atv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/pennsylvania_13612/ride_ac57.htm",
+    "state": "PA",
+    "lat": 41.41398,
+    "lon": -75.60625,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Dunmore: “at Dunmore”. Census place point."
   },
   "pa-mines-and-meadows": {
     "rideSource": "https://minesandmeadows.com/about/",
@@ -3302,6 +5786,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Wellsboro as an endpoint: “from Wellsboro”. Census place point."
   },
+  "pa-pa-66-allegheny-nf-gateway": {
+    "rideSource": "https://switchback-moto.com/blog/2026-06-22-pennsylvania-spotlight",
+    "state": "PA",
+    "lat": 40.22233,
+    "lon": -79.6088,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names New Stanton as an endpoint: “from New Stanton”. Census place point."
+  },
+  "pa-rock-run-recreation-area": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/pennsylvania_list.htm",
+    "state": "PA",
+    "lat": 40.63242,
+    "lon": -78.64987,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Patton: “at Patton”. Census place point."
+  },
   "pa-train-wreck-ride": {
     "rideSource": "https://backroadsusa.com/rip-n-ride-gpx-vault",
     "state": "NJ",
@@ -3311,6 +5813,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Hope as an endpoint: “from Hope”. Census place point."
   },
+  "pa-viaduct-valley-way": {
+    "rideSource": "https://en.wikipedia.org/wiki/List_of_Pennsylvania_Scenic_Byways",
+    "state": "PA",
+    "lat": 41.54108,
+    "lon": -75.94906,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Tunkhannock as an endpoint: “between Tunkhannock”. Census place point."
+  },
   "ri-route-1a-south-county": {
     "rideSource": "https://www.visitri.com/state/scenic-drives/",
     "state": "RI",
@@ -3319,6 +5830,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Westerly as an endpoint: “from Westerly”. Census place point."
+  },
+  "sc-ashley-river-road-scenic-byway": {
+    "rideSource": "https://fhwaapps.fhwa.dot.gov/bywaysp/States/Show/SC",
+    "state": "SC",
+    "lat": 32.82802,
+    "lon": -79.9729,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Charleston: “near Charleston”. Census place point."
   },
   "sc-battery-park-offroad": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/south_carolina_14302/ride_432e.htm",
@@ -3347,6 +5867,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Winnsboro: “Carolina Adventure World, Winnsboro:”. Census place point."
   },
+  "sc-gulches-orv-park": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/south_carolina_13740/ride_92b5.htm",
+    "state": "SC",
+    "lat": 34.3562,
+    "lon": -82.05722,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Waterloo: “Waterloo”. Census place point."
+  },
   "sc-river-neck-acres-atv-park": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/south_carolina_16387/ride_5830.htm",
     "state": "SC",
@@ -3374,6 +5903,15 @@
     "evidence": "The source names Keystone as the starting town. Census place point.",
     "rideSource": "https://ridebdr.com/BlackHills/"
   },
+  "sd-camp-5-trail-system": {
+    "rideSource": "http://www.fs.usda.gov/r02/blackhills/recreation/opportunities/highway-vehicles-ohv",
+    "state": "SD",
+    "lat": 44.38705,
+    "lon": -103.72074,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Deadwood: “in the Deadwood”. Census place point."
+  },
   "sd-centennial-trail-89-motorized": {
     "state": "SD",
     "lat": 44.14477,
@@ -3383,6 +5921,33 @@
     "evidence": "Forest Service inventory point for Pilot Knob Trailhead, an endpoint of the motorized section named in the source.",
     "rideSource": "http://www.fs.usda.gov/r02/blackhills/recreation/opportunities/highway-vehicles-ohv"
   },
+  "sd-ditch-creek-trail-system": {
+    "rideSource": "http://www.fs.usda.gov/r02/blackhills/recreation/opportunities/highway-vehicles-ohv",
+    "state": "SD",
+    "lat": 43.93182,
+    "lon": -103.56874,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Hill City: “15 miles west of Hill City”. Census place point."
+  },
+  "sd-martin-atv-trail-system": {
+    "rideSource": "http://www.fs.usda.gov/r02/blackhills/recreation/opportunities/highway-vehicles-ohv",
+    "state": "SD",
+    "lat": 43.76673,
+    "lon": -103.59964,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Custer: “15 miles southwest of Custer”. Census place point."
+  },
+  "sd-oahe-downstream-ohv": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/south_dakota_14020/ride_e5f7.htm",
+    "state": "SD",
+    "lat": 44.3666,
+    "lon": -100.38233,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fort Pierre: “at Fort Pierre”. Census place point."
+  },
   "sd-red-lake-trails": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/south_dakota_15215/ride_1bbc.htm",
     "state": "SD",
@@ -3391,6 +5956,24 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Lead: “near Lead”. Census place point."
+  },
+  "sd-shanks-quarry": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/south_dakota_15264/ride_c638.htm",
+    "state": "SD",
+    "lat": 44.07107,
+    "lon": -103.21792,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Rapid City: “west of Rapid City”. Census place point."
+  },
+  "sd-victoria-trail-system": {
+    "rideSource": "https://www.visitrapidcity.com/blog/post/the-best-black-hills-atv-trails-near-rapid-city-sd/",
+    "state": "SD",
+    "lat": 44.07107,
+    "lon": -103.21792,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Rapid City: “just southwest of Rapid City”. Census place point."
   },
   "tn-adventure-off-road-park": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/tennessee_15194/ride_d19a.htm",
@@ -3428,6 +6011,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Coalmont: “near Coalmont”. Census place point."
   },
+  "tn-cumberland-national-scenic-byway": {
+    "rideSource": "https://cumberlandnationalscenicbyway.com/travel-route/",
+    "state": "TN",
+    "lat": 36.59741,
+    "lon": -83.66579,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Cumberland Gap as an endpoint: “from Cumberland Gap”. Census place point."
+  },
   "tn-doe-mountain-recreation-area": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/tennessee_14742/ride_dbfe.htm",
     "state": "TN",
@@ -3436,6 +6028,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Mountain City: “near Mountain City”. Census place point."
+  },
+  "tn-east-tennessee-crossing-byway": {
+    "rideSource": "https://nsbfoundation.com/nb/east-tennessee-crossing/",
+    "state": "TN",
+    "lat": 35.96164,
+    "lon": -83.19769,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Newport: “through Newport”. Census place point."
   },
   "tn-foothills-parkway-east": {
     "rideSource": "https://www.switchback-moto.com/blog/2026-08-07-foothills-parkway-iconic-road",
@@ -3446,6 +6047,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Cosby as an endpoint: “from Cosby”. Census place point."
   },
+  "tn-great-river-road-tennessee": {
+    "rideSource": "http://www.friendsforourriverfront.org/2009/10/river-road-designated-scenic-byway.html",
+    "state": "TN",
+    "lat": 35.10916,
+    "lon": -89.96851,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Memphis as an endpoint: “from Memphis”. Census place point."
+  },
   "tn-great-smoky-mountains-byway": {
     "rideSource": "https://tnscenicbyways.com/directions/great-smoky_driving-directions.pdf",
     "state": "TN",
@@ -3454,6 +6064,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Lenoir City as an endpoint: “from Lenoir City”. Census place point."
+  },
+  "tn-norris-freeway": {
+    "rideSource": "https://fhwaapps.fhwa.dot.gov/bywaysp/StateMaps/Show/byway/81522",
+    "state": "TN",
+    "lat": 36.22493,
+    "lon": -84.15479,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Rocky Top as an endpoint: “from Rocky Top”. Census place point."
   },
   "tn-prentice-cooper-state-forest": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/tennessee_04533/ride_b977.htm",
@@ -3473,6 +6092,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Jasper as an endpoint: “from Jasper”. Census place point."
   },
+  "tn-southeast-bdr": {
+    "rideSource": "https://ridebdr.com/sebdr/",
+    "state": "TN",
+    "lat": 35.3665,
+    "lon": -84.29814,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Tellico Plains: “Tellico Plains”. Census place point."
+  },
   "tn-unicoi-motorcycle-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/tennessee_14362/ride_0720.htm",
     "state": "TN",
@@ -3481,6 +6109,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Coker Creek: “near Coker Creek”. Census place point."
+  },
+  "tn-walton-road-historic-byway": {
+    "rideSource": "https://waltonroad.com/overview/",
+    "state": "TN",
+    "lat": 36.25656,
+    "lon": -85.94289,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Carthage: “near Carthage”. Census place point."
   },
   "tn-windrock-park": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/tennessee_08870/ride_1e54.htm",
@@ -3499,6 +6136,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "The source describes the route as a loop out of Alpine. Census place point.",
     "rideSource": "https://ridebdr.com/bigbend/"
+  },
+  "tx-davis-mountains-scenic-loop": {
+    "rideSource": "https://capitol.texas.gov/tlodocs/87R/billtext/html/SB00633F.htm",
+    "state": "TX",
+    "lat": 30.57886,
+    "lon": -103.89466,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Fort Davis as an endpoint: “between Fort Davis”. Census place point."
   },
   "tx-hwy-87-blue-water-loop": {
     "rideSource": "https://www.motowhere.com/maps/route/Hwy-87-Blue-Water-Loop",
@@ -3698,6 +6344,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Vernal: “near Vernal”. Census place point."
   },
+  "ut-paiute-atv-trail-system": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/utah_07840/ride_f942.htm",
+    "state": "UT",
+    "lat": 38.76132,
+    "lon": -112.09286,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Richfield: “in Richfield”. Census place point."
+  },
   "ut-pine-lake-ohv-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/utah_05952/ride_faef.htm",
     "state": "UT",
@@ -3709,6 +6364,15 @@
   },
   "ut-poison-spider-mesa": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/utah_11839/ride_87f2.htm",
+    "state": "UT",
+    "lat": 38.57008,
+    "lon": -109.54781,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Moab: “near Moab”. Census place point."
+  },
+  "ut-porcupine-rim-trail": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/utah_06632/ride_ff0e.htm",
     "state": "UT",
     "lat": 38.57008,
     "lon": -109.54781,
@@ -3761,6 +6425,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Ogden: “near Ogden”. Census place point."
   },
+  "ut-slickrock-trail-sand-flats": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/utah_06632/ride_ff0e.htm",
+    "state": "UT",
+    "lat": 38.57008,
+    "lon": -109.54781,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Moab: “near Moab”. Census place point."
+  },
   "ut-utah-backcountry-discovery-route": {
     "state": "UT",
     "lat": 37.62314,
@@ -3806,6 +6479,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Harrisonburg as an endpoint: “from Harrisonburg”. Census place point."
   },
+  "va-journey-through-hallowed-ground": {
+    "rideSource": "https://fhwaapps.fhwa.dot.gov/bywaysp/StateMaps/Show/byway/2343",
+    "state": "VA",
+    "lat": 39.1064,
+    "lon": -77.5592,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Leesburg: “through Leesburg”. Census place point."
+  },
   "va-mabdr": {
     "rideSource": "https://ridebdr.com/mabdr/",
     "state": "VA",
@@ -3823,6 +6505,15 @@
     "precision": "area",
     "source": "https://www.openstreetmap.org/relation/13836792",
     "evidence": "Exact source name in Photon/OpenStreetMap: Moto Cove (natural=wood)."
+  },
+  "va-peters-mill-run-taskers-gap": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/virginia_03336/ride_d822.htm",
+    "state": "VA",
+    "lat": 38.82286,
+    "lon": -78.56269,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Edinburg: “Edinburg”. Census place point."
   },
   "wa-ahtanum-state-forest": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/washington_09571/ride_739d.htm",
@@ -3878,6 +6569,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Buckley: “near Buckley”. Census place point."
   },
+  "wa-foggy-dew": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/washington_06317/ride_6e2f.htm",
+    "state": "WA",
+    "lat": 48.361,
+    "lon": -120.11714,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Twisp: “west of Twisp”. Census place point."
+  },
   "wa-green-mountain-state-forest": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/washington_14331/ride_38d2.htm",
     "state": "WA",
@@ -3896,6 +6596,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Washougal: “near Washougal”. Census place point."
   },
+  "wa-juniper-dunes": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/washington_04687/ride_b4cc.htm",
+    "state": "WA",
+    "lat": 46.26611,
+    "lon": -119.12143,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Pasco: “northeast of Pasco”. Census place point."
+  },
+  "wa-little-pend-oreille-orv": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/washington_04672/ride_f060.htm",
+    "state": "WA",
+    "lat": 48.54545,
+    "lon": -117.89848,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Colville: “Colville”. Census place point."
+  },
   "wa-miller-peak": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/washington_15212/ride_b291.htm",
     "state": "WA",
@@ -3913,6 +6631,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Cashmere: “Mission Ridge, Cashmere:”. Census place point."
+  },
+  "wa-orbdr-to-wabdr-connector": {
+    "rideSource": "https://ridebdr.com/bdr-connector-routes/",
+    "state": "WA",
+    "lat": 45.69474,
+    "lon": -121.89637,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Stevenson: “near Stevenson”. Census place point."
   },
   "wa-reiter-foothills": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/washington_07845/ride_872a.htm",
@@ -3950,6 +6677,15 @@
     "evidence": "The source names Stevenson alongside the Bridge of the Gods start. Census place point.",
     "rideSource": "https://ridebdr.com/wabdr/"
   },
+  "wi-cheese-country-trail": {
+    "rideSource": "https://madisonmotorcycleclub.org/where-to-ride/",
+    "state": "WI",
+    "lat": 42.86322,
+    "lon": -90.18179,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Mineral Point as an endpoint: “from Mineral Point”. Census place point."
+  },
   "wi-county-p-coon-valley-hillsboro": {
     "rideSource": "https://explorelacrosse.com/things-to-do/motorcycling-la-crosse-wi/",
     "state": "WI",
@@ -3958,6 +6694,33 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Coon Valley as an endpoint: “from Coon Valley”. Census place point."
+  },
+  "wi-dyracuse-mound": {
+    "rideSource": "https://madisonmotorcycleclub.org/where-to-ride/",
+    "state": "WI",
+    "lat": 44.39292,
+    "lon": -89.82675,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Wisconsin Rapids: “15 mi south of Wisconsin Rapids”. Census place point."
+  },
+  "wi-great-river-road-prescott-la-crosse": {
+    "rideSource": "https://greatmotorcycleroads.com/wisconsin/",
+    "state": "WI",
+    "lat": 44.75337,
+    "lon": -92.78897,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Prescott: “Prescott”. Census place point."
+  },
+  "wi-jackson-county-single-track": {
+    "rideSource": "https://www.co.jackson.wi.us/index.asp?SEC=%7BBB1AD4E2-EAE2-4F4C-BAE0-2B6002F35D1F%7D",
+    "state": "WI",
+    "lat": 44.29834,
+    "lon": -90.84026,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Black River Falls: “12 mi east of Black River Falls”. Census place point."
   },
   "wi-la-crosse-lansing-ia-loop": {
     "rideSource": "https://explorelacrosse.com/things-to-do/motorcycling-la-crosse-wi/",
@@ -3968,6 +6731,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names La Crosse as an endpoint: “loop from La Crosse”. Census place point."
   },
+  "wi-lakewood-adventure-motorcycle-path": {
+    "rideSource": "https://upnorthaction.com/dual-sport-motorcycle-trails-of-oconto-county-wisconsin/",
+    "state": "WI",
+    "lat": 45.30059,
+    "lon": -88.51454,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Lakewood: “south of Lakewood”. Census place point."
+  },
+  "wi-perkinstown-trail": {
+    "rideSource": "https://madisonmotorcycleclub.org/where-to-ride/",
+    "state": "WI",
+    "lat": 45.13543,
+    "lon": -90.3435,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Medford: “15 mi west of Medford”. Census place point."
+  },
   "wv-hatfield-mccoy-bearwallow": {
     "rideSource": "https://trailsheaven.com/",
     "state": "WV",
@@ -3977,6 +6758,24 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Logan: “near Logan”. Census place point."
   },
+  "wv-hatfield-mccoy-braveheart": {
+    "rideSource": "https://trailsheaven.com/",
+    "state": "WV",
+    "lat": 37.74084,
+    "lon": -81.88082,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Man: “at Man”. Census place point."
+  },
+  "wv-hatfield-mccoy-devil-anse": {
+    "rideSource": "https://trailsheaven.com/",
+    "state": "WV",
+    "lat": 37.62225,
+    "lon": -82.15927,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Matewan: “at Matewan”. Census place point."
+  },
   "wv-hatfield-mccoy-indian-ridge": {
     "rideSource": "https://trailsheaven.com/",
     "state": "WV",
@@ -3985,6 +6784,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Bluefield: “near Bluefield”. Census place point."
+  },
+  "wv-hatfield-mccoy-tornado": {
+    "rideSource": "https://trailsheaven.com/",
+    "state": "WV",
+    "lat": 38.37762,
+    "lon": -81.81925,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names St. Albans: “near St. Albans”. Census place point."
   },
   "wv-washington-heritage-trail": {
     "rideSource": "https://wvtourism.com/washington-heritage-trail/amp/",
@@ -4004,6 +6812,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Sundance: “near Sundance”. Census place point."
   },
+  "wy-devils-tower-loop": {
+    "rideSource": "https://www.DairylandInsurance.com/resources/devils-tower-loop-route",
+    "state": "WY",
+    "lat": 44.40482,
+    "lon": -104.36621,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sundance as an endpoint: “from Sundance”. Census place point."
+  },
   "wy-horsetail-creek-trail": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/wyoming_14913/ride_ca8b.htm",
     "state": "WY",
@@ -4012,6 +6829,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Kelly: “near Kelly”. Census place point."
+  },
+  "wy-long-springs-single-track": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/wyoming_16407/ride_e240.htm",
+    "state": "WY",
+    "lat": 43.17286,
+    "lon": -111.02088,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Alpine: “near Alpine”. Census place point."
   },
   "wy-mosquito-creek-single-track": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/wyoming_15176/ride_b99b.htm",
@@ -4076,6 +6902,15 @@
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source title gives the endpoints “Shell–Hyattville)”. Census place point in Shell."
   },
+  "wy-seminoe-alcova-scenic-backway": {
+    "rideSource": "https://travelwyoming.com/places-to-go/destinations/scenic-byways/",
+    "state": "WY",
+    "lat": 41.77608,
+    "lon": -107.11994,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Sinclair as an endpoint: “from Sinclair”. Census place point."
+  },
   "wy-slate-creek-dry-dallas-ohv": {
     "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/wyoming_15008/ride_51c6.htm",
     "state": "WY",
@@ -4093,6 +6928,15 @@
     "precision": "town",
     "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
     "evidence": "Source names Bedford: “near Bedford”. Census place point."
+  },
+  "wy-weston-hills-atv-trails": {
+    "rideSource": "https://www.riderplanet-usa.com/atv/trails/info/wyoming_02727/ride_780d.htm",
+    "state": "WY",
+    "lat": 44.27258,
+    "lon": -105.49894,
+    "precision": "town",
+    "source": "https://www.census.gov/geographies/reference-files/2025/geo/gazetteer-files.html",
+    "evidence": "Source names Gillette: “north of Gillette”. Census place point."
   },
   "wy-wybdr": {
     "rideSource": "https://ridebdr.com/wybdr/",
