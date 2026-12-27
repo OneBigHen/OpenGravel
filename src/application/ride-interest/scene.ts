@@ -54,8 +54,9 @@ function toneFor(aheadMiles: number): PlaceTone {
   return "quiet";
 }
 
+/** " · 2.4 mi". Nothing once the rider is there: "0.0 mi" tells nobody anything. */
 function milesText(miles: number): string {
-  return miles < 10 ? miles.toFixed(1) : String(Math.round(miles));
+  return miles < 0.05 ? "" : ` · ${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi`;
 }
 
 export function buildRideInterestScene(
@@ -70,7 +71,7 @@ export function buildRideInterestScene(
       id: asPlaceId(entry.point.id),
       kind: entry.point.kind,
       coordinate: entry.point.coordinate,
-      pill: `${entry.point.name} · ${milesText(entry.aheadMiles)} mi`,
+      pill: `${entry.point.name}${milesText(entry.aheadMiles)}`,
       tone,
       priority: (tone === "live" ? 300 : tone === "soon" ? 200 : 100) + (selected ? 1000 : 0),
       selected,

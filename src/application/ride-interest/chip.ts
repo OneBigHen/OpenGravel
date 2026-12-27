@@ -42,7 +42,7 @@ export function kindLabel(kind: RideInterestKind): string {
 }
 
 function milesText(miles: number): string {
-  return miles < 10 ? miles.toFixed(1) : String(Math.round(miles));
+  return miles < 0.05 ? "here" : `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi`;
 }
 
 /**
@@ -54,7 +54,7 @@ export function comingUpChip(ahead: readonly AheadRideInterestPoint[]): RideInte
   const nearest = ahead[0];
   if (nearest === undefined) return null;
   return {
-    label: `${kindLabel(nearest.point.kind)} ${milesText(nearest.aheadMiles)} mi`,
+    label: `${kindLabel(nearest.point.kind)} ${milesText(nearest.aheadMiles)}`,
     point: nearest.point,
   };
 }

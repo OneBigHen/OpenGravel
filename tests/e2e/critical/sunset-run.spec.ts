@@ -61,6 +61,27 @@ test("Ride out for a sunset: when to leave, the sky, and a happy hour after", as
   await expect(page.getByRole("button", { name: /^Arrive 4:21 PM/ })).toBeVisible();
 });
 
+test("a sunset asked for before the phone knows where it is waits for that, and never answers for the middle of the map", async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await page.addInitScript(({ latitude, longitude }) => {
+    const late = (ok: PositionCallback) => window.setTimeout(() => ok({
+      timestamp: Date.now(), coords: { latitude, longitude, accuracy: 5, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+    } as GeolocationPosition), 6_000);
+    Object.defineProperty(Navigator.prototype, "geolocation", { configurable: true, get: () => ({
+      watchPosition: late, getCurrentPosition: (ok: PositionCallback) => { late(ok); }, clearWatch: (id: number) => window.clearTimeout(id),
+    }) });
+  }, RIDER);
+  const asked: string[] = [];
+  await page.route("**/api/places/runs?*", (route) => { asked.push(route.request().url()); return route.fulfill({ json: route.request().url().includes("kind=sunset") ? SUNSET : HAPPY }); });
+  await page.goto("/");
+  await searchHydrated(page);
+  await page.getByTestId("top-place-search").click();
+  await page.getByTestId("food-run-toggle").click();
+  await page.getByTestId("food-run-sunset").click();
+  await expect(page.getByTestId("category-result").first()).toContainText("Bake Oven Knob", { timeout: 20_000 });
+  expect(asked.every((url) => url.includes(`lat=${RIDER.latitude}`))).toBe(true);
+});
+
 test("A grey sunset offers the clearer one this week, a tap away", async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   const grey = { atUtc: "2026-12-15T21:44:00Z", forecast: "Rain Showers Likely", precipChance: 70 };

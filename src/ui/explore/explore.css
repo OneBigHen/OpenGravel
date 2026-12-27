@@ -369,7 +369,7 @@
 
 .og-explore__empty:not(.og-empty-state) {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: wrap; overflow-wrap: anywhere;
   align-items: center;
   gap: var(--og-space-2) var(--og-space-4);
   padding: var(--og-space-4) var(--og-space-5);

@@ -402,11 +402,15 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     if (kind === null) return;
     close(); setOptionsOpen(false);
     const controller = new AbortController(); request.current = controller;
-    const at = rider ?? bias;
     const chip = { id: `run:${kind.id}`, label: kind.title, query: kind.label, empty: kind.empty };
     setResults({ chip, places: [], status: "searching", message: null });
     uiStore.getState().setSheetDetent("half");
     try {
+      // "From here" is where the rider is. A tap that beats the first fix waits for it:
+      // the middle of a map that has not found them yet is another state.
+      const found = rider === null ? await locateStart() : null;
+      if (controller.signal.aborted) return;
+      const at = rider ?? (found?.status === "located" ? found.coordinate : bias);
       const where = `lat=${at.lat.toFixed(4)}&lon=${at.lon.toFixed(4)}`;
       // A sunset run also asks for tonight's happy hours, to ride on to after the light goes;
       // a sunrise run asks for diners, for breakfast once the light is up.
@@ -447,7 +451,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     } catch {
       if (!controller.signal.aborted) setResults({ chip, places: [], status: "unavailable", message: "Food runs are unavailable right now." });
     }
-  }, [close, rider, bias, uiStore]);
+  }, [close, rider, locateStart, bias, uiStore]);
 
   /** Enter on words that name many places ("coffee", "wawa"): the same
       matches the rider just saw, as a list with pins, like Google. */
