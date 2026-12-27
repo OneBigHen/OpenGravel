@@ -26,6 +26,9 @@ const cards = (page: Page) => page.getByTestId("next-ride-card");
 
 const toHex = (rgb: string) => `#${rgb.match(/\d+/g)!.slice(0, 3).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`;
 
+/** On a phone the answer changes in iOS Settings; Playwright's Safari keeps the first one for the life of the page. */
+const LATE_YES = "this browser cannot change its mind about location while a page is open";
+
 test.describe("the redesigned home", () => {
   test.use({ viewport: { width: 440, height: 956 }, hasTouch: true });
 
@@ -54,6 +57,72 @@ test.describe("the redesigned home", () => {
     expect(look.weight).toBe("800");
     await start.click();
     await expect(page).toHaveURL(/\/ride$/);
+  });
+
+  test("a ride said in one line is the ride asked for, and its stop is picked from real places (#534)", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("three hours of twisty roads, stop for coffee");
+    await expect(page.getByTestId("next-say-heard")).toHaveText("3 h · Twisty pavement · Coffee stop, you pick where");
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-ask-open")).toContainText("3 h");
+    await page.getByTestId("next-wanted-stop").click({ timeout: 20_000 });
+    await expect(page.getByTestId("next-where").getByRole("combobox")).toHaveValue("coffee");
+    await expect(page.getByRole("button", { name: "Stop on this ride" })).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Back to the map" }).click();
+    await page.getByRole("button", { name: "No stop" }).click();
+    await expect(page.getByTestId("next-wanted-stop")).toHaveCount(0);
+  });
+
+  test("words change the ride there is: a stop alone keeps it, and shorter makes it shorter (#534)", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    const card = page.getByTestId("next-ride-card").first();
+    const id = await card.getAttribute("data-route-id");
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("add gas");
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-where").getByRole("combobox")).toHaveValue("gas");
+    await page.getByTestId("next-where").getByRole("button", { name: "Back to the map" }).click();
+    expect(await card.getAttribute("data-route-id")).toBe(id);
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("shorter");
+    await expect(page.getByTestId("next-say-heard")).toContainText("1 h");
+    await page.getByTestId("next-ask-go").click();
+    await expect(page.getByTestId("next-ask-open")).toContainText("1 h");
+  });
+
+  test("a trip said in one line: the place is picked, then its stop, and the words go on changing it (#534)", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    const say = async (words: string): Promise<void> => {
+      await page.getByTestId("next-ask-open").click();
+      await page.getByTestId("next-say").fill(words);
+      await page.getByTestId("next-ask-go").click();
+    };
+    const where = page.getByTestId("next-where");
+    await say("take me to Hawk Mountain, the curvy way, then gas");
+    await expect(where.getByRole("combobox")).toHaveValue("Hawk Mountain");
+    // Named by what it asks for: a loop the home was still thinking up can go out in between.
+    const planned = page.waitForRequest((request) => request.url().endsWith("/api/route-plan") && (request.postData() ?? "").includes("mostly-pavement"));
+    await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    await planned;
+    await expect(page.getByTestId("next-ask-open")).toContainText("Hawk Mountain", { timeout: 20_000 });
+    await page.getByTestId("next-wanted-stop").click({ timeout: 20_000 });
+    await expect(where.getByRole("combobox")).toHaveValue("gas");
+    await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    await expect(where).toHaveCount(0);
+    await expect(page.getByTestId("next-wanted-stop")).toHaveCount(0);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    const dirt = page.waitForRequest((request) => request.url().endsWith("/api/route-plan"));
+    await say("more gravel");
+    expect((await dirt).postData()).toContain("dirt-preferred");
+    await expect(page.getByTestId("next-ask-open")).toContainText("Hawk Mountain", { timeout: 20_000 });
+    const without = page.waitForRequest((request) => request.url().endsWith("/api/route-plan"));
+    await say("skip the gas");
+    expect(((await without).postDataJSON() as { request: { stops?: unknown[] } }).request.stops ?? []).toHaveLength(0);
   });
 
   test("says so when a ride starts somewhere else than the rider stands", async ({ page }) => {
@@ -149,7 +218,8 @@ test.describe("the redesigned home", () => {
     await expect(page).toHaveURL(new RegExp(`/explore/${id}$`));
   });
 
-  test("asks for location only when the rider taps", async ({ page }) => {
+  test("asks for location only when the rider taps", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", LATE_YES);
     await page.goto("/?ui=next");
     await expect(page.getByTestId("next-empty")).toBeVisible();
     // Refused: say why, and offer another way to start.
@@ -161,7 +231,8 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
   });
 
-  test("the arrow says why it can't find the rider, and centres on them when it can, even after a pan (#513)", async ({ page }) => {
+  test("the arrow says why it can't find the rider, and centres on them when it can, even after a pan (#513)", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit", LATE_YES);
     await page.goto("/?ui=next");
     await expect(page.getByTestId("next-empty")).toBeVisible();
     await settledExtent(page);
@@ -198,6 +269,42 @@ test.describe("the redesigned home", () => {
     await page.reload();
     await expect.poll(() => starts.some((body) => body.includes("40.7639")), { timeout: 20_000 }).toBe(true);
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+  });
+
+  for (const days of [0.8, 2]) test(`a trip left alone for ${days} days ${days > 1 ? "makes room for rides from here" : "is still there"}`, async ({ page }) => {
+    // Owner, 2026-12-27: "the app does a good job of remembering last route but sometimes its too good".
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    await page.getByRole("combobox").fill("Jim Thorpe");
+    await page.getByTestId("place-option").first().click();
+    const lead = page.getByTestId("next-ride-lead");
+    await expect(lead).toContainText("Jim Thorpe", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.waitForTimeout(1_000);
+    await page.addInitScript((ahead) => { const real = Date.now.bind(Date); Date.now = () => real() + ahead; }, days * 86_400_000);
+    await page.reload();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    if (days < 1) return expect(lead).toContainText("Jim Thorpe");
+    await expect(lead).not.toContainText("Jim Thorpe");
+    await page.getByTestId("next-go-back").click();
+    await expect(lead).toContainText("Jim Thorpe", { timeout: 20_000 });
+  });
+
+  test("opening on last time's ride keeps one screen and one map", async ({ page }) => {
+    // The whole planner was built a second time as the saved ride came in: the map
+    // flashed, and what a rider had started doing was gone.
+    await openNext(page);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    await page.addInitScript(() => {
+      const maps = new Set<Element>();
+      const look = (): void => { document.querySelectorAll(".og-map").forEach((map) => maps.add(map)); document.documentElement.dataset["mapsSeen"] = String(maps.size); };
+      new MutationObserver(look).observe(document, { childList: true, subtree: true });
+    });
+    await page.reload();
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    await settledExtent(page);
+    await expect(page.locator("html")).toHaveAttribute("data-maps-seen", "1");
   });
 
   test("a trip is named after the place it goes to", async ({ page }) => {
@@ -538,9 +645,10 @@ test.describe("the redesigned home", () => {
     }
     await page.getByTestId("next-details").evaluate((node) => {
       const box = node.getBoundingClientRect();
-      const finger = (y: number) => new Touch({ identifier: 1, target: node, clientX: box.x + 40, clientY: y });
+      const finger = (y: number) => ({ identifier: 1, target: node, clientX: box.x + 40, clientY: y });
       for (const [type, y] of [["touchstart", 150], ["touchmove", 220], ["touchmove", 320], ["touchend", 320]] as const) {
-        node.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === "touchend" ? [] : [finger(y)], changedTouches: [finger(y)] }));
+        // A plain event with the fingers on it: Safari does not let a page build a real one.
+        node.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: type === "touchend" ? [] : [finger(y)], changedTouches: [finger(y)] }));
       }
     });
     // Back upright, the details are as they were.
@@ -597,6 +705,14 @@ test.describe("the redesigned home", () => {
     await start.click();
     await expect(page.getByRole("alert").filter({ hasText: "still open" })).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
+    // Half open, the note about the open ride stands clear of the buttons over the sheet.
+    await page.setViewportSize({ width: 402, height: 800 });
+    if (await page.getByTestId("next-planner").getAttribute("data-sheet") === "low") await page.getByTestId("next-grip").click();
+    await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "mid");
+    await expect.poll(async () => {
+      const [note, to] = await Promise.all([page.getByTestId("next-resume").boundingBox(), page.getByTestId("next-where-open").boundingBox()]);
+      return to!.y - (note!.y + note!.height);
+    }).toBeGreaterThanOrEqual(0);
     await page.getByTestId("next-resume").click();
     await expect(page.getByTestId("ride-focus")).toBeVisible();
   });
@@ -612,6 +728,105 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("route-summary")).toBeVisible();
     await page.getByTestId("next-return").click();
     await expect(cards(page).first()).toBeVisible();
+  });
+
+  test("drawing starts from the details with the pen in hand, and Cancel brings the ride back", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    const name = await page.getByTestId("next-ride-lead").innerText();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-draw").click();
+    await expect(page.getByTestId("map-edit-bar")).toHaveAttribute("data-mode", "drawing");
+    await expect(page.getByTestId("map-edit-bar")).toHaveAttribute("data-map-ready", "true", { timeout: 20_000 });
+    await expect(page.getByTestId("next-return")).toHaveCount(0);
+    await page.getByTestId("map-edit-cancel").click();
+    await expect(page.getByTestId("next-ride-lead")).toHaveText(name, { timeout: 20_000, useInnerText: true });
+  });
+
+  test("the app closed with the pen out comes back on the ride that was there", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    await page.getByRole("combobox").fill("Jim Thorpe");
+    await page.getByTestId("place-option").first().click();
+    await expect(page.getByTestId("next-ride-lead")).toContainText("Jim Thorpe", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-draw").click();
+    await expect(page.getByTestId("map-edit-bar")).toHaveAttribute("data-map-ready", "true", { timeout: 20_000 });
+    // Long enough for anything that was going to be stored to have been.
+    await page.waitForTimeout(2_000);
+    await page.reload();
+    await expect(page.getByTestId("next-ride-lead")).toContainText("Jim Thorpe", { timeout: 20_000 });
+  });
+
+  for (const reopened of [false, true]) test(`a line drawn and then cancelled leaves the ride that was there${reopened ? ", also after the app was closed" : ""}`, async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    if (reopened) {
+      await page.reload();
+      await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    }
+    const name = await page.getByTestId("next-ride-lead").innerText();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-draw").click();
+    const bar = page.getByTestId("map-edit-bar");
+    await expect(bar).toHaveAttribute("data-map-ready", "true", { timeout: 20_000 });
+    const box = (await page.getByTestId("planner-map").boundingBox())!;
+    const snapped = page.waitForResponse((response) => response.url().includes("/api/route-plan") && (response.request().postDataJSON() as RoutePlanRequestBody).request.sketch !== undefined, { timeout: 30_000 });
+    await page.mouse.move(box.x + 120, box.y + 320);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 220, box.y + 380, { steps: 8 });
+    await page.mouse.move(box.x + 300, box.y + 480, { steps: 8 });
+    await page.mouse.up();
+    await snapped;
+    await expect(bar).toContainText("On roads", { timeout: 20_000 });
+    await page.getByTestId("map-edit-cancel").click();
+    await expect(page.getByTestId("next-ride-lead")).toHaveText(name, { timeout: 20_000, useInnerText: true });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  });
+
+  test("a ride is called the same after the app was closed, though the rides beside it are gone", async ({ page }) => {
+    // Both rides mostly on one road: beside each other the second is named after another of its roads.
+    await page.route("**/api/route-plan", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      for (const [index, candidate] of (body.bundle?.candidates ?? []).entries()) {
+        candidate.instructions = ["Morgantown Road", `Side ${"ABCDEFGH"[index]} Road`].map((roadName, at) => ({ type: "continue", text: `Continue onto ${roadName}`, distanceMeters: 9_000 - at * 4_000, durationSeconds: 600, geometryIndex: at, roadName }));
+      }
+      await route.fulfill({ response, json: body });
+    });
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await cards(page).nth(1).click();
+    const name = page.getByTestId("next-ride-lead").locator("strong").first();
+    await expect(name).toHaveText(/^Side [A-H] Rd loop$/);
+    const called = await name.innerText();
+    await page.reload();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await expect(cards(page)).toHaveCount(1);
+    await expect(name).toHaveText(called);
+    // The quiet look for a ride with more gravel may still be on its way.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("changing stops on a small phone keeps its way back clear of the search box", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-grip").click();
+    await page.getByTestId("next-grip").click();
+    await page.getByRole("button", { name: "Change stops" }).click();
+    const back = await page.getByTestId("next-return").boundingBox();
+    const trip = await page.locator(".og-trip").boundingBox();
+    expect(back!.height).toBeLessThanOrEqual(46);
+    expect(back!.y).toBeGreaterThanOrEqual(trip!.y + trip!.height);
   });
 
   test("a ride can leave tomorrow, and is planned for then", async ({ page }) => {
@@ -684,6 +899,17 @@ test.describe("the redesigned home", () => {
     await expect(page.getByText("0 active")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("start-ride")).toBeVisible();
+  });
+
+  test("on a tablet nothing lies over the open Layers", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openNext(page);
+    await expect(page.getByTestId("next-find")).toBeVisible();
+    await page.getByTestId("map-layers").getByRole("button", { name: /Layers/ }).first().click();
+    await expect(page.getByRole("heading", { name: "Layers" })).toBeVisible();
+    await expect(page.getByTestId("next-find")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("next-find")).toBeVisible();
   });
 
   test("switching homes and back keeps the ride", async ({ page }) => {
@@ -779,7 +1005,7 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await expect(page.getByTestId("next-ask-open")).toContainText("Via Swamp Creek Rd");
   });
 
-  test("with a ride on the map, a place can be a stop on it", async ({ page }) => {
+  test("with a ride on the map, a place can be a stop on it", async ({ page, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const looked: { q: string; line: [number, number][] }[] = [];
     await page.route("**/api/geocode/along", async (route) => {
@@ -801,7 +1027,9 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "mid");
     // Below the edge of the half-open sheet: the Tab key opens the rest, and never scrolls the whole screen.
     await page.getByTestId("next-ask-open").focus();
-    for (let tab = 0; tab < 40 && await page.getByTestId("next-planner").getAttribute("data-sheet") !== "full"; tab += 1) await page.keyboard.press("Tab");
+    // Safari's plain Tab stops at text fields only; Option-Tab is its every-control one.
+    const nextControl = browserName === "webkit" ? "Alt+Tab" : "Tab";
+    for (let tab = 0; tab < 40 && await page.getByTestId("next-planner").getAttribute("data-sheet") !== "full"; tab += 1) await page.keyboard.press(nextControl);
     await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "full");
     expect(await page.getByTestId("next-planner").evaluate((home) => home.scrollTop)).toBe(0);
     await page.getByTestId("next-add-stop").click();

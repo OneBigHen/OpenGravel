@@ -299,4 +299,15 @@ describe("a fresh fix is never called stale because earlier work is slow", () =>
       expect(recorded).toEqual(sent);
     },
   );
+
+  it("keeps following the rider when the phone sets its clock back", async () => {
+    const { controller, engine, positions } = await startRide({ speakMs: 0 });
+    for (let step = 0; step < 6; step += 1) {
+      if (step === 3) vi.setSystemTime(Date.now() - 30_000);
+      positions.fix(step * METERS_PER_FIX, 0);
+      await vi.advanceTimersByTimeAsync(FIX_EVERY_MS);
+    }
+    expect(controller.snapshot()?.position?.coordinate.lon).toBeGreaterThan(START_LON + (3.5 * METERS_PER_FIX) / METERS_PER_DEGREE_LON);
+    await engine.stop();
+  });
 });

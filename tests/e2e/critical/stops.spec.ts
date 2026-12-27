@@ -14,6 +14,7 @@ import {
   settledExtent,
   type Coordinate, openRefine,
   pressPlan,
+  statusSaid,
 } from "./map-helpers";
 
 /**
@@ -96,7 +97,7 @@ async function addStop(page: Page, coordinate: Coordinate): Promise<void> {
   // Armed before the tap: the tap's own `click` call can outlast the fixture's 2 s
   // in-flight window under CPU load (see `recovery.spec.ts`, measured 1.9 s), so a
   // wait started afterwards can miss a copy that was on screen the whole time.
-  const inFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const inFlight = statusSaid(page, "Updating ride…");
   await clickMapAtCoordinate(page, coordinate);
   await inFlight;
   await expect(page.getByTestId("status-line")).toHaveText("Ride ready.");
@@ -150,7 +151,7 @@ test("a stop is added, reordered, removed and restored by undo", async ({ page }
   await openRowMenu(page, "stop-2");
   await expect(page.getByTestId("move-down-stop-2")).toBeDisabled();
   // Armed before the press; see `settleReplan`.
-  const reorderInFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const reorderInFlight = statusSaid(page, "Updating ride…");
   await page.getByTestId("move-up-stop-2").click();
   await reorderInFlight;
   await settleReplan(page);
@@ -162,7 +163,7 @@ test("a stop is added, reordered, removed and restored by undo", async ({ page }
 
   // Removing leaves the route on screen and the labels honest.
   // Armed before the press; see `settleReplan`.
-  const removeInFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const removeInFlight = statusSaid(page, "Updating ride…");
   await openRowMenu(page, "stop-1");
   await page.getByTestId("remove-stop-1").click();
   await removeInFlight;
@@ -206,7 +207,7 @@ for (const point of DRAG_POINTS) {
       await page.getByTestId(`select-${point.key}`).click();
       await page.getByTestId("point-lat").fill(String(point.coordinate.lat));
       await page.getByTestId("point-lon").fill(String(point.coordinate.lon));
-      const positionInFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+      const positionInFlight = statusSaid(page, "Updating ride…");
       await page.getByTestId("apply-coordinate").click();
       await positionInFlight;
       await settleReplan(page);
@@ -261,7 +262,7 @@ for (const point of DRAG_POINTS) {
       // Armed before the release; see `settleReplan`. The release is one command: the
       // planner is asked again for the new revision while the previous ride is still on
       // screen (04 §9, §21).
-      const releaseInFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+      const releaseInFlight = statusSaid(page, "Updating ride…");
       if (cdp !== null) await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
       else await page.mouse.up();
       await releaseInFlight;

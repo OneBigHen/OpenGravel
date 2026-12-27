@@ -15,6 +15,7 @@ import {
   settleAutoStart,
   STARTING_MS,
   startingFor,
+  startingLine,
   takeApproach,
   toStartLine,
   type ApproachStorage,
@@ -31,6 +32,17 @@ function memory(): ApproachStorage & { readonly data: Map<string, string> } {
 }
 
 describe("ride to the start", () => {
+  it("shows the library line only during its own start without storing coordinates", () => {
+    const storage = memory();
+    const preview = [{ lat: 40, lon: -75 }, { lat: 41, lon: -76 }];
+    requestApproach("library", { storage, now: 100, preview });
+    expect(startingLine({ storage, now: 101 })).toBe(preview);
+    expect(storage.getItem(APPROACH_STORAGE_KEY)).not.toContain("lat");
+    expect(startingLine({ storage, now: 100 + STARTING_MS })).toBeNull();
+    settleAutoStart("library", { storage, now: 102 });
+    expect(startingLine({ storage, now: 103 })).toBeNull();
+  });
+
   it("offers the action only when the start is more than about 2 miles away", () => {
     expect(needsApproach(APPROACH_MIN_METERS - 1)).toBe(false);
     expect(needsApproach(APPROACH_MIN_METERS + 1)).toBe(true);

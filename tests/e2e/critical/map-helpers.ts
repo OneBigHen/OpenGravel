@@ -806,3 +806,18 @@ export async function openRefine(page: Page): Promise<void> {
   }
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 }
+
+/**
+ * Resolves once the status line says `text`. Start it before the tap: a quick
+ * answer shows it for less time than `toHaveText` waits between two looks, so
+ * this one looks at every change.
+ */
+export async function statusSaid(page: Page, text: string): Promise<void> {
+  await page.evaluate((wanted) => new Promise<void>((resolve, reject) => {
+    const said = (): boolean => document.querySelector('[data-testid="status-line"]')?.textContent === wanted;
+    if (said()) return resolve();
+    const observer = new MutationObserver(() => { if (said()) { observer.disconnect(); resolve(); } });
+    observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+    setTimeout(() => { observer.disconnect(); reject(new Error(`The status line never said "${wanted}".`)); }, 10_000);
+  }), text);
+}

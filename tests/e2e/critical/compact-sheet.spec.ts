@@ -99,7 +99,8 @@ test("the shared sheet has peek, half and full detents", async ({ page }) => {
 });
 
 for (const size of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 440, height: 956 }]) {
-  test(`PF-2: peek is a real peek and half never slices a row at ${size.width}x${size.height}`, async ({ page }) => {
+  test(`PF-2: peek is a real peek and half never slices a row at ${size.width}x${size.height}`, async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "touches are injected over CDP");
     await page.setViewportSize(size);
     const sheet = page.getByTestId("planner-sheet"), handle = page.getByTestId("sheet-handle");
     await placeEndpoint(page, "start", START_COORDINATE);

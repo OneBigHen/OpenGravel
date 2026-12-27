@@ -46,7 +46,10 @@ export interface PlannerAutoPlanInput {
 
 export function usePlannerAutoPlan(input: PlannerAutoPlanInput): void {
   const { document, sketchDerivedEndpoints, restoreSettled, plan } = input;
-  const previousRef = useRef<AutoPlanSnapshot | null>(null);
+  // The baseline belongs to one ride: the ride from last time arrives whole, a
+  // moment after this screen does, and is not a rider placing both ends at once.
+  const previousRef = useRef<{ readonly rideId: string; readonly snapshot: AutoPlanSnapshot } | null>(null);
+  const { rideId } = document;
 
   const snapshot = useMemo(
     () =>
@@ -61,10 +64,10 @@ export function usePlannerAutoPlan(input: PlannerAutoPlanInput): void {
 
   useEffect(() => {
     if (!restoreSettled) return;
-    const trigger = autoPlanTrigger(previousRef.current, snapshot);
-    previousRef.current = snapshot;
+    const trigger = autoPlanTrigger(previousRef.current?.rideId === rideId ? previousRef.current.snapshot : null, snapshot);
+    previousRef.current = { rideId, snapshot };
     // The command closes over the document of this render, which is the snapshot
     // just compared, so the attempt is spent on the ride the rider authored.
     if (trigger !== null) plan();
-  }, [snapshot, restoreSettled, plan]);
+  }, [rideId, snapshot, restoreSettled, plan]);
 }

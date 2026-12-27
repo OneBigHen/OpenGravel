@@ -376,6 +376,31 @@ describe("Clear route takes the ride's name with it", () => {
     expect(store.getState().document.rideId).toBe(rideId);
   });
 
+  it("stores nothing while saving is held, and the ride as it then is once let go", async () => {
+    // A page iOS closed with the pen out came back on another ride: the blank map under the drawing had been saved.
+    vi.useFakeTimers();
+    try {
+      const saveRide = vi.fn<(ride: RideDocument) => Promise<{ ok: true; savedAt: string }>>(async () => ({ ok: true, savedAt: FIXED }));
+      const repository = { saveRide, loadDraftPointer: vi.fn(async () => null), loadRide: vi.fn(async () => null), deleteRide: vi.fn() } as unknown as NonNullable<Parameters<typeof createRideDocumentStore>[0]>["repository"];
+      const store = createRideDocumentStore({ document: createRideDocument({ now: FIXED }), repository, now });
+      await vi.advanceTimersByTimeAsync(10);
+      const saved = (): RideDocument | undefined => saveRide.mock.calls.at(-1)?.[0];
+      store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));
+      store.getState().holdSaving(true);
+      store.getState().dispatch(clearRideCommand(store.getState().document));
+      window.dispatchEvent(new Event("pagehide"));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(saved()?.intent.start?.coordinate).toEqual(ORIGIN);
+
+      store.getState().dispatch(placeStartCommand(store.getState().document, DESTINATION, now));
+      store.getState().holdSaving(false);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(saved()?.intent.start?.coordinate).toEqual(DESTINATION);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves an unnamed ride unnamed", () => {
     const store = createRideDocumentStore({ now });
     store.getState().dispatch(placeStartCommand(store.getState().document, ORIGIN, now));

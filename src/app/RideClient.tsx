@@ -15,6 +15,7 @@ import { createRideNavigationEngine, type ResolvedNavigationRoute } from "@/appl
 import { guidedNativeNavigationPayload } from "@/application/ride-session/native-navigation-contract";
 import type { PositionSource } from "@/application/ride-session/position-pipeline";
 import { nativeNavigationBridge } from "@/infrastructure/native/ferrostar-bridge";
+import { nativeListen } from "@/infrastructure/native/native-listen";
 import { createFerrostarPositionSource } from "@/infrastructure/native/ferrostar-position-source";
 import { buildGuidedNavigationRoute } from "@/application/ride-session/navigation-route";
 import { saveBacktrack } from "@/application/breadcrumb/backtrack";
@@ -57,7 +58,8 @@ import { createBrowserRideEnvironment } from "@/infrastructure/ride/browser-ride
 import { createBrowserLeanMotion } from "@/infrastructure/motion/browser-lean-motion";
 import { createBrowserRideSafety } from "@/infrastructure/live/browser-ride-safety";
 import { createFixturePositionSource } from "@/infrastructure/ride/fixture-position-source";
-import { consumeRideHandoff, peekRideHandoff } from "@/infrastructure/storage/ride-handoff-marker";
+import { createRideProgressStorage } from "@/infrastructure/storage/ride-progress-storage";
+import { consumeRideHandoff, peekRideHandoff, rideHandoffPreview } from "@/infrastructure/storage/ride-handoff-marker";
 import { createMapLibreHost } from "@/infrastructure/map/maplibre/host";
 import { createHttpPlacesSource } from "@/infrastructure/places/http-places-source";
 import { createHttpMapLayersSource } from "@/infrastructure/map-layers/http-map-layers-source";
@@ -169,6 +171,7 @@ export function RideClient({
   // same HTTP client the planner calls: which upstream answers is a server
   // concern, and an unavailable one is one quiet line in the sheet.
   const placeSearch = useMemo(() => createHttpPlaceSearch(), []);
+  const listen = useMemo(() => nativeListen(), []);
   const discoverSource = useMemo(
     () => createHttpDiscoverSource({ basePath: assetBasePath }),
     [assetBasePath],
@@ -206,6 +209,10 @@ export function RideClient({
     return answer;
   }, [crashMotion]);
   const pointer = useMemo(() => createLocalStorageRideFocusPointer(), []);
+  const [openingLine, setOpeningLine] = useState(() => {
+    const hint = pointer.read();
+    return hint.status === "found" ? rideHandoffPreview(hint.pointer.sessionId) : null;
+  });
   const homeLocation = useMemo(() => createHomeLocationStorage(), []);
   const localRoads = useMemo(() => recapRoads(), []);
   const { store, rides, library, milesFor, activitySync, safety } = useMemo(() => {
@@ -290,7 +297,9 @@ export function RideClient({
     const surfaceVoiceFor = createSurfaceVoiceCache(() => riderSettings.read().units);
     const curveVoiceFor = createCurveVoiceCache(() => riderSettings.read().units);
     const glareVoiceFor = createGlareVoiceCache();
+    const progressMemory = createRideProgressStorage();
     const store = createRideFocusStore({
+      progressMemory,
       controller: sessions,
       announceOpportunity: sayAside,
       feelOpportunity: (kind) => haptic(kind === "opportunity" ? "medium" : "success"),
@@ -315,6 +324,10 @@ export function RideClient({
         geometry,
         provider: createClientRouteCandidateProvider(),
       }),
+      readRideStops: async (rideId) => {
+        const loaded = await rides.loadRide(rideId);
+        return loaded !== null && loaded.ok ? loaded.document.intent.stops : null;
+      },
       // Its own provider: looking ahead must never cancel a reroute.
       waysOff: createWaysOff({ rides, geometry, provider: createClientRouteCandidateProvider() }),
       // Free Ride offers (#14): shared routes within a ride of here.
@@ -414,6 +427,7 @@ export function RideClient({
         const navigationEngine = createRideNavigationEngine({
           session: sessions,
           routeStartsHere,
+          progressMemory,
           ...(speech === undefined ? {} : { speech }),
           ...(announceSurface === undefined ? {} : { surfaceVoice: announceSurface }),
           route,
@@ -562,6 +576,7 @@ export function RideClient({
       await store.getState().start(parameters.get("record") !== "1" && peekRideHandoff());
       if (cancelled) return;
       consumeRideHandoff();
+      setOpeningLine(null);
       if (parameters.get("record") !== "1") return;
       const rideIdValue = parameters.get("rideId");
       const revisionText = parameters.get("revision");
@@ -603,12 +618,14 @@ export function RideClient({
   return (
     <>
     <RideFocus
+      openingLine={openingLine}
       store={store}
       mapHostFactory={hostFactory}
       basemap={basemap}
       placesSource={placesSource}
       mapLayersSource={mapLayersSource}
       placeSearch={placeSearch}
+      listen={listen}
       usableRangeMiles={usableFuelRange}
       ridePacks={ridePacks}
       readKeptRoad={readKeptRoad}

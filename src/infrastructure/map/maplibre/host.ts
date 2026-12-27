@@ -55,6 +55,7 @@
 
 import { getActivityMode, subscribeActivityMode } from "@/application/map/activity-mode";
 import { solarPositionAt, type SolarPosition } from "@/application/map/solar-position";
+import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 import { FLYOVER_PITCH, FLYOVER_ZOOM, flyoverDurationMs, flyoverFrame, flyoverPath, turnToward } from "@/application/map/flyover";
 import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection } from "./info-layers";
@@ -127,12 +128,13 @@ import {
   sketchFeatureCollection,
 } from "@/infrastructure/map/maplibre/geojson";
 import { createPlacePillImages, type PlacePillImage } from "@/infrastructure/map/maplibre/place-images";
+import { createPuckMarker, type PuckMarker } from "./puck-marker";
 import { createPuckImage } from "@/infrastructure/map/maplibre/puck-image";
 import { scaleOpacity } from "@/infrastructure/map/maplibre/scale-opacity";
 import { type RoadOpacityEntry, basemapRoadChanges, basemapRoadOpacityFactor, rideFocusChanges } from "@/infrastructure/map/maplibre/ride-focus-dim";
 import { routeLineAnchorId, routeLineBelowRoads } from "@/infrastructure/map/maplibre/route-anchor";
 import { createSearchPinImages, createSelectedPlaceLabel, searchLabelImageId, searchLabelName } from "@/infrastructure/map/maplibre/search-pin-images";
-import { createMarkerImages, createRouteArrowImage, type RouteArrowTone } from "@/infrastructure/map/maplibre/marker-images";
+import { createMarkerImages, createRouteArrowImage, ROUTE_ARROW_IMAGE_ID, type RouteArrowTone } from "@/infrastructure/map/maplibre/marker-images";
 import { createWindArrowImages } from "@/infrastructure/map/maplibre/wind-arrow-image";
 import { planSceneSync, type SceneFingerprints } from "@/infrastructure/map/maplibre/scene-diff";
 import {
@@ -194,10 +196,27 @@ const FIT_DURATION_MS = 450;
  * under reduced motion.
  */
 const CONTROL_CAMERA_DURATION_MS = 220;
-/** One fix a second: the follow camera glides from one to the next. */
-const FOLLOW_DURATION_MS = 950;
-/** Where the rider sits in the open map, from its top: low, to show the road ahead. */
-const FOLLOW_RIDER_HEIGHT = 0.78;
+/**
+ * One fix a second, more or less: the arrow and the camera glide from one to the
+ * next, on one clock. A glide outlasts the wait for the next fix, so the map never
+ * comes to a stop in between (it did, once a second, while a glide took 950 ms).
+ */
+const GLIDE_STRETCH = 1.2;
+const GLIDE_FIRST_MS = 1_200;
+const GLIDE_LEAST_MS = 400;
+const GLIDE_MOST_MS = 2_400;
+/** Farther than this is another place (a tunnel, a phone that slept), not a stretch to glide along. */
+const GLIDE_FAR_METERS = 250;
+/** Only a column beside the map moves the rider off its middle; the round buttons do not. */
+const SIDE_COLUMN_SHARE = 0.3;
+/** The longest a ride's opening veil waits for the rider's own spot on the map to be drawn. */
+const OPEN_ON_FOLLOW_MAX_MS = 8_000;
+/**
+ * How far the rider stands above the bottom controls, as a share of the map over
+ * them. The card at the top does not count: it grows and shrinks through a ride,
+ * and the arrow used to slide with it.
+ */
+const FOLLOW_RIDER_RISE = 0.17;
 /** How often a following camera reports its viewport to what loads for it. */
 const FOLLOW_VIEWPORT_MS = 8_000;
 /** A press that moves this far over a following map is the rider panning. */
@@ -349,6 +368,14 @@ export const TILE_STARVATION_MS = 8_000;
  */
 export const MAX_AUTOMATIC_RETRIES = 1;
 
+/**
+ * A map that drew for this long was working: losing it then is a new failure,
+ * with its own unattended recovery. On a long ride the phone may take the
+ * graphics back more than once, and nobody presses "Retry map" in gloves. One
+ * that keeps failing sooner than this still stops and says so.
+ */
+export const RECOVERED_AFTER_MS = 60_000;
+
 /** Minimal structural views of the MapLibre API this adapter uses. */
 interface MapLibreLayerSpec {
   readonly id: string;
@@ -361,6 +388,9 @@ const SATELLITE_ID = "og-satellite";
 const RADAR_TILE_SOURCE_ID = "ogv-radar-tiles";
 
 interface MapLibreMap {
+  resize?(): void;
+  triggerRepaint?(): void;
+  loaded?(): boolean;
   getCanvas(): HTMLCanvasElement;
   getCanvasContainer(): HTMLElement;
   getBounds(): { toArray(): readonly (readonly [number, number])[] };
@@ -976,8 +1006,14 @@ export async function createMapLibreHost(
   }
   /** The published load health; `loading` until an attempt says otherwise. */
   let status: MapLoadStatus = { state: "loading", reason: null };
-  /** Unattended recoveries spent by this host: one, ever (4.0s). */
+  /** Unattended recoveries per load (4.0s). */
   let automaticRetries = 0;
+  /** When the attempt on screen first drew, for {@link RECOVERED_AFTER_MS}. */
+  let painted: { readonly by: HostAttempt; readonly at: number } | null = null;
+  let lostInBackground: HostAttempt | null = null;
+  /** The veil is waiting for the first follow frame ({@link MapHostOptions.openOnFollow}). */
+  let openingOnFollow = options.openOnFollow === true;
+  const openingTimer = openingOnFollow ? setTimeout(() => showOpeningMap(), OPEN_ON_FOLLOW_MAX_MS) : null;
   /** The renderer attempt currently mounted, or `null` while booting or failed. */
   let attempt: HostAttempt | null = null;
   /** The imported renderer module; `null` until — or unless — it arrives. */
@@ -1537,6 +1573,7 @@ export async function createMapLibreHost(
     palette = readMapPalette(container);
     placePillImages = createPlacePillImages(palette);
     puckImage = createPuckImage(palette);
+    marker?.paint(palette);
     windArrowImages = createWindArrowImages(palette);
     const themed: readonly { readonly id: string; readonly data: PlacePillImage["data"]; readonly options: unknown }[] = [
       ...placePillImages,
@@ -1666,10 +1703,12 @@ export async function createMapLibreHost(
     // on Night contrast. Without the image the route still draws, just without
     // arrows — the line itself is never withheld for a missing decoration.
     const arrowTone: RouteArrowTone = basemapLook === "night" ? "night" : "day";
-    const arrowImage = createRouteArrowImage(palette, arrowTone);
-    const arrowPresent = map.hasImage(arrowImage.id);
+    const arrowPresent = map.hasImage(ROUTE_ARROW_IMAGE_ID);
     let arrowReady = arrowPresent && arrowToneDrawn === arrowTone;
-    if (arrowPresent && !arrowReady) {
+    // Drawn pixel by pixel, and this runs on every fix of a ride: only when the
+    // map does not already hold the right one.
+    const arrowImage = arrowReady ? null : createRouteArrowImage(palette, arrowTone);
+    if (arrowPresent && arrowImage !== null) {
       try {
         // A style reset drops images, but a switch between the Day and Night
         // looks does not always: replace the one already there rather than
@@ -1686,7 +1725,7 @@ export async function createMapLibreHost(
         arrowReady = false;
       }
     }
-    if (!arrowReady) {
+    if (!arrowReady && arrowImage !== null) {
       try {
         map.addImage(arrowImage.id, arrowImage.data, arrowImage.options as PlacePillImage["options"]);
         arrowReady = true;
@@ -2238,6 +2277,111 @@ export async function createMapLibreHost(
     applySatelliteRoads(map);
   }
 
+  /** The step from one fix to the next that the arrow and the camera are both in. */
+  let glide: { readonly to: Coordinate; readonly startedAt: number; readonly ms: number } | null = null;
+
+  /** How long to take to `to`. The first of the two to ask starts the clock, the other joins it. */
+  function glideFor(to: Coordinate): number {
+    const at = performance.now();
+    if (glide !== null && glide.to.lat === to.lat && glide.to.lon === to.lon) {
+      return Math.max(GLIDE_LEAST_MS, glide.startedAt + glide.ms - at);
+    }
+    const wait = glide === null ? null : at - glide.startedAt;
+    // A long wait is a stop, not a slow phone: the next glide is an ordinary one.
+    const ms = wait === null || wait > GLIDE_MOST_MS ? GLIDE_FIRST_MS : Math.max(GLIDE_LEAST_MS, wait * GLIDE_STRETCH);
+    glide = { to, startedAt: at, ms };
+    return ms;
+  }
+
+  type PuckSpot = NonNullable<MapScene["riderPosition"]>;
+  /** The arrow over the map, and the step it is in: from one fix to the next, on the camera's clock. */
+  let marker: PuckMarker | null = null;
+  let puckStep: { readonly from: PuckSpot; readonly to: PuckSpot; readonly turn: number; readonly startedAt: number; readonly ms: number } | null = null;
+  /** Where the arrow last stood: what the next step starts from, as the camera starts from its last frame. */
+  let puckDrawn: PuckSpot | null = null;
+  let puckFrame: number | null = null;
+
+  function stopPuck(): void {
+    if (puckFrame !== null) cancelAnimationFrame(puckFrame);
+    puckFrame = null;
+  }
+
+  /**
+   * Starts a step from the last thing drawn, not from where the clock says the
+   * arrow should be by now: a new fix keeps the phone busy for some frames, and
+   * the camera loses that time too.
+   */
+  function stepPuck(to: PuckSpot, ms: number): void {
+    const from = puckDrawn ?? to;
+    puckStep = { from, to, turn: (((to.heading ?? 0) - (from.heading ?? 0) + 540) % 360) - 180, startedAt: performance.now(), ms };
+  }
+
+  function puckNow(): PuckSpot | null {
+    if (puckStep === null) return null;
+    const { from, to, turn, startedAt, ms } = puckStep;
+    const part = ms === 0 ? 1 : Math.min(1, (performance.now() - startedAt) / ms);
+    if (part === 1) return to;
+    return {
+      ...to,
+      coordinate: {
+        lat: from.coordinate.lat + (to.coordinate.lat - from.coordinate.lat) * part,
+        lon: from.coordinate.lon + (to.coordinate.lon - from.coordinate.lon) * part,
+      },
+      heading: ((from.heading ?? 0) + turn * part + 360) % 360,
+    };
+  }
+
+  /** Puts the arrow where the rider is on the map as it stands this very frame. */
+  function placePuck(): void {
+    const spot = puckNow();
+    const map = attempt?.map;
+    if (marker === null || spot === null || map === undefined) return;
+    puckDrawn = spot;
+    const { lon, lat } = spot.coordinate;
+    const [southWest, northEast] = map.getBounds().toArray();
+    // A tilted map also has an answer for what is behind it.
+    if (southWest === undefined || northEast === undefined || lon < southWest[0] || lon > northEast[0] || lat < southWest[1] || lat > northEast[1]) {
+      marker.hide();
+      return;
+    }
+    marker.place({ ...map.project([lon, lat]), turn: (spot.heading ?? 0) - (map.getBearing?.() ?? 0), pitch: map.getPitch?.() ?? 0, strong: spot.confidence === "good" });
+  }
+
+  /** Riding, with a direction: the arrow lies over the map. Anything else is the map's own dot. */
+  function arrowOverMap({ mode, riderPosition }: MapScene): boolean {
+    return mode === "ride" && riderPosition != null && riderPosition.heading != null && riderPosition.confidence !== "stale";
+  }
+
+  function syncPuck(current: HostAttempt, scene: MapScene): void {
+    stopPuck();
+    const target = scene.riderPosition ?? null;
+    const pinned = arrowOverMap(scene);
+    current.map.getSource(MAP_SOURCE_IDS.riderPosition)?.setData(riderPositionFeatureCollection(scene, pinned));
+    if (target === null || !pinned) {
+      puckStep = null;
+      puckDrawn = null;
+      marker?.hide();
+      return;
+    }
+    if (marker === null) {
+      marker = createPuckMarker(current.map.getCanvasContainer());
+      marker.paint(palette);
+    }
+    const glides = puckDrawn !== null && latestFollow !== null && !openingOnFollow && options.reducedMotion !== true
+      && typeof requestAnimationFrame === "function" && document.visibilityState !== "hidden"
+      && haversine(puckDrawn.coordinate, target.coordinate) <= GLIDE_FAR_METERS;
+    stepPuck(target, glides ? glideFor(target.coordinate) : 0);
+    placePuck();
+    if (!glides) return;
+    const step = (): void => {
+      puckFrame = null;
+      if (disposed || attempt !== current || puckStep === null) return;
+      placePuck();
+      if (performance.now() - puckStep.startedAt < puckStep.ms) puckFrame = requestAnimationFrame(step);
+    };
+    puckFrame = requestAnimationFrame(step);
+  }
+
   function syncScene(current: HostAttempt, scene: MapScene): void {
     syncRideDeclutter(current, scene.mode === "ride");
     const plan = planSceneSync(current.fingerprints, scene);
@@ -2261,7 +2405,6 @@ export async function createMapLibreHost(
       [MAP_SOURCE_IDS.sketch, plan.sketch],
       [MAP_SOURCE_IDS.sketchDraft, plan.sketchDraft],
       [MAP_SOURCE_IDS.changedSpan, plan.changedSpan],
-      [MAP_SOURCE_IDS.riderPosition, plan.riderPosition],
       [MAP_SOURCE_IDS.places, plan.places],
       [MAP_SOURCE_IDS.infoLayers, plan.infoLayers],
       [MAP_SOURCE_IDS.scrubMarker, plan.scrubMarker],
@@ -2270,6 +2413,8 @@ export async function createMapLibreHost(
       if (!changed) continue;
       current.map.getSource(sourceId)?.setData(sourceData(sourceId, scene));
     }
+    // A ride that starts or ends changes the mark without a new fix.
+    if (plan.riderPosition || arrowOverMap(scene) !== (puckStep !== null)) syncPuck(current, scene);
     syncTrafficFlow(current.map, scene.infoLayers?.trafficFlowTiles ?? null);
     syncUsgsTopo(current.map, scene.infoLayers?.usgsTopoTiles ?? null);
     syncRadarTiles(current.map, scene.infoLayers?.radarTiles ?? null);
@@ -2992,7 +3137,8 @@ export async function createMapLibreHost(
     const clamped = clampToMap(measuredInsets);
     if (latestFollow !== null) {
       latestFollow = { camera: latestFollow.camera, insets: clamped };
-      runFollow(current, latestFollow.camera, clamped, false);
+      // The turn card grew or shrank: move over to the new spot, on the clock of the glide under way.
+      runFollow(current, latestFollow.camera, clamped, !openingOnFollow && glide !== null);
     } else if (latestFit !== null) {
       latestFit = { extent: latestFit.extent, insets: clamped };
       attributionOffset = clamped.bottom;
@@ -3035,17 +3181,24 @@ export async function createMapLibreHost(
     followTilted = true;
     const width = container.clientWidth;
     const height = container.clientHeight;
-    const openWidth = Math.max(1, width - followInsets.left - followInsets.right);
+    const column = (inset: number): number => (inset > width * SIDE_COLUMN_SHARE ? inset : 0);
+    const left = column(followInsets.left);
+    const openWidth = Math.max(1, width - left - column(followInsets.right));
     const openHeight = Math.max(1, height - followInsets.top - followInsets.bottom);
-    const x = followInsets.left + openWidth / 2 - width / 2;
-    const y = followInsets.top + openHeight * FOLLOW_RIDER_HEIGHT - height / 2;
+    const x = left + openWidth / 2 - width / 2;
+    const floor = height - followInsets.bottom;
+    // A card that fills the screen still leaves the rider in the lower half of what is open.
+    const y = Math.max(floor - floor * FOLLOW_RIDER_RISE, followInsets.top + openHeight / 2) - height / 2;
+    const duration = !animate || options.reducedMotion === true ? 0 : glideFor(camera.center);
+    // The camera starts from its last frame at this moment, so the arrow does too.
+    if (puckStep !== null && puckStep.ms > 0 && puckStep.to.coordinate.lat === camera.center.lat && puckStep.to.coordinate.lon === camera.center.lon) stepPuck(puckStep.to, duration);
     current.map.easeTo({
       center: [camera.center.lon, camera.center.lat],
       zoom: camera.zoom,
       pitch: camera.pitch,
       ...(camera.bearing === null ? {} : { bearing: camera.bearing }),
       offset: [Math.round(x), Math.round(y)],
-      duration: !animate || options.reducedMotion === true ? 0 : FOLLOW_DURATION_MS,
+      duration,
       easing: (t: number): number => t,
       essential: true,
     });
@@ -3061,6 +3214,11 @@ export async function createMapLibreHost(
    */
   function teardownAttempt(current: HostAttempt | null): void {
     if (current === null) return;
+    stopPuck();
+    puckStep = null;
+    puckDrawn = null;
+    marker?.remove();
+    marker = null;
     // The arrows' drift loop belongs to this renderer: stop it before the map goes.
     stopWindDrift(null);
     for (const [setup, cleanup] of overlays) {
@@ -3098,6 +3256,8 @@ export async function createMapLibreHost(
     current.map.off("moveend", onMoveEnd);
     for (const event of ["zoomend", "rotateend", "pitchend"]) current.map.off(event, onGestureEnd);
     current.map.off("move", onCameraMove);
+    current.map.off("move", placePuck);
+    current.map.off("resize", placePuck);
     current.map.off("resize", onMapResize);
     current.map.off("error", onMapError);
     current.map.off("sourcedata", onSourceData);
@@ -3263,8 +3423,24 @@ export async function createMapLibreHost(
   }
 
   function markPainted(current: HostAttempt): void {
-    if (disposed || attempt !== current) return;
+    if (disposed || attempt !== current || current === lostInBackground || openingOnFollow) return;
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "true");
+    if (painted?.by !== current) painted = { by: current, at: Date.now() };
+  }
+
+  function showOpeningMap(): void {
+    if (!openingOnFollow) return;
+    openingOnFollow = false;
+    if (openingTimer !== null) clearTimeout(openingTimer);
+    // A map with nothing drawn yet keeps the ordinary veil and its ordinary end.
+    if (attempt !== null && status.state === "ready") markPainted(attempt);
+  }
+
+  /** The follow frame's own tiles and the ride's line are in: the ride can open on it. */
+  function onRender(): void {
+    const current = attempt;
+    if (!openingOnFollow || current === null || !current.styleReady || latestFollow === null) return;
+    if (current.map.loaded?.() === true) showOpeningMap();
   }
 
   /** Renderer data arrived: a tile, a source update, or a settled map. */
@@ -3318,8 +3494,34 @@ export async function createMapLibreHost(
    * fresh context is built in a fresh child, never a revived one.
    */
   function onContextLost(): void {
-    if (disposed) return;
+    if (disposed || attempt === null || lostInBackground === attempt) return;
+    const drawn = container.getAttribute(MAP_PAINTED_ATTRIBUTE) === "true" && status.state === "ready";
+    container.setAttribute(MAP_PAINTED_ATTRIBUTE, "false");
+    if (document.visibilityState === "hidden") {
+      // iOS can reclaim WebGL while the ride keeps recording. A new canvas
+      // cannot draw in the background and may itself be reclaimed there.
+      lostInBackground = attempt;
+      clearWatchdog(attempt);
+      // A separate suspension after a successful paint is a new loss.
+      // A failed replacement still gets no further automatic attempts.
+      if (drawn) automaticRetries = 0;
+      return;
+    }
+    if (drawn && painted?.by === attempt && Date.now() - painted.at >= RECOVERED_AFTER_MS) automaticRetries = 0;
     failAttempt("context-lost");
+  }
+
+  function onVisibilityChange(): void {
+    if (disposed || document.visibilityState !== "visible" || attempt === null) return;
+    if (lostInBackground === attempt) {
+      lostInBackground = null;
+      failAttempt("context-lost");
+      return;
+    }
+    // WebKit can discard the displayed frame without losing the context.
+    // Keep the existing camera, tiles and ride when the canvas is intact.
+    attempt.map.resize?.();
+    attempt.map.triggerRepaint?.();
   }
 
   /** Rebuilds the map on the token-free basemap after Mapbox refused a request. */
@@ -3516,6 +3718,7 @@ export async function createMapLibreHost(
     // A new renderer has painted nothing yet.
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "false");
     if (disposed) return;
+    lostInBackground = null;
     const replacing = attempt !== null;
     teardownAttempt(attempt);
     attempt = null;
@@ -3634,6 +3837,8 @@ export async function createMapLibreHost(
     // it moves, not only when it settles: a rotation the rider is dragging must
     // be visible under the finger doing it (05 §9).
     map.on("move", onCameraMove);
+    map.on("move", placePuck);
+    map.on("resize", placePuck);
     map.on("resize", onMapResize);
     // The renderer's asynchronous failures (worker, style, source, tile) arrive
     // here and nowhere else. Without this listener a worker 404 leaves
@@ -3645,6 +3850,7 @@ export async function createMapLibreHost(
     map.on("sourcedata", onSourceData);
     map.on("sourcedataloading", onSourceLoading);
     map.on("idle", onIdle);
+    map.on("render", onRender);
     // A lost context is a failed renderer, not a working one (4.0s).
     map.on("webglcontextlost", onContextLost);
   }
@@ -3722,8 +3928,11 @@ export async function createMapLibreHost(
       latestFollow = { camera, insets: clamped };
       const current = attempt;
       if (current === null || !current.styleReady) return;
-      runFollow(current, camera, clamped, true);
+      // Behind the veil there is nothing to glide across: go straight there.
+      runFollow(current, camera, clamped, !openingOnFollow);
     },
+
+    showOpeningMap,
 
     dispatch(event: InteractionEvent): void {
       if (disposed) return;
@@ -4001,7 +4210,9 @@ export async function createMapLibreHost(
       cameraListeners.clear();
       errorListeners.clear();
       statusListeners.clear();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("offline", onDeviceOffline);
+      if (openingTimer !== null) clearTimeout(openingTimer);
       signalWatch.dispose();
       const current = attempt;
       attempt = null;
@@ -4042,6 +4253,7 @@ export async function createMapLibreHost(
   }
   // Connectivity is a live fact, not a start-up one: the map is built once and
   // has to survive the signal disappearing underneath it.
+  document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("offline", onDeviceOffline);
   // Two independent StrictMode creates can both be past the first claim sweep;
   // sweeping again after the await keeps "one host per container" true whichever

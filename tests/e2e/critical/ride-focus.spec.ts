@@ -73,6 +73,8 @@ async function rideMapReady(page: import("@playwright/test").Page): Promise<void
 
 /** Taps Resume when the ride is paused; right after Start ride it is already running. */
 async function resumeIfPaused(page: import("@playwright/test").Page): Promise<void> {
+  // The map is up before the ride is: wait for the ride's own controls.
+  await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
   const resume = page.getByTestId("ride-resume");
   if ((await resume.count()) > 0) await resume.click();
 }
@@ -80,8 +82,7 @@ async function resumeIfPaused(page: import("@playwright/test").Page): Promise<vo
 /** Resumes the ride, then waits for the fixture's first fix. */
 async function resumeAndFix(page: import("@playwright/test").Page): Promise<void> {
   // Right after Start ride the ride is already running; after a reload it waits.
-  const resume = page.getByTestId("ride-resume");
-  if ((await resume.count()) > 0) await resume.click();
+  await resumeIfPaused(page);
   await openRideSheet(page);
   await expect(page.getByTestId("ride-pause")).toBeVisible();
   await expectDrawnScene(page, { position: "good" });
@@ -273,7 +274,8 @@ test.describe("ride focus", () => {
     await expect(page.getByTestId("ride-gps")).toHaveAttribute("data-tone", "degraded");
   });
 
-  test("states denied location and keeps the ride controls available", async ({ page, context }) => {
+  test("states denied location and keeps the ride controls available", async ({ page, context, browserName }) => {
+    test.skip(browserName === "webkit", "this browser cannot take location away while a page is open");
     await context.grantPermissions([], { origin: new URL(page.url()).origin });
     await resumeIfPaused(page);
 

@@ -10,7 +10,7 @@ import { authorRoadSpan, removeRoadSpanCommand } from "@/application/planner/roa
 import { MAX_PROVIDER_SPAN_ANCHORS } from "@/application/planner/route-provider";
 import { clockWords, leavesLater, leaveWords } from "@/application/planner/leave-time";
 import { goesAlong, runsAgainst } from "@/application/planner/other-way";
-import { RIDE_HOURS, ROAD_TASTES, tasteOf } from "@/application/planner/ride-set";
+import { RIDE_HOURS, ROAD_TASTES, tasteOf, type RoadTaste } from "@/application/planner/ride-set";
 import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertion";
 import { haversine } from "@/domain/geometry/analysis";
 import type { RideCommand, RideCommandResult } from "@/domain/ride/commands";
@@ -18,6 +18,7 @@ import type { RoadSpanId, StopId } from "@/domain/ride/ids";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { Coordinate, DepartureIntent, LoopHeading, RideDocument, StopPoint } from "@/domain/ride/types";
 import type { RideAsk } from "@/ui/next/AskPanel";
+import { isPlainRide } from "@/ui/stores/last-open";
 import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
 import type { PlanningSessionStore } from "@/ui/stores/planning-session-store";
 import {
@@ -175,10 +176,12 @@ export function useRideAsk(input: {
   readonly riding: () => Promise<boolean>;
   /** The ride from last time, if any, is back. */
   readonly settled: boolean;
+  /** The ride that came back is from more than a day ago, and nobody asked for it. */
+  readonly leftBehind: boolean;
   /** Startup has settled and this ride has no answer, plan or error of its own. */
   readonly idle: boolean;
 }) {
-  const { document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled, idle } = input;
+  const { document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled, leftBehind, idle } = input;
   const [locating, setLocating] = useState(false);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -275,6 +278,7 @@ export function useRideAsk(input: {
     run((current) => surfacePreferenceCommand(current, taste.surface));
     run((current) => loopHeadingCommand(current, heading));
     run((current) => departureCommand(current, departureAt(wanted.leaveAt)));
+    if (wanted.noTolls === true) run((current) => tollPolicyCommand(current, true));
     if (along !== undefined && anchors !== undefined && geometryStore !== undefined) {
       const before = keptIn(rideDocumentStore.getState().document.intent);
       if (before !== null) run((current) => removeRoadSpanCommand(current, before.id));
@@ -287,7 +291,7 @@ export function useRideAsk(input: {
   }, [rideDocumentStore, geometryStore, leaveOpenRide, locate, recorder, begin]);
 
   /** "Go to a place", or to a spot on the map: the way there from the rider, planned at once. */
-  const goTo = useCallback(async (place: PlaceMatch | Coordinate): Promise<void> => {
+  const goTo = useCallback(async (place: PlaceMatch | Coordinate, said?: { readonly taste?: RoadTaste | undefined; readonly leaveAt: string | null; readonly noTolls?: true | undefined }): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { revision } = rideDocumentStore.getState().document;
@@ -301,6 +305,14 @@ export function useRideAsk(input: {
     run((current) => ("lon" in place
       ? { ...directionsCommand(current, { coordinate: place, label: "", provider: "map" }, fix), finish: placeFinishCommand(current, place).point } as RideCommand
       : directionsCommand(current, { ...place, placeId: place.id }, fix)));
+    // What was said with the place ("the curvy way, leaving at nine") is part of the same step.
+    if (said?.taste !== undefined) {
+      const { roadCharacter, surface } = ROAD_TASTES[said.taste];
+      run((current) => roadCharacterCommand(current, roadCharacter));
+      run((current) => surfacePreferenceCommand(current, surface));
+    }
+    if (said !== undefined) run((current) => departureCommand(current, departureAt(said.leaveAt)));
+    if (said?.noTolls === true) run((current) => tollPolicyCommand(current, true));
     done();
     // The way to a place has its own arrival, and no loop to be back from.
     setHomeBy(String(rideDocumentStore.getState().document.rideId), null);
@@ -346,7 +358,7 @@ export function useRideAsk(input: {
   }, [leaveOpenRide, recorder, begin, rideDocumentStore]);
 
   /** `ride` is the ride on the screen: turned round since, the way it was before this stop is turned round with it. */
-  const removeStop = useCallback(async (stopId: StopId, ride: readonly Coordinate[]): Promise<void> => {
+  const removeStop = useCallback(async (stopId: StopId, ride: readonly Coordinate[], more: readonly StopId[] = []): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { run, done } = recorder();
@@ -354,6 +366,7 @@ export function useRideAsk(input: {
     const held = without.current.get(leaving[0]!);
     const line = held !== undefined && runsAgainst(held, ride) ? [...held].reverse() : held;
     for (const id of leaving) run((current) => removeStopCommand(current, id));
+    for (const id of more) if (rideDocumentStore.getState().document.intent.stops.some((stop) => stop.id === id)) run((current) => removeStopCommand(current, id));
     done(line !== undefined);
     // The way to this stop is part of the ride as it was before every later one.
     const at = [...without.current.keys()].indexOf(leaving[0]!);
@@ -455,11 +468,26 @@ export function useRideAsk(input: {
     void begin();
   }, [leaveOpenRide, recorder, begin]);
 
+  /** The same trip on another kind of road ("make it twistier"), with its places as they are. */
+  const changeRoads = useCallback(async (taste: RoadTaste, noTolls: boolean): Promise<void> => {
+    setFailure(null);
+    await leaveOpenRide();
+    const { run, done } = recorder();
+    run((current) => roadCharacterCommand(current, ROAD_TASTES[taste].roadCharacter));
+    run((current) => surfacePreferenceCommand(current, ROAD_TASTES[taste].surface));
+    if (noTolls) run((current) => tollPolicyCommand(current, true));
+    done(true);
+    void begin();
+  }, [leaveOpenRide, recorder, begin]);
+
   const goBack = useCallback((): void => {
     if (replaced === null) return;
     setFailure(null);
     restore(replaced);
   }, [replaced, restore]);
+
+  /** The rider does not want the ride before this one: the way back to it goes. */
+  const dropBack = useCallback((): void => setReplaced(null), []);
 
   /** Where the rider is, when that is far from where last time's loops start. */
   const movedTo = useCallback(async (): Promise<Fix | null> => {
@@ -472,33 +500,35 @@ export function useRideAsk(input: {
 
   // Opening on rides: once the phone knows where it is (it never asks for
   // location by itself), the first set is planned without a tap.
-  const opened = useRef(false);
+  // Each of these is once per ride: the ride from last time arrives after this screen does.
+  const { rideId } = document;
+  const opened = useRef<string | null>(null);
   const ready = idle && document.intent.start !== null && isBlank(document);
   // Before the paint, so the button that asks for rides never shows in between.
   useLayoutEffect(() => {
-    if (!ready || opened.current) return;
-    opened.current = true;
+    if (!ready || opened.current === rideId) return;
+    opened.current = rideId;
     setAsking(true);
     const patience = new Promise<null>((resolve) => { setTimeout(() => resolve(null), MOVED_WAIT_MS); });
     void Promise.race([movedTo(), patience])
       .then((fix) => ask(askAgain(rideDocumentStore.getState().document), "any", fix ?? undefined))
       .finally(() => setAsking(false));
-  }, [ready, ask, movedTo, rideDocumentStore]);
+  }, [ready, rideId, ask, movedTo, rideDocumentStore]);
 
   // Last time's loops are shown at once. A rider who has gone somewhere else since gets new ones
   // from there, unless they have already done something with these or are riding one.
-  const checked = useRef(false);
+  const checked = useRef<string | null>(null);
   useEffect(() => {
-    if (!settled || checked.current) return;
-    checked.current = true;
-    if (opened.current) return;
+    if (!settled || checked.current === rideId) return;
+    checked.current = rideId;
+    if (opened.current === rideId) return;
     const { document: before } = rideDocumentStore.getState();
     void movedTo().then(async (fix) => {
       if (fix === null || await riding()) return;
       const { document: current } = rideDocumentStore.getState();
       if (current.rideId === before.rideId && current.revision === before.revision) await ask(askAgain(current), "any", fix);
     });
-  }, [settled, movedTo, riding, ask, rideDocumentStore]);
+  }, [settled, rideId, movedTo, riding, ask, rideDocumentStore]);
 
   /** The X on a ride: back to the plain map. One tap on "Go back to …" undoes it. */
   const close = useCallback(async (name: string): Promise<void> => {
@@ -506,7 +536,7 @@ export function useRideAsk(input: {
     // An answer still on its way must not bring back a ride the rider closed.
     planningSessionStore.getState().cancel();
     await leaveOpenRide();
-    opened.current = true;
+    opened.current = rideDocumentStore.getState().document.rideId;
     const { document: before } = rideDocumentStore.getState();
     const home = homeByOf(String(before.rideId));
     const steps = clearToBlank(rideDocumentStore);
@@ -515,12 +545,30 @@ export function useRideAsk(input: {
     setReplaced(name === "" || steps === 0 ? null : { name, steps, revision: rideDocumentStore.getState().document.revision, from: before.revision, home });
   }, [leaveOpenRide, planningSessionStore, plannerUiStore, rideDocumentStore]);
 
+  // A plain ride from more than a day ago makes room for today's: rides from where the
+  // rider is, or the plain map when the phone cannot say. "Go back to …" still has it.
+  useLayoutEffect(() => {
+    if (!settled || !leftBehind || checked.current === rideId || !isPlainRide(document)) return;
+    checked.current = rideId;
+    opened.current = rideId;
+    setAsking(true);
+    void (async () => {
+      const { revision } = rideDocumentStore.getState().document;
+      if (await riding()) return;
+      const fix = await Promise.race([quietFix(), new Promise<null>((resolve) => { setTimeout(() => resolve(null), MOVED_WAIT_MS); })]);
+      const { document: old } = rideDocumentStore.getState();
+      if (old.rideId !== rideId || old.revision !== revision) return;
+      if (fix?.status === "located") await ask(askAgain(old), "any", fix);
+      else if (isOwn(old)) await close("your last ride");
+    })().finally(() => setAsking(false));
+  }, [settled, leftBehind, rideId, document, riding, quietFix, ask, close, rideDocumentStore]);
+
   const otherWay = useCallback((): void => {
     const { document: current } = rideDocumentStore.getState();
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, rideRoad, removeStop, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, rideWithout, ...(replaced?.revision === document.revision ? { replaced: replaced.name, offRoad: replaced.offRoad ?? null } : { replaced: null, offRoad: null }), otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
+  return { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, dropBack, close, rideWithout, ...(replaced?.revision === document.revision ? { replaced: replaced.name, offRoad: replaced.offRoad ?? null } : { replaced: null, offRoad: null }), otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {

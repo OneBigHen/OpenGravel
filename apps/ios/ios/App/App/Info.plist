@@ -6,6 +6,10 @@
 	<string>OpenGravel uses your location to start rides where you are, guide you turn by turn and record the roads you ride.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>While a ride is recording, OpenGravel keeps following your location with the screen off or another app open, so turn-by-turn guidance and your ride track don't stop.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>When you press the microphone button on a ride, OpenGravel listens for one short request, like "find gas". Nothing is recorded or sent.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Your words are turned into text on this iPhone, so you can ask for gas or the next turn without typing.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>

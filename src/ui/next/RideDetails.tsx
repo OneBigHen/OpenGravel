@@ -23,7 +23,7 @@ import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
 /** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel. */
-export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onKeepDrawing, onShowStretch, onTurnRound, readRides, onTakeHome, backBy, roads }: {
+export function RideDetails({ card, route, document, providers, stops, onAddStop, onFindStop, onRemoveStop, onLeave, leavesAt, asksWhen, onEdit, onDraw, onKeepDrawing, onShowStretch, onTurnRound, readRides, onTakeHome, backBy, roads }: {
   readonly card: RouteCardVm;
   readonly route: PlannerActiveRoute;
   readonly document: RideDocument;
@@ -41,6 +41,8 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   /** A ride with its own places is asked here when it leaves; a loop is asked with the rest of its question. */
   readonly asksWhen: boolean;
   readonly onEdit: () => void;
+  /** A blank map with the pen in hand; Cancel there brings this ride back. */
+  readonly onDraw: () => void;
   /** Takes the pen up again where a drawn ride ends. */
   readonly onKeepDrawing: () => void;
   /** Shows one stretch of the ride on the map. */
@@ -105,7 +107,8 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
         </section>
       )}
       {onFindStop === undefined ? null : <button type="button" className="og-next__row" onClick={onFindStop} data-testid="next-add-stop"><Icon name="pin" />Add a stop</button>}
-      <button type="button" className="og-next__row" onClick={onEdit}><Icon name="draw" />Change stops or draw</button>
+      <button type="button" className="og-next__row" onClick={onDraw} data-testid="next-draw"><Icon name="draw" />Draw a new route</button>
+      <button type="button" className="og-next__row" onClick={onEdit}><Icon name="ride" />Change stops</button>
     </>
   );
 }

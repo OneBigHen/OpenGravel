@@ -55,6 +55,12 @@ const caveats = (way: WayOff, nowMs: number | null): readonly string[] => [
   ...(way.surface !== null && way.surface.unpavedMeters > TRACE_METERS ? [`${formatAway(way.surface.unpavedMeters)} unpaved`] : []),
 ];
 
+/** The way home, as the card and the ride's voice both give it: where to turn, when home, and everything nobody checked. */
+export function homeWords(home: WayOff, context: RoadNewsContext): string {
+  const at = homeAt(home, context);
+  return [`${turnOf(home, "The next way home")} ${inMiles(home.leaveMeters - (context.alongMeters ?? 0))}`, ...(at === null ? [] : [`home ${at}`]), ...caveats(home, context.nowMs)].join(" · ");
+}
+
 /** Why nothing is offered. "None" is only said by a router that looked. */
 const NO_WAY: Readonly<Record<NoWay, string>> = {
   looking: "Looking for a way around…", none: "No way around found", unknown: "Couldn't look for a way around", passed: "The way around is behind you", beyond: "The way around is past the closed road",
@@ -118,12 +124,11 @@ export function useRoadNews({ road, context, say }: { readonly road: RoadAhead; 
       action: "Go around",
     };
   } else if (lateNow && late.minutes >= passedOver.lateMinutes + LATER_MINUTES) {
-    const at = homeAt(home, context);
     news = {
       tone: "late",
       title: `${formatDuration(late.minutes * 60)} late for ${clockWords(late.at)}`,
       reason: null,
-      text: [`${turnOf(home, "The next way home")} ${inMiles(leaveIn(home))}`, ...(at === null ? [] : [`home ${at}`]), ...caveats(home, context.nowMs)].join(" · "),
+      text: homeWords(home, context),
       way: home,
       action: "Home early",
     };

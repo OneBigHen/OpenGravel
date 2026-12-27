@@ -115,15 +115,15 @@ export function SharePanel({ service, source, waypoints, onPhone, onClose }: {
     }
     return "Link removed. It no longer opens this ride.";
   });
-  const saveFile = (): void => {
+  const saveFile = async (): Promise<void> => {
     try {
       const name = title.trim() === "" ? source.title : title.trim();
       const xml = buildPlannedTrackGpx({
         title: name, geometry: source.route.segments.flat(), createdTime: miles ? null : new Date().toISOString(),
         ...(waypoints === undefined ? {} : { waypoints }), ...(source.credit === undefined ? {} : { credit: source.credit }),
       });
-      downloadExport(new TextEncoder().encode(xml), exportFilename(name, "planned-track"));
-      setNote(ends || blur ? "The file is the whole ride, with its exact start and finish." : null);
+      const outcome = await downloadExport(new TextEncoder().encode(xml), exportFilename(name, "planned-track"));
+      setNote(outcome !== "cancelled" && (ends || blur) ? "The file is the whole ride, with its exact start and finish." : null);
     } catch { setNote("The GPX file could not be made."); }
   };
 
@@ -150,7 +150,7 @@ export function SharePanel({ service, source, waypoints, onPhone, onClose }: {
         <p className="og-next__told" role="status" data-testid="next-share-note">{note ?? `Anyone with the link can open ${miles ? "it" : "this ride"} for about six months.`}</p>
         <div className="og-next__also">
           {native ? <button type="button" data-testid="next-share-copy" disabled={busy || snapshot === null} onClick={() => void copy()}><Icon name="link" />Copy link</button> : null}
-          <button type="button" data-testid="next-share-gpx" onClick={saveFile}><Icon name="file" />Save as GPX</button>
+          <button type="button" data-testid="next-share-gpx" onClick={() => void saveFile()}><Icon name="file" />Save as GPX</button>
           {onPhone === undefined ? null : <button type="button" data-testid="next-share-phone" onClick={onPhone}><Icon name="phone" />Send to my phone</button>}
           {made.length === 0 ? null : <button type="button" data-testid="next-share-remove" disabled={busy} onClick={() => void remove()}><Icon name="remove" />Remove link</button>}
           <button type="button" onClick={onClose}><Icon name="back" />Back to the ride</button>

@@ -65,6 +65,8 @@ export interface SaveStatus {
 export interface RestoreStatus {
   readonly state: "idle" | "loading" | "restored" | "corrupt" | "failed";
   readonly message: string | null;
+  /** The rider just asked for this ride; without it, it is the one from last time. */
+  readonly asked?: true;
 }
 
 export interface RideDocumentState {
@@ -80,8 +82,20 @@ export interface RideDocumentState {
   readonly keepMyCopy: () => Promise<void>;
   /** Re-attempts the latest failed checkpoint without pretending export exists. */
   readonly retrySave: () => void;
+  /**
+   * Checks the phone really holds this version of the ride, and saves it again if
+   * not. A ride under way reads the stored copy to reroute or add a stop, so one
+   * that never landed would refuse both for the whole ride.
+   */
+  readonly ensureSaved: () => Promise<void>;
   /** The one mutation entry; wraps the domain reducer and surfaces its result. */
   readonly dispatch: (command: RideCommand) => RideCommandResult;
+  /**
+   * While held, what is stored stays the ride as it was: a page closed with the
+   * pen out reopens on that ride, not on the blank map under the drawing.
+   * Letting go saves whatever the ride is by then.
+   */
+  readonly holdSaving: (held: boolean) => void;
   /**
    * Whole-ride undo (03 §27, 04 §20). It returns the crossed entry's label so the
    * surface can say what it undid, or `null` at the origin. Undo is a move, not a
@@ -179,6 +193,7 @@ export function createRideDocumentStore(
   let checkpointBurstTimer: ReturnType<typeof setTimeout> | null = null;
   let scheduledCheckpoint: CheckpointRequest | null = null;
   let checkpointGeneration = 0;
+  let savingHeld = false;
   let scheduleCheckpoint: ((document: RideDocument) => void) | null = null;
   let flushCheckpoint: ((force?: boolean) => void) | null = null;
   let retryCheckpoint: (() => void) | null = null;
@@ -274,6 +289,16 @@ export function createRideDocumentStore(
       retryCheckpoint?.();
     },
 
+    async ensureSaved(): Promise<void> {
+      if (repository === null) return;
+      const { rideId } = store.getState().document;
+      const stored = await repository.loadRide(rideId).catch(() => null);
+      const { document } = store.getState();
+      if (document.rideId !== rideId) return;
+      if (stored !== null && stored.ok && stored.document.revision >= document.revision) return;
+      retryCheckpoint?.();
+    },
+
     dispatch(command: RideCommand): RideCommandResult {
       const commandWithBike = command.type === "ride.create"
         && command.bike === undefined
@@ -324,6 +349,14 @@ export function createRideDocumentStore(
           break;
       }
       return result;
+    },
+
+    holdSaving(held: boolean): void {
+      if (held === savingHeld) return;
+      // The ride being set aside is stored as it stands before the hold.
+      if (held) flushCheckpoint?.();
+      savingHeld = held;
+      if (!held && scheduledCheckpoint !== null) scheduleCheckpoint?.(get().document);
     },
 
     undo(): HistoryMoveResult {
@@ -527,7 +560,7 @@ export function createRideDocumentStore(
       generation,
       skipConflictRead: false,
     };
-    if (store.getState().conflict !== null) {
+    if (savingHeld || store.getState().conflict !== null) {
       checkpointTimer = null;
       return;
     }
@@ -551,7 +584,7 @@ export function createRideDocumentStore(
   };
 
   flushCheckpoint = (force = false): void => {
-    if (repository === null || store.getState().conflict !== null) return;
+    if (savingHeld || repository === null || store.getState().conflict !== null) return;
     if (!force && !hasOutstandingCheckpoint()) return;
     const document = store.getState().document;
     cancelPendingCheckpoint();
@@ -594,12 +627,13 @@ export function createRideDocumentStore(
     restored: RideDocument,
     pointer: RideDraftPointer,
     message = "Restored your ride",
+    asked = false,
   ): void => {
     baseRevision = restored.revision;
     reconcileBootstrapPointer(pointer);
     setState({
       document: restored,
-      restoreStatus: { state: "restored", message },
+      restoreStatus: { state: "restored", message, ...(asked ? { asked } : {}) },
       planningRestored: false,
     });
     scheduleCheckpoint(restored);
@@ -643,7 +677,7 @@ export function createRideDocumentStore(
             id: "active",
             rideId: asked.document.rideId,
             updatedAt: asked.document.updatedAt,
-          }, options.restoreMessage ?? (title === "" ? "Opened your ride" : `Opened “${title}”`));
+          }, options.restoreMessage ?? (title === "" ? "Opened your ride" : `Opened “${title}”`), true);
           return;
         }
       }

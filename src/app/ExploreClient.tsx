@@ -27,7 +27,9 @@ import { rideThereDocument, type ThingsSpot } from "@/application/explore/ride-t
 import type { RiderOpportunity } from "@/application/discover/rider-opportunities";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { requestApproach } from "@/application/ride-session/approach-request";
+import { pickedDay, saveDayWith, waysFor } from "@/application/ride-session/approach-style";
 import { openCatalogRide, saveCatalogRide } from "@/application/explore/ride-this";
+import { askForStop } from "@/ui/next/add-stop";
 import { ExplorePanel } from "@/ui/explore/ExplorePanel";
 import { RouteDetailSkeleton } from "@/ui/explore/RouteDetailSkeleton";
 import { exploreReturnHref, rememberListPosition } from "@/ui/explore/list-position";
@@ -236,17 +238,20 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
    * planner opens on that line with Start ride already there instead of planning
    * the same ride again. The title is the route's own name.
    */
-  async function openRideFromExplore(entry: CatalogEntry, options: { readonly fromHere?: boolean; readonly fromAfar?: number } = {}): Promise<void> {
+  async function openRideFromExplore(entry: CatalogEntry, options: { readonly fromHere?: boolean; readonly fromAfar?: number; readonly addStop?: boolean } = {}): Promise<void> {
     const garage = garageStorage.read();
-    const opened = await openCatalogRide(entry, library, geometryStore, {
-      bike: snapshotOf(activeGarageBike(garage)),
-    });
+    const bike = snapshotOf(activeGarageBike(garage));
+    const opened = await openCatalogRide(entry, library, geometryStore, { bike });
     // "Ride to the start": the planner starts the ride by itself and the ride
     // screen plans the way there (approach-request.ts).
-    if (options.fromHere === true) requestApproach(String(opened.rideId));
+    // The ways there and back picked on the ride's page ride along (#532, #533).
+    const picked = pickedDay(entry.id, waysFor(bike, options.fromAfar ?? 0));
+    const style = picked === null ? {} : { style: picked.there, ...(picked.back === undefined ? {} : { back: picked.back }) };
+    if (options.fromHere === true) requestApproach(String(opened.rideId), { preview: entry.geometry, ...style });
     // "Ride this" from far away: the rider looks at it on the map first, and
     // Start then routes them to the start instead of asking again.
-    else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar });
+    else if (options.fromAfar !== undefined) requestApproach(String(opened.rideId), { autoStart: false, meters: options.fromAfar, ...style });
+    if (options.addStop === true) askForStop();
     router.push("/");
   }
 
@@ -269,7 +274,8 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   /** Keep a catalog ride in My rides without leaving the page it was read on. */
   async function saveRide(entry: CatalogEntry): Promise<void> {
     const garage = garageStorage.read();
-    await saveCatalogRide(entry, library, { bike: snapshotOf(activeGarageBike(garage)) });
+    const saved = await saveCatalogRide(entry, library, { bike: snapshotOf(activeGarageBike(garage)) });
+    saveDayWith(String(saved.document.rideId), entry.id);
   }
 
   // A route page renders from its own fetch; only the list waits on the catalog.
@@ -293,7 +299,7 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
           variants={detailVariants}
           activeBike={bike}
           bikeLimits={bikeLimits}
-          onUse={(entry, useOptions) => openRideFromExplore(entry, useOptions?.fromAfar === undefined ? {} : { fromAfar: useOptions.fromAfar })}
+          onUse={openRideFromExplore}
           onRideToStart={(entry) => openRideFromExplore(entry, { fromHere: true })}
           onSave={saveRide}
           {...(mapboxToken === undefined ? {} : { mapboxToken })}

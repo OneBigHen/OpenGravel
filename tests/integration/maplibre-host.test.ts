@@ -99,6 +99,7 @@ interface FakeRenderer {
 }
 
 interface FakeMapInstance {
+  triggerRepaint(): void;
   readonly sources: Map<string, Record<string, unknown>>;
   readonly layers: Set<string>;
   readonly images: Set<string>;
@@ -150,6 +151,7 @@ const fake = vi.hoisted((): FakeRenderer => {
   };
 
   class FakeMap implements FakeMapInstance {
+    triggerRepaint = vi.fn();
     readonly sources = new Map<string, Record<string, unknown>>();
     readonly layers = new Set<string>();
     readonly images = new Set<string>();
@@ -2040,6 +2042,208 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
     visibility.mockRestore();
   });
 
+  it("repaints an intact map on return and defers lost contexts until the app is visible", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const element = container();
+    const host = await createMapLibreHost(element, OPTIONS);
+    const change = (value: DocumentVisibilityState) => {
+      visibility.mockReturnValue(value);
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    try {
+      const first = currentMap();
+      first.fire("style.load");
+      first.fire("load");
+      change("hidden");
+      change("visible");
+      expect(first.triggerRepaint).toHaveBeenCalledOnce();
+      expect(fake.state.instances).toHaveLength(1);
+      for (const count of [1, 2]) {
+        change("hidden");
+        currentMap().fire("webglcontextlost");
+        expect(fake.state.instances).toHaveLength(count);
+        expect(element.getAttribute("data-map-painted")).toBe("false");
+        change("visible");
+        expect(fake.state.instances).toHaveLength(count + 1);
+        currentMap().fire("style.load");
+        currentMap().fire("load");
+        expect(element.getAttribute("data-map-painted")).toBe("true");
+      }
+    } finally {
+      host.dispose();
+      visibility.mockRestore();
+    }
+  });
+
+  it("opens a ride on the rider's own spot: the veil stays until that frame is drawn", async () => {
+    const element = container();
+    const host = await createMapLibreHost(element, { ...OPTIONS, openOnFollow: true });
+    const map = currentMap();
+    const loaded = vi.fn(() => false);
+    Object.assign(map, { loaded, easeTo: vi.fn() });
+    map.fire("style.load");
+    map.fire("load");
+    map.fire("idle");
+    expect(element.getAttribute("data-map-painted")).toBe("false");
+    host.followCamera?.({ center: { lat: 40, lon: -75 }, zoom: 16, pitch: 45, bearing: 0 }, { top: 0, right: 0, bottom: 0, left: 0 });
+    // Nothing glides behind the veil.
+    expect((map as unknown as { easeTo: ReturnType<typeof vi.fn> }).easeTo.mock.lastCall?.[0]).toMatchObject({ duration: 0 });
+    map.fire("render");
+    expect(element.getAttribute("data-map-painted")).toBe("false");
+    loaded.mockReturnValue(true);
+    map.fire("render");
+    expect(element.getAttribute("data-map-painted")).toBe("true");
+    host.dispose();
+  });
+
+  describe("following a rider", () => {
+    const at = (lat: number, heading = 0): Partial<MapScene> => ({ mode: "ride", riderPosition: { coordinate: { lat, lon: -75 }, confidence: "good", heading } });
+    const camera = (lat: number) => ({ center: { lat, lon: -75 }, zoom: 16, pitch: 45, bearing: 0 });
+    const INSETS = { top: 100, right: 80, bottom: 120, left: 16 };
+    const following = async () => {
+      vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout", "Date"] });
+      const element = container();
+      Object.defineProperty(element, "clientWidth", { value: 400 });
+      Object.defineProperty(element, "clientHeight", { value: 800 });
+      const host = await createMapLibreHost(element, OPTIONS);
+      const map = currentMap();
+      const easeTo = vi.fn();
+      Object.assign(map, { easeTo });
+      map.fire("style.load");
+      map.fire("load");
+      // North is up the screen: a pixel for every millionth of a degree.
+      const spots: number[] = [];
+      Object.assign(map, {
+        getBounds: () => ({ toArray: () => [[-76, 39], [-74, 41]] }),
+        project: ([, lat]: readonly [number, number]) => { spots.push(lat); return { x: 200, y: (40 - lat) * 1e6 }; },
+      });
+      const arrow = (): HTMLElement | null => element.querySelector<HTMLElement>("[data-rider-arrow]");
+      return { host, map, easeTo, spots, arrow };
+    };
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("keeps the rider on the middle of the screen beside the round buttons, and beside a side column on the middle of what is left", async () => {
+      const { host, easeTo } = await following();
+      host.followCamera?.(camera(40), INSETS);
+      expect(easeTo.mock.lastCall?.[0].offset[0]).toBe(0);
+      host.followCamera?.(camera(40), { ...INSETS, left: 200, right: 0 });
+      expect(easeTo.mock.lastCall?.[0].offset[0]).toBe(100);
+      host.dispose();
+    });
+
+    it("holds the rider at one height while the card at the top grows and shrinks", async () => {
+      const { host, easeTo } = await following();
+      const height = (top: number): number => { host.followCamera?.(camera(40), { ...INSETS, top }); return easeTo.mock.lastCall?.[0].offset[1] as number; };
+      const usual = height(120);
+      expect(height(170)).toBe(usual);
+      expect(height(260)).toBe(usual);
+      // 680 px over the bottom controls, less 17%.
+      expect(usual).toBe(Math.round(680 * 0.83 - 400));
+      // Almost no map left: under the card, never behind it.
+      expect(height(600) + 400).toBeGreaterThan(600);
+      host.dispose();
+    });
+
+    it("moves the arrow with the camera, in small steps that outlast the wait for the next fix", async () => {
+      const { host, easeTo, spots } = await following();
+      host.applyScene(scene(at(40)));
+      host.followCamera?.(camera(40), INSETS);
+      for (let fix = 1; fix <= 4; fix += 1) {
+        vi.advanceTimersByTime(1_000);
+        host.applyScene(scene(at(40 + fix * 0.0002)));
+        host.followCamera?.(camera(40 + fix * 0.0002), INSETS);
+      }
+      expect(easeTo.mock.lastCall?.[0].duration).toBeCloseTo(1_200, -1);
+      vi.advanceTimersByTime(1_000);
+      const steps = spots.slice(1).map((spot, index) => spot - spots[index]!);
+      expect(spots.length).toBeGreaterThan(80);
+      expect(Math.min(...steps)).toBeGreaterThanOrEqual(-1e-9);
+      expect(Math.max(...steps)).toBeLessThan(0.0002 / 10);
+      vi.advanceTimersByTime(1_000);
+      expect(spots.at(-1)).toBeCloseTo(40.0008, 6);
+      host.dispose();
+    });
+
+    it("puts the arrow back under the rider the moment the map moves, and tells the map about each fix once", async () => {
+      const { host, map, arrow } = await following();
+      host.applyScene(scene(at(40, 90)));
+      host.followCamera?.(camera(40), INSETS);
+      expect(arrow()?.style.transform).toBe("translate3d(200px, 0px, 0px)");
+      expect(arrow()?.querySelector("canvas")?.style.transform).toBe("rotate(90deg)");
+      Object.assign(map, { project: () => ({ x: 120, y: 300 }), getBearing: () => 60 });
+      map.fire("move");
+      expect(arrow()?.style.transform).toBe("translate3d(120px, 300px, 0px)");
+      expect(arrow()?.querySelector("canvas")?.style.transform).toBe("rotate(30deg)");
+      vi.advanceTimersByTime(3_000);
+      const told = fake.state.dataWrites.filter((write) => write.source === MAP_SOURCE_IDS.riderPosition && JSON.stringify(write.data).includes("unseen"));
+      expect(told).toHaveLength(1);
+      Object.assign(map, { getBounds: () => ({ toArray: () => [[-74, 41], [-73, 42]] }) });
+      map.fire("move");
+      expect(arrow()?.style.visibility).toBe("hidden");
+      host.dispose();
+      expect(arrow()).toBeNull();
+    });
+
+    it("leaves the map's own dot to a ride that is over, a stale fix and a rider with no direction", async () => {
+      const { host, arrow } = await following();
+      const last = (): string => JSON.stringify(fake.state.dataWrites.filter((write) => write.source === MAP_SOURCE_IDS.riderPosition).at(-1)?.data);
+      const riding = at(40);
+      for (const other of [{ ...riding, mode: "plan" as const }, { ...riding, riderPosition: { ...riding.riderPosition!, confidence: "stale" as const } }, { ...riding, riderPosition: { ...riding.riderPosition!, heading: null } }]) {
+        host.applyScene(scene(riding));
+        expect(arrow()?.style.visibility).toBe("visible");
+        expect(last()).toContain("unseen");
+        host.applyScene(scene(other));
+        expect(arrow()?.style.visibility).toBe("hidden");
+        expect(last()).not.toContain("unseen");
+      }
+      host.dispose();
+    });
+
+    it("takes up the next step from where the arrow was last drawn, when a fix keeps the phone busy", async () => {
+      const { host, spots } = await following();
+      const stall = (ms: number): void => { const now = performance.now.bind(performance); vi.spyOn(performance, "now").mockImplementation(() => now() + ms); };
+      host.applyScene(scene(at(40)));
+      host.followCamera?.(camera(40), INSETS);
+      vi.advanceTimersByTime(1_000);
+      host.applyScene(scene(at(40.0002)));
+      host.followCamera?.(camera(40.0002), INSETS);
+      vi.advanceTimersByTime(600);
+      const before = spots.at(-1)!;
+      expect(before).toBeGreaterThan(40.00005);
+      stall(150);
+      host.applyScene(scene(at(40.0004)));
+      expect(spots.at(-1)).toBeCloseTo(before, 8);
+      host.followCamera?.(camera(40.0004), INSETS);
+      vi.advanceTimersByTime(16);
+      expect(spots.at(-1)! - before).toBeLessThan(0.00001);
+      vi.restoreAllMocks();
+      host.dispose();
+    });
+
+    it("does not glide to a place far away", async () => {
+      const { host, spots } = await following();
+      host.applyScene(scene(at(40)));
+      host.followCamera?.(camera(40), INSETS);
+      host.applyScene(scene(at(40.1)));
+      expect(spots.at(-1)).toBeCloseTo(40.1, 6);
+      host.dispose();
+    });
+  });
+
+  it("shows a ride's map as it stands when no follow frame comes", async () => {
+    vi.useFakeTimers();
+    try {
+      const element = container();
+      const host = await createMapLibreHost(element, { ...OPTIONS, openOnFollow: true });
+      currentMap().fire("style.load");
+      currentMap().fire("load");
+      expect(element.getAttribute("data-map-painted")).toBe("false");
+      vi.advanceTimersByTime(8_000);
+      expect(element.getAttribute("data-map-painted")).toBe("true");
+      host.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("rebuilds after a lost WebGL context, restoring the scene and the camera", async () => {
     const element = container();
     const host = await createMapLibreHost(element, OPTIONS);
@@ -2077,6 +2281,28 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
     expect(element.getAttribute(MAP_ERROR_ATTRIBUTE)).toBeNull();
 
     host.dispose();
+  });
+
+  it("comes back each time a long ride loses its graphics, and stops when it keeps failing", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const element = container();
+    const host = await createMapLibreHost(element, OPTIONS);
+    const draw = (): void => { currentMap().fire("style.load"); currentMap().fire("load"); };
+    draw();
+    for (const count of [2, 3, 4]) {
+      vi.advanceTimersByTime(60_000);
+      currentMap().fire("webglcontextlost");
+      expect(fake.state.instances).toHaveLength(count);
+      draw();
+      expect(element.getAttribute(MAP_LOAD_ATTRIBUTE)).toBe("ready");
+    }
+    // Lost again at once: this phone is not holding a map, so it says so.
+    vi.advanceTimersByTime(5_000);
+    currentMap().fire("webglcontextlost");
+    expect(fake.state.instances).toHaveLength(4);
+    expect(element.getAttribute(MAP_LOAD_ATTRIBUTE)).toBe("failed");
+    host.dispose();
+    vi.useRealTimers();
   });
 
   it("spends one renderer per explicit rider retry, and never loops", async () => {

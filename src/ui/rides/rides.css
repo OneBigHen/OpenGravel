@@ -6,7 +6,7 @@
   padding-bottom: var(--og-space-6);
   background: transparent;
 }
-
+.og-library::before { content: ""; position: fixed; z-index: 2; inset: 0 0 auto; height: var(--og-safe-top); background: var(--og-bg); } /* the phone's clock never sits on scrolled text */
 .og-library > :not(.og-appbar) {
   width: min(880px, calc(100% - 2 * var(--og-space-5)));
   margin-inline: auto;

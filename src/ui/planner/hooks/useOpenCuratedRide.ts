@@ -28,6 +28,7 @@ import {
   openLibraryRide,
 } from "@/application/explore/ride-this";
 import type { LibraryServicePort } from "@/application/library/library-service";
+import { approachStylesFor, savedDay, type ApproachStyle } from "@/application/ride-session/approach-style";
 import type { RideId } from "@/domain/ride/ids";
 
 export function useOpenCuratedRide(options: {
@@ -86,8 +87,10 @@ function loadPlanner(): void {
 export function useOpenSavedRide(options: {
   readonly libraryService: LibraryServicePort | undefined;
   readonly geometryStore: GeometryStore | undefined;
+  /** The ways to a far start the rider's bike may take; unknown is never gravel. */
+  readonly bikeWays?: (() => readonly ApproachStyle[]) | undefined;
 }): (rideId: RideId, options?: { readonly announcement?: string | null; readonly approach?: boolean }) => Promise<void> {
-  const { libraryService, geometryStore } = options;
+  const { libraryService, geometryStore, bikeWays } = options;
   return useCallback(async (
     rideId: RideId,
     openOptions: { readonly announcement?: string | null; readonly approach?: boolean } = {},
@@ -99,7 +102,11 @@ export function useOpenSavedRide(options: {
     markRideToRestore(opened.rideId, { message: message === "" ? null : message });
     // "Ride to the start": the planner starts the ride and the ride screen
     // plans the way there (approach-request.ts).
-    if (openOptions.approach === true) requestApproach(String(opened.rideId));
+    // The ways there and back it was saved with come along (#533); at the start already, they are let go.
+    const day = savedDay(String(rideId), bikeWays?.() ?? approachStylesFor(null));
+    if (openOptions.approach === true || day !== null) {
+      requestApproach(String(opened.rideId), { autoStart: openOptions.approach === true, ...(day === null ? {} : { style: day.there, ...(day.back === undefined ? {} : { back: day.back }) }) });
+    }
     loadPlanner();
-  }, [geometryStore, libraryService]);
+  }, [bikeWays, geometryStore, libraryService]);
 }

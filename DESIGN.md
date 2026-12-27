@@ -142,6 +142,18 @@ the primary button.
 
 ## Decision log
 
+- 2026-12-25 Where you are, and quieter section names. The Ride / Library bar tints the place you are in the
+  link colour, as iOS tab bars do, so it no longer reads as two equal words. In the ride question, Time, Roads
+  and Leave are small grey section names under the one title, the same voice as the Layers sections.
+- 2026-12-25 Where to? and the Library, lighter (owner: "less slop, more professional and sleek"). The stops
+  (Gas, Food, Coffee...) are hairline outline tiles, not beige blocks, and New trip / Stop on this ride takes
+  the 1.5px ring (§2). Place results and Library rides are rows whose rule starts at the words, as iOS lists
+  do, and each ride's line sits on its own rounded tile. Both screens now have screenshot baselines.
+- 2026-12-25 Layers, quieter (owner: "less slop, more professional"). The sheet stays solid where it docks (the
+  2026-10-27 rule). Its header loses the divider, the close is a round quiet button, and section names are
+  sentence case instead of spaced capitals. A chosen map look and the open Layers button wear the neutral
+  1.5px ring and ink name (§2), not a rust fill. A layer tile that is on is a switch, so it keeps the green
+  ring, thinner.
 - 2026-12-25 The sheet’s glass sits on its own background layer. A filter on the sheet itself clipped the map controls in landscape and on desktop. The desktop home pictures now show Where to and the location arrow on the map.
 
 - 2026-12-25 Recovery on the home and Library. Keep a map retry visible, show failed saves and plans in the sheet, and leave saved rides available when the catalog fails. At phone widths a weather warning gives up its sky icon to leave room for Where to.
@@ -706,6 +718,21 @@ the primary button.
 - 2026-12-25: **The hold menu stands under the map, not on it.** On a phone it takes the foot of the screen, over the ride's own sheet, so the held spot stays in sight and a small phone shows every row without scrolling.
 - 2026-12-25: **On the line is not the same as riding it.** A rider who goes back the way they came is told once, after 100 m, on the card and by voice: "Turn around". Still going back at 480 m, they mean it and get another way. Turned for home before the far end of an out-and-back road, they are simply on their way home.
 - 2026-12-25: **No U-turns in traffic.** A ride that turns round in the road is sent round the block when that costs three minutes or less, and a corner overshot by a few hundred metres is cut off. A U-turn stays only at a stop, or where no other road goes there.
+- 2026-12-26: **A far ride is a whole day.** Once a way there is picked, one more row offers the way back to here, and a single line says when they are at the start, done and back. The ways are drawn quieter than the ride. No way back is planned unless it is picked, and one that cannot be found never stops the ride (#533).
+- 2026-12-26: **Say the ride.** The ride question opens with one line to type or dictate into ("2 hours, some gravel, back by 5"). It is read on the phone by plain rules and sets the very choices below it, so what was understood is seen and one tap fixes it. A stop is only a kind of place until the rider picks a real one. The mic opens the keyboard; the app records no sound (#534).
+- 2026-12-26: "Add a stop" floats on a Library ride's map exactly where the home has "Where to?", and opens the same search on "Stop on this ride". The picked ways there and back stay with the ride.
+- 2026-12-26: With a ride on the map the said line changes it ("shorter, more gravel, add coffee"); a stop alone keeps the ride. A saved ride keeps its ways there and back on this phone. They are never shared: the way there starts at the rider's door.
+- 2026-12-26: The said line plans a whole trip ("take me to Hawk Mountain, the curvy way, lunch in Kempton"). A name only fills the place search; the rider picks the real place, then each stop in the order said. Said of the ride there is, only what was said changes, and the button reads "Change the ride" (#534).
+- 2026-12-26: **Ask the ride.** In an app build that can listen, the ride's middle round button is a microphone (Stops stays in the Menu; a phone still has three buttons). It understands a few whole sentences on the phone itself: gas, food or any place, how far, next turn, head home, voice on or off. Anything that would move the route is a question first, on the road-news card and aloud, and only a yes does it (#534).
+- 2026-12-26: The flag ("What stopped you?") shows only while the bike is stopped, so it sits above the ride's other round buttons. In the middle it pushed the microphone up at every light, and a tap meant for one hit the other.
+- 2026-12-26: The ride Menu has "Skip <the next stop>" under Pause, only while a named stop is ahead, and "skip this stop" works out loud (asked back first). It says what it saved, or "same road" when the ride goes by the place anyway.
+- 2026-12-26: "Draw a new route" in a ride's details opens a blank map with the pen in hand; Cancel brings the ride back. It used to share a row with "Change stops", which opened the older editing screen with drawing two menus deep.
+- 2026-12-26: While riding, the arrow stands on the middle line of the screen (owner: "it's to the left"). The round buttons on the right no longer push it over; only a side column (a phone on its side) does. Arrow and map glide together from one GPS fix to the next and never stop in between. The arrow lies over the map, placed in the same frame the map moves, so it never shakes at highway speed. It keeps one height above the bottom controls: a taller card at the top does not push it down.
+- 2026-12-26: With the pen in hand the map shows only the rider's own line and the roads found for it. Library rides nearby used to appear as thin white lines, unnamed, in the middle of a drawing.
+- 2026-12-27: A ride you had stays yours until a drawing is Done. If the phone closes the app with the pen out, it reopens on that ride; it used to come back on a loop it picked itself.
+- 2026-12-27: "Go back to …" can be put away (owner: "i should be able to swipe or easily get rid of that and keep moving"): an X, a swipe left, right or up, and after 12 seconds it goes by itself.
+- 2026-12-27: Start takes no taps for its first 0.7 s. It comes up exactly where "Find rides near me" stood, and a tap meant for that one started a ride.
+- 2026-12-27: A plain trip or loop nobody started comes back for a day, then the home opens on rides from here (owner: remembering is "sometimes ... too good"). "Go back to …" still has it. A ride with a name, a drawing, stops or a later leaving time always comes back.
 
 ## Open proposals
 

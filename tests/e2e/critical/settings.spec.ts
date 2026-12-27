@@ -34,7 +34,8 @@ test("unavailable device storage has a clean recovery path", async ({ page }) =>
       async *entries() { /* An empty device after storage recovers. */ },
       async getDirectoryHandle() { return emptyDirectory; },
     };
-    Object.defineProperty(navigator.storage, "getDirectory", {
+    // On the prototype: Safari forgets what is put on the object itself.
+    Object.defineProperty(StorageManager.prototype, "getDirectory", {
       configurable: true,
       value: async () => {
         if (device.offlineStorageBlocked) throw new DOMException("Transient device failure", "UnknownError");

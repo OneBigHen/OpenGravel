@@ -36,6 +36,7 @@ import { estimatedRideSeconds } from "@/application/explore/ride-time-estimate";
 import type { LibraryServicePort, NamedRide, SavedRideLine } from "@/application/library/library-service";
 import type { ClientPlanningService } from "@/application/planner/client-planning-service";
 import { UNSCORED_POLICY_VERSION } from "@/application/planner/planning-controller";
+import { isPreparedCandidate, PREPARED_PROVIDER, type PreparedRouteOrigin } from "@/application/planner/prepared-line";
 import { emptyRouteRoles, type PlanningSessionSnapshot } from "@/application/planner/planning-session";
 import type { GeometryPayload } from "@/domain/geometry/types";
 import type { GeometryRef, RideId } from "@/domain/ride/ids";
@@ -87,9 +88,6 @@ export interface PreparedRouteStorage {
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
 }
-
-/** Where a handed-over line came from. Absent means a catalog route. */
-export type PreparedRouteOrigin = "catalog" | "saved" | "import" | "planned";
 
 /** One route handed from Explore or My rides to the planner, ready to be the answer. */
 export interface PreparedRoute {
@@ -741,14 +739,6 @@ function unscoredScore(): RouteScore {
   };
 }
 
-/** Diagnostics names for a handed-over line; never rider copy. */
-const PREPARED_PROVIDER: Readonly<Record<PreparedRouteOrigin, string>> = {
-  catalog: "explore-catalog",
-  saved: "saved-line",
-  import: "imported-track",
-  planned: "kept-plan",
-};
-
 /**
  * Keep the route the planner settled on, so reopening the app shows this same
  * ride instead of planning it again (live QA 2026-12-13: on a phone, coming
@@ -771,7 +761,7 @@ export function keepPlannedRoute(
   if (chosen === undefined || !chosen.eligibility.eligible) return;
   // Hikes keep their own restore path (frozen until 2027-02-08).
   if (chosen.hike !== undefined || chosen.provider.profile === "hike") return;
-  if (Object.values(PREPARED_PROVIDER).includes(chosen.provider.providerId)) return;
+  if (isPreparedCandidate(chosen)) return;
   const storage = options.storage === undefined ? keptStorage() : options.storage;
   if (storage === null) return;
   const avoiding = reportedSpots();

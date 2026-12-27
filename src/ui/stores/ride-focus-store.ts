@@ -45,7 +45,7 @@ import { sunState, type SunState } from "@/application/long-trip";
 import { haversine } from "@/domain/geometry/analysis";
 import { autoRerouteVerdict } from "@/application/ride-session/auto-reroute";
 import { nearestOnLine, rideCameraFor, type RideCamera } from "@/application/map/ride-camera";
-import type { Coordinate } from "@/domain/ride/types";
+import type { Coordinate, StopPoint } from "@/domain/ride/types";
 import type { RouteWarning } from "@/domain/route/types";
 import {
   modeChangedEvent,
@@ -55,11 +55,12 @@ import {
   sessionPausedEvent,
   sessionResumedEvent,
   suggestionsChangedEvent,
+  waypointArrivedEvent,
 } from "@/domain/ride-session/create";
 import type { SessionNavigationState } from "@/domain/ride-session/navigation";
 import { deriveSessionNavigation } from "@/domain/ride-session/navigation";
 import type { RideSessionController } from "@/application/ride-session/ride-session-controller";
-import type { RideNavigationEngine } from "@/application/ride-session/navigation-engine";
+import type { RideNavigationEngine, RideProgressMemory } from "@/application/ride-session/navigation-engine";
 import type { RideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
 import type { FreeRideTelemetry } from "@/application/ride-session/free-ride-telemetry";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
@@ -71,6 +72,7 @@ import type { ReturnPlanResult } from "@/application/free-ride/return-plan";
 import type { GuidedReroutePlanner, GuidedRerouteResult, RerouteBoundRoute, RerouteDetour } from "@/application/ride-session/guided-reroute";
 import type { WayOff, WayOffAsk, WaysOff } from "@/application/ride-session/ways-off";
 import { lineAhead, loopRejoinAnchors } from "@/application/ride-session/loop-rejoin";
+import { nextStopAhead, stopPassed, type NextStop } from "@/application/ride-session/ride-stops";
 import { currentRiderReportRings, subscribeRiderReports } from "@/application/persistence/rider-report-repository";
 import { resolveHeadHomeTarget } from "@/application/free-ride/head-home-target";
 import {
@@ -106,7 +108,7 @@ import {
   type RideFocusTelemetryProvider,
   type RideFocusViewModel,
 } from "@/application/ride-session/ride-focus-view-model";
-import { pointInRing } from "@/application/ride-session/rejoin-splice";
+import { chainage, pointInRing } from "@/application/ride-session/rejoin-splice";
 import type { BreadcrumbNavigationWaypoint, RideFocusPointer, RideFocusPointerPort } from "@/application/persistence/ride-focus-pointer";
 import {
   createRiderSettings,
@@ -130,7 +132,11 @@ import {
 import { routeLengthMeters } from "@/domain/offline/capabilities";
 import { emitTelemetry } from "@/ui/telemetry/emit-telemetry";
 import { RECORDING_OFF_NOTICE } from "@/ui/ride/recording-row";
-import { clearApproach, hasApproach, takeApproach } from "@/application/ride-session/approach-request";
+import { clearApproach, dayFor, hasApproach, takeApproach } from "@/application/ride-session/approach-request";
+import type { DayPick } from "@/application/ride-session/approach-style";
+
+/** How long a ride that just opened may look for its first fix before the screen says there is none. */
+const OPENING_MAX_MS = 8_000;
 
 /**
  * What the surface is doing right now.
@@ -158,6 +164,8 @@ const AUTO_RETRY_LOCATION_MS = 20_000;
 const AUTO_REROUTE_COOLDOWN_MS = 8_000;
 /** How long "Route updated" stays on screen. */
 const REROUTE_MESSAGE_MS = 10_000;
+/** How often, along the road, the stops are looked at. */
+const STOP_LOOK_METERS = 25;
 /** A taken opportunity finishes once the rider is back within this of its end… */
 const EXCURSION_END_METERS = 40;
 /** …having first been at least this far from it. */
@@ -229,6 +237,8 @@ export interface RideFocusStoreState {
   readonly freeRideError: string | null;
   /** Whether this surface can replan a guided ride at all (never with no signal). */
   readonly rerouteAvailable: boolean;
+  /** The next stop the rider could leave out; `null` when there is none. */
+  readonly nextStop: NextStop | null;
   /** The phone has no network (R3-7): nothing that needs a server is offered. */
   readonly noSignal: boolean;
   /** `true` while a new route from here (off-route or a detour) is being planned. */
@@ -319,6 +329,11 @@ export interface RideFocusStoreState {
    */
   readonly sunlight: SunState | null;
   /**
+   * The ride was just started, or came back while moving, and its first good fix or turn
+   * is still on the way: the screen says that instead of a warning. A few seconds at most.
+   */
+  readonly opening: "starting" | "reopening" | null;
+  /**
    * The rider is far from a guided ride's start (DV-07): the surface asks
    * whether to head there, instead of silently re-planning from here.
    */
@@ -391,7 +406,9 @@ export interface RideFocusStoreActions {
    * Plans a new route from the rider's position to the stops still ahead and
    * the finish, through `detour` first when given, and binds it.
    */
-  reroute(detour?: RerouteDetour, options?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report"; readonly automatic?: boolean }): Promise<void>;
+  reroute(detour?: RerouteDetour, options?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report"; readonly automatic?: boolean; readonly skip?: NextStop }): Promise<void>;
+  /** Leaves out the stop the rider was asked about; nothing happens when it is no longer the next one. */
+  skipStop(stop: NextStop): Promise<void>;
   /** Looks for a way off the ride ahead of time (`ways-off.ts`); changes nothing. `null` when there is none; throws when nobody could say. */
   findWayOff(ask: WayOffAsk, signal: AbortSignal): Promise<WayOff | null>;
   /** Rides on by a way found before. Needs no network. */
@@ -488,6 +505,8 @@ export interface RideFocusStoreOptions {
   readonly feelOpportunity?: (kind: "opportunity" | "accepted" | "returned") => void;
   /** Mid-ride replanning for a guided ride; absent means rerouting is not offered. */
   readonly reroutePlanner?: GuidedReroutePlanner;
+  /** The ride's own stops, to know when one is behind the rider; `null` when the ride can't be read. */
+  readonly readRideStops?: (rideId: RideId) => Promise<readonly StopPoint[] | null>;
   /** Ways home and around, found before they are wanted; absent means none are offered. */
   readonly waysOff?: WaysOff;
   /** Replan by itself when the rider leaves the route (default on). */
@@ -499,6 +518,8 @@ export interface RideFocusStoreOptions {
     /** The line was just planned from where the rider is, so they are at its start. */
     routeStartsHere: boolean,
   ) => RideNavigationEngine;
+  /** How far along a reopened ride was: what is left of it, until the first fix says exactly. */
+  readonly progressMemory?: Pick<RideProgressMemory, "read">;
   /** Projects the store-owned active engine without copying its authority into the composition root. */
   readonly telemetryFromEngine?: (
     engine: RideNavigationEngine,
@@ -598,6 +619,7 @@ export function createRideFocusStore(
     reroutePlanner,
     autoReroute = true,
     createNavigationEngine,
+    progressMemory,
     telemetryFromEngine,
     now = (): string => new Date().toISOString(),
     tickIntervalMs = 1000,
@@ -676,6 +698,9 @@ export function createRideFocusStore(
     readonly target: ExplicitReturnTarget;
   } | null = null;
   let rerouteMessageAt = Number.NEGATIVE_INFINITY;
+  /** The stops of the ride being ridden, and where they were last looked at. */
+  let rideStops: { readonly ride: string; readonly stops: readonly StopPoint[] | null } | null = null;
+  let stopsLookedAt = "";
   /** The session whose Free Ride telemetry was dropped at its end, so it is dropped once. */
   let liveTelemetryEndedFor: string | null = null;
   /** That session's final numbers, for the finish summary. */
@@ -704,10 +729,14 @@ export function createRideFocusStore(
 
   /** The page may be about to go (reload, tab switch, app switch): save what the throttle is holding. */
   function attachPageListeners(): void {
-    if (freeRideTelemetry === undefined || typeof window === "undefined") return;
-    const onPageHide = (): void => flushLiveTelemetry();
+    if ((freeRideTelemetry === undefined && recording === undefined) || typeof window === "undefined") return;
+    // iOS can drop the app any time after it leaves the screen, so the GPS points still
+    // held go to storage on the way out, and any that failed go again on the way back.
+    const savePoints = (): void => { void recording?.retry().catch(() => undefined); };
+    const onPageHide = (): void => { flushLiveTelemetry(); savePoints(); };
     const onVisibility = (): void => {
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") flushLiveTelemetry();
+      if (document.visibilityState === "hidden") flushLiveTelemetry();
+      savePoints();
     };
     window.addEventListener("pagehide", onPageHide);
     document.addEventListener("visibilitychange", onVisibility);
@@ -817,8 +846,21 @@ export function createRideFocusStore(
     let farFromStartDismissed = false;
     /** The rider asked to ride this ride from its start (the note is used up by then). */
     let startAsked = false;
+    /** The ways there and back the rider picked on the ride's page (#532, #533), read before the note is used up. */
+    let day: DayPick | null = null;
     let noFixSince: number | null = null;
     let lastLocationRetryAt = Number.NEGATIVE_INFINITY;
+
+    /** When an opening that found no fix says so after all. */
+    let openingUntil = 0;
+
+    function openingOver(navigation: SessionNavigationState | null, viewModel: RideFocusViewModel | null, atMs: number): boolean {
+      if (navigation === null || viewModel === null || !movingActivity(navigation) || atMs >= openingUntil) return true;
+      if (viewModel.warnings.some((warning) => warning.id === "location-denied")) return true;
+      if (viewModel.position.quality !== "fresh-good") return false;
+      // A routed ride has its fix; its first turn, or how far off the line it is, comes a beat later.
+      return navigation.plan.route === null || viewModel.guidance.kind === "maneuver" || navigation.offRouteState === "off-route" || navigation.offRouteState === "rejoining";
+    }
 
     function clearSnapBack(): void {
       if (snapBackTimer !== null) clearTimeout(snapBackTimer);
@@ -925,8 +967,10 @@ export function createRideFocusStore(
       }
       // The rider already chose "Ride to the start" on the ride's card: no
       // second question, the way to the start is planned now.
+      const pickedDay = dayFor(String(navigation.plan.rideId));
       if (position.quality === "fresh-good" && !get().rerouteBusy && takeApproach({ rideId: String(navigation.plan.rideId) })) {
         startAsked = true;
+        day = pickedDay;
         void get().headToStart();
         return;
       }
@@ -1064,14 +1108,17 @@ export function createRideFocusStore(
       // on the old line are measured again, or a 75 mi ride kept reading 38 mi.
       if (heldRoute?.measuredOn !== undefined && heldRoute.measuredOn !== current.routeLine) heldRoute = null;
       if (heldRouteId !== null && heldRoute === null && current.routeLine.length >= 2) {
+        // A ride reopened at mile 42 has 23 left, not its whole 65 again.
+        const whole = routeLengthMeters(current.routeLine);
+        const ridden = state === null ? 0 : Math.min(whole, progressMemory?.read(state.sessionId, heldRouteId) ?? 0);
         const duration = routePointer?.routeDurationSeconds ?? null;
         heldRoute = {
           routeId: heldRouteId,
           measuredOn: current.routeLine,
           telemetry: {
             routeProgress: null,
-            remainingDistanceMeters: routeLengthMeters(current.routeLine),
-            remainingDurationSeconds: duration,
+            remainingDistanceMeters: whole - ridden,
+            remainingDurationSeconds: duration === null || whole === 0 ? duration : duration * (1 - ridden / whole),
             etaIso: null,
           },
         };
@@ -1149,6 +1196,7 @@ export function createRideFocusStore(
         surfaceRuns,
         turnIndexes,
       });
+      if (get().opening !== null && openingOver(navigation, viewModel, Date.parse(instant))) set({ opening: null });
       followRider(viewModel);
       if (navigation !== null) {
         checkFarFromStart(navigation);
@@ -1157,6 +1205,7 @@ export function createRideFocusStore(
       if (get().rerouteMessage !== null && !get().rerouteBusy && Date.parse(instant) - rerouteMessageAt > REROUTE_MESSAGE_MS) {
         set({ rerouteMessage: null });
       }
+      if (state !== null && navigation !== null) watchStops(state, navigation, swappingRoute);
       if (navigation !== null) maybeAutoReroute(navigation, instant);
       if (state !== null && navigation !== null) {
         trackOpportunity(navigation, instant);
@@ -1167,6 +1216,48 @@ export function createRideFocusStore(
       if (state !== null && navigation !== null) measureWayHome(state, navigation, instant);
       syncRideActivity(navigation);
       syncTimer(navigation);
+    }
+
+    /**
+     * Marks the ride's next stop as done once the rider has gone by it, and
+     * keeps the one after it at hand. Without this no stop was ever behind the
+     * rider, and a turn missed after lunch planned the way back to lunch.
+     */
+    function watchStops(state: RideSessionState, navigation: SessionNavigationState, swappingRoute: boolean): void {
+      const { rideId, rideRevision } = state.plan;
+      const ride = `${rideId}|${rideRevision}`;
+      if (navigation.activity !== "guided" || state.plan.route === null || activeReturn?.sessionId === state.sessionId) {
+        stopsLookedAt = "";
+        if (get().nextStop !== null) set({ nextStop: null });
+        return;
+      }
+      if (rideStops?.ride !== ride) {
+        const mine = { ride, stops: null };
+        rideStops = mine;
+        void options.readRideStops?.(rideId).then((stops) => {
+          if (!running || rideStops !== mine || stops === null) return;
+          rideStops = { ride, stops };
+          refresh();
+        }, () => undefined);
+      }
+      const alongMeters = navigationEngine?.snapshot().frame?.distanceAlongMeters;
+      const line = get().routeLine;
+      if (swappingRoute || alongMeters === undefined || line.length < 2 || navigation.offRouteState !== "on-route") return;
+      const { remainingStopIds } = state;
+      const key = [state.sessionId, state.plan.route.routeId, Math.floor(alongMeters / STOP_LOOK_METERS), rideStops?.stops?.length, ...remainingStopIds].join("|");
+      if (key === stopsLookedAt) return;
+      stopsLookedAt = key;
+      const stops = rideStops?.stops ?? [];
+      const head = stops.find((stop) => stop.id === remainingStopIds[0]);
+      if (head !== undefined && stopPassed(line, chainage(line), alongMeters, head.coordinate)) {
+        // Looks here again at the stop after it.
+        void controller.dispatch(waypointArrivedEvent(now())).then(refresh).catch(() => { stopsLookedAt = ""; });
+        return;
+      }
+      const pending = remainingStopIds.flatMap((id) => stops.find((stop) => stop.id === id) ?? []);
+      const nextStop = nextStopAhead({ line, alongMeters, pending, instructions: currentRoutePointer(state)?.instructions });
+      const shown = get().nextStop;
+      if (shown?.label !== nextStop?.label || shown?.alongMeters !== nextStop?.alongMeters || shown?.stopId !== nextStop?.stopId) set({ nextStop });
     }
 
     /**
@@ -2097,6 +2188,18 @@ export function createRideFocusStore(
       clearZoomHold();
     }
 
+    /** Until the phone knows where the rider is, the map shows the ride, not wherever it was made to open. The first good fix takes over. */
+    function frameUntilFirstFix(): void {
+      if (!running || get().cameraToken !== 0 || get().rideCamera !== null) return;
+      requestRideFit(buildRideScene({
+        routeId: get().navigation?.plan.route?.routeId ?? null,
+        routeLine: get().routeLine,
+        position: { coordinate: null, quality: "unavailable" },
+      }), get().follow);
+      // The last ride's old position is no place to wait at.
+      followedAt = null;
+    }
+
     /** Recovers the session the pointer names, or states why it cannot (8 §13). */
     async function recover(handedOff = false): Promise<void> {
       const read = pointer.read();
@@ -2188,7 +2291,7 @@ export function createRideFocusStore(
           const lastFix = report.state.position;
           const sinceFixMs = lastFix === null ? Number.NaN : Date.parse(now()) - Date.parse(lastFix.observedAt);
           const lostWhileRiding = canGoOn && report.pausedByRecovery && !handedOff && lastFix !== null && lastFix.speedMps !== null &&
-            lastFix.speedMps > MOVING_SPEED_MPS && sinceFixMs >= 0 && sinceFixMs <= LOST_WHILE_RIDING_MS;
+            lastFix.speedMps > MOVING_SPEED_MPS && Math.abs(sinceFixMs) <= LOST_WHILE_RIDING_MS;
           // Start or Resume was tapped a moment ago, so any pause is over, the rider's own
           // included. (Loading the ride before opening it here had already saved it as paused,
           // and the rider was asked for Resume twice.)
@@ -2209,14 +2312,19 @@ export function createRideFocusStore(
           if (recorded !== undefined && recorded !== null) set({ recordedLine: recorded });
           await syncNavigationEngine(report.state);
           refresh();
+          frameUntilFirstFix();
           if (starting && running) {
             await get().resume();
             if (!running) return;
+            openingUntil = Date.parse(now()) + OPENING_MAX_MS;
             set({
               status: "ready",
+              opening: handedOff ? "starting" : "reopening",
               statusMessage: controller.snapshot()?.activity === "paused" ? "The ride is paused. Resume when you're ready."
                 : lostWhileRiding ? "The app reopened. Your ride is still going." : null,
             });
+            // The map may have been ready first: the clock and the wake lock start here, not with it.
+            refresh();
           }
           return;
         }
@@ -2264,6 +2372,7 @@ export function createRideFocusStore(
       freeRideStatusMessage: null,
       freeRideError: null,
       rerouteAvailable: reroutePlanner !== undefined,
+      nextStop: null,
       noSignal: false,
       rideOffersAvailable: rideOffers && returnPlanner !== undefined,
       rerouteBusy: false,
@@ -2294,6 +2403,7 @@ export function createRideFocusStore(
       zoomHold: null,
       northUp: false,
       sunlight: null,
+      opening: null,
       farFromStart: null,
       riderSettings: riderSettingsStorage?.read() ?? createRiderSettings(),
 
@@ -2725,8 +2835,15 @@ export function createRideFocusStore(
         excursion = { sessionId: state.sessionId, end, armed: false };
       },
 
-      async reroute(detour?: RerouteDetour, rerouteOptions?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report"; readonly automatic?: boolean }): Promise<void> {
+      async skipStop(stop): Promise<void> {
+        const next = get().nextStop;
+        if (next === null || next.stopId !== stop.stopId || next.label !== stop.label || get().rerouteBusy) return;
+        await get().reroute(undefined, { skip: next });
+      },
+
+      async reroute(detour?: RerouteDetour, rerouteOptions?: { readonly wholeRoute?: boolean; readonly reason?: "off-route" | "report"; readonly automatic?: boolean; readonly skip?: NextStop }): Promise<void> {
         const wholeRoute = rerouteOptions?.wholeRoute === true;
+        const skip = rerouteOptions?.skip;
         if (!running || reroutePlanner === undefined || get().noSignal) return;
         const state = controller.snapshot();
         if (state === null || state.activity !== "guided" || state.plan.route === null) return;
@@ -2752,6 +2869,7 @@ export function createRideFocusStore(
           rerouteError: null,
           rerouteMessage: wholeRoute
             ? "Finding the way to the start…"
+            : skip !== undefined ? `Leaving out ${skip.label}…`
             : rerouteOptions?.reason === "report" ? "Finding a way around the spot you reported…"
             : detour === undefined ? "Finding a new route from here…" : `Finding a route via ${detour.label}…`,
         });
@@ -2767,8 +2885,10 @@ export function createRideFocusStore(
           plan = await reroutePlanner.plan({
             navigation,
             ...(detour === undefined ? {} : { detour }),
+            ...(skip === undefined ? {} : { skip }),
             ...(aheadLine === undefined || aheadLine.length < 2 ? {} : { aheadLine }),
             ...(wholeRoute ? { followLine: true } : {}),
+            ...(wholeRoute && day !== null ? { day } : {}),
             ...(boundRoute === null ? {} : { route: boundRoute }),
             ...(rerouteOptions?.reason === undefined ? {} : { reason: rerouteOptions.reason }),
             signal: abort.signal,
@@ -2791,6 +2911,7 @@ export function createRideFocusStore(
         if (plan.status !== "planned") {
           const message = plan.reason === "gps"
             ? "Rerouting needs a fresh, accurate GPS fix."
+            : skip !== undefined ? `Couldn't leave out ${skip.label} right now. Your route is unchanged.`
             : rerouteOptions?.reason === "report"
               ? "Couldn't find a way around the spot you marked. Your route is unchanged and the spot is saved."
             : detour === undefined
@@ -2815,6 +2936,9 @@ export function createRideFocusStore(
           return;
         }
         plannedFrom = { sessionId: state.sessionId, coordinate: navigation.position.coordinate };
+        if (skip?.stopId !== undefined && controller.snapshot()?.remainingStopIds[0] === skip.stopId) {
+          await controller.dispatch(waypointArrivedEvent(now())).catch(() => undefined);
+        }
         const routeLine = await loadRouteLine(plan.routeGeometryRef);
         // Another route was bound while this line was read: that one leads now.
         if (!stillBound(applied.state)) { if (rerouteAbort === null) set({ rerouteBusy: false, findingStart: false, rerouteMessage: null }); return; }
@@ -2824,12 +2948,14 @@ export function createRideFocusStore(
         set({
           rerouteBusy: false, findingStart: false,
           rerouteError: null,
-          rerouteMessage: `${plan.stop !== undefined
+          rerouteMessage: `${skip !== undefined
+            ? `${skip.label} skipped · ${plan.skipped === undefined ? `${formatDistance(plan.distanceMeters)} to go` : plan.skipped.savedSeconds < 60 ? "same road" : `${Math.round(plan.skipped.savedSeconds / 60)} min shorter`}${plan.skipped?.closureChecked === false ? " · closures not checked" : ""}`
+            : plan.stop !== undefined
             ? `${plan.stop.label} added · ${plan.stop.addedSeconds < 60 ? "no extra time" : `${Math.round(plan.stop.addedSeconds / 60)} min longer`}${plan.stop.closureChecked ? "" : " · closures not checked"}`
             : plan.rejoin !== undefined
             ? `${rerouteOptions?.reason === "report" ? "Around the spot you marked · " : ""}Back on your ride ${plan.rejoin.backOnRideMeters < 160 ? "just ahead" : `in ${formatDistance(plan.rejoin.backOnRideMeters)}`}${plan.rejoin.closureChecked ? "" : " · closures not checked"}`
             : `${plan.approachMeters !== undefined
-                ? `${formatDistance(plan.approachMeters)} to the start`
+                ? `${formatDistance(plan.approachMeters)} to the start${plan.wayBack === "missing" ? " · no way back found, the ride ends at its own end" : plan.wayBack === "added" ? " · then the way back" : ""}`
                 : `${rerouteOptions?.reason === "report" ? "Around the spot you marked" : detour === undefined ? "New route" : `Via ${detour.label}`} · ${formatDistance(plan.distanceMeters)} to go`}`}${plan.keptRoad === undefined ? "" : ` · leaves out ${plan.keptRoad.loss === "all" ? "" : "part of "}${plan.keptRoad.name}`}`,
         });
         refresh();

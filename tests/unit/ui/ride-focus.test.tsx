@@ -35,6 +35,8 @@ import type {
 } from "@/application/ride-session/ports/ride-focus-environment";
 import type { MapHostFactory } from "@/application/map/map-host";
 import type { MapLayersSource } from "@/application/map-layers";
+import { isVoiceMuted, setVoiceMuted } from "@/application/ride-session/voice-mute";
+import type { RideListenPort } from "@/application/ride-session/ride-voice";
 import type { PlaceSearchPort } from "@/application/geocoding/place-search";
 import { asPlaceId, type NearbyPlace, type PlacesSource } from "@/application/places";
 import type {
@@ -283,6 +285,8 @@ async function harness(options: {
   readonly mapLayersSource?: MapLayersSource;
   /** The app's own place search, for "search along this ride". */
   readonly placeSearch?: PlaceSearchPort;
+  /** The phone's own ears, in an app build that has them. */
+  readonly listen?: RideListenPort;
   /** The active bike's usable range, for the ride sheet's "next gas" line. */
   readonly usableRangeMiles?: number | null;
   /** The optional music port: absent in browsers, present on a device. */
@@ -293,10 +297,16 @@ async function harness(options: {
   readonly ridePacks?: RidePackLookup;
   /** The rider pressed Start on the last screen (8 §13), and every state on the way in. */
   readonly handedOff?: boolean;
+  readonly earlyMap?: boolean;
+  /** A clock the test moves by hand, for the store only. */
+  readonly clock?: () => string;
   readonly onState?: (state: ReturnType<ReturnType<typeof createRideFocusStore>["getState"]>) => void;
   readonly readRouteLine?: RideFocusStoreOptions["readRouteLine"];
+  readonly readRideStops?: RideFocusStoreOptions["readRideStops"];
+  readonly itinerary?: readonly StopId[];
   readonly createNavigationEngine?: RideFocusStoreOptions["createNavigationEngine"];
   readonly telemetryFromEngine?: RideFocusStoreOptions["telemetryFromEngine"];
+  readonly progressMemory?: RideFocusStoreOptions["progressMemory"];
 } = {}): Promise<Harness> {
   const instant = options.at ?? NOW;
   const databaseName = options.databaseName ?? freshDatabaseName();
@@ -309,7 +319,7 @@ async function harness(options: {
         rideId: RIDE_ID,
         rideRevision: 7,
         route: ROUTE,
-        itinerary: [newStopId() as StopId],
+        itinerary: options.itinerary ?? [newStopId() as StopId],
         at: instant,
       })
     : null;
@@ -328,9 +338,11 @@ async function harness(options: {
     environment: () => environment.port,
     pointer,
     readRouteLine: options.readRouteLine ?? (async () => LINE),
+    ...(options.readRideStops === undefined ? {} : { readRideStops: options.readRideStops }),
     ...(options.createNavigationEngine === undefined ? {} : { createNavigationEngine: options.createNavigationEngine }),
     ...(options.telemetryFromEngine === undefined ? {} : { telemetryFromEngine: options.telemetryFromEngine }),
-    now: () => instant,
+    ...(options.progressMemory === undefined ? {} : { progressMemory: options.progressMemory }),
+    now: options.clock ?? ((): string => instant),
     ...(options.riderSettings === undefined ? {} : { riderSettings: options.riderSettings }),
     ...(options.reroutePlanner === undefined ? {} : { reroutePlanner: options.reroutePlanner }),
     ...(options.telemetry === undefined ? {} : { telemetry: options.telemetry }),
@@ -342,6 +354,7 @@ async function harness(options: {
     clearInterval: () => undefined,
   });
   if (options.onState !== undefined) store.subscribe(options.onState);
+  if (options.earlyMap) store.setState({ mapReady: true });
   await store.getState().start(options.handedOff);
   // Recovery restores a moving session paused (8 §13); on a fresh visit this is
   // the explicit Resume a rider performs, and on a reload the test performs it
@@ -446,6 +459,7 @@ async function harness(options: {
       {...(options.placesSource === undefined ? {} : { placesSource: options.placesSource })}
       {...(options.mapLayersSource === undefined ? {} : { mapLayersSource: options.mapLayersSource })}
       {...(options.placeSearch === undefined ? {} : { placeSearch: options.placeSearch })}
+      {...(options.listen === undefined ? {} : { listen: options.listen })}
       {...(options.usableRangeMiles === undefined ? {} : { usableRangeMiles: options.usableRangeMiles })}
       {...(options.spotifyPlayer === undefined ? {} : { spotifyPlayer: options.spotifyPlayer })}
       {...(options.safety === undefined ? {} : { safety: options.safety })}
@@ -470,6 +484,39 @@ afterEach(() => {
 });
 
 describe("dark chrome and honest states", () => {
+  it("keeps the route visible while opening and while a ready map still waits for paint", async () => {
+    const { store, hosts } = await harness();
+    const line = [{ lat: 40, lon: -75 }, { lat: 41, lon: -76 }];
+    act(() => store.setState({ status: "loading", routeLine: line, routeLineAvailable: true }));
+    // The map's own buttons stay away until the ride is up, as they do behind a closed menu.
+    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
+    expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
+    expect(screen.getByTestId("planner-map")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Ride readouts" })).toBeNull();
+    act(() => store.setState({ status: "ready", mapReady: true }));
+    expect(hosts.hosts).toHaveLength(1);
+    expect(screen.getByTestId("ride-route-outline")).toBeInTheDocument();
+  });
+
+  it("shows the ride, not a far-off default map, until the first fix takes over", async () => {
+    const { store, controller, hosts, tick } = await harness({ position: "none", handedOff: true });
+    const extent = store.getState().cameraExtent;
+    expect(extent).not.toBeNull();
+    for (const point of store.getState().routeLine) {
+      expect(point.lon).toBeGreaterThanOrEqual(extent!.minLon);
+      expect(point.lon).toBeLessThanOrEqual(extent!.maxLon);
+      expect(point.lat).toBeGreaterThanOrEqual(extent!.minLat);
+      expect(point.lat).toBeLessThanOrEqual(extent!.maxLat);
+    }
+    expect(store.getState().rideCamera).toBeNull();
+    await waitFor(() => expect(hosts.hosts[0]?.fits.length).toBeGreaterThan(0));
+    await act(async () => {
+      await controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.4385, lat: 40.1385 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: 212, speedMps: 0 }, NOW));
+      tick();
+    });
+    await waitFor(() => expect(store.getState().rideCamera).not.toBeNull());
+  });
+
   it("keeps the sheet open for a moment after the initial paused recovery is resumed", async () => {
     const { store } = await harness({ autoResume: false });
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "open");
@@ -496,7 +543,15 @@ describe("dark chrome and honest states", () => {
 
   it("shows the journal warning even when ride controls are closed", async () => {
     const { store } = await harness({ position: "fresh" });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // One failed write that the next one makes good (iOS, back from the background) is not news.
     act(() => store.setState({ journalWriteFailed: true, statusMessage: "Recording is off." }));
+    act(() => vi.advanceTimersByTime(5_000));
+    act(() => store.setState({ journalWriteFailed: false }));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(screen.queryByTestId("ride-journal-warning")).not.toBeInTheDocument();
+    act(() => store.setState({ journalWriteFailed: true }));
+    act(() => vi.advanceTimersByTime(15_000));
 
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
     expect(screen.getByTestId("ride-journal-warning")).toBeVisible();
@@ -516,6 +571,14 @@ describe("dark chrome and honest states", () => {
     expect(screen.getByTestId("ride-gps")).not.toHaveTextContent("No GPS fix");
     expect(screen.getByTestId("ride-gps")).toHaveTextContent("Finding GPS");
     expect(screen.getAllByText(/No GPS fix/)).toHaveLength(1);
+  });
+
+  it("reopens a ride with what is left of it, not all of it again, while GPS is still out", async () => {
+    const left = (store: Awaited<ReturnType<typeof harness>>["store"]) => store.getState().viewModel!.secondary.remainingDistanceMeters!;
+    const whole = left((await harness({ position: "none" })).store);
+    cleanup();
+    const reopened = await harness({ position: "none", databaseName: "reopened-part-way", progressMemory: { read: () => whole * 0.75 } });
+    expect(left(reopened.store)).toBeCloseTo(whole * 0.25, 3);
   });
 
   it("renders the ride identity, the freshness label and unknown telemetry", async () => {
@@ -1712,6 +1775,14 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     expect(screen.queryByTestId("ride-status")).not.toBeInTheDocument();
   });
 
+  it("starts the ride clock and wake lock even if the map was ready before navigation", async () => {
+    const { environment, store, tick } = await harness({ handedOff: true, earlyMap: true });
+    expect(environment.rideActiveCalls.at(-1)).toBe(true);
+    const before = store.getState().viewModel;
+    act(() => tick());
+    expect(store.getState().viewModel).not.toBe(before);
+  });
+
   it("a ride the rider just started never shows as restored or paused", async () => {
     const seen: string[] = [];
     const { controller, store } = await harness({
@@ -1727,6 +1798,18 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.filter((line) => line !== "guided")).toEqual([]);
     expect(screen.queryByTestId("ride-status")).not.toBeInTheDocument();
+  });
+
+  it("says the ride is starting while its first fix is on the way, then says there is none", async () => {
+    let instant = NOW;
+    const { store, tick } = await harness({ handedOff: true, position: "none", clock: () => instant });
+    expect(store.getState().opening).toBe("starting");
+    expect(screen.getByTestId("ride-opening")).toHaveTextContent("Starting your ride…");
+    expect(screen.queryByTestId("ride-maneuver")).not.toBeInTheDocument();
+    instant = new Date(Date.parse(NOW) + 8_000).toISOString();
+    act(() => tick());
+    expect(screen.queryByTestId("ride-opening")).not.toBeInTheDocument();
+    expect(screen.getByTestId("ride-maneuver")).toHaveTextContent("No GPS fix yet");
   });
 
   it("finishes the ride through the two-step stop, and clears the pointer", async () => {
@@ -2155,6 +2238,39 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     expect(screen.queryByText(/finish/i)).toBeNull();
     fireEvent.click(screen.getByTestId("ride-keep-riding"));
     expect(store.getState().stopConfirm).toBe(false);
+  });
+
+  it("a swipe down puts the menu away, and Keep riding goes back to the map, not the menu (owner, 2026-12-25)", async () => {
+    const { store } = await harness({ position: "fresh" });
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    const panel = screen.getByTestId("ride-panel");
+    expect(panel).toBeVisible();
+    fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
+    fireEvent.touchMove(panel, { touches: [{ clientX: 104, clientY: 240 }] });
+    fireEvent.touchEnd(panel);
+    expect(panel).not.toBeVisible();
+
+    // A short drag or a sideways one is a tap or a scroll, not a dismissal.
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
+    fireEvent.touchMove(panel, { touches: [{ clientX: 220, clientY: 160 }] });
+    fireEvent.touchEnd(panel);
+    expect(panel).toBeVisible();
+
+    fireEvent.click(screen.getByTestId("ride-stop"));
+    expect(store.getState().stopConfirm).toBe(true);
+    fireEvent.click(screen.getByTestId("ride-keep-riding"));
+    expect(store.getState().stopConfirm).toBe(false);
+    expect(panel).not.toBeVisible();
+
+    // A swipe on the question is its safe answer, Keep riding.
+    fireEvent.click(screen.getByTestId("ride-end"));
+    expect(store.getState().stopConfirm).toBe(true);
+    fireEvent.touchStart(panel, { touches: [{ clientX: 100, clientY: 120 }] });
+    fireEvent.touchMove(panel, { touches: [{ clientX: 100, clientY: 260 }] });
+    fireEvent.touchEnd(panel);
+    expect(store.getState().stopConfirm).toBe(false);
+    expect(panel).not.toBeVisible();
   });
 
   it("the strip's X is the way out without the Menu: it asks the same question, and Keep riding backs out", async () => {
@@ -3303,6 +3419,21 @@ describe("the ride screen's number scale and controls (small-screen design syste
     expect(first()).toBe("ride-overview");
   });
 
+  it("shows the flag above the others when the bike stops, so none of them moves under a thumb", async () => {
+    const { controller, tick } = await harness({ position: "fresh", mapLayersSource: stopLayersSource(), reroutePlanner: replanner() });
+    const buttons = (): (string | null)[] =>
+      within(screen.getByTestId("ride-rail")).getAllByRole("button")
+        .filter((button) => !screen.getByTestId("ride-rail-extra").contains(button))
+        .map((button) => button.getAttribute("data-testid"));
+    const riding = ["ride-overview", "ride-search-along", "ride-mute"];
+    expect(buttons()).toEqual(riding);
+    await act(async () => {
+      await controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.42, lat: 40.11 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: 212, speedMps: 0 }, NOW));
+      tick();
+    });
+    expect(buttons()).toEqual(["ride-road-blocked", ...riding]);
+  });
+
   it("draws the maneuver card at 96 px with the distance at 44 px and the surface as its second row", () => {
     const card = rule(".og-ride__maneuver");
     expect(card).toMatch(/min-height:\s*96px/);
@@ -3754,5 +3885,248 @@ describe("the redesigned ride screen (/?ui=next)", () => {
     await act(async () => { fireEvent.click(within(start).getByTestId("ride-far-dismiss")); });
     expect(screen.getByTestId("ride-maneuver")).toBeInTheDocument();
     expect(screen.getByTestId("ride-reroute-now")).toBeInTheDocument();
+  });
+});
+
+describe("asking the ride out loud", () => {
+  /** Hears these sentences, one a listen, then silence. */
+  function ears(...sentences: (string | "denied")[]) {
+    const left = [...sentences];
+    return {
+      available: vi.fn(async () => true),
+      listen: vi.fn(async () => { const next = left.shift() ?? ""; return next === "denied" ? { status: "denied" as const } : { status: "heard" as const, text: next }; }),
+      stop: vi.fn(),
+      say: vi.fn(async () => undefined),
+    };
+  }
+  const place = (name: string, lon: number, openNow?: boolean) => ({ id: name, label: `${name}, PA`, name, context: "PA", coordinate: { lon, lat: 40.1385 }, provider: "fixture", ...(openNow === undefined ? {} : { openNow }) });
+  const gas = (): PlaceSearchPort => ({
+    search: vi.fn(async () => ({ status: "ok" as const, places: [place("Shut Gas", -75.437, false), place("Near Gas", -75.436), place("Far Gas", -75.43)] })),
+    reverse: vi.fn(async () => null),
+  });
+  const ask = async (): Promise<void> => { const button = await screen.findByTestId("ride-voice"); await act(async () => { fireEvent.click(button); }); };
+  afterEach(() => setVoiceMuted(false));
+
+  it("has no microphone where the phone can't listen, and still three buttons where it can", async () => {
+    await harness({ position: "fresh", listen: { ...ears(), available: async () => false }, reroutePlanner: replanner(), placeSearch: gas() });
+    expect(screen.queryByTestId("ride-voice")).toBeNull();
+    expect(screen.getByTestId("ride-search-along")).toBeVisible();
+    cleanup();
+    await harness({ position: "fresh", listen: ears(), reroutePlanner: replanner(), placeSearch: gas() });
+    await screen.findByTestId("ride-voice");
+    expect(screen.queryByTestId("ride-search-along")).toBeNull();
+    expect(screen.getByTestId("ride-voice")).toHaveClass("og-ride__rail-button");
+  });
+
+  it("finds gas, asks first, and goes only on a yes", async () => {
+    const listen = ears("find gas", "next one", "yes");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    await ask();
+    await waitFor(() => expect(navigateTo).toHaveBeenCalledWith({ coordinate: { lon: -75.43, lat: 40.1385 }, label: "Far Gas" }));
+    expect(listen.listen).toHaveBeenCalledTimes(3);
+    // An open one is offered before the one that is shut, and each is asked aloud.
+    expect(listen.say).toHaveBeenNthCalledWith(1, expect.stringMatching(/^Near Gas\. .*Add stop\?$/));
+    expect(listen.say).toHaveBeenNthCalledWith(2, expect.stringMatching(/^Far Gas\./));
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+  });
+
+  it("leaves the ride alone on a no or on silence, and the button still answers", async () => {
+    const listen = ears("find gas", "no", "find gas");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    await ask();
+    await waitFor(() => expect(listen.listen).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId("ride-voice-card")).toBeNull());
+    expect(navigateTo).not.toHaveBeenCalled();
+
+    await ask();
+    await waitFor(() => expect(listen.listen).toHaveBeenCalledTimes(4));
+    expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Near Gas");
+    expect(navigateTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("ride-voice-yes"));
+    expect(navigateTo).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+  });
+
+  it("skip it, said to a place on offer, is a no", async () => {
+    const listen = ears("find gas", "skip it");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    await ask();
+    await waitFor(() => expect(listen.listen).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByTestId("ride-voice-card")).toBeNull());
+    expect(navigateTo).not.toHaveBeenCalled();
+  });
+
+  it("a yes to nothing changes nothing", async () => {
+    const listen = ears("yes");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    await ask();
+    expect(await screen.findByTestId("ride-voice-title")).toHaveTextContent("Didn't catch that");
+    // What it heard is said back: misheard, or not something it can do.
+    expect(screen.getByTestId("ride-voice-text")).toHaveTextContent("Heard “yes”.");
+    expect(navigateTo).not.toHaveBeenCalled();
+  });
+
+  it("gives the next turn, and how far is left", async () => {
+    const listen = ears("next turn", "how far");
+    await harness({ position: "fresh", instruction: "turn", listen });
+    await ask();
+    expect(await screen.findByTestId("ride-voice-title")).toHaveTextContent(/^Turn left onto Gravel Pike in \d+ ft$/);
+    expect(listen.say).toHaveBeenCalledWith(expect.stringMatching(/ feet$/));
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent(/^1\.7 mi left$/));
+  });
+
+  it("mutes itself: the answer is only on the card, and nothing listens on", async () => {
+    const listen = ears("mute", "find gas");
+    await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    await ask();
+    expect(await screen.findByTestId("ride-voice-title")).toHaveTextContent("Voice off");
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Near Gas"));
+    expect(listen.say).not.toHaveBeenCalled();
+    expect(listen.listen).toHaveBeenCalledTimes(2);
+  });
+
+  it("says where to allow the microphone, and a press while listening stops it", async () => {
+    const listen = ears("denied");
+    await harness({ position: "fresh", listen });
+    await ask();
+    expect(await screen.findByTestId("ride-voice-text")).toHaveTextContent("iPhone Settings");
+
+    let hear: (heard: { status: "heard"; text: string }) => void = () => undefined;
+    listen.listen.mockImplementation(() => new Promise((resolve) => { hear = resolve; }));
+    await ask();
+    expect(screen.getByTestId("ride-voice")).toHaveAttribute("aria-pressed", "true");
+    await ask();
+    expect(listen.stop).toHaveBeenCalled();
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+    // What was half heard lands nowhere.
+    await act(async () => hear({ status: "heard", text: "mute" }));
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+    expect(isVoiceMuted()).toBe(false);
+  });
+
+  it("never takes a yes for a question the menu has covered, or that has gone", async () => {
+    const listen = ears("find gas");
+    const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });
+    const navigateTo = vi.fn(async () => undefined);
+    act(() => store.setState({ navigateTo }));
+    let hear: (heard: { status: "heard"; text: string }) => void = () => undefined;
+    listen.say.mockImplementationOnce(async () => { listen.listen.mockImplementationOnce(() => new Promise((resolve) => { hear = resolve; })); });
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-listening")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    expect(listen.stop).toHaveBeenCalled();
+    await act(async () => hear({ status: "heard", text: "yes" }));
+    expect(navigateTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+
+    // Read out for longer than the question stands: nothing listens for its yes.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let spoken: () => void = () => undefined;
+    listen.say.mockImplementationOnce(() => new Promise<undefined>((resolve) => { spoken = () => resolve(undefined); }));
+    listen.listen.mockResolvedValueOnce({ status: "heard", text: "find gas" }).mockResolvedValueOnce({ status: "heard", text: "yes" });
+    await act(async () => { fireEvent.click(screen.getByTestId("ride-voice")); await vi.advanceTimersByTimeAsync(50); });
+    expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Near Gas");
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(screen.queryByTestId("ride-voice-card")).toBeNull();
+    await act(async () => { spoken(); await vi.advanceTimersByTimeAsync(50); });
+    expect(navigateTo).not.toHaveBeenCalled();
+  });
+
+  it("offers nothing without a good fix or an answer from the search", async () => {
+    await harness({ position: "poor", listen: ears("find gas"), placeSearch: gas(), reroutePlanner: replanner() });
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Waiting for GPS"));
+    cleanup();
+    await harness({ position: "fresh", listen: ears("find gas"), reroutePlanner: replanner(), placeSearch: { search: async () => ({ status: "unavailable", reason: "down" }), reverse: async () => null } });
+    await ask();
+    await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Place search didn't answer"));
+    expect(screen.queryByTestId("ride-voice-yes")).toBeNull();
+  });
+});
+
+describe("the ride's stops", () => {
+  // 20 km due east along one road: lunch at 5 km, an unnamed checkpoint at 9 km, coffee at 15 km.
+  const road = Array.from({ length: 81 }, (_, index) => ({ lon: -75.5 + index * 0.00294, lat: 40.1385 }));
+  const stop = (id: string, index: number, label?: string) => ({
+    id: id as StopId, kind: "stop" as const, coordinate: road[index]!, provenance: { type: "map" as const, selectedAt: NOW }, ...(label === undefined ? {} : { label }),
+  });
+  const rideStops = [stop("stop_lunch", 20, "Lunch"), stop("stop_check", 36), stop("stop_coffee", 60, "Coffee")];
+
+  async function ridden(reroutePlanner: GuidedReroutePlanner, listen?: RideListenPort) {
+    const at = { along: 100 };
+    const harnessed = await harness({
+      position: "fresh", reroutePlanner, itinerary: rideStops.map(({ id }) => id), readRideStops: async () => rideStops, readRouteLine: async () => road,
+      ...(listen === undefined ? {} : { listen }),
+      createNavigationEngine: () => ({
+        snapshot: () => ({ status: "active", message: null, frame: { distanceAlongMeters: at.along } }) as never,
+        start: async () => ({ status: "active", message: null }) as never, syncLifecycle: async () => undefined, stop: async () => undefined, flush: async () => undefined,
+      }) as never,
+    });
+    const rideTo = async (meters: number): Promise<void> => { at.along = meters; await act(async () => { harnessed.tick(); }); };
+    await rideTo(200);
+    return { ...harnessed, rideTo };
+  }
+  const left = (controller: Harness["controller"]) => controller.snapshot()?.remainingStopIds;
+
+  it("are done once the rider has gone by them, and never before", async () => {
+    const { store, controller, rideTo } = await ridden(replanner());
+    await waitFor(() => expect(store.getState().nextStop).toMatchObject({ label: "Lunch", stopId: "stop_lunch" }));
+    await rideTo(4_900);
+    expect(left(controller)).toHaveLength(3);
+    await rideTo(5_200);
+    await waitFor(() => expect(left(controller)).toEqual(["stop_check", "stop_coffee"]));
+    // A checkpoint without a name is nothing to skip.
+    await waitFor(() => expect(store.getState().nextStop).toBeNull());
+    await rideTo(9_300);
+    await waitFor(() => expect(store.getState().nextStop).toMatchObject({ label: "Coffee" }));
+    expect(controller.snapshot()?.completedStopIds).toEqual(["stop_lunch", "stop_check"]);
+  });
+
+  const without = (savedSeconds: number) => vi.fn<GuidedReroutePlanner["plan"]>(async () => ({
+    status: "planned" as const, route: { planningGeneration: 12, routeId: "route_without" as never }, routeGeometryRef: "geo_without" as never,
+    durationSeconds: 900, distanceMeters: 15_000, skipped: { label: "Lunch", savedSeconds, closureChecked: true },
+  }));
+
+  it("can be skipped from the menu", async () => {
+    const plan = without(720);
+    const { store, controller } = await ridden({ plan });
+    await waitFor(() => expect(store.getState().nextStop).not.toBeNull());
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    await act(async () => { fireEvent.click(screen.getByTestId("ride-skip-stop")); });
+    await waitFor(() => expect(store.getState().rerouteMessage).toBe("Lunch skipped · 12 min shorter"));
+    expect(plan.mock.calls[0]![0]).toMatchObject({ skip: { stopId: "stop_lunch" } });
+    expect(left(controller)).toEqual(["stop_check", "stop_coffee"]);
+  });
+
+  it("stay when leaving one out fails", async () => {
+    const { store, controller } = await ridden({ plan: vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const })) });
+    await waitFor(() => expect(store.getState().nextStop).not.toBeNull());
+    await act(async () => { await store.getState().skipStop(store.getState().nextStop!); });
+    expect(store.getState().rerouteError).toBe("Couldn't leave out Lunch right now. Your route is unchanged.");
+    expect(left(controller)).toHaveLength(3);
+  });
+
+  // The second is what a phone makes of "can you skip this stop" when it stops listening early.
+  it.each([["skip this stop", "yes"], ["Can you skip this", "skip it"]])("can be skipped out loud: %s, %s", async (...words) => {
+    const said = [...words];
+    const listen = { available: async () => true, listen: vi.fn(async () => ({ status: "heard" as const, text: said.shift() ?? "" })), stop: vi.fn(), say: vi.fn(async () => undefined) };
+    const plan = without(0);
+    const { store } = await ridden({ plan }, listen);
+    await waitFor(() => expect(store.getState().nextStop).not.toBeNull());
+    const button = await screen.findByTestId("ride-voice");
+    await act(async () => { fireEvent.click(button); });
+    await waitFor(() => expect(store.getState().rerouteMessage).toBe("Lunch skipped · same road"));
+    expect(listen.say).toHaveBeenCalledWith("Skip Lunch?");
   });
 });

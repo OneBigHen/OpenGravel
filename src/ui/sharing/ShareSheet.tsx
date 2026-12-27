@@ -240,7 +240,7 @@ export function ShareSheet({ service, source, waypoints, onClose }: ShareSheetPr
     }
   }, [published, service]);
 
-  const downloadGpx = useCallback((): void => {
+  const downloadGpx = useCallback(async (): Promise<void> => {
     setGpxError(false);
     try {
       const name = title.trim() === "" ? fallbackTitle(source) : title.trim();
@@ -251,7 +251,7 @@ export function ShareSheet({ service, source, waypoints, onClose }: ShareSheetPr
         createdTime: new Date().toISOString(),
         ...(source.credit === undefined ? {} : { credit: source.credit }),
       });
-      downloadExport(new TextEncoder().encode(xml), exportFilename(name, "planned-track"));
+      await downloadExport(new TextEncoder().encode(xml), exportFilename(name, "planned-track"));
     } catch {
       setGpxError(true);
     }

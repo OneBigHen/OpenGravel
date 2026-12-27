@@ -7,6 +7,7 @@ import type { ProviderRouteRequest } from "@/application/planner/route-provider"
 import { keptLoss } from "@/application/planner/keep-stretch";
 import { createGuidedReroutePlanner, TURN_BACK_CHECK } from "@/application/ride-session/guided-reroute";
 import { chainage, metersToPlannedLine, nearestAlong, pointAlong } from "@/application/ride-session/rejoin-splice";
+import { nextStopAhead } from "@/application/ride-session/ride-stops";
 import type { RouteInstruction } from "@/domain/route/types";
 import { createRideDocument } from "@/domain/ride/create";
 import { asGeometryRef, type PointId, type RoadSpanId } from "@/domain/ride/ids";
@@ -468,6 +469,109 @@ describe("createGuidedReroutePlanner: add a stop and keep the ride", () => {
     expect(port.requests[0]?.stops).toEqual([stops[0]!.coordinate, stops[1]!.coordinate, at(26_000, 300), stops[2]!.coordinate]);
   });
 
+  it("a missed turn after a planned stop never sends the rider back to it", async () => {
+    // Just past it, well past it, and past two: the way back is onto the ride ahead.
+    for (const along of [10_300, 13_000, 25_000]) {
+      const { port, planner } = setup();
+      const result = await planner.plan({
+        navigation: rider(along, -400), route: { line, alongMeters: along, instructions }, aheadLine: line.slice(Math.ceil(along / 250)), signal,
+      });
+      if (result.status !== "planned") throw new Error(result.reason);
+      expect(result.rejoin, `at ${along}`).toBeDefined();
+      expect(port.requests.flatMap((request) => [...request.stops, request.destination]).every((point) => nearestAlong(line, chain, point) >= along)).toBe(true);
+    }
+  });
+
+  it("nor does a full replan, when the ride's own turn list is gone", async () => {
+    const { port, planner } = setup();
+    await planner.plan({ navigation: rider(13_000, -400), aheadLine: line.slice(52), signal });
+    expect(port.requests[0]?.stops).toEqual([stops[1]!.coordinate, stops[2]!.coordinate]);
+  });
+
+  it("skips a stop added on the way: back to the ride's own road, saying what it saves", async () => {
+    const { port, geometry, planner } = setup();
+    const added = await planner.plan({
+      navigation: rider(1_000), detour: { coordinate: at(26_000, 3_000), label: "Wawa" },
+      route: { line, alongMeters: 1_000, instructions, durationSeconds: total / 15 }, signal,
+    });
+    if (added.status !== "planned") throw new Error(added.reason);
+    const bound = ((await geometry.get(added.routeGeometryRef))?.payload as unknown as { coordinates: { lon: number; lat: number }[] }).coordinates;
+    const skip = nextStopAhead({ line: bound, alongMeters: 2_000, pending: [], instructions: added.instructions });
+    expect(skip).toMatchObject({ label: "Wawa" });
+    port.requests.length = 0;
+    const result = await planner.plan({
+      navigation: rider(3_000), skip: skip!, route: { line: bound, alongMeters: 2_000, instructions: added.instructions!, durationSeconds: added.durationSeconds! }, signal,
+    });
+    if (result.status !== "planned") throw new Error(result.reason);
+    expect(result.skipped).toMatchObject({ label: "Wawa" });
+    expect(result.skipped!.savedSeconds).toBeGreaterThan(60);
+    expect(result.distanceMeters).toBeLessThan(added.distanceMeters - 2_000 - 1_500);
+    expect(result.instructions!.some((instruction) => instruction.text.includes("Wawa"))).toBe(false);
+    expect(result.instructions!.at(-1)?.type).toBe("finish");
+    // The ride's other stops are still ridden through.
+    const kept = ((await geometry.get(result.routeGeometryRef))?.payload as unknown as { coordinates: { lon: number; lat: number }[] }).coordinates;
+    for (const stop of stops) {
+      const there = pointAlong(kept, chainage(kept), nearestAlong(kept, chainage(kept), stop.coordinate)).coordinate;
+      expect(Math.hypot((there.lon - stop.coordinate.lon) / lonPerMeter, (there.lat - stop.coordinate.lat) / latPerMeter), stop.id).toBeLessThan(5);
+    }
+  });
+
+  it("skips one of the ride's own stops, and keeps the road when that goes by it anyway", async () => {
+    const { planner } = setup();
+    const result = await planner.plan({
+      navigation: rider(8_000), skip: { label: "Lunch", coordinate: stops[0]!.coordinate, stopId: stops[0]!.id, alongMeters: 10_000 },
+      route: { line, alongMeters: 8_000, instructions, durationSeconds: total / 15 }, signal,
+    });
+    if (result.status !== "planned") throw new Error(result.reason);
+    expect(result.skipped).toEqual({ label: "Lunch", savedSeconds: 0, closureChecked: true });
+    expect(result.distanceMeters).toBeCloseTo(total - 8_000, -1);
+    expect(result.instructions!.map((instruction) => instruction.text)).toContain("Turn right onto Mill Road");
+  });
+
+  it("skips a stop that is a trip to the side, and never trades the ride's own road for a faster one", async () => {
+    // East 15 km, 3 km up a side road to lunch and back, then east again; or a bend of the same road that lunch is on.
+    const ridden = async (north: number, eastAtLunch: number) => {
+      const corners = [at(0), at(15_000), at(15_000 + eastAtLunch, north), at(15_000 + 2 * eastAtLunch), at(38_000)];
+      const path = corners.slice(1).flatMap((to, index) => Array.from({ length: 40 }, (_, step) => {
+        const from = corners[index]!, share = step / 40;
+        return { lon: from.lon + (to.lon - from.lon) * share, lat: from.lat + (to.lat - from.lat) * share };
+      })).concat(corners.at(-1)!);
+      const along = chainage(path);
+      const turns: RouteInstruction[] = [
+        { text: "Head east", type: "depart", roadName: "Ridge Road", geometryIndex: 0, distanceMeters: along.at(-1)!, durationSeconds: along.at(-1)! / 15 },
+        { text: "Arrive", type: "finish", geometryIndex: path.length - 1, distanceMeters: 0, durationSeconds: 0 },
+      ];
+      const lunch = { ...stops[0]!, coordinate: corners[2]!, label: "Lunch" };
+      const own = { ...ride, intent: { ...ride.intent, stops: [lunch] } };
+      const planner = createGuidedReroutePlanner({
+        rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: own })) } as never,
+        geometry: createMemoryGeometryStore(), provider: createFakeConnectorProvider({ line: path, instructions: turns, speedMps: 17 }),
+      });
+      const skip = nextStopAhead({ line: path, alongMeters: 5_000, pending: [lunch] })!;
+      const result = await planner.plan({ navigation: rider(5_000, 0, { remainingStopIds: [lunch.id] }), skip, route: { line: path, alongMeters: 5_000, instructions: turns, durationSeconds: along.at(-1)! / 15 }, signal });
+      if (result.status !== "planned") throw new Error(result.reason);
+      return { ...result, was: along.at(-1)! - 5_000 };
+    };
+    const side = await ridden(3_000, 0);
+    expect(side.skipped!.savedSeconds).toBeGreaterThan(300);
+    expect(side.distanceMeters).toBeLessThan(side.was - 5_000);
+    const bend = await ridden(1_500, 4_000);
+    expect(bend.skipped!.savedSeconds).toBe(0);
+    expect(bend.distanceMeters).toBeCloseTo(bend.was, -2);
+  });
+
+  it("a stop beside the finish can be skipped, and the ride still ends where it ends", async () => {
+    const { geometry, planner } = setup();
+    const result = await planner.plan({
+      navigation: rider(33_000, 0, { remainingStopIds: [] }), skip: { label: "Diner", coordinate: at(total - 200), alongMeters: total - 200 },
+      route: { line, alongMeters: 33_000, instructions, durationSeconds: total / 15 }, signal,
+    });
+    if (result.status !== "planned") throw new Error(result.reason);
+    expect(result.skipped?.label).toBe("Diner");
+    const kept = ((await geometry.get(result.routeGeometryRef))?.payload as unknown as { coordinates: { lon: number; lat: number }[] }).coordinates;
+    expect(kept.at(-1)).toEqual(line.at(-1));
+  });
+
   it("a checkpoint just ahead is still ridden through, not skipped on the way to the stop", async () => {
     const { port, planner } = setup();
     await planner.plan({
@@ -665,6 +769,48 @@ describe("createGuidedReroutePlanner: Head to the start rides the planned line i
     expect(requests.at(-1)?.destination).toEqual(line[0]);
     expect(requests.at(-1)?.shaping).toEqual([]);
     expect(result.instructions?.at(-1)).toMatchObject({ type: "finish", geometryIndex: route.length - 1 });
+  });
+
+  it("asks the router for the way to the start the rider picked on the ride's page (#532)", async () => {
+    const geometry = createMemoryGeometryStore();
+    const planner = createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: ride })) } as never, geometry, provider: router });
+    const far = { lon: line[0]!.lon - 60_000 * lonPerMeter, lat: LAT };
+    const result = await planner.plan({
+      navigation: navigation({ position: { ...navigation().position, coordinate: far, headingDegrees: 90, speedMps: 15 } }),
+      aheadLine: line,
+      followLine: true,
+      day: { there: "twisty" },
+      route: { line, alongMeters: 0, instructions },
+      signal: new AbortController().signal,
+    });
+    expect(result.status).toBe("planned");
+    expect(requests.at(-1)?.destination).toEqual(line[0]);
+    expect(requests.at(-1)?.profile).toBe("motorcycle_twisty");
+    expect(requests.at(-1)?.options.roadCharacter).toBe("curvy");
+  });
+
+  it.each([[true], [false]])("rides back to where the rider set out from when they asked for it, and still starts without it (answered: %s) (#533)", async (answered) => {
+    const geometry = createMemoryGeometryStore();
+    const planner = createGuidedReroutePlanner({ rides: { loadRide: vi.fn(async () => ({ ok: true as const, document: ride })) } as never, geometry, provider: {
+      ...router, candidates: vi.fn(async (request: ProviderRouteRequest) => {
+        if (!answered && request.requestId.endsWith("-back")) throw new Error("no way");
+        return router.candidates(request);
+      }),
+    } });
+    const far = { lon: line[0]!.lon - 60_000 * lonPerMeter, lat: LAT };
+    const result = await planner.plan({
+      navigation: navigation({ position: { ...navigation().position, coordinate: far, headingDegrees: 90, speedMps: 0 } }),
+      aheadLine: line, followLine: true, day: { there: "twisty", back: "fastest" }, route: { line, alongMeters: 0, instructions }, signal: new AbortController().signal,
+    });
+    if (result.status !== "planned") throw new Error(result.reason);
+    const route = ((await geometry.get(result.routeGeometryRef))!.payload as unknown as { coordinates: typeof line }).coordinates;
+    expect(result.wayBack).toBe(answered ? "added" : "missing");
+    expect(route.slice(1, 1 + line.length)).toEqual(line);
+    expect(route.at(-1)).toEqual(answered ? far : line.at(-1));
+    expect(result.instructions!.filter((instruction) => instruction.type === "finish")).toEqual([expect.objectContaining({ geometryIndex: route.length - 1 })]);
+    expect(result.distanceMeters).toBeCloseTo(chainage(route).at(-1)!, -1);
+    expect(result.instructions!.some((instruction) => instruction.text.includes("way back"))).toBe(answered);
+    if (answered) expect(requests.find((request) => request.requestId.endsWith("-back"))?.profile).toBe("motorcycle_fastest");
   });
 
   it("a ride from Explore with no turn list of its own still goes to the start, then follows its line exactly", async () => {

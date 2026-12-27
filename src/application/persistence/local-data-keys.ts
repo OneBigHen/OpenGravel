@@ -62,3 +62,5 @@ export const ROAD_NEWS_STORAGE_KEY = "opengravel.library.road-news";
 
 /** Roughly where the rider last was or planned from, for rides near them in the Library (`last-place.ts`). */
 export const LAST_PLACE_STORAGE_KEY = "og-last-place";
+/** When the home was last on screen, in milliseconds. */
+export const LAST_OPEN_STORAGE_KEY = "og-last-open";

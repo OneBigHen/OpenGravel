@@ -12,6 +12,7 @@ import {
   settledExtent,
   type Coordinate, openRefine,
   pressPlan,
+  statusSaid,
 } from "./map-helpers";
 import { interceptNextPlanAttempt } from "./plan-attempt";
 
@@ -82,7 +83,7 @@ async function addStop(page: Page, coordinate: Coordinate): Promise<void> {
   // that call — so a wait started after the tap can miss an in-flight copy that was
   // on screen the whole time. Arming it first asserts exactly the same thing (the
   // in-flight copy must appear) and cannot lose the window.
-  const inFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const inFlight = statusSaid(page, "Updating ride…");
   // Handled while the count check below runs first, so a missed tap still fails
   // with the clearer message and never as an unhandled rejection.
   inFlight.catch(() => undefined);

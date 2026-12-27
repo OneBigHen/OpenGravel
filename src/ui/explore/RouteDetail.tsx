@@ -61,7 +61,9 @@ import { AlsoOnLine } from "@/ui/credit/AlsoOnLine";
 import { RideCreditLine } from "@/ui/credit/RideCreditLine";
 import { noticeText, stoppingNotices, stopsInShort } from "@/application/route-intelligence/line-check";
 import { entryAround } from "@/application/planner/ride-around";
-import type { BikeConstraintSnapshot } from "@/domain/ride/types";
+import type { BikeConstraintSnapshot, Coordinate } from "@/domain/ride/types";
+import { estimatedRideMinutes } from "@/application/explore/ride-time-estimate";
+import { ApproachChoices } from "@/ui/next/ApproachChoices";
 import { useLineCheck } from "@/ui/explore/use-line-check";
 import { RoadGate, aroundCost } from "@/ui/next/RoadGate";
 import { useRoadGate } from "@/ui/next/useRoadGate";
@@ -86,7 +88,7 @@ export interface RouteDetailProps {
    * Open the ride on the map to start it. `fromAfar` is the metres to its start when the rider is
    * far from its start: Start then routes them to the start first.
    */
-  readonly onUse: (entry: CatalogEntry, options?: { readonly fromAfar?: number }) => Promise<void> | void;
+  readonly onUse: (entry: CatalogEntry, options?: { readonly fromAfar?: number; readonly addStop?: boolean }) => Promise<void> | void;
   /** Open the ride and plan the way from the rider to its start first. */
   readonly onRideToStart?: (entry: CatalogEntry) => Promise<void> | void;
   /** Keep this ride in the rider's own library without leaving the page. */
@@ -505,6 +507,9 @@ export function RouteDetail({
   const provenanceSource = entry.credit === undefined ? provenanceSourceName(entry.provenance) : "";
   const toStartMeters = riderOrigin === undefined ? Number.NaN : distanceToStartKm(riderOrigin, entry) * 1000;
   const toStartLabel = approachLabel(toStartMeters);
+  // The bike the ways there must suit (#532), read once: a new object each render would ask the router again.
+  const approachBike = useMemo(() => bikeLimits?.() ?? null, [bikeLimits]);
+  const [ways, setWays] = useState<readonly (readonly Coordinate[])[]>([]);
   const showHeaderMeta = startDistance !== null || provenanceSource !== "";
   // A library ride says whether it is worth the trip: its score in words, the
   // library's reason, and the source's claims, all from the pack.
@@ -599,7 +604,8 @@ export function RouteDetail({
 
   function exportGpx(): void {
     const xml = buildPlannedRouteGpx({ title: entry.name, geometry: entry.geometry, ...(entry.credit === undefined ? {} : { credit: entry.credit }) });
-    downloadExport(new TextEncoder().encode(xml), exportFilename(entry.name, "planned-route"));
+    void downloadExport(new TextEncoder().encode(xml), exportFilename(entry.name, "planned-route"))
+      .catch(() => setStatus("The GPX file could not be saved."));
   }
 
   /** Keep a copy in My rides and stay here: the ride page is for reading. */
@@ -796,6 +802,7 @@ export function RouteDetail({
     const stops = !ridable || stopping.length === 0 ? null
       : `${short ?? noticeText(stopping[0]!)}${gate.around == null ? "" : ` A way around ${aroundCost(gate.around)}.`}`;
     const note = [farStart, unchecked].filter((part) => part !== null).join("\n");
+    const rideMinutes = entry.estimatedTimeMinutes ?? estimatedRideMinutes(entry.distanceKm);
     const curves = rideFacts.find((fact) => fact.key === "curvature")?.text ?? null;
     return (
       <RidePage entry={entry} line={mapLine} rating={words?.rating ?? null} kind={[libraryEyebrow, words?.setting ?? ""].filter((part) => part !== "").join(" · ")} surface={surfaceFact ?? unmeasuredSurface(entry.libraryDetail?.facts.surface.value)} curves={curves} away={farStart === null ? startDistance : null}
@@ -817,6 +824,12 @@ export function RouteDetail({
         warning={stops}
         note={note === "" ? null : note}
         farStart={farStart !== null}
+        stop={!startsHere ? null : <button type="button" className="og-next__pill og-next__to" data-testid="ride-page-add-stop" disabled={busy !== null || !fullGeometry}
+          onClick={() => void runAction("use", () => onUse(entry, { addStop: true, ...(toStartLabel === null ? {} : { fromAfar: toStartMeters }) }))}><Icon name="search" /><span>Add a stop</span></button>}
+        approach={farStart === null || riderOrigin === undefined || mapLine[0] === undefined || !fullGeometry ? null
+          : <ApproachChoices entryId={entry.id} rider={{ lon: riderOrigin[0], lat: riderOrigin[1] }} start={mapLine[0]} end={mapLine.at(-1)} bike={approachBike} onLines={setWays}
+              rideSeconds={rideMinutes === null ? null : rideMinutes * 60} />}
+        ways={ways}
         problem={saved ? null : status}
         overlay={<>{gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}{selectedRoad !== null ? <RoadDetailSheet road={selectedRoad} onClose={() => setSelectedRoad(null)} /> : null}</>}
       >

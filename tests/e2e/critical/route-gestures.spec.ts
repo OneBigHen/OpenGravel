@@ -144,7 +144,8 @@ test.beforeEach(async ({ page }) => {
   await settledExtent(page);
 });
 
-test("a finger pan that starts on the route line moves the map and plans nothing", async ({ page }) => {
+test("a finger pan that starts on the route line moves the map and plans nothing", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are injected over CDP");
   const seen = await planned(page);
   const at = await linePixel(page);
   const before = seen.count;
@@ -174,7 +175,8 @@ test("a mouse drag that starts on the route line pans the map and plans nothing"
   expect(await rideState(page)).toEqual(ride);
 });
 
-test("tapping the map with the pen armed draws nothing and plans nothing", async ({ page }) => {
+test("tapping the map with the pen armed draws nothing and plans nothing", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are injected over CDP");
   const seen = await planned(page);
   await openPen(page);
   const before = seen.count;
@@ -193,7 +195,8 @@ test("tapping the map with the pen armed draws nothing and plans nothing", async
   expect(await plannerMap(page).getAttribute("data-map-scene")).toContain("sketchDraft:0");
 });
 
-test("with the pen armed, two fingers pan the map and draw nothing; one finger still draws", async ({ page }) => {
+test("with the pen armed, two fingers pan the map and draw nothing; one finger still draws", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are injected over CDP");
   const seen = await planned(page);
   await openPen(page);
   const before = seen.count;
@@ -219,7 +222,8 @@ test("with the pen armed, two fingers pan the map and draw nothing; one finger s
   await expect.poll(async () => plannerMap(page).getAttribute("data-map-scene")).toContain("sketchDraft:1");
 });
 
-test("holding the route line then dragging adds one stop (Undo names it)", async ({ page }) => {
+test("holding the route line then dragging adds one stop (Undo names it)", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are injected over CDP");
   const seen = await planned(page);
   const at = await linePixel(page);
   const before = seen.count;
@@ -236,7 +240,8 @@ test("holding the route line then dragging adds one stop (Undo names it)", async
   expect((await rideState(page)).undo).toContain("Add stop");
 });
 
-test("holding the route line without moving offers the road and plans nothing", async ({ page }) => {
+test("holding the route line without moving offers the road and plans nothing", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are injected over CDP");
   const seen = await planned(page);
   const at = await linePixel(page);
   const before = seen.count;

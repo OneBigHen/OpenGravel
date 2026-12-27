@@ -135,7 +135,10 @@ function LayeredMapWith({
   const inert = layers.inert === true;
   const intercept = useCallback(
     (intent: MapIntent): void => {
-      const tap: MapIntent = inert && intent.type === "info-feature-click" ? { type: "map-click", coordinate: intent.coordinate } : intent;
+      // A contour line is the ground's shading, not a place: a tap on it is a tap on the map, not a card
+      // ("A line every 50 ft…" stood under the ride's sheets, owner 2026-12-25).
+      const passThrough = intent.type === "info-feature-click" && (inert || intent.featureId.startsWith("contour:"));
+      const tap: MapIntent = passThrough ? { type: "map-click", coordinate: intent.coordinate } : intent;
       const forwarded = interceptIntent(tap);
       if (forwarded !== null) onIntent(forwarded);
     },

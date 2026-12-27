@@ -69,7 +69,7 @@
  */
 
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type TouchEvent as ReactTouchEvent } from "react";
 import Link from "next/link";
 import { useStore } from "zustand";
 
@@ -124,9 +124,11 @@ import { LayeredMap } from "@/ui/layers/LayeredMap";
 import type { CameraView } from "@/ui/map/PlannerMap";
 import { RidePlacesMap } from "@/ui/places/RidePlacesMap";
 import { RideDetour } from "@/ui/ride/RideDetour";
-import { RideOpening } from "@/ui/ride/RideOpening";
+import { RideOpeningStatus } from "@/ui/ride/RideOpening";
 import { RoadBlockedMenuRow, RoadBlockedOverlay, RoadBlockedRailButton, RoadBlockedToast, roadBlockedRailShown, useRoadBlocked } from "@/ui/ride/RoadBlocked";
 import { RideStopSearch } from "@/ui/ride/RideStopSearch";
+import { RideVoiceButton, RideVoiceCard, useRideVoice } from "@/ui/ride/RideVoice";
+import type { RideListenPort } from "@/application/ride-session/ride-voice";
 import { RideFuelLine } from "@/ui/ride/RideFuelLine";
 import "./ride-curve.css";
 
@@ -159,6 +161,7 @@ import { RECORDING_STOP_ASK_MS, recordingRowCopy, stopFollowingHint } from "@/ui
 
 
 export interface RideFocusProps {
+  readonly openingLine?: readonly Coordinate[] | null;
   readonly store: StoreApi<RideFocusStore>;
   /** Kept rides (R3-7): with no signal, says whether this line is one. */
   readonly ridePacks?: RidePackLookup;
@@ -188,6 +191,8 @@ export interface RideFocusProps {
   readonly discoverSource?: RideInterestDiscoverSource;
   /** Optional native Spotify App Remote player; absent in browsers/PWAs. */
   readonly spotifyPlayer?: SpotifyPlayerPort;
+  /** The phone's own ears, for asking the ride out loud; absent in browsers and older app builds. */
+  readonly listen?: RideListenPort | undefined;
   /** Live location sharing and crash detection; absent where not composed. */
   readonly safety?: RideSafety;
   /** Asks for motion access from the Share tap (iOS gates it on a gesture). */
@@ -300,6 +305,10 @@ const LOOP_LENGTHS = [60, 120, 180] as const;
 
 /** The sheet closes by itself this long after the rider last touched it (DV-10). */
 const SHEET_AUTO_CLOSE_MS = 8_000;
+/** How far down a finger has to travel on the sheet to put it away. */
+const SWIPE_CLOSE_PX = 64;
+/** How long points have to go unsaved before the map says so. */
+const SAVE_TROUBLE_MS = 15_000;
 
 /** Why "Reroute now" is unavailable: the store's own rule, said the same way. */
 const REROUTE_FIX_REASON = "Rerouting needs a fresh, accurate GPS fix.";
@@ -342,7 +351,19 @@ function positionAgeText(ageMs: number | null): string {
   return `Your position from this device's GPS, updated ${Math.round(seconds / 60)} min ago.`;
 }
 
+/** True once `active` has held for `ms` without a break. */
+function useLasting(active: boolean, ms: number): boolean {
+  const [lasts, setLasts] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setTimeout(() => setLasts(true), ms);
+    return () => { window.clearTimeout(timer); setLasts(false); };
+  }, [active, ms]);
+  return lasts;
+}
+
 export function RideFocus({
+  openingLine,
   store,
   mapHostFactory,
   basemap = "empty",
@@ -350,6 +371,7 @@ export function RideFocus({
   placesSource,
   mapLayersSource,
   placeSearch,
+  listen,
   discoverSource,
   spotifyPlayer,
   safety,
@@ -410,6 +432,7 @@ export function RideFocus({
   const foundMiles = rideCard?.best;
   const miles = useMemo(() => (milesFor === undefined || riddenRideId === null ? undefined : milesFor(riddenRideId, foundMiles)), [milesFor, riddenRideId, foundMiles]);
   const rerouteAvailable = useStore(store, (state) => state.rerouteAvailable);
+  const nextStop = useStore(store, (state) => state.nextStop);
   const rerouteBusy = useStore(store, (state) => state.rerouteBusy);
   const findingStart = useStore(store, (state) => state.findingStart);
   const rerouteMessage = useStore(store, (state) => state.rerouteMessage);
@@ -417,6 +440,7 @@ export function RideFocus({
   const newerVersionReady = useStore(store, (state) => state.newerVersionReady);
   const riderSettings = useStore(store, (state) => state.riderSettings);
   const surfaceReady = status === "ready" && viewModel !== null;
+  const opening = useStore(store, (state) => state.opening);
   const subscribeMusic = useCallback(
     (listener: () => void): (() => void) => spotifyPlayer?.subscribe(listener) ?? ((): void => undefined),
     [spotifyPlayer],
@@ -440,6 +464,8 @@ export function RideFocus({
   const [insetsReady, setInsetsReady] = useState(false);
   /** The rider opened the sheet (DV-10); some states hold it open by themselves. */
   const [sheetOpen, setSheetOpen] = useState(false);
+  /** Where a finger came down on the sheet, to tell a swipe down from a tap or a scroll. */
+  const swipeRef = useRef<{ readonly x: number; readonly y: number; away: boolean } | null>(null);
   // The sheet shows the stop finder alone, opened from the map's search button.
   const [finding, setFinding] = useState(false);
   /** The redesign: a calmer top, today's ride underneath. */
@@ -587,8 +613,16 @@ export function RideFocus({
     stopConfirm ||
     (navigation?.activity === "paused" && !pausedOnCard) ||
     stopFinderHold ||
-    choosingLoop ||
-    (recordingHud?.saveWarningText ?? null) !== null;
+    choosingLoop;
+  // A save warning used to hold the sheet open too, so a rider with one could
+  // never get back to the map: End, Keep riding and the menu looped into each
+  // other (owner, 2026-12-25). It is a chip on the map now, and the sheet says it in full.
+  const saveWarning = terminal === null ? recordingHud?.saveWarningText ?? null : null;
+  // The recorder tries again by itself within seconds, so only trouble that lasts is worth a word at speed.
+  const saveTrouble = saveWarning !== null;
+  const saveTroubleLasts = useLasting(saveTrouble, SAVE_TROUBLE_MS);
+  // The same goes for the ride itself: iOS fails the first write after the app was away, and the next one works.
+  const journalTroubleLasts = useLasting(journalWriteFailed, SAVE_TROUBLE_MS);
   const sheetVisible = sheetOpen || sheetHeld;
   /**
    * The end question takes the sheet's place: a row left under it would read as
@@ -716,6 +750,26 @@ export function RideFocus({
     keptHomes: noSignalRide.stored?.waysHome, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
+  const voice = useRideVoice({
+    listen: terminal === null ? listen : undefined,
+    search: placeSearch,
+    guided: navigation?.activity === "guided",
+    line: availableRouteLine,
+    position: navigation?.position ?? null,
+    alongMeters,
+    secondary: viewModel?.secondary ?? null,
+    guidance: viewModel?.guidance ?? null,
+    noSignal: noSignalRide.noSignal,
+    covered: sheetVisible,
+    canReroute: rerouteAvailable || navigation?.activity === "free",
+    nextStop,
+    onSkip: (stop) => { void store.getState().skipStop(stop); },
+    road: roadAhead,
+    roadContext,
+    wayHome,
+    onGo: (place) => { void store.getState().navigateTo({ coordinate: place.coordinate, label: place.name }); },
+    onHome: (way) => { void (way === null ? store.getState().headHome() : store.getState().takeWayOff(way)); },
+  });
   const rideInterest = useRideInterest({
     discoverSource,
     mapLayersSource,
@@ -790,6 +844,9 @@ export function RideFocus({
   const selectRideInterest = rideInterest.select;
   const onMapIntent = useCallback((intent: MapIntent): void => {
     if (intent.type === "camera-changed") store.getState().onCameraChanged();
+    // A tap on the map wants the map: an open menu closes (owner, 2026-12-25).
+    // (A question on it, or a hold, keeps it: those need their own answer.)
+    if (intent.type === "map-click") setSheetOpen(false);
     // OGV#13: a ride-interest pin rides the places source but is not a place;
     // route its tap to the ride's own card instead of the happy-hour one.
     if (intent.type === "place-click" && intent.placeId.startsWith("ri:")) selectRideInterest(intent.placeId);
@@ -798,6 +855,11 @@ export function RideFocus({
     () => (rideCamera === null || !insetsReady ? null : { key: `follow:${rideCamera.token}`, camera: rideCamera.camera }),
     [insetsReady, rideCamera],
   );
+  // The map opens on the rider's own spot, drawn: no region, fly-over or empty road on the way there.
+  const openingHostFactory = useMemo<MapHostFactory>(
+    () => (container, options) => mapHostFactory(container, { ...options, openOnFollow: true }), [mapHostFactory]);
+  const waitsForRider = !surfaceReady || (terminal === null && navigation?.activity !== "paused" && !cameraHeld);
+  useEffect(() => { if (!waitsForRider) hostRef.current?.showOpeningMap?.(); }, [camera, waitsForRider]);
   /** The renderer's handle, kept so the rail moves this map and no other. */
   const onHost = useCallback((host: MapHost | null): void => {
     hostRef.current = host;
@@ -845,7 +907,7 @@ export function RideFocus({
   const mapProps = {
     scene,
     onIntent: onMapIntent,
-    hostFactory: mapHostFactory,
+    hostFactory: openingHostFactory,
     basemap,
     ...(assetBasePath === undefined ? {} : { assetBasePath }),
     // The map turns dark with the screen: Night contrast where the deployment
@@ -886,11 +948,11 @@ export function RideFocus({
         <RidePlacesMap
           {...mapProps}
           source={placesSource}
-          controls={terminal === null}
+          controls={surfaceReady && terminal === null}
           layers={mapLayers}
         />
       )}
-      {mapReady ? null : <RouteOutline line={availableRouteLine} />}
+      <RouteOutline line={!surfaceReady && !routeLineAvailable && openingLine ? openingLine : availableRouteLine} />
     </div>
   );
 
@@ -938,16 +1000,13 @@ export function RideFocus({
     );
   }
 
-  /*
-    Start never shows a title page (round 3, restructure call 8). While the
-    ride opens, the screen is already the ride: the maneuver card and the
-    metric strip in their places, the map filling in behind. The way back to
-    the planner appears only if opening fails.
-  */
+  // Keep the same map mounted through journal and recording recovery.
+  // Publish the recovery outcome only alongside its working controls.
   if (status === "loading" || (status === "ready" && viewModel === null)) {
     return (
-      <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-layout={next ? "next" : undefined}>
-        <RideOpening message={statusMessage} />
+      <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-sheet="closed" data-layout={next ? "next" : undefined}>
+        {map}
+        <RideOpeningStatus starting={openingLine != null} />
       </main>
     );
   }
@@ -1061,19 +1120,58 @@ export function RideFocus({
     else openSheet();
   };
   /**
+   * A swipe down, a tap on the map or Escape: the sheet goes back to the map,
+   * and a question on it takes its safe answer (Keep riding). Only the ride's
+   * end card and holds that need an answer (paused, a loop to choose) stay.
+   */
+  const dismissSheet = (): void => {
+    if (terminal !== null) return;
+    if (finding) { closeFinder(); return; }
+    if (confirmAsking) {
+      touchedInHold.current = false;
+      setSheetOpen(false);
+      store.getState().cancelStop();
+      return;
+    }
+    if (sheetHeld || !sheetOpen) return;
+    setSheetOpen(false);
+  };
+  // Touch events, not pointer events: a phone cancels the pointer as soon as it takes a drag
+  // for a scroll, and this sheet scrolls, so a pointer swipe never ended on a real iPhone.
+  const onSheetTouchStart = (event: ReactTouchEvent<HTMLElement>): void => {
+    const touch = event.touches[0];
+    // Only from the top of its scroll: further down, a drag down is the rider scrolling back up.
+    swipeRef.current = touch !== undefined && event.touches.length === 1 && event.currentTarget.scrollTop <= 0
+      ? { x: touch.clientX, y: touch.clientY, away: false } : null;
+  };
+  const onSheetTouchMove = (event: ReactTouchEvent<HTMLElement>): void => {
+    const start = swipeRef.current;
+    const touch = event.touches[0];
+    if (start === null || touch === undefined) return;
+    const down = touch.clientY - start.y;
+    start.away = down > SWIPE_CLOSE_PX && down > Math.abs(touch.clientX - start.x) * 1.5;
+  };
+  // Closed only once the finger is up: a sheet that goes mid-swipe hands the rest of it to the
+  // map underneath, which takes it for a pan and stops following the rider.
+  const onSheetTouchEnd = (): void => {
+    const away = swipeRef.current?.away === true;
+    swipeRef.current = null;
+    if (away) dismissSheet();
+  };
+  /**
    * The finish card's one export: the line this ride was ridden on, as a GPX
    * track a device can open. The surface holds the line and nothing else about
    * the ride's storage, so that is what it exports — and it says so if the file
    * cannot be made rather than leaving a dead button.
    */
-  const exportRideGpx = (): void => {
+  const exportRideGpx = async (): Promise<void> => {
     // The line ridden when the ride recorded one (the card's own line), else the
     // plan's. A card cannot export a line it is not showing.
     const line = recordedLine.length >= 2 ? recordedLine : availableRouteLine;
     if (line.length < 2) return;
     try {
       const title = rideExportTitle(null);
-      downloadExport(
+      await downloadExport(
         new TextEncoder().encode(buildPlannedTrackGpx({
           title,
           geometry: line,
@@ -1201,6 +1299,10 @@ export function RideFocus({
               <p className="og-ride__maneuver-distance">{formatDistance(track.meters)}</p>
               <p className="og-ride__maneuver-action" data-testid={trackLeft ? "breadcrumb-off-line" : undefined}>{track.text}</p>
             </>}
+          </div>
+        ) : opening !== null ? (
+          <div className="og-ride__maneuver" data-testid="ride-opening" role="status">
+            <p className="og-ride__maneuver-action">{opening === "starting" ? "Starting your ride…" : "Opening ride…"}</p>
           </div>
         ) : (routeless && guidance.kind === "waiting" && position.tone === "good") || startAlone ? null : (
           <div
@@ -1444,7 +1546,7 @@ export function RideFocus({
 
         {!noSignalRide.noSignal || terminal !== null ? null : <RideNoSignalChip kept={noSignalRide.kept !== null} />}
 
-        {journalWriteFailed ? (
+        {journalTroubleLasts ? (
           <div className="og-ride__save-warning" data-testid="ride-journal-warning" role="alert">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v.5" />
@@ -1500,6 +1602,11 @@ export function RideFocus({
           </p>
         )}
 
+        {alert !== null || !saveTroubleLasts || sheetVisible ? null : (
+          <button type="button" className="og-ride__alert" data-testid="ride-save-alert" onClick={openSheet}>
+            Ride points not saved
+          </button>
+        )}
         {alert === null || terminal !== null ? null : (
           <button
             type="button"
@@ -1518,7 +1625,9 @@ export function RideFocus({
           no, so there is no "Later". A critical alert outranks an optional road,
           and so does the open menu.
         */}
-        {rideOffer !== null && !sheetVisible && terminal === null && alert === null ? (
+        {voice.card !== null && !sheetVisible && terminal === null ? (
+          <RideVoiceCard voice={voice} />
+        ) : rideOffer !== null && !sheetVisible && terminal === null && alert === null ? (
           <RideOfferCard
             key={rideOffer.id}
             summary={rideOffer.summary}
@@ -1628,6 +1737,8 @@ export function RideFocus({
                   />
                 </div>
               </div>
+              {/* Comes and goes as the bike stops and moves, so it sits above the rest: a thumb on its way to the microphone or Mute still finds it there. */}
+              {roadBlockedRailShown(navigation?.position ?? null) ? <RoadBlockedRailButton state={roadBlocked} /> : null}
               {recenterShown ? (
                 <button
                   type="button"
@@ -1657,8 +1768,8 @@ export function RideFocus({
                   </svg>
                 </button>
               )}
-              {/* Gas, food and anywhere along the rest of the route. */}
-              {!rerouteAvailable || navigation?.activity !== "guided" ? null : (
+              {/* Gas, food and anywhere along the rest of the route: asked out loud where the phone can listen, and in the Menu always. */}
+              {voice.ready ? <RideVoiceButton voice={voice} /> : !rerouteAvailable || navigation?.activity !== "guided" ? null : (
                 <button
                   type="button"
                   className="og-ride__rail-button"
@@ -1676,7 +1787,6 @@ export function RideFocus({
                   </svg>
                 </button>
               )}
-              {roadBlockedRailShown(navigation?.position ?? null) ? <RoadBlockedRailButton state={roadBlocked} /> : null}
               <button
                 type="button"
                 className="og-ride__rail-button"
@@ -1703,6 +1813,10 @@ export function RideFocus({
         aria-label="Ride controls"
         data-finding={finding ? "true" : undefined}
         hidden={!sheetVisible}
+        onTouchStart={onSheetTouchStart}
+        onTouchMove={onSheetTouchMove}
+        onTouchEnd={onSheetTouchEnd}
+        onTouchCancel={onSheetTouchEnd}
       >
         {terminal === null ? null : rideCard !== null && recapShown ? (
           /*
@@ -1831,7 +1945,12 @@ export function RideFocus({
                 className="og-ride__action"
                 data-testid="ride-keep-riding"
                 ref={keepRidingRef}
-                onClick={(): void => store.getState().cancelStop()}
+                onClick={(): void => {
+                  // Keep riding means back to the map, not back to the menu.
+                  touchedInHold.current = false;
+                  setSheetOpen(false);
+                  store.getState().cancelStop();
+                }}
               >
                 Keep riding
               </button>
@@ -1915,6 +2034,17 @@ export function RideFocus({
                 }}
               >
                 <span className="og-ride__sheet-row-label">Pause</span>
+              </button>
+            )}
+            {nextStop === null || !rerouteAvailable || navigation?.activity !== "guided" ? null : (
+              <button
+                type="button"
+                className="og-ride__sheet-row"
+                data-testid="ride-skip-stop"
+                disabled={rerouteBusy}
+                onClick={(): void => { setSheetOpen(false); void store.getState().skipStop(nextStop); }}
+              >
+                <span className="og-ride__sheet-row-label">Skip {nextStop.label}</span>
               </button>
             )}
 

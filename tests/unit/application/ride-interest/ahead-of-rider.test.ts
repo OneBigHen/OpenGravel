@@ -93,4 +93,19 @@ describe("pointsAheadOfRider", () => {
   it("returns nothing when there are no points to place", () => {
     expect(pointsAheadOfRider([], ROUTE, RIDER)).toEqual([]);
   });
+
+  it("measures the ride once, however many fixes come in, and still follows the rider past a point", () => {
+    let reads = 0;
+    const counted = routeLine(-75.5, -75.1, 400).map(({ lon, lat }) => ({ get lon() { reads += 1; return lon; }, lat }));
+    const near = point({ id: "near", name: "Near", coordinate: { lon: -75.25, lat: LAT } });
+    const far = point({ id: "far", name: "Far", coordinate: { lon: -75.15, lat: LAT } });
+    const names = (lon: number): string[] => pointsAheadOfRider([near, far], counted, { lon, lat: LAT }).map((entry) => entry.point.name);
+    expect(names(-75.3)).toEqual(["Near", "Far"]);
+    const first = reads;
+    expect(names(-75.28)).toEqual(["Near", "Far"]);
+    expect(names(-75.2)).toEqual(["Far"]);
+    expect(reads).toBe(first);
+    // A new ride is measured afresh.
+    expect(pointsAheadOfRider([near], routeLine(-75.5, -75.4), { lon: -75.45, lat: LAT })).toEqual([]);
+  });
 });

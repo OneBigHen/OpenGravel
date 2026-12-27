@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { parseGpx } from "@/infrastructure/import/gpx-parser";
 import {
@@ -234,7 +234,7 @@ describe("GPX export", () => {
       body: document.body,
     };
 
-    downloadExport(Uint8Array.from([1, 2, 3]), "ride.gpx", documentRef);
+    void downloadExport(Uint8Array.from([1, 2, 3]), "ride.gpx", documentRef);
     expect(events).toEqual(["click-attached"]);
     expect(revokeObjectUrl).not.toHaveBeenCalled();
     expect(anchor.isConnected).toBe(true);
@@ -243,5 +243,32 @@ describe("GPX export", () => {
     expect(anchor.isConnected).toBe(false);
     expect(createObjectUrl).toHaveBeenCalled();
     vi.useRealTimers();
+  });
+
+  describe("in the iPhone app, where a download does nothing", () => {
+    const share = vi.fn<(data: ShareData) => Promise<void>>();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click");
+
+    beforeEach(() => {
+      share.mockReset().mockResolvedValue(undefined);
+      click.mockClear();
+      vi.stubGlobal("Capacitor", { isNativePlatform: () => true });
+      vi.stubGlobal("navigator", { share });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("hands the file to the phone's share sheet", async () => {
+      await expect(downloadExport(Uint8Array.from([1, 2, 3]), "ride.gpx")).resolves.toBe("shared");
+      const file = share.mock.calls[0]![0].files![0]!;
+      expect([file.name, file.size]).toEqual(["ride.gpx", 3]);
+      expect(click).not.toHaveBeenCalled();
+    });
+
+    it("knows a closed sheet from one that never opened", async () => {
+      share.mockRejectedValueOnce(Object.assign(new Error("closed"), { name: "AbortError" }));
+      await expect(downloadExport(Uint8Array.from([1]), "ride.gpx")).resolves.toBe("cancelled");
+      share.mockRejectedValueOnce(Object.assign(new Error("no"), { name: "NotAllowedError" }));
+      await expect(downloadExport(Uint8Array.from([1]), "ride.gpx")).rejects.toThrow("no");
+    });
   });
 });

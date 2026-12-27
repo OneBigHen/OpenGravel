@@ -12,10 +12,10 @@
 [data-places="2"] .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Rows, not cards: a hairline apart, so more rides fit and the miles line up. */
-.og-explore[data-layout="next"] .og-explore__list:has(.og-explore-card--ride), .og-rides[data-layout="next"] .og-library__list { gap: 0; border-top: 1px solid var(--og-line); }
-.og-explore[data-layout="next"] .og-explore-card--ride, .og-rides[data-layout="next"] .og-library__row { padding: 0; border: 0; border-bottom: 1px solid var(--og-line); border-radius: 0; background: transparent; }
+.og-explore[data-layout="next"] .og-explore__list:has(.og-explore-card--ride), .og-rides[data-layout="next"] .og-library__list { gap: 0; border-top: 0; }
+.og-explore[data-layout="next"] .og-explore-card--ride, .og-rides[data-layout="next"] .og-library__row { padding: 0; border: 0; border-radius: 0; background: linear-gradient(var(--og-line), var(--og-line)) 74px 100% / calc(100% - 74px) 1px no-repeat; } /* The rule starts at the words, as iOS lists do. */
 .og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__link { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; min-height: 76px; padding: 6px 0; border-radius: var(--og-radius-control); }
-.og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__preview, .og-rides[data-layout="next"] .og-rides__thumb { width: 64px; height: 64px; }
+.og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__preview, .og-rides[data-layout="next"] .og-rides__thumb { width: 64px; height: 64px; border-radius: var(--og-radius-control); background: var(--og-surface-2); } /* Each line sits on its own tile. */
 .og-explore[data-layout="next"] .og-routes__shape { background: transparent; color: var(--og-route); }
 .og-explore[data-layout="next"] .og-routes__shape::before { content: none; }
 /* What it's like on one line, then where it is and who drew it (never cut: the credit is owed). */
