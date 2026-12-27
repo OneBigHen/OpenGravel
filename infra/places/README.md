@@ -9,7 +9,7 @@ v/bin/python fetch-overture.py work                      # about 15 minutes, 320
 v/bin/python build-place-index.py work places-v1.sqlite  # about 4 minutes, 460 MB
 ```
 
-Opening hours come from OpenStreetMap: `python3 fetch-hours.py work-hours place-hours-v1.tsv` (3 minutes), copied to
+Opening hours come from OpenStreetMap and from the chains themselves (All The Places, CC0): `python3 fetch-hours.py work-hours place-hours-v1.tsv` (6 minutes), copied to
 `/var/lib/opengravel/place-hours-v1.tsv` the same way. Without it, places show no hours.
 
 Copy the file to `/var/lib/opengravel/places-v1.sqlite.part` on the server, then `mv` it into place

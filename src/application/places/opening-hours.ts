@@ -19,7 +19,7 @@ function localAt(zone: string, instant: number): string {
 }
 
 /** What a rider needs to know before riding there: open and until when, or shut and when it opens. `null` when nobody knows. */
-export function openWords(place: { readonly hours?: OpeningHours; readonly openNow?: boolean }, instant: number): { readonly open: boolean; readonly words: string } | null {
+export function openWords(place: { readonly hours?: OpeningHours; readonly openNow?: boolean }, instant: number = Date.now()): { readonly open: boolean; readonly words: string } | null {
   const schedule = openingAt(place.hours, instant);
   if (schedule === null) return place.openNow === undefined ? null : { open: place.openNow, words: place.openNow ? "Open now" : "Closed now" };
   if (schedule.open) return { open: true, words: schedule.until === null ? "Open now" : `Open till ${schedule.until}` };

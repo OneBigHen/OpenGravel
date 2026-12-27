@@ -243,6 +243,20 @@ describe("our own place index", () => {
     expect(index.townAt({ lat: 30, lon: -90 })).toBeNull();
   });
 
+  it("says when a stop is open, puts one that is shut last, and still answers for it by name", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const span = (open: boolean): { zone: string; ranges: [string, string][] } => ({ zone: "UTC", ranges: open ? [[`${today}T00:00`, "2099-01-01T00:00"]] : [["2000-01-01T00:00", "2000-01-02T00:00"], ["2099-01-01T00:00", "2099-01-02T00:00"]] });
+    const timed = openPlaceIndex(join(folder, "places.sqlite"), { for: ({ name }) => (name === "Tony's Pizza" ? span(false) : name === "Antonio's" ? span(true) : undefined) })!;
+    const at = HOME;
+    expect(index.search("pizza", at).places[0]?.name).toBe("Tony's Pizza");
+    const found = timed.search("pizza", at).places;
+    expect(found[0]?.name).toBe("Antonio's");
+    expect(found[0]?.hours?.zone).toBe("UTC");
+    expect(found.at(-1)?.name).toBe("Tony's Pizza");
+    expect(timed.search("tony's pizza", at).places[0]?.name).toBe("Tony's Pizza");
+    expect(timed.search("jim thorpe", at).places[0]?.hours).toBeUndefined();
+  });
+
   it("is no index at all when the file is missing", () => {
     expect(openPlaceIndex(join(folder, "nothing.sqlite"))).toBeNull();
   });

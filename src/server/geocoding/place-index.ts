@@ -19,7 +19,7 @@ import { dedupePlaces, type PlaceMatch } from "@/application/geocoding/place-sea
 import { PLACE_CATEGORIES } from "@/application/geocoding/place-query";
 import { US_STATE_CODES, US_STATE_NAMES, withoutTrailingUsState } from "@/application/geocoding/us-states";
 import { haversine } from "@/domain/geometry/analysis";
-import type { OpeningHours } from "@/application/places/opening-hours";
+import { openWords, type OpeningHours } from "@/application/places/opening-hours";
 import type { Coordinate } from "@/domain/ride/types";
 import { isGasPump } from "@/server/geocoding/gas-pump";
 import { placeHoursFromEnv, type PlaceHours } from "@/server/geocoding/place-hours";
@@ -200,6 +200,9 @@ function fitOf(typed: string, row: Row): number {
 
 /** Kinds where every branch is as good as another, so the nearest one wins. */
 const INTERCHANGEABLE = new Set(["gas", "food", "coffee", "treat", "shop", "bar", "charge", "place", "lodging", "road"]);
+/** "Phoenixville VegFest" is filed as a restaurant, open one Saturday in June. */
+const ONCE_A_YEAR = /(?<!mani)fest(?:ival)?$/i;
+const OPEN_IS_WORTH_MILES = 1;
 const SAID_BY_ITS_MARK = new Set(["gas", "coffee", "road"]);
 /** A park, lake or campground is listed at its gate, its office and its middle: one row, the best one. */
 const SPREAD_OUT = new Set(["park", "camp", "view", "peak", "sight"]);
@@ -295,7 +298,7 @@ export function openPlaceIndex(path: string, hours?: PlaceHours): PlaceIndex | n
   const stocked = (lat: number, lon: number): boolean => lat >= area.south && lat <= area.north && lon >= area.west && lon <= area.east;
   const rowsFor = (expression: string, limit: number): Row[] => match.all(expression, limit) as unknown as Row[];
   /** Whether a row really is the kind it is filed under. */
-  const isReal = (row: Row): boolean => row.kind !== "gas" || isGasPump(row);
+  const isReal = (row: Row): boolean => (row.kind === "gas" ? isGasPump(row) : !(row.kind === "food" && ONCE_A_YEAR.test(row.name)));
 
   /** Every typed word must appear; the last one may still be half typed. */
   const wordsOf = (typed: string): string => {
@@ -486,8 +489,16 @@ export function openPlaceIndex(path: string, hours?: PlaceHours): PlaceIndex | n
   const inCells = (names: readonly string[], kind: StopKind, limit: number, keep: (row: Row) => boolean = () => true, anyWord: readonly string[] = []): IndexedPlace[] =>
     oneListingEach(rowsFor(`more:"k${kind}"${anyWord.length === 0 ? "" : ` AND {name more}:(${anyWord.map((word) => `"${word}"`).join(" OR ")})`} AND cells:(${names.join(" OR ")})`, limit).filter((row) => isReal(row) && keep(row)).map((row) => ({ row, fit: 1, miles: null, score: 0 }))).map(indexed);
 
-  const answer = (rows: readonly Scored[], sure: boolean, typeSaid = false): PlaceIndexAnswer => {
-    const listed = oneListingEach(rows.slice(0, 40));
+  /** Asked for any pump or any lunch: one known to be open is worth a mile more riding, and one that is shut waits behind the rest. */
+  const openFirst = (rows: readonly Scored[]): Scored[] => {
+    const now = Date.now();
+    return rows.map((entry) => {
+      const open = openWords(hoursOf(entry.row), now)?.open;
+      return { entry, cost: (entry.miles ?? 0) - (open === true ? OPEN_IS_WORTH_MILES : 0) + (open === false ? 1_000 : 0) };
+    }).sort((a, b) => a.cost - b.cost).map(({ entry }) => entry);
+  };
+  const answer = (rows: readonly Scored[], sure: boolean, typeSaid = false, anyWillDo = typeSaid): PlaceIndexAnswer => {
+    const listed = anyWillDo ? openFirst(oneListingEach(rows.slice(0, 120))) : oneListingEach(rows.slice(0, 40));
     const shown = dedupePlaces(listed.map((entry) => placeOf(entry))).slice(0, 8);
     const places = shown.map((place) => {
       const entry = listed.find(({ row }) => `og:${row.id}` === place.id);
@@ -507,7 +518,7 @@ export function openPlaceIndex(path: string, hours?: PlaceHours): PlaceIndex | n
       const exact = MIXED_KINDS.has(kind) ? ofType(here, bias) : [];
       const rows = exact.length > 0 ? exact : nearest(kind, bias);
       // "gas" is never the city of Gastonia.
-      if (rows.length > 0 || !known) return answer(rows, known, exact.length > 0);
+      if (rows.length > 0 || !known) return answer(rows, known, exact.length > 0, true);
     }
 
     const dealers = bias === undefined ? [] : dealersOf(here, bias).slice(0, 5);
