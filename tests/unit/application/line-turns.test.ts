@@ -247,6 +247,23 @@ describe("asking the router", () => {
     expect(match).not.toHaveBeenCalled();
   });
 
+  it("asks again about a Library ride when nobody could say where our map ends", async () => {
+    const ours = vi.fn(async () => Response.json({ message: "out of bounds" }, { status: 400 }));
+    const elsewhere = { isPublic: () => true, coverage: async () => null, router: { match: vi.fn() } };
+    const ride = LINE.map(({ lon, lat }) => ({ lon: lon - 32, lat }));
+    await lineFacts(ride, { fetcher: ours, url: "http://router", elsewhere });
+    await lineFacts(ride, { fetcher: ours, url: "http://router", elsewhere });
+    expect(ours).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not take a jump between two matched pieces for a road", () => {
+    // A straight ride whose middle nobody matched: 2 km of 5.
+    const ride = [at(0, 0), at(0, 5000)];
+    const matched = { geometry: [at(0, 0), at(0, 1500), at(0, 3500), at(0, 5000)], instructions: [start, finish(3)] };
+    expect(turnsAlongLine(ride, matched)).not.toBeNull();
+    expect(turnsAlongLine(ride, { ...matched, breaks: [1] })).toBeNull();
+  });
+
   it("asks again after the router was down", async () => {
     const down = vi.fn(async () => { throw new Error("down"); });
     const other = [at(9000, 0), at(9000, 900)];

@@ -44,6 +44,8 @@ const MAX_MATCH_PARTS = 8;
 /** How far a drawn line may lie from its road, in metres. */
 const MATCH_RADIUS_METERS = 60;
 const MATCH_ACCURACY_METERS = 20;
+/** Two pieces of one answer further apart than this have a stretch between them that nobody matched. */
+const BREAK_METERS = 60;
 /** Identical questions inside this window share one upstream answer. */
 const SHARED_ANSWER_MS = 60_000;
 const MAX_SHARED_ANSWERS = 32;
@@ -78,6 +80,8 @@ export interface BasicRoute {
   readonly distanceMeters: number;
   readonly durationSeconds: number;
   readonly instructions: readonly ProviderInstruction[];
+  /** Points of `geometry` after which the line jumps: no road was matched up to the next point. */
+  readonly breaks?: readonly number[];
 }
 
 export interface ValhallaUpstream {
@@ -114,23 +118,33 @@ export interface ValhallaRouter {
   match(line: readonly Coordinate[], signal: AbortSignal): Promise<BasicRoute>;
 }
 
-/** The line in parts the matcher will take, each starting where the last one ended. */
+/**
+ * The line in parts the matcher will take, each starting where the last one ended.
+ * A turn on the seam would be lost, so the cut is halfway down the longest
+ * straight near the end of a part, never on a corner.
+ */
 export function matchParts(line: readonly Coordinate[], partMeters = MATCH_PART_METERS): readonly (readonly Coordinate[])[] {
-  const parts: Coordinate[][] = [];
-  let part: Coordinate[] = [];
-  let meters = 0;
-  for (const point of line) {
-    const last = part.at(-1);
-    const step = last === undefined ? 0 : haversine(last, point);
-    if (last !== undefined && part.length > 1 && meters + step > partMeters) {
-      parts.push(part);
-      part = [last];
-      meters = 0;
+  const parts: (readonly Coordinate[])[] = [];
+  let rest = line;
+  while (rest.length > 1) {
+    let meters = 0;
+    let cut: { readonly index: number; readonly share: number; readonly length: number } | null = null;
+    for (let index = 1; index < rest.length && meters <= partMeters; index += 1) {
+      const step = haversine(rest[index - 1]!, rest[index]!);
+      const from = Math.max(meters, partMeters * 0.9);
+      const to = Math.min(meters + step, partMeters);
+      if (to - from > (cut?.length ?? 0)) cut = { index, share: ((from + to) / 2 - meters) / step, length: to - from };
+      meters += step;
     }
-    part.push(point);
-    meters += step;
+    if (cut === null || meters <= partMeters) {
+      parts.push(rest);
+      break;
+    }
+    const [before, after] = [rest[cut.index - 1]!, rest[cut.index]!];
+    const seam = { lon: before.lon + (after.lon - before.lon) * cut.share, lat: before.lat + (after.lat - before.lat) * cut.share };
+    parts.push([...rest.slice(0, cut.index), seam]);
+    rest = [seam, ...rest.slice(cut.index)];
   }
-  if (part.length > 1) parts.push(part);
   return parts;
 }
 
@@ -256,10 +270,12 @@ function instructionKind(type: number | undefined, lastLeg: boolean): Pick<Provi
 export function parseValhallaTrip(trip: ValhallaTrip): BasicRoute | null {
   const legs = trip.legs ?? [];
   const raw: Coordinate[] = [];
+  const rawBreaks: number[] = [];
   const rawInstructions: { readonly maneuver: ValhallaManeuver; readonly offset: number; readonly lastLeg: boolean }[] = [];
   legs.forEach((leg, legIndex) => {
     const shape = decodePolyline6(leg.shape ?? "");
     const offset = raw.length;
+    if (offset > 0 && shape.length > 0 && haversine(raw[offset - 1]!, shape[0]!) > BREAK_METERS) rawBreaks.push(offset - 1);
     raw.push(...shape);
     const lastLeg = legIndex === legs.length - 1;
     for (const maneuver of leg.maneuvers ?? []) {
@@ -298,6 +314,7 @@ export function parseValhallaTrip(trip: ValhallaTrip): BasicRoute | null {
     distanceMeters: Math.round((trip.summary?.length ?? 0) * 1000),
     durationSeconds: Math.round(trip.summary?.time ?? 0),
     instructions,
+    ...(rawBreaks.length === 0 ? {} : { breaks: rawBreaks.map((index) => indexMap[index]!) }),
   };
 }
 

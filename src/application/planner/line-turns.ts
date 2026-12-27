@@ -179,8 +179,8 @@ interface Walk {
   readonly missed: number;
 }
 
-/** Walks the two lines together. */
-function walkTogether(rider: Measured, path: Measured): Walk {
+/** Walks the two lines together. The path is no road from a point in `breaks` to the next one. */
+function walkTogether(rider: Measured, path: Measured, breaks: readonly number[] = []): Walk {
   const pathTotal = path.along.at(-1)!;
   const riderTotal = rider.along.at(-1)!;
   const pairs: { readonly path: number; readonly rider: number }[] = [];
@@ -188,6 +188,7 @@ function walkTogether(rider: Measured, path: Measured): Walk {
   let last = { path: 0, rider: 0 };
   let missed = 0;
   for (let at = 0; at <= pathTotal; at += STEP_METERS) {
+    if (breaks.includes(segmentAt(path.along, at))) continue;
     const here = pointAt(path.line, path.along, at);
     const ahead = at + LOOK_METERS / 2 > pathTotal ? null : pointAt(path.line, path.along, at + LOOK_METERS / 2);
     const reach = last.rider + (at - last.path) * 1.5 + STEP_REACH_METERS;
@@ -299,14 +300,14 @@ export interface LineFacts {
 /** The router's turns moved onto the rider's own line, or `null` when they cannot be trusted there. */
 export function turnsAlongLine(
   line: readonly Coordinate[],
-  matched: { readonly geometry: readonly Coordinate[]; readonly instructions: readonly RouteInstruction[] },
+  matched: { readonly geometry: readonly Coordinate[]; readonly instructions: readonly RouteInstruction[]; readonly breaks?: readonly number[] | undefined },
 ): LineTurns | null {
   if (line.length < 2 || matched.geometry.length < 2 || matched.instructions.length === 0) return null;
   const rider: Measured = { line, along: cumulative(line) };
   const path: Measured = { line: matched.geometry, along: cumulative(matched.geometry) };
   const total = rider.along.at(-1)!;
   if (total === 0) return null;
-  const walk = walkTogether(rider, path);
+  const walk = walkTogether(rider, path, matched.breaks);
   if (walk.missed > total * MAX_MISSED_SHARE) return null;
   const { pairs, gapEnds } = walk;
 

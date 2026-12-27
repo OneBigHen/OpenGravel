@@ -151,6 +151,8 @@ export async function lineFacts(line: readonly Coordinate[], options: MatchOptio
       // 4xx: the engine could not follow this line, and never will.
       if (status >= 500) return null;
       facts = path === undefined ? NOTHING : factsOf(line, path);
+      // Nobody said where our map ends just now, so a Library ride beyond it is worth asking about again.
+      if (path === undefined && box === null && options.elsewhere?.isPublic(line) === true) return facts;
     }
     if (answers.size >= REMEMBERED) answers.delete(answers.keys().next().value!);
     answers.set(key, facts);

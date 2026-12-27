@@ -8,6 +8,7 @@ import {
   decodePolyline6,
   FOSSGIS_MATCH_URL,
   FOSSGIS_ROUTE_URL,
+  matchParts,
   MAX_VALHALLA_LOCATIONS,
   STADIA_ROUTE_URL,
   VALHALLA_CLIENT_ID,
@@ -183,7 +184,8 @@ describe("matching a line to its roads", () => {
     expect(asked.map(({ url }) => url)).toEqual([FOSSGIS_MATCH_URL, FOSSGIS_MATCH_URL]);
     // The second part starts where the first ended, and nothing is lost.
     expect(asked[1]!.shape[0]).toEqual(asked[0]!.shape.at(-1));
-    expect(got.geometry).toHaveLength(line.length);
+    // One point more: the cut is made between two of the line's own.
+    expect(got.geometry).toHaveLength(line.length + 1);
     expect(got.instructions.map(({ type }) => type)).toEqual(["continue", "via", "finish"]);
   });
 
@@ -193,6 +195,26 @@ describe("matching a line to its roads", () => {
     const got = await router.match([{ lat: 40, lon: -105 }, { lat: 40, lon: -104.7 }], new AbortController().signal);
     expect(got.geometry.map(({ lon }) => lon)).toEqual([-105, -104.9, -104.8, -104.7]);
     expect(got.instructions.filter(({ type }) => type === "turn")).toHaveLength(2);
+    // Nobody matched the stretch in between.
+    expect(got.breaks).toEqual([1]);
+  });
+
+  it("cuts a long line on a straight, never on a corner", () => {
+    // Corners every 2 km, and one straight of 6 km before the 150 km limit.
+    const line = [{ lat: 40, lon: -105 }];
+    while (line.length < 120) {
+      const last = line.at(-1)!;
+      const step = line.length === 70 ? 0.054 : 0.018;
+      line.push(line.length % 2 === 0 ? { lat: last.lat + step, lon: last.lon } : { lat: last.lat, lon: last.lon + step * 1.3 });
+    }
+    const parts = matchParts(line);
+    expect(parts).toHaveLength(2);
+    const seam = parts[0]!.at(-1)!;
+    expect(parts[1]![0]).toEqual(seam);
+    expect(line).not.toContainEqual(seam);
+    expect([...parts[0]!.slice(0, -1), ...parts[1]!.slice(1)]).toEqual(line);
+    expect(matchParts(line.slice(0, 10))).toEqual([line.slice(0, 10)]);
+    expect(matchParts([])).toEqual([]);
   });
 
   it("does not ask a shared server to match a line across the country", async () => {

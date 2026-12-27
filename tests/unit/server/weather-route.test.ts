@@ -59,6 +59,14 @@ describe("weather proxy route", () => {
     expect(asked).toEqual([[38.94, -74.91]]);
   });
 
+  it("never answers one place with the alerts of the next one along the shore", async () => {
+    const asked: number[][] = [];
+    const deps = dependencies(async (lat, lon) => { asked.push([lat, lon]); return snapshot; }, () => 0);
+    await handleWeatherRequest(request("38.93", "-74.91"), deps);
+    await handleWeatherRequest(request("38.95", "-74.92"), deps);
+    expect(asked).toEqual([[38.93, -74.91], [38.95, -74.92]]);
+  });
+
   it("expires successful entries at the alert freshness boundary", async () => {
     let now = 1_000_000;
     let calls = 0;
