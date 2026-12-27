@@ -83,9 +83,9 @@ export function BreadcrumbSummary({ route, document, libraryService, elevation, 
         {snapError === null ? null : <p role="status">{snapError}</p>}
         <div className="og-breadcrumb-summary__actions">
           <button type="button" onClick={exportGpx}>Export GPX</button>
-          {libraryService === undefined ? null : <form onSubmit={(event) => { event.preventDefault(); void save(); }}><label htmlFor="breadcrumb-title">Save to My rides</label><input id="breadcrumb-title" value={title} onChange={(event) => { setTitle(event.target.value); setSaveState("idle"); }} placeholder="Route name" /><button type="submit" disabled={title.trim() === "" || saveState === "saving"}>Save</button></form>}
+          {libraryService === undefined ? null : <form onSubmit={(event) => { event.preventDefault(); void save(); }}><label htmlFor="breadcrumb-title">Save to your Library</label><input id="breadcrumb-title" value={title} onChange={(event) => { setTitle(event.target.value); setSaveState("idle"); }} placeholder="Route name" /><button type="submit" disabled={title.trim() === "" || saveState === "saving"}>Save</button></form>}
           {exportFailed ? <p role="alert">Could not make the GPX file. Try again.</p> : null}
-          {saveState === "saved" ? <p role="status">Saved to My rides.</p> : saveState === "failed" ? <p role="alert">Could not save this route. Try again.</p> : null}
+          {saveState === "saved" ? <p role="status">Saved to your Library.</p> : saveState === "failed" ? <p role="alert">Could not save this route. Try again.</p> : null}
         </div>
         </div>
         </>}

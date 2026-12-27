@@ -138,7 +138,7 @@ async function fuzz(page: Page, cdp: CDPSession, count: number, seed: number): P
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 });

@@ -32,7 +32,7 @@ async function downloadFixtureArea(page: Page): Promise<void> {
 async function planWithNoSignal(page: Page): Promise<void> {
   // The planner is unreachable, exactly as fetch sees it with no signal.
   await page.route("**/api/route-plan", (route) => route.abort("internetdisconnected"));
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", START);
@@ -63,7 +63,7 @@ test("with no signal and no downloaded area, planning fails honestly", async ({ 
 test("with the browser itself offline, a ride inside a downloaded area is still planned (OF-01)", async ({ page }) => {
   test.setTimeout(90_000);
   await downloadFixtureArea(page);
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   // Signal is lost with the app open: nothing new can be fetched, the

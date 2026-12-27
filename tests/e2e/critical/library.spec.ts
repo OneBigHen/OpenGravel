@@ -29,7 +29,7 @@ async function openRideMenu(page: Page, title: string) {
 test.setTimeout(60_000);
 
 test("saves a ride in one tap, renames it in place and protects sources", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 
@@ -69,6 +69,8 @@ test("saves a ride in one tap, renames it in place and protects sources", async 
 
   await row.getByRole("button", { name: `Open ${TITLE}` }).click();
   await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("next-ride-lead")).toContainText(TITLE, { timeout: 20_000 });
+  await page.goto("/?edit");
   await expect(page.getByTestId("start-value")).not.toHaveText("No start yet");
   await expect(page.getByTestId("finish-value")).not.toHaveText("No destination yet");
 
@@ -85,7 +87,7 @@ test("saves a ride in one tap, renames it in place and protects sources", async 
   await page.getByRole("button", { name: `Confirm delete ${RENAMED}` }).click();
   await expect(page.getByRole("button", { name: `Open ${RENAMED}` })).toHaveCount(0);
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(page.getByTestId("start-value")).not.toHaveText("No start yet");
   await expect(page.getByTestId("finish-value")).not.toHaveText("No destination yet");
 });

@@ -8,7 +8,7 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion:
 test("a new ride never runs into the one still open, and one tap goes back to it", async ({ page }) => {
   // QA 2026-12-22: a loop planned over an open ride said Resume and joined its recording.
   test.setTimeout(120_000);
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", RIDE_FIXTURE_START);
@@ -24,7 +24,7 @@ test("a new ride never runs into the one still open, and one tap goes back to it
   const openSession = await pointer();
   expect(openSession).toBeTruthy();
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(start).toHaveText("Resume", { timeout: 20_000 });
   await page.getByRole("button", { name: "Close route" }).click();
   await settledExtent(page);
@@ -37,7 +37,7 @@ test("a new ride never runs into the one still open, and one tap goes back to it
   await expect(back).toBeVisible();
   expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.screenshot({ path: "test-results/open-ride-guard.png" });
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?edit=?$/);
   expect(await pointer()).toBe(openSession);
   await back.click();
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
@@ -47,7 +47,7 @@ test("a new ride never runs into the one still open, and one tap goes back to it
 test("Resume takes the ride as it was edited, so it can still reroute", async ({ page }) => {
   // The open ride kept its old version: "Switch" to the newer one did nothing and rerouting stopped.
   test.setTimeout(120_000);
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", RIDE_FIXTURE_START);
@@ -69,7 +69,7 @@ test("Resume takes the ride as it was edited, so it can still reroute", async ({
   await expect.poll(async () => (await open()).length).toBe(1);
   const [before] = await open();
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(start).toHaveText("Resume", { timeout: 20_000 });
   await page.getByRole("button", { name: "Swap start and destination" }).click();
   await expect(start).toBeEnabled({ timeout: 20_000 });

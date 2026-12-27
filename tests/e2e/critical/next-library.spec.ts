@@ -1,23 +1,16 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * The redesign's Library (`/?ui=next`), off unless asked for: Explore and My
- * rides are one place with four tabs, on the same pages everyone else uses.
+ * The redesign's Library (`/`): the shared rides and
+ * the rider's own are one place with four tabs.
  */
 const GPX = `<gpx version="1.1"><metadata><name>Lehigh test ride</name></metadata><trk><name>Lehigh test ride</name><trkseg>${Array.from({ length: 30 }, (_, i) => `<trkpt lon="${-75.4 + i * 0.01}" lat="${40.6 + i * 0.01}"></trkpt>`).join("")}</trkseg></trk></gpx>`;
 
 test.describe("the redesigned library", () => {
   test.use({ viewport: { width: 440, height: 956 }, hasTouch: true });
 
-  test("everyone else keeps Explore and My rides", async ({ page }) => {
-    await page.goto("/explore");
-    await expect(page.getByRole("heading", { name: "Explore", exact: true })).toBeVisible();
-    await expect(page.getByTestId("library-tabs")).toHaveCount(0);
-    await expect(page.getByTestId("primary-nav").getByRole("link", { name: "My rides" })).toBeVisible();
-  });
-
   test("one place, four tabs, two places in the bar", async ({ page }) => {
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await page.getByRole("link", { name: "Library" }).click();
     await expect(page).toHaveURL(/\/explore/);
     await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
@@ -33,7 +26,7 @@ test.describe("the redesigned library", () => {
     await expect(page.getByTestId("passport-link")).toBeVisible();
     await expect(page.getByTestId("primary-nav").getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
 
-    // The tabs hold still from page to page, and the bar is there to leave by (today's My rides has none on a phone).
+    // The tabs hold still from page to page, and the bar is there to leave by.
     const ridden = (await tabs.boundingBox())!;
     await tabs.getByRole("link", { name: "Rides" }).click();
     await expect(page).toHaveURL(/\/explore/);
@@ -48,7 +41,7 @@ test.describe("the redesigned library", () => {
   });
 
   test("a saved ride is a row with its miles, and opens on the new home", async ({ page }) => {
-    await page.goto("/rides?tab=saved&ui=next");
+    await page.goto("/rides?tab=saved");
     await page.getByLabel("Import GPX, KML, or KMZ").setInputFiles({ name: "test.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from(GPX) });
     await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
     await expect(page.getByTestId("next-planner")).toBeVisible();
@@ -84,7 +77,7 @@ test.describe("the redesigned library", () => {
   test("the X on a ride goes back to the plain map, and one tap undoes it", async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
-    await page.goto("/?ui=next");
+    await page.goto("/");
     const lead = page.getByTestId("next-ride-lead");
     await expect(page.getByTestId("next-other")).toBeAttached({ timeout: 20_000 });
     const name = await lead.locator("strong").innerText();
@@ -110,7 +103,7 @@ test.describe("the redesigned library", () => {
       });
       watch.observe(document, { subtree: true, childList: true });
     });
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("data-pressed", "yes", { timeout: 20_000 });
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     await page.waitForTimeout(1_500);
@@ -121,7 +114,7 @@ test.describe("the redesigned library", () => {
   for (const way of ["the X", "a swipe"]) test(`"Go back to …" is put away with ${way}, and the plain map stays`, async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await expect(page.getByTestId("next-other")).toBeAttached({ timeout: 20_000 });
     await page.getByTestId("next-close").click();
     const back = page.getByTestId("next-go-back");
@@ -142,7 +135,7 @@ test.describe("the redesigned library", () => {
   test("a ride saved on the new home opens as saved, not as a second copy to save", async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
-    await page.goto("/?ui=next");
+    await page.goto("/");
     const save = page.getByTestId("next-save");
     await expect(page.getByTestId("next-other")).toBeAttached({ timeout: 20_000 });
     const name = await page.getByTestId("next-ride-lead").locator("strong").innerText();

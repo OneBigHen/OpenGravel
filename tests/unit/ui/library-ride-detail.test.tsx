@@ -29,7 +29,7 @@ describe("a big trip reads as days and sections (L7)", () => {
     render(<RouteDetail entry={entry} onUse={vi.fn()} />);
 
     expect(screen.getByRole("heading", { level: 1, name: /Arizona Backcountry/ })).toBeInTheDocument();
-    expect(screen.getByTestId("worth-eyebrow").textContent).toContain("Big trip");
+    expect(screen.getByTestId("ride-page-facts")).toHaveTextContent("Big trip");
 
     const days = screen.getByTestId("trip-days");
     expect(within(days).getByRole("heading", { name: "Days and sections" })).toBeInTheDocument();

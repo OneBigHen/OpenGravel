@@ -70,7 +70,7 @@ test("native Spotify: Settings connects and cancels, and the ride controls the p
 
   // The ride renders the same port: the track, pause and next — and nothing that
   // asks the rider to set Spotify up.
-  await page.goto("/");
+  await page.goto("/?edit");
   await chooseUnplannedRide(page, "just-ride");
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
   const music = page.getByTestId("ride-music");

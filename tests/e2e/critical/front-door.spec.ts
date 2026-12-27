@@ -35,7 +35,7 @@ const RIDER = { latitude: 40.8757, longitude: -75.7324 };
 
 /** A cold load: a new context has no stored choices, so every option is at its default. */
 async function coldLoad(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 }
@@ -103,7 +103,8 @@ async function openSettings(page: Page, device: Device): Promise<number> {
 }
 
 async function backToMap(page: Page): Promise<void> {
-  await page.getByTestId("primary-nav").getByRole("link", { name: "Map", exact: true }).click();
+  await page.getByTestId("primary-nav").getByRole("link", { name: "Ride", exact: true }).click();
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 }
@@ -145,9 +146,8 @@ for (const device of DEVICES) {
       await expectSearchLoopAndRide(page, device);
       await expectNoSideFeatures(page);
 
-      // The map already says where the good riding is: one legend chip, no panel
-      // and no tutorial (first-minute wow, W1).
-      await expect(page.getByTestId("map-legend")).toBeVisible();
+      // The map is kept clear for the rides: no layer is on, so there is no legend either.
+      await expect(page.getByTestId("map-legend")).toHaveCount(0);
 
       // The Menu on a phone holds Settings and Day / Night only: no Ride / Hike switch.
       if (device.compact) {
@@ -159,39 +159,30 @@ for (const device of DEVICES) {
 
       // Traffic cameras are not in Layers either until Settings offers them.
       await openLayers(page);
-      await expect(page.getByTestId("map-layer-great-roads")).toBeVisible();
-      // Gravel, twisty roads and the curated rides are on before the rider taps
-      // anything; the legend chip is the second way into this sheet.
-      await expect(page.getByTestId("map-layer-gravel")).toHaveAttribute("aria-checked", "true");
-      await expect(page.getByTestId("map-layer-great-roads")).toHaveAttribute("aria-checked", "true");
-      await expect(page.getByTestId("map-layer-rider-picked")).toHaveAttribute("aria-checked", "true");
+      for (const id of ["gravel", "great-roads", "rider-picked"]) await expect(page.getByTestId(`map-layer-${id}`)).toHaveAttribute("aria-checked", "false");
       await expect(page.getByTestId("map-layer-traffic-cameras")).toHaveCount(0);
       await expect(page.getByText(/traffic camera/i)).toHaveCount(0);
       await closeLayers(page);
     });
 
-    test("the legend chip opens Layers, and turning the cold-open layers off sticks", async ({ page }) => {
+    test("the legend comes with the layers a rider turns on, opens them again, and the choice sticks", async ({ page }) => {
       await coldLoad(page);
-      await page.getByTestId("map-legend").click();
-      await expect(page.getByRole("heading", { name: "Layers", exact: true })).toBeVisible();
+      await openLayers(page);
       await page.getByTestId("map-layer-gravel").click();
-      await page.getByTestId("map-layer-great-roads").click();
-      await page.getByTestId("map-layer-rider-picked").click();
-      await expect(page.getByTestId("map-layer-gravel")).toHaveAttribute("aria-checked", "false");
+      await expect(page.getByTestId("map-layer-gravel")).toHaveAttribute("aria-checked", "true");
       await closeLayers(page);
-      // Nothing left to explain: the legend goes with the layers.
-      await expect(page.getByTestId("map-legend")).toHaveCount(0);
+      await expect(page.getByTestId("map-legend")).toBeVisible();
 
-      // A rider's own choice wins over the cold-open set, across a reload.
       await page.reload();
       await expect(plannerMap(page)).toBeVisible();
       await settledExtent(page);
-      await expect(page.getByTestId("map-legend")).toHaveCount(0);
-      await openLayers(page);
-      await expect(page.getByTestId("map-layer-gravel")).toHaveAttribute("aria-checked", "false");
+      await page.getByTestId("map-legend").click();
+      await expect(page.getByTestId("map-layer-gravel")).toHaveAttribute("aria-checked", "true");
       await expect(page.getByTestId("map-layer-great-roads")).toHaveAttribute("aria-checked", "false");
-      await expect(page.getByTestId("map-layer-rider-picked")).toHaveAttribute("aria-checked", "false");
+      await page.getByTestId("map-layer-gravel").click();
       await closeLayers(page);
+      // Nothing left to explain: the legend goes with the layers.
+      await expect(page.getByTestId("map-legend")).toHaveCount(0);
     });
 
     test("a planned route is on screen in three taps or fewer from a cold load", async ({ page }) => {

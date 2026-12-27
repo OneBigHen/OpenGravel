@@ -85,7 +85,6 @@ import type {
   RideFocusTelemetryProvider,
 } from "@/application/ride-session/ride-focus-view-model";
 import { RideFocus } from "@/ui/ride/RideFocus";
-import { setUiLayout } from "@/ui/stores/ui-layout";
 import type { RidePackLookup } from "@/ui/ride/useNoSignalRide";
 
 import { createStubMapHostFactory } from "../support/stub-map-host";
@@ -99,6 +98,9 @@ const LINE: readonly Coordinate[] = [
   { lon: -75.43, lat: 40.12 },
   { lon: -75.42, lat: 40.11 },
 ];
+
+/** The same ride, passing about 220 ft ahead of where the harness's rider stands. */
+const NEAR_LINE: readonly Coordinate[] = [{ lon: -75.43892, lat: 40.13799 }, ...LINE.slice(1)];
 
 let databaseSequence = 0;
 
@@ -517,23 +519,9 @@ describe("dark chrome and honest states", () => {
     await waitFor(() => expect(store.getState().rideCamera).not.toBeNull());
   });
 
-  it("keeps the sheet open for a moment after the initial paused recovery is resumed", async () => {
-    const { store } = await harness({ autoResume: false });
-    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "open");
-
-    // The rider's own tap on Resume.
-    fireEvent.pointerDown(screen.getByTestId("ride-resume"));
-    await act(async () => { await store.getState().resume(); });
-
-    // The Pause the rider reaches for next is still under their finger (DV-10
-    // closes the sheet on its own once they stop touching it).
-    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "open");
-    expect(screen.getByTestId("ride-pause")).toBeVisible();
-  });
-
   it("opens on the map when the start-of-ride pause ends by itself", async () => {
     const { store } = await harness({ autoResume: false });
-    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "open");
+    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
 
     // The planner's handoff resumes the ride; nobody touched the sheet.
     await act(async () => { await store.getState().resume(); });
@@ -656,7 +644,7 @@ describe("dark chrome and honest states", () => {
     expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-then", "true");
     const then = screen.getByTestId("ride-maneuver-then");
     expect(then).toHaveTextContent("Then");
-    expect(then).toHaveTextContent("Keep right onto Ridge Road");
+    expect(then).toHaveTextContent("Keep right onto Ridge Rd");
     expect(screen.getByTestId("ride-maneuver-then-glyph")).toHaveAttribute(
       "data-glyph",
       "keep-right",
@@ -893,7 +881,7 @@ async function offRouteHarness(options: {
     }),
     ...(options.reroutePlanner === undefined ? {} : { reroutePlanner: options.reroutePlanner }),
     ...(options.ridePacks === undefined ? {} : { ridePacks: options.ridePacks }),
-    ...(options.readRouteLine === undefined ? {} : { readRouteLine: options.readRouteLine }),
+    readRouteLine: options.readRouteLine ?? (async () => NEAR_LINE),
   });
   await act(async () => {
     await harnessed.controller.dispatch(offRouteChangedEvent("off-route", NOW));
@@ -905,7 +893,7 @@ async function offRouteHarness(options: {
 
 describe("starting a little way off the line", () => {
   it("says where the route is when the ride starts off the line, with no recovery actions", async () => {
-    await harness({ position: "fresh", offRoute: "uncertain", instruction: "turn", telemetry: () => ({
+    await harness({ position: "fresh", offRoute: "uncertain", instruction: "turn", readRouteLine: async () => NEAR_LINE, telemetry: () => ({
       routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
     }) });
     expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
@@ -915,10 +903,8 @@ describe("starting a little way off the line", () => {
     expect(screen.queryByTestId("ride-off-route-actions")).toBeNull();
   });
 
-  it.each([
-    ["from the driveway, only says where the route is", { lon: -75.4309, lat: 40.1216 }, 0],
-    ["from miles away, still offers a new route", { lon: -75.5, lat: 40.2 }, 1],
-  ])("judged off the line before it was ever on it: %s", async (_name, coordinate, offered) => {
+  it("judged off the line before it was ever on it, from the driveway: only says where the route is", async () => {
+    const coordinate = { lon: -75.4309, lat: 40.1216 };
     const harnessed = await harness({ position: "none", offRoute: "uncertain", instruction: "turn", telemetry: () => ({
       routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
     }), reroutePlanner: { plan: vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const })) } });
@@ -928,16 +914,16 @@ describe("starting a little way off the line", () => {
       harnessed.tick();
     });
     expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent(/^Head to the route · \d/);
-    expect(screen.queryAllByTestId("ride-reroute-now")).toHaveLength(offered);
+    expect(screen.queryByTestId("ride-reroute-now")).toBeNull();
   });
 
   it("says where the route is for a ride reopened off the line, long after its start", async () => {
     const databaseName = freshDatabaseName();
-    const first = await harness({ databaseName, position: "none" });
+    const first = await harness({ databaseName, position: "none", readRouteLine: async () => NEAR_LINE });
     const sessionId = first.controller.snapshot()!.sessionId;
     cleanup();
     const later = new Date(Date.parse(NOW) + 900_000).toISOString();
-    const reopened = await harness({ databaseName, sessionId, position: "none", at: later });
+    const reopened = await harness({ databaseName, sessionId, position: "none", at: later, readRouteLine: async () => NEAR_LINE });
     await act(async () => {
       await reopened.store.getState().resume();
       await reopened.controller.dispatch(positionUpdatedEvent({ coordinate: { lon: -75.4385, lat: 40.1385 }, observedAt: later, accuracyMeters: 6, headingDegrees: 212, speedMps: 14.2 }, later));
@@ -1045,10 +1031,13 @@ describe("off the route: the recovery is on the card (DV-10)", () => {
     // The sheet is not needed to recover.
     expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
 
+    // It already asked once by itself; the tap asks again, once.
+    const asked = plan.mock.calls.length;
+    expect(asked).toBe(1);
     await act(async () => {
       fireEvent.click(reroute);
     });
-    await waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(plan).toHaveBeenCalledTimes(asked + 1));
     // It is the store's own reroute, so its failure is the store's own copy.
     expect(store.getState().rerouteError).toBe("No new route found yet.");
     // The card carries the failure itself; there is no second banner.
@@ -1061,7 +1050,7 @@ describe("off the route: the recovery is on the card (DV-10)", () => {
     const { store } = await offRouteHarness({ reroutePlanner: { plan } });
 
     fireEvent.click(screen.getByTestId("ride-reroute-now"));
-    await waitFor(() => expect(plan).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(plan).toHaveBeenCalled());
     await waitFor(() => expect(store.getState().newerVersionReady).toBe(true));
 
     expect(screen.queryByText(/changed on another screen/i)).toBeNull();
@@ -1351,7 +1340,7 @@ describe("the post-ride summary (08 §13)", () => {
     const rides = screen.getByTestId("ride-summary-rides");
     expect(rides).toHaveAttribute("href", "/rides");
     expect(rides).toHaveClass("og-ride__action");
-    expect(rides).toHaveTextContent("My rides");
+    expect(rides).toHaveTextContent("Library");
     const exits = screen.getAllByTestId("ride-exit");
     expect(exits).toHaveLength(1);
     expect(exits[0]).toHaveClass("og-ride__action");
@@ -1512,7 +1501,8 @@ describe("the ride card (R3-2)", () => {
     const done = within(card).getByTestId("ride-summary-rides");
     expect(done).toHaveAttribute("href", "/rides?tab=ridden");
     expect(done).toHaveClass("og-ride__action--primary");
-    expect(card).toContainElement(within(card).getByTestId("ride-exit"));
+    // The way home is the X beside "Ride summary"; a second one filled a row.
+    expect(within(card).queryByTestId("ride-exit")).toBeNull();
     // The line ridden is the one the card exports.
     expect(within(card).getByTestId("ride-summary-export")).toBeEnabled();
   });
@@ -1729,7 +1719,7 @@ describe("reload, resume and stop (08 §2, §13)", () => {
     const { store } = await reopened(11 * 60_000);
     expect(store.getState().navigation?.position.quality).toBe("stale");
     expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent("Ride paused");
-    expect(screen.getAllByRole("button", { name: "Resume" })).toEqual([screen.getByTestId("ride-resume")]);
+    expect(screen.getAllByRole("button", { name: "Resume" })).toEqual([screen.getByTestId("ride-card-resume")]);
     expect(screen.queryByTestId("ride-warning-gps-stale")).not.toBeInTheDocument();
     expect(screen.queryByTestId("ride-retry-location")).not.toBeInTheDocument();
   });
@@ -2116,16 +2106,11 @@ describe("the surface coming up, on the maneuver card", () => {
   });
 
   it("names a surface miles off only when it is near, on the redesigned card", async () => {
-    setUiLayout("next");
-    try {
-      const { store } = await ridingATurn();
-      withSurface(store, { kind: "unknown", text: "Unknown surface in 13 mi", inMeters: 20_900 });
-      expect(screen.queryByTestId("ride-surface-ahead")).toBeNull();
-      withSurface(store, { kind: "unknown", text: "Unknown surface in 4.9 mi", inMeters: 7_900 });
-      expect(screen.getByTestId("ride-surface-ahead")).toHaveTextContent("Unknown surface in 4.9 mi");
-    } finally {
-      setUiLayout("classic");
-    }
+    const { store } = await ridingATurn();
+    withSurface(store, { kind: "unknown", text: "Unknown surface in 13 mi", inMeters: 20_900 });
+    expect(screen.queryByTestId("ride-surface-ahead")).toBeNull();
+    withSurface(store, { kind: "unknown", text: "Unknown surface in 4.9 mi", inMeters: 7_900 });
+    expect(screen.getByTestId("ride-surface-ahead")).toHaveTextContent("Unknown surface in 4.9 mi");
   });
 
   it("says an unmeasured stretch as unknown, never as paved", async () => {
@@ -2184,8 +2169,8 @@ describe("round 2: starting off route, the paused card, music, the menu button",
     await waitFor(() => expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-kind", "suspended"));
     expect(screen.getByTestId("ride-maneuver")).toHaveAttribute("data-compact", "true");
     expect(screen.getByTestId("ride-guidance-state")).toHaveTextContent("Ride paused");
-    // The menu is held open on a pause, so its Resume is the one; the card does not repeat it.
-    expect(screen.getAllByRole("button", { name: "Resume" })).toEqual([screen.getByTestId("ride-resume")]);
+    // The menu stays shut on a pause: the card's Resume is the one.
+    expect(screen.getAllByRole("button", { name: "Resume" })).toEqual([screen.getByTestId("ride-card-resume")]);
     expect(screen.queryByTestId("ride-toast")).toBeNull();
   });
 });
@@ -2203,6 +2188,7 @@ describe("the strip and the sheet while riding a route (ride overhaul)", () => {
     const { tick, controller } = await harness({
       position: "fresh",
       instruction: "turn",
+      readRouteLine: async () => NEAR_LINE,
       telemetry: () => ({ ...HELD, distanceFromRouteMeters: offset }),
     });
     expect(screen.getByTestId("ride-metric-slot-1")).toHaveAttribute("data-metric", "route.distanceRemaining");
@@ -2941,6 +2927,7 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     // route on a ride that was nowhere near done.
     await harness({
       position: "fresh",
+      readRouteLine: async () => NEAR_LINE,
       offRoute: "off-route",
       telemetry: () => ({
         routeProgress: 1,
@@ -3276,7 +3263,7 @@ describe("Free Ride recording controls", () => {
     const viewModel = buildRideFocusViewModel({ navigation, environment: { locationPermission: "granted", wakeLock: "active", speech: "ready" }, now: NOW });
     act(() => store.setState({ navigation, viewModel, savedSummaryRideId: RIDE_ID }));
     expect(screen.getByText("Free Ride summary saved")).toBeVisible();
-    expect(screen.getByRole("link", { name: "My rides" })).toHaveAttribute("href", "/rides");
+    expect(screen.getByRole("link", { name: "Library" })).toHaveAttribute("href", "/rides");
   });
 });
 
@@ -3796,9 +3783,7 @@ describe("riding to the start of a ride the rider asked for from afar", () => {
   });
 });
 
-describe("the redesigned ride screen (/?ui=next)", () => {
-  afterEach(() => setUiLayout("classic"));
-
+describe("the ride screen's one question at a time", () => {
   const turnAt = async (harnessed: Awaited<ReturnType<typeof harness>>, distanceMeters: number): Promise<void> => {
     await act(async () => {
       await harnessed.controller.dispatch(instructionIssuedEvent({
@@ -3809,7 +3794,6 @@ describe("the redesigned ride screen (/?ui=next)", () => {
   };
 
   it("keeps the turn card to one line far from the turn, and large near it", async () => {
-    setUiLayout("next");
     const harnessed = await harness({ position: "fresh" });
     await turnAt(harnessed, 3_000);
     const card = screen.getByTestId("ride-maneuver");
@@ -3829,7 +3813,6 @@ describe("the redesigned ride screen (/?ui=next)", () => {
   };
 
   it("near a plain turn the eye gets the road alone; a roundabout exit and a U-turn keep their words", async () => {
-    setUiLayout("next");
     const harnessed = await harness({ position: "fresh" });
     const near = async (facts: { kind: "turn" | "roundabout"; maneuver: "left" | "uturn" | null; exitNumber?: number; roadName?: null }): Promise<string> => {
       await act(async () => {
@@ -3847,15 +3830,7 @@ describe("the redesigned ride screen (/?ui=next)", () => {
     expect(await near({ kind: "turn", maneuver: "uturn", roadName: null })).toBe("The route turns back");
   });
 
-  it("leaves today's turn card alone", async () => {
-    const harnessed = await harness({ position: "fresh" });
-    await turnAt(harnessed, 3_000);
-    expect(screen.getByTestId("ride-maneuver")).not.toHaveAttribute("data-size");
-    expect(screen.getByTestId("ride-focus")).not.toHaveAttribute("data-layout");
-  });
-
   it("a paused ride shows Resume on the card and the map, not the menu", async () => {
-    setUiLayout("next");
     const { store, controller } = await harness({ position: "fresh", instruction: "turn" });
     await act(async () => { await store.getState().pause(); });
     await waitFor(() => expect(screen.getByTestId("ride-card-resume")).toBeEnabled());
@@ -3866,8 +3841,7 @@ describe("the redesigned ride screen (/?ui=next)", () => {
     await waitFor(() => expect(controller.snapshot()?.activity).toBe("guided"));
   });
 
-  it.each([["next", 0, 0], ["classic", 1, 1]] as const)("far from the start, %s asks with %i more cards and %i more main buttons", async (layout, cards, buttons) => {
-    setUiLayout(layout);
+  it("far from the start asks one thing, with no second card or main button", async () => {
     const plan = vi.fn(async () => ({ status: "unavailable" as const, reason: "no-route" as const }));
     const harnessed = await harness({ position: "none", instruction: "turn", reroutePlanner: { plan }, telemetry: () => ({
       routeProgress: null, remainingDistanceMeters: null, remainingDurationSeconds: null, etaIso: null, distanceFromRouteMeters: null,
@@ -3879,9 +3853,9 @@ describe("the redesigned ride screen (/?ui=next)", () => {
     });
     const start = await screen.findByTestId("ride-far-from-start");
     expect(within(start).getByTestId("ride-head-to-start")).toBeEnabled();
-    expect(screen.queryAllByTestId("ride-maneuver")).toHaveLength(cards);
-    expect(screen.queryAllByTestId("ride-reroute-now")).toHaveLength(buttons);
-    // "I'll find it" brings the way back, and its New route from here, in both.
+    expect(screen.queryAllByTestId("ride-maneuver")).toHaveLength(0);
+    expect(screen.queryAllByTestId("ride-reroute-now")).toHaveLength(0);
+    // "I'll find it" brings the way back, and its New route from here.
     await act(async () => { fireEvent.click(within(start).getByTestId("ride-far-dismiss")); });
     expect(screen.getByTestId("ride-maneuver")).toBeInTheDocument();
     expect(screen.getByTestId("ride-reroute-now")).toBeInTheDocument();

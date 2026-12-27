@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { plannerMap, pressPlan, settledExtent } from "./map-helpers";
 
 test("the production planner emits typed planning outcomes from its own store", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await page.evaluate(() => {

@@ -36,7 +36,7 @@ async function open(page: Page): Promise<{ readonly asked: RoutePlanRequestBody[
   });
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation(RIDER);
-  await page.goto("/?ui=next");
+  await page.goto("/");
   await settled(page);
   return { asked };
 }

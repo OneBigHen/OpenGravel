@@ -39,7 +39,7 @@ test("a narrow phone can distinguish the extra road miles worth a detour", async
     await route.fulfill({ response, json: { ...body, bundle: { ...body.bundle, candidates: updated } } });
   });
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "night");
   await directionsTo(page);
   const compare = page.getByTestId("route-summary").getByTestId("compare-rides");

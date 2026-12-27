@@ -3,7 +3,7 @@ import { plannerMap, settledExtent, clickMapAtCoordinate } from "./map-helpers";
 import { chooseStart, directionsTo, searchPlace } from "./search-helpers";
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/"); await expect(plannerMap(page)).toBeVisible(); await settledExtent(page);
+  await page.goto("/?edit"); await expect(plannerMap(page)).toBeVisible(); await settledExtent(page);
 });
 
 test("search opens a card and Directions plans from My location", async ({ page }) => {

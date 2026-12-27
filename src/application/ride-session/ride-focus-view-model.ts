@@ -803,8 +803,8 @@ function recordingOf(
     ? null
     : libraryCommitted
     ? sourceDeleted
-      ? "Saved to My rides. The ride is still finishing its recovery; use Finish ride to retry."
-      : "Saved to My rides. The source trace still needs cleanup; use Finish ride to retry."
+      ? "Saved to your Library. The ride is still finishing its recovery; use Finish ride to retry."
+      : "Saved to your Library. The source trace still needs cleanup; use Finish ride to retry."
     : recordingStatus === "storage-full"
     ? `Device storage is full. ${bufferedPointCount} GPS ${bufferedPointCount === 1 ? "point is" : "points are"} waiting to be saved. Free space, then retry.`
     : recordingStatus === "storage-failed"
@@ -1173,8 +1173,8 @@ function controlsOf(
       !ended && !libraryCommitted,
       libraryCommitted
         ? sourceDeleted
-          ? "This recorded ride is saved in My rides and its source trace was removed."
-          : "This recorded ride is already saved in My rides; Finish retries source cleanup."
+          ? "This recorded ride is saved in your Library and its source trace was removed."
+          : "This recorded ride is already saved in your Library; Finish retries source cleanup."
         : "The ride has already ended.",
     ),
     retryLocation: control(
@@ -1220,7 +1220,7 @@ function terminalOf(
   if (navigation.recordingId !== null) {
     return navigation.endReason === "abandoned"
       ? { reason: "abandoned", title: "Recording discarded", text: "The recording was discarded and removed." }
-      : { reason: "completed", title: "Recorded ride saved", text: "Your recorded ride is in My rides." };
+      : { reason: "completed", title: "Recorded ride saved", text: "Your recorded ride is in your Library." };
   }
   if (recordingStatus === "discarded") {
     return { reason: "abandoned", title: "Recording discarded", text: "The recording was discarded and removed." };

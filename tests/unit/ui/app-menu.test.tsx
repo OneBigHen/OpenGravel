@@ -2,7 +2,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppMenu } from "@/ui/nav/AppMenu";
 import { PrimaryNav } from "@/ui/nav/PrimaryNav";
-import { appCss } from "../../helpers/app-css";
 
 afterEach(() => cleanup());
 
@@ -28,10 +27,10 @@ describe("the named menu (mobile UX handoff)", () => {
     expect(screen.queryByTestId("activity-hike")).toBeNull();
   });
 
-  it("leaves three places in the tab bar: Map, Explore, My rides", () => {
-    render(<PrimaryNav current="/" />);
+  it("leaves two places in the tab bar: Ride and Library, and My rides is part of the Library", () => {
+    render(<PrimaryNav current="/rides" />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect([...nav.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["Map", "Explore", "My rides"]);
-    expect(appCss()).toMatch(/grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/);
+    expect([...nav.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["Ride", "Library"]);
+    expect(screen.getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
   });
 });

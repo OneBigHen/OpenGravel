@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * After a ride on the redesign (`/?ui=next`): its best miles are marked on the
+ * After a ride on the redesign (`/`): its best miles are marked on the
  * card, and they can be kept, sent without the rest of the ride, and ridden
  * again on a new loop.
  */
@@ -15,7 +15,7 @@ const LAST = 84;
 async function rideAndSave(page: Page): Promise<void> {
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation(at(0));
-  await page.goto("/?ui=next");
+  await page.goto("/");
   await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
   await page.getByTestId("next-ask-open").click();
   await page.getByRole("button", { name: "Free ride" }).click();
@@ -67,7 +67,7 @@ test.describe("the best miles of a ride", () => {
     const friend = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["geolocation"], geolocation: { longitude: -75.42, latitude: 40.2 } });
     try {
       const theirs = await friend.newPage();
-      await theirs.goto(`${(await sent())[0]!}?ui=next`);
+      await theirs.goto(`${(await sent())[0]!}`);
       await expect(theirs.getByRole("heading", { name: "Snake Road" })).toBeVisible();
       // Everything the link holds is on this page: only that road, and never the ends of the ride or its times.
       const told = await theirs.getByTestId("public-share-payload").textContent();
@@ -94,7 +94,7 @@ test.describe("the best miles of a ride", () => {
   test("a short ride has none to give away", async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation(at(0));
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     await page.getByTestId("next-ask-open").click();
     await page.getByRole("button", { name: "Free ride" }).click();

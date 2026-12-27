@@ -84,7 +84,7 @@ for (const look of ["day", "night"] as const) {
   test(`${look}: chrome text is readable and the route line stands out from the map`, async ({ page }) => {
     await pinAppearance(page, look);
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(page.locator("html")).toHaveAttribute("data-theme", look);
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
@@ -182,7 +182,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         ],
       };
       await page.route("**/api/places?*", (route) => route.fulfill({ json: placesResult }));
-      await page.goto("/");
+      await page.goto("/?edit");
       await expect(page.locator("html")).toHaveAttribute("data-theme", look);
       const map = plannerMap(page);
       await expect(map).toHaveAttribute("data-map-load", "ready");

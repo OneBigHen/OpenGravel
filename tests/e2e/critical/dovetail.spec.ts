@@ -19,7 +19,7 @@ async function openRoad(page: Page): Promise<void> {
       geometry: { type: "LineString", coordinates: [[target.lon - (east - west) * 0.2, target.lat], [target.lon, target.lat], [target.lon + (east - west) * 0.2, target.lat]] },
     }], unavailable: [] } });
   });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await page.getByRole("button", { name: "Layers", exact: true }).click();
   // Twisty roads are on at a cold open now (first-minute wow, W1): the switch is
@@ -52,7 +52,7 @@ test("a road card offers both actions and its avoid span can be undone", async (
 });
 
 test("a map hold creates an avoid area with a reachable Undo action", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await settledExtent(page);
   // A press that lands while the map is still finishing its opening only stops it.
   await expect(async () => {
@@ -71,12 +71,12 @@ test("a map hold creates an avoid area with a reachable Undo action", async ({ p
 
 test("route detail keeps its primary action readable and offers no offline dead end", async ({ page }) => {
   await page.goto("/explore/sample-ridge-loop");
-  const ride = page.getByTestId("ride-this");
+  const ride = page.getByTestId("ride-page-start");
   await expect(ride).toBeInViewport({ ratio: 1 });
-  // Ride this leads and one-tap Save sits beside it (round 3): the primary
+  // Start leads and one-tap Save sits beside it (round 3): the primary
   // stays the wide, readable control in the row.
   const primaryBox = await ride.boundingBox();
-  const saveBox = await page.getByRole("region", { name: "Route actions" }).getByRole("button", { name: "Save" }).boundingBox();
+  const saveBox = await page.getByTestId("ride-page-save").boundingBox();
   expect(primaryBox!.width).toBeGreaterThan(240);
   expect(primaryBox!.width).toBeGreaterThan(saveBox!.width * 2);
   // Offline downloads return in R3-7 with a real control; until then the page
@@ -89,7 +89,7 @@ test("directions keep saved work, briefing, current bike and departure controls 
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 40.8757, longitude: -75.7324 });
   await useConnectedRouteFixture(page);
-  await page.goto("/");
+  await page.goto("/?edit");
   await settledExtent(page);
   await findNearby(page, "gas");
   await page.getByTestId("category-result").first().click();
@@ -127,7 +127,7 @@ test("camera provenance stays visible in the phone layers sheet", async ({ page 
   // Traffic cameras are offered in Layers only after Settings turns them on
   // (front-door.spec.ts drives that switch); this spec is about their sheet.
   await page.addInitScript(() => localStorage.setItem("og-front-door-cameras", "on"));
-  await page.goto("/");
+  await page.goto("/?edit");
   await settledExtent(page);
   await page.getByRole("button", { name: "Layers", exact: true }).click();
   await page.getByTestId("map-layer-traffic-cameras").click();

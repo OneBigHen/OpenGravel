@@ -534,7 +534,7 @@ export function NextPlanner({
   // The road the rider keeps is why nothing came back: say so, and offer the way out.
   const keptInTheWay = kept !== null && viewModel.failed && !bare && (session.error?.code === "constraint-conflict" || session.error?.code === "no-route");
   const problem = startError ?? rideStart.message ?? (keptInTheWay ? `No ride like that goes along ${kept.name}. Ask for a longer one, or let that road go.` : null) ?? (viewModel.failed && !bare ? viewModel.errorMessage ?? "No rides came back." : failure);
-  // Opened from My rides, this line is already saved: Save must not keep a second copy.
+  // Opened from your Library, this line is already saved: Save must not keep a second copy.
   const savedFrom = isSavedLineCandidate(selectedCandidate ?? undefined) && document.provenance.type === "derived" ? (document.provenance.sourceId as RideId | undefined) ?? null : null;
   const ridePacks = useRidePacks();
   const [saveError, setSaveError] = useState<string | null>(null);

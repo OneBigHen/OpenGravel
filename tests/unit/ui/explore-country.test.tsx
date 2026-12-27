@@ -63,7 +63,7 @@ describe("Explore across the country", () => {
     expect(first).toHaveTextContent("Cherohala Skyway");
     expect(first).toHaveTextContent("Standout · Scenic");
     expect(first).toHaveTextContent("via BestBikingRoads");
-    expect(first).toHaveTextContent("about");
+    expect(first).toHaveTextContent(/~\d/);
     // A ride with no place says so, and no row draws stars.
     expect(within(section).getByText("Not on the map yet")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/★|stars/i);
@@ -184,15 +184,12 @@ describe("Explore across the country", () => {
     expect(screen.getByTestId("chip-twisty")).toBeInTheDocument();
   });
 
-  it("drops the Map pill when a search matches nothing, so Clear filters is free", async () => {
+  it("keeps Map in the head, never floating on a ride", async () => {
     stubPhone(true);
-    window.history.replaceState({}, "", "/explore?search=zzqqxxy");
     render(<ExplorePanel entries={[curated]} library={library(rows)} map={{ hostFactory: createStubMapHostFactory().factory, basemap: "empty", onOpen: vi.fn() }} />);
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzqqxxy" } });
-    await waitFor(() => expect(screen.getByTestId("explore-clear-filters")).toBeInTheDocument());
-    expect(screen.queryByTestId("routes-pill")).toBeNull();
-    fireEvent.click(screen.getByTestId("explore-clear-filters"));
-    await waitFor(() => expect(screen.getByTestId("routes-pill")).toBeInTheDocument());
+    const pill = await screen.findByTestId("routes-pill");
+    expect(pill.closest("header")).not.toBeNull();
+    expect(screen.getAllByTestId("routes-pill")).toHaveLength(1);
   });
 
   it("lists only what was in view when the pill says List", async () => {

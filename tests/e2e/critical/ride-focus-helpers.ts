@@ -13,7 +13,7 @@ export const RIDE_FIXTURE_DESTINATION: Coordinate = { lon: -75.4335, lat: 40.132
 
 /** Places the route-plan fixture ride and follows the planner's real handoff. */
 export async function startRide(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 

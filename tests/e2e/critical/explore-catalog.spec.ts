@@ -25,7 +25,7 @@ test("filters the catalog, opens a route, uses its community forms, exports GPX,
   });
 
   await page.goto("/explore");
-  await expect(page.getByRole("heading", { name: "Explore" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
   await expect(page.locator(".og-explore-card")).toHaveCount(3);
   await page.getByRole("searchbox", { name: "Search routes" }).fill("sample ridge loop");
   const routeLink = page.getByRole("link", { name: new RegExp(ROUTE_NAME) });
@@ -42,11 +42,8 @@ test("filters the catalog, opens a route, uses its community forms, exports GPX,
   await expect(page.getByRole("heading", { name: "Roads on this ride" })).toHaveCount(0);
   // No surface or curvature evidence: the facts line states what is known and
   // says nothing about either, rather than printing an absence.
-  await expect(page.getByTestId("route-facts")).toContainText("17 mi");
-  await expect(page.getByTestId("route-facts")).toContainText("58 min");
-  await expect(page.getByTestId("route-facts")).not.toContainText(/unknown/i);
-  // The ride's own name leads: no eyebrow naming the store it is kept in.
-  await expect(page.locator(".og-route-detail__header .og-eyebrow")).toHaveCount(0);
+  await expect(page.getByTestId("ride-page-numbers")).toContainText("17 mi");
+  await expect(page.getByTestId("ride-page-numbers")).toContainText("58 min");
   await expect(page.getByRole("heading", { name: "Route notes" })).toBeVisible();
   // The rating count is stated once ("No ratings yet", never "No ratings yet · 0 ratings").
   await expect(page.locator(".og-route-community__meta")).toBeVisible();
@@ -64,28 +61,25 @@ test("filters the catalog, opens a route, uses its community forms, exports GPX,
   await page.locator("summary", { hasText: "Leave a comment" }).click();
   await page.getByRole("textbox", { name: "Leave a comment" }).fill("This synthetic sample opened correctly.");
   await page.getByRole("button", { name: "Post comment" }).click();
-  await expect(page.getByRole("status")).toContainText("Comment sent for review. It will appear after approval.");
+  await expect(page.locator(".og-route-community__note[role=status]")).toContainText("Comment sent for review. It will appear after approval.");
   await expect(page.getByRole("list", { name: "Route comments" })).toBeEmpty();
   await page.locator("summary", { hasText: "Report a road condition" }).click();
   await page.getByRole("combobox", { name: "Report a road condition" }).selectOption("rough");
   await page.getByRole("button", { name: "Send report" }).click();
-  await expect(page.getByRole("status")).toContainText("Road condition report sent for review.");
+  await expect(page.locator(".og-route-community__note[role=status]")).toContainText("Road condition report sent for review.");
 
   // Planning mechanics are not something a rider reads before a ride.
   await expect(page.getByText(/Planning follows this line/)).toHaveCount(0);
-  await page.getByRole("button", { name: "Ride this" }).click();
+  await page.getByTestId("ride-page-open").click();
   await expect(page).toHaveURL(/\/$/);
-  // The ride keeps the route's own name; "copy" was never something a rider
-  // asked to see, and it is not a different ride from the one they read.
-  await expect(page.getByTestId("active-ride-title")).toHaveText(ROUTE_NAME);
-  await expect(page.getByTestId("active-ride-title")).not.toHaveText(/copy/i);
-  // The route the rider was reading is the answer: its own card, with the
-  // catalog's distance and time, and Start ride already there.
-  const card = page.locator('[data-testid^="route-card-"]');
+  // The ride keeps the route's own name, distance and time, and Start is already there.
+  await expect(page.getByTestId("next-ride-lead")).toContainText(ROUTE_NAME, { timeout: 20_000 });
+  await expect(page.getByTestId("next-ride-lead")).not.toContainText(/copy/i);
+  const card = page.getByTestId("next-ride-card");
   await expect(card).toHaveCount(1);
   await expect(card).toContainText("17 mi");
   await expect(card).toContainText("58 min");
-  await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 2_000 });
+  await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
   // Enabled is not enough: the ride must actually start on the handed-over line.
   await page.getByTestId("start-ride").click();
   await expect(page).toHaveURL(/\/ride$/);

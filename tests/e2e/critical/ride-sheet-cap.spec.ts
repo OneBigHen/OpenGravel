@@ -69,7 +69,7 @@ for (const clock of CLOCKS) for (const size of SIZES) {
     await page.clock.setFixedTime(clock.at);
     await page.setViewportSize(size);
     await useConnectedRouteFixture(page);
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
     await findNearby(page, "gas");

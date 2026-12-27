@@ -30,7 +30,7 @@ export function libraryTypeLabel(type: LibraryRideType): string {
     case "recorded":
       return "Recorded";
     case "catalog-derivative":
-      return "From Explore";
+      return "From the Library";
     case "shared-derivative":
       return "Shared with you";
   }

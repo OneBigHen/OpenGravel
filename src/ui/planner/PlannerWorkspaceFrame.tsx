@@ -73,7 +73,7 @@ const PROVENANCE_TEXT: Readonly<Record<RideDocument["provenance"]["type"], strin
   shared: "Shared with you",
   recorded: "Recorded on a ride",
   "recreated-from-track": "Rebuilt from a recorded track",
-  derived: "Opened from My rides",
+  derived: "Opened from your Library",
 };
 
 export function PlannerWorkspaceFrame({

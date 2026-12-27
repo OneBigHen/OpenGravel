@@ -19,7 +19,7 @@ async function doubleTextSize(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 });
@@ -94,7 +94,7 @@ test("small-phone ride style has a named entry and the plan stays visible while 
 
 test("320px result fits its sheet and keeps the header controls on one row", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", { lat: 40.1385, lon: -75.4385 });
@@ -150,8 +150,8 @@ test("200 percent text keeps the map actions and the ride pages reachable", asyn
   }
   await page.getByRole("button", { name: "Close search" }).click();
   await page.getByTestId("app-menu").click();
-  await expect(page.getByRole("link", { name: "Explore rides" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("link", { name: "My rides", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: "Library", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("link", { name: "Saved rides", exact: true })).toBeInViewport({ ratio: 1 });
   const size = await page.evaluate(() => ({ width: innerWidth, content: document.documentElement.scrollWidth }));
   expect(size.content).toBeLessThanOrEqual(size.width + 1);
 });
@@ -160,23 +160,21 @@ test("320px library segments remain usable with 200 percent text", async ({ page
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/rides");
   await expect(page.getByRole("heading", { name: "No saved rides yet" })).toBeVisible();
-  // An empty library has nothing to segment, so the switch waits for a ride.
-  await expect(page.getByRole("button", { name: "Saved" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Ridden" })).toHaveCount(0);
   await page.getByLabel("Import GPX, KML, or KMZ").setInputFiles({ name: "short.gpx", mimeType: "application/gpx+xml", buffer: Buffer.from('<gpx version="1.0"><name>Short ride</name><rte><rtept lon="-75" lat="40"/><rtept lon="-74.9" lat="40.1"/></rte></gpx>') });
   // One line in the file: it is saved and opened on the map in one tap.
   await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
   await page.goto("/rides");
   await expect(page.getByRole("button", { name: "Open Short ride" })).toBeVisible();
   await doubleTextSize(page);
-  const planned = page.getByRole("button", { name: "Saved" });
-  await planned.scrollIntoViewIfNeeded();
+  const tabs = page.getByTestId("library-tabs");
+  const saved = tabs.getByRole("link", { name: "Saved" });
+  await saved.scrollIntoViewIfNeeded();
   const width = await page.evaluate(() => ({ viewport: innerWidth, page: document.documentElement.scrollWidth }));
   expect(width.page).toBeLessThanOrEqual(width.viewport + 1);
-  await expect(planned).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Ridden" }).click();
-  await expect(page.getByRole("button", { name: "Ridden" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("No ridden rides yet.")).toBeVisible();
-  await planned.click();
+  await expect(saved).toHaveAttribute("aria-current", "page");
+  await tabs.getByRole("link", { name: "Ridden" }).click();
+  await expect(tabs.getByRole("link", { name: "Ridden" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByText(/^No ridden rides yet/)).toBeVisible();
+  await saved.click();
   await expect(page.getByRole("button", { name: "Open Short ride" })).toBeVisible();
 });

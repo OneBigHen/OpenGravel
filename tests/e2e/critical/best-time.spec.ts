@@ -30,7 +30,7 @@ test.use({ timezoneId: "America/New_York" });
 test("names the best time to ride, and one tap leaves then", async ({ page }) => {
   await page.clock.setFixedTime(NOW);
   await page.route("**/api/weather/ride-window", (route) => route.fulfill({ json: ANSWER }));
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await directionsTo(page);
   await expect(page.getByTestId("status-line")).toHaveText("Ride ready.", { timeout: 30_000 });

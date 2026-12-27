@@ -45,13 +45,13 @@ export function ShareWithEveryone({ name, geometry, initiallyOpen = false }: {
   if (geometry.length < 2) return null;
   if (phase === "done" && sharedId !== null) return (
     <p className="og-community-action" role="status">
-      Shared with everyone. <Link href={`/explore/${encodeURIComponent(sharedId)}`}>See it on Explore</Link>. Your private ride is unchanged. You can add comments on the shared ride page. {canRemove ? "Only this device can take it down again." : "This browser could not keep the removal key, so you cannot take it down from here."}
+      Shared with everyone. <Link href={`/explore/${encodeURIComponent(sharedId)}`}>See it in the Library</Link>. Your private ride is unchanged. You can add comments on the shared ride page. {canRemove ? "Only this device can take it down again." : "This browser could not keep the removal key, so you cannot take it down from here."}
     </p>
   );
   if (phase === "idle") return <button type="button" className="og-secondary" onClick={() => setPhase("confirm")}>Share with everyone</button>;
   return (
     <section className="og-community-action" aria-label={`Share ${name} with everyone`}>
-      <p>Add this ride to the group listing on Explore for anyone to view, ride and download. Share only routes you have permission to publish. Check the preview for private locations; trimming the ends cannot hide places elsewhere on the route.</p>
+      <p>Add this ride to the Library for anyone to view, ride and download. Share only routes you have permission to publish. Check the preview for private locations; trimming the ends cannot hide places elsewhere on the route.</p>
       <fieldset disabled={phase === "busy" || photoBusy}>
         <legend>Public ride preview</legend>
         <label className="og-community-action__label">Public ride name<input type="text" maxLength={PUBLIC_RIDE_MAX_NAME} value={title} onChange={(event) => setTitle(event.target.value)} /></label>

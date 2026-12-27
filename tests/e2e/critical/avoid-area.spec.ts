@@ -166,7 +166,7 @@ async function settleFailedReplan(page: Page): Promise<void> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 });
@@ -324,7 +324,7 @@ test.describe("the lower band of the map swallows nothing on a touch viewport", 
 
   test("a tap near the map's lower edge still reaches the map", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "touches are injected over CDP");
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
 

@@ -8,24 +8,11 @@
   margin: 0;
 }
 
-.og-worth__eyebrow {
-  margin: 0 0 var(--og-space-1);
-  color: var(--og-route);
-  font-size: var(--og-text-caption);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
 .og-worth__fine,
 .og-worth__source,
 .og-worth__lines dt {
   color: var(--og-ink-2);
   font-size: var(--og-text-caption);
-}
-
-.og-worth__verdict {
-  font-size: var(--og-text-body);
 }
 
 .og-worth__lines,

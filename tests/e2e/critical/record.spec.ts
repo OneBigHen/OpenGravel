@@ -23,7 +23,7 @@ test.describe("recorded rides", () => {
       accuracy: 5,
     });
 
-    await page.goto("/");
+    await page.goto("/?edit");
     await chooseUnplannedRide(page, "record-a-ride");
     await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
     await expect(page.getByTestId("ride-activity")).toHaveText("Recording");
@@ -65,7 +65,7 @@ test.describe("recorded rides", () => {
     await expect
       .poll(async () => distanceMiles(await page.getByTestId("recording-distance").innerText()))
       .toBeGreaterThan(0.5);
-    await page.getByTestId("ride-resume").click();
+    await page.getByTestId("ride-card-resume").click();
     await clickInRideSheet(page, "ride-stop", "ride-stop-confirm");
     await page.getByTestId("ride-finish").click();
     // The ride card is the end of a recorded ride now (R3-2): one headline and
@@ -92,16 +92,12 @@ test.describe("recorded rides", () => {
         unavailable: [],
       } });
     });
-    await page.goto("/rides");
+    await page.goto("/rides?tab=ridden");
     const row = page.locator(".og-library__row").filter({ has: page.getByTestId("recorded-ride-summary") });
     await expect(row).toHaveCount(1);
-    // The segment reads "Ridden"; the recorded ride's own row also answers to
-    // names that start with that word ("Open Recorded ride", "More actions for
-    // Recorded ride"), so the segment is matched exactly.
-    await expect(page.getByRole("button", { name: "Ridden", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("library-tabs").getByRole("link", { name: "Ridden" })).toHaveAttribute("aria-current", "page");
     await expect(row.getByTestId("recorded-track-thumbnail")).toBeVisible();
-    await expect(row.getByTestId("recorded-ride-summary")).toContainText("moving");
-    await expect(row.getByTestId("recorded-ride-summary")).toContainText("total");
+    await expect(row.getByTestId("recorded-ride-summary")).toHaveText(/\d+ min.*Today/);
 
     const recordedSummary = await row.getByTestId("recorded-ride-summary").innerText();
     expect(catalogueRequests).toHaveLength(0);
@@ -130,7 +126,7 @@ test.describe("recorded rides", () => {
   });
 
   test("discards a recording only after explicit confirmation", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?edit");
     await chooseUnplannedRide(page, "record-a-ride");
     await expect(page.getByTestId("ride-activity")).toHaveText("Recording");
     await clickInRideSheet(page, "ride-stop", "ride-stop-confirm");

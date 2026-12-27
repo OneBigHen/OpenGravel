@@ -147,7 +147,6 @@ import { RideMetricPicker } from "@/ui/ride/RideMetricPicker";
 import { RouteOutline } from "./RouteOutline";
 import { RideMetricStrip } from "@/ui/ride/RideMetricStrip";
 import { turnSize as turnSizeFor, type TurnSize } from "@/ui/ride/turn-size";
-import { useUiLayout } from "@/ui/stores/ui-layout";
 import { RideMusicEntry } from "@/ui/ride/RideMusicEntry";
 import { RideSafetyOverlay, RideSafetyPanel } from "@/ui/ride/RideSafetyPanel";
 import { EmergencyCard } from "@/ui/safety/EmergencyCard";
@@ -468,8 +467,6 @@ export function RideFocus({
   const swipeRef = useRef<{ readonly x: number; readonly y: number; away: boolean } | null>(null);
   // The sheet shows the stop finder alone, opened from the map's search button.
   const [finding, setFinding] = useState(false);
-  /** The redesign: a calmer top, today's ride underneath. */
-  const next = useUiLayout() === "next";
   const [turnSize, setTurnSize] = useState<TurnSize>("large");
   /** "Add a stop" is showing its list or its picker, so the sheet must wait. */
   const [stopFinderHold, setStopFinderHold] = useState(false);
@@ -607,7 +604,7 @@ export function RideFocus({
    * so no auto-close is running while it shows.)
    */
   // The redesign's paused card has its own Resume, so the menu need not cover the map.
-  const pausedOnCard = next && viewModel?.guidance.kind === "suspended" && viewModel.guidance.reason === "not-moving";
+  const pausedOnCard = viewModel?.guidance.kind === "suspended" && viewModel.guidance.reason === "not-moving";
   const sheetHeld =
     terminal !== null ||
     stopConfirm ||
@@ -1004,7 +1001,7 @@ export function RideFocus({
   // Publish the recovery outcome only alongside its working controls.
   if (status === "loading" || (status === "ready" && viewModel === null)) {
     return (
-      <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-sheet="closed" data-layout={next ? "next" : undefined}>
+      <main id="main" className="og-ride" data-testid="ride-focus" data-status="loading" data-sheet="closed" data-layout="next">
         {map}
         <RideOpeningStatus starting={openingLine != null} />
       </main>
@@ -1224,7 +1221,7 @@ export function RideFocus({
   const where = headBack ?? (toRoute !== null && navigation?.position.coordinate != null
     ? whereLine(availableRouteLine, navigation.position.coordinate, navigation.position.headingDegrees) : null);
   const besideStart = toRoute !== null && headBack !== null && headBack.meters <= BESIDE_ROUTE_METERS;
-  const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart && !findingStart && !(next && farFromStart !== null);
+  const offRouteActionsShown = offRouteHere && rerouteAvailable && !besideStart && !findingStart && farFromStart === null;
   // Stopped at the end of the ride: the one thing left to do sits on the card.
   const arrived =
     terminal === null && !stopConfirm && guidance.kind === "maneuver" && guidance.maneuver.atStop !== true && navigation?.activity === "guided" &&
@@ -1241,11 +1238,11 @@ export function RideFocus({
   const offRouteNote = (offRouteText: string | null): string | null =>
     [cardTitle === null ? offRouteText : null, rerouteBusy && offRouteActionsShown ? null : cardNote].filter(Boolean).join(". ") || null;
   // The redesign asks one thing at a time: far from the start, only the start card asks.
-  const startAlone = next && farFromStart !== null && terminal === null && position.tone === "good" &&
+  const startAlone = farFromStart !== null && terminal === null && position.tone === "good" &&
     guidance.kind === "suspended" && (guidance.reason === "off-route" || guidance.reason === "locating");
-  const nextTurnSize = next && guidance.kind === "maneuver" ? turnSizeFor(guidance.maneuver.distanceMeters, navigation?.position.speedMps ?? null, turnSize) : "large";
+  const nextTurnSize = guidance.kind === "maneuver" ? turnSizeFor(guidance.maneuver.distanceMeters, navigation?.position.speedMps ?? null, turnSize) : "large";
   // A roundabout exit and a U-turn say more than their arrow, so near the turn those keep their words.
-  const turnWordsHidden = next && guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
+  const turnWordsHidden = guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
     (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn"));
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
   const headBackText = headBack === null || headBack.side === null ? "Off your route" : whereText("Route", headBack.side);
@@ -1271,7 +1268,7 @@ export function RideFocus({
       ref={rootRef}
       className="og-ride"
       data-testid="ride-focus"
-      data-layout={next ? "next" : undefined}
+      data-layout="next"
       data-status={status}
       data-activity={viewModel.activity}
       data-gps={position.quality}
@@ -1361,7 +1358,7 @@ export function RideFocus({
                     {guidance.maneuver.roadName === null ? null : (
                       <span className="og-ride__maneuver-road" data-testid="ride-maneuver-road">
                         <span className={turnWordsHidden ? "og-visually-hidden" : undefined}>{guidance.maneuver.roadPreposition === "onto" ? " onto " : " on "}</span>
-                        {next ? shortRoad(guidance.maneuver.roadName) : guidance.maneuver.roadName}
+                        {shortRoad(guidance.maneuver.roadName)}
                       </span>
                     )}
                   </p>}
@@ -1374,7 +1371,7 @@ export function RideFocus({
                   like the "then" line, so the 1 Hz card does not read it out.
                 */}
                 <div className="og-ride__maneuver-road-ahead" aria-hidden="true">
-                  {surfaceAhead === null || (next && surfaceAhead.inMeters > SURFACE_SOON_METERS) ? null : (
+                  {surfaceAhead === null || surfaceAhead.inMeters > SURFACE_SOON_METERS ? null : (
                     <p
                       className="og-ride__maneuver-surface"
                       data-testid="ride-surface-ahead"
@@ -1424,7 +1421,7 @@ export function RideFocus({
                       {guidance.maneuver.then.roadName === null ? null : (
                         <span className="og-ride__maneuver-then-road">
                           {guidance.maneuver.then.roadPreposition === "on" ? " on " : " onto "}
-                          {next ? shortRoad(guidance.maneuver.then.roadName) : guidance.maneuver.then.roadName}
+                          {shortRoad(guidance.maneuver.then.roadName)}
                         </span>
                       )}
                     </span>
@@ -1508,9 +1505,7 @@ export function RideFocus({
                 {cardNote === null ? null : (
                   <p className="og-ride__off-route-distance" data-testid="ride-card-note">{cardNote}</p>
                 )}
-                {guidance.kind === "suspended" && guidance.reason === "not-moving" && navigation?.activity === "paused"
-                  // One Resume: today's ride screen holds the menu open on a pause, and the menu has it.
-                  && (next || !sheetVisible) ? (
+                {guidance.kind === "suspended" && guidance.reason === "not-moving" && navigation?.activity === "paused" ? (
                   <div className="og-ride__off-route-actions">
                     <button
                       type="button"
@@ -1831,7 +1826,6 @@ export function RideFocus({
               doneHref="/rides?tab=ridden"
               onGpx={exportRideGpx}
               miles={miles}
-              {...(next ? {} : { exitHref }) /* The new look's way home is the X beside "Ride summary"; a second one filled a row. */}
             />
             {exportError === null ? null : (
               <p className="og-ride__error" role="alert" data-testid="ride-summary-export-error">
@@ -1856,7 +1850,7 @@ export function RideFocus({
               />
             )}
             {/* One obvious next action. Nothing was kept of a discarded ride, so
-                it only goes back to the map. Otherwise the two ways on: My rides,
+                it only goes back to the map. Otherwise the two ways on: the Library,
                 because the library is where a finished ride lives; Export GPX
                 only when this surface holds a line worth exporting. This is
                 the card for a ride with no numbers of its own (a discarded
@@ -1872,7 +1866,7 @@ export function RideFocus({
                   data-testid="ride-summary-rides"
                   href="/rides"
                 >
-                  My rides
+                  Library
                 </Link>
                 {terminal.reason !== "completed" || availableRouteLine.length < 2 ? null : (
                   <button

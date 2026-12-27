@@ -28,7 +28,7 @@ glossy app. The map is the hero; chrome is calm and solid.
   sentences or ride numbers. One recipe: 1px `--og-glass-edge` border, the fill,
   `box-shadow: var(--og-glass-highlight), var(--og-glass-shadow)`,
   `backdrop-filter: var(--og-glass-blur)`. Nested blocks use `--og-glass-well` or hairlines,
-  never a second blur. Pages with no map behind them (Explore, My rides, Settings) are solid
+  never a second blur. Pages with no map behind them (Library, Settings) are solid
   `--og-surface` cards with a `--og-line` border on the fixed topographic backdrop
   (`public/textures/topo.svg`); tokens.css turns the glass tokens solid on those pages. Solid
   also when the browser has no backdrop blur or the rider asks for reduced transparency.
@@ -106,13 +106,11 @@ Phone layout: small-screen-v2 §2–§6 (map ≥ 60 % while planning, ≥ 80 % r
 with peek/half/full; ≤ 2 floating map controls; glass tab bar docked to the bottom edge,
 hidden while riding and while a route is on the map).
 
-Navigation (phones and tablets): the tab bar holds three places, **Map · Explore · My rides**.
-Settings and the Day / Night switch live behind a named **Menu** button (AppMenu) in the
-top bar of every page: beside the search on the map, at the end of the title row on Explore
-and My rides. Desktop and landscape phones keep Settings in their top bar.
+Navigation: two places, **Ride · Library**. Settings and the Day / Night switch live behind a
+named **Menu** button (AppMenu) in the top bar.
 
-Home (nothing planned): no sheet slab. Loop (green), Record and Free Ride float as three glass
-pills just above the tab bar; the map runs behind them.
+Home: one question on top, one sheet with up to three rides from where the rider is, one Start.
+The map runs behind the sheet.
 
 Route preview: the chosen ride is a hero — its name as a plum eyebrow, the time large in
 green, distance beside it, the measured reason under; other candidates are quiet rows under
@@ -733,6 +731,11 @@ the primary button.
 - 2026-12-27: "Go back to …" can be put away (owner: "i should be able to swipe or easily get rid of that and keep moving"): an X, a swipe left, right or up, and after 12 seconds it goes by itself.
 - 2026-12-27: Start takes no taps for its first 0.7 s. It comes up exactly where "Find rides near me" stood, and a tap meant for that one started a ride.
 - 2026-12-27: A plain trip or loop nobody started comes back for a day, then the home opens on rides from here (owner: remembering is "sometimes ... too good"). "Go back to …" still has it. A ride with a name, a drawing, stops or a later leaving time always comes back.
+
+- 2026-12-27: **The look before the redesign is gone**, with its switch and its addresses. "Change stops or draw" and hikes keep the
+  planner, dressed as the rest. The place with every ride is the **Library** everywhere; "Explore" and "My rides" are no longer
+  names a rider sees. "Done, show my ride" in the planner sits under the round buttons and leaves the map's own menus clear: it
+  covered "Start here" and Layers.
 
 ## Open proposals
 

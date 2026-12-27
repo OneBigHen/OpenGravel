@@ -106,7 +106,7 @@ async function expectHeadlineTruth(page: Page, where: string): Promise<void> {
 
 test("the cut-off probe itself: it flags a headline squeezed into too small a box", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await directionsTo(page);
@@ -124,7 +124,7 @@ for (const size of PHONE_SIZES) {
 
   test(`A-to-B route summary tells the whole truth ${tag}`, async ({ page }) => {
     await page.setViewportSize(size);
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
     await directionsTo(page);
@@ -136,7 +136,7 @@ for (const size of PHONE_SIZES) {
     await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
     await page.context().grantPermissions(["geolocation"]);
     await page.setViewportSize(size);
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
     await chooseLoop(page);

@@ -27,7 +27,7 @@ test.describe.configure({ timeout: 150_000 });
 test("turning the phone sideways mid-plan keeps nav, Layers and the sheet actions reachable", async ({ page }) => {
   await withWeatherAlert(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await directionsTo(page);

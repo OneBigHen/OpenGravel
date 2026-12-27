@@ -77,7 +77,7 @@ function countBasemapResponses(page: Page): { readonly total: () => number } {
 async function loadOnce(page: Page, index: number): Promise<void> {
   const basemapResponses = countBasemapResponses(page);
 
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/?edit", { waitUntil: "domcontentloaded" });
 
   // The map container is the gate's contract with the host; if it is missing the
   // page did not get far enough to have a map at all, which is a different
@@ -156,7 +156,7 @@ test.describe("map load resilience under CPU pressure", () => {
     // with no pressure at all. `data-map-load` must exist the moment the map does,
     // and it must never be missing — the attribute's absence was what made the
     // historical blank indistinguishable from an empty map.
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.goto("/?edit", { waitUntil: "domcontentloaded" });
     // `domcontentloaded` is well before hydration loads the renderer, so the map
     // container is the first thing to wait for — the load state is published from
     // the moment the host exists.

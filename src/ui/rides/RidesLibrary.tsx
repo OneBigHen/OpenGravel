@@ -11,7 +11,6 @@ import { AppBar } from "@/ui/nav/AppBar";
 import { LibraryTabs, RowMiles } from "@/ui/next/LibraryTabs";
 import { clockLength } from "@/ui/next/ride-numbers";
 import { riddenAt, riddenMonths, riddenTotals, type RiddenTotals } from "@/application/library/ridden-months";
-import { useUiLayout } from "@/ui/stores/ui-layout";
 import { AppMenu } from "@/ui/nav/AppMenu";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
 import {
@@ -89,8 +88,8 @@ const PROVENANCE_LABELS: Readonly<Record<RideSummary["provenanceType"], string>>
   import: "From a file",
   "recreated-from-track": "Rebuilt from a recording",
   recorded: "Recorded",
-  catalog: "From Explore",
-  derived: "Opened from My rides",
+  catalog: "From the Library",
+  derived: "Opened from your Library",
   shared: "Shared with you",
 };
 
@@ -250,7 +249,6 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   // `/rides?tab=ridden` is where a finished ride lands (R3-2): the tab the
   // rider asked for wins over the usual "whichever segment has rides" guess.
   const askedTab: RideSegment | null = searchParams?.get("tab") === "ridden" ? "recorded" : searchParams?.get("tab") === "saved" ? "planned" : null;
-  const next = useUiLayout() === "next";
   const night = useResolvedTheme() === "night";
   const [openedAt] = useState(() => new Date());
   const [rides, setRides] = useState<readonly RideSummary[]>([]);
@@ -473,7 +471,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   }, [segmentRides, search]);
 
   // The new look's Ridden list is read by month, as a rider remembers a ride.
-  const byMonth = next && segment === "recorded";
+  const byMonth = segment === "recorded";
   const rideGroups = useMemo(
     () => byMonth ? riddenMonths(visibleRides, openedAt) : [{ key: "all", label: null, totals: riddenTotals([]), rides: visibleRides }],
     [byMonth, visibleRides, openedAt],
@@ -659,7 +657,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
               type="button"
               className="og-rides__row-open"
               aria-label={`Open ${title}`}
-              aria-describedby={next ? `ride-miles-${ride.rideId} ride-meta-${ride.rideId}` : `ride-meta-${ride.rideId}`}
+              aria-describedby={`ride-miles-${ride.rideId} ride-meta-${ride.rideId}`}
               disabled={busy === ride.rideId}
               onClick={() => void openRide(ride)}
             >
@@ -672,10 +670,10 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
                   id={`ride-meta-${ride.rideId}`}
                   className="og-rides__meta"
                   testId={ride.recordedTrack === undefined ? `ride-facts-${ride.rideId}` : "recorded-ride-summary"}
-                  facts={byMonth && ride.recordedTrack !== undefined ? riddenMeta(ride, openedAt) : next && rideMeters(ride) !== null ? rideMeta(ride).slice(1) : rideMeta(ride)}
+                  facts={byMonth && ride.recordedTrack !== undefined ? riddenMeta(ride, openedAt) : rideMeters(ride) !== null ? rideMeta(ride).slice(1) : rideMeta(ride)}
                 />
               </span>
-              {next ? <RowMiles meters={rideMeters(ride)} id={`ride-miles-${ride.rideId}`} /> : null}
+              <RowMiles meters={rideMeters(ride)} id={`ride-miles-${ride.rideId}`} />
             </button>
             <RideRowMenu
               title={title}
@@ -780,20 +778,12 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           </button>
         )}
         {/* On the new look the row itself opens the recap, so its button is the thing the recap cannot do. */}
-        {ride.recordedTrack && !isRenaming && next ? (
+        {ride.recordedTrack && !isRenaming ? (
           <button className="og-rides__again" type="button" data-testid={`ride-again-${ride.rideId}`}
             aria-label={`Ride ${title} again`} disabled={busy === ride.rideId} onClick={() => void openRide(ride, true)}>
             {busy === ride.rideId ? "Opening…" : "Ride again"}
           </button>
         ) : null}
-        {ride.recordedTrack && !isRenaming && !next && (
-          <button className="og-secondary og-recap-open" type="button" data-testid="ride-recap"
-            aria-label={`Recap for ${title}`} onClick={(event) => { recapOpener.current = event.currentTarget; void openRide(ride); }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <rect x="4" y="2" width="16" height="20" rx="3"/><path d="m4 14 5-6 5 6 3-3 3 3M8 18h8"/>
-            </svg> Recap
-          </button>
-        )}
         {cardRide !== ride.rideId || ride.recordedTrack === undefined ? null : (
           <dialog className="og-rides__card" data-testid="ride-card-panel" aria-label="Ride recap"
             ref={node => { if (node && !node.open) node.showModal?.(); }}
@@ -838,19 +828,11 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
   };
 
   return (
-    <main id="main" className="og-library og-rides" data-layout={next ? "next" : undefined}>
+    <main id="main" className="og-library og-rides" data-layout="next">
       <AppBar current="/rides" />
       <header className="og-library__header og-rides__header">
-        {next ? null : <Link href="/" className="og-rides__back" data-testid="rides-back-to-map" aria-label="Back to map">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-          Map
-        </Link>}
-        {next ? <><h1 className="og-visually-hidden">Library</h1>
-          <LibraryTabs current={segment} here={["planned", "recorded"]} onSelect={(tab) => { segmentChosen.current = true; setSegment(tab === "recorded" ? "recorded" : "planned"); setCardRide(null); setSearch(""); }} /></> : <div>
-          <h1>My rides</h1>
-          <p className="og-library__intro">Saved rides stay in this browser until you share them.</p>
-        </div>}
-        {libraryIsEmpty || next ? null : importButton}
+        <h1 className="og-visually-hidden">Library</h1>
+        <LibraryTabs current={segment} here={["planned", "recorded"]} onSelect={(tab) => { segmentChosen.current = true; setSegment(tab === "recorded" ? "recorded" : "planned"); setCardRide(null); setSearch(""); }} />
         <AppMenu className="og-page-menu" />
         <input
           ref={importFileInput}
@@ -872,7 +854,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
       {byMonth && status === "ready" && search === "" && yearTotals.rides > 1 ? <RiddenYear year={openedAt.getFullYear()} totals={yearTotals} /> : null}
 
       {/* The passport is about roads already ridden, so the redesign keeps it with them. */}
-      {next && segment !== "recorded" ? null : <Link className="og-passport-link" href="/rides/passport" data-testid="passport-link">
+      {segment !== "recorded" ? null : <Link className="og-passport-link" href="/rides/passport" data-testid="passport-link">
         <span>Ride Passport</span>
         <span className="og-passport-link__hint">Places you have ridden past</span>
       </Link>}
@@ -901,9 +883,9 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
             <circle className="og-rides__empty-start" cx="36" cy="92" r="7" />
             <circle className="og-rides__empty-finish" cx="204" cy="32" r="7" />
           </svg>
-          <h2>{next && segment === "recorded" ? "No ridden rides yet" : "No saved rides yet"}</h2>
+          <h2>{segment === "recorded" ? "No ridden rides yet" : "No saved rides yet"}</h2>
           <p className="og-library__empty-hint og-rides__empty-lede">
-            {next && segment === "recorded" ? "Every ride you start is recorded and kept here." : "Plan a route and save it here for later, or import a GPX from another app."}
+            {segment === "recorded" ? "Every ride you start is recorded and kept here." : "Plan a route and save it here for later, or import a GPX from another app."}
           </p>
           <div className="og-library__empty-actions">
             <Link className="og-primary" href="/">Plan a ride</Link>
@@ -913,32 +895,11 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           </div>
           {/* The third way in is a plain link: a toggle that opened one link
               sat right above the import panel's own "More import options". */}
-          <Link className="og-rides__empty-link" href="/explore">{next ? "Or pick a ready-made ride" : "Or find a ride in Explore"}</Link>
+          <Link className="og-rides__empty-link" href="/explore">Or pick a ready-made ride</Link>
         </section>
       ) : null}
 
-      {status === "ready" && !libraryIsEmpty && !next ? (
-        <div className="og-rides__segments" role="group" aria-label="Ride type">
-          <button
-            type="button"
-            className="og-rides__segment"
-            aria-pressed={segment === "planned"}
-            onClick={() => { segmentChosen.current = true; setSegment("planned"); setCardRide(null); setSearch(""); }}
-          >
-            Saved
-          </button>
-          <button
-            type="button"
-            className="og-rides__segment"
-            aria-pressed={segment === "recorded"}
-            onClick={() => { segmentChosen.current = true; setSegment("recorded"); setCardRide(null); setSearch(""); }}
-          >
-            Ridden
-          </button>
-        </div>
-      ) : null}
-
-      {next && status === "ready" && !libraryIsEmpty && segment === "planned" ? (
+      {status === "ready" && !libraryIsEmpty && segment === "planned" ? (
         <div className="og-library-count">
           <span>{segmentRides.length} saved {segmentRides.length === 1 ? "ride" : "rides"}</span>
           {importButton}
@@ -1008,7 +969,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
       {status === "ready" && activeRides.length > 0 && mapboxToken !== undefined ? (
         <p className="og-explore__attribution">Map images © Mapbox © OpenStreetMap</p>
       ) : null}
-      {next ? <p className="og-library__intro">Saved rides stay in this browser until you share them.</p> : null}
+      <p className="og-library__intro">Saved rides stay in this browser until you share them.</p>
 
       {importService !== undefined ? (
         <div className="og-library__imports">

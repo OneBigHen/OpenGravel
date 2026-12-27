@@ -42,7 +42,7 @@ async function planFixtureRoute(page: Page): Promise<void> {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 });
@@ -86,14 +86,14 @@ test("the laptop sends the exact route to a phone, which rides it", async ({
   try {
     const phonePage = await phone.newPage();
     await phonePage.goto(link);
-    await expect(phonePage.getByTestId("shared-distance")).toHaveText(distance);
-    await expect(phonePage.getByTestId("shared-time")).not.toHaveText("Not shared");
+    await expect(phonePage.getByTestId("ride-page-numbers")).toContainText(distance);
+    await expect(phonePage.getByTestId("ride-page-numbers")).toContainText(/\d+ (min|h)/);
 
     await phonePage.getByTestId("ride-this-shared").click();
-    await expect(phonePage.getByTestId("planner-map")).toBeVisible();
-    await expect(phonePage.locator('[data-testid^="route-card-"]')).toHaveCount(1);
-    await expect(phonePage.getByTestId("route-distance")).toHaveText(distance);
-    await expect(phonePage.getByTestId("start-ride")).toBeEnabled();
+    await expect(phonePage.getByTestId("next-planner")).toBeVisible({ timeout: 20_000 });
+    await expect(phonePage.getByTestId("next-ride-card")).toHaveCount(1);
+    await expect(phonePage.getByTestId("next-ride-card")).toContainText(distance);
+    await expect(phonePage.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
   } finally {
     await phone.close();
   }

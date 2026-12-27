@@ -25,7 +25,7 @@ test.afterAll(async () => { await new Promise<void>(resolve => server.close(() =
 test.beforeEach(async ({ page }) => {
   pointsSeen = []; failure = "none";
   await page.addInitScript(() => localStorage.setItem("og-activity-mode", "hike"));
-  await page.goto("/"); await expectHealthyMap(page);
+  await page.goto("/?edit"); await expectHealthyMap(page);
   await expect(page.getByTestId("hike-card")).toBeVisible();
 });
 test.setTimeout(60000);

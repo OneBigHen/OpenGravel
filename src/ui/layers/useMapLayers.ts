@@ -11,7 +11,6 @@
  */
 
 import { getActivityMode, subscribeActivityMode } from "@/ui/stores/activity-mode";
-import { getUiLayout } from "@/ui/stores/ui-layout";
 import { useFrontDoorOption } from "@/ui/stores/front-door-options";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -165,7 +164,7 @@ function readEnabled(): readonly MapLayerId[] {
     // A missing key is "no choice yet", so the cold-open set opens; any saved
     // array is the rider's choice, including one with every layer turned off.
     // The redesign opens with the rides themselves drawn, on a map kept clear for them.
-    if (raw === null && getActivityMode() === "ride" && getUiLayout() === "next") return NONE;
+    if (raw === null && getActivityMode() === "ride") return NONE;
     return parseStoredLayers(raw, getActivityMode());
   } catch {
     return parseStoredLayers(null, getActivityMode());

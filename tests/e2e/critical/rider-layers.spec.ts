@@ -22,7 +22,7 @@ test.describe.configure({ timeout: 120_000 });
 async function openLayers(page: Page, size: { width: number; height: number }, theme: "day" | "night"): Promise<void> {
   await page.setViewportSize(size);
   await page.emulateMedia({ colorScheme: theme === "night" ? "dark" : "light" });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await page.getByTestId("map-layers-toggle").click();

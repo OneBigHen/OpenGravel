@@ -37,30 +37,6 @@
   backdrop-filter: var(--og-glass-blur);
 }
 
-.og-route-detail__back {
-  position: absolute;
-  top: calc(var(--og-safe-top) + var(--og-space-3));
-  left: var(--og-space-4);
-  z-index: var(--og-z-float);
-  display: inline-grid;
-  flex: 0 0 var(--og-touch);
-  place-items: center;
-  width: var(--og-touch);
-  height: var(--og-touch);
-  border: 1px solid var(--og-glass-edge);
-  border-radius: var(--og-radius-pill);
-  background: var(--og-glass-dense);
-  box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
-  -webkit-backdrop-filter: var(--og-glass-blur);
-  backdrop-filter: var(--og-glass-blur);
-  color: var(--og-ink);
-  text-decoration: none;
-}
-
-.og-route-detail__back:hover {
-  background: var(--og-press);
-}
-
 .og-route-detail__heading {
   flex: 1 1 180px;
   min-width: 0;
@@ -78,53 +54,8 @@
   overflow-wrap: anywhere;
 }
 
-.og-route-detail__facts {
-  display: grid;
-  flex: 1 0 100%;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  background: var(--og-surface-2);
-  border-radius: var(--og-radius-card);
-  margin: 0;
-  padding-block: var(--og-space-3);
-}
-
-.og-route-detail__stat {
-  min-width: 0;
-  padding-inline: var(--og-space-2);
-}
-
-.og-route-detail__stat + .og-route-detail__stat {
-  border-left: 1px solid var(--og-line);
-}
-
-.og-route-detail__stat dt {
-  margin-bottom: var(--og-space-1);
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  font-weight: 500;
-}
-
-.og-route-detail__stat dd {
-  margin: 0;
-  font-family: var(--og-face-display);
-  font-size: var(--og-text-headline);
-  font-weight: 600;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.og-route-detail__stat[data-stat="surface"] { order: 4; }
-.og-route-detail__stat[data-stat="curvature"] { order: 3; }
-.og-route-detail__stat[data-stat="time"] { order: 2; }
-.og-route-detail__stat[data-stat="distance"] { order: 1; }
-
-.og-route-detail__meta,
 .og-route-detail__provenance,
-.og-route-detail__summary,
-.og-route-detail__action-hint,
-.og-route-detail__status {
+.og-route-detail__summary {
   margin: 0;
   color: var(--og-ink-2);
   font-size: var(--og-text-meta);
@@ -133,49 +64,12 @@
   overflow-wrap: anywhere;
 }
 
-.og-route-detail__meta {
-  flex: 1 0 100%;
-}
-
 .og-route-detail__region {
   display: none;
 }
 
 /* display: contents lets the map lead on phones and span the desktop grid
    without duplicating the route heading or its accessible facts. */
-.og-route-detail__body {
-  display: contents;
-}
-
-.og-route-detail__visual {
-  position: relative;
-  order: 0;
-  min-width: 0;
-}
-
-.og-route-detail__map-title {
-  position: absolute;
-  top: calc(var(--og-safe-top) + var(--og-space-3));
-  left: calc(var(--og-touch) + 2 * var(--og-space-4));
-  z-index: var(--og-z-map-ui);
-  display: flex;
-  align-items: center;
-  width: fit-content;
-  max-width: calc(100% - var(--og-touch) - 3 * var(--og-space-4));
-  min-height: var(--og-touch);
-  padding: var(--og-space-2) var(--og-space-3);
-  border: 1px solid var(--og-glass-edge);
-  border-radius: var(--og-radius-control);
-  background: var(--og-glass-dense);
-  color: var(--og-ink);
-  box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
-  -webkit-backdrop-filter: var(--og-glass-blur);
-  backdrop-filter: var(--og-glass-blur);
-  font-size: var(--og-text-meta);
-  font-weight: 600;
-  line-height: 1.35;
-  pointer-events: none;
-}
 
 .og-route-detail__content {
   display: grid;
@@ -188,33 +82,11 @@
 }
 
 /* The map card. */
-.og-route-detail__map {
-  display: grid;
-  width: 100%;
-  overflow: hidden;
-  border-radius: var(--og-radius-sheet);
-  background: var(--og-glass-dense);
-}
 
-.og-route-detail__map > svg,
 .og-route-detail__map-image {
   display: block;
   width: 100%;
   height: auto;
-}
-
-.og-route-detail__map > :is(.og-map-preview-unavailable, .og-line-preview) {
-  min-height: clamp(240px, 34vh, 520px);
-  border-radius: inherit;
-}
-
-.og-route-detail__map > a {
-  width: fit-content;
-  margin: 0;
-  padding: var(--og-space-3) var(--og-space-4);
-  color: var(--og-primary-text);
-  font-size: var(--og-text-meta);
-  font-weight: 600;
 }
 
 /* A drawn line when there is no map image: the ride's own plum. */
@@ -241,24 +113,6 @@
 }
 
 /* Actions: Ride this, Share, the alternates. */
-.og-route-detail__actions {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--og-space-2);
-}
-
-.og-route-detail__actions .og-primary {
-  min-height: 52px;
-  font-size: var(--og-text-body);
-}
-
-.og-route-detail__share {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--og-space-2);
-}
 
 .og-route-detail__share-note {
   position: absolute;
@@ -275,19 +129,8 @@
   transform: translateX(-50%);
 }
 
-.og-route-detail__alternates {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--og-space-2);
-  min-width: 0;
-}
-
-.og-route-detail__alternates > .og-secondary {
-  min-height: var(--og-touch);
-}
-
 /* Sections on the page: flat surfaces, no frames. */
-.og-route-detail :is(.og-route-story, .og-preparation, .og-route-detail__roads, .og-route-community, .og-route-detail__variants, .og-route-detail__elevation, .og-worth) {
+.og-route-detail :is(.og-route-story, .og-preparation, .og-route-detail__roads, .og-route-community, .og-route-detail__variants, .og-worth) {
   --og-card-pad: var(--og-space-4);
   width: 100%;
   padding: var(--og-card-pad);
@@ -299,7 +142,7 @@
   backdrop-filter: var(--og-glass-blur);
 }
 
-.og-route-detail :is(.og-route-story, .og-preparation, .og-route-detail__roads, .og-route-community, .og-route-detail__variants, .og-route-detail__elevation, .og-route-detail__take-away, .og-worth) h2 {
+.og-route-detail :is(.og-route-story, .og-preparation, .og-route-detail__roads, .og-route-community, .og-route-detail__variants, .og-worth) h2 {
   margin: 0;
   font-family: var(--og-face-display);
   font-size: var(--og-text-headline);
@@ -313,37 +156,6 @@
 
 .og-route-detail :is(.og-preparation, .og-route-story) .og-eyebrow {
   display: none;
-}
-
-.og-route-detail__take-away {
-  display: grid;
-  position: relative;
-  gap: var(--og-space-3);
-  padding-top: var(--og-space-4);
-  border-top: 1px solid var(--og-line);
-}
-
-.og-route-detail__elevation-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--og-space-2) var(--og-space-5);
-  margin: var(--og-space-2) 0 0;
-}
-
-.og-route-detail__elevation-facts dt {
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.og-route-detail__elevation-facts dd {
-  margin: 2px 0 0;
-  font-family: var(--og-face-display);
-  font-size: var(--og-text-headline);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Other versions of this ride. */
@@ -1022,15 +834,6 @@
 }
 
 /* Credits at the foot of the page. */
-.og-route-detail__credits {
-  display: grid;
-  padding-top: var(--og-space-3);
-  border-top: 1px solid var(--og-line);
-}
-
-.og-route-detail__credits > p {
-  margin: 0;
-}
 
 .og-route-detail__provenance-detail {
   margin-top: var(--og-space-2);
@@ -1091,50 +894,6 @@
   cursor: pointer;
 }
 
-/* Loading. */
-.og-route-detail--loading .og-skeleton {
-  border-radius: var(--og-radius-control);
-}
-
-.og-route-detail-skeleton__map {
-  width: 100%;
-  min-height: clamp(240px, 34vh, 520px);
-  border-radius: var(--og-radius-sheet);
-}
-
-.og-route-detail-skeleton__heading {
-  width: min(100%, 22ch);
-  height: 28px;
-  margin-top: var(--og-space-3);
-}
-
-.og-route-detail-skeleton__line {
-  width: 100%;
-  height: 14px;
-}
-
-.og-route-detail-skeleton__line--short {
-  width: 60%;
-}
-
-.og-route-detail-skeleton__action {
-  width: 100%;
-  height: 52px;
-  border-radius: var(--og-radius-control);
-}
-
-.og-route-detail-skeleton__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--og-space-2);
-  margin-top: var(--og-space-2);
-}
-
-.og-route-detail-skeleton__fact {
-  height: 64px;
-  border-radius: var(--og-radius-card);
-}
-
 /* The source story is one disclosure row until the rider opens it. */
 .og-route-detail .og-route-story--disclosure {
   display: block;
@@ -1171,27 +930,9 @@
   padding: 0 var(--og-space-4) var(--og-space-4);
 }
 
-.og-route-detail__credits {
-  order: 3;
-  padding: var(--og-space-4);
-  background: var(--og-glass-dense);
-}
-
-.og-route-detail .og-route-detail__actions .og-secondary {
-  border: 1px solid var(--og-glass-edge);
-  background: var(--og-glass);
-  box-shadow: var(--og-glass-highlight);
-}
-
 @media (min-width: 761px) {
-  .og-route-detail__map-title { display: none; }
 
   .og-route-detail__header { border-radius: inherit; }
-
-  .og-route-detail__map,
-  .og-route-detail__map .og-explore-map {
-    border-radius: inherit;
-  }
 }
 
 @media (min-width: 1181px) {
@@ -1211,24 +952,10 @@
     box-shadow: var(--og-glass-highlight);
   }
 
-  .og-route-detail__visual {
-    grid-column: 2;
-    grid-row: 1 / 4;
-    height: 100%;
-    min-height: 0;
-  }
-
-  .og-route-detail .og-route-detail__map,
-  .og-route-detail .og-route-detail__map :is(.og-explore-map, .og-map-preview-unavailable, .og-line-preview),
   .og-route-detail__map-image {
     height: 100%;
     min-height: 0;
     object-fit: cover;
-  }
-
-  .og-route-detail__map .og-explore-map-panel,
-  .og-route-detail__map .og-explore-map-panel__frame {
-    height: 100%;
   }
 
   .og-route-detail__content {
@@ -1240,29 +967,6 @@
     scrollbar-width: thin;
     padding-top: var(--og-space-2);
   }
-
-  .og-route-detail__credits {
-    grid-column: 1;
-    grid-row: 3;
-    max-height: 20dvh;
-    overflow-y: auto;
-    border-top: 1px solid var(--og-line);
-  }
-
-  .og-route-detail__actions {
-    position: sticky;
-    top: calc(-1 * var(--og-space-2));
-    z-index: var(--og-z-map-ui);
-    padding: var(--og-space-2);
-    border: 1px solid var(--og-glass-edge);
-    border-radius: var(--og-radius-card);
-    background: var(--og-glass-dense);
-    box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
-    -webkit-backdrop-filter: var(--og-glass-blur);
-    backdrop-filter: var(--og-glass-blur);
-  }
-
-  .og-route-detail__actions > .og-primary { flex: 1; }
 }
 
 @media (min-width: 761px) and (max-width: 1180px) {
@@ -1284,21 +988,6 @@
 
   .og-route-detail__heading { flex-basis: 100%; }
 
-  .og-route-detail__back {
-    position: absolute;
-    top: calc(var(--og-safe-top) + var(--og-space-3));
-    left: var(--og-space-4);
-    z-index: var(--og-z-float);
-  }
-
-  .og-route-detail__facts {
-    padding-block: var(--og-space-2);
-  }
-
-  .og-route-detail__stat { padding-inline: var(--og-space-1); }
-
-  .og-route-detail .og-route-detail__map,
-  .og-route-detail .og-route-detail__map :is(.og-explore-map, .og-map-preview-unavailable, .og-line-preview),
   .og-route-detail__map-image {
     width: 100%;
     height: max(280px, 45dvh);
@@ -1308,42 +997,9 @@
     object-fit: cover;
   }
 
-  .og-route-detail__map .og-explore-map-panel__expand {
-    top: calc(var(--og-touch) + var(--og-space-5) + var(--og-safe-top));
-  }
-
   .og-route-detail__content { padding-top: 0; }
 
-  .og-route-detail .og-route-detail__actions {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: var(--og-z-nav);
-    flex-wrap: nowrap;
-    margin: 0;
-    padding: var(--og-space-3) var(--og-space-4) calc(var(--og-space-3) + var(--og-safe-bottom));
-    border: 1px solid var(--og-glass-edge);
-    background: var(--og-glass-dense);
-    box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
-    -webkit-backdrop-filter: var(--og-glass-blur);
-    backdrop-filter: var(--og-glass-blur);
-  }
-
-  .og-route-detail__actions .og-primary { flex: 1 1 0; min-width: 0; line-height: 1.2; text-align: center; }
-
-  .og-route-detail__actions .og-secondary {
-    flex: none;
-    min-height: 52px;
-  }
-
-  .og-route-detail__alternates {
-    flex: none;
-    flex-wrap: nowrap;
-  }
-
-  .og-route-detail__alternates > .og-secondary { flex: none; min-height: 52px; }
-
   /* Under "Take it with you" the buttons may wrap on a narrow phone. */
-  .og-route-detail__take-away .og-route-detail__alternates { flex-wrap: wrap; }
 
   .og-route-community__stars {
     grid-template-columns: repeat(5, minmax(48px, 1fr));
@@ -1369,21 +1025,3 @@
 }
 
 /* Small phones: the four stats sit two by two. */
-@media (max-width: 360px) {
-  .og-route-detail__facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: var(--og-space-3);
-  }
-
-  .og-route-detail__stat:nth-child(odd) {
-    border-left: 0;
-  }
-}
-
-/* The heading below already names the ride, and the map labels it: no
-   floating title chip over the map. */
-.og-route-detail__map-title {
-  display: none;
-}
-
-.og-route-detail__to-start { width: 100%; }

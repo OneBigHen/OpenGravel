@@ -8,7 +8,7 @@ test("daylight chip in the sheet opens conditions; Ask lives in Options", async 
   // Ask is off on the front door until Settings turns it on (front-door.spec.ts
   // drives that switch); this spec is about the Ask control itself.
   await page.addInitScript(() => localStorage.setItem("og-front-door-ask", "on"));
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await directionsTo(page);

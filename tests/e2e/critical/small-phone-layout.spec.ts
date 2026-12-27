@@ -9,7 +9,7 @@ import { directionsTo } from "./search-helpers";
  * scrolls sideways, and no two buttons sit on top of each other. Measured on the
  * smallest phone (320 x 568), a normal one (390 x 844) and a phone on its side
  * (844 x 390), on the home map (with a weather alert showing, which is what
- * squeezes the top bar), the plan sheet, Explore and the ride screen.
+ * squeezes the top bar), the plan sheet, the Library and the ride screen.
  */
 
 const SIZES = [
@@ -141,7 +141,7 @@ for (const size of SIZES) {
     });
 
     test(`home map fits, no controls overlap (${tag})`, async ({ page }) => {
-      await page.goto("/");
+      await page.goto("/?edit");
       await expect(plannerMap(page)).toBeVisible();
       await settledExtent(page);
       await expect(page.getByTestId("top-search")).toBeVisible();
@@ -149,7 +149,7 @@ for (const size of SIZES) {
     });
 
     test(`plan sheet fits, no controls overlap (${tag})`, async ({ page }) => {
-      await page.goto("/");
+      await page.goto("/?edit");
       await expect(plannerMap(page)).toBeVisible();
       await settledExtent(page);
       await directionsTo(page);
@@ -157,23 +157,10 @@ for (const size of SIZES) {
       await expectClean(page, `plan sheet ${tag}`);
     });
 
-    test(`Explore fits, no controls overlap (${tag})`, async ({ page }) => {
+    test(`the Library fits, no controls overlap (${tag})`, async ({ page }) => {
       await page.goto("/explore");
-      await expect(page.getByRole("heading", { name: "Explore" })).toBeVisible();
-      // The title is not a control, so the guard cannot see it: it must end before the Ride / Things switch.
-      await expect(page.locator(".og-explore__lens")).toBeVisible();
-      await expect(page.locator(".og-explore h1")).toBeVisible();
-      const title = await page.evaluate(() => {
-        const h = document.querySelector(".og-explore h1")!;
-        const range = document.createRange();
-        range.selectNodeContents(h);
-        const text = range.getBoundingClientRect();
-        const next = document.querySelector(".og-explore__lens")!.getBoundingClientRect();
-        return { textRight: text.right, nextLeft: next.left, clipped: h.scrollWidth > h.clientWidth };
-      });
-      expect(title.textRight, "Explore title runs under the Ride / Things switch").toBeLessThanOrEqual(title.nextLeft + 1);
-      expect(title.clipped).toBe(false);
-      await expectClean(page, `explore ${tag}`);
+      await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
+      await expectClean(page, `library ${tag}`);
     });
 
     test(`ride screen fits, no controls overlap (${tag})`, async ({ page }) => {
@@ -189,7 +176,7 @@ test.describe("QA-01 search with a weather alert at 320", () => {
   test("typed text is fully visible and the menu stays off the search", async ({ page }) => {
     await weatherAlert(page);
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     // The warning opens on a tap: taking the focus once hid it mid-press, so it never did.
     await page.locator(".og-conditions__pill").click();
@@ -224,7 +211,7 @@ test.describe("QA-01 search with a weather alert at 320", () => {
 for (const width of [320, 390]) {
   test(`QA-09 route summary shows the whole climb and time at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
     await directionsTo(page);
@@ -248,7 +235,7 @@ for (const width of [320, 390]) {
 
 test("QA-20 the map's corner (i) disc sits below the locate button, not behind it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   // The test map draws no attribution of its own, so put MapLibre's corner disc where MapLibre
@@ -273,7 +260,7 @@ test("QA-20 the map's corner (i) disc sits below the locate button, not behind i
 
 test("nothing planned: the (i) credits sit in the map's bottom-right corner, clear of the legend", async ({ page }) => {
   await page.setViewportSize({ width: 393, height: 852 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   const spot = await page.evaluate(() => {
@@ -300,7 +287,7 @@ test("nothing planned: the (i) credits sit in the map's bottom-right corner, cle
 for (const size of [{ width: 393, height: 852 }, { width: 820, height: 1180 }, { width: 1180, height: 820 }]) {
   test(`radar timeline is never under the quick-start pills or the tab bar at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
     // No radar fixture: place a timeline-sized .og-radar where the layer puts it and measure our CSS.
@@ -332,7 +319,7 @@ test("installed iPhone app: the map runs to the screen's bottom even when iOS re
     Object.defineProperty(screen, "width", { get: () => 393 });
   });
   const page = await context.newPage();
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await expect.poll(async () => Math.round((await page.locator(".og-planner__map-slot").boundingBox())?.height ?? 0)).toBe(852);
   await context.close();
@@ -340,7 +327,7 @@ test("installed iPhone app: the map runs to the screen's bottom even when iOS re
   // A browser tab is never stretched: the map is exactly the viewport.
   const tab = await browser.newContext({ baseURL, viewport: { width: 393, height: 659 }, isMobile: true, hasTouch: true });
   const tabPage = await tab.newPage();
-  await tabPage.goto("/");
+  await tabPage.goto("/?edit");
   await expect(plannerMap(tabPage)).toBeVisible();
   await expect.poll(async () => Math.round((await tabPage.locator(".og-planner__map-slot").boundingBox())?.height ?? 0)).toBe(659);
   await tab.close();
@@ -348,7 +335,7 @@ test("installed iPhone app: the map runs to the screen's bottom even when iOS re
 
 test("QA-21 desktop: the destination shape does not say Make my loop, and the corners are clear", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   // Desktop opens on "To a destination"; the big button must say what that does.

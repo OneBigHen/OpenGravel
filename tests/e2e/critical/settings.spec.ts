@@ -94,7 +94,7 @@ test("active bike carries into a new ride and local data can be exported or dele
   await page.getByRole("button", { name: "Use for new rides" }).click();
   await expect(page.getByText("New rides use this bike", { exact: true })).toBeVisible();
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   // Directions uses the rider's location and the active bike snapshot.

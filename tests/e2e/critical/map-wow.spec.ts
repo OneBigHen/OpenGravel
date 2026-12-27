@@ -59,11 +59,14 @@ async function stubCuratedRide(page: Page): Promise<() => { readonly lon: number
 
 test("a curated ride opens only when the rider taps Ride this", async ({ page }) => {
   const targetOf = await stubCuratedRide(page);
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
 
   // The line is on the map with no taps: that is W5's whole claim. Layer data
   // waits for the renderer's first frame, so the stub is asked once it is ready.
+  await page.getByTestId("map-layers-toggle").click();
+  await page.getByTestId("map-layer-rider-picked").click();
+  await page.getByRole("button", { name: "Close map layers" }).click();
   await expect.poll(() => targetOf(), { timeout: 20_000 }).not.toBeNull();
   await expect(async () => {
     const point = targetOf();
@@ -87,14 +90,8 @@ test("a curated ride opens only when the rider taps Ride this", async ({ page })
   // The one commitment opens the ride through Explore's own handoff.
   await card.getByTestId("info-feature-ride-this").click();
   await expect(page).toHaveURL(/\/$/, { timeout: 20_000 });
-  await expect(page.getByTestId("active-ride-title")).toHaveText(ROUTE_NAME, { timeout: 20_000 });
-  const ride = page.locator('[data-testid^="route-card-"]');
-  await expect(ride).toHaveCount(1);
-  await expect(ride).toContainText("17 mi");
-  // The same summary every route shows (R3-4), titled by the ride's own name.
-  const summary = page.getByTestId("route-summary");
-  await expect(summary.getByTestId("phone-destination")).toHaveText(ROUTE_NAME);
-  await expect(summary).toContainText("17 mi");
-  await expect(summary.getByTestId("phone-surface-line")).toBeVisible();
+  const lead = page.getByTestId("next-ride-lead");
+  await expect(lead).toContainText(ROUTE_NAME, { timeout: 20_000 });
+  await expect(lead).toContainText("17 mi");
   await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 5_000 });
 });

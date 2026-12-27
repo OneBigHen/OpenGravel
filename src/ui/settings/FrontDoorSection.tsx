@@ -7,7 +7,6 @@
  * exactly where it was. Hiking and music have their own rows here.
  */
 
-import { setUiLayout, useUiLayout } from "@/ui/stores/ui-layout";
 import { setFrontDoorOption, useFrontDoorOption, type FrontDoorOption } from "@/ui/stores/front-door-options";
 
 const ROWS: readonly {
@@ -32,12 +31,6 @@ const ROWS: readonly {
 
 function FrontDoorRow({ option, ...row }: (typeof ROWS)[number]) {
   return <SwitchRow {...row} on={useFrontDoorOption(option)} onChange={(on) => setFrontDoorOption(option, on)} />;
-}
-
-/** The redesign, on unless the rider keeps the look before it on this device. */
-function NextLayoutRow() {
-  return <SwitchRow label="New look" meta="Off brings back the old planner, Library and ride screen. Your rides stay the same." testId="settings-next-toggle"
-    on={useUiLayout() === "next"} onChange={(on) => setUiLayout(on ? "next" : "classic")} />;
 }
 
 function SwitchRow({ label, meta, testId, on, onChange }: {
@@ -73,5 +66,5 @@ function SwitchRow({ label, meta, testId, on, onChange }: {
  * closed "More" group so they share its card's hairlines.
  */
 export function FrontDoorRows() {
-  return <><NextLayoutRow />{ROWS.map((row) => <FrontDoorRow key={row.option} {...row} />)}</>;
+  return <>{ROWS.map((row) => <FrontDoorRow key={row.option} {...row} />)}</>;
 }

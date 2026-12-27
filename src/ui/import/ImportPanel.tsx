@@ -397,7 +397,7 @@ export function ImportPanel({
         try {
           await onOpenInPlanner(nextOutcome, addedLine(summary));
         } catch {
-          setWarning({ code: "open-failed", reason: "The ride was added. Open it from My rides." });
+          setWarning({ code: "open-failed", reason: "The ride was added. Open it from your Library." });
         }
       }
     } catch (caught: unknown) {
@@ -681,7 +681,7 @@ export function ImportPanel({
       {phase === "breadcrumb-saved" && breadcrumbOutcome !== null ? (
         <section className="og-import__success" data-testid="breadcrumb-import-result">
           <p className="og-import__added" role="status">
-            Added: {breadcrumbOutcome.candidate.waypointCount} points to My rides.
+            Added: {breadcrumbOutcome.candidate.waypointCount} points to your Library.
           </p>
           {moreToggle}
           {moreOpen ? (

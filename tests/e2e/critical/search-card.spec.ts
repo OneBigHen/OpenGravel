@@ -4,7 +4,7 @@ import { connectedCoordinates, RIDER_FIX, WAWA, useConnectedRouteFixture } from 
 import { clickMapAtCoordinate, expectDrawnScene, expectHealthyMap, fractionOf, plannerMap, settledExtent, statusSaid } from "./map-helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, geolocation: { latitude: 40.8757, longitude: -75.7324 }, permissions: ["geolocation"] });
-test.beforeEach(async ({ page }) => { await useConnectedRouteFixture(page); await page.goto("/"); await expect(plannerMap(page)).toBeVisible(); await settledExtent(page); });
+test.beforeEach(async ({ page }) => { await useConnectedRouteFixture(page); await page.goto("/?edit"); await expect(plannerMap(page)).toBeVisible(); await settledExtent(page); });
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: "wait" }); });
 
 test("chip → result → card → Directions → visible route → swap → Start ride", async ({ page }) => {

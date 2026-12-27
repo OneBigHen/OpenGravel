@@ -7,7 +7,7 @@ test("a hike drawing remains on the map after reload without a road plan", async
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().includes("/api/route-plan")) planRequests += 1;
   });
-  await page.goto("/");
+  await page.goto("/?edit");
   const map = page.locator("[data-map-load]").first();
   await expect(map).toHaveAttribute("data-map-load", "ready", { timeout: 45_000 });
   // Riders see no hike chrome on the map; the switch lives in Settings, one
@@ -20,7 +20,7 @@ test("a hike drawing remains on the map after reload without a road plan", async
   await page.getByRole("button", { name: "Show more settings" }).click();
   await page.getByTestId("activity-hike").click();
   await expect(page.getByTestId("activity-hike")).toHaveAttribute("aria-checked", "true");
-  await page.getByTestId("primary-nav").getByRole("link", { name: "Map" }).click();
+  await page.getByTestId("primary-nav").getByRole("link", { name: "Ride", exact: true }).click();
   await expect(map).toHaveAttribute("data-map-load", "ready", { timeout: 45_000 });
   await expect(page.getByText("Press and hold the map to set a start and finish, or draw your hike.")).toBeVisible();
   await page.getByTestId("hike-draw-start").click();

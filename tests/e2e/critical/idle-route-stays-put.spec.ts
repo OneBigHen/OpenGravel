@@ -60,7 +60,7 @@ async function lookAround(page: Page, options: { readonly pan: boolean }): Promi
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 });

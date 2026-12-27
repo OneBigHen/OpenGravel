@@ -196,9 +196,9 @@ export function PassportPage({ library, readBike, readHome }: {
     <main id="main" className="og-library og-rides og-passport">
       <AppBar current="/rides" />
       <header className="og-library__header og-rides__header">
-        <Link href="/rides" className="og-rides__back" aria-label="Back to My rides">
+        <Link href="/rides" className="og-rides__back" aria-label="Back to your Library">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-          My rides
+          Library
         </Link>
         <div>
           <h1>Ride Passport</h1>

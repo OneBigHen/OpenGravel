@@ -30,28 +30,6 @@ function Lines({ lines, testid }: { readonly lines: readonly WorthLine[]; readon
   );
 }
 
-/**
- * Is the ride worth the trip? The library's score in words, why it scored that,
- * and what a rider needs to know before going. Nothing
- * here is the app's own finding: the score is the library's, the claims are the
- * source's, and what is not known is said as not known.
- */
-export function RideWorth({ worth }: { readonly worth: Worth }) {
-  return (
-    <section className="og-worth" aria-labelledby="worth-title" data-testid="worth-card">
-      <h2 id="worth-title">Worth the trip?</h2>
-      {worth.quality === null ? (
-        <p className="og-worth__verdict" data-testid="worth-verdict">In the library, not scored as a top ride.</p>
-      ) : (
-        <p className="og-worth__verdict" data-testid="worth-verdict"><strong>{worth.quality}</strong> in the library’s scoring.</p>
-      )}
-      {worth.reason === null ? null : <p className="og-worth__reason" data-testid="worth-reason">{worth.reason}</p>}
-      <p className="og-worth__fine">The library’s score, from its sources. Not a rider vote.</p>
-      <Lines lines={worth.truth} testid="worth-lines" />
-    </section>
-  );
-}
-
 function when(date: string | null): string | null {
   if (date === null) return null;
   const parsed = new Date(date);

@@ -131,8 +131,7 @@ describe("Explore's filters sheet on a phone", () => {
     expect(declarations(still[0]!)["animation"]).toBe("none");
   });
 
-  it("never wraps the Ride / Things switch at 320px", () => {
-    expect(declarationsFor('.og-explore__lens > [role="tab"]')["white-space"]).toBe("nowrap");
+  it("puts search above the chips on a phone", () => {
     // Search above the chips at every width below the one-line desktop tier.
     const toolbar = featureRules().filter((rule) =>
       rule.media.length === 0 && selectorsOf(rule).includes(".og-explore__toolbar"));

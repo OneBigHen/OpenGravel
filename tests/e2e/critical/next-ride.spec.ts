@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * The redesigned ride screen (`/?ui=next`), off unless asked for: one question
+ * The redesigned ride screen (`/`), off unless asked for: one question
  * at a time on top of the map, and a pause that does not cover it.
  */
 const RIDER = { latitude: 40.1385, longitude: -75.4385 };
@@ -12,7 +12,7 @@ test.describe("the redesigned ride screen", () => {
   test("a failed stylesheet retries in place without reloading the ride", async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation(RIDER);
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await page.getByTestId("start-ride").click();
     await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
     let attempts = 0;
@@ -38,7 +38,7 @@ test.describe("the redesigned ride screen", () => {
     test.setTimeout(90_000);
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation(RIDER);
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
     await page.getByTestId("start-ride").click();
     await expect(page).toHaveURL(/\/ride$/);

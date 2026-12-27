@@ -29,7 +29,7 @@ const BUDGET_MS = 5_000;
 
 test("a slow router still shows a route in 5 s, then upgrades it without moving the map, and Undo restores the first", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-10-28T16:00:00Z"));
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 

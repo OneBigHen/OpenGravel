@@ -5,13 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PA_RIDING_AREAS, parsePaRidingArea } from "@/application/explore/riding-areas";
-import { staticRouteMapUrl } from "@/application/map/static-map";
 
 import { AppBar } from "@/ui/nav/AppBar";
 import { LibraryTabs, RowMiles } from "@/ui/next/LibraryTabs";
-import { useUiLayout } from "@/ui/stores/ui-layout";
 import { AppMenu } from "@/ui/nav/AppMenu";
-import { useResolvedTheme } from "@/ui/appearance/use-appearance";
 import { ExploreMap, type ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { filterRows, sortBest, type LibraryChip, type RouteLibrary, type ViewBounds } from "@/application/route-library/client";
 import { narrowed, resultsTitle, ridesNear, searchRows, type ResultsFilter } from "@/application/route-library/discover";
@@ -80,13 +77,13 @@ export interface ExplorePanelProps {
 /**
  * The source of a result, in one honest phrase per source.
  *
- * `catalog` is a ride published on Explore itself, so it says "From Explore" —
+ * `catalog` is a ride published on Explore itself, so it says "From the Library" —
  * the place the rider is reading it — rather than naming the store it is kept
  * in. It stays distinct from the rider's own saved and imported rides in both
  * the card and the source filter.
  */
 const SOURCE_LABEL: Readonly<Record<CatalogSource, string>> = {
-  catalog: "From Explore",
+  catalog: "From the Library",
   personal: "Yours",
   import: "Imported",
 };
@@ -99,38 +96,11 @@ function queryWith(query: ExploreQuery, patch: Partial<ExploreQuery>): ExploreQu
   return next;
 }
 
-function RoutePreview({ entry, mapboxToken }: { readonly entry: CatalogEntry; readonly mapboxToken?: string | undefined }) {
-  // The route on a real map, so a rider sees where it is: towns, roads, terrain.
-  // A night list gets the dark image, never a daylight one under dark chrome.
-  const night = useResolvedTheme() === "night";
-  // A map this small is mud; the redesign's rows show the ride's own line instead, as large as it fits.
-  const next = useUiLayout() === "next";
-  const mapUrl = mapboxToken === undefined || next
-    ? null
-    // Square maps keep the full route framed inside the compact thumbnail.
-    : staticRouteMapUrl(entry.previewGeometry ?? entry.geometry, { token: mapboxToken, width: 256, height: 256, night });
-  // No signal, no map image: the route's own line stands in for a broken picture.
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  if (mapUrl !== null && mapUrl !== failedUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- a remote static map, sized by CSS; next/image would proxy it.
-      <img
-        className="og-explore-card__preview og-explore-card__preview--map"
-        src={mapUrl}
-        alt={`${entry.name} on a map`}
-        onError={() => setFailedUrl(mapUrl)}
-        loading="lazy"
-        decoding="async"
-        width={256}
-        height={256}
-      />
-    );
-  }
-  // No basemap on this device: the ride's own line still leads the card, in the
-  // same compact thumbnail a map image fills. The shape is the route, not a map.
+/** The ride's own line, as large as it fits: a map this small is mud. */
+function RoutePreview({ entry }: { readonly entry: CatalogEntry }) {
   const line = entry.previewGeometry ?? entry.geometry;
   if (line.length >= 2) {
-    return <RouteLinePreview line={line} name={entry.name} className="og-explore-card__preview og-routes__shape" square={next} />;
+    return <RouteLinePreview line={line} name={entry.name} className="og-explore-card__preview og-routes__shape" square />;
   }
   return (
     <div
@@ -163,16 +133,6 @@ function RouteCard({
   readonly awayKm?: number | undefined;
 }) {
   const away = awayKm === undefined ? null : awayLabel(awayKm);
-  // Distance, ride time and road character fit on one scanning line; the
-  // distance to the start lives with the source caption. A fact the
-  // catalog does not know is left out rather than printed on every card: the
-  // honest-unknown rule forbids claiming a value, not saying "unknown" sixteen
-  // times down a list.
-  //
-  // The surface evidence arrives as "Mostly paved · 2.1 mi gravel". On the card
-  // the middot is the line's own separator, so that fact keeps its two halves
-  // as a comma rather than introducing another separator.
-  const next = useUiLayout() === "next";
   const teaser = entry.storyTeaser;
   // Who shared it is the one thing a rider needs from the story on a card; the
   // comment and photo counts are on the ride page, where the story itself is.
@@ -206,15 +166,13 @@ function RouteCard({
           rememberListPosition(window.scrollY, Date.now(), { routeId: entry.id, search: window.location.search });
         }}
       >
-        <RoutePreview entry={entry} mapboxToken={mapboxToken} />
+        <RoutePreview entry={entry} />
         <span className="og-explore-card__body">
           <strong className="og-explore-card__title">{entry.name}</strong>
           <RideCardFacts
             entry={entry}
             className="og-explore-card__facts"
             factClassName="og-explore-card__fact"
-            durationClassName="og-explore-card__duration"
-            row={next}
           />
           <span className="og-explore-card__credit">
             {away === null ? null : <span data-testid="explore-card-away">{away}</span>}
@@ -223,7 +181,7 @@ function RouteCard({
             {versions === null ? null : <span className="og-explore-card__versions">{versions}</span>}
           </span>
         </span>
-        {next ? <RowMiles meters={(entry.distanceKm ?? 0) * 1000} minutes={entry.estimatedTimeMinutes} timed /> : null}
+        <RowMiles meters={(entry.distanceKm ?? 0) * 1000} minutes={entry.estimatedTimeMinutes} timed />
       </Link>
     </li>
   );
@@ -423,7 +381,6 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
   // `/explore?lens=things` is how the redesign's Library links to Things from the other page.
   const askedThings = useSearchParams()?.get("lens") === "things";
   const [lens, setLens] = useState<"ride" | "things">(askedThings ? "things" : "ride");
-  const next = useUiLayout() === "next";
   const [timeLens, setTimeLens] = useState<TimeLens>("now");
   const [rideDate, setRideDate] = useState(() => localDateValue(new Date()));
   const [query, setQuery] = useState<ExploreQuery>(initialQuery ?? { sort: "recommended" });
@@ -795,7 +752,7 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
   );
 
   // The redesign keeps Map in the head: floating, it always stood on somebody's ride.
-  const docked = next && canShowMap && phone;
+  const docked = canShowMap && phone;
   const pill = (label: string, patch: Partial<ExploreQuery>, testId: string, cls = ""): React.ReactNode => (
     <div className={`og-routes__pillbar ${cls}`.trim()}>
       <button type="button" className="og-routes__pill" data-testid={testId} onClick={() => updateQuery(patch, true)}>
@@ -859,60 +816,20 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
           </div>
         </header>
         <LibraryRows rows={libraryList} sources={library.sources} label="Rides in view" />
-        {canShowMap && phone && !next ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
       </main>
     );
   }
 
   return (
-    <main id="main" className="og-explore" data-layout={next ? "next" : undefined}>
+    <main id="main" className="og-explore" data-layout="next">
       <AppBar current="/explore" />
       {catalogNotice}
       <header className="og-explore__header">
         <div className="og-explore__heading-row">
         {/* The bar at the bottom already says Library: on screen the tabs are the title. */}
-        {next ? <><h1 className="og-visually-hidden">Library</h1>
-          <LibraryTabs current={lens} here={["ride", "things"]} onSelect={(tab) => setLens(tab === "things" ? "things" : "ride")} /></>
-          : <div className="og-explore__heading"><h1>Explore</h1></div>}
+        <h1 className="og-visually-hidden">Library</h1>
+        <LibraryTabs current={lens} here={["ride", "things"]} onSelect={(tab) => setLens(tab === "things" ? "things" : "ride")} />
         <AppMenu className="og-page-menu" />
-        {/* AQ-06, AQ-07: a real tab list — arrow keys move, one tab stop, and
-            each tab owns the panel below. */}
-        {next ? null : <div
-          className="og-explore__lens"
-          role="tablist"
-          aria-label="Explore lens"
-          onKeyDown={(event) => {
-            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
-            event.preventDefault();
-            const lenses = ["ride", "things"] as const;
-            const current = lenses.indexOf(lens);
-            const next = event.key === "Home"
-              ? lenses[0]
-              : event.key === "End"
-                ? lenses.at(-1)!
-                : event.key === "ArrowRight"
-                  ? lenses[(current + 1) % lenses.length]!
-                  : lenses[(current - 1 + lenses.length) % lenses.length]!;
-            setLens(next);
-            document.getElementById(`og-explore-tab-${next}`)?.focus();
-          }}
-        >
-          {(["ride", "things"] as const).map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              id={`og-explore-tab-${id}`}
-              aria-selected={lens === id}
-              aria-controls="og-explore-panel"
-              tabIndex={lens === id ? 0 : -1}
-              className={lens === id ? "og-primary" : "og-secondary"}
-              onClick={() => setLens(id)}
-            >
-              {id === "ride" ? "Ride" : "Things"}
-            </button>
-          ))}
-        </div>}
         </div>
       {lens === "ride" ? <div className="og-explore__toolbar">
         <label className="og-explore__search">
@@ -988,7 +905,7 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
               onChange={(event) => updateQuery({ source: event.target.value === "all" ? undefined : event.target.value as CatalogSource })}
             >
               <option value="all">All sources</option>
-              <option value="catalog">From Explore</option>
+              <option value="catalog">From the Library</option>
               <option value="personal">Yours</option>
               <option value="import">Imported</option>
             </select>
@@ -1061,7 +978,7 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
       </div> : null}
       </header>
 
-      <div role={next ? undefined : "tabpanel"} id="og-explore-panel" aria-labelledby={next ? undefined : `og-explore-tab-${lens}`}>
+      <div id="og-explore-panel">
       {lens === "ride" ? <>
         {/* Where to ride this weekend, above the list: three rides within reach,
             each with the day's forecast and the truth about its surface. No
@@ -1176,8 +1093,6 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
         </>}
       </> : <ThingsFeed {...things} />}
       </div>
-      {/* Nothing matched: no map of nothing, and no pill over "Clear filters". */}
-      {canShowMap && phone && !next && lens === "ride" && !noMatch && !filtersOpen ? pill("Map", { view: "map", here: undefined }, "routes-pill") : null}
     </main>
   );
 }

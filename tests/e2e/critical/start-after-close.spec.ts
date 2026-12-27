@@ -9,7 +9,7 @@ const NEW_START = { lat: 40.1365, lon: -75.436 };
 
 // The pin landed and the sheet stayed lowered and empty, so nothing said what to do next.
 test("a new start after closing a ride brings the sheet back with the next step", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", OLD_START);

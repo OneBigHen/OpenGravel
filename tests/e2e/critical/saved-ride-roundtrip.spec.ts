@@ -32,7 +32,7 @@ function countPlanRequests(page: Page): { readonly count: () => number } {
 }
 
 async function coldLoad(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await settledExtent(page);
@@ -74,8 +74,7 @@ test("a saved loop reopens from My rides as the same ride, with no new plan", as
   await page.goto("/rides");
   const open = page.getByRole("button", { name: `Open ${TITLE}` });
   await expect(open).toBeVisible();
-  const card = (await page.locator(".og-rides__row-open", { has: page.getByText(TITLE, { exact: true }) })
-    .locator(".og-rides__meta").textContent()) ?? "";
+  const card = (await page.locator(".og-rides__row-open", { has: page.getByText(TITLE, { exact: true }) }).textContent()) ?? "";
   // The saved card states the numbers the planner showed when it was saved.
   expect(card).toContain(planned.miles);
   expect(card).toContain(planned.time);
@@ -83,6 +82,9 @@ test("a saved loop reopens from My rides as the same ride, with no new plan", as
   const plans = countPlanRequests(page);
   await open.click();
   await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("next-ride-lead")).toContainText(TITLE, { timeout: 20_000 });
+  // The same ride in the planner, where its stops are changed.
+  await page.goto("/?edit");
   const reopened = await plannerNumbers(page);
   expect(reopened).toEqual(planned);
   await expect(page.getByTestId("start-ride")).toBeEnabled();
@@ -126,6 +128,8 @@ test("an imported loop opens as its own line, never as a failed plan", async ({ 
   const plans = countPlanRequests(page);
   await page.getByLabel("Import GPX, KML, or KMZ").setInputFiles(LOOP_GPX);
   await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("next-ride-lead")).toBeVisible({ timeout: 30_000 });
+  await page.goto("/?edit");
   await expect(page.getByTestId("route-summary")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("start-ride")).toBeEnabled();
   await expect(page.getByText(/Planning failed/)).toHaveCount(0);

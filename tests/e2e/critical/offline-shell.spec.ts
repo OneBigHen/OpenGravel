@@ -29,7 +29,7 @@ test("a downloaded area remains reachable after reload and reopening with no sig
 
     // The planner was never visited online in this context: its full initial
     // route payload, lazy chunks, fonts and MapLibre worker must be precached.
-    const response = await page.goto("/");
+    const response = await page.goto("/?edit");
     expect(response?.fromServiceWorker()).toBe(true);
     await expect(plannerMap(page)).toHaveAttribute("data-basemap", "offline");
     await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
@@ -39,16 +39,17 @@ test("a downloaded area remains reachable after reload and reopening with no sig
     // the service worker remain, as when a phone discards a tab on a ride.
     await page.close();
     const reopened = await context.newPage();
-    const coldResponse = await reopened.goto("/");
+    const coldResponse = await reopened.goto("/?edit");
     expect(coldResponse?.fromServiceWorker()).toBe(true);
     await expect(plannerMap(reopened)).toHaveAttribute("data-basemap", "offline");
     await expect(plannerMap(reopened)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
     await expectHealthyMap(reopened);
     // Exercise a real Next Link too: an uncached Flight request must fall
     // back to the cached document rather than be blocked by OfflineNavGuard.
-    await reopened.getByTestId("primary-nav").getByRole("link", { name: "My rides", exact: true }).click();
-    await expect(reopened).toHaveURL(/\/rides$/);
-    await expect(reopened.getByRole("heading", { name: "My rides", exact: true })).toBeVisible();
+    await reopened.getByTestId("primary-nav").getByRole("link", { name: "Library", exact: true }).click();
+    // With no signal the Library opens on what the phone holds: the saved rides.
+    await expect(reopened).toHaveURL(/\/rides\?tab=saved/);
+    await expect(reopened.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
     await reopened.goto("/ride");
     await expect(reopened.getByTestId("ride-focus")).toBeVisible();
   } finally {
