@@ -346,6 +346,28 @@ describe("prize loops", () => {
     expect(balancedPaved.every(asked => asked.discovery?.prize?.unmappedDirtFactor === undefined && asked.options.targetUnpavedShare === undefined)).toBe(true);
   });
 
+  it("asks the plain search too when every steered loop misses the time", async () => {
+    const run = async (steeredMinutes: number) => {
+      const seen: ProviderRouteRequest[] = [];
+      const provider: RouteCandidateProvider = {
+        id: "test",
+        capabilities: () => ({ profiles: ["motorcycle_scenic", "motorcycle_twisty", "motorcycle_fastest"], supportsAlternatives: true, supportsAvoidPolygons: true }),
+        candidates: async (asked) => { seen.push(asked); return { candidates: [{ ...farms, durationSeconds: (asked.discovery?.prize === undefined ? 118 : steeredMinutes) * 60 }] }; },
+      };
+      const result = await planRide(
+        { identity: { rideId: "ride_prize", rideRevision: 1, planningGeneration: 1 }, request: loopRequest("curvy") },
+        { provider, gravelAtlas: noAtlas, prizeIndex: northernIndex(), env, roadAuthority: null },
+      );
+      if (!result.ok) throw new Error(result.error.code);
+      return { plainAsked: seen.some((asked) => asked.discovery !== undefined && asked.discovery.prize === undefined),
+        minutes: result.bundle.candidates.map((ride) => Math.round(ride.durationSeconds / 60)) };
+    };
+    const missed = await run(175);
+    expect(missed.plainAsked).toBe(true);
+    expect(missed.minutes).toContain(118);
+    expect((await run(122)).plainAsked).toBe(false);
+  });
+
   it("falls back to the plain search when the connected-road rule finds no loop", async () => {
     const seen: ProviderRouteRequest[] = [];
     const provider: RouteCandidateProvider = {

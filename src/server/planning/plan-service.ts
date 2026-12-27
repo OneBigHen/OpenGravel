@@ -881,6 +881,10 @@ function nearTheTimeAsked(from: readonly ProviderCandidate[], targetMinutes: num
   return from.some(near) ? from.filter((candidate, at) => near(candidate) || (leadFirst && at === 0)) : from;
 }
 
+function anyOnTime(from: readonly ProviderCandidate[], asked: { readonly targetMinutes: number; readonly toleranceMinutes: number }): boolean {
+  return from.some(({ durationSeconds }) => Math.abs(durationSeconds / 60 - asked.targetMinutes) <= asked.toleranceMinutes);
+}
+
 /** Two lines are the same route when every coordinate matches (the pipeline copies geometry). */
 function sameLine(a: readonly Coordinate[], b: readonly Coordinate[]): boolean {
   return a.length === b.length && a.every((point, at) => point.lat === b[at]!.lat && point.lon === b[at]!.lon);
@@ -1143,6 +1147,14 @@ async function planRideAttempt(
       earlySweeps = startBalancedSweeps(loopRequest, provider, RIDER_SEARCH_CALLS, AbortSignal.any([signal, AbortSignal.timeout(EARLY_SWEEP_DEADLINE_MS)]));
     }
     source = await lanesAsked;
+    // Three good ways can all come back too long or too short, where the hills
+    // leave few roads (Berkeley Springs, 2026-12-27: 101 and 175 minutes for 2
+    // hours). Then the plain search's many ways are asked as well.
+    if (prizeLoopPlanned && fullPlan && loopRequest.discovery !== undefined && source.ok && source.candidates.length > 0 &&
+      !signal.aborted && !anyOnTime(source.candidates, loopRequest.discovery)) {
+      const plain = await plainSource();
+      if (plain.ok) source = { ...source, candidates: [...source.candidates, ...plain.candidates], lanes: [...source.lanes, ...plain.lanes] };
+    }
     // A start the connected-road rule cannot leave (a long dead end) gets the
     // plain search instead of no loop at all.
     if (prizeLoopPlanned && !signal.aborted && (source.ok ? source.candidates.length === 0 : !ROUTER_DOWN_CODES.has(source.error.code))) {
