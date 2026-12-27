@@ -837,12 +837,13 @@ describe("the map point menu", () => {
     expect(onIntent).toHaveBeenCalledWith(tap);
   });
 
-  it("hands What's here to the place sheet without a ride edit", async () => {
+  it("opens What's here without a ride edit", async () => {
     const onPointAction = vi.fn();
     const { factory, onIntent } = await renderMap({ onPointAction });
     act(() => factory.hosts[0]?.emit(press));
-    fireEvent.click(screen.getByRole("button", { name: "What's here?" }));
-    expect(onPointAction).toHaveBeenCalledWith("info", press.coordinate);
+    fireEvent.click(screen.getByRole("button", { name: "What’s here?" }));
+    expect(screen.getByRole("dialog", { name: "What’s here" })).toBeInTheDocument();
+    expect(onPointAction).not.toHaveBeenCalled();
     expect(screen.queryByTestId("map-point-menu")).toBeNull();
     expect(onIntent).not.toHaveBeenCalled();
   });
@@ -943,8 +944,9 @@ describe("map point evidence and positioning", () => {
       }],
     } } });
     act(() => factory.hosts[0]?.emit({ ...press, authorityFeatureId: "authority:usfs:123" }));
-    fireEvent.click(screen.getByRole("button", { name: "What's here?" }));
-    expect(onPointAction).toHaveBeenCalledWith("info", press.coordinate);
+    fireEvent.click(screen.getByRole("button", { name: "What’s here?" }));
+    expect(screen.getByRole("dialog", { name: "What’s here" })).toBeInTheDocument();
+    expect(onPointAction).not.toHaveBeenCalled();
     expect(screen.queryByTestId("map-point-menu")).toBeNull();
   });
 

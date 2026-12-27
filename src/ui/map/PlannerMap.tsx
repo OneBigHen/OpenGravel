@@ -55,6 +55,7 @@
  */
 
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
+import { WhatsHere } from "@/ui/whats-here/WhatsHere";
 import { MapSpotName, type SpotNames } from "@/ui/map/MapSpotName";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
@@ -435,6 +436,8 @@ export function PlannerMap({
    * rider asked about.
    */
   const [emergencyAt, setEmergencyAt] = useState<Coordinate | null>(null);
+  /** The spot "What's here?" is open for, and the name it already had. */
+  const [hereAt, setHereAt] = useState<{ readonly at: Coordinate; readonly name: string | undefined } | null>(null);
   /**
    * The road lines the emergency card can use: the map's own loaded layer
    * features. Memoized on the layer scene so opening the card never rebuilds
@@ -1016,8 +1019,12 @@ export function PlannerMap({
           directionsWhenEmpty={directionsWhenEmpty} insets={insets} addStopDisabledReason={addStopDisabledReason} rows={typeof pointRows === "function" ? pointRows(pointMenu.coordinate, pointMenu.name !== undefined) : pointRows} names={spotNames}
           onClose={() => setPointMenu(null)}
           onAction={(action) => { if (pointMenu.name === undefined) onPointAction?.(action, pointMenu.coordinate); else onPointAction?.(action, pointMenu.coordinate, pointMenu.name); setPointMenu(null); }}
+          onHere={() => { setHereAt({ at: pointMenu.coordinate, name: pointMenu.name }); setPointMenu(null); }}
           onEmergency={() => { setEmergencyAt(pointMenu.coordinate); setPointMenu(null); }} />
       ) : null}
+
+      {hereAt === null ? null : <WhatsHere at={hereAt.at} name={hereAt.name} names={spotNames} onClose={() => setHereAt(null)}
+        {...(onPointAction === undefined ? {} : { onRideHere: () => { if (hereAt.name === undefined) onPointAction("finish", hereAt.at); else onPointAction("finish", hereAt.at, hereAt.name); setHereAt(null); } })} />}
 
       {emergencyAt === null ? null : (
         <EmergencyCard
@@ -1188,13 +1195,12 @@ const POINT_ROWS = [
   { action: "loop", label: "Loop from here", path: "M19 8a8 8 0 1 0 1 7M19 3v5h-5" },
   { action: "like", label: "Save this road", path: "m12 4 2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.7L7 19l1.1-5.5L4 9.7 9.6 9z" },
   { action: "never", label: "Stay away from this spot", path: "M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16M6.4 6.4l11.2 11.2" },
-  { action: "info", label: "What's here?", path: "M12 11v6M12 7v1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" },
 ] as const;
 
 /** A thumb that rests still rolls this far; further is a drag. */
 const HOLD_DRAG_PX = 24;
 
-function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopDisabledReason, rows, names, onAction, onEmergency, onClose }: {
+function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopDisabledReason, rows, names, onAction, onHere, onEmergency, onClose }: {
   readonly intent: PointMenuIntent;
   readonly scene: MapScene;
   readonly directionsWhenEmpty: boolean;
@@ -1204,6 +1210,8 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
   readonly rows: PointRowSet | undefined;
   readonly names: SpotNames | undefined;
   readonly onAction: (action: MapPointAction) => void;
+  /** Opens what is known about the pressed point. */
+  readonly onHere: () => void;
   /** Opens the emergency card for the pressed point. */
   readonly onEmergency: () => void;
   readonly onClose: () => void;
@@ -1301,6 +1309,10 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
           <span>{row.action === "finish" && directionsWhenEmpty ? "Directions to here" : rows?.[row.action] ?? row.label}{reason === null ? null : <> <span className="og-map-point-menu__secondary">— {reason}</span></>}</span>
         </button>;
       })}
+      <button type="button" className="og-map-point-menu__row" data-testid="map-point-here" onClick={(event) => { if (!fresh(event)) onHere(); }}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+        <span>What&rsquo;s here?</span>
+      </button>
       {/*
         The emergency card for this point: coordinates three ways, and the
         nearest mapped road, for a rider who needs to tell someone where they
