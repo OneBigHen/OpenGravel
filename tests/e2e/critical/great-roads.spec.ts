@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { decodeLine, splitSegments } from "../../../src/application/route-library/geometry";
 import { lineLengthMeters } from "../../../src/application/map-layers/along";
 import type { Coordinate } from "../../../src/domain/ride/types";
-import { placeEndpoint, plannerMap, pressPlan, settledExtent } from "./map-helpers";
+import { openRefine, placeEndpoint, plannerMap, pressPlan, settledExtent } from "./map-helpers";
 
 /**
  * Great roads show along a route that is already planned (L6).
@@ -139,5 +139,11 @@ for (const size of [
     expect(clipped, "the great roads section fits the sheet").toBe(false);
     const shots = process.env.OG_SHOTS_DIR;
     if (shots !== undefined && shots !== "") await page.screenshot({ path: `${shots}/great-roads-${size.width}x${size.height}.png` });
+
+    // With the pen in hand only the rider's own line belongs on the map: these
+    // appeared as unnamed white lines in the middle of a drawing.
+    await openRefine(page);
+    await page.getByTestId("start-drawing").click();
+    await expect(page.getByTestId("great-roads-on-map")).toHaveAttribute("data-count", "0");
   });
 }
