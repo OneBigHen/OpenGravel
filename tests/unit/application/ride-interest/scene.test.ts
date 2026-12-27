@@ -34,6 +34,8 @@ describe("buildRideInterestScene", () => {
   it("puts the point's name and mileage in the pill", () => {
     const [scene] = buildRideInterestScene([ahead("a", 0.83, "Trap Falls")]);
     expect(scene!.pill).toBe("Trap Falls · 0.8 mi");
+    const [here] = buildRideInterestScene([ahead("a", 0.02, "Trap Falls")]);
+    expect(here!.pill).toBe("Trap Falls");
   });
 
   it("marks the selected id and boosts its priority above the rest", () => {

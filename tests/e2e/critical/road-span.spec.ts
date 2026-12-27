@@ -9,6 +9,7 @@ import {
   settledExtent,
   type Coordinate, openRefine,
   pressPlan,
+  statusSaid,
 } from "./map-helpers";
 
 /**
@@ -185,7 +186,7 @@ test("keep a road span: it is authored, measured, replanned and undoable", async
   // --- Select a segment of the route and Keep it ---------------------------
   await selectSpanAcrossRoute(page);
   // Armed before the press; see `expectReplanSettled`.
-  const commitInFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const commitInFlight = statusSaid(page, "Updating ride…");
   await page.getByTestId("commit-keep").click();
   await commitInFlight;
 
@@ -216,9 +217,7 @@ test("keep a road span: it is authored, measured, replanned and undoable", async
   await page.getByTestId("point-lat").fill(NEW_DESTINATION.lat.toFixed(4));
   await page.getByTestId("point-lon").fill(NEW_DESTINATION.lon.toFixed(4));
   // Armed before the press; see `expectReplanSettled`.
-  const destinationInFlight = expect(page.getByTestId("status-line")).toHaveText(
-    "Updating ride…",
-  );
+  const destinationInFlight = statusSaid(page, "Updating ride…");
   await page.getByTestId("apply-coordinate").click();
   await destinationInFlight;
 
@@ -236,9 +235,7 @@ test("keep a road span: it is authored, measured, replanned and undoable", async
   // --- Remove the span: the replan no longer carries it ---------------------
   const beforeRemove = requests.length;
   // Armed before the press; see `expectReplanSettled`.
-  const spanRemoveInFlight = expect(page.getByTestId("status-line")).toHaveText(
-    "Updating ride…",
-  );
+  const spanRemoveInFlight = statusSaid(page, "Updating ride…");
   await page.getByTestId("remove-road-span-1").click();
   await spanRemoveInFlight;
   await nextRequest(requests, beforeRemove);
@@ -252,7 +249,7 @@ test("keep a road span: it is authored, measured, replanned and undoable", async
   // --- Undo restores the span, and it reaches the request again -------------
   const beforeUndo = requests.length;
   // Armed before the press; see `expectReplanSettled`.
-  const undoInFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const undoInFlight = statusSaid(page, "Updating ride…");
   await page.getByTestId("undo").click();
   await undoInFlight;
   await nextRequest(requests, beforeUndo);

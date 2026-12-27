@@ -278,7 +278,8 @@ for (const theme of ["day", "night"] as const) {
       await page.exposeFunction("recordRideSpeech", (text: string) => { spoken.push(text); });
       await page.addInitScript(() => {
         const record = (window as typeof window & { recordRideSpeech: (text: string) => Promise<void> }).recordRideSpeech;
-        window.speechSynthesis.speak = (utterance) => {
+        // On the prototype: Safari quietly ignores a replacement put on the object itself.
+        SpeechSynthesis.prototype.speak = (utterance: SpeechSynthesisUtterance) => {
           void record(utterance.text).then(() => {
             utterance.onend?.call(utterance, new Event("end") as SpeechSynthesisEvent);
           });

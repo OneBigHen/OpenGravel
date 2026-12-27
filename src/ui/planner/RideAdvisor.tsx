@@ -67,6 +67,8 @@ export type AdvisorAppliedNext =
 export type AdvisorSurface = "composer" | "ride" | "map";
 
 export interface RideAdvisor {
+  /** The ride this conversation is about. */
+  readonly rideId: string;
   /** Send a ride description or answer the latest clarification. */
   ask(text: string, surface?: AdvisorSurface): void;
   /** The surface that shows the conversation, so it never draws twice. */
@@ -120,19 +122,19 @@ export interface RideAdvisorProviderProps {
   readonly children: ReactNode;
 }
 
-export function RideAdvisorProvider(props: RideAdvisorProviderProps) {
-  const { store } = props;
-  const subscribe = useCallback((onChange: () => void) => store.subscribe(() => onChange()), [store]);
-  const getRideId = useCallback(() => store.getState().document.rideId, [store]);
-  const rideId = useSyncExternalStore(subscribe, getRideId, getRideId);
-  return <RideAdvisorSession key={rideId} {...props} />;
-}
-
-/** Conversation and pending work belong to one ride, including across equal revisions. */
-function RideAdvisorSession({ enabled, store, client, planningStore, placesSource, onApplied, children }: RideAdvisorProviderProps) {
+/**
+ * Conversation and pending work belong to one ride, including across equal
+ * revisions. They are put back by hand when the ride changes: this wraps the
+ * whole planner, so a `key` here threw away the map, the open panel and the
+ * words a rider was typing every time a ride was opened or restored.
+ */
+export function RideAdvisorProvider({ enabled, store, client, planningStore, placesSource, onApplied, children }: RideAdvisorProviderProps) {
   const subscribe = useCallback((onChange: () => void) => store.subscribe(() => onChange()), [store]);
   const getRevision = useCallback(() => store.getState().document.revision, [store]);
   const revision = useSyncExternalStore(subscribe, getRevision, getRevision);
+  const getRideId = useCallback(() => store.getState().document.rideId, [store]);
+  const rideId = useSyncExternalStore(subscribe, getRideId, getRideId);
+  const [ofRide, setOfRide] = useState(rideId);
   const [prompt, setPrompt] = useState("");
   const [surface, setSurface] = useState<AdvisorSurface>("composer");
   const [conversation, setConversation] = useState<readonly AdvisorExchange[]>([]);
@@ -150,7 +152,23 @@ function RideAdvisorSession({ enabled, store, client, planningStore, placesSourc
   useEffect(() => {
     onAppliedRef.current = onApplied;
   }, [onApplied]);
-  useEffect(() => () => requestController.current?.abort(), []);
+  useEffect(() => () => {
+    requestController.current?.abort();
+    requestGeneration.current += 1;
+  }, [rideId]);
+  if (ofRide !== rideId) {
+    setOfRide(rideId);
+    setPrompt("");
+    setSurface("composer");
+    setConversation([]);
+    setPending(false);
+    setProposal(null);
+    setStopSearches(null);
+    setMessage(null);
+    setMessageIsError(false);
+    setRecovery("none");
+    setLastDraft(null);
+  }
 
   const fail = useCallback((text: string, next: AdvisorRecovery) => {
     setMessage(text);
@@ -346,8 +364,8 @@ function RideAdvisorSession({ enabled, store, client, planningStore, placesSourc
   }, [lastDraft, store, fail]);
 
   const value = useMemo<RideAdvisor>(
-    () => ({ ask, surface, prompt, conversation, pending, proposal, proposalIsStale, message, messageIsError, recovery, apply, dismiss, retry, refresh, stopSearches, documentStore: store, planningStore, placesSource, dismissStopSearches, addSelectedStops }),
-    [ask, surface, prompt, conversation, pending, proposal, proposalIsStale, message, messageIsError, recovery, apply, dismiss, retry, refresh, stopSearches, store, planningStore, placesSource, dismissStopSearches, addSelectedStops],
+    () => ({ rideId, ask, surface, prompt, conversation, pending, proposal, proposalIsStale, message, messageIsError, recovery, apply, dismiss, retry, refresh, stopSearches, documentStore: store, planningStore, placesSource, dismissStopSearches, addSelectedStops }),
+    [rideId, ask, surface, prompt, conversation, pending, proposal, proposalIsStale, message, messageIsError, recovery, apply, dismiss, retry, refresh, stopSearches, store, planningStore, placesSource, dismissStopSearches, addSelectedStops],
   );
   return <AdvisorContext.Provider value={enabled ? value : null}>{children}</AdvisorContext.Provider>;
 }
@@ -482,17 +500,19 @@ function AdvisorSlowHint() {
  * the times the composer has no search field to type into (a loop's start is
  * already set, say).
  */
-export function AdvisorInline({
-  askBox = false,
-  surface = "composer",
-  hideForm = false,
-  onPlan,
-}: {
+export function AdvisorInline(props: AdvisorInlineProps) {
+  return <InlineOfRide key={useRideAdvisor()?.rideId} {...props} />;
+}
+
+interface AdvisorInlineProps {
   readonly askBox?: boolean;
   readonly surface?: AdvisorSurface;
   readonly hideForm?: boolean;
   readonly onPlan?: () => void;
-}) {
+}
+
+/** Half-typed words are about one ride, so another ride starts with an empty box. */
+function InlineOfRide({ askBox = false, surface = "composer", hideForm = false, onPlan }: AdvisorInlineProps) {
   const advisor = useRideAdvisor();
   const mode = useActivityMode();
   // "Describe a ride instead" is an Ask entry: Settings turns it on (front door).
@@ -716,6 +736,10 @@ function AskDialogFocus({ dialogRef, inputRef, onClose }: {
 
 /** Dedicated map entry: the place search and its readQuery heuristic stay independent. */
 export function MapAdvisorAsk() {
+  return <MapAskOfRide key={useRideAdvisor()?.rideId} />;
+}
+
+function MapAskOfRide() {
   const advisor = useRideAdvisor();
   const activity = useActivityMode();
   // Off the first screen until the rider turns Ask on in Settings (front door).
@@ -1036,6 +1060,10 @@ function AdvisorStopPicker({ advisor }: { readonly advisor: RideAdvisor }) {
  * in the composer the planned sheet no longer shows.
  */
 export function AdvisorRideAsk() {
+  return <RideAskOfRide key={useRideAdvisor()?.rideId} />;
+}
+
+function RideAskOfRide() {
   const advisor = useRideAdvisor();
   const offered = useFrontDoorOption("ask");
   const [draft, setDraft] = useState("");

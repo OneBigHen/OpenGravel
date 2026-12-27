@@ -274,7 +274,8 @@ test.describe("ride focus", () => {
     await expect(page.getByTestId("ride-gps")).toHaveAttribute("data-tone", "degraded");
   });
 
-  test("states denied location and keeps the ride controls available", async ({ page, context }) => {
+  test("states denied location and keeps the ride controls available", async ({ page, context, browserName }) => {
+    test.skip(browserName === "webkit", "this browser cannot take location away while a page is open");
     await context.grantPermissions([], { origin: new URL(page.url()).origin });
     await resumeIfPaused(page);
 

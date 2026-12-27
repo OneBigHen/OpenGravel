@@ -104,7 +104,7 @@ export function RideCard({
           if (error instanceof Error && error.name === "AbortError") return;
         }
       }
-      downloadExport(new Uint8Array(await blob.arrayBuffer()), cardFilename(card), undefined, "image/png");
+      await downloadExport(new Uint8Array(await blob.arrayBuffer()), cardFilename(card), undefined, "image/png");
     } catch {
       setShareMessage("The picture could not be made.");
     } finally {

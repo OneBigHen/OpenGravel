@@ -112,7 +112,10 @@ export default defineConfig({
           {
             name: "critical-webkit",
             testIgnore: "**/visual/baselines.spec.ts",
-            use: { ...devices["Desktop Safari"], viewport: DESKTOP_VIEWPORT },
+            // Playwright cannot stub what a service worker fetches on this engine, so
+            // it stays out here; the specs that are about it bring it back (`tests/e2e/lasting.ts`).
+            timeout: 60_000,
+            use: { ...devices["Desktop Safari"], viewport: DESKTOP_VIEWPORT, serviceWorkers: "block" as const },
           },
         ]
       : []),

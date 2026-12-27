@@ -368,6 +368,14 @@ export const TILE_STARVATION_MS = 8_000;
  */
 export const MAX_AUTOMATIC_RETRIES = 1;
 
+/**
+ * A map that drew for this long was working: losing it then is a new failure,
+ * with its own unattended recovery. On a long ride the phone may take the
+ * graphics back more than once, and nobody presses "Retry map" in gloves. One
+ * that keeps failing sooner than this still stops and says so.
+ */
+export const RECOVERED_AFTER_MS = 60_000;
+
 /** Minimal structural views of the MapLibre API this adapter uses. */
 interface MapLibreLayerSpec {
   readonly id: string;
@@ -1000,6 +1008,8 @@ export async function createMapLibreHost(
   let status: MapLoadStatus = { state: "loading", reason: null };
   /** Unattended recoveries per load (4.0s). */
   let automaticRetries = 0;
+  /** When the attempt on screen first drew, for {@link RECOVERED_AFTER_MS}. */
+  let painted: { readonly by: HostAttempt; readonly at: number } | null = null;
   let lostInBackground: HostAttempt | null = null;
   /** The veil is waiting for the first follow frame ({@link MapHostOptions.openOnFollow}). */
   let openingOnFollow = options.openOnFollow === true;
@@ -3415,6 +3425,7 @@ export async function createMapLibreHost(
   function markPainted(current: HostAttempt): void {
     if (disposed || attempt !== current || current === lostInBackground || openingOnFollow) return;
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "true");
+    if (painted?.by !== current) painted = { by: current, at: Date.now() };
   }
 
   function showOpeningMap(): void {
@@ -3484,7 +3495,7 @@ export async function createMapLibreHost(
    */
   function onContextLost(): void {
     if (disposed || attempt === null || lostInBackground === attempt) return;
-    const painted = container.getAttribute(MAP_PAINTED_ATTRIBUTE) === "true";
+    const drawn = container.getAttribute(MAP_PAINTED_ATTRIBUTE) === "true" && status.state === "ready";
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "false");
     if (document.visibilityState === "hidden") {
       // iOS can reclaim WebGL while the ride keeps recording. A new canvas
@@ -3493,9 +3504,10 @@ export async function createMapLibreHost(
       clearWatchdog(attempt);
       // A separate suspension after a successful paint is a new loss.
       // A failed replacement still gets no further automatic attempts.
-      if (painted && status.state === "ready") automaticRetries = 0;
+      if (drawn) automaticRetries = 0;
       return;
     }
+    if (drawn && painted?.by === attempt && Date.now() - painted.at >= RECOVERED_AFTER_MS) automaticRetries = 0;
     failAttempt("context-lost");
   }
 

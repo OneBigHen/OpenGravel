@@ -60,7 +60,7 @@ import {
 import type { SessionNavigationState } from "@/domain/ride-session/navigation";
 import { deriveSessionNavigation } from "@/domain/ride-session/navigation";
 import type { RideSessionController } from "@/application/ride-session/ride-session-controller";
-import type { RideNavigationEngine } from "@/application/ride-session/navigation-engine";
+import type { RideNavigationEngine, RideProgressMemory } from "@/application/ride-session/navigation-engine";
 import type { RideRecordingWorkflow } from "@/application/ride-session/recording-workflow";
 import type { FreeRideTelemetry } from "@/application/ride-session/free-ride-telemetry";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
@@ -518,6 +518,8 @@ export interface RideFocusStoreOptions {
     /** The line was just planned from where the rider is, so they are at its start. */
     routeStartsHere: boolean,
   ) => RideNavigationEngine;
+  /** How far along a reopened ride was: what is left of it, until the first fix says exactly. */
+  readonly progressMemory?: Pick<RideProgressMemory, "read">;
   /** Projects the store-owned active engine without copying its authority into the composition root. */
   readonly telemetryFromEngine?: (
     engine: RideNavigationEngine,
@@ -617,6 +619,7 @@ export function createRideFocusStore(
     reroutePlanner,
     autoReroute = true,
     createNavigationEngine,
+    progressMemory,
     telemetryFromEngine,
     now = (): string => new Date().toISOString(),
     tickIntervalMs = 1000,
@@ -1105,14 +1108,17 @@ export function createRideFocusStore(
       // on the old line are measured again, or a 75 mi ride kept reading 38 mi.
       if (heldRoute?.measuredOn !== undefined && heldRoute.measuredOn !== current.routeLine) heldRoute = null;
       if (heldRouteId !== null && heldRoute === null && current.routeLine.length >= 2) {
+        // A ride reopened at mile 42 has 23 left, not its whole 65 again.
+        const whole = routeLengthMeters(current.routeLine);
+        const ridden = state === null ? 0 : Math.min(whole, progressMemory?.read(state.sessionId, heldRouteId) ?? 0);
         const duration = routePointer?.routeDurationSeconds ?? null;
         heldRoute = {
           routeId: heldRouteId,
           measuredOn: current.routeLine,
           telemetry: {
             routeProgress: null,
-            remainingDistanceMeters: routeLengthMeters(current.routeLine),
-            remainingDurationSeconds: duration,
+            remainingDistanceMeters: whole - ridden,
+            remainingDurationSeconds: duration === null || whole === 0 ? duration : duration * (1 - ridden / whole),
             etaIso: null,
           },
         };

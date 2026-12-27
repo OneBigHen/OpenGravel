@@ -1,7 +1,7 @@
 import { findNearby } from "./search-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { connectedCoordinates, RIDER_FIX, WAWA, useConnectedRouteFixture } from "./connected-route-fixture";
-import { clickMapAtCoordinate, expectDrawnScene, expectHealthyMap, fractionOf, plannerMap, settledExtent } from "./map-helpers";
+import { clickMapAtCoordinate, expectDrawnScene, expectHealthyMap, fractionOf, plannerMap, settledExtent, statusSaid } from "./map-helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, geolocation: { latitude: 40.8757, longitude: -75.7324 }, permissions: ["geolocation"] });
 test.beforeEach(async ({ page }) => { await useConnectedRouteFixture(page); await page.goto("/"); await expect(plannerMap(page)).toBeVisible(); await settledExtent(page); });
@@ -62,7 +62,8 @@ test("a category pin opens the same place card", async ({ page }) => {
   await expect(page.getByTestId("place-sheet")).toContainText("Wawa Gas");
 });
 
-test("long-press → What's here → card", async ({ page }) => {
+test("long-press → What's here → card", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are injected over CDP");
   const map = plannerMap(page);
   await expect(page.getByTestId("start-value")).toHaveAttribute("data-coordinate", /.+/);
   await settledExtent(page);
@@ -179,9 +180,11 @@ for (const clock of CLOCKS) for (const width of [320, 1024]) {
     await expect(page.getByTestId("surface-preference")).toBeVisible();
     const replan = page.waitForRequest((request) => request.url().includes("/api/route-plan") && request.method() === "POST"
       && request.postDataJSON().request.options.surfacePreference === "pavement");
+    // Watched from before the tap: the words last only until the first answer.
+    const updating = statusSaid(page, "Updating ride…");
     await page.getByTestId("surface-preference-pavement").check();
     await replan;
-    await expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+    await updating;
     await expect(page.getByTestId("status-line")).toHaveText("Ride ready.");
   });
 }

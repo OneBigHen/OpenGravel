@@ -306,6 +306,7 @@ async function harness(options: {
   readonly itinerary?: readonly StopId[];
   readonly createNavigationEngine?: RideFocusStoreOptions["createNavigationEngine"];
   readonly telemetryFromEngine?: RideFocusStoreOptions["telemetryFromEngine"];
+  readonly progressMemory?: RideFocusStoreOptions["progressMemory"];
 } = {}): Promise<Harness> {
   const instant = options.at ?? NOW;
   const databaseName = options.databaseName ?? freshDatabaseName();
@@ -340,6 +341,7 @@ async function harness(options: {
     ...(options.readRideStops === undefined ? {} : { readRideStops: options.readRideStops }),
     ...(options.createNavigationEngine === undefined ? {} : { createNavigationEngine: options.createNavigationEngine }),
     ...(options.telemetryFromEngine === undefined ? {} : { telemetryFromEngine: options.telemetryFromEngine }),
+    ...(options.progressMemory === undefined ? {} : { progressMemory: options.progressMemory }),
     now: options.clock ?? ((): string => instant),
     ...(options.riderSettings === undefined ? {} : { riderSettings: options.riderSettings }),
     ...(options.reroutePlanner === undefined ? {} : { reroutePlanner: options.reroutePlanner }),
@@ -569,6 +571,14 @@ describe("dark chrome and honest states", () => {
     expect(screen.getByTestId("ride-gps")).not.toHaveTextContent("No GPS fix");
     expect(screen.getByTestId("ride-gps")).toHaveTextContent("Finding GPS");
     expect(screen.getAllByText(/No GPS fix/)).toHaveLength(1);
+  });
+
+  it("reopens a ride with what is left of it, not all of it again, while GPS is still out", async () => {
+    const left = (store: Awaited<ReturnType<typeof harness>>["store"]) => store.getState().viewModel!.secondary.remainingDistanceMeters!;
+    const whole = left((await harness({ position: "none" })).store);
+    cleanup();
+    const reopened = await harness({ position: "none", databaseName: "reopened-part-way", progressMemory: { read: () => whole * 0.75 } });
+    expect(left(reopened.store)).toBeCloseTo(whole * 0.25, 3);
   });
 
   it("renders the ride identity, the freshness label and unknown telemetry", async () => {

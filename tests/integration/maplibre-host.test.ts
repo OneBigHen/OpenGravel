@@ -2283,6 +2283,28 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
     host.dispose();
   });
 
+  it("comes back each time a long ride loses its graphics, and stops when it keeps failing", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const element = container();
+    const host = await createMapLibreHost(element, OPTIONS);
+    const draw = (): void => { currentMap().fire("style.load"); currentMap().fire("load"); };
+    draw();
+    for (const count of [2, 3, 4]) {
+      vi.advanceTimersByTime(60_000);
+      currentMap().fire("webglcontextlost");
+      expect(fake.state.instances).toHaveLength(count);
+      draw();
+      expect(element.getAttribute(MAP_LOAD_ATTRIBUTE)).toBe("ready");
+    }
+    // Lost again at once: this phone is not holding a map, so it says so.
+    vi.advanceTimersByTime(5_000);
+    currentMap().fire("webglcontextlost");
+    expect(fake.state.instances).toHaveLength(4);
+    expect(element.getAttribute(MAP_LOAD_ATTRIBUTE)).toBe("failed");
+    host.dispose();
+    vi.useRealTimers();
+  });
+
   it("spends one renderer per explicit rider retry, and never loops", async () => {
     const { element, host } = await starved();
     vi.advanceTimersByTime(TILE_STARVATION_MS);

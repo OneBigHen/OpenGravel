@@ -265,7 +265,8 @@ test.describe("a library ride's page in the redesign", () => {
     expect(await card.locator(".og-next__nums").innerText()).toBe(numbers);
   });
 
-  test("a finger on the card or on Start pulls the sheet up, not only the handle", async ({ page }) => {
+  test("a finger on the card or on Start pulls the sheet up, not only the handle", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "touches are injected over CDP");
     // QA 2026-12-22, iPhone simulator: the phone kept the swipe for scrolling and the sheet stayed down.
     const cdp = await page.context().newCDPSession(page);
     const pullUp = async (testId: string): Promise<void> => {

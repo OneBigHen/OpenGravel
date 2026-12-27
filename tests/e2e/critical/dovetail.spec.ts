@@ -54,10 +54,14 @@ test("a road card offers both actions and its avoid span can be undone", async (
 test("a map hold creates an avoid area with a reachable Undo action", async ({ page }) => {
   await page.goto("/");
   await settledExtent(page);
-  await page.mouse.move(180, 350);
-  await page.mouse.down();
-  await page.waitForTimeout(800);
-  await page.mouse.up();
+  // A press that lands while the map is still finishing its opening only stops it.
+  await expect(async () => {
+    await page.mouse.move(180, 350);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "Avoid here (200 m area)" })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await page.getByRole("button", { name: "Avoid here (200 m area)" }).click();
   await expectDrawnScene(page, { areas: "1" });
   await page.getByTestId("sheet-handle").click();
