@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InfoFeature } from "@/application/map-layers";
 import { InfoFeatureCard } from "@/ui/layers/InfoFeatureCard";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const TWISTY_ROAD: InfoFeature = {
   id: "curvy:1",
@@ -192,5 +192,16 @@ describe("InfoFeatureCard curated ride", () => {
   it("offers no ride action when the map cannot open rides", () => {
     render(<InfoFeatureCard feature={CURATED_RIDE} onClose={vi.fn()} />);
     expect(screen.queryByTestId("info-feature-ride-this")).not.toBeInTheDocument();
+  });
+
+  it("shows a stop's hours and what it and a road look like", async () => {
+    const photo = { id: "7", thumbUrl: "https://cdn.test/7.jpg", capturedAt: "2024-05-01T00:00:00.000Z", lat: 40, lon: -75, distanceMeters: 12, viewerUrl: "https://www.mapillary.com/app/?pKey=7" };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ available: true, photos: [photo] }))));
+    const { unmount } = render(<InfoFeatureCard feature={{ ...FUEL_STOP, openNow: undefined, hours: { zone: "America/New_York", ranges: [["2000-01-01T00:00", "2100-01-01T00:00"]] } } as InfoFeature} onClose={() => undefined} />);
+    expect(screen.getByText("Open now")).toBeInTheDocument();
+    expect(await screen.findByTestId("street-photos")).toBeInTheDocument();
+    unmount();
+    render(<InfoFeatureCard feature={TWISTY_ROAD} onClose={() => undefined} />);
+    expect(await screen.findByTestId("road-looks")).toBeInTheDocument();
   });
 });
