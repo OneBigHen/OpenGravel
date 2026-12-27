@@ -89,11 +89,17 @@ function browserStorage(): LocalDataStorage | null {
   return typeof window === "undefined" ? null : window.localStorage;
 }
 
+/** One store that will not go must not keep the ones after it. */
 async function deleteDeviceDatabases(): Promise<void> {
-  await deleteVNextDatabase();
-  await deleteOfflineRegionDatabase();
-  await BasemapArchiveStore.clear();
-  await deleteRidePackDatabase();
+  let failed: unknown = null;
+  for (const remove of [deleteVNextDatabase, deleteOfflineRegionDatabase, () => BasemapArchiveStore.clear(), deleteRidePackDatabase]) {
+    try {
+      await remove();
+    } catch (error: unknown) {
+      failed ??= error;
+    }
+  }
+  if (failed !== null) throw failed;
 }
 
 /** Clears every app-owned device key, the VNext IndexedDB database and downloaded offline areas. */

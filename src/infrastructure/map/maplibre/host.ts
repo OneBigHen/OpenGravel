@@ -134,7 +134,7 @@ import { scaleOpacity } from "@/infrastructure/map/maplibre/scale-opacity";
 import { type RoadOpacityEntry, basemapRoadChanges, basemapRoadOpacityFactor, rideFocusChanges } from "@/infrastructure/map/maplibre/ride-focus-dim";
 import { routeLineAnchorId, routeLineBelowRoads } from "@/infrastructure/map/maplibre/route-anchor";
 import { createSearchPinImages, createSelectedPlaceLabel, searchLabelImageId, searchLabelName } from "@/infrastructure/map/maplibre/search-pin-images";
-import { createMarkerImages, createRouteArrowImage, type RouteArrowTone } from "@/infrastructure/map/maplibre/marker-images";
+import { createMarkerImages, createRouteArrowImage, ROUTE_ARROW_IMAGE_ID, type RouteArrowTone } from "@/infrastructure/map/maplibre/marker-images";
 import { createWindArrowImages } from "@/infrastructure/map/maplibre/wind-arrow-image";
 import { planSceneSync, type SceneFingerprints } from "@/infrastructure/map/maplibre/scene-diff";
 import {
@@ -1693,10 +1693,12 @@ export async function createMapLibreHost(
     // on Night contrast. Without the image the route still draws, just without
     // arrows — the line itself is never withheld for a missing decoration.
     const arrowTone: RouteArrowTone = basemapLook === "night" ? "night" : "day";
-    const arrowImage = createRouteArrowImage(palette, arrowTone);
-    const arrowPresent = map.hasImage(arrowImage.id);
+    const arrowPresent = map.hasImage(ROUTE_ARROW_IMAGE_ID);
     let arrowReady = arrowPresent && arrowToneDrawn === arrowTone;
-    if (arrowPresent && !arrowReady) {
+    // Drawn pixel by pixel, and this runs on every fix of a ride: only when the
+    // map does not already hold the right one.
+    const arrowImage = arrowReady ? null : createRouteArrowImage(palette, arrowTone);
+    if (arrowPresent && arrowImage !== null) {
       try {
         // A style reset drops images, but a switch between the Day and Night
         // looks does not always: replace the one already there rather than
@@ -1713,7 +1715,7 @@ export async function createMapLibreHost(
         arrowReady = false;
       }
     }
-    if (!arrowReady) {
+    if (!arrowReady && arrowImage !== null) {
       try {
         map.addImage(arrowImage.id, arrowImage.data, arrowImage.options as PlacePillImage["options"]);
         arrowReady = true;
