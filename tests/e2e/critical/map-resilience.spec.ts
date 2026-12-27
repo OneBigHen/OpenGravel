@@ -140,7 +140,8 @@ async function loadOnce(page: Page, index: number): Promise<void> {
 test.describe("map load resilience under CPU pressure", () => {
   test.setTimeout(240_000);
 
-  test(`${LOADS} throttled cold loads never end blank`, async ({ page }) => {
+  test(`${LOADS} throttled cold loads never end blank`, async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "the network is throttled over CDP");
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU_RATE });
     await cdp.send("Network.emulateNetworkConditions", { offline: false, ...NETWORK });

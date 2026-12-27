@@ -62,7 +62,8 @@ test("a category pin opens the same place card", async ({ page }) => {
   await expect(page.getByTestId("place-sheet")).toContainText("Wawa Gas");
 });
 
-test("long-press → What's here → card", async ({ page }) => {
+test("long-press → What's here → card", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are injected over CDP");
   const map = plannerMap(page);
   await expect(page.getByTestId("start-value")).toHaveAttribute("data-coordinate", /.+/);
   await settledExtent(page);

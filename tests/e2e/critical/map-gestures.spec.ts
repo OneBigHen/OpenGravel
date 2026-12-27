@@ -143,14 +143,16 @@ test.beforeEach(async ({ page }) => {
   await settledExtent(page);
 });
 
-test("pans, pinches, flings and taps on an empty map author nothing", async ({ page }) => {
+test("pans, pinches, flings and taps on an empty map author nothing", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are injected over CDP");
   const cdp = await page.context().newCDPSession(page);
   await fuzz(page, cdp, 40, 20261025);
   await expect(page.getByTestId("start-value")).toHaveText("No start yet");
   await expect(page.getByTestId("finish-value")).toHaveText("No destination yet");
 });
 
-test("a touch pan that begins on a pin moves the map, never the pin", async ({ page }) => {
+test("a touch pan that begins on a pin moves the map, never the pin", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "touches are injected over CDP");
   await placeEndpoint(page, "start", START_COORDINATE);
   await placeEndpoint(page, "finish", DESTINATION_COORDINATE);
   // Both ends set plans a ride, and the sheet rises to show it. Let that finish

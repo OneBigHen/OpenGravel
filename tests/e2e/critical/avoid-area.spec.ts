@@ -323,7 +323,8 @@ test("an area over the start raises the conflict surface, which never resolves i
 test.describe("the lower band of the map swallows nothing on a touch viewport", () => {
   test.use({ viewport: { width: 390, height: 780 }, hasTouch: true });
 
-  test("a tap near the map's lower edge still reaches the map", async ({ page }) => {
+  test("a tap near the map's lower edge still reaches the map", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "touches are injected over CDP");
     await page.goto("/");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);

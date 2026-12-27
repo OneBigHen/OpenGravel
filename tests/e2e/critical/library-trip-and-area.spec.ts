@@ -94,7 +94,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as
     const directions = page.getByTestId("ride-to-trailhead");
     await expect(directions).toBeVisible();
     await expect(directions).toHaveText(/Directions to the area/);
-    await expect(directions).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=46\./);
+    await expect(directions).toHaveAttribute("href", browserName === "webkit" ? /^https:\/\/maps\.apple\.com\/.*46\./ : /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=46\./);
     await expect(page.getByTestId("ride-credit").getByRole("link")).toHaveAttribute("href", /michigan\.gov/);
     // There is no line to follow and no tank to plan around.
     await expect(page.getByTestId("ride-this")).toHaveCount(0);

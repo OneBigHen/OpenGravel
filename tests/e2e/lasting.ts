@@ -1,0 +1,38 @@
+import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { test as base } from "@playwright/test";
+
+export { expect, type BrowserContext, type Page } from "@playwright/test";
+
+/**
+ * For the specs that keep a map or a ride on the device. Playwright's own page is
+ * a private window, and Safari's private windows have no file storage at all, so
+ * there every download fails before the test begins. On Safari's engine these run
+ * in an ordinary window with a folder of its own, as on a rider's phone.
+ */
+export const test = base.extend({
+  context: async ({ context, playwright, browserName, contextOptions, baseURL, viewport, hasTouch, permissions, geolocation, storageState }, use) => {
+    if (browserName !== "webkit") {
+      await use(context);
+      return;
+    }
+    const folder = mkdtempSync(join(tmpdir(), "og-lasting-"));
+    const lasting = await playwright.webkit.launchPersistentContext(folder, {
+      ...contextOptions, baseURL, viewport, hasTouch, permissions, geolocation, serviceWorkers: "allow",
+    });
+    // An ordinary window cannot be opened with storage already in it.
+    const seeds = typeof storageState === "object" ? storageState.origins.flatMap((origin) => origin.localStorage) : [];
+    await lasting.addInitScript((items) => {
+      if (localStorage.getItem("og-e2e-seeded") !== null) return;
+      localStorage.setItem("og-e2e-seeded", "1");
+      for (const { name, value } of items) localStorage.setItem(name, value);
+    }, seeds);
+    await use(lasting);
+    await lasting.close();
+    await rm(folder, { recursive: true, force: true });
+  },
+  page: async ({ context }, use) => { await use(context.pages()[0] ?? await context.newPage()); },
+});

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "../lasting";
 
 import { countColors, placeEndpoint, plannerMap, pressPlan, settledExtent } from "./map-helpers";
 import { RIDE_FIXTURE_DESTINATION, RIDE_FIXTURE_START, rideMapReady } from "./ride-focus-helpers";

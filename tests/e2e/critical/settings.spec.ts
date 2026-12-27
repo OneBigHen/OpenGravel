@@ -1,5 +1,5 @@
 import { directionsTo } from "./search-helpers";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "../lasting";
 
 import { plannerMap, pressPlan, settledExtent } from "./map-helpers";
 
