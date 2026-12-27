@@ -389,6 +389,19 @@ describe("advisor explanation and continued conversation", () => {
 });
 
 describe("conversation ownership", () => {
+  it("opening another ride leaves the rest of the planner standing", () => {
+    // The provider wraps the whole planner: rebuilding it dropped the map and a half-typed search.
+    const [first, second] = [createRideDocument(), createRideDocument()].map((document) => createRideDocumentStore({ document }));
+    const client: AdvisorProposalClient = { request: vi.fn() };
+    const planner = (store: typeof first) => <RideAdvisorProvider enabled store={store!} client={client}><input aria-label="Search" /></RideAdvisorProvider>;
+    const view = render(planner(first));
+    const field = screen.getByLabelText("Search");
+    fireEvent.change(field, { target: { value: "Hawk Moun" } });
+    view.rerender(planner(second));
+    expect(screen.getByLabelText("Search")).toBe(field);
+    expect(field).toHaveValue("Hawk Moun");
+  });
+
   it("clears the transcript when switching to another ride at the same revision", async () => {
     const first = createRideDocumentStore({ document: createRideDocument() });
     const second = createRideDocumentStore({ document: createRideDocument() });
