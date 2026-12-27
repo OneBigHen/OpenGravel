@@ -148,6 +148,9 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
   "next-ask": async (page) => {
     await page.goto("/?ui=next");
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
+    // As above: on a wide screen the rides stand beside the question, so the last one has to be in.
+    await expect(page.locator(".og-next__card--wait")).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId("next-keep")).toBeVisible({ timeout: 30_000 });
     await page.getByTestId("next-ask-open").click();
     await expect(page.getByTestId("next-ask")).toBeVisible();
   },
