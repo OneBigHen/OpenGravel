@@ -72,7 +72,7 @@ const ALL_PROFILES = ["motorcycle_scenic", "motorcycle_twisty", "motorcycle_fast
 
 async function asks(
   request: ProviderRouteRequest,
-  setup: { readonly profiles?: readonly string[]; readonly gravelAtlas?: GravelAtlasPort; readonly env?: Record<string, string> } = {},
+  setup: { readonly profiles?: readonly string[]; readonly gravelAtlas?: GravelAtlasPort; readonly env?: Record<string, string>; readonly reaches?: RouteCandidateProvider["reaches"] } = {},
 ) {
   const seen: ProviderRouteRequest[] = [];
   let graphReads = 0;
@@ -80,6 +80,7 @@ async function asks(
     id: "test",
     capabilities: () => ({ profiles: [...(setup.profiles ?? ["motorcycle_scenic", "motorcycle_twisty", "motorcycle_fastest"])], supportsAlternatives: true, supportsAvoidPolygons: true }),
     graph: async () => { graphReads += 1; return { encodedValues: ["og_through", "og_curve"] }; },
+    ...(setup.reaches === undefined ? {} : { reaches: setup.reaches }),
     candidates: async (asked) => { seen.push(asked); return { candidates: [farms] }; },
   };
   const result = await planRide(
@@ -99,6 +100,30 @@ function countingAtlas() {
   };
   return { atlas, lookups: () => lookups };
 }
+
+describe("a start with water beside it (Kingston, NY on the Hudson, 2026-12-27)", () => {
+  // Everything east of the start is across the water.
+  const eastIsCutOff: RouteCandidateProvider["reaches"] = async (from, place) => place.lon <= from.lon + 0.02;
+  const headingsOf = (seen: readonly ProviderRouteRequest[]) => seen.flatMap(asked => asked.discovery?.prize?.seedHeadings ?? []);
+
+  it("sends no loop across it", async () => {
+    const free = headingsOf((await asks(loopRequest("curvy"))).seen);
+    expect(free.some(heading => heading > 20 && heading < 160)).toBe(true);
+    const kept = headingsOf((await asks(loopRequest("curvy"), { reaches: eastIsCutOff })).seen);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.filter(heading => heading > 20 && heading < 160)).toEqual([]);
+  });
+
+  it("steers a Curvy rider's quick first answer too, which else goes any way the engine likes", async () => {
+    const first = loopRequest("curvy", { includeAlternatives: false });
+    expect(headingsOf((await asks(first)).seen)).toEqual([]);
+    expect(headingsOf((await asks(first, { reaches: eastIsCutOff })).seen).length).toBeGreaterThan(0);
+  });
+
+  it("still plans when every way is cut off", async () => {
+    expect((await asks(loopRequest("curvy"), { reaches: async () => false })).seen.length).toBeGreaterThan(0);
+  });
+});
 
 describe("a timed loop through a stop", () => {
   const stop = { lat: fixture.start.lat + 0.05, lon: fixture.start.lon };
@@ -319,6 +344,28 @@ describe("prize loops", () => {
     const balancedPaved = (await asks(loopRequest("balanced", { surfacePreference: "mostly-pavement", bike: dualSport }))).seen;
     expect(balancedPaved.some(asked => asked.discovery?.prize !== undefined)).toBe(true);
     expect(balancedPaved.every(asked => asked.discovery?.prize?.unmappedDirtFactor === undefined && asked.options.targetUnpavedShare === undefined)).toBe(true);
+  });
+
+  it("asks the plain search too when every steered loop misses the time", async () => {
+    const run = async (steeredMinutes: number) => {
+      const seen: ProviderRouteRequest[] = [];
+      const provider: RouteCandidateProvider = {
+        id: "test",
+        capabilities: () => ({ profiles: ["motorcycle_scenic", "motorcycle_twisty", "motorcycle_fastest"], supportsAlternatives: true, supportsAvoidPolygons: true }),
+        candidates: async (asked) => { seen.push(asked); return { candidates: [{ ...farms, durationSeconds: (asked.discovery?.prize === undefined ? 118 : steeredMinutes) * 60 }] }; },
+      };
+      const result = await planRide(
+        { identity: { rideId: "ride_prize", rideRevision: 1, planningGeneration: 1 }, request: loopRequest("curvy") },
+        { provider, gravelAtlas: noAtlas, prizeIndex: northernIndex(), env, roadAuthority: null },
+      );
+      if (!result.ok) throw new Error(result.error.code);
+      return { plainAsked: seen.some((asked) => asked.discovery !== undefined && asked.discovery.prize === undefined),
+        minutes: result.bundle.candidates.map((ride) => Math.round(ride.durationSeconds / 60)) };
+    };
+    const missed = await run(175);
+    expect(missed.plainAsked).toBe(true);
+    expect(missed.minutes).toContain(118);
+    expect((await run(122)).plainAsked).toBe(false);
   });
 
   it("falls back to the plain search when the connected-road rule finds no loop", async () => {

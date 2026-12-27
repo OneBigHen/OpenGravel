@@ -290,7 +290,8 @@ export function roundTripReaches(index: PrizeIndexPort, origin: Coordinate, bear
   return roundTripPoints(origin, bearing, roundTripKm).every((point) => connectedRoadNear(index, point));
 }
 
-function roundTripPoints(origin: Coordinate, bearing: number, roundTripKm: number): readonly Coordinate[] {
+/** Where the engine's round trip along `bearing` puts its far points. */
+export function roundTripPoints(origin: Coordinate, bearing: number, roundTripKm: number): readonly Coordinate[] {
   const points = Math.min(20, 2 + Math.floor(roundTripKm / 50));
   const legKm = roundTripKm / (points + 1);
   const placed: Coordinate[] = [];

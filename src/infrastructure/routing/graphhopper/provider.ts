@@ -76,6 +76,7 @@ import {
   type GraphHopperPath,
   type GraphHopperResponse,
 } from "./response-parser";
+import { reachesPlace } from "./reach";
 import { drawnInEnds, roundTheBlockFits, turnBackSpots } from "./turn-backs";
 
 /** The provider id recorded as provenance (02 §10). */
@@ -343,6 +344,9 @@ function detailFrom(error: unknown): string {
 /** The engine could not place a loop's turn-around point on the map (it ran off the graph). */
 const LOOP_POINT_MISS = /could not find a valid point|cannot find point|point \d+ is out of bounds/i;
 
+const isPointMissError = (caught: unknown): boolean =>
+  caught instanceof GraphHopperProviderError && LOOP_POINT_MISS.test(caught.providerDetail ?? "");
+
 /** The seeds a loop tries when the caller does not narrow them. */
 const DISCOVERY_SEED_COUNT = 3;
 
@@ -465,6 +469,11 @@ export function createGraphHopperProvider(
     id: GRAPHHOPPER_PROVIDER_ID,
 
     graph: readGraph,
+
+    ...(hosted !== undefined ? {} : {
+      reaches: (origin: Coordinate, place: Coordinate, avoidTolls: boolean, signal: AbortSignal) =>
+        reachesPlace(options.baseUrl, origin, place, avoidTolls, signal, fetcher),
+    }),
 
     capabilities(): ProviderCapabilities {
       return {
@@ -712,10 +721,11 @@ export function createGraphHopperProvider(
           best = await answerFor(seed, startScale === 1 ? undefined : startScale, undefined, heading);
         } catch (caught) {
           // The search ran into the node cap: this seed's loop is far bigger
-          // than asked. Ask again for a smaller one (cheap) instead of losing
-          // the seed.
+          // than asked. Or no loop of this length fits between the coast and
+          // the map's edge (Cape May). Ask again for a smaller one (cheap)
+          // instead of losing the seed.
           if (
-            discovery === undefined || signal.aborted || !isNodeCapError(caught) ||
+            discovery === undefined || signal.aborted || !(isNodeCapError(caught) || isPointMissError(caught)) ||
             startScale * LOOP_NODE_CAP_RETRY_SCALE < LOOP_SCALE_MIN
           ) throw caught;
           firstScale = startScale * LOOP_NODE_CAP_RETRY_SCALE;

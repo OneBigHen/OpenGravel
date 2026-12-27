@@ -109,6 +109,7 @@ export function createFallbackRouteProvider(options: FallbackRouteProviderOption
     // The primary graph decides which request rules exist; the hosted plan
     // sends no custom model at all.
     ...(options.primary.graph === undefined ? {} : { graph: (signal: AbortSignal) => options.primary.graph!(signal) }),
+    ...(options.primary.reaches === undefined ? {} : { reaches: options.primary.reaches }),
 
     hostedBudget(): HostedBudgetState {
       rollDay();

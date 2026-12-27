@@ -6,7 +6,7 @@ Repository: **OneBigHen/OpenGravel**. Do not make product changes in `switchback
 ## The plan
 
 The plan is `docs/PLAN.md`. It holds the goal, the five bars that define "excellent", the ranked
-milestones, the frozen areas and the rules that stop churn. Work only on the current milestone's issues.
+milestones and the rules that stop churn (the owner lifted every freeze on 2026-12-25). Work only on the current milestone's issues.
 
 Everything else under `docs/` is history, not a work order. Do not read old closeout or handoff
 documents unless an issue names them.

@@ -68,6 +68,7 @@ export function boundedRouteProvider(provider: RouteCandidateProvider): RouteCan
     capabilities: () => provider.capabilities(),
     // Reading the graph's description is not a route search; it is not queued.
     ...(provider.graph === undefined ? {} : { graph: (signal: AbortSignal) => provider.graph!(signal) }),
+    ...(provider.reaches === undefined ? {} : { reaches: provider.reaches }),
     async candidates(request, signal) {
       const release = await acquire(signal, kindOf(request));
       try {

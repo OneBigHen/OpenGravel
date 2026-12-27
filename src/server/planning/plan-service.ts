@@ -9,7 +9,7 @@ import { corridorsInReachableEllipse, type GravelAtlasPort } from "@/application
 import { gravelAtlasFromEnv } from "@/server/roads/gravel-atlas";
 import type { PrizeIndexPort, PrizeKind } from "@/application/roads/prize-index";
 import { prizeIndexFromEnv } from "@/server/roads/prize-index";
-import { prizeLoopHeadings, roundTripOpenness, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
+import { angleBetween, prizeLoopHeadings, roundTripOpenness, roundTripPoints, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
 import { prizeRoundTripDistanceMeters } from "@/infrastructure/routing/graphhopper/request-builder";
 import type { LoopHeadingPreference } from "@/application/planner/loop-heading";
 import { riderRoadEligibility } from "@/application/planner/rider-road-eligibility";
@@ -787,6 +787,7 @@ type LoopPrize = NonNullable<NonNullable<ProviderRouteRequest["discovery"]>["pri
 function prizeLoopFor(
   request: ProviderRouteRequest,
   index: PrizeIndexPort,
+  cutOff: readonly number[] = [],
 ): { readonly kind: PrizeKind; readonly country: boolean; readonly prize: LoopPrize; readonly dirtPrize?: LoopPrize } | null {
   const discovery = request.discovery;
   // A rider who chose "Which way?" gets exactly that way, as before.
@@ -806,7 +807,7 @@ function prizeLoopFor(
   // The engine's first ask of each seed is this long; a way whose loop points
   // would land off the connected roads (off the map's edge) is not tried.
   const roundTripKm = prizeRoundTripDistanceMeters(PRIZE_ROUND_TRIP_KM_PER_MINUTE, discovery.targetMinutes) / 1_000;
-  const reaches = (bearing: number): boolean => roundTripReaches(index, request.origin, bearing, roundTripKm);
+  const reaches = (bearing: number): boolean => cutOff.every((way) => angleBetween(way, bearing) >= CUT_OFF_SPREAD_DEGREES) && roundTripReaches(index, request.origin, bearing, roundTripKm);
   const prizeOf = (sought: PrizeKind): LoopPrize | null => {
     const best = prizeLoopHeadings({ index, origin: request.origin, targetMinutes: discovery.targetMinutes, kind: sought, avoidTowns: country, count: PRIZE_LOOP_SEEDS, repeat: discovery.variation ?? 0, reaches });
     return best.length === 0 ? null : {
@@ -825,10 +826,63 @@ function prizeLoopFor(
   return { kind, country, prize, ...(dirtPrize === null ? {} : { dirtPrize }) };
 }
 
+/** A way this close to one across the water crosses it too. */
+const CUT_OFF_SPREAD_DEGREES = 25;
+/** How often the ways are chosen again before the loop goes with what it has. */
+const CUT_OFF_ROUNDS = 4;
+
+function dryWays(prize: LoopPrize, cut: ReadonlySet<number>): LoopPrize {
+  const dry = prize.seedHeadings.filter((way) => !cut.has(way));
+  return dry.length === 0 ? prize : { ...prize, seedHeadings: prize.seedHeadings.map((way, at) => cut.has(way) ? dry[at % dry.length]! : way) };
+}
+
+/**
+ * `prizeLoopFor`, without the ways that end across water the rider cannot get
+ * over (see `reachesPlace`). `cut` says one was found: then the quick first
+ * answer is steered too, as the engine's own pick is as likely to cross.
+ */
+async function reachableLoopFor(request: ProviderRouteRequest, index: PrizeIndexPort, provider: RouteCandidateProvider, signal: AbortSignal) {
+  const minutes = request.discovery?.targetMinutes ?? 0;
+  const roundTripKm = prizeRoundTripDistanceMeters(PRIZE_ROUND_TRIP_KM_PER_MINUTE, minutes) / 1_000;
+  const known = new Map<number, Promise<boolean>>();
+  const crosses = (bearing: number): Promise<boolean> => {
+    let answer = known.get(bearing);
+    if (answer === undefined) {
+      answer = Promise.all(roundTripPoints(request.origin, bearing, roundTripKm)
+        .map((place) => provider.reaches!(request.origin, place, request.options.tollPolicy === "avoid", signal)))
+        .then((reached) => reached.includes(false));
+      known.set(bearing, answer);
+    }
+    return answer;
+  };
+  let loop = prizeLoopFor(request, index);
+  const cutOff: number[] = [];
+  for (let round = 1; loop !== null && provider.reaches !== undefined && !signal.aborted; round += 1) {
+    const ways = [...new Set([...loop.prize.seedHeadings, ...(loop.dirtPrize?.seedHeadings ?? [])])];
+    const cut = await Promise.all(ways.map(crosses));
+    const found = new Set(ways.filter((_way, at) => cut[at]));
+    if (found.size === 0) break;
+    cutOff.push(...found);
+    const next = round < CUT_OFF_ROUNDS ? prizeLoopFor(request, index, cutOff) : null;
+    if (next === null) {
+      // Out of rounds or of ways: a seed that would cross looks along a way that does not.
+      const { prize, dirtPrize } = loop;
+      loop = { ...loop, prize: dryWays(prize, found), ...(dirtPrize === undefined ? {} : { dirtPrize: dryWays(dirtPrize, found) }) };
+      break;
+    }
+    loop = next;
+  }
+  return loop === null ? null : { ...loop, cut: cutOff.length > 0 };
+}
+
 /** A 36 minute ride is no answer to "2 hours", nor is a 4 hour one, while another ride is near it. The leader is never dropped. */
 function nearTheTimeAsked(from: readonly ProviderCandidate[], targetMinutes: number, leadFirst: boolean): readonly ProviderCandidate[] {
   const near = ({ durationSeconds }: ProviderCandidate): boolean => durationSeconds >= targetMinutes * 60 * 0.65 && durationSeconds <= targetMinutes * 60 * 1.5;
   return from.some(near) ? from.filter((candidate, at) => near(candidate) || (leadFirst && at === 0)) : from;
+}
+
+function anyOnTime(from: readonly ProviderCandidate[], asked: { readonly targetMinutes: number; readonly toleranceMinutes: number }): boolean {
+  return from.some(({ durationSeconds }) => Math.abs(durationSeconds / 60 - asked.targetMinutes) <= asked.toleranceMinutes);
 }
 
 /** Two lines are the same route when every coordinate matches (the pipeline copies geometry). */
@@ -1038,8 +1092,8 @@ async function planRideAttempt(
   } else if (!fullPlan && (await keptRide) !== null) {
     source = { ok: true, candidates: [(await keptRide)!], lanes: [] };
   } else {
-    const foundLoop = riderEnabled ? prizeLoopFor(parsed.value.request, deps.prizeIndex ?? prizeIndexFromEnv(riderEnv)) : null;
-    const prizeLoop = fullPlan || foundLoop?.country === true ? foundLoop : null;
+    const foundLoop = riderEnabled ? await reachableLoopFor(parsed.value.request, deps.prizeIndex ?? prizeIndexFromEnv(riderEnv), provider, signal) : null;
+    const prizeLoop = fullPlan || foundLoop?.country === true || foundLoop?.cut === true ? foundLoop : null;
     const throughStops = parsed.value.request.discovery !== undefined && parsed.value.request.stops.length > 0;
     if ((prizeLoop !== null || throughStops) && provider.graph !== undefined) {
       // The connected-road rule is only sent to a graph known to carry
@@ -1093,6 +1147,14 @@ async function planRideAttempt(
       earlySweeps = startBalancedSweeps(loopRequest, provider, RIDER_SEARCH_CALLS, AbortSignal.any([signal, AbortSignal.timeout(EARLY_SWEEP_DEADLINE_MS)]));
     }
     source = await lanesAsked;
+    // Three good ways can all come back too long or too short, where the hills
+    // leave few roads (Berkeley Springs, 2026-12-27: 101 and 175 minutes for 2
+    // hours). Then the plain search's many ways are asked as well.
+    if (prizeLoopPlanned && fullPlan && loopRequest.discovery !== undefined && source.ok && source.candidates.length > 0 &&
+      !signal.aborted && !anyOnTime(source.candidates, loopRequest.discovery)) {
+      const plain = await plainSource();
+      if (plain.ok) source = { ...source, candidates: [...source.candidates, ...plain.candidates], lanes: [...source.lanes, ...plain.lanes] };
+    }
     // A start the connected-road rule cannot leave (a long dead end) gets the
     // plain search instead of no loop at all.
     if (prizeLoopPlanned && !signal.aborted && (source.ok ? source.candidates.length === 0 : !ROUTER_DOWN_CODES.has(source.error.code))) {

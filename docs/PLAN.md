@@ -39,6 +39,8 @@ Three changes to the proposed angle:
 - **Rider reports.** Storage and moderation exist (`src/server/contributions/`), but there is no report button on the ride screen and reports do not affect routing.
 - **Proof tooling.** No GPX ride simulator (only a fixed-speed walker, `src/infrastructure/ride/fixture-position-source.ts`). No screenshot baselines (zero `toHaveScreenshot`), so CSS can still drift. The nightly "acceptance" workflow has failed 40 runs in a row at its first step. Browser tests show 14 of 138 timing out on busy machines.
 
+*(Update 2026-12-25: the owner lifted every freeze below: "There should be no freezes." Kept as history.)*
+
 **Dead weight: freeze now (keep running, no new work, bug fixes only if they break the build):**
 - Hiking mode and trail catalog (about 50 files plus a second router on a production box whose swap is 96% full).
 - Spotify, traffic cameras, AI "Ask" and the Jev judges, wind arrows, sun lighting, long-trip, live follow, emergency card.
@@ -85,7 +87,7 @@ Uses what is on main from #203: `AGENTS.md`, and `paseo.json`, which sets up eve
 
 **Rules that stop churn** (go into `AGENTS.md`):
 - Work-in-progress limit: 3 open PRs. Nothing new starts while a PR is more than 3 days old.
-- Frozen areas (section 2) are off limits.
+- *(Freezes lifted 2026-12-25.)*
 - No new documents. Handoffs go in the PR description. Only `docs/PLAN.md` and the scorecard result are updated.
 - No new "shadow" switches. A routing change is turned on or deleted in the same PR, decided by the scorecard.
 - Taste is decided once, written in the `DESIGN.md` decision log, and never re-asked. A change to an approved screenshot without a log line fails review.
@@ -155,6 +157,8 @@ Tried and dropped: one correction per seed and no dead-end re-asks saved three m
 
 **Hold-out run (2026-12-14, ship day, lean prize loops, run once, not tuned on).** v3 13/20 (1 thin); the v2 rule says 10/20 against 6/20 on 2026-11-11, and the old v1 yardstick 6/20 against 2/20. The yardstick passes 12 of 12. The one trust failure is the same as in November (Wayne County Rock Crusher, "PGC Road is not open to motorcycles"), and Groundhog Ride hit a `provider-unavailable` blip, as one ride did then. Router calls per plan: 75th percentile 14 and at most 23, against 40. First-answer seconds: 75th percentile 11.3 against 11.6. Review fixes shipped with it: a dual-sport rider who chose pavement gets no dirt pull, and a start the connected-road rule cannot leave falls back to the plain search.
 
+**Loops near water and the map's edge (2026-12-27, Mid-Atlantic router, tuning, NJ, regional and hold-out per side).** Loops started near a big river, a coast or the edge of the map often missed the time asked, because they were aimed across water or off our roads. Now a loop is only aimed where the rider can get to without a toll bridge, steered loops that all miss the time also try the plain search, and a start with no roads of ours says so. The prize index is rebuilt from the whole Mid-Atlantic graph; the old one stopped at the first map's edge. With the new code and index against main and the old index: tuning 16/20 on both sides (3 thin against 2, +128 good miles against +139, the same one fastest-reference failure), NJ 5/10 on both (+38 against +39), regional 4/10 on both (+38 against +36), hold-out 13/20 on both (0 thin, +254 against +222). No trust failures anywhere. With the old index the new code scores the same as main. Router calls per plan, 75th percentile: tuning 33 against 32, NJ 27 against 17, regional 30 against 65, hold-out 45 against 40. The new check, `npm run scorecard:towns`, asks for loops from towns by the water: 1 of 44, 2 of 44 and 6 of 131 first rides were more than 20% off the time asked. Still open: Fast loops by the water are the ones that miss most, and calls are far above the cap of 6.
+
 ## 6. Top risks, and what not to build
 
 1. **Breadth creep returns.** It is the proven failure here. The freeze list and the WIP limit are the fix. Owner confirmed on 2026-11-10: hiking is frozen for 90 days.
@@ -166,7 +170,7 @@ Tried and dropped: one correction per seed and no dead-end re-asks saved three m
 7. **Cheap workers in huge files** (`host.ts` 3,408 lines, `ride.css` 3,071, `ride-focus-store.ts` 2,733). Name the files in every issue, and give routing core to Codex Sol.
 8. **Flaky gates.** If CI's browser job is unreliable, agents will learn to ignore red. Quarantine flakes in week 1.
 
-**Do not build:** the native SwiftUI rewrite, CarPlay, Android, anything for hiking, group rides, fuel briefing, a social feed, accounts or cloud sync, more AI, 3D flyover, street-level photos, more weather layers, a second router engine, nationwide coverage, region-wide offline packs, another test framework, another design-token migration.
+*(Update 2026-12-25: the owner lifted this list with the freezes. AI work prefers on-device models; see #534.)* **Do not build:** the native SwiftUI rewrite, CarPlay, Android, anything for hiking, group rides, fuel briefing, a social feed, accounts or cloud sync, more AI, 3D flyover, street-level photos, more weather layers, a second router engine, nationwide coverage, region-wide offline packs, another test framework, another design-token migration.
 
 ## 7. First three tasks for tomorrow
 

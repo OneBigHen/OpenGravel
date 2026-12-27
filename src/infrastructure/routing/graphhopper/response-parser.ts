@@ -85,6 +85,8 @@ export class GraphHopperProviderError extends Error {
 const OUT_OF_COVERAGE_PATTERNS: readonly RegExp[] = [
   /out of bounds/,
   /cannot find point/,
+  // A loop with no road to start on or to turn round at: Long Island is inside the graph's box, not on it.
+  /could not find a valid point/,
   /not found in graph/,
 ];
 
