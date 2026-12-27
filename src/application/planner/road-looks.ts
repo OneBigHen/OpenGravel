@@ -1,12 +1,14 @@
 /**
  * "What the road looks like" (MAP-EXPERIENCE-NEXT §16): the few spots on a
  * planned ride worth a street photo before riding it — the middle of the
- * longest gravel or dirt stretch, the tightest bend, and halfway. The planner
- * asks `/api/street-photos` at each and shows the photo taken on the road.
+ * longest gravel or dirt stretch, of the longest stretch whose surface nobody
+ * recorded, the tightest bend, and halfway. The planner asks
+ * `/api/street-photos` at each and shows the photo taken on the road.
  *
  * Pure: the route line, its surface runs (shares of the distance) and its
  * length in; at most three spots out, in ride order, never two within a
- * kilometre of each other.
+ * kilometre of each other. {@link roadLookSpares} gives more places to ask,
+ * since most back roads were photographed only in parts.
  */
 
 import { bendsBetweenTurns, routeBends } from "@/application/ride-session/curves-ahead";
@@ -14,7 +16,7 @@ import { formatDistance } from "@/application/planner/measurements";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
-export type RoadLookKind = "gravel" | "dirt" | "bend" | "halfway";
+export type RoadLookKind = "gravel" | "dirt" | "unknown" | "bend" | "halfway" | "along";
 
 export interface RoadLookSpot {
   readonly kind: RoadLookKind;
@@ -81,16 +83,24 @@ export function roadLookSpots({ line, surfaceRuns, distanceMeters, turnIndexes }
   const candidates: { kind: RoadLookKind; alongMeters: number; word: string }[] = [];
 
   let unpaved: { kind: "gravel" | "dirt"; from: number; to: number } | null = null;
+  let unknown: { from: number; to: number } | null = null;
   for (const run of surfaceRuns ?? []) {
-    if (run.kind !== "gravel" && run.kind !== "dirt") continue;
+    if (run.kind !== "gravel" && run.kind !== "dirt" && run.kind !== "unknown") continue;
     const from = run.from * length;
     const to = run.to * length;
     if (to - from < ROAD_LOOK_MIN_UNPAVED_METERS) continue;
+    if (run.kind === "unknown") {
+      if (unknown === null || to - from > unknown.to - unknown.from) unknown = { from, to };
+      continue;
+    }
     if (unpaved === null || to - from > unpaved.to - unpaved.from) unpaved = { kind: run.kind, from, to };
   }
   if (unpaved !== null) {
     candidates.push({ kind: unpaved.kind, alongMeters: (unpaved.from + unpaved.to) / 2, word: unpaved.kind === "gravel" ? "Gravel" : "Dirt" });
   }
+
+  // Where the map cannot say what is under the wheels, a photo can.
+  if (unknown !== null) candidates.push({ kind: "unknown", alongMeters: (unknown.from + unknown.to) / 2, word: "Surface unknown" });
 
   const turnMeters = (turnIndexes ?? []).flatMap((index) => along[index] === undefined ? [] : [along[index]!]);
   const bends = turnIndexes === undefined ? [] : bendsBetweenTurns(routeBends(line), turnMeters).filter((bend) =>
@@ -122,4 +132,22 @@ export function roadLookSpots({ line, surfaceRuns, distanceMeters, turnIndexes }
     });
   }
   return kept.sort((a, b) => a.alongMeters - b.alongMeters);
+}
+
+/** Where else to ask when the telling spots have no photo: spread out first, then between. */
+const SPARE_SHARES = [0.25, 0.75, 0.125, 0.875, 0.375, 0.625, 0.1875, 0.8125, 0.3125, 0.6875];
+
+/** More spots along the line, apart from `spots` and from each other, in the order worth asking. */
+export function roadLookSpares(line: readonly Coordinate[], spots: readonly RoadLookSpot[]): readonly RoadLookSpot[] {
+  if (spots.length === 0) return [];
+  let length = 0;
+  for (let index = 1; index < line.length; index += 1) length += haversine(line[index - 1]!, line[index]!);
+  const spares: RoadLookSpot[] = [];
+  for (const share of SPARE_SHARES) {
+    const alongMeters = share * length;
+    if ([...spots, ...spares].some((spot) => Math.abs(spot.alongMeters - alongMeters) < ROAD_LOOK_MIN_GAP_METERS)) continue;
+    const coordinate = pointAtMeters(line, alongMeters);
+    if (coordinate !== null) spares.push({ kind: "along", label: `${formatDistance(alongMeters)} in`, alongMeters, coordinate });
+  }
+  return spares;
 }

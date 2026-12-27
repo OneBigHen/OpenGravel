@@ -19,6 +19,7 @@ import type { BackBy, ReadRides } from "@/ui/next/useFreshHome";
 import { PlannerElevationProfile } from "@/ui/planner/PlannerElevationProfile";
 import { PlannerFuelAlong } from "@/ui/planner/PlannerFuelAlong";
 import { PlannerRouteWeather } from "@/ui/planner/PlannerRouteWeather";
+import { RoadLooks } from "@/ui/planner/RoadLooks";
 import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
 
@@ -97,6 +98,8 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
           <button key={kind} type="button" className="og-next__row og-next__row--jump" data-testid={`next-longest-${kind}`} onClick={() => onShowStretch(stretch)}>
             <i data-surface={kind} aria-hidden="true" /><span>{text}</span><Icon name="frame" /></button>
         ))}
+        <RoadLooks routeId={route.routeId} line={route.geometry} surfaceRuns={card.surfaceRuns} distanceMeters={card.distanceMeters}
+          turnIndexes={route.instructions?.flatMap((turn) => (turn.geometryIndex === undefined ? [] : [turn.geometryIndex]))} />
         <RoadsOnRide line={route.geometry} instructions={route.instructions} distanceMeters={card.distanceMeters} marks={roads.marks} onMark={roads.mark} onForget={roads.forget} onShow={onShowStretch} />
         <NewToYou document={document} route={route} readRides={readRides} onTake={onTakeHome} backBy={backBy} looseMeters={card.surfaceMeters === undefined ? null : card.surfaceMeters.gravel + card.surfaceMeters.dirt} />
       </section>
