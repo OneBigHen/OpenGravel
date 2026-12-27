@@ -483,6 +483,9 @@ export function useRideAsk(input: {
     restore(replaced);
   }, [replaced, restore]);
 
+  /** The rider does not want the ride before this one: the way back to it goes. */
+  const dropBack = useCallback((): void => setReplaced(null), []);
+
   /** Where the rider is, when that is far from where last time's loops start. */
   const movedTo = useCallback(async (): Promise<Fix | null> => {
     const { document: current } = rideDocumentStore.getState();
@@ -544,7 +547,7 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, close, rideWithout, ...(replaced?.revision === document.revision ? { replaced: replaced.name, offRoad: replaced.offRoad ?? null } : { replaced: null, offRoad: null }), otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
+  return { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, dropBack, close, rideWithout, ...(replaced?.revision === document.revision ? { replaced: replaced.name, offRoad: replaced.offRoad ?? null } : { replaced: null, offRoad: null }), otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {

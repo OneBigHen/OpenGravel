@@ -97,6 +97,27 @@ test.describe("the redesigned library", () => {
     await expect(page.getByTestId("next-go-back")).toHaveCount(0);
   });
 
+  for (const way of ["the X", "a swipe"]) test(`"Go back to …" is put away with ${way}, and the plain map stays`, async ({ page }) => {
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });
+    await page.goto("/?ui=next");
+    await expect(page.getByTestId("next-other")).toBeAttached({ timeout: 20_000 });
+    await page.getByTestId("next-close").click();
+    const back = page.getByTestId("next-go-back");
+    await expect(back).toBeVisible();
+    if (way === "the X") await page.getByTestId("next-note-away").click();
+    else {
+      const box = (await back.boundingBox())!;
+      await page.mouse.move(box.x + 60, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 180, box.y + box.height / 2 + 4, { steps: 6 });
+      await page.mouse.up();
+    }
+    await expect(back).toHaveCount(0);
+    await expect(page.getByTestId("next-ride-lead")).toHaveCount(0);
+    await expect(page.getByTestId("next-find-rides")).toBeEnabled();
+  });
+
   test("a ride saved on the new home opens as saved, not as a second copy to save", async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation({ latitude: 40.1385, longitude: -75.4385 });

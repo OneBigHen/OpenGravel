@@ -729,6 +729,8 @@ the primary button.
 - 2026-12-26: "Draw a new route" in a ride's details opens a blank map with the pen in hand; Cancel brings the ride back. It used to share a row with "Change stops", which opened the older editing screen with drawing two menus deep.
 - 2026-12-26: While riding, the arrow stands on the middle line of the screen (owner: "it's to the left"). The round buttons on the right no longer push it over; only a side column (a phone on its side) does. Arrow and map glide together from one GPS fix to the next and never stop in between. The arrow lies over the map, placed in the same frame the map moves, so it never shakes at highway speed. It keeps one height above the bottom controls: a taller card at the top does not push it down.
 - 2026-12-26: With the pen in hand the map shows only the rider's own line and the roads found for it. Library rides nearby used to appear as thin white lines, unnamed, in the middle of a drawing.
+- 2026-12-27: A ride you had stays yours until a drawing is Done. If the phone closes the app with the pen out, it reopens on that ride; it used to come back on a loop it picked itself.
+- 2026-12-27: "Go back to …" can be put away (owner: "i should be able to swipe or easily get rid of that and keep moving"): an X, a swipe left, right or up, and after 12 seconds it goes by itself.
 
 ## Open proposals
 
