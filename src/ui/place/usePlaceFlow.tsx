@@ -550,7 +550,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
         <span className="og-result-row__meta">
           {resultMeta(place.context, rider === null ? null : miles)}
         </span>
-        <PlaceOpen place={place} className="og-result-row__open" />
+        <PlaceOpen place={place} />
       </button>
       {/* Google's per-row Directions: straight to the ride, no card first. */}
       <button type="button" className="og-result-row__go" data-testid="category-result-directions" aria-label={`Directions to ${place.name}`} title="Directions" onClick={() => void directions(place)}>

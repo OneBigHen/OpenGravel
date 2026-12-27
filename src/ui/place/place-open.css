@@ -1,2 +1,2 @@
-.og-place-open { color: var(--og-surface-paved); font-weight: 600; }
+.og-place-open[data-open] { color: var(--og-surface-paved); font-weight: 600; }
 .og-place-open[data-open="false"] { color: var(--og-danger); }
