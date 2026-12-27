@@ -81,6 +81,7 @@ import { useOneTapSave } from "@/ui/planner/useOneTapSave";
 import { KeepForNoSignal } from "@/ui/offline/KeepForNoSignal";
 import { useRidePacks } from "@/ui/offline/ride-packs-context";
 import { hasSidePanel, useSidePanel } from "@/ui/planner/usePhonePlanner";
+import { useLongAway } from "@/ui/stores/last-open";
 import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 
 const NearbyRides = dynamic(onDemand(() => import("@/ui/next/NearbyRides").then((mod) => mod.NearbyRides), null));
@@ -162,6 +163,7 @@ export function NextPlanner({
     restored: restoreStatus.state === "restored", planningSessionStore, plannerUiStore,
   });
   const restoring = restoreStatus.state === "loading";
+  const longAway = useLongAway();
   const readRides = useMemo(() => { const read = libraryService?.listExploreRides; return read === undefined ? undefined : read.bind(libraryService); }, [libraryService]);
   const plan = usePlanCommand({ document, markRevisionAttempted, planningSessionStore, restoreSettled: !restoring, sketchDerivedEndpoints });
   const scene = usePlannerScene({ document, session, uiState: { selectedObject: null }, preview: null, readGeometry, riderPosition }, AT_REST);
@@ -223,7 +225,7 @@ export function NextPlanner({
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
   const { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, dropBack, close, replaced, offRoad, rideWithout, otherWay, locating, asking: setting, failure, tooFar } = useRideAsk({
-    document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring,
+    document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring, leftBehind: longAway && restoreStatus.state === "restored" && restoreStatus.asked !== true,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
   });

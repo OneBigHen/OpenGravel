@@ -65,6 +65,8 @@ export interface SaveStatus {
 export interface RestoreStatus {
   readonly state: "idle" | "loading" | "restored" | "corrupt" | "failed";
   readonly message: string | null;
+  /** The rider just asked for this ride; without it, it is the one from last time. */
+  readonly asked?: true;
 }
 
 export interface RideDocumentState {
@@ -625,12 +627,13 @@ export function createRideDocumentStore(
     restored: RideDocument,
     pointer: RideDraftPointer,
     message = "Restored your ride",
+    asked = false,
   ): void => {
     baseRevision = restored.revision;
     reconcileBootstrapPointer(pointer);
     setState({
       document: restored,
-      restoreStatus: { state: "restored", message },
+      restoreStatus: { state: "restored", message, ...(asked ? { asked } : {}) },
       planningRestored: false,
     });
     scheduleCheckpoint(restored);
@@ -674,7 +677,7 @@ export function createRideDocumentStore(
             id: "active",
             rideId: asked.document.rideId,
             updatedAt: asked.document.updatedAt,
-          }, options.restoreMessage ?? (title === "" ? "Opened your ride" : `Opened “${title}”`));
+          }, options.restoreMessage ?? (title === "" ? "Opened your ride" : `Opened “${title}”`), true);
           return;
         }
       }

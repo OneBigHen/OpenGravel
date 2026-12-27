@@ -59,7 +59,7 @@ async function onLoop(along: Along = (line) => ({ line })) {
   const riding = vi.fn(async () => false);
   const hook = renderHook(() => useRideAsk({
     document: rides.getState().document, rideDocumentStore: rides, planningSessionStore: session, plannerUiStore: createPlannerUiStore(),
-    locateStart: vi.fn(), quietFix: async () => null, markRevisionAttempted: vi.fn(), riding, settled: false, idle: false,
+    locateStart: vi.fn(), quietFix: async () => null, markRevisionAttempted: vi.fn(), riding, settled: false, leftBehind: false, idle: false,
   }));
   const { document } = rides.getState();
   await act(() => session.getState().begin({ rideId: document.rideId, rideRevision: document.revision, intent: document.intent }));

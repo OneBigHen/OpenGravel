@@ -271,6 +271,26 @@ test.describe("the redesigned home", () => {
     await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
   });
 
+  for (const days of [0.8, 2]) test(`a trip left alone for ${days} days ${days > 1 ? "makes room for rides from here" : "is still there"}`, async ({ page }) => {
+    // Owner, 2026-12-27: "the app does a good job of remembering last route but sometimes its too good".
+    await openNext(page);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.getByTestId("next-where-open").click();
+    await page.getByRole("combobox").fill("Jim Thorpe");
+    await page.getByTestId("place-option").first().click();
+    const lead = page.getByTestId("next-ride-lead");
+    await expect(lead).toContainText("Jim Thorpe", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    await page.waitForTimeout(1_000);
+    await page.addInitScript((ahead) => { const real = Date.now.bind(Date); Date.now = () => real() + ahead; }, days * 86_400_000);
+    await page.reload();
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+    if (days < 1) return expect(lead).toContainText("Jim Thorpe");
+    await expect(lead).not.toContainText("Jim Thorpe");
+    await page.getByTestId("next-go-back").click();
+    await expect(lead).toContainText("Jim Thorpe", { timeout: 20_000 });
+  });
+
   test("opening on last time's ride keeps one screen and one map", async ({ page }) => {
     // The whole planner was built a second time as the saved ride came in: the map
     // flashed, and what a rider had started doing was gone.
