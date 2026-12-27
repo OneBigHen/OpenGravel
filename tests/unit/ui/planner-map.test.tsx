@@ -18,7 +18,7 @@
 
 import { applyResolvedTheme } from "@/ui/appearance/appearance";
 import { cssRule } from "../../helpers/app-css";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_MAP_EXTENT, sceneExtent } from "@/application/map/build-map-scene";
@@ -837,13 +837,27 @@ describe("the map point menu", () => {
     expect(onIntent).toHaveBeenCalledWith(tap);
   });
 
-  it("opens What's here without a ride edit", async () => {
+  it("opens What's here over the home map, and rides there from it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("busy", { status: 503 })));
+    try {
+      const onPointAction = vi.fn();
+      const { factory } = await renderMap({ onPointAction, pointRows: { finish: "Ride here" } });
+      act(() => factory.hosts[0]?.emit(press));
+      fireEvent.click(screen.getByRole("button", { name: "What’s here?" }));
+      expect(screen.queryByTestId("map-point-menu")).toBeNull();
+      expect(onPointAction).not.toHaveBeenCalled();
+      fireEvent.click(within(screen.getByRole("dialog", { name: "What’s here" })).getByRole("button", { name: "Ride here" }));
+      expect(onPointAction).toHaveBeenCalledWith("finish", press.coordinate);
+      expect(screen.queryByTestId("whats-here")).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("hands What's here to the place sheet without a ride edit", async () => {
     const onPointAction = vi.fn();
     const { factory, onIntent } = await renderMap({ onPointAction });
     act(() => factory.hosts[0]?.emit(press));
-    fireEvent.click(screen.getByRole("button", { name: "What’s here?" }));
-    expect(screen.getByRole("dialog", { name: "What’s here" })).toBeInTheDocument();
-    expect(onPointAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "What's here?" }));
+    expect(onPointAction).toHaveBeenCalledWith("info", press.coordinate);
     expect(screen.queryByTestId("map-point-menu")).toBeNull();
     expect(onIntent).not.toHaveBeenCalled();
   });
@@ -944,9 +958,8 @@ describe("map point evidence and positioning", () => {
       }],
     } } });
     act(() => factory.hosts[0]?.emit({ ...press, authorityFeatureId: "authority:usfs:123" }));
-    fireEvent.click(screen.getByRole("button", { name: "What’s here?" }));
-    expect(screen.getByRole("dialog", { name: "What’s here" })).toBeInTheDocument();
-    expect(onPointAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "What's here?" }));
+    expect(onPointAction).toHaveBeenCalledWith("info", press.coordinate);
     expect(screen.queryByTestId("map-point-menu")).toBeNull();
   });
 

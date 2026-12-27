@@ -43,7 +43,10 @@ export type MapLayerId =
   | "fords"
   | "private-roads"
   | "rough-tracks"
-  | "usgs-topo";
+  | "usgs-topo"
+  | "geology"
+  | "snow-depth"
+  | "lightning";
 
 /**
  * How the layer is drawn: a camera/view change (3D terrain), a raster tile
@@ -75,9 +78,6 @@ export interface MapLayerDefinition {
   /** A short glyph for the panel swatch and point markers. */
   readonly glyph: string;
 }
-
-/** USGS The National Map topographic tiles (public domain, no key). */
-export const USGS_TOPO_TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}";
 
 export const MAP_LAYER_CATEGORIES: readonly { readonly id: MapLayerCategory; readonly name: string }[] = [
   { id: "view", name: "Map view" },
@@ -136,6 +136,27 @@ export const MAP_LAYERS: readonly MapLayerDefinition[] = [
     source: "USGS The National Map",
     caveat: "Drawn from USGS map data of mixed ages, so newer roads and trails may be missing. Needs a data connection.",
     minZoom: 4, color: "#65745d", glyph: "▦",
+  },
+  {
+    id: "geology", name: "Rock under the road", category: "view", kind: "raster",
+    legend: "Each colour is rock of one age and kind",
+    source: "Macrostrat, from state and USGS geologic maps",
+    caveat: "Bedrock from maps of mixed ages and detail. It is not the road surface. Hold a spot and ask What's here? for the rock's name and age.",
+    minZoom: 4, color: "#7b4fa0", glyph: "◆",
+  },
+  {
+    id: "snow-depth", name: "Snow on the ground", category: "conditions", kind: "raster",
+    legend: "Gray under 2 in, teal under 4, blue from 4, purple from 3 ft",
+    source: "NOAA snow analysis",
+    caveat: "A daily estimate for squares about half a mile wide. No colour means less than half an inch was estimated, not that a road is clear or plowed, and it says nothing about ice.",
+    minZoom: 4, color: "#397c96", glyph: "❄",
+  },
+  {
+    id: "lightning", name: "Lightning", category: "conditions", kind: "raster",
+    legend: "Strikes in the last 15 minutes, yellow to red to purple",
+    source: "NOAA nowCOAST, derived from Vaisala NLDN/GLD360",
+    caveat: "Drawn every 15 minutes in squares about five miles wide, so it runs behind the storm. No marks does not mean no danger: if you hear thunder, get off the ridge.",
+    minZoom: 4, color: "#8a6200", glyph: "ϟ",
   },
   {
     id: "work-zones", name: "Road work", category: "conditions", kind: "features",
@@ -405,6 +426,9 @@ const LAYER_ABOUT: Readonly<Record<MapLayerId, string>> = {
   "private-roads": "Roads mapped as private or closed to vehicles.",
   "rough-tracks": "Tracks mapped as soft, rough or 4x4 only.",
   "usgs-topo": "The USGS topographic map, with contour lines and trails.",
+  "geology": "What kind of rock you are riding over, and how old it is.",
+  "snow-depth": "Where snow is lying today and roughly how deep.",
+  "lightning": "Where lightning has been striking in the last 15 minutes.",
   "active-fire": "Wildfires spotted by satellite in the last two days.",
   "weather-radar": "Where it is raining now, the last two hours, and the next 30 minutes.",
   "wind": "Which way the wind is blowing and how hard.",
@@ -467,7 +491,7 @@ export interface MapLayerLens {
 export const MAP_LAYER_LENSES: readonly MapLayerLens[] = [
   // Riding first: the four sets a rider asks for are always in this order.
   { id: "fun", name: "Fun roads", hint: "Twisty, dirt and views", glyph: "∿", layers: ["great-roads", "gravel", "viewpoints", "hillshade"] },
-  { id: "weather", name: "Weather", hint: "Rain, wind and alerts", glyph: "☂", layers: ["weather-radar", "wind", "weather"] },
+  { id: "weather", name: "Weather", hint: "Rain, lightning, wind", glyph: "☂", layers: ["weather-radar", "lightning", "wind", "weather"] },
   { id: "stops", name: "Gas and food", hint: "Fuel, food, coffee", glyph: "⛽", layers: ["fuel", "food", "coffee"] },
   { id: "traffic", name: "Traffic", hint: "Slowdowns and road work", glyph: "≋", layers: ["traffic-flow", "live-traffic", "work-zones"] },
   // The hiking surface (frozen) keeps its whole set, listed only when the

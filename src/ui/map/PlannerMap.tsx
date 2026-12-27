@@ -1195,6 +1195,7 @@ const POINT_ROWS = [
   { action: "loop", label: "Loop from here", path: "M19 8a8 8 0 1 0 1 7M19 3v5h-5" },
   { action: "like", label: "Save this road", path: "m12 4 2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.7L7 19l1.1-5.5L4 9.7 9.6 9z" },
   { action: "never", label: "Stay away from this spot", path: "M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16M6.4 6.4l11.2 11.2" },
+  { action: "info", label: "What's here?", path: "M12 11v6M12 7v1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0" },
 ] as const;
 
 /** A thumb that rests still rolls this far; further is a drag. */
@@ -1309,10 +1310,11 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
           <span>{row.action === "finish" && directionsWhenEmpty ? "Directions to here" : rows?.[row.action] ?? row.label}{reason === null ? null : <> <span className="og-map-point-menu__secondary">— {reason}</span></>}</span>
         </button>;
       })}
-      <button type="button" className="og-map-point-menu__row" data-testid="map-point-here" onClick={(event) => { if (!fresh(event)) onHere(); }}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
-        <span>What&rsquo;s here?</span>
-      </button>
+      {/* The editor's own row of this name opens its place card instead. */}
+      {rows === undefined ? null : <button type="button" className="og-map-point-menu__row" data-testid="map-point-here" onClick={(event) => { if (!fresh(event)) onHere(); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+          <span>What&rsquo;s here?</span>
+        </button>}
       {/*
         The emergency card for this point: coordinates three ways, and the
         nearest mapped road, for a rider who needs to tell someone where they

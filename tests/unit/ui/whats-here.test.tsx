@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HERE_PARTS, type HereAnswer } from "@/application/whats-here/types";
 import { WhatsHere } from "@/ui/whats-here/WhatsHere";
 
 const source = { name: "A source", href: "https://example.org/" };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function serve(answer: (part: string) => HereAnswer | null) {
   const fetcher = vi.fn(async (input: string) => {

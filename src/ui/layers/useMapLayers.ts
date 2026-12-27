@@ -36,7 +36,7 @@ import {
   radarFrameLabel,
   radarFreshness,
   radarTileTemplate,
-  USGS_TOPO_TILES,
+  rasterOverlays,
   scrubRadarTimeline,
   setRadarPlaying,
   type InfoFeature,
@@ -565,7 +565,7 @@ export function useMapLayers(
         continue;
       }
       if (definition.kind === "raster") {
-        record[id] = zoom >= definition.minZoom || extent === null ? "ready" : "zoom-in";
+        record[id] = extent !== null && zoom < definition.minZoom ? "zoom-in" : drawStatus[id] === "unavailable" ? "unavailable" : "ready";
         continue;
       }
       const provider = LAYER_PROVIDER[id];
@@ -584,12 +584,22 @@ export function useMapLayers(
   }, [drawStatus, stalledIds, enabled, extent, loadable, pending, radarFresh, radarList, radarUnavailable, result, unavailable, zoom]);
 
   const trafficFlow = enabled.includes("traffic-flow") && source?.trafficTileUrl != null ? source.trafficTileUrl : null;
+  // Lightning moves: while it is on, the clock brings its next picture.
+  const [overlayClock, setOverlayClock] = useState(() => Date.now());
+  const lightning = enabled.includes("lightning");
+  useEffect(() => {
+    if (!lightning) return;
+    const tick = (): void => setOverlayClock(Date.now());
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, RADAR_LIST_REFRESH_MS);
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, [lightning]);
   const scene = useMemo<InfoLayersScene | undefined>(
     () =>
       enabled.length === 0
         ? undefined
-        : { rasters: (result?.rasters ?? []).filter((raster) => enabled.includes(raster.layerId)), features, trafficFlowTiles: trafficFlow, usgsTopoTiles: enabled.includes("usgs-topo") ? USGS_TOPO_TILES : null, radarTiles, selectedId, visible: enabled.filter((id) => mapLayer(id).kind === "view" || status[id] === "ready" || status[id] === "stale") },
-    [enabled, features, radarTiles, result, selectedId, status, trafficFlow],
+        : { rasters: (result?.rasters ?? []).filter((raster) => enabled.includes(raster.layerId)), features, trafficFlowTiles: trafficFlow, overlays: rasterOverlays(enabled, overlayClock), radarTiles, selectedId, visible: enabled.filter((id) => mapLayer(id).kind === "view" || status[id] === "ready" || status[id] === "stale") },
+    [enabled, features, overlayClock, radarTiles, result, selectedId, status, trafficFlow],
   );
 
   const freshness = useMemo(() => {

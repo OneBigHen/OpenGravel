@@ -59,7 +59,8 @@ import { solarPositionAt, type SolarPosition } from "@/application/map/solar-pos
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 import { FLYOVER_PITCH, FLYOVER_ZOOM, flyoverDurationMs, flyoverFrame, flyoverPath, turnToward } from "@/application/map/flyover";
-import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, USGS_TOPO_SOURCE_ID, infoFeatureCollection } from "./info-layers";
+import { RASTER_OVERLAY_IDS, type MapLayerId, type RasterOverlay } from "@/application/map-layers";
+import { INFO_HIT_LAYERS, INFO_LAYER_IDS, TRAFFIC_FLOW_SOURCE_ID, infoFeatureCollection, rasterOverlayId } from "./info-layers";
 import {
   LONG_PRESS_MS,
   TAP_MAX_MS,
@@ -1946,24 +1947,44 @@ export async function createMapLibreHost(
     }
   }
 
-  /** USGS topographic tiles, under the labels like the other rasters; hidden, not removed, when off. */
-  function syncUsgsTopo(map: MapLibreMap, tiles: string | null): void {
-    try {
-      if (tiles === null) {
-        if (map.getLayer(USGS_TOPO_SOURCE_ID) !== undefined) map.setLayoutProperty?.(USGS_TOPO_SOURCE_ID, "visibility", "none");
-        return;
+  /** The picture layers, under the ride and the labels, each over the one before it; hidden, not removed, when off. */
+  const overlayDrawn = new WeakMap<MapLibreMap, Map<string, string>>();
+  function syncRasterOverlays(map: MapLibreMap, overlays: readonly RasterOverlay[]): void {
+    const drawn = overlayDrawn.get(map) ?? new Map<string, string>();
+    overlayDrawn.set(map, drawn);
+    for (const layerId of [...RASTER_OVERLAY_IDS].reverse()) {
+      const id = rasterOverlayId(layerId);
+      const overlay = overlays.find((entry) => entry.layerId === layerId);
+      try {
+        if (overlay === undefined) {
+          if (map.getLayer(id) !== undefined) map.setLayoutProperty?.(id, "visibility", "none");
+          continue;
+        }
+        const source = map.getSource(id);
+        if (source === undefined) {
+          map.addSource(id, { type: "raster", tiles: [overlay.tiles], tileSize: overlay.tileSize, minzoom: 4, maxzoom: overlay.maxZoom, attribution: overlay.attribution });
+        } else if (drawn.get(id) !== overlay.tiles) (source as { setTiles?: (tiles: string[]) => void }).setTiles?.([overlay.tiles]);
+        drawn.set(id, overlay.tiles);
+        if (map.getLayer(id) === undefined) {
+          const layers = map.getStyle?.()?.layers ?? [];
+          // Those drawn over this one are already in: it goes beneath the lowest of them, which is last in the list walked backwards.
+          const above = RASTER_OVERLAY_IDS.slice(RASTER_OVERLAY_IDS.indexOf(layerId) + 1).map(rasterOverlayId).find((other) => map.getLayer(other) !== undefined);
+          const below = RASTER_OVERLAY_IDS.slice(0, RASTER_OVERLAY_IDS.indexOf(layerId)).map(rasterOverlayId);
+          const under = Math.max(...below.map((other) => layers.findIndex((layer) => layer.id === other)), -1);
+          map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": overlay.opacity } },
+            above ?? (under >= 0 ? layers[under + 1]?.id : belowOverlay(map, layers.find((layer) => layer.type === "symbol")?.id)));
+        }
+        map.setLayoutProperty?.(id, "visibility", "visible");
+      } catch {
+        recordError({ kind: "source", detail: id });
       }
-      if (map.getSource(USGS_TOPO_SOURCE_ID) === undefined) {
-        map.addSource(USGS_TOPO_SOURCE_ID, { type: "raster", tiles: [tiles], tileSize: 256, minzoom: 4, maxzoom: 16, attribution: "Map © USGS The National Map" });
-      }
-      if (map.getLayer(USGS_TOPO_SOURCE_ID) === undefined) {
-        const firstLabel = map.getStyle?.()?.layers?.find((layer) => layer.type === "symbol")?.id;
-        map.addLayer({ id: USGS_TOPO_SOURCE_ID, type: "raster", source: USGS_TOPO_SOURCE_ID, paint: { "raster-opacity": 0.92 } }, belowOverlay(map, firstLabel));
-      }
-      map.setLayoutProperty?.(USGS_TOPO_SOURCE_ID, "visibility", "visible");
-    } catch {
-      recordError({ kind: "source", detail: USGS_TOPO_SOURCE_ID });
     }
+  }
+
+  /** The picture layer a renderer event is about, or `null`. */
+  function overlayOf(payload: unknown): MapLayerId | null {
+    const event = payload as { sourceId?: string; tile?: unknown } | null | undefined;
+    return event?.tile === undefined ? null : RASTER_OVERLAY_IDS.find((layerId) => rasterOverlayId(layerId) === event.sourceId) ?? null;
   }
 
   /**
@@ -2463,7 +2484,7 @@ export async function createMapLibreHost(
     // A ride that starts or ends changes the mark without a new fix.
     if (plan.riderPosition || arrowOverMap(scene) !== (puckStep !== null)) syncPuck(current, scene);
     syncTrafficFlow(current.map, scene.infoLayers?.trafficFlowTiles ?? null);
-    syncUsgsTopo(current.map, scene.infoLayers?.usgsTopoTiles ?? null);
+    syncRasterOverlays(current.map, scene.infoLayers?.overlays ?? []);
     syncRadarTiles(current.map, scene.infoLayers?.radarTiles ?? null);
     syncLayerRasters(current.map, scene);
     syncWindDrift(current.map, scene);
@@ -3508,6 +3529,8 @@ export async function createMapLibreHost(
     // is never re-armed, which is what keeps a slow-but-working load from being
     // declared failed.
     clearWatchdog(current);
+    const pictured = overlayOf(payload);
+    if (pictured !== null) reportLayer(pictured, "ready");
     // Tiles are arriving, so the link works after all. Our own layers prove
     // nothing: the rider's own dot updates every second with no signal at all.
     if (isHostedTile(payload)) signalWatch.tileArrived(hostedTileOf(payload));
@@ -3731,6 +3754,9 @@ export async function createMapLibreHost(
   function onMapError(payload: unknown): void {
     if (disposed) return;
     if ((payload as { sourceId?: string } | null)?.sourceId === TERRAIN_SOURCE_ID) reportTerrain("unavailable");
+    // A picture that didn't come is not an empty one: "no lightning" has to be told from "couldn't load".
+    const pictured = overlayOf(payload);
+    if (pictured !== null) reportLayer(pictured, "unavailable");
     const error = classifyMapError(payload);
     if (error === null) return;
     if (activeBasemap === "mapbox" && isMapboxRefusal(payload)) {
