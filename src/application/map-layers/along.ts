@@ -71,11 +71,24 @@ export function sampleLine(line: readonly LngLat[], spacingMeters: number, maxSa
   return samples;
 }
 
-interface PlaceOnLine { readonly alongMeters: number; readonly offMeters: number }
+export interface PlaceOnLine { readonly alongMeters: number; readonly offMeters: number }
+
+/** How long each leg of a line is. Every place measured along the same line shares it. */
+const lineLegs = new WeakMap<readonly LngLat[], readonly number[]>();
+
+function legsOf(line: readonly LngLat[]): readonly number[] {
+  let legs = lineLegs.get(line);
+  if (legs === undefined || legs.length !== line.length) {
+    legs = line.map((point, index) => (index === 0 ? 0 : haversineMeters(line[index - 1]!, point)));
+    lineLegs.set(line, legs);
+  }
+  return legs;
+}
 
 /** The nearest spot of each leg of the line to a point, in riding order. */
 function feetAlong(line: readonly LngLat[], point: LngLat): PlaceOnLine[] {
   const feet: PlaceOnLine[] = [];
+  const legs = legsOf(line);
   let walked = 0;
   const cosLat = Math.cos(radians(point[1]));
   for (let index = 1; index < line.length; index += 1) {
@@ -91,7 +104,7 @@ function feetAlong(line: readonly LngLat[], point: LngLat): PlaceOnLine[] {
     const lengthSquared = dx * dx + dy * dy;
     const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSquared));
     const foot: LngLat = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    const segment = haversineMeters(a, b);
+    const segment = legs[index]!;
     feet.push({ alongMeters: walked + segment * t, offMeters: haversineMeters(foot, point) });
     walked += segment;
   }
@@ -148,9 +161,18 @@ export function riderAlong(line: readonly LngLat[], position: LngLat, matchedMet
   return passesAlong(line, position, SAME_ROAD_METERS)[0]?.alongMeters ?? 0;
 }
 
+/** Every time the ride goes by a place. It reads the whole line, and only a new line changes the answer. */
+export function stopPassesAlong(line: readonly LngLat[], place: LngLat): readonly PlaceOnLine[] {
+  return passesAlong(line, place, SAME_STOP_METERS);
+}
+
 /** The next time the ride goes by a place from `fromMeters` on, or its nearest spot when it is all behind. */
 export function nextPassAlong(line: readonly LngLat[], place: LngLat, fromMeters: number): PlaceOnLine {
-  const passes = passesAlong(line, place, SAME_STOP_METERS);
+  return nextPassOf(stopPassesAlong(line, place), fromMeters);
+}
+
+/** {@link nextPassAlong} for passes already measured. */
+export function nextPassOf(passes: readonly PlaceOnLine[], fromMeters: number): PlaceOnLine {
   return passes.find((pass) => pass.alongMeters >= fromMeters) ?? nearestOf(passes);
 }
 
