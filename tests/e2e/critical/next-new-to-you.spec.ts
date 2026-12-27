@@ -50,7 +50,7 @@ async function openOnLoop(page: Page): Promise<RoutePlanRequestBody[]> {
   });
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation(RIDER);
-  await page.goto("/?ui=next");
+  await page.goto("/");
   await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
   await expect(page.getByTestId("next-ride-card").first()).toBeVisible({ timeout: 20_000 });
   return asks;

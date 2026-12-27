@@ -107,7 +107,7 @@ for (const size of [
   test(`a planned route names and draws its great roads at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.clock.setFixedTime(new Date("2026-10-28T16:00:00Z"));
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
     await planAlongTheLibrary(page);

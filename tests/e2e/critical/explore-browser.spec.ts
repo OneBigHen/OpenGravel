@@ -55,7 +55,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(page.getByRole("combobox", { name: "PA riding area" })).toHaveValue("eastern-pa");
     await page.getByRole("button", { name: /^Show \d+ routes$/ }).click();
     await page.getByRole("button", { name: "Expand map" }).click();
-    const dialog = page.getByRole("dialog", { name: "Explore route map" });
+    const dialog = page.getByRole("dialog", { name: "Library map" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId("planner-map")).toHaveAttribute("data-map-load", "ready");
     await expect(dialog.getByTestId("planner-map")).toHaveAttribute("data-map-painted", "true");

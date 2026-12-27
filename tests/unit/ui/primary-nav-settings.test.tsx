@@ -6,13 +6,11 @@ import { PrimaryNav } from "@/ui/nav/PrimaryNav";
 afterEach(() => cleanup());
 
 describe("shared navigation settings link", () => {
-  it("shows Settings as a secondary destination", () => {
+  it("keeps Settings out of the tab bar", () => {
     render(<PrimaryNav current="/settings" />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(nav.querySelectorAll("a")).toHaveLength(3);
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
-    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("aria-current", "page");
-    expect(nav).not.toContainElement(screen.getByRole("link", { name: "Settings" }));
+    expect([...nav.querySelectorAll("a")].map((link) => link.textContent)).toEqual(["Ride", "Library"]);
+    expect(nav.querySelector("[aria-current]")).toBeNull();
   });
 });
 

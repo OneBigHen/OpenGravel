@@ -9,7 +9,6 @@ import { creditWord, qualityAndType, statesWord } from "@/application/route-libr
 import type { IndexRow } from "@/application/route-library/types";
 import { LibraryRows, ShapeThumb } from "@/ui/explore/RoutesList";
 import { rowLengthText } from "@/ui/explore/RoutesMapCard";
-import { useUiLayout } from "@/ui/stores/ui-layout";
 
 /** What a tap on a home section narrows the library to. */
 export interface Narrow {
@@ -78,9 +77,7 @@ export function RoutesHome({ rows, sources, origin, onNarrow, onLocate, location
     const found = ridesNear(rows, origin);
     return found.radiusMiles === null ? found : { ...found, rows: worthTheTrip(found.rows, origin) };
   }, [rows, origin]);
-  // The redesign has "Near you this weekend" right above, so this section says what is different about it.
-  const next = useUiLayout() === "next";
-  const nearTitle = !next ? "Near you" : near?.radiusMiles == null ? "Nearest rides" : `Best within ${near.radiusMiles} mi`;
+  const nearTitle = near?.radiusMiles == null ? "Nearest rides" : `Best within ${near.radiusMiles} mi`;
   const standouts = useMemo(() => sortBest(rows.filter((row) => row.q >= 5), origin), [rows, origin]);
   // The three rides just shown as near are not shown again as standouts.
   const firstStandouts = useMemo(() => {

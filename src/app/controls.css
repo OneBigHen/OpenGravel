@@ -103,12 +103,10 @@
 /* A chosen option: neutral with a ring; green is only the action (DESIGN.md 2026-11-10). */
 .og-ride-interest__filter[aria-pressed="true"],
 .og-ride .og-places-control__option[aria-pressed="true"],
-.og-rides__segment[aria-pressed="true"],
 .og-layers__option[aria-pressed="true"],
 .og-style__chip input:checked + span,
 .og-phone-style__chip input:checked + span,
 .og-settings__segment[aria-checked="true"],
-.og-explore__lens > [role="tab"][aria-selected="true"],
 .og-explore__quick-chip:is([aria-pressed="true"], [data-filter="on"]),
 .og-places-overlay--planner .og-places-control__option[aria-pressed="true"],
 .og-search-chips button[aria-pressed="true"] {

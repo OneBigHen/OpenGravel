@@ -34,7 +34,7 @@ vi.mock("next/navigation", () => ({
  * routing or session behaviour (that is the workspace's own suite).
  */
 describe("application shell", () => {
-  it("renders the planner workspace without any legacy planner import", async () => {
+  it("opens on the home, with one box to ask for a ride", async () => {
     render(<Home />);
 
     expect(
@@ -42,8 +42,7 @@ describe("application shell", () => {
       await screen.findByRole("heading", { name: "OpenGravel" }, { timeout: 10_000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText("Find the ride worth taking.")).not.toBeInTheDocument();
-    expect(screen.getByTestId("planner-map")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create ride" })).toBeInTheDocument();
+    expect(await screen.findByTestId("next-planner")).toBeInTheDocument();
   });
 });
 

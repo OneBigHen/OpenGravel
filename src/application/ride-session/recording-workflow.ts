@@ -321,7 +321,7 @@ export function createRideRecordingWorkflow(
           outcome: "saved-pending-session",
           ride: savedRide,
           summary: savedSummary,
-          message: "Saved to My rides. Open the ride again to finish recovering it.",
+          message: "Saved to your Library. Open the ride again to finish recovering it.",
         };
       }
       if (!libraryCommitted && recording.snapshot().summary.pointCount < 2) {
@@ -382,7 +382,7 @@ export function createRideRecordingWorkflow(
         });
       } catch {
         await pauseForRecovery(at);
-        return { outcome: "failed", message: "The trace is sealed, but it could not be saved to My rides. Retry to keep the trace." };
+        return { outcome: "failed", message: "The trace is sealed, but it could not be saved to your Library. Retry to keep the trace." };
       }
       libraryCommitted = true;
       savedRide = ride;
@@ -395,7 +395,7 @@ export function createRideRecordingWorkflow(
           outcome: "saved-pending-cleanup",
           ride,
           summary: sealed.summary,
-          message: "Saved to My rides. The source trace is still stored; finish again to retry cleanup.",
+          message: "Saved to your Library. The source trace is still stored; finish again to retry cleanup.",
         };
       }
       sourceDeleted = true;
@@ -404,7 +404,7 @@ export function createRideRecordingWorkflow(
           outcome: "saved-pending-session",
           ride,
           summary: sealed.summary,
-          message: "Saved to My rides. The ride finishes recovering when you open it again.",
+          message: "Saved to your Library. The ride finishes recovering when you open it again.",
         };
       }
       return { outcome: "finished", ride, summary: sealed.summary };

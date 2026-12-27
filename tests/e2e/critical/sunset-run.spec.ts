@@ -36,7 +36,7 @@ test("Ride out for a sunset: when to leave, the sky, and a happy hour after", as
   await page.clock.setFixedTime(NOW);
   await page.route("**/api/places/runs?kind=sunset*", (route) => route.fulfill({ json: SUNSET }));
   await page.route("**/api/places/runs?kind=happy-hour*", (route) => route.fulfill({ json: HAPPY }));
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await searchHydrated(page);
   await page.getByTestId("top-place-search").click();
@@ -73,7 +73,7 @@ test("a sunset asked for before the phone knows where it is waits for that, and 
   }, RIDER);
   const asked: string[] = [];
   await page.route("**/api/places/runs?*", (route) => { asked.push(route.request().url()); return route.fulfill({ json: route.request().url().includes("kind=sunset") ? SUNSET : HAPPY }); });
-  await page.goto("/");
+  await page.goto("/?edit");
   await searchHydrated(page);
   await page.getByTestId("top-place-search").click();
   await page.getByTestId("food-run-toggle").click();
@@ -103,7 +103,7 @@ test("A grey sunset offers the clearer one this week, a tap away", async ({ page
     return route.fulfill({ json: route.request().url().includes("nth=2") ? thursday : { ...SUNSET, nth: 0, sky: grey, outlook } });
   });
   await page.route("**/api/places/runs?kind=happy-hour*", (route) => route.fulfill({ json: HAPPY }));
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await searchHydrated(page);
   await page.getByTestId("top-place-search").click();
@@ -127,7 +127,7 @@ test("Make an evening of it: the overlook by the settle time, the show, then the
   await page.clock.setFixedTime(NOW);
   await page.route("**/api/places/runs?kind=sunset*", (route) => route.fulfill({ json: SUNSET }));
   await page.route("**/api/places/runs?kind=happy-hour*", (route) => route.fulfill({ json: HAPPY }));
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await searchHydrated(page);
   await page.getByTestId("top-place-search").click();

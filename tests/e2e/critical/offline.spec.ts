@@ -9,7 +9,7 @@ test("empty caches never claim offline-ready network capabilities", async ({ pag
     if (message.type() === "error") consoleErrors.push(message.text());
   });
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await directionsTo(page);

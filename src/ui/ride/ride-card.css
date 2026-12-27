@@ -81,7 +81,6 @@
 .og-ride__sheet:has(.og-ride-card) { max-height: calc(100dvh - var(--og-safe-top) - max(var(--og-ride-gap), var(--og-safe-bottom)) - var(--og-ride-strip-live-h) - 20px); }
 .og-ride__sheet .og-ride-card__plate > svg { max-height: clamp(88px, 100dvh - 480px, 210px); }
 .og-ride__sheet .og-ride-card__plate header, .og-ride__sheet .og-ride-card__plate footer { padding-block: clamp(4px, 5dvh - 24px, 10px); }
-.og-recap-open { display: flex; align-items: center; justify-content: center; width: 100%; gap: var(--og-space-2); margin-top: var(--og-space-2); min-height: 44px; }
 dialog.og-rides__card {
   margin: auto;
   width: min(440px, calc(100% - 16px));

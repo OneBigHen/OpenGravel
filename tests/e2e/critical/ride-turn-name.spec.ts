@@ -15,6 +15,8 @@ import { rideMapReady, startRide } from "./ride-focus-helpers";
  */
 
 const LONG_STREET = "West Monument Avenue";
+/** As the sign says it: the last word is shortened, never cut. */
+const SHOWN = "West Monument Ave";
 const VIEWPORT = { width: 390, height: 844 } as const;
 
 test.use({ viewport: VIEWPORT, hasTouch: true });
@@ -42,7 +44,7 @@ async function expectWholeStreet(page: Page, testInfo: TestInfo, width: number):
   const card = page.getByTestId("ride-maneuver");
   await expect(card).toBeVisible();
   const road = page.getByTestId("ride-maneuver-road");
-  await expect(road).toContainText(LONG_STREET);
+  await expect(road).toContainText(SHOWN);
 
   const seen = await card.evaluate((element) => {
     const action = element.querySelector(".og-ride__maneuver-action");
@@ -64,7 +66,7 @@ async function expectWholeStreet(page: Page, testInfo: TestInfo, width: number):
 
   // The name is there whole — no ellipsis, no clipped overflow — and nothing is
   // drawn over it where the rider reads it.
-  expect(seen.text).toContain(LONG_STREET);
+  expect(seen.text).toContain(SHOWN);
   expect(seen.text).not.toContain("…");
   expect(seen.scrollWidth).toBeLessThanOrEqual(seen.clientWidth + 1);
   expect(seen.left).toBeGreaterThanOrEqual(0);
@@ -101,6 +103,6 @@ test("a long street name is shown whole on the turn card, at 390 and at 320 (OG-
 
   await page.setViewportSize({ width: 320, height: 568 });
   // The card re-lays out on the resize; assert against the same instruction.
-  await expect(page.getByTestId("ride-maneuver-road")).toContainText(LONG_STREET);
+  await expect(page.getByTestId("ride-maneuver-road")).toContainText(SHOWN);
   await expectWholeStreet(page, testInfo, 320);
 });

@@ -9,11 +9,9 @@ import { awayWords } from "@/application/route-library/discover";
 import { creditWord, qualityAndType, statesWord } from "@/application/route-library/row-words";
 import { FLAG, type IndexRow } from "@/application/route-library/types";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
-import { rowLengthText } from "@/ui/explore/RoutesMapCard";
 import { useLibraryRoadNews } from "@/ui/explore/library-road-news";
 import { rememberListPosition } from "@/ui/explore/list-position";
 import { RowMiles } from "@/ui/next/LibraryTabs";
-import { useUiLayout } from "@/ui/stores/ui-layout";
 
 /** Rides shown before "Show more". */
 export const LIBRARY_PAGE = 30;
@@ -55,13 +53,10 @@ export function ShapeThumb({ card, name, className, square = false }: { readonly
 }
 
 function LibraryRow({ row, sources, origin }: { readonly row: IndexRow; readonly sources: readonly string[]; readonly origin: readonly [number, number] | undefined }) {
-  const next = useUiLayout() === "next";
-  // The redesign lines miles and time up on the right instead.
-  const length = next ? null : rowLengthText(row);
   const credit = creditWord(row, sources);
   const away = awayWords(row, origin);
   const news = useLibraryRoadNews(row.id);
-  const awayWord = away === null ? null : <span className={next ? "og-explore-card__fact" : undefined} data-testid="library-away">{away}</span>;
+  const awayWord = away === null ? null : <span className="og-explore-card__fact" data-testid="library-away">{away}</span>;
   return (
     <li className="og-explore-card og-explore-card--ride og-routes__row" data-testid="library-row">
       <Link
@@ -72,24 +67,22 @@ function LibraryRow({ row, sources, origin }: { readonly row: IndexRow; readonly
           rememberListPosition(window.scrollY, Date.now(), { routeId: row.id, search: window.location.search });
         }}
       >
-        <ShapeThumb card={row.c} name={row.n} className="og-explore-card__preview" square={next} />
+        <ShapeThumb card={row.c} name={row.n} className="og-explore-card__preview" square />
         <span className="og-explore-card__body">
           <strong className="og-explore-card__title">{row.n}</strong>
           <span className="og-explore-card__facts">
             <span className="og-explore-card__fact">{qualityAndType(row)}</span>
-            {length === null ? null : <span className="og-explore-card__fact">{length}</span>}
-            {next ? awayWord : null}
+            {awayWord}
           </span>
-          {next && news !== null ? <span className="og-library-news" data-testid="row-road-news">{news}</span> : null}
+          {news !== null ? <span className="og-library-news" data-testid="row-road-news">{news}</span> : null}
           <span className="og-explore-card__credit">
             <span>{statesWord(row.st)}</span>
-            {next ? null : awayWord}
             {(row.f & FLAG.merged) === 0 ? null : <span data-testid="library-also-on">Also on other sites</span>}
             {row.p === null ? <span>Not on the map yet</span> : null}
             {credit === null ? null : <span className="og-explore-card__byline">{credit}</span>}
           </span>
         </span>
-        {next ? <RowMiles meters={row.mi === null ? null : row.mi * 1609.344} timed /> : null}
+        <RowMiles meters={row.mi === null ? null : row.mi * 1609.344} timed />
       </Link>
     </li>
   );

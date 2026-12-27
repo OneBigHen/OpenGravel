@@ -35,7 +35,7 @@ test("browser Spotify: the ride shows what is playing and its controls reach Spo
     }
     await route.fulfill({ json: connected() });
   });
-  await page.goto("/");
+  await page.goto("/?edit");
   await chooseUnplannedRide(page, "just-ride");
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
 
@@ -103,7 +103,7 @@ test("a full-page Spotify sign-in from Settings restores the same recording paus
     // redirect-chain requests are not routed again by Playwright.
     await route.fulfill({ contentType: "text/html", body: '<script>location.assign("https://accounts.spotify.com/authorize?fixture=consent")</script>' });
   });
-  await page.goto("/");
+  await page.goto("/?edit");
   const origin = new URL(page.url()).origin;
   // Keep the origin fixed across the external provider navigation.
   await page.route("https://accounts.spotify.com/authorize?fixture=consent", async (route) => {

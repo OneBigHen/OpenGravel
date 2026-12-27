@@ -18,7 +18,7 @@ const STOP: Coordinate = { lon: -75.442, lat: 40.141 };
 for (const size of PHONE_SIZES) {
   test(`Edit keeps the route on the visible map and counts its stops honestly (${size.width}x${size.height})`, async ({ page }) => {
     await page.setViewportSize(size);
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
     await directionsTo(page);

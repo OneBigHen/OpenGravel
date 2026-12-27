@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { openRideDetails } from "./ride-page-helpers";
+
 // The server reads this path (playwright.config.ts); the fixture pack is copied in for this spec only.
 const PACK = join(tmpdir(), "og-route-library-e2e", "pack.sqlite");
 test.beforeAll(() => {
@@ -34,6 +36,7 @@ for (const size of [
     await expect(page).toHaveURL(new RegExp(`/explore/${CARD_ID}$`));
     await expect(page.getByRole("heading", { name: "PA 231: Prosperity to Avella" })).toBeVisible();
 
+    await openRideDetails(page);
     const credit = page.getByTestId("ride-credit");
     await expect(credit).toContainText("Route by PenDutch");
     await expect(credit.getByRole("link", { name: /BestBikingRoads/ })).toHaveAttribute("href", /bestbikingroads\.com/);

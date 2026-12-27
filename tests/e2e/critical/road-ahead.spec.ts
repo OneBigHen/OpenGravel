@@ -79,7 +79,7 @@ test("a closure ahead is said with the way around it, and that way is taken with
     } });
   });
 
-  await page.goto("/?ui=next");
+  await page.goto("/");
   await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
   await page.getByTestId("start-ride").click();
   await expect(page).toHaveURL(/\/ride$/);

@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** Sharing on the redesign (`/?ui=next`): one tap from the home to a link, and the page a friend opens. */
+/** Sharing on the redesign (`/`): one tap from the home to a link, and the page a friend opens. */
 
 const RIDER = { latitude: 40.1385, longitude: -75.4385 };
 
 async function openPanel(page: Page): Promise<void> {
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation(RIDER);
-  await page.goto("/?ui=next");
+  await page.goto("/");
   await expect(page.getByTestId("next-share")).toBeEnabled({ timeout: 20_000 });
   await page.getByTestId("next-share").click();
   await expect(page.getByTestId("next-share-panel")).toBeVisible();
@@ -42,7 +42,7 @@ test.describe("sharing a ride on the redesign", () => {
       await expect(theirs.getByRole("heading", { name: "Sunday with Sam" })).toBeVisible();
       await expect(theirs).toHaveTitle(/^Sunday with Sam · .+ · OpenGravel$/);
       // The same link in the redesign: one map, one sheet, one button that opens it on the home.
-      await theirs.goto(`${first!}?ui=next`);
+      await theirs.goto(`${first!}`);
       await expect(theirs.getByTestId("ride-page")).toBeVisible();
       await expect(theirs.getByRole("heading", { name: "Sunday with Sam" })).toBeVisible();
       await expect(theirs.getByText("Exact road blurred")).toBeVisible();

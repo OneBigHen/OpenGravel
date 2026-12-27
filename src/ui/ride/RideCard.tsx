@@ -41,7 +41,6 @@ export interface RideCardProps {
   /** "Export GPX" for the line on this card; absent hides the button. */
   readonly onGpx?: () => void;
   /** A quiet way back to the planner, on the surface that ended the ride. */
-  readonly exitHref?: string;
   /** The part of this ride worth riding again; absent where there is nothing to keep it with. */
   readonly miles?: MilesPort | undefined;
   readonly className?: string;
@@ -63,7 +62,6 @@ export function RideCard({
   onDone,
   doneLabel = "Done",
   onGpx,
-  exitHref,
   miles,
   className,
 }: RideCardProps) {
@@ -154,11 +152,6 @@ export function RideCard({
       </div>
       {shareMessage === null ? null : (
         <p className="og-ride-card__message" role="alert" data-testid="ride-card-message">{shareMessage}</p>
-      )}
-      {exitHref === undefined ? null : (
-        <a className="og-ride__action og-ride__action--link" data-testid="ride-exit" href={exitHref}>
-          Back to the planner
-        </a>
       )}
     </section>
   );

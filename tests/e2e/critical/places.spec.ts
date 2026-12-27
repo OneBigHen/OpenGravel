@@ -70,7 +70,7 @@ function waitForSamplePlaceAnswer(page: Page) {
 }
 
 async function planFixtureRide(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", START_COORDINATE);

@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
     }));
     await route.fulfill({ response, json: body });
   });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await directionsTo(page);

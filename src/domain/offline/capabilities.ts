@@ -388,8 +388,8 @@ export function buildCapabilityMatrix(facts: OfflineRuntimeFacts): CapabilityMat
       "You'll need a connection to reroute this ride; its offline data is not saved on this device yet.",
     ),
     "explore.browse": combineCapabilityStates(
-      [shell, freshness(facts.caches.exploreCatalog, facts.now, "Explore data")],
-      "You'll need a connection to browse Explore.",
+      [shell, freshness(facts.caches.exploreCatalog, facts.now, "Library data")],
+      "You'll need a connection to browse the Library.",
     ),
     "library.read": localState(facts.local.library),
     "weather.live": liveProviderState(facts.providers.weather, "Live weather"),

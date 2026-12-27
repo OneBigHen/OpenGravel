@@ -21,7 +21,7 @@ describe("a row in the redesign's Library", () => {
     ["Surface mostly unknown", "3 mi away · Surface mostly unknown · 6.8 mi curves"],
     [undefined, "3 mi away · 6.8 mi curves"],
   ])("says gravel before curves and never drops what is unknown: %s", (surface, words) => {
-    render(<RideCardFacts entry={entry(surface)} className="x" row away="3 mi away" />);
+    render(<RideCardFacts entry={entry(surface)} className="x" away="3 mi away" />);
     expect(screen.getByTestId("ride-card-facts").textContent?.replaceAll("\u00a0", " ")).toBe(words);
   });
 

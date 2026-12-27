@@ -54,33 +54,6 @@
   letter-spacing: -0.02em;
 }
 
-.og-explore__lens {
-  display: inline-flex;
-  flex: none;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--og-radius-pill);
-  border: 1px solid var(--og-glass-edge);
-  background: var(--og-glass);
-  box-shadow: var(--og-glass-highlight);
-}
-
-.og-explore__lens > [role="tab"] {
-  min-width: 80px;
-  min-height: var(--og-touch);
-  padding: 0 var(--og-space-4);
-  border: 0;
-  border-radius: var(--og-radius-pill);
-  background: transparent;
-  color: var(--og-ink-2);
-  font: inherit;
-  font-size: var(--og-text-meta);
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: none;
-  cursor: pointer;
-}
-
 /* Toolbar: search, then the quick chips (Filters is the last chip). */
 .og-explore__toolbar {
   display: grid;
@@ -675,12 +648,6 @@
   min-height: 0;
 }
 
-.og-route-detail__map .og-explore-map {
-  position: relative;
-  height: clamp(260px, 40vh, 520px);
-  border-radius: inherit;
-}
-
 /* Tablet and up: the toolbar is one card; filters open as a popover. */
 @media (min-width: 761px) {
   .og-explore__split {
@@ -819,8 +786,6 @@
     gap: var(--og-space-2);
   }
 
-  .og-explore__lens > [role="tab"] { min-width: 64px; padding-inline: var(--og-space-3); }
-
   .og-explore__heading .og-eyebrow,
   .og-explore-card__region {
     display: none;
@@ -876,11 +841,6 @@
   .og-explore-map {
     height: 300px;
   }
-
-  .og-route-detail .og-route-detail__map .og-explore-map {
-    height: 44vh;
-    min-height: 260px;
-  }
 }
 
 @media (max-width: 1180px) and (min-height: 501px) {
@@ -903,10 +863,6 @@
 @media (max-width: 360px) {
   /* The title, the Ride / Things switch and the menu button have to fit 288px of a 320px phone. */
   .og-explore__heading-row { gap: var(--og-space-2); }
-  .og-explore__lens > [role="tab"] {
-    min-width: 56px;
-    padding-inline: var(--og-space-2);
-  }
 
   .og-explore-card__link {
     grid-template-columns: 80px minmax(0, 1fr);
@@ -968,6 +924,5 @@
 
 @media (max-width: 360px) { /* QA-02: "Explore" stays whole at the shared title size */
   .og-explore__heading-row { gap: var(--og-space-2); }
-  .og-explore__lens > [role="tab"] { min-width: 56px; padding-inline: var(--og-space-2); }
 }
 .og-explore-card__fact + .og-explore-card__fact::before { content: " · "; color: var(--og-ink-2); }

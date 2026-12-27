@@ -63,7 +63,6 @@ import { createPublishedShareRepository } from "@/infrastructure/storage/publish
 import type { AdvisorProposalClient } from "@/application/advisor/ports/advisor-proposal-client";
 import { useActivityMode } from "@/ui/stores/activity-mode";
 import { useDrawFromHome } from "@/ui/next/useDrawFromHome";
-import { useUiLayout } from "@/ui/stores/ui-layout";
 import { RideAdvisorProvider, type AdvisorAppliedNext } from "@/ui/planner/RideAdvisor";
 import { isPlanningInFlight, nextPlacementTarget } from "@/application/planner/planner-view-model";
 import { askOncePerLine, createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
@@ -460,11 +459,17 @@ export function PlannerClient({
   // The home. Hikes stay on the planner before it, and so
   // does anything the new home hands over (stops, drawing) until the rider is done.
   const hiking = useActivityMode() === "hike";
-  const next = useUiLayout() === "next" && !hiking;
-  const [editing, setEditing] = useState(false);
+  const next = !hiking;
+  const [editing, setPlannerUp] = useState(false);
   // The home stays up until the planner is really here: with no signal on a first visit it may not come.
   const [noPlanner, setNoPlanner] = useState(false);
-  const edit = useCallback((): void => { setNoPlanner(false); loadWorkspace().then(() => setEditing(true), () => setNoPlanner(true)); }, []);
+  const setEditing = useCallback((on: boolean): void => { setPlannerUp(on); if (!on) keepPlannerAddress(false); }, []);
+  // The planner has an address, so a page the phone closed or reloaded mid-change comes back to the same place.
+  const edit = useCallback((): void => {
+    setNoPlanner(false);
+    loadWorkspace().then(() => { setPlannerUp(true); keepPlannerAddress(true); }, () => setNoPlanner(true));
+  }, []);
+  useEffect(() => { if (new URLSearchParams(window.location.search).has(EDIT_PARAM)) queueMicrotask(edit); }, [edit]);
   const { draw, penOut } = useDrawFromHome({ rideDocumentStore, planningSessionStore, riding: rideInProgress, open: loadWorkspace, setEditing, onNoPlanner: setNoPlanner });
   // The old planner is a second away, not in everyone's first download; fetched once the home is up, so it is there with no signal too.
   useEffect(() => { const timer = window.setTimeout(() => { loadWorkspace().catch(() => undefined); }, 4_000); return () => window.clearTimeout(timer); }, []);
@@ -507,6 +512,17 @@ export function PlannerClient({
       </InstalledOfflineAreasProvider>
     </RideAdvisorProvider>
   );
+}
+
+/** `/?edit` opens the planner itself: stops, drawing, every setting. */
+const EDIT_PARAM = "edit";
+
+/** Puts the planner's address on this page, or takes it off, leaving the rest of the link alone. */
+function keepPlannerAddress(on: boolean): void {
+  const url = new URL(window.location.href);
+  if (url.pathname !== "/" || url.searchParams.has(EDIT_PARAM) === on) return;
+  if (on) url.searchParams.set(EDIT_PARAM, ""); else url.searchParams.delete(EDIT_PARAM);
+  window.history.replaceState(window.history.state, "", url);
 }
 
 /** The ride the planner is about to restore, from the cached pointer, if any. */

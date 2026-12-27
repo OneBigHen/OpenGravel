@@ -47,7 +47,7 @@ test.describe("drawing a route on a phone", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().grantPermissions(["geolocation"]);
     await page.context().setGeolocation(RIDER);
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
   });
 

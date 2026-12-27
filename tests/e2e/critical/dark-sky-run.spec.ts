@@ -41,7 +41,7 @@ test("Ride out for the stars: the moon, the sky, and the darkest overlook a ride
   test.setTimeout(60_000);
   await page.clock.setFixedTime(NOW);
   await page.route("**/api/places/runs?kind=dark-sky*", (route) => route.fulfill({ json: STARS }));
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await searchHydrated(page);
   await page.getByTestId("top-place-search").click();

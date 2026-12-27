@@ -27,7 +27,7 @@ function recordPlanBodies(page: Page): Posted[] {
 }
 
 async function planSameRide(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   // The planner reopens the ride just finished; close it and plan from the

@@ -20,7 +20,7 @@ test("another browser reads exact snapshot bytes and the owner reclaims revoke a
   // The raw payload is for tests and debugging, not the page a rider reads.
   await expect(sharedPage.getByTestId("public-share-payload")).toHaveText(serializeShareSnapshot(snapshot));
   expect(await (await reader.request.get(`${baseURL}/api/shares/resolve/${token}`)).text()).toBe(serializeShareSnapshot(snapshot));
-  await expect(sharedPage.getByTestId("shared-time")).toHaveText("30 min");
+  await expect(sharedPage.getByTestId("ride-page-numbers")).toContainText("30 min");
   await page.route("https://outside.test/message",route=>route.fulfill({contentType:"text/html",body:`<a href="${link}">Open copied ride</a>`}));
   await page.goto("https://outside.test/message");
   await page.getByRole("link",{name:"Open copied ride"}).click();

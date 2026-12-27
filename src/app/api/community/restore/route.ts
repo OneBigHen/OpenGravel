@@ -27,7 +27,7 @@ export function GET(request: Request): Response {
   const name = knownRouteName(link.id) ?? link.id;
   const hidden = sharedCommunityRouteStore().removal(link.id) !== null;
   if (!hidden) return page("Already live", `<p><b>${escapeHtml(name)}</b> is already visible.</p>`);
-  return page("Restore this route?", `<p><b>${escapeHtml(name)}</b> will appear on Explore again.</p><form method="post"><input type="hidden" name="id" value="${escapeHtml(link.id)}"><input type="hidden" name="at" value="${escapeHtml(link.at)}"><input type="hidden" name="sig" value="${escapeHtml(link.sig)}"><button style="font-size:1.1rem;padding:.7rem 1.2rem">Restore route</button></form>`);
+  return page("Restore this route?", `<p><b>${escapeHtml(name)}</b> will be in the Library again.</p><form method="post"><input type="hidden" name="id" value="${escapeHtml(link.id)}"><input type="hidden" name="at" value="${escapeHtml(link.at)}"><input type="hidden" name="sig" value="${escapeHtml(link.sig)}"><button style="font-size:1.1rem;padding:.7rem 1.2rem">Restore route</button></form>`);
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -37,5 +37,5 @@ export async function POST(request: Request): Promise<Response> {
   const link = params(url);
   if (link === null) return page("Link not valid", "<p>This restore link is not valid.</p>", 403);
   const restored = sharedCommunityRouteStore().restore(link.id, new Date().toISOString());
-  return page(restored ? "Restored" : "Already live", `<p>${restored ? "The route is back on Explore." : "That route was already visible."}</p>`);
+  return page(restored ? "Restored" : "Already live", `<p>${restored ? "The route is back in the Library." : "That route was already visible."}</p>`);
 }

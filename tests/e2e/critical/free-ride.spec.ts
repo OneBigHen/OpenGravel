@@ -14,7 +14,7 @@ test("Just ride enables suggestions and Head Home binds a fresh return to the se
   await expect(page.getByRole("status")).toContainText("saved as Home on this device");
 
   await context.setGeolocation(RIDE_START);
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await chooseUnplannedRide(page, "just-ride");

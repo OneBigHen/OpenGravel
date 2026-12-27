@@ -25,7 +25,7 @@ test("a Free Ride offer draws its route, skips left, and starts guidance on a ri
     } });
   });
   await page.route("**/api/catalog**", route => route.fulfill({ json: { routes: [] } }));
-  await page.goto("/");
+  await page.goto("/?edit");
   await chooseUnplannedRide(page, "just-ride");
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
   const offer = page.getByTestId("ride-offer");

@@ -11,7 +11,7 @@ async function openSearch(page: Page): Promise<void> {
 }
 
 test("the idle map has one front door, with a discoverable loop and free ride", async ({ page }, info) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   const search = page.getByPlaceholder("Search map");
   const choices = page.getByRole("region", { name: "Search and ride shortcuts" });
   await expect(search).toBeVisible();
@@ -33,7 +33,7 @@ test("the idle map has one front door, with a discoverable loop and free ride", 
 test("allowing location keeps the idle phone map free of a planner drawer", async ({ page }) => {
   await page.context().setGeolocation({ latitude: 40.8757, longitude: -75.7324 });
   await page.context().grantPermissions(["geolocation"]);
-  await page.goto("/");
+  await page.goto("/?edit");
   // The GPS-only start has arrived, not just the initial empty HTML.
   await expect(page.getByTestId("clear-ride")).toBeAttached();
   await expect(page.getByTestId("planner-sheet")).toBeHidden();
@@ -46,7 +46,7 @@ test("allowing location keeps the idle phone map free of a planner drawer", asyn
 test("typing a destination replaces discovery, and directions stays separate from start", async ({ page }) => {
   await page.context().setGeolocation({ latitude: 40.8757, longitude: -75.7324 });
   await page.context().grantPermissions(["geolocation"]);
-  await page.goto("/");
+  await page.goto("/?edit");
   const search = page.getByPlaceholder("Search map");
   await search.tap();
   await search.fill("Hawk Mountain Sanctuary");
@@ -57,11 +57,11 @@ test("typing a destination replaces discovery, and directions stays separate fro
   await expect(page.getByTestId("start-ride")).toBeHidden();
   await place.getByRole("button", { name: "Directions", exact: true }).tap();
   await expect(page.getByTestId("start-ride")).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/\?edit=?$/);
 });
 
 test("back from a place restores the destination search", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   const search = page.getByPlaceholder("Search map");
   await search.tap();
   await expect(page.getByRole("region", { name: "Search and ride shortcuts" })).toBeVisible();
@@ -77,7 +77,7 @@ test("back from a place restores the destination search", async ({ page }) => {
 test("a rider without a destination can preview a one-hour loop", async ({ page }, info) => {
   await page.context().setGeolocation({ latitude: 40.8757, longitude: -75.7324 });
   await page.context().grantPermissions(["geolocation"]);
-  await page.goto("/");
+  await page.goto("/?edit");
   const requests: Array<{ request: { requestId: string; discovery?: { targetMinutes: number } } }> = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/route-plan") requests.push(request.postDataJSON());
@@ -96,10 +96,10 @@ test("a rider without a destination can preview a one-hour loop", async ({ page 
 });
 
 
-test("Search leads to Explore and its Back link restores the rider's filter", async ({ page }, info) => {
-  await page.goto("/");
+test("Search leads to the Library and its Back link restores the rider's filter", async ({ page }, info) => {
+  await page.goto("/?edit");
   await openSearch(page);
-  await page.getByRole("region", { name: "Search and ride shortcuts" }).getByRole("link", { name: "Explore rides" }).tap();
+  await page.getByRole("region", { name: "Search and ride shortcuts" }).getByRole("link", { name: "Library" }).tap();
   const list = page.getByRole("list", { name: "Explore routes" });
   await expect(list).toBeVisible();
   const card = list.getByRole("link").first();
@@ -108,36 +108,36 @@ test("Search leads to Explore and its Back link restores the rider's filter", as
   await expect(page).toHaveURL(/search=/);
   const listUrl = page.url();
   await list.getByRole("link").filter({ hasText: name }).first().tap();
-  await expect(page.getByTestId("ride-this")).toBeVisible();
+  await expect(page.getByTestId("ride-page-start")).toBeVisible();
   await info.attach("Explore route briefing", { body: await page.screenshot(), contentType: "image/png" });
-  await page.getByRole("link", { name: "Back to Explore" }).tap();
+  await page.getByRole("link", { name: "Back to the Library" }).tap();
   await expect(page).toHaveURL(listUrl);
   await expect(page.getByRole("searchbox", { name: "Search routes" })).toHaveValue(name);
 });
 
-test("My rides uses the same preview, then starts only after confirmation", async ({ page }, info) => {
+test("a saved ride opens on the home, then starts only after confirmation", async ({ page }, info) => {
   await page.context().setGeolocation({ latitude: 40.8757, longitude: -75.7324 });
   await page.context().grantPermissions(["geolocation"]);
   await page.goto("/explore");
   const first = page.getByRole("list", { name: "Explore routes" }).getByRole("link").first();
   const name = (await first.locator(".og-explore-card__title").textContent())!.trim();
   await first.tap();
-  await page.getByRole("button", { name: "Save", exact: true }).tap();
-  await expect(page.getByRole("status").filter({ hasText: "Saved to My rides." })).toBeVisible();
-  await page.goto("/");
+  await page.getByTestId("ride-page-save").tap();
+  await expect(page.getByTestId("ride-page-save")).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/?edit");
   await openSearch(page);
-  await page.getByRole("region", { name: "Search and ride shortcuts" }).getByRole("link", { name: "My rides" }).tap();
+  await page.getByRole("region", { name: "Search and ride shortcuts" }).getByRole("link", { name: "Saved rides" }).tap();
   const ride = page.getByRole("button", { name: `Open ${name}`, exact: true });
   await expect(ride).toBeVisible();
-  await info.attach("Saved ride in My rides", { body: await page.screenshot(), contentType: "image/png" });
+  await info.attach("Saved ride in the Library", { body: await page.screenshot(), contentType: "image/png" });
   const routeRequests: string[] = [];
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/route-plan") routeRequests.push(request.url());
   });
   await ride.tap();
-  await expect(page.getByTestId("phone-destination")).toHaveText(name);
+  await expect(page.getByTestId("next-ride-lead")).toContainText(name, { timeout: 20_000 });
   await expect(page.getByTestId("start-ride")).toBeVisible();
   expect(routeRequests).toEqual([]);
   await expect(page).toHaveURL(/\/$/);
-  await info.attach("Saved geometry in the common planner", { body: await page.screenshot(), contentType: "image/png" });
+  await info.attach("Saved geometry on the home", { body: await page.screenshot(), contentType: "image/png" });
 });

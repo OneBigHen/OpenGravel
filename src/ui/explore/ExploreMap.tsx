@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { createPortal } from "react-dom";
 
-import type { MapInsets } from "@/application/map/insets";
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
 
 import type { CatalogEntry } from "@/application/explore/catalog";
@@ -28,12 +27,6 @@ export interface ExploreMapProps extends ExploreMapConfig {
   /** The card under the pointer or focus: its line is drawn as the chosen one. */
   readonly highlightedId: string | null;
   readonly onOpen: (entryId: string) => void;
-  /**
-   * A list needs to say how many rides it found and to fit them all again after
-   * a pan. One route's own page needs neither count nor plural: just the way
-   * back to its line.
-   */
-  readonly tools?: "count" | "recentre";
 }
 
 function lineOf(entry: CatalogEntry): readonly Coordinate[] {
@@ -64,52 +57,20 @@ function extentOf(entries: readonly CatalogEntry[]): MapExtent | null {
 }
 
 /**
- * Explore's map (UX rework phase 5): the routes in the list, drawn in the route
+ * The Library's map: the routes in the list, drawn in the route
  * colours, so a rider picks a ride by where it goes and not only by its name.
  * The card under the pointer is drawn as the chosen line, and tapping a line
  * opens that route. A read-only map: nothing here authors a ride.
  */
-/**
- * A ride's own page runs its map up under the iPhone's status bar and the back
- * button: fit the line below them (QA 2026-12-15, iOS app: the route and its
- * name were drawn under the clock and the camera notch). Measured from the
- * safe-area inset, so a browser without one fits as before.
- */
-let safeTopPx: number | null = null;
-
-/** The status bar / notch height, read once from `env(safe-area-inset-top)`. */
-function readSafeTop(): number {
-  if (safeTopPx !== null) return safeTopPx;
-  const probe = document.createElement("div");
-  probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)";
-  document.body.appendChild(probe);
-  safeTopPx = Number.parseFloat(getComputedStyle(probe).paddingTop) || 0;
-  probe.remove();
-  return safeTopPx;
-}
-
-const noSubscription = (): (() => void) => () => {};
-
-function useTopChromeInsets(enabled: boolean): MapInsets | undefined {
-  const safeTop = useSyncExternalStore(noSubscription, readSafeTop, () => null);
-  return useMemo(
-    // The back button row sits under the safe area: about 56px tall.
-    () => (!enabled || safeTop === null ? undefined : { top: safeTop + 56, right: 16, bottom: 16, left: 16 }),
-    [enabled, safeTop],
-  );
-}
-
-function ExploreMapCanvas({ entries, highlightedId, onOpen, hostFactory, basemap, assetBasePath, tools = "count" }: ExploreMapProps) {
+function ExploreMapCanvas({ entries, highlightedId, onOpen, hostFactory, basemap, assetBasePath }: ExploreMapProps) {
   const [fitRevision, setFitRevision] = useState(0);
-  const topInsets = useTopChromeInsets(tools !== "count");
   const [cameraOwned, setCameraOwned] = useState(false);
   const available = useMemo(() => entries.filter((entry) => lineOf(entry).length >= 2), [entries]);
   const scene = useMemo<MapScene>(() => {
     // EX-10: one quiet colour for the catalog, and the route under the rider's
     // pointer or focus stands out with its name on the map. The list's own map
     // draws the catalog as `overview`: thin, uncased lines that show where the
-    // good riding is without merging into one grey block. A single route's page
-    // (tools "recentre") keeps the ordinary alternative treatment.
+    // good riding is without merging into one grey block.
     const routes: RouteScene[] = available.map((entry) => {
       const line = lineOf(entry);
       const highlighted = entry.id === highlightedId;
@@ -118,7 +79,7 @@ function ExploreMapCanvas({ entries, highlightedId, onOpen, hostFactory, basemap
         id: entry.id as RouteCandidateId,
         role: null,
         geometry: line,
-        state: highlighted ? "selected" : tools === "count" ? "overview" : "alternative",
+        state: highlighted ? "selected" : "overview",
         tint: highlighted ? 0 : 2,
         ...(highlighted && at !== undefined ? { label: { text: entry.name, at } } : {}),
       };
@@ -136,7 +97,7 @@ function ExploreMapCanvas({ entries, highlightedId, onOpen, hostFactory, basemap
       previewArea: null,
       selectedObject: null,
     };
-  }, [available, highlightedId, tools]);
+  }, [available, highlightedId]);
   // A ride with no line of ours (a library ride that links out) still has an area to frame.
   const fitExtent = useMemo(() => extentOf(available) ?? extentOf(entries), [available, entries]);
   const fitKey = useMemo(() => `${(available.length > 0 ? available : entries).map((entry) => entry.id).join("|")}:${fitRevision}`, [available, entries, fitRevision]);
@@ -156,14 +117,8 @@ function ExploreMapCanvas({ entries, highlightedId, onOpen, hostFactory, basemap
   return (
     <div className="og-explore-map" data-testid="explore-map">
       <div className="og-explore-map__tools">
-        {tools === "count" ? (
-          <span>{entries.length} {entries.length === 1 ? "ride" : "rides"}</span>
-        ) : null}
-        {/* A ride's page shows Recenter only once the rider has moved the map:
-            on a freshly framed ride it was a big pill over the line with nothing to do. */}
-        {tools === "count" || cameraOwned ? <button type="button" className="og-secondary" onClick={() => { setCameraOwned(false); setFitRevision((value) => value + 1); }}>
-          {tools === "count" ? "Fit routes" : "Recenter"}
-        </button> : null}
+        <span>{entries.length} {entries.length === 1 ? "ride" : "rides"}</span>
+        <button type="button" className="og-secondary" onClick={() => { setCameraOwned(false); setFitRevision((value) => value + 1); }}>Fit routes</button>
       </div>
       <PlannerMap
         scene={scene}
@@ -176,7 +131,6 @@ function ExploreMapCanvas({ entries, highlightedId, onOpen, hostFactory, basemap
         dimmed={false}
         fitKey={cameraOwned ? null : fitKey}
         fitExtent={fitExtent}
-        {...(topInsets === undefined ? {} : { insets: topInsets })}
       />
     </div>
   );
@@ -194,7 +148,7 @@ function ExpandedExploreMap({ props, onClose }: { readonly props: ExploreMapProp
   return createPortal(
     <section ref={dialogRef} className="og-explore-map-dialog" role="dialog" aria-modal="true" aria-labelledby="explore-map-title">
       <header>
-        <div><h2 id="explore-map-title">Explore route map</h2><p>All matching routes. Tap a route to open its details.</p></div>
+        <div><h2 id="explore-map-title">Library map</h2><p>All matching routes. Tap a route to open its details.</p></div>
         <button type="button" className="og-secondary" onClick={onClose}>Close map</button>
       </header>
       <ExploreMapCanvas {...props} />

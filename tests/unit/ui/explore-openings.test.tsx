@@ -67,13 +67,9 @@ function location() {
   return getCurrentPosition;
 }
 describe("Explore Ride and Things", () => {
-  it("defaults to Ride with a real date picker and no standalone road/weekend tab", () => {
+  it("opens on Rides with a real date picker", () => {
     render(<ExplorePanel entries={[]} />);
-    expect(screen.getByRole("tab", { name: "Ride" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(screen.getAllByRole("tab")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Rides" })).toHaveAttribute("aria-current", "page");
     fireEvent.click(screen.getByRole("button", { name: "Pick date" }));
     expect(screen.getByLabelText("Ride date")).toHaveAttribute("type", "date");
   });
@@ -112,7 +108,7 @@ describe("Explore Ride and Things", () => {
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
     render(<ExplorePanel entries={[]} />);
-    fireEvent.click(screen.getByRole("tab", { name: "Things" }));
+    fireEvent.click(screen.getByRole("link", { name: "Things" }));
     expect(await screen.findByRole("button", { name: "Use my location" })).toBeInTheDocument();
     expect(permission).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
@@ -121,7 +117,7 @@ describe("Explore Ride and Things", () => {
     location();
     const fetcher = things({ events: [thing("Fall Car Show", "event")], places: [thing("Loux Covered Bridge", "place")] });
     render(<ExplorePanel entries={[]} things={{ readPlanStart: async () => ({ lat: 40.2, lon: -75.1 }) }} />);
-    fireEvent.click(screen.getByRole("tab", { name: "Things" }));
+    fireEvent.click(screen.getByRole("link", { name: "Things" }));
     expect(await screen.findByText("Fall Car Show")).toBeInTheDocument();
     expect(await screen.findByText("Loux Covered Bridge")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /your ride’s start/ })).toBeInTheDocument();
@@ -134,7 +130,7 @@ describe("Explore Ride and Things", () => {
     things({ events: [thing("Fall Car Show", "event")], places: [] });
     const onRideThere = vi.fn(async () => undefined);
     render(<ExplorePanel entries={[]} things={{ readPlanStart: async () => ({ lat: 40.2, lon: -75.1 }), onRideThere }} />);
-    fireEvent.click(screen.getByRole("tab", { name: "Things" }));
+    fireEvent.click(screen.getByRole("link", { name: "Things" }));
     await screen.findByText("Fall Car Show");
     expect(onRideThere).not.toHaveBeenCalled();
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
@@ -149,7 +145,7 @@ describe("Explore Ride and Things", () => {
     const fetcher = vi.fn(async () => Response.json({ opportunities: [], sources: [{ id: "wikimedia", status: "unavailable", reason: "No answer." }] }));
     vi.stubGlobal("fetch", fetcher);
     render(<ExplorePanel entries={[]} things={{ readPlanStart: async () => ({ lat: 40.2, lon: -75.1 }) }} />);
-    fireEvent.click(screen.getByRole("tab", { name: "Things" }));
+    fireEvent.click(screen.getByRole("link", { name: "Things" }));
     expect(await screen.findByText("Places could not be checked right now.")).toBeInTheDocument();
     expect(screen.queryByText(/No places found|No rider events/)).toBeNull();
     const asked = fetcher.mock.calls.length;

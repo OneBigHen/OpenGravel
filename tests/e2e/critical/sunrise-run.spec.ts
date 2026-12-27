@@ -41,7 +41,7 @@ test("Ride out for a sunrise: when to leave, the dark ride there, and breakfast 
   await page.clock.setFixedTime(NOW);
   await page.route("**/api/places/runs?kind=sunrise*", (route) => route.fulfill({ json: SUNRISE }));
   await page.route("**/api/places/runs?kind=diner*", (route) => route.fulfill({ json: DINERS }));
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await searchHydrated(page);
   await page.getByTestId("top-place-search").click();

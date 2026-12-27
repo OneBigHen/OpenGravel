@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
+import { openRideDetails } from "./ride-page-helpers";
+
 /**
  * L7 and L8: "A BDR or a long trip reads as days and sections, with fuel and
  * camps" and "A trail system is a place the rider can ride to, with its permit
@@ -39,8 +41,9 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as
     await page.goto("/explore/az-arizona-bdr");
 
     await expect(page.getByRole("heading", { level: 1, name: /Arizona Backcountry Discovery Route/ })).toBeVisible();
-    await expect(page.getByTestId("worth-eyebrow")).toContainText("Big trip");
+    await expect(page.getByTestId("ride-page-facts")).toContainText("Big trip");
 
+    await openRideDetails(page);
     const days = page.getByTestId("trip-days");
     await expect(days).toBeVisible();
     await expect(days.getByRole("heading", { name: "Days and sections" })).toBeVisible();
@@ -68,7 +71,7 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as
 
     // Link-only: the source is the way on, and the page does not invent a map.
     await expect(page.getByTestId("ride-source-link")).toHaveAttribute("href", "https://ridebdr.com/AZBDR");
-    await expect(page.getByTestId("ride-this")).toHaveCount(0);
+    await expect(page.getByTestId("ride-page-start")).toHaveCount(0);
     await expect(page.getByText("No map position for this ride")).toBeVisible();
 
     await expectNoSidewaysScroll(page);
@@ -79,7 +82,8 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as
     await page.goto("/explore/mi-orv-route-slc");
 
     await expect(page.getByRole("heading", { level: 1, name: "ORV Route SLC" })).toBeVisible();
-    await expect(page.getByTestId("worth-eyebrow")).toContainText("Trail area");
+    await expect(page.getByTestId("ride-page-facts")).toContainText("Trail area");
+    await openRideDetails(page);
 
     const facts = page.getByTestId("library-facts");
     await expect(facts.getByRole("heading", { name: "Ride here" })).toBeVisible();
@@ -96,9 +100,9 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as
     await expect(directions).toHaveText(/Directions to the area/);
     // Apple Maps on an iPhone, Google Maps everywhere else.
     await expect(directions).toHaveAttribute("href", browserName === "webkit" ? /^https:\/\/maps\.apple\.com\/.*46\./ : /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=46\./);
-    await expect(page.getByTestId("ride-credit").getByRole("link")).toHaveAttribute("href", /michigan\.gov/);
+    await expect(page.getByTestId("ride-credit").locator("a")).toHaveAttribute("href", /michigan\.gov/);
     // There is no line to follow and no tank to plan around.
-    await expect(page.getByTestId("ride-this")).toHaveCount(0);
+    await expect(page.getByTestId("ride-page-start")).toHaveCount(0);
 
     await expectNoSidewaysScroll(page);
   });
@@ -108,7 +112,7 @@ test("a followed track starts from its own page too, and says first that nobody 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation({ longitude: -75.1, latitude: 40.18, accuracy: 10 });
-  await page.goto("/explore/pa-lancaster-county-loop-tour-ephrata-parkesburg-holtwood-marietta?ui=next");
+  await page.goto("/explore/pa-lancaster-county-loop-tour-ephrata-parkesburg-holtwood-marietta");
   const start = page.getByTestId("ride-page-start");
   await expect(start).toBeEnabled({ timeout: 30_000 });
   await expect(page.locator("#ride-page-note")).toContainText("Start guides you there first.");

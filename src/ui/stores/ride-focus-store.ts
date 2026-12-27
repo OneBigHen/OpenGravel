@@ -2240,7 +2240,7 @@ export function createRideFocusStore(
             }
             if (recoveredRecording.status === "already-saved") {
               pointer.clear();
-              set({ status: "absent", statusMessage: "Recording saved in My rides." });
+              set({ status: "absent", statusMessage: "Recording saved in your Library." });
               return;
             }
             if (recoveredRecording.status === "failed") {

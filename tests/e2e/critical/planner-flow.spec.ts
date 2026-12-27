@@ -38,7 +38,7 @@ test.setTimeout(120_000);
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize(PHONE);
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 });

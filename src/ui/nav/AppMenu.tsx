@@ -78,11 +78,11 @@ export function AppMenu({ className, mapLinks = false }: { readonly className?: 
           {mapLinks && <nav className="og-appmenu__map-links" aria-label="Ride pages">
             <Link className="og-appmenu__link" href="/explore" prefetch={false} onClick={() => setOpen(false)}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5z"/></svg>
-              Explore rides
+              Library
             </Link>
             <Link className="og-appmenu__link" href="/rides" prefetch={false} onClick={() => setOpen(false)}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
-              My rides
+              Saved rides
             </Link>
           </nav>}
           <div className="og-appmenu__modes" role="radiogroup" aria-label="Appearance">

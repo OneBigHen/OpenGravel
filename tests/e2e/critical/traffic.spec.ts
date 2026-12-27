@@ -31,7 +31,7 @@ test("no TomTom key leaves traffic off the rider surfaces instead of claiming it
   expect(trafficBody.traffic.availability).toBe("unavailable");
   expect(trafficBody.traffic.label).toBe("Traffic unknown");
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", START);

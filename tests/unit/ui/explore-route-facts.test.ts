@@ -105,10 +105,6 @@ describe("the route page's facts", () => {
     expect(timeOnly[0]?.note).toBeUndefined();
   });
 
-  it("keeps each metric readable in its own labeled slot", () => {
-    expect(cssRule(".og-route-detail__stat dd")).toMatch(/white-space: nowrap/);
-    expect(cssRule(".og-route-detail__stat dd")).toMatch(/tabular-nums/);
-  });
 });
 
 describe("the list card's facts and the credit under them", () => {

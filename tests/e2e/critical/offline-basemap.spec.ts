@@ -27,7 +27,7 @@ test("with no network, the planner draws a downloaded area's own map from the de
   const mapPixels = async () =>
     Object.values(await countColors(plannerMap(page), MAP_COLOURS, 6, [page.locator(".maplibregl-ctrl")])).reduce((a, b) => a + b, 0);
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   const online = await mapPixels();
 
@@ -43,7 +43,7 @@ test("with no network, the planner draws a downloaded area's own map from the de
   await context.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, "onLine", { configurable: true, get: () => false });
   });
-  await page.goto("/");
+  await page.goto("/?edit");
 
   const map = plannerMap(page);
   await expect(map).toHaveAttribute("data-basemap", "offline");

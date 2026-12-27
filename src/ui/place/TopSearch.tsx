@@ -244,8 +244,8 @@ export function TopSearch({ search, bias, selected, activeChip, layerOn, onClear
             {categories}
             {onRun && <FoodRuns onRun={onRun} />}
             <div className="og-search-shortcuts__browse" role="group" aria-label="Ride library">
-              <Link href="/explore">Explore rides</Link>
-              <Link href="/rides">My rides</Link>
+              <Link href="/explore">Library</Link>
+              <Link href="/rides">Saved rides</Link>
             </div>
             <MapAdvisorAsk />
           </section> : undefined}/>

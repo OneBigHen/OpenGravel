@@ -22,11 +22,9 @@ test("a file with one line is one tap to a ready ride, with the extra words kept
   // Choose the file and nothing else: it is saved and opened on the map.
   await page.getByLabel("Import GPX, KML, or KMZ").setInputFiles(ONE_TRACK);
   await expect(page).toHaveURL(/\/$/);
-  // One line of confirmation, in the rider's words.
-  await expect(page.getByTestId("status-line")).toContainText("Added: Hilltop loop", { timeout: 30_000 });
+  await expect(page.getByTestId("next-ride-lead")).toContainText("Hilltop loop", { timeout: 30_000 });
   await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
-  await expect(page.locator('[data-testid^="route-card-"]')).toHaveCount(1);
-  await expect(page.getByTestId("route-distance")).not.toHaveText("");
+  await expect(page.getByTestId("next-ride-card")).toHaveCount(1);
   for (const word of SPEC_WORDS) await expect(page.getByText(word)).toHaveCount(0);
 
   // It is in My rides under the file's own name.

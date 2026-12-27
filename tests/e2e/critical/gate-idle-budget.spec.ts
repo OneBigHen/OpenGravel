@@ -46,7 +46,7 @@ async function pixelOf(page: Page, point: Coordinate): Promise<{ x: number; y: n
 
 test("a minute of panning and zooming that starts on the route line asks the router for nothing and changes nothing", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", START);

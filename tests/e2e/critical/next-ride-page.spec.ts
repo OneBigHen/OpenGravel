@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * The redesign's page for one Library ride (`/?ui=next`): the home's map and
- * sheet, and one Start that starts the ride. Off unless asked for.
+ * The redesign's page for one Library ride (`/`): the home's map and
+ * sheet, and one Start that starts the ride.
  */
 interface Place { readonly lon: number; readonly lat: number }
 /** Half an hour of highway from the sample ride's start. */
@@ -12,7 +12,7 @@ const NEAR = { longitude: -75.1, latitude: 40.18, accuracy: 10 };
 async function openRide(page: Page): Promise<void> {
   await page.context().grantPermissions(["geolocation"]);
   await page.context().setGeolocation(NEAR);
-  await page.goto("/explore/sample-ridge-loop?ui=next");
+  await page.goto("/explore/sample-ridge-loop");
   await expect(page.getByTestId("ride-page")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("ride-page-start")).toBeEnabled();
 }
@@ -26,12 +26,6 @@ async function openOnHome(page: Page): Promise<void> {
 
 test.describe("a library ride's page in the redesign", () => {
   test.use({ viewport: { width: 440, height: 956 }, hasTouch: true });
-
-  test("everyone else keeps today's page", async ({ page }) => {
-    await page.goto("/explore/sample-ridge-loop");
-    await expect(page.getByTestId("ride-this")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByTestId("ride-page")).toHaveCount(0);
-  });
 
   test("one Start starts the ride, with no second screen to press Start on", async ({ page }) => {
     await openRide(page);
@@ -64,7 +58,7 @@ test.describe("a library ride's page in the redesign", () => {
       });
       await route.fulfill({ response, json: body });
     });
-    await page.goto("/explore/sample-ridge-loop?ui=next");
+    await page.goto("/explore/sample-ridge-loop");
     await page.getByTestId("approach-open").click();
     await expect(page.getByTestId("approach-fastest")).toContainText("mi");
     await page.getByTestId("approach-twisty").click();

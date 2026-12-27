@@ -52,7 +52,7 @@ export function useOneTapSave(input: {
   const savedId = useRef<RideId | null>(null);
   const [savedRideId, setSavedRideId] = useState<RideId | null>(null);
 
-  // Opened from My rides, "Save" kept a second copy of the same ride (QA 2026-12-22).
+  // Opened from your Library, "Save" kept a second copy of the same ride (QA 2026-12-22).
   // A ride deleted since is not in the list, and can be saved again.
   useEffect(() => {
     if (savedFrom === null || libraryService === undefined) return;

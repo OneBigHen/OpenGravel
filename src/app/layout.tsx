@@ -58,8 +58,8 @@ import { OfflineNavGuard } from "@/ui/nav/OfflineNavGuard";
 import { SkipLink } from "@/ui/nav/SkipLink";
 import { AppearanceSun } from "@/ui/appearance/AppearanceSun";
 import { APPEARANCE_BOOT_SCRIPT, THEME_COLOR } from "@/ui/appearance/appearance";
-import { UI_LAYOUT_BOOT_SCRIPT } from "@/ui/next/boot-script";
-import { UiLayoutReady } from "@/ui/next/UiLayoutReady";
+import { HOME_BOOT_SCRIPT } from "@/ui/next/boot-script";
+import { HomeReady } from "@/ui/next/HomeReady";
 
 /** Interface text uses Plus Jakarta Sans; headings use Outfit. */
 const body = Plus_Jakarta_Sans({
@@ -74,12 +74,12 @@ const display = Outfit({
   display: "swap",
 });
 
-/** Link previews use the app's own desktop screenshot. */
+/** Link previews show the app on two phones. */
 const SHARE_IMAGE = {
   url: "/screenshots/social-preview.png",
-  width: 1200,
-  height: 630,
-  alt: "OpenGravel route planner with a sample motorcycle ride",
+  width: 1280,
+  height: 640,
+  alt: "OpenGravel: motorcycle loops from your door, ridden turn by turn",
 };
 
 export const metadata: Metadata = {
@@ -180,7 +180,7 @@ export default function RootLayout({
       <head>
         {/* Day or Night before first paint, so a Day rider never sees a dark flash. */}
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOT_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: UI_LAYOUT_BOOT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: HOME_BOOT_SCRIPT }} />
         {/* Marks the iOS app before first paint, so its native styling never flashes in. */}
         <script
           dangerouslySetInnerHTML={{
@@ -208,7 +208,7 @@ export default function RootLayout({
         <NativeShell />
         <OfflineShell assetBasePath={assetBasePath} />
         {children}
-        <UiLayoutReady />
+        <HomeReady />
         <OfflineNavGuard assetBasePath={assetBasePath} />
       </body>
     </html>

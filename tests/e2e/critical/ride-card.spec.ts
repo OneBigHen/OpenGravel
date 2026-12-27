@@ -56,7 +56,7 @@ test("a planned ride ends with one ride card, and the ride is kept under Ridden"
   // Done keeps the ride: My rides, Ridden tab, one row.
   await card.getByTestId("ride-summary-rides").click();
   await expect(page).toHaveURL(/\/rides\?tab=ridden$/);
-  await expect(page.getByRole("button", { name: "Ridden", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("library-tabs").getByRole("link", { name: "Ridden" })).toHaveAttribute("aria-current", "page");
   const row = page.locator(".og-library__row").filter({ has: page.getByTestId("recorded-ride-summary") });
   await expect(row).toHaveCount(1);
 

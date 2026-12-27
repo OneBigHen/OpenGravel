@@ -14,7 +14,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 812 }
         colorScheme: theme === "day" ? "light" : "dark", geolocation: { latitude: 40.8757, longitude: -75.7324 }, permissions: ["geolocation"] });
       const page = await context.newPage();
       await useConnectedRouteFixture(page);
-      await page.goto("/");
+      await page.goto("/?edit");
       await expect(plannerMap(page)).toBeVisible();
       const shot = async (state: string) => {
         await settledExtent(page);

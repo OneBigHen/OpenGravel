@@ -43,7 +43,7 @@ const DESTINATION_COORDINATE = { lon: -75.4335, lat: 40.1325 };
 test.use({ viewport: PHONE });
 
 test.beforeEach(async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 });

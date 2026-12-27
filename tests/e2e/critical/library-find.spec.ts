@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { audit, overlaps } from "./library-audit";
+import { openRideDetails } from "./ride-page-helpers";
 import { plannerMap, settledExtent } from "./map-helpers";
 
 /**
@@ -175,25 +176,28 @@ for (const size of SIZES) {
 
       test("the ride page says whether the ride is worth the trip", async ({ page }) => {
         await open(page, "/explore/nc-cherohala-skyway");
-        await expect(page.getByTestId("worth-eyebrow")).toHaveText("Standout · Scenic");
-        const card = page.getByTestId("worth-card");
-        await expect(card).toBeVisible();
-        await expect(page.getByTestId("worth-verdict")).toContainText("Standout");
-        await expect(card).toContainText("Not a rider vote");
-        await expect(page.getByTestId("worth-lines")).toContainText("Surface");
-        // What the source did not say is said as unknown, never as a value.
-        await expect(page.getByTestId("worth-lines").locator('[data-line="track"]')).toContainText(/Track (from \d{4}|age unknown)|source/);
-        expect(await card.textContent()).not.toMatch(/★|stars/i);
-        expect(await audit(page, { scope: ".og-worth, .og-route-detail__header, .og-route-detail__actions", inlineLinks: INLINE })).toEqual([]);
+        // Its score and its kind are in the first line, before a tap.
+        const facts = page.getByTestId("ride-page-facts");
+        await expect(facts).toContainText("Standout");
+        await expect(facts).toContainText("Scenic");
+        expect(await facts.textContent()).not.toMatch(/★|stars/i);
         await shot(page, "ride", size.name, theme);
+        await openRideDetails(page);
+        const details = page.getByTestId("ride-page-details");
+        await expect(details.locator('[data-truth="surface"], .og-truth__line').first()).toBeVisible();
+        // What the source did not say is said as unknown, never as a value.
+        await expect(details.locator('[data-truth="track"]')).toContainText(/Track (from \d{4}|age unknown)|source/);
+        await details.getByText("Where this route came from").click();
+        await expect(details).toContainText("Not a rider vote");
+        expect(await audit(page, { scope: ".og-ride-page__head, .og-next__act, .og-worth", inlineLinks: INLINE })).toEqual([]);
         await shot(page, "ride-full", size.name, theme, true);
 
         // The BDR carries the source's season, quoted, and the credit line stays.
         await open(page, "/explore/az-arizona-bdr");
         // L7: a trip's season and permit sit in the trip's own facts block, quoted.
         await expect(page.getByTestId("library-facts")).toContainText("May, June, September, October");
-        await expect(page.getByTestId("ride-credit").getByRole("link")).toHaveAttribute("href", /^https?:\/\//);
-        expect(await audit(page, { scope: ".og-worth", inlineLinks: INLINE })).toEqual([]);
+        await expect(page.getByTestId("ride-credit").locator("a")).toHaveAttribute("href", /^https?:\/\//);
+        expect(await audit(page, { scope: ".og-ride-page__head, .og-next__act", inlineLinks: INLINE })).toEqual([]);
         await shot(page, "ride-bdr-full", size.name, theme, true);
       });
     });
@@ -202,7 +206,7 @@ for (const size of SIZES) {
 
 test("in the new home's Library, Map is in the head and never on a ride, and coming back finds the same place", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/explore?ui=next");
+  await page.goto("/explore");
   const map = page.getByTestId("routes-pill").first();
   await expect(map).toBeInViewport({ ratio: 1 });
   const search = page.getByRole("searchbox", { name: "Search routes" });

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { plannerMap, settledExtent } from "./map-helpers";
+import { openRideDetails } from "./ride-page-helpers";
 
 /**
  * GATE-EXPLORE-HANDOFF (#323; behind QA-07).
@@ -20,7 +21,7 @@ function milesIn(text: string | null): number {
 const squash = (text: string | null): string => (text ?? "").replace(/\s+/g, " ").trim();
 
 for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as const) {
-  test(`the first Explore ride keeps its distance, surface and name through Ride this (${size.width}x${size.height})`, async ({ page }) => {
+  test(`the first Explore ride keeps its distance and name on the way to the home (${size.width}x${size.height})`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto("/explore");
     const list = page.getByRole("list", { name: "Explore routes" });
@@ -33,27 +34,21 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }] as
     // What the ride page promised.
     const detailName = squash(await page.getByRole("heading", { level: 1 }).first().textContent());
     expect(detailName, "the page is the ride that was tapped").toBe(listedName);
-    const distanceStat = page.locator("[data-testid='route-facts'] [data-stat='distance'] dd");
-    await expect(distanceStat).toBeVisible();
-    const promisedMiles = milesIn(await distanceStat.textContent());
-    const surfaceLine = page.getByTestId("phone-surface-line");
-    const promisedSurface = (await surfaceLine.count()) > 0 ? squash(await surfaceLine.first().textContent()) : null;
+    const promised = page.getByTestId("ride-page-numbers");
+    const promisedMiles = milesIn(await promised.textContent());
 
-    await page.getByTestId("ride-this").click();
+    await openRideDetails(page);
+    await page.getByTestId("ride-page-open").click();
     await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId("next-ride-lead"), "ride name").toContainText(detailName, { timeout: 45_000 });
+    const homeMiles = milesIn(await page.getByTestId("next-ride-card").first().locator(".og-next__nums").textContent());
+    expect(homeMiles, "distance on the home is the distance on the ride page").toBeCloseTo(promisedMiles, 0);
+
+    // The same ride in the planner, with real stops at both ends.
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
-    const summary = page.getByTestId("route-summary");
-    await expect(summary).toBeVisible({ timeout: 45_000 });
-
-    // What the plan shows.
-    expect(squash(await page.getByTestId("phone-destination").textContent()), "ride name").toBe(detailName);
-    const planMiles = milesIn(await summary.locator(".og-phone-summary__arrive").textContent());
-    expect(planMiles, "distance in the plan is the distance on the ride page").toBeCloseTo(promisedMiles, 0);
-    if (promisedSurface !== null) {
-      await expect(page.getByTestId("phone-surface-line").first(), "surface words").toHaveText(promisedSurface);
-    }
-    // Start and finish are named places the rider can read.
+    await expect(page.getByTestId("phone-destination"), "ride name").toHaveText(detailName, { timeout: 45_000 });
     for (const chip of ["start-chip", "finish-chip"]) {
       const text = squash(await page.getByTestId(chip).first().textContent());
       expect(text, `${chip} has a name`).not.toBe("");

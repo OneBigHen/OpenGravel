@@ -19,7 +19,7 @@ test.describe.configure({ timeout: 120_000 });
 
 async function openPlanner(page: Page, size: { width: number; height: number }): Promise<void> {
   await page.setViewportSize(size);
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 }

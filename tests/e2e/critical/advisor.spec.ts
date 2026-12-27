@@ -60,7 +60,7 @@ test("a ride typed into Where to? becomes a proposal, planned in one tap and one
     });
   });
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   // One box: the "Where to?" search is also where a ride is described.

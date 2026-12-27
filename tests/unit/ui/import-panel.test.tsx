@@ -260,7 +260,7 @@ it("offers a breadcrumb for a file with waypoints but no track", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Open as breadcrumb" }));
   await waitFor(() => expect(importService.importFileAsBreadcrumb).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ candidateId: "waypoints" })));
   const result = await screen.findByTestId("breadcrumb-import-result");
-  expect(result).toHaveTextContent("Added: 3 points to My rides.");
+  expect(result).toHaveTextContent("Added: 3 points to your Library.");
   expect(result).toHaveTextContent(/straight lines join the points, not roads/i);
   expect(onImported).toHaveBeenCalledTimes(1);
 });
@@ -284,7 +284,7 @@ it("offers the single selected track as a breadcrumb without replacing the track
   fireEvent.click(screen.getByRole("button", { name: "More import options" }));
   fireEvent.click(screen.getByRole("button", { name: "Open as breadcrumb" }));
   await waitFor(() => expect(importService.importFileAsBreadcrumb).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ candidateId: "track_0" })));
-  expect(await screen.findByTestId("breadcrumb-import-result")).toHaveTextContent("Added: 2 points to My rides.");
+  expect(await screen.findByTestId("breadcrumb-import-result")).toHaveTextContent("Added: 2 points to your Library.");
 });
 
 it("offers the file's named waypoints as a breadcrumb beside its tracks", async () => {

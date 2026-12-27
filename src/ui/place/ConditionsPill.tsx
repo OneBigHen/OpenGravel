@@ -91,8 +91,11 @@ function headsUp(snapshot: WeatherSnapshot, upcoming: readonly WeatherForecastPe
 
 export function ConditionsPill({ at, embedded = false }: { readonly at: Coordinate; readonly embedded?: boolean }) {
   // Rounded so panning a few streets does not refetch; the route caches too.
-  const lat = Math.round(at.lat * 10) / 10;
-  const lon = Math.round(at.lon * 10) / 10;
+  // What is asked is the place itself, near enough: beside the sea a rounded one is in the water.
+  const cell = `${Math.round(at.lat * 10) / 10},${Math.round(at.lon * 10) / 10}`;
+  const [asked, setAsked] = useState({ cell, lat: Number(at.lat.toFixed(2)), lon: Number(at.lon.toFixed(2)) });
+  if (asked.cell !== cell) setAsked({ cell, lat: Number(at.lat.toFixed(2)), lon: Number(at.lon.toFixed(2)) });
+  const { lat, lon } = asked;
   // Keyed by where it was fetched, so a pan never shows another place's weather.
   const [loaded, setLoaded] = useState<{ readonly key: string; readonly received: number; readonly snapshot: WeatherSnapshot } | null>(null);
   const key = `${lat},${lon}`;

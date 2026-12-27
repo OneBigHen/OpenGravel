@@ -9,6 +9,7 @@ import {
   settledExtent,
   type Coordinate,
 } from "./map-helpers";
+import { openRideDetails } from "./ride-page-helpers";
 
 const START: Coordinate = { lon: -75.4385, lat: 40.1385 };
 const FINISH: Coordinate = { lon: -75.4335, lat: 40.1325 };
@@ -81,7 +82,7 @@ async function serveWeekendWeather(page: import("@playwright/test").Page): Promi
   }));
 }
 
-test("browses Explore, uses a route, returns to Explore, and lists a saved personal ride", async ({ page }) => {
+test("browses the Library, uses a route, returns to it, and lists a saved personal ride", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("opengravel.vnext.garage.v1", JSON.stringify({
       activeBikeId: "bike-trail",
@@ -101,7 +102,7 @@ test("browses Explore, uses a route, returns to Explore, and lists a saved perso
   // test plans and saves is authored first, on a planner that starts empty.
   // Authoring it after "Ride this" would be planning on top of the catalog
   // ride, mid-restore, where a held press can only stop the camera.
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", START);
@@ -117,7 +118,7 @@ test("browses Explore, uses a route, returns to Explore, and lists a saved perso
   await expect(page.getByTestId("phone-destination")).toHaveText("My sample ride");
 
   await page.goto("/explore");
-  await expect(page.getByRole("heading", { name: "Explore" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: /Sample (Ridge|Creek|Foothills)/ })).toHaveCount(3);
 
   // Source is one of the decisions behind the first chip in the filter row: the
@@ -129,8 +130,8 @@ test("browses Explore, uses a route, returns to Explore, and lists a saved perso
   await filters.getByRole("combobox", { name: "Filter by source" }).selectOption("catalog");
   // The source badge says where the rider is, not the name of the store the
   // published rides are kept in.
-  await expect(page.locator(".og-explore-card__source").first()).toHaveText("From Explore");
-  await expect(filters.getByRole("option", { name: "From Explore" })).toHaveCount(1);
+  await expect(page.locator(".og-explore-card__source").first()).toHaveText("From the Library");
+  await expect(filters.getByRole("option", { name: "From the Library" })).toHaveCount(1);
   await filters.getByRole("button", { name: /^Show \d+ routes$/ }).click();
   // The sheet is shut (it is `display: none` once closed, so the chip is what
   // states it) and the list it filters is the page again.
@@ -167,8 +168,10 @@ test("browses Explore, uses a route, returns to Explore, and lists a saved perso
   await expect(page.getByText("Offline ready", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Offline readiness", { exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Ride this" }).click();
+  await page.getByTestId("ride-page-open").click();
   await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("next-ride-lead")).toContainText("Sample Ridge Loop", { timeout: 20_000 });
+  await page.goto("/?edit");
   await expect(page.getByTestId("active-ride-title")).toHaveText("Sample Ridge Loop");
   await expect(page.getByTestId("active-ride-provenance")).toContainText("catalog");
   const prepare = page.getByTestId("prepare");
@@ -177,7 +180,7 @@ test("browses Explore, uses a route, returns to Explore, and lists a saved perso
   // tank with a 30 mi reserve, so it says 30.
   await expect(page.locator(".og-prepare__bike > span")).toContainText("Trail bike · 30 mi range");
 
-  await page.getByRole("link", { name: "Explore" }).click();
+  await page.getByRole("link", { name: "Library", exact: true }).click();
   await expect(page).toHaveURL(/\/explore$/);
 
   await page.goto("/explore");
@@ -191,7 +194,7 @@ test("leaves the road section out when no road evidence is matched, without cons
     if (message.type() === "error") consoleErrors.push(message.text());
   });
 
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
   await placeEndpoint(page, "start", START);
@@ -220,7 +223,6 @@ test("shows the Roads empty state when no rider evidence is present", async ({ p
   });
 
   await page.goto("/explore");
-  await page.getByRole("tab", { name: "Ride", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Worth riding", exact: true })).toHaveCount(0);
   // The rides lead the screen; the search field and the list are the first content.
   await expect(page.getByRole("searchbox", { name: "Search routes" })).toBeVisible();
@@ -231,7 +233,6 @@ test("shows the Roads empty state when no rider evidence is present", async ({ p
 
 test("shows the honest Roads empty state when road data is unavailable", async ({ page }) => {
   await page.goto("/explore?roads=empty");
-  await page.getByRole("tab", { name: "Ride", exact: true }).click();
   await expect(page.getByRole("searchbox", { name: "Search routes" })).toBeVisible();
   await expect(page.getByRole("button", { name: /road details/i })).toHaveCount(0);
 });
@@ -254,12 +255,10 @@ test("shows rides near the rider this weekend, opens one, and tells the truth ab
   const count = await cards.count();
   expect(count).toBeGreaterThanOrEqual(1);
   expect(count).toBeLessThanOrEqual(3);
-  for (let index = 0; index < count; index += 1) {
-    const weather = cards.nth(index).getByTestId("weekend-pick-weather");
-    await expect(weather).not.toBeEmpty();
-    // A phrase names its day; no day was ever called dry without a forecast.
-    await expect(weather).toContainText(/^(?:Sat|Sun):|Forecast not available/);
-  }
+  // Rides under one sky say it once above them; otherwise each says its own. No day is called dry without a forecast.
+  const skies = strip.getByTestId("weekend-sky").or(strip.getByTestId("weekend-pick-weather"));
+  await expect(skies.first()).toContainText(/(?:Sat|Sun) \w|Forecast not available/);
+  for (const sky of await skies.all()) await expect(sky).toContainText(/(?:Sat|Sun) \w|Forecast not available/);
   // One forecast per card start, never one per render.
   expect(weatherRequests).toBeGreaterThan(0);
   expect(weatherRequests).toBeLessThanOrEqual(3);
@@ -269,41 +268,13 @@ test("shows rides near the rider this weekend, opens one, and tells the truth ab
   await opened.click();
   await expect(page).toHaveURL(/\/explore\/weekend-/);
 
+  // Start, Save and Share are there before anything is opened.
+  for (const id of ["ride-page-start", "ride-page-save", "route-share"]) await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
   // The ride page tells the truth: surface, bike, closure check, in that order.
-  const truth = page.getByTestId("ride-truth");
-  await expect(truth).toBeVisible();
-  await expect(truth.locator(".og-truth__line")).toHaveCount(3);
-  await expect(truth).toContainText(/Surface unknown|\d+(?:\.\d+)? mi (?:gravel|dirt|unpaved)|all paved/);
+  await openRideDetails(page);
+  const truth = page.getByTestId("ride-page-details");
+  expect(await truth.locator(".og-truth__line").count()).toBeGreaterThanOrEqual(3);
+  await expect(truth).toContainText(/Surface unknown|\d+(?:\.\d+)? mi (?:gravel|dirt|unpaved)|all paved/i);
   await expect(truth).toContainText("Closures not checked for this ride");
-  await expect(page.getByRole("group", { name: "Long-trip considerations" })).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Long-trip consideration list" })).toHaveCount(0);
-  // Share and GPX live under "Take it with you"; the bar is the two commitments.
-  const actions = page.getByRole("region", { name: "Route actions" });
-  await expect(actions.getByRole("button")).toHaveCount(2);
-  await expect(actions.getByRole("button", { name: "Ride this" })).toBeVisible();
-  await expect(actions.getByRole("button", { name: "Save" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Take this ride with you" }).getByTestId("route-share")).toBeVisible();
-
-  // The fixed bar never covers the first truth line.
-  const firstLine = truth.locator(".og-truth__line").first();
-  await firstLine.scrollIntoViewIfNeeded();
-  const barBox = await actions.boundingBox();
-  const lineBox = await firstLine.boundingBox();
-  expect(barBox).not.toBeNull();
-  expect(lineBox).not.toBeNull();
-  const overlaps = barBox!.y < lineBox!.y + lineBox!.height
-    && lineBox!.y < barBox!.y + barBox!.height
-    && barBox!.x < lineBox!.x + lineBox!.width
-    && lineBox!.x < barBox!.x + barBox!.width;
-  expect(overlaps).toBe(false);
   expect(openedName.length).toBeGreaterThan(0);
-});
-
-test("shows no weekend strip without a position", async ({ page }) => {
-  await page.setViewportSize({ width: 440, height: 956 });
-  await serveWeekendCatalog(page);
-
-  await page.goto("/explore");
-  await expect(page.getByRole("list", { name: "Explore routes" })).toBeVisible();
-  await expect(page.getByTestId("weekend-picks")).toHaveCount(0);
 });

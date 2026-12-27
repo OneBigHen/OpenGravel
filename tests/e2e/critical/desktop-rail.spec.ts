@@ -105,7 +105,7 @@ async function expectRailReachable(page: import("@playwright/test").Page): Promi
 
 test("the rail scrolls at 1440x900 and its last control is reachable", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 
@@ -139,7 +139,7 @@ test("the rail scrolls at 1440x900 and its last control is reachable", async ({ 
 
 test("the rail scrolls at 1280x800 and its last control is reachable", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 
@@ -163,7 +163,7 @@ for (const size of [
 ]) {
   test(`short landscape ${size.width}x${size.height} keeps the map and the rail on screen`, async ({ page }) => {
     await page.setViewportSize(size);
-    await page.goto("/");
+    await page.goto("/?edit");
     await expect(plannerMap(page)).toBeVisible();
     await settledExtent(page);
 
@@ -190,7 +190,7 @@ for (const size of [
  */
 test("the loop panel is one tidy column with a live green button at 1440x900", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 

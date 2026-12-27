@@ -36,7 +36,7 @@ test("a Passport collection opens as one loop through its closest places", async
   await page.route("**/api/passport/places", (route) => route.fulfill({ json: { status: "ok", places: PLACES } }));
 
   // A short recorded ride heading east from home: the Passport's "where you ride from".
-  await page.goto("/");
+  await page.goto("/?edit");
   await chooseUnplannedRide(page, "record-a-ride");
   await expect(page.getByTestId("ride-activity")).toHaveText("Recording");
   for (let index = 1; index <= 8; index += 1) {
@@ -75,6 +75,8 @@ test("a Passport collection opens as one loop through its closest places", async
   // stops in the Passport line's order (named where a ride time would be), and
   // on the map the start (where the last ride started) and the three stops. The router fixture cannot route through stops, so the routed line
   // itself is proven on the real router, not here.
+  await expect(page.getByTestId("next-planner")).toBeVisible();
+  await page.goto("/?edit");
   await expect(page.getByTestId("ride-shape-loop")).toBeChecked();
   await expect(page.getByText("Covered bridges loop").first()).toBeVisible();
   await expect(page.getByTestId("loop-stops")).toHaveText(`Through 3 stops${order.join(" · ")}`);

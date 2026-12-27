@@ -34,7 +34,7 @@ test("a far-away GPX opens on its own line and never asks the router", async ({ 
   await page.getByRole("button", { name: "Open Palmerton to Bowmanstown" }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
   await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
-  await expect(page.locator('[data-testid^="route-card-"]')).toHaveCount(1);
+  await expect(page.getByTestId("next-ride-lead")).toContainText("Palmerton to Bowmanstown");
   await page.waitForTimeout(10_000);
   await expect(page.getByText("No route yet")).toHaveCount(0);
   await expect(page.getByText(/routing service/i)).toHaveCount(0);

@@ -40,7 +40,7 @@ test("a far-away ride gets a labelled basic route", async ({ page }, testInfo) =
     const { identity } = route.request().postDataJSON() as RoutePlanRequestBody;
     await route.fulfill({ json: { identity, bundle: vermont.bundle, diagnostics: vermont.diagnostics } });
   });
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await searchHydrated(page);
   await page.getByTestId("top-place-search").fill("Hawk Mountain Sanctuary");

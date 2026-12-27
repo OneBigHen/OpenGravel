@@ -1,5 +1,4 @@
-import { getUiLayout, setUiLayout } from "@/ui/stores/ui-layout";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RidesLibrary } from "@/ui/rides/RidesLibrary";
@@ -120,7 +119,8 @@ describe("RidesLibrary", () => {
     render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([recorded]) })} />);
 
     expect(await screen.findByRole("img", { name: "Recorded track preview for Recorded ride" })).toBeInTheDocument();
-    expect(screen.getByTestId("recorded-ride-summary")).toHaveTextContent("12 mi · 1:42 moving · 2:05 total");
+    expect(screen.getByTestId("recorded-ride-summary")).toHaveTextContent(/^2 min · /);
+    expect(screen.getByTestId("row-miles")).toHaveTextContent("12 mi");
     fireEvent.click(screen.getByRole("button", { name: "More actions for Recorded ride" }));
     expect(screen.getByRole("menuitem", { name: "Download GPX" })).toBeEnabled();
     expect(screen.queryByRole("menuitem", { name: "Other formats" })).not.toBeInTheDocument();
@@ -139,20 +139,14 @@ describe("RidesLibrary", () => {
       },
     };
     const open = vi.fn();
-    const before = getUiLayout();
-    setUiLayout("next");
-    try {
-      render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([recorded]) })} onOpen={open} />);
-      const again = await screen.findByRole("button", { name: "Ride Souderton Rd loop again" });
-      expect(screen.queryByTestId("ride-recap")).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Open Souderton Rd loop" }));
-      expect(await screen.findByTestId("ride-card")).toBeInTheDocument();
-      expect(open).not.toHaveBeenCalled();
-      fireEvent.click(again);
-      await waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining({ rideId: recorded.rideId })));
-    } finally {
-      act(() => setUiLayout(before));
-    }
+    render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([recorded]) })} onOpen={open} />);
+    const again = await screen.findByRole("button", { name: "Ride Souderton Rd loop again" });
+    expect(screen.queryByTestId("ride-recap")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open Souderton Rd loop" }));
+    expect(await screen.findByTestId("ride-card")).toBeInTheDocument();
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(again);
+    await waitFor(() => expect(open).toHaveBeenCalledWith(expect.objectContaining({ rideId: recorded.rideId })));
   });
 
   it("on the new look the ridden rides stand under their months, with what this year adds up to", async () => {
@@ -165,21 +159,15 @@ describe("RidesLibrary", () => {
       },
     });
     const year = new Date().getFullYear();
-    const before = getUiLayout();
-    setUiLayout("next");
-    try {
-      render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([
-        ridden("A", `${year}-01-05T12:00:00`, 60), ridden("B", `${year}-01-03T12:00:00`, 40), ridden("C", `${year - 1}-06-03T12:00:00`, 500),
-      ]) })} />);
-      const totals = await screen.findByTestId("ridden-year");
-      expect(totals).toHaveTextContent(`${year}100 mi2 rides4:00 h`);
-      expect(screen.getAllByTestId("ridden-month").map((month) => month.textContent)).toEqual(["January2 rides · 100 mi", `June ${year - 1}`]);
-      const january = screen.getByRole("list", { name: "Rides in January" });
-      expect(within(january).getAllByRole("listitem")).toHaveLength(2);
-      expect(within(january).getAllByTestId("recorded-ride-summary")[0]).toHaveTextContent(/^2:00 h · \w+ 5$/);
-    } finally {
-      act(() => setUiLayout(before));
-    }
+    render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([
+      ridden("A", `${year}-01-05T12:00:00`, 60), ridden("B", `${year}-01-03T12:00:00`, 40), ridden("C", `${year - 1}-06-03T12:00:00`, 500),
+    ]) })} />);
+    const totals = await screen.findByTestId("ridden-year");
+    expect(totals).toHaveTextContent(`${year}100 mi2 rides4:00 h`);
+    expect(screen.getAllByTestId("ridden-month").map((month) => month.textContent)).toEqual(["January2 rides · 100 mi", `June ${year - 1}`]);
+    const january = screen.getByRole("list", { name: "Rides in January" });
+    expect(within(january).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(january).getAllByTestId("recorded-ride-summary")[0]).toHaveTextContent(/^2:00 h · \w+ 5$/);
   });
 
   it("opens a ridden ride as the same ride card, here, without making it a draft", async () => {
@@ -404,13 +392,10 @@ describe("RidesLibrary", () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  it("uses the shared primary nav with My rides as the current page", () => {
+  it("is the Library's Saved tab, under the shared primary nav", () => {
     render(<RidesLibrary service={service()} />);
-
-    const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(nav.textContent).toMatch(/Map\s*·\s*Explore\s*·\s*My rides/);
-    expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute("href", "/");
-    expect(screen.getByRole("link", { name: "My rides" })).toHaveAttribute("aria-current", "page");
+    expect(within(screen.getByRole("navigation", { name: "Primary" })).getByRole("link", { name: "Library" })).toHaveAttribute("aria-current", "page");
+    expect(within(screen.getByTestId("library-tabs")).getByRole("link", { name: "Saved" })).toHaveAttribute("aria-current", "page");
   });
 
   it("opens a ride when its row is tapped", async () => {
@@ -455,7 +440,7 @@ describe("RidesLibrary", () => {
     expect(labels()).toEqual(["Open New plan", "Open Old plan"]);
     expect(screen.queryByRole("button", { name: "Open New recording" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Ridden" }));
+    fireEvent.click(screen.getByRole("link", { name: "Ridden" }));
     expect(await screen.findByRole("button", { name: "Open New recording" })).toBeInTheDocument();
     expect(labels()).toEqual(["Open New recording", "Open Old recording"]);
   });
@@ -510,7 +495,7 @@ describe("RidesLibrary", () => {
     // One primary action (import a GPX), "Plan a ride" quieter, Explore as a plain link.
     expect(within(emptyState!).getByRole("button", { name: "Import a GPX" })).toBeInTheDocument();
     expect(within(emptyState!).getByRole("link", { name: "Plan a ride" })).toHaveAttribute("href", "/");
-    expect(within(emptyState!).getByRole("link", { name: "Or find a ride in Explore" })).toHaveAttribute("href", "/explore");
+    expect(within(emptyState!).getByRole("link", { name: "Or pick a ready-made ride" })).toHaveAttribute("href", "/explore");
     expect(within(emptyState!).queryByRole("button", { name: /More ways/ })).not.toBeInTheDocument();
     // The page header does not repeat the import button while the empty state has it.
     expect(screen.getAllByRole("button", { name: /Import (a )?GPX/ })).toHaveLength(1);
@@ -647,14 +632,15 @@ describe("RidesLibrary", () => {
       importNotes: ["Preserved 4 GPX waypoints as metadata."],
     };
     render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([imported]) })} />);
-    expect(await screen.findByTestId(`ride-facts-${RIDE.rideId}`)).toHaveTextContent("12 mi · 1 h 5 min");
+    expect(await screen.findByTestId(`ride-facts-${RIDE.rideId}`)).toHaveTextContent("1 h 5 min");
+    expect(screen.getByTestId("row-miles")).toHaveTextContent("12 mi");
     await expandDetails("Redacted sample loop");
     expect(screen.getByText("From a file")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Import notes for Redacted sample loop" })).toHaveTextContent("Preserved 4 GPX waypoints");
     expect(document.body.textContent).not.toContain("import_d5fe3bdb");
   });
 
-  it("puts the day, distance and time on one line and leaves the paperwork behind details", async () => {
+  it("puts the day and time on one line, the miles beside it, and leaves the paperwork behind details", async () => {
     const planned: RideSummary = {
       ...RIDE,
       distanceMeters: 20_000,
@@ -665,7 +651,7 @@ describe("RidesLibrary", () => {
 
     const facts = await screen.findByTestId(`ride-facts-${planned.rideId}`);
     expect(facts).toHaveTextContent("Sep 17, 2026");
-    expect(facts).toHaveTextContent("12 mi");
+    expect(screen.getByTestId("row-miles")).toHaveTextContent("12 mi");
     expect(facts).toHaveTextContent("1 h 5 min");
     expect(facts.textContent ?? "").not.toMatch(/\d{1,2}:\d{2}:\d{2}/);
     expect(document.querySelector(".og-library__badge")).toBeNull();
@@ -726,11 +712,11 @@ describe("RidesLibrary", () => {
     render(<RidesLibrary service={service({ listRides: vi.fn().mockResolvedValue([catalog, shared, opened]) })} />);
 
     await expandDetails("Explore route");
-    expect(screen.getByText("From Explore")).toBeInTheDocument();
+    expect(screen.getByText("From the Library")).toBeInTheDocument();
     await expandDetails("Shared route");
     expect(screen.getByText("Shared with you")).toBeInTheDocument();
     await expandDetails("Opened route");
-    expect(screen.getByText("Opened from My rides")).toBeInTheDocument();
+    expect(screen.getByText("Opened from your Library")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("Catalog derivative");
     expect(document.body.textContent).not.toContain("Shared derivative");
     expect(document.body.textContent).not.toContain("Copied from another ride");

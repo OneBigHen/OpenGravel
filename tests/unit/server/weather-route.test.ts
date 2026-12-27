@@ -53,6 +53,12 @@ describe("weather proxy route", () => {
     expect(calls).toBe(1);
   });
 
+  it("asks about the rider's own place, not the corner of the cell: Cape May's is in the sea", async () => {
+    const asked: number[][] = [];
+    await handleWeatherRequest(request("38.9351", "-74.906"), dependencies(async (lat, lon) => { asked.push([lat, lon]); return snapshot; }, () => 0));
+    expect(asked).toEqual([[38.94, -74.91]]);
+  });
+
   it("expires successful entries at the alert freshness boundary", async () => {
     let now = 1_000_000;
     let calls = 0;

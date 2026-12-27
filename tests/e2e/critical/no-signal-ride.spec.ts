@@ -45,7 +45,7 @@ test("a ride kept for no signal rides in airplane mode: map, line and turns, and
   // night flavour, whose colours are not the day ones this test counts.
   await page.addInitScript(() => { try { window.localStorage.setItem("og-appearance", "day"); } catch { /* storage off */ } });
   // Plan and save, online.
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await settledExtent(page);
   await placeEndpoint(page, "start", RIDE_FIXTURE_START);
@@ -81,6 +81,8 @@ test("a ride kept for no signal rides in airplane mode: map, line and turns, and
     const start = page.getByTestId("start-ride");
     await expect(start).toBeEnabled({ timeout: 30_000 });
     await start.click();
+    // Nobody could be asked about closures, and the rider is told so before going.
+    await page.getByRole("dialog", { name: "Roads not checked" }).getByRole("button", { name: "Start anyway" }).click();
     await expect(page).toHaveURL(/\/ride$/);
     await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
     await rideMapReady(page);

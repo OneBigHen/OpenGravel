@@ -30,7 +30,7 @@ for (const size of PHONE_SIZES) {
     test.beforeEach(async ({ page }) => {
       await withWeatherAlert(page);
       await page.setViewportSize(size);
-      await page.goto("/");
+      await page.goto("/?edit");
       await expect(plannerMap(page)).toBeVisible();
       await settledExtent(page);
       await expect(page.getByTestId("top-search")).toBeVisible();
@@ -82,12 +82,12 @@ for (const size of PHONE_SIZES) {
       await expectReachable(page, page.getByTestId("start-ride"), "Start");
     });
 
-    test(`Explore header does not stretch the page ${tag}`, async ({ page }) => {
+    test(`the Library header does not stretch the page ${tag}`, async ({ page }) => {
       await page.goto("/explore");
-      await expect(page.getByRole("heading", { name: "Explore" }).first()).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Library", level: 1 }).first()).toBeVisible();
       await settleChrome(page);
-      await expectNoSidewaysScroll(page, `explore ${tag}`);
-      expect(await floatingControlProblems(page), `explore ${tag}`).toEqual([]);
+      await expectNoSidewaysScroll(page, `library ${tag}`);
+      expect(await floatingControlProblems(page), `library ${tag}`).toEqual([]);
     });
   });
 }

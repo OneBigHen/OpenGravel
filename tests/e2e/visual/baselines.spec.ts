@@ -32,7 +32,7 @@ const RIDER = { latitude: 40.8757, longitude: -75.7324 };
 const FIXED_TIME = new Date("2026-06-15T14:00:00-04:00");
 
 async function coldLoad(page: Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
   await settledExtent(page);
@@ -122,14 +122,14 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
   },
   // The home riders open: rides from where they stand, one tap from Start.
   "next-home": async (page) => {
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
     await expect(page.locator(".og-next__card--wait")).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByTestId("next-planner").getByText("Finding good rides…")).toHaveCount(0);
   },
   // The new home's place search, empty: the stops and the roads worth riding.
   "next-where": async (page) => {
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
     // The panel behind the search grows two rows once the last ride is in: a slow run showed them, a fast one did not.
     await expect(page.locator(".og-next__card--wait")).toHaveCount(0, { timeout: 30_000 });
@@ -140,13 +140,13 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
   },
   // The Library the new home opens.
   "next-library": async (page) => {
-    await page.goto("/explore?ui=next");
+    await page.goto("/explore");
     await expect(page.getByRole("heading", { name: "Library" }).first()).toBeAttached();
     await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
   },
   // The question the time pill opens: how long, what kind, when to leave.
   "next-ask": async (page) => {
-    await page.goto("/?ui=next");
+    await page.goto("/");
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 30_000 });
     // As above: on a wide screen the rides stand beside the question, so the last one has to be in.
     await expect(page.locator(".og-next__card--wait")).toHaveCount(0, { timeout: 30_000 });
@@ -156,19 +156,14 @@ const STATES: Record<string, (page: Page, device: Device) => Promise<void>> = {
   },
   // One Library ride's own page, as a tap on the map opens it.
   "next-ride-page": async (page) => {
-    await page.goto("/explore/sample-ridge-loop?ui=next");
+    await page.goto("/explore/sample-ridge-loop");
     await expect(page.getByTestId("ride-page")).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId("ride-page-start")).toBeEnabled();
     await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
   },
-  explore: async (page) => {
-    await page.goto("/explore");
-    await expect(page.getByRole("heading", { name: "Explore" }).first()).toBeVisible();
-    await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
-  },
   "rides-library": async (page) => {
     await page.goto("/rides");
-    await expect(page.getByRole("heading", { name: "My rides" }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeAttached();
     await expect(page.locator('.og-skeleton,[aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
   },
   settings: async (page) => {

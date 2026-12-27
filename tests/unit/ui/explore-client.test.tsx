@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { acceptRoads } from "@/application/planner/road-gate";
 import { ExploreClient } from "@/app/ExploreClient";
 import { createLibraryService } from "@/application/library/library-service";
 import { createRideDocument } from "@/domain/ride/create";
@@ -75,7 +76,7 @@ describe("Explore route page", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Loading Explore…");
   });
 
-  it("holds the route page's own frame while its full line is on the way", async () => {
+  it("holds the ride page's own frame while its full line is on the way", async () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "/api/catalog") return Response.json({ count: 1, routes: [listRoute] });
@@ -84,12 +85,10 @@ describe("Explore route page", () => {
     }));
     render(<ExploreClient detailId="sample-ridge-loop" />);
 
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Loading ride details…"));
-    expect(document.querySelector(".og-route-detail--loading")).toHaveAttribute("aria-busy", "true");
-    expect(document.querySelectorAll(".og-route-detail-skeleton__fact")).toHaveLength(4);
-    // The map's box and the way back are already where the loaded page puts them.
-    expect(document.querySelector(".og-route-detail-skeleton__map")).not.toBeNull();
-    expect(screen.getByRole("link", { name: "Back to Explore" })).toHaveAttribute("href", "/explore");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Opening the ride…"));
+    // The sheet and the way back are already where the loaded page puts them.
+    expect(document.querySelector(".og-ride-page")).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByRole("link", { name: "Back to the Library" })).toHaveAttribute("href", "/explore");
     expect(screen.queryByRole("heading", { name: "Sample Ridge Loop" })).toBeNull();
   });
   it("never plans, exports or shares from the list's card line when the detail request fails", async () => {
@@ -118,8 +117,8 @@ describe("Explore route page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByRole("heading", { name: "Sample Ridge Loop" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Export GPX" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ride this" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Export GPX", hidden: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start" })).toBeEnabled();
     expect(attempts).toBe(2);
   });
 
@@ -140,7 +139,8 @@ describe("Explore route page", () => {
     vi.stubGlobal("fetch", catalogFetch(() => Response.json({ route: fullRoute })));
     render(<ExploreClient detailId="sample-ridge-loop" />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Ride this" }));
+    acceptRoads(fullRoute.geometry);
+    fireEvent.click(await screen.findByTestId("ride-page-open"));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
 
     const repository = createRideRepository();

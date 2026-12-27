@@ -11,6 +11,7 @@ import { TRAFFIC_CORRIDOR_POINTS } from "@/application/preparation/planner-conte
 import type { RoutePreparationContext } from "@/application/preparation/prepare-route";
 import type { PreparationProviderRegistry, ProviderResult, TrafficData, WeatherData } from "@/application/preparation/providers";
 import { METERS_PER_MILE, type MapLayersSource } from "@/application/map-layers";
+import { acceptRoads } from "@/application/planner/road-gate";
 import { discoverRoads } from "@/application/roads/discovery";
 import { createRoadEntity } from "@/domain/roads/road-entity";
 import { asRoadEntityId } from "@/domain/ride/ids";
@@ -101,7 +102,7 @@ describe("Explore UI", () => {
     expect(expand.closest(".og-explore-map-panel__frame")).not.toBeNull();
     expect(view.container.querySelector(".og-explore-map-panel__head")).toBeNull();
     fireEvent.click(expand);
-    expect(screen.getByRole("dialog", { name: "Explore route map" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Library map" })).toBeInTheDocument();
     expect(screen.getAllByTestId("explore-map")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Close map" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -114,7 +115,7 @@ describe("Explore UI", () => {
     const hosts = createStubMapHostFactory();
     render(<ExploreMap entries={[entry]} highlightedId={null} onOpen={vi.fn()} hostFactory={hosts.factory} basemap="empty" />);
     fireEvent.click(screen.getByRole("button", { name: "Expand map" }));
-    expect(screen.getByRole("dialog", { name: "Explore route map" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Library map" })).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("button", { name: "Expand map" })).toHaveFocus();
@@ -366,46 +367,37 @@ describe("Explore UI", () => {
     expect(within(filters).getByRole("button", { name: "Reset" })).toBeDisabled();
   });
 
-  it("leads the page with its title, not a second line above it", () => {
+  it("leads the page with the Library's tabs, and names itself to a screen reader", () => {
     render(<ExplorePanel entries={[entry]} />);
-    expect(screen.getByRole("heading", { name: "Explore", level: 1 })).toBeInTheDocument();
-    expect(document.querySelector(".og-explore__heading .og-eyebrow")).toBeNull();
-    expect(screen.queryByText(/Find your next ride/i)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Library", level: 1 })).toBeInTheDocument();
+    expect(within(screen.getByTestId("library-tabs")).getAllByRole("link").map((tab) => tab.textContent)).toEqual(["Rides", "Things", "Saved", "Ridden"]);
+    expect(screen.getByRole("link", { name: "Rides" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("shows a ride card on the night style when the theme is Night", () => {
-    // A Night list must not be a wall of daylight thumbnails under dark chrome.
-    document.documentElement.dataset["theme"] = "night";
+  it("draws every row with the ride's own line, never a map picture that can fail to load", () => {
     render(<ExplorePanel entries={[entry]} mapboxToken="pk.test-token-123" />);
-    const image = document.querySelector<HTMLImageElement>(".og-explore-card__preview--map");
-    expect(image?.src).toContain("/styles/v1/mapbox/dark-v11/static/");
+    const row = screen.getByRole("list", { name: "Explore routes" }).querySelector(".og-explore-card")!;
+    expect(row.querySelector("img")).toBeNull();
+    expect(row.querySelector("svg.og-explore-card__preview, .og-explore-card__preview svg")).not.toBeNull();
   });
 
-  it("draws the route's own line when the map image cannot load, never a broken picture", () => {
-    render(<ExplorePanel entries={[entry]} mapboxToken="pk.test-token-123" />);
-    const broken = document.querySelectorAll(".og-explore-card__preview--map");
-    expect(broken.length).toBeGreaterThan(0);
-    broken.forEach((image) => fireEvent.error(image));
-    expect(document.querySelector(".og-explore-card__preview--map")).toBeNull();
-    expect(document.querySelector(".og-explore-card__preview")).not.toBeNull();
-  });
-
-  it("draws a ride card as its map, the name and one line of plain facts", () => {
-    // Design system v2 §4: a phone card is the route on its map, the name over
-    // two lines at most, then ONE line of facts. The old card's pill badges are
+  it("draws a ride row as its line, the name, one line of plain facts and its miles", () => {
+    // A phone row is the ride's own line, the name over two lines at most, then
+    // ONE line of facts. The old card's pill badges are
     // what clipped at 320px ("Est. Mostly paved · 4.7 mi gra"), so nothing on
     // the card is a pill and nothing carries an "Est." stamp any more.
     const twisty = { ...entry, id: "twisty", name: "Twisty loop", surfaceSummary: "Mostly paved", curvatureSummary: "Twisty", variantCount: 2 };
     render(<ExplorePanel entries={[twisty]} />);
     const card = screen.getByRole("list", { name: "Explore routes" }).querySelector(".og-explore-card")!;
 
-    // The map image leads the card (16:9 and full width are the stylesheet's job).
+    // The line leads the row.
     expect(card.firstElementChild?.firstElementChild).toHaveClass("og-explore-card__preview");
     expect(card.querySelector(".og-explore-card__title")).toHaveTextContent("Twisty loop");
 
-    // One meta line, in the order a rider asks the questions.
+    // What is under the wheels decides the bike, so it comes first; the miles line up on the right.
     const facts = [...card.querySelectorAll(".og-explore-card__fact")].map((fact) => fact.textContent);
-    expect(facts).toEqual(["17 mi", "Twisty", "Mostly paved"]);
+    expect(facts).toEqual(["Mostly paved", "Twisty"]);
+    expect(within(card as HTMLElement).getByTestId("row-miles")).toHaveTextContent("17 mi");
 
     expect(card.querySelector(".og-explore-card__chip")).toBeNull();
     expect(card.querySelector("[data-surface]")).toBeNull();
@@ -413,7 +405,7 @@ describe("Explore UI", () => {
 
     // The credit is one caption line, and it still names the source in words a
     // rider uses: the ride is on Explore, not "in the catalog".
-    expect(card.querySelector(".og-explore-card__credit")).toHaveTextContent("From Explore");
+    expect(card.querySelector(".og-explore-card__credit")).toHaveTextContent("From the Library");
     expect(card.querySelector(".og-explore-card__credit")).toHaveTextContent("2 versions");
   });
 
@@ -424,7 +416,7 @@ describe("Explore UI", () => {
     render(<ExplorePanel entries={[entry]} />);
     const card = screen.getByRole("list", { name: "Explore routes" }).querySelector(".og-explore-card")!;
     const facts = [...card.querySelectorAll(".og-explore-card__fact")].map((fact) => fact.textContent);
-    expect(facts).toEqual(["17 mi"]);
+    expect(facts).toEqual([]);
     expect(card).not.toHaveTextContent(/Curvature unknown|Surface unknown/);
   });
 
@@ -437,13 +429,13 @@ describe("Explore UI", () => {
   });
 
   it("keeps one fact's own separators from reading as extra facts", () => {
-    // The surface evidence is written "Mostly paved · 2.1 mi gravel"; on the card
-    // the middot separates facts, so that fact becomes a comma.
+    // The surface evidence is written "Mostly paved · 2.1 mi gravel"; on a row the
+    // middot separates facts, so only the part that decides the bike is said.
     const gravel = { ...entry, id: "gravel", surfaceSummary: "Mostly paved · 2.1 mi gravel", curvatureSummary: "Twisty" };
     render(<ExplorePanel entries={[gravel]} />);
     const card = screen.getByRole("list", { name: "Explore routes" }).querySelector(".og-explore-card")!;
     const facts = [...card.querySelectorAll(".og-explore-card__fact")].map((fact) => fact.textContent);
-    expect(facts).toEqual(["17 mi", "Twisty", "Mostly paved, 2.1 mi gravel"]);
+    expect(facts).toEqual(["2.1 mi gravel", "Twisty"]);
   });
 
   it("filters by length in one tap from the chip, and Escape closes the sheet", () => {
@@ -542,7 +534,8 @@ describe("Explore UI", () => {
     const strip = await screen.findByTestId("weekend-picks");
     const cards = within(strip).getAllByTestId("weekend-pick");
     expect(cards).toHaveLength(3);
-    for (const card of cards) expect(within(card).getByTestId("weekend-pick-weather").textContent).not.toBe("");
+    // Near each other they share a sky, so it is said once above them.
+    expect(within(strip).getByTestId("weekend-sky").textContent).not.toBe("");
     expect(within(strip).getByText(/^Near you/)).toBeInTheDocument();
     await waitFor(() => {
       const weatherCalls = fetcher.mock.calls.filter((call) => String(call[0]).startsWith("/api/weather"));
@@ -571,8 +564,7 @@ describe("Explore UI", () => {
     const bareCard = screen.getByText("Bare Ride").closest("li")!;
     expect(within(bareCard).queryByTestId("ride-card-facts")).toBeNull();
     const fullCard = screen.getByText("Full Ride").closest("li")!;
-    expect(within(fullCard).getByTestId("ride-card-facts").textContent).toContain("2.1 mi of curves");
-    expect(within(fullCard).getByTestId("ride-card-facts").textContent).toContain("Mostly paved, 1.6 mi dirt");
+    expect(within(fullCard).getByTestId("ride-card-facts").textContent).toMatch(/^1\.6 mi dirt\s·\s2\.1 mi curves$/);
   });
 
   it("gives a weekend pick the same facts as its list card", async () => {
@@ -587,7 +579,9 @@ describe("Explore UI", () => {
     const strip = await screen.findByTestId("weekend-picks");
     const top = within(within(strip).getByTestId("weekend-pick")).getByTestId("ride-card-facts").textContent;
     const list = within(screen.getByRole("list", { name: "Explore routes" })).getByTestId("ride-card-facts").textContent;
-    expect(top).toBe(list);
+    // The strip is about rides near the rider, so it says how near first.
+    expect(top?.replace(/^Starts near you\s·\s/, "")).toBe(list);
+    expect(top).toMatch(/^Starts near you/);
     vi.unstubAllGlobals();
   });
 
@@ -597,11 +591,11 @@ describe("Explore UI", () => {
     // says where the rider is standing: the ride is from Explore.
     render(<ExplorePanel entries={[entry]} />);
 
-    expect(screen.getByRole("heading", { name: "Explore" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Library" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Lehigh sample route/i })).toBeInTheDocument();
     // Both the badge and the source filter speak the same honest words.
-    expect(screen.getByText("From Explore", { selector: ".og-explore-card__source" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "From Explore" })).toBeInTheDocument();
+    expect(screen.getByText("From the Library", { selector: ".og-explore-card__source" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "From the Library" })).toBeInTheDocument();
     // A route with no surface or curvature evidence says nothing about either,
     // on the card and in the sheet: absence is not printed as a value.
     expect(screen.queryByText("Surface unknown")).toBeNull();
@@ -609,7 +603,7 @@ describe("Explore UI", () => {
     expect(screen.getByRole("searchbox", { name: "Search routes" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     const filters = within(screen.getByRole("region", { name: "Explore filters" }));
-    expect(filters.getByRole("option", { name: "From Explore" })).toBeInTheDocument();
+    expect(filters.getByRole("option", { name: "From the Library" })).toBeInTheDocument();
     expect(filters.getByRole("combobox", { name: "Filter by region" })).toHaveValue("");
     expect(filters.getByRole("combobox", { name: "Sort routes" })).toHaveValue("recommended");
     // Without evidence both choices say so by being unavailable, not by offering
@@ -644,23 +638,16 @@ describe("Explore UI", () => {
     expect(await screen.findByText(/location permission was not granted/i)).toBeInTheDocument();
   });
 
-  it("opens on the ride's name and puts the provenance behind a disclosure", () => {
+  it("opens on the ride's name and puts the paperwork behind a disclosure at the foot", () => {
     render(<RouteDetail entry={entry} onUse={vi.fn()} />);
 
-    // The page opens on the ride itself: no eyebrow naming the store the route
-    // is kept in, and no "curated" claim either.
-    const heading = screen.getByRole("heading", { name: "Lehigh sample route", level: 1 });
-    expect(heading.closest(".og-route-detail__heading")).not.toBeNull();
-    expect(document.querySelector(".og-route-detail__header .og-eyebrow")).toBeNull();
+    // The page opens on the ride itself: no "curated" claim, no name of the store it is kept in.
+    expect(screen.getByRole("heading", { name: "Lehigh sample route", level: 1 })).toBeInTheDocument();
     expect(screen.queryByText(/Catalog|Curated/)).toBeNull();
-
-    // One honest line under the name, and the mechanics behind a disclosure
-    // that closes the page rather than in the header the rider reads first.
-    expect(screen.getByTestId("route-meta")).toHaveTextContent(entry.provenance);
-    const disclosure = screen.getByText("Where this route came from");
-    expect(disclosure.closest("details")).not.toBeNull();
-    expect(disclosure.closest("details")).toHaveTextContent(entry.provenanceDetail ?? "");
-    expect(disclosure.closest(".og-route-detail__credits")).not.toBeNull();
+    expect(screen.getByText(entry.provenance)).toBeInTheDocument();
+    const disclosure = screen.getByText("Where this route came from").closest("details");
+    expect(disclosure).toHaveTextContent(entry.provenanceDetail ?? "");
+    expect(screen.getByTestId("ride-page-details")).toContainElement(disclosure);
   });
 
   it("shares a route through the share sheet, or copies its link where there is none", async () => {
@@ -680,7 +667,7 @@ describe("Explore UI", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows the fuel line on a ride longer than the tank, then never shortens it", async () => {
+  it("says where the gas is on a ride longer than the tank", async () => {
     const along = vi.fn(async () => ({
       available: true,
       stops: [{
@@ -705,17 +692,8 @@ describe("Explore UI", () => {
 
     render(<RouteDetail entry={longEntry} activeBike={bike} onUse={vi.fn()} preparationProviders={{ mapLayers }} />);
 
-    expect(await screen.findByText("Fuel: 124 mi ride, 100 mi usable range. Gas at mile 61 (Sunoco)")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("ride-page-details")).toHaveTextContent(/Sunoco/));
     expect(along).toHaveBeenCalledOnce();
-  });
-
-  it("shows no fuel line for a ride the tank can take", async () => {
-    const along = vi.fn(async () => ({ available: true, stops: [] }));
-    const mapLayers: MapLayersSource = { load: vi.fn(), trafficTileUrl: null, along };
-    render(<RouteDetail entry={entry} activeBike={{ name: "Trail bike", fuelRangeMiles: 150, reserveMiles: 30, maintainedGravel: "allow", roughTracks: "avoid" }} onUse={vi.fn()} preparationProviders={{ mapLayers }} />);
-    await act(async () => {});
-    expect(along).not.toHaveBeenCalled();
-    expect(screen.queryByText(/^Fuel/)).toBeNull();
   });
 
   it("keeps a donor file path and attribution inside the provenance disclosure", () => {
@@ -726,8 +704,8 @@ describe("Explore UI", () => {
     };
     render(<RouteDetail entry={donorEntry} onUse={vi.fn()} />);
 
-    // The header names the source; the file path stays in the disclosure.
-    expect(screen.getByTestId("route-meta")).toHaveTextContent(/^rideplanner$/);
+    // The head names the source; the file path stays in the disclosure.
+    expect(screen.getByText("rideplanner")).toHaveClass("og-ride-credit");
     expect(screen.queryByText(donorEntry.provenance)).not.toBeInTheDocument();
     const disclosure = screen.getByText("Where this route came from").closest("details");
     expect(disclosure).toHaveTextContent(donorEntry.provenance);
@@ -756,61 +734,7 @@ describe("Explore UI", () => {
     expect(screen.getByLabelText("Distance unknown")).toHaveTextContent("—");
   });
 
-  it("keeps the distance and the source on one meta line, with the paperwork at the foot", async () => {
-    const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { longitude: -75.5, latitude: 40.6 } } as GeolocationPosition));
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      permissions: { query: vi.fn(async () => ({ state: "granted" })) },
-      geolocation: { getCurrentPosition },
-    });
-    render(<RouteDetail entry={{ ...entry, provenance: "PA Adventure Bike Rides · rides/pa-ridge.gpx" }} onUse={vi.fn()} />);
-
-    const meta = await screen.findByTestId("route-meta");
-    // The distance arrives with the position answer, a beat after the header.
-    await waitFor(() => expect(meta).toHaveTextContent(/^Starts 7 mi from you · PA Adventure Bike Rides$/));
-    expect(meta.closest("header")).not.toBeNull();
-    // The header carries the two facts and nothing else: the disclosure that
-    // explains them closes the page with the credits.
-    expect(screen.getByText("Where this route came from").closest("header")).toBeNull();
-    expect(screen.getByText("Where this route came from").closest(".og-route-detail__credits")).not.toBeNull();
-  });
-
-  it("does not end the header on a separator with nothing after it (QA-22)", async () => {
-    const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { longitude: -75.5, latitude: 40.6 } } as GeolocationPosition));
-    vi.stubGlobal("navigator", {
-      ...navigator,
-      permissions: { query: vi.fn(async () => ({ state: "granted" })) },
-      geolocation: { getCurrentPosition },
-    });
-    // A credited ride names its author in the credit line instead of the source,
-    // so the meta line has only the start distance.
-    render(<RouteDetail
-      entry={{ ...entry, credit: { author: "Bobby", sourceName: "PA Adventure Bike Rides" } }}
-      onUse={vi.fn()}
-    />);
-
-    const meta = await screen.findByTestId("route-meta");
-    await waitFor(() => expect(meta).toHaveTextContent(/^Starts 7 mi from you$/));
-    expect(meta.textContent).not.toMatch(/[·,]\s*$/);
-  });
-
-  it("says a dirt ride is dirt, and reads each number once (QA-07, QA-22)", () => {
-    render(<RouteDetail entry={{ ...entry, surfaceSummary: "Mostly paved · 1.6 mi dirt", curvatureSummary: "2.1 mi of curves" }} onUse={vi.fn()} />);
-
-    const facts = screen.getByTestId("route-facts");
-    // The tile used to say "paved" while the truth line right under it said
-    // "1.6 mi dirt": the surface match only knew gravel.
-    const surface = facts.querySelector('[data-stat="surface"]');
-    expect(surface?.querySelector(".og-route-detail__stat-value")?.textContent).toBe("1.6 mi");
-    expect(surface?.textContent).toMatch(/^Dirt/);
-    // A screen reader heard "77 mi 77 mi": the visible value and its spoken
-    // copy were the same string twice.
-    const distance = facts.querySelector('[data-stat="distance"]');
-    expect(distance?.querySelectorAll(".og-route-detail__fact")).toHaveLength(0);
-    expect(distance?.textContent?.match(/17 mi/g)).toHaveLength(1);
-  });
-
-  it("says how far the start is from a rider who already allowed location, and asks nobody else", async () => {
+  it("says how far the start is from a rider who already allowed location, and what Start does about it", async () => {
     const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { longitude: -75.5, latitude: 40.6 } } as GeolocationPosition));
     vi.stubGlobal("navigator", {
       ...navigator,
@@ -818,8 +742,19 @@ describe("Explore UI", () => {
       geolocation: { getCurrentPosition },
     });
     render(<RouteDetail entry={entry} onUse={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId("ride-page-facts")).toHaveTextContent("Starts 7 mi from you"));
+    cleanup();
+    render(<RouteDetail entry={entry} onUse={vi.fn()} onRideToStart={vi.fn()} />);
+    await waitFor(() => expect(document.getElementById("ride-page-note")).toHaveTextContent(/7 mi.* away\. Start guides you there first\./));
+  });
 
-    expect(await screen.findByTestId("route-start-distance")).toHaveTextContent(/^Starts 7 mi from you$/);
+  it("says a dirt ride is dirt, and reads each number once (QA-07, QA-22)", () => {
+    render(<RouteDetail entry={{ ...entry, surfaceSummary: "Mostly paved · 1.6 mi dirt", curvatureSummary: "2.1 mi of curves" }} onUse={vi.fn()} />);
+
+    const numbers = screen.getByTestId("ride-page-numbers");
+    expect(numbers).toHaveTextContent("1.6 mi dirt");
+    expect(numbers.textContent?.match(/17 mi/g)).toHaveLength(1);
+    expect(screen.getByTestId("ride-page-facts")).toHaveTextContent("2.1 mi of curves");
   });
 
   it("shows no start distance on the route page without location permission", async () => {
@@ -843,10 +778,10 @@ describe("Explore UI", () => {
 
     expect(screen.queryByText(/1 mapped/)).toBeNull();
     // A freshly framed ride needs no way back; moving the map offers one.
-    expect(screen.queryByRole("button", { name: "Recenter" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show the whole ride" })).toBeNull();
     act(() => hosts.hosts[0]!.emit({ type: "camera-changed" }));
     const fits = hosts.hosts[0]!.fits.length;
-    fireEvent.click(await screen.findByRole("button", { name: "Recenter" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show the whole ride" }));
     await waitFor(() => expect(hosts.hosts[0]!.fits.length).toBeGreaterThan(fits));
   });
 
@@ -883,38 +818,20 @@ describe("Explore UI", () => {
     expect(line).not.toHaveTextContent(/Source|Fresh|Ready/);
   });
 
-  it("states the ride's facts on one line, in the order a rider asks them", () => {
+  it("says time, miles and surface on one line, marking a worked-out time as one", async () => {
     const onUse = vi.fn().mockResolvedValue(undefined);
     const rideEntry: CatalogEntry = { ...entry, surfaceSummary: "Mostly paved · 2.1 mi gravel", curvatureSummary: "14 mi of curves" };
     render(<RouteDetail entry={rideEntry} onUse={onUse} />);
-
-    // Distance, time, surface and curves on one line under the name, each its
-    // own span so the stylesheet draws the separators. No tile ledger, and no
-    // "Est." stamp: the catalog's own time is the route's time.
-    const facts = screen.getByTestId("route-facts");
-    // Distance reads once (its short value is the whole fact); the other three
-    // carry their full wording in the spoken copy.
-    expect(facts.querySelector('[data-stat="distance"]')?.textContent).toBe("Distance17 mi");
-    expect([...facts.querySelectorAll(".og-route-detail__fact")].map((fact) => fact.textContent))
-      .toEqual(["~35 min", "Mostly paved, 2.1 mi gravel", "14 mi of curves"]);
-    // The pace behind the estimate is not words on the line (a footnote inside
-    // the time fact is what left a lone "·" on a line of its own at 320 px);
-    // it is the figure's title.
-    expect(facts).not.toHaveTextContent(/mph/);
-    expect(screen.getByTitle("Estimated at 28 mph")).toHaveTextContent("~35 min");
-    expect(facts.closest(".og-route-detail__header")).not.toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Ride this" }));
-    return waitFor(() => expect(onUse).toHaveBeenCalledWith(rideEntry));
+    expect(screen.getByTestId("ride-page-numbers").textContent).toMatch(/^~35 min17 mi2\.1 mi gravel$/);
+    acceptRoads(rideEntry.geometry);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Ride this" })); });
+    await waitFor(() => expect(onUse).toHaveBeenCalledWith(rideEntry));
   });
 
-  it("keeps a stated ride time as it is, with no pace note it never used", () => {
+  it("keeps a stated ride time as it is", () => {
     render(<RouteDetail entry={{ ...entry, estimatedTimeMinutes: 95 }} onUse={vi.fn()} />);
-
-    const facts = screen.getByTestId("route-facts");
-    expect(facts).toHaveTextContent("1 h 35 min");
-    expect(facts).not.toHaveTextContent(/mph/);
-    expect(facts.querySelector("[title]")).toBeNull();
+    expect(screen.getByTestId("ride-page-numbers")).toHaveTextContent("1:35 h");
+    expect(screen.getByTestId("ride-page-numbers")).not.toHaveTextContent("~");
   });
 
   it("leaves a fact off the line rather than printing an unknown one", () => {
@@ -925,30 +842,6 @@ describe("Explore UI", () => {
     expect(screen.queryByTestId("route-facts")).toBeNull();
     expect(screen.queryByText("Curvature unknown")).toBeNull();
     expect(screen.getByTestId("ride-truth")).toHaveTextContent("Surface unknown");
-  });
-
-  it("says how much the ride climbs, drops and tops out, in feet", () => {
-    const climbEntry: CatalogEntry = {
-      ...entry,
-      stats: {
-        elevationProfile: [
-          { distanceKm: 0, elevationMeters: 300 },
-          { distanceKm: 4, elevationMeters: 500 },
-          { distanceKm: 9, elevationMeters: 350 },
-          { distanceKm: 13, elevationMeters: 400 },
-        ],
-      },
-    };
-    render(<RouteDetail entry={climbEntry} onUse={vi.fn()} />);
-
-    const elevation = screen.getByRole("region", { name: "Elevation" });
-    // 300 → 500 m climbs 200 m, the drop to 350 m descends 150 m, the rise to
-    // 400 m climbs 50 m more, and the high point is 500 m.
-    expect(elevation).toHaveTextContent("Climb820 ft");
-    expect(elevation).toHaveTextContent("Descent492 ft");
-    expect(elevation).toHaveTextContent("Highest point1,640 ft");
-    // The profile's storage is not the ride: no count of points.
-    expect(elevation).not.toHaveTextContent(/points/i);
   });
 
   it("says nothing about elevation when the profile cannot say", () => {
@@ -1507,7 +1400,7 @@ describe("Explore UI", () => {
     expect(detail).toHaveTextContent("dirt");
   });
 
-  it("switches to Roads, renders an honest why-line, and opens the road detail sheet", () => {
+  it("renders an honest why-line, and opens the road detail sheet", () => {
     const entity = createRoadEntity({
       name: "Ridge Road",
       class: "tertiary",
@@ -1531,7 +1424,6 @@ describe("Explore UI", () => {
     });
 
     render(<ExplorePanel entries={[]} roadCandidates={roads} />);
-    fireEvent.click(screen.getByRole("tab", { name: "Ride" }));
 
     expect(screen.getByRole("heading", { name: "Worth riding" })).toBeInTheDocument();
     expect(screen.getAllByText("Ridge Road").length).toBeGreaterThan(0);
@@ -1574,7 +1466,6 @@ describe("Explore UI", () => {
     });
 
     render(<ExplorePanel entries={[]} roadCandidates={roads} />);
-    fireEvent.click(screen.getByRole("tab", { name: "Ride" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Open Ridge Road road details" })[0]!);
 
     const sheet = screen.getByRole("dialog", { name: "Ridge Road" });
@@ -1590,7 +1481,6 @@ describe("Explore UI", () => {
 
   it("omits the empty road section while keeping the ride list and search available", () => {
     render(<ExplorePanel entries={[]} roadCandidates={[]} />);
-    fireEvent.click(screen.getByRole("tab", { name: "Ride" }));
 
     expect(screen.queryByRole("heading", { name: "Worth riding" })).not.toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Search routes" })).toBeInTheDocument();
@@ -1599,17 +1489,13 @@ describe("Explore UI", () => {
 
   it("offers a built-in catalog route only a local hide, never a removal for everyone", () => {
     render(<RouteDetail entry={entry} onUse={vi.fn()} />);
-
     expect(screen.queryByRole("button", { name: "Remove this route" })).toBeNull();
-    expect(screen.queryByText(/until Oct 19/i)).toBeNull();
-    expect(screen.getByText(/stays on Explore for everyone/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide from my Explore" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Hidden on this device.");
-    expect(JSON.parse(window.localStorage.getItem("opengravel.explore.hidden-routes") ?? "[]")).toEqual(["route-1"]);
-    fireEvent.click(screen.getByRole("button", { name: "Show on my Explore" }));
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(JSON.parse(window.localStorage.getItem("opengravel.explore.hidden-routes") ?? "[]")).toEqual([]);
+    const kept = (): unknown => JSON.parse(window.localStorage.getItem("opengravel.explore.hidden-routes") ?? "[]");
+    fireEvent.click(screen.getByRole("button", { name: "Hide it on this phone" }));
+    expect(kept()).toEqual(["route-1"]);
+    fireEvent.click(screen.getByRole("button", { name: "Hidden on this phone. Show it again" }));
+    expect(kept()).toEqual([]);
   });
 
   it("lets only the sharing device remove its own shared route, and says so", async () => {
@@ -1625,8 +1511,8 @@ describe("Explore UI", () => {
     render(<RouteDetail entry={entry} onUse={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Hide from my Explore" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Remove this route" }));
-    expect(screen.getByText(/hides it for everyone on Explore/i)).toBeInTheDocument();
-    expect(screen.getByText(/will come off Explore for everyone straight away/i)).toBeInTheDocument();
+    expect(screen.getByText(/hides it for everyone in the Library, and the site owner is emailed a restore link/i)).toBeInTheDocument();
+    expect(screen.getByText(/will leave the Library for everyone straight away/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Remove for everyone" }));
 
     expect(await screen.findByText(/Removed for everyone/)).toBeInTheDocument();
@@ -1673,41 +1559,23 @@ describe("Explore UI", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it("reads in the order a rider decides: name, facts, map, Ride this, then the description", () => {
+  it("reads in the order a rider decides: name, numbers, Ride this, then the description", () => {
     const rideEntry: CatalogEntry = { ...entry, surfaceSummary: "Mostly paved" };
     render(<RouteDetail entry={rideEntry} onUse={vi.fn()} />);
-
-    const order = (selector: string): Element | null => document.querySelector(selector);
-    const name = screen.getByRole("heading", { name: rideEntry.name, level: 1 });
-    const facts = screen.getByTestId("route-facts");
-    const map = order(".og-route-detail__map");
-    const action = screen.getByTestId("ride-this");
-    const description = order(".og-route-detail__summary");
-
-    expect(map).not.toBeNull();
-    expect(description).not.toBeNull();
-    const follows = (first: Element, second: Element | null): boolean =>
-      second !== null && (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    expect(follows(name, facts)).toBe(true);
-    expect(follows(facts, map)).toBe(true);
-    expect(follows(map!, action)).toBe(true);
-    expect(follows(action, description)).toBe(true);
+    const order = [screen.getByRole("heading", { name: rideEntry.name, level: 1 }), screen.getByTestId("ride-page-numbers"),
+      screen.getByTestId("ride-this"), screen.getByText(rideEntry.summary)];
+    for (const [index, part] of order.slice(1).entries()) {
+      expect(order[index]!.compareDocumentPosition(part) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
-  it("gives the route page one primary action, with Save as the quiet one", () => {
+  it("gives the ride page one main action, with Save beside it and taking it away further down", () => {
     render(<RouteDetail entry={entry} onUse={vi.fn()} onSave={vi.fn()} />);
-    const actions = screen.getByRole("region", { name: "Route actions" });
-    const buttons = within(actions).getAllByRole("button");
-
-    expect(buttons.map((button) => button.textContent?.trim())).toEqual(["Ride this", "Save"]);
-    expect(actions.querySelectorAll(".og-primary")).toHaveLength(1);
-    expect(within(actions).getByRole("button", { name: "Ride this" })).toHaveClass("og-primary");
-    // Taking the ride elsewhere is a quieter job, below the ride itself.
-    expect(within(actions).queryByRole("button", { name: "Export GPX" })).toBeNull();
-    expect(within(actions).queryByTestId("route-share")).toBeNull();
-    const takeAway = screen.getByRole("region", { name: "Take this ride with you" });
-    expect(within(takeAway).getByRole("button", { name: "Export GPX" })).toBeInTheDocument();
-    expect(within(takeAway).getByTestId("route-share")).toBeInTheDocument();
+    expect(document.querySelectorAll(".og-next__go")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Ride this" })).toHaveClass("og-next__go");
+    expect(screen.getByRole("button", { name: "Save this ride" }).parentElement).toBe(screen.getByRole("button", { name: "Ride this" }).parentElement);
+    expect(screen.getByTestId("ride-page-details")).toContainElement(screen.getByRole("button", { name: "Export GPX", hidden: true }));
+    expect(screen.getByTestId("route-share")).toBeInTheDocument();
   });
 
   it("says it is getting the ride ready while the ride is being prepared", async () => {
@@ -1715,8 +1583,9 @@ describe("Explore UI", () => {
     const onUse = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
     render(<RouteDetail entry={entry} onUse={onUse} />);
 
+    acceptRoads(entry.geometry);
     fireEvent.click(screen.getByRole("button", { name: "Ride this" }));
-    const busy = await screen.findByRole("button", { name: "Getting this ride ready…" });
+    const busy = await screen.findByRole("button", { name: "Getting it ready…" });
     expect(busy).toHaveAttribute("aria-busy", "true");
     expect(busy).toBeDisabled();
     // One action, one name at a time: the old label is not still on screen.
@@ -1730,11 +1599,10 @@ describe("Explore UI", () => {
   it("saves a catalog ride without leaving the page, and offers no save for a ride already in the library", async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<RouteDetail entry={entry} onUse={vi.fn()} onSave={onSave} />);
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save this ride" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(entry));
-    expect(await screen.findByText("Saved to My rides.")).toBeInTheDocument();
-    const saved = screen.getByRole("button", { name: "Saved" });
+    const saved = await screen.findByRole("button", { name: "Saved to your library" });
     expect(saved).toHaveAttribute("aria-pressed", "true");
     // A second press is a no-op, never a second copy in the library.
     fireEvent.click(saved);
@@ -1743,17 +1611,17 @@ describe("Explore UI", () => {
 
     cleanup();
     render(<RouteDetail entry={{ ...entry, source: "personal" }} onUse={vi.fn()} onSave={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save this ride" })).toBeNull();
   });
 
   it("explains a failed save instead of claiming one", async () => {
     const onSave = vi.fn().mockRejectedValue(new Error("unavailable"));
     render(<RouteDetail entry={entry} onUse={vi.fn()} onSave={onSave} />);
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save this ride" }));
 
     expect(await screen.findByText("That action could not be completed.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Saved" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save this ride" })).not.toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Saved to your library" })).toBeNull();
   });
 
   it("offers the way forward instead of a bare sentence when Explore has no rides", () => {

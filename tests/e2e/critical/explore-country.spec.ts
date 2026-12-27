@@ -81,8 +81,8 @@ test("opens on a bubble per state, zooms in to a line, shows the card, opens the
   await expect(page).toHaveURL(/\/explore\/[a-z0-9-]+$/);
   // The ride page: the line is drawn, the source is credited and linked, and the button says what it does.
   await expect(page.getByRole("heading", { name: cardName })).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByTestId("ride-this")).toHaveText("Follow this track");
-  await expect(page.getByTestId("ride-credit").getByRole("link")).toHaveAttribute("href", /^https?:\/\//);
+  await expect(page.getByTestId("ride-page-start")).toHaveText("Start");
+  await expect(page.getByTestId("ride-credit").locator("a")).toHaveAttribute("href", /^https?:\/\//);
   await expect(page.getByTestId("planner-map")).toHaveAttribute("data-map-load", "ready");
   await expect(page.getByTestId("planner-map")).not.toHaveAttribute("data-map-scene", /^$/);
 
@@ -127,7 +127,6 @@ test("a rider whose place is known sees the rides around them first, and Back cl
   await expect(page.getByText(/\d+ mi away/).first()).toBeVisible();
   await page.getByRole("button", { name: /^Filters/ }).click();
   await expect(page.locator("#og-explore-filters")).toHaveAttribute("data-open", "true");
-  await expect(page.getByTestId("routes-pill")).toHaveCount(0);
   await page.goBack();
   await expect(page.locator("#og-explore-filters")).toHaveAttribute("data-open", "false");
   await expect(page).toHaveURL(/\/explore/);

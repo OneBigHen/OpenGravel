@@ -43,7 +43,7 @@ const DESTINATION_COORDINATE: Coordinate = { lon: -75.4335, lat: 40.1325 };
 
 /** Places both endpoints, plans the fixture ride, and starts the ride. */
 async function startRide(page: import("@playwright/test").Page): Promise<void> {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 
@@ -75,7 +75,7 @@ async function rideMapReady(page: import("@playwright/test").Page): Promise<void
 async function resumeIfPaused(page: import("@playwright/test").Page): Promise<void> {
   // The map is up before the ride is: wait for the ride's own controls.
   await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
-  const resume = page.getByTestId("ride-resume");
+  const resume = page.getByTestId("ride-card-resume");
   if ((await resume.count()) > 0) await resume.click();
 }
 
@@ -118,7 +118,7 @@ test.describe("ride focus", () => {
     await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
     await rideMapReady(page);
     await expect(page.getByTestId("ride-activity")).toHaveText("Paused");
-    await expect(page.getByTestId("ride-resume")).toBeVisible();
+    await expect(page.getByTestId("ride-card-resume")).toBeVisible();
     await expect(page.getByTestId("ride-pause")).toHaveCount(0);
     // One clear Resume, not one in the turn card and one in the menu.
     await expect(page.getByRole("button", { name: "Resume" })).toHaveCount(1);
@@ -202,11 +202,10 @@ test.describe("ride focus", () => {
 
     await expect(page.getByTestId("ride-terminal")).toContainText("Ride finished");
     await expect(page.getByTestId("ride-stop-confirm")).toHaveCount(0);
-    // A terminal ride has no controls left to offer: 8 §2's "stop/exit ride" is
-    // done, and the way out is the planner link that remains on the surface.
+    // A terminal ride has no controls left to offer, and one way on.
     await expect(page.getByTestId("ride-pause")).toHaveCount(0);
     await expect(page.getByTestId("ride-recenter")).toHaveCount(0);
-    await expect(page.getByTestId("ride-exit")).toBeVisible();
+    await expect(page.getByTestId("ride-summary-rides")).toBeVisible();
 
     // The ride is over: a reload finds no ride rather than reopening a finished
     // one (the pointer is the only thing that said which session to restore).
@@ -244,7 +243,7 @@ test.describe("ride focus", () => {
     // is still drawn, because the handoff recorded the geometry handle.
     await expect(page.getByTestId("ride-focus")).toHaveAttribute("data-status", "ready");
     await expect(page.getByTestId("ride-status")).toContainText("Ride restored");
-    await expect(page.getByTestId("ride-resume")).toBeVisible();
+    await expect(page.getByTestId("ride-card-resume")).toBeVisible();
     await expect(page.getByTestId("ride-pause")).toHaveCount(0);
     await expectDrawnScene(page, { routes: "1" });
 
@@ -286,7 +285,7 @@ test.describe("ride focus", () => {
 });
 
 test("the planner offers the handoff only once a route is chosen", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?edit");
   await expect(plannerMap(page)).toBeVisible();
   await settledExtent(page);
 

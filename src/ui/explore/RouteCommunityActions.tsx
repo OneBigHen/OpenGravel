@@ -6,7 +6,6 @@ import { useState } from "react";
 import { CommunityRouteError, removeCommunityRoute } from "@/application/community/route-sharing-client";
 import { ownerTokenFor } from "@/ui/community/community-owner-token";
 import { Icon } from "@/ui/next/icons";
-import { useUiLayout } from "@/ui/stores/ui-layout";
 import { hiddenRouteIds, setRouteHidden } from "@/ui/explore/hidden-routes";
 export { ShareWithEveryone } from "@/ui/community/GroupRouteShare";
 
@@ -46,14 +45,14 @@ function OwnerRemoval({ routeId, name, ownerToken }: {
   return (
     <section className="og-community-action" aria-label="Remove this route">
       <p>
-        You shared this route from this device. Removing it hides it for everyone on Explore, and the site owner is emailed a restore link.
+        You shared this route from this device. Removing it hides it for everyone in the Library, and the site owner is emailed a restore link.
       </p>
       {open ? (
         <>
           <label className="og-community-action__label" htmlFor="remove-reason">Why? (optional)</label>
           <textarea id="remove-reason" className="og-community-action__reason" maxLength={500} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
           <p>
-            <b>{name}</b> will come off Explore for everyone straight away.
+            <b>{name}</b> will leave the Library for everyone straight away.
           </p>
           <div className="og-community-action__row">
             <button
@@ -86,7 +85,6 @@ function OwnerRemoval({ routeId, name, ownerToken }: {
 }
 
 function HideOnThisDevice({ routeId }: { readonly routeId: string }) {
-  const next = useUiLayout() === "next";
   const [hidden, setHidden] = useState(() => hiddenRouteIds().has(routeId));
   const [error, setError] = useState<string | null>(null);
   const toggle = (): void => {
@@ -97,21 +95,5 @@ function HideOnThisDevice({ routeId }: { readonly routeId: string }) {
       setError("Your browser did not keep that setting.");
     }
   };
-  if (next) return <button type="button" className="og-next__row" onClick={toggle}><Icon name="remove" />{error ?? (hidden ? "Hidden on this phone. Show it again" : "Hide it on this phone")}</button>;
-  return (
-    <section className="og-community-action" aria-label="Hide this route on this device">
-      <p>
-        This route stays on Explore for everyone. Hiding it only changes what you see on this device.
-      </p>
-      <button
-        type="button"
-        className="og-secondary"
-        onClick={toggle}
-      >
-        {hidden ? "Show on my Explore" : "Hide from my Explore"}
-      </button>
-      {error !== null ? <p role="alert" className="og-community-action__error">{error}</p> : null}
-      {error === null && hidden ? <p role="status">Hidden on this device.</p> : null}
-    </section>
-  );
+  return <button type="button" className="og-next__row" onClick={toggle}><Icon name="remove" />{error ?? (hidden ? "Hidden on this phone. Show it again" : "Hide it on this phone")}</button>;
 }
