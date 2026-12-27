@@ -17,6 +17,7 @@
  * never invented.
  */
 
+import { haversine } from "@/domain/geometry/analysis";
 import type { ProviderInstruction, ProviderRouteRequest } from "@/application/planner/route-provider";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -27,6 +28,8 @@ export type ValhallaUpstreamId = "stadia" | "fossgis";
 
 export const STADIA_ROUTE_URL = "https://api.stadiamaps.com/route/v1";
 export const FOSSGIS_ROUTE_URL = "https://valhalla1.openstreetmap.de/route";
+export const STADIA_MATCH_URL = "https://api.stadiamaps.com/map_match/v1";
+export const FOSSGIS_MATCH_URL = "https://valhalla1.openstreetmap.de/trace_route";
 /** How OpenGravel names itself to the public server. */
 export const VALHALLA_CLIENT_ID = "OpenGravel-personal";
 const USER_AGENT = `${VALHALLA_CLIENT_ID} (OpenGravel motorcycle planner; https://github.com/OneBigHen/OpenGravel)`;
@@ -34,6 +37,13 @@ const USER_AGENT = `${VALHALLA_CLIENT_ID} (OpenGravel motorcycle planner; https:
 /** Valhalla's default per-request location ceiling. */
 export const MAX_VALHALLA_LOCATIONS = 20;
 const REQUEST_TIMEOUT_MS = 20_000;
+/** The public server matches up to 200 km at a time, so a longer line is asked for in parts. */
+const MATCH_PART_METERS = 150_000;
+/** About 750 miles. Longer is a tour of many days, and too much to ask of a shared server. */
+const MAX_MATCH_PARTS = 8;
+/** How far a drawn line may lie from its road, in metres. */
+const MATCH_RADIUS_METERS = 60;
+const MATCH_ACCURACY_METERS = 20;
 /** Identical questions inside this window share one upstream answer. */
 const SHARED_ANSWER_MS = 60_000;
 const MAX_SHARED_ANSWERS = 32;
@@ -74,6 +84,8 @@ export interface ValhallaUpstream {
   readonly id: ValhallaUpstreamId;
   /** The address to call. For Stadia it carries the key, so it is never logged. */
   readonly url: string;
+  /** Where a line is matched to its roads. */
+  readonly matchUrl: string;
   readonly headers: Readonly<Record<string, string>>;
 }
 
@@ -83,12 +95,14 @@ export function valhallaUpstreamFromEnv(env: Readonly<Record<string, string | un
     return {
       id: "stadia",
       url: `${STADIA_ROUTE_URL}?api_key=${encodeURIComponent(key)}`,
+      matchUrl: `${STADIA_MATCH_URL}?api_key=${encodeURIComponent(key)}`,
       headers: { "content-type": "application/json", "user-agent": USER_AGENT },
     };
   }
   return {
     id: "fossgis",
     url: FOSSGIS_ROUTE_URL,
+    matchUrl: FOSSGIS_MATCH_URL,
     headers: { "content-type": "application/json", "user-agent": USER_AGENT, "x-client-id": VALHALLA_CLIENT_ID },
   };
 }
@@ -96,6 +110,28 @@ export function valhallaUpstreamFromEnv(env: Readonly<Record<string, string | un
 export interface ValhallaRouter {
   readonly upstream: ValhallaUpstreamId;
   route(request: ProviderRouteRequest, signal: AbortSignal): Promise<BasicRoute>;
+  /** The roads under a line that came without turns, and the turns along them. */
+  match(line: readonly Coordinate[], signal: AbortSignal): Promise<BasicRoute>;
+}
+
+/** The line in parts the matcher will take, each starting where the last one ended. */
+export function matchParts(line: readonly Coordinate[], partMeters = MATCH_PART_METERS): readonly (readonly Coordinate[])[] {
+  const parts: Coordinate[][] = [];
+  let part: Coordinate[] = [];
+  let meters = 0;
+  for (const point of line) {
+    const last = part.at(-1);
+    const step = last === undefined ? 0 : haversine(last, point);
+    if (last !== undefined && part.length > 1 && meters + step > partMeters) {
+      parts.push(part);
+      part = [last];
+      meters = 0;
+    }
+    part.push(point);
+    meters += step;
+  }
+  if (part.length > 1) parts.push(part);
+  return parts;
 }
 
 interface Location {
@@ -194,6 +230,11 @@ interface ValhallaTrip {
   readonly summary?: { readonly length?: number; readonly time?: number };
 }
 
+interface ValhallaAnswer {
+  readonly trip: ValhallaTrip;
+  readonly alternates?: readonly { readonly trip?: ValhallaTrip }[];
+}
+
 /** Valhalla maneuver types as OpenGravel's instruction kinds. */
 function instructionKind(type: number | undefined, lastLeg: boolean): Pick<ProviderInstruction, "type" | "maneuver"> {
   switch (type) {
@@ -287,7 +328,7 @@ export function createValhallaRouter(options: {
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const shared = new Map<string, { readonly at: number; readonly answer: Promise<BasicRoute> }>();
 
-  const ask = async (body: string, signal: AbortSignal): Promise<BasicRoute> => {
+  const askTrip = async (url: string, body: string, signal: AbortSignal): Promise<ValhallaAnswer> => {
     try {
       await limiter?.acquire(signal);
     } catch (error) {
@@ -297,7 +338,7 @@ export function createValhallaRouter(options: {
     const timeout = AbortSignal.timeout(timeoutMs);
     let response: Response;
     try {
-      response = await fetcher(upstream.url, {
+      response = await fetcher(url, {
         method: "POST",
         headers: upstream.headers,
         body,
@@ -315,10 +356,15 @@ export function createValhallaRouter(options: {
       const refused = response.status < 500 ? refusal(parsed) : null;
       throw refused ?? new ValhallaRoutingError("provider-unavailable", VALHALLA_COPY.unreachable, true);
     }
-    const trip = (parsed as { readonly trip?: ValhallaTrip } | null)?.trip;
+    const answer = parsed as Partial<ValhallaAnswer> | null;
+    if (answer?.trip === undefined) throw new ValhallaRoutingError("provider-unavailable", VALHALLA_COPY.unreachable, true);
+    return { ...answer, trip: answer.trip };
+  };
+
+  const read = (trip: ValhallaTrip): BasicRoute => {
     let route: BasicRoute | null = null;
     try {
-      route = trip === undefined ? null : parseValhallaTrip(trip);
+      route = parseValhallaTrip(trip);
     } catch {
       route = null;
     }
@@ -336,11 +382,30 @@ export function createValhallaRouter(options: {
       if (entry === undefined) {
         if (shared.size >= MAX_SHARED_ANSWERS) shared.delete(shared.keys().next().value!);
         // The shared call is not tied to one caller's cancellation.
-        entry = { at: time, answer: ask(body, new AbortController().signal) };
+        entry = { at: time, answer: askTrip(upstream.url, body, new AbortController().signal).then(({ trip }) => read(trip)) };
         shared.set(body, entry);
         entry.answer.catch(() => shared.delete(body));
       }
       return await abortable(entry.answer, signal);
+    },
+    async match(line: readonly Coordinate[], signal: AbortSignal): Promise<BasicRoute> {
+      const parts = matchParts(line);
+      if (parts.length === 0 || parts.length > MAX_MATCH_PARTS) throw new ValhallaRoutingError("no-route", VALHALLA_COPY.tooLong, false);
+      const legs: ValhallaLeg[] = [];
+      for (const part of parts) {
+        const { trip, alternates } = await askTrip(upstream.matchUrl, JSON.stringify({
+          shape: part.map(({ lat, lon }) => ({ lat, lon })),
+          costing: "motorcycle",
+          shape_match: "map_snap",
+          trace_options: { search_radius: MATCH_RADIUS_METERS, gps_accuracy: MATCH_ACCURACY_METERS },
+          units: "kilometers",
+          language: "en-US",
+          directions_type: "instructions",
+        }), signal);
+        // Where a line breaks (a gate, a road the map lacks), the matcher answers the rest of it as "alternates", in order.
+        for (const piece of [trip, ...(alternates ?? []).map((other) => other.trip)]) legs.push(...(piece?.legs ?? []));
+      }
+      return read({ legs });
     },
   };
 }

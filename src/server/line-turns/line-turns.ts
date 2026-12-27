@@ -5,6 +5,10 @@
  * The engine's own map matching does the work; `turnsAlongLine` decides what may
  * be shown. Anything short of a good match is `null`: the ride still starts and
  * follows its line, as it always did, with no invented turn.
+ *
+ * A line that leaves our own map is matched by the basic router instead, so a
+ * Library ride has its turns anywhere in the country (#305). Those are turns
+ * only: what the roads are made of stays unknown.
  */
 
 import { createHash } from "node:crypto";
@@ -15,9 +19,11 @@ import { engineRoadEvidence } from "@/application/roads/engine-road-evidence";
 import { analyzeBends } from "@/domain/geometry/bends";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteEvidence } from "@/domain/route/types";
+import { engineCoverage, insideCoverage, type CoverageBox } from "@/infrastructure/routing/graphhopper/fallback-provider";
 import { graphHopperUrlFromEnv } from "@/infrastructure/routing/graphhopper/config";
 import { parseGraphHopperPath, type GraphHopperPath, type GraphHopperResponse } from "@/infrastructure/routing/graphhopper/response-parser";
 import { summarizeRoadDetails } from "@/infrastructure/routing/graphhopper/road-details";
+import { createValhallaRouter, ValhallaRoutingError, type BasicRoute, type ValhallaRouter } from "@/infrastructure/routing/valhalla/router";
 
 /** Our longest ready-made ride has under 5,000 points. */
 export const MAX_LINE_POINTS = 12_000;
@@ -99,16 +105,48 @@ export async function matchLine(line: readonly Coordinate[], options: MatchOptio
   return { status: response.status, ...(path === undefined ? {} : { path }) };
 }
 
+/** Who answers for a line that leaves our own map. */
+export interface Elsewhere {
+  readonly coverage: () => Promise<CoverageBox | null>;
+  readonly router: Pick<ValhallaRouter, "match">;
+}
+
+let shared: Elsewhere | null = null;
+
+export function elsewhereFromEnv(): Elsewhere {
+  shared ??= { coverage: engineCoverage({ baseUrl: graphHopperUrlFromEnv() }), router: createValhallaRouter({ env: process.env }) };
+  return shared;
+}
+
+/** Turns from the basic router, held to the same test as our own: they must lie on the rider's line. */
+async function factsElsewhere(line: readonly Coordinate[], router: Elsewhere["router"], signal: AbortSignal): Promise<LineFacts> {
+  let matched: BasicRoute;
+  try {
+    matched = await router.match(line, signal);
+  } catch (error) {
+    if (error instanceof ValhallaRoutingError && error.code === "no-route") return NOTHING;
+    throw error;
+  }
+  return { turns: turnsAlongLine(line, matched), evidence: null };
+}
+
 /** `null` when the router did not answer: worth asking again, unlike a line it cannot follow. */
-export async function lineFacts(line: readonly Coordinate[], options: MatchOptions = {}): Promise<LineFacts | null> {
+export async function lineFacts(line: readonly Coordinate[], options: MatchOptions & { readonly elsewhere?: Elsewhere } = {}): Promise<LineFacts | null> {
   const key = createHash("sha256").update(trackPoints(line)).digest("base64");
   const known = answers.get(key);
   if (known !== undefined) return known;
   try {
-    const { status, path } = await matchLine(line, options);
-    // 4xx: the engine could not follow this line, and never will.
-    if (status >= 500) return null;
-    const facts = path === undefined ? NOTHING : factsOf(line, path);
+    const box = await options.elsewhere?.coverage() ?? null;
+    let facts: LineFacts;
+    if (options.elsewhere !== undefined && box !== null && line.some((point) => !insideCoverage(box, point))) {
+      const timeout = AbortSignal.timeout(MATCH_TIMEOUT_MS);
+      facts = await factsElsewhere(line, options.elsewhere.router, options.signal === undefined ? timeout : AbortSignal.any([timeout, options.signal]));
+    } else {
+      const { status, path } = await matchLine(line, options);
+      // 4xx: the engine could not follow this line, and never will.
+      if (status >= 500) return null;
+      facts = path === undefined ? NOTHING : factsOf(line, path);
+    }
     if (answers.size >= REMEMBERED) answers.delete(answers.keys().next().value!);
     answers.set(key, facts);
     return facts;
