@@ -1,0 +1,13 @@
+# Opens the app fresh, standing in Jim Thorpe, and waits until all three rides are in:
+# the card grows as they arrive, and would move the buttons under a tap.
+appId: org.onebighen.opengravel
+---
+- runScript: { file: tell.js, env: { ORDER: up } }
+- runScript: { file: tell.js, env: { ORDER: stand } }
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible: "Ride C, .*"
+    timeout: 90000

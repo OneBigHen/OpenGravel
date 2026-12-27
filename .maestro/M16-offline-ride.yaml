@@ -1,32 +1,31 @@
-# M16 — offline ride (iOS).
-# Verifies a ride starts and the ride surface functions when the device has no
-# network. This flow runs against a deployment the simulator can reach during
-# app sync, then with the network dropped.
-#
-# HONEST LIMITATION: Maestro has no command to toggle airplane mode on an iOS
-# simulator. Toggle airplane mode
-# in the simulator (or unplug) between the launchApp below and the ride start.
-# The deterministic no-network routing assertions live in the Playwright
-# offline suite (tests/e2e/critical/offline.spec.ts); this flow covers the
-# native shell boundary: the Capacitor app must keep the ride surface alive
-# with no network at all.
+# M16: the signal goes mid-ride. The ride keeps its place and its numbers, says so in
+# plain words, and can still be ended and saved.
 appId: org.onebighen.opengravel
 name: M16 offline ride
 properties:
   missionId: "M16"
+onFlowComplete:
+  - runScript: { file: parts/tell.js, env: { ORDER: up } }
 ---
-- launchApp:
-    clearState: true
+- runFlow: parts/open-app.yaml
+- tapOn: "Start.*"
 - extendedWaitUntil:
-    visible: "Where to, or describe a ride"
-    timeout: 45000
-- takeScreenshot: 01-first-screen
-- tapOn: "Free Ride"
-- extendedWaitUntil:
-    visible: ".*GPS.*"
+    visible: "End ride"
     timeout: 60000
-- takeScreenshot: 02-offline-riding
+- runScript: { file: parts/tell.js, env: { ORDER: ride } }
+- runScript: { file: parts/tell.js, env: { ORDER: down } }
 - extendedWaitUntil:
-    visible: "Pause"
+    visible: "No signal.*"
+    timeout: 60000
+- assertVisible: "Speed, [0-9]+ mile.*"
+- assertVisible: "Distance left, [0-9]+.*"
+- takeScreenshot: M16-1-no-signal
+- tapOn: "End ride"
+- extendedWaitUntil:
+    visible: "End this ride?"
+    timeout: 15000
+- tapOn: "Save ride"
+- extendedWaitUntil:
+    notVisible: "End this ride?"
     timeout: 30000
-- takeScreenshot: 03-ride-controls-offline
+- takeScreenshot: M16-2-saved-offline
