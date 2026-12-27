@@ -95,14 +95,15 @@ jobs:
 
   # The same rides on Safari's engine: every iPhone, and the iPhone app, runs on it.
   safari-shard:
-    name: browser tests on Safari's engine shard ${{ matrix.shard }}/8
+    name: browser tests on Safari's engine shard ${{ matrix.shard }}/5
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    # A Mac, as the engine is Apple's: on Linux it never answers where the rider is.
+    runs-on: macos-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
 
@@ -114,15 +115,14 @@ jobs:
       - name: Install
         run: npm ci
 
-      # With deps: the runner has Chrome's libraries but not this engine's.
       - name: Install WebKit
-        run: npx playwright install --with-deps webkit
+        run: npx playwright install webkit
 
       - name: Build
         run: npm run build
 
       - name: Browser tests on Safari's engine
-        run: npx playwright test --project=critical-webkit --retries=1 --shard=${{ matrix.shard }}/8
+        run: npx playwright test --project=critical-webkit --retries=1 --shard=${{ matrix.shard }}/5
         env:
           OGV_E2E_WEBKIT: "1"
 

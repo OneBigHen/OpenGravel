@@ -105,9 +105,10 @@ test.describe("the redesigned home", () => {
     const where = page.getByTestId("next-where");
     await say("take me to Hawk Mountain, the curvy way, then gas");
     await expect(where.getByRole("combobox")).toHaveValue("Hawk Mountain");
-    const planned = page.waitForRequest((request) => request.url().endsWith("/api/route-plan"));
+    // Named by what it asks for: a loop the home was still thinking up can go out in between.
+    const planned = page.waitForRequest((request) => request.url().endsWith("/api/route-plan") && (request.postData() ?? "").includes("mostly-pavement"));
     await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
-    expect((await planned).postData()).toContain("mostly-pavement");
+    await planned;
     await expect(page.getByTestId("next-ask-open")).toContainText("Hawk Mountain", { timeout: 20_000 });
     await page.getByTestId("next-wanted-stop").click({ timeout: 20_000 });
     await expect(where.getByRole("combobox")).toHaveValue("gas");

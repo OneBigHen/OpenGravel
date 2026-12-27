@@ -34,5 +34,6 @@ export const test = base.extend({
     await lasting.close();
     await rm(folder, { recursive: true, force: true });
   },
-  page: async ({ context }, provide) => { await provide(context.pages()[0] ?? await context.newPage()); },
+  // A tab of its own: closing the last one of an ordinary window takes the window with it.
+  page: async ({ context }, provide) => { await provide(await context.newPage()); },
 });
