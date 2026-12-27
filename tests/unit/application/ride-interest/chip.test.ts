@@ -40,6 +40,7 @@ describe("comingUpChip", () => {
   it("formats sub-10-mile distances to one decimal and rounds farther ones", () => {
     expect(comingUpChip([entry("a", 0.83, { kind: "waterfall" })])?.label).toBe("Waterfall 0.8 mi");
     expect(comingUpChip([entry("b", 12.4, { kind: "viewpoint" })])?.label).toBe("Viewpoint 12 mi");
+    expect(comingUpChip([entry("c", 0.01, { kind: "fuel" })])?.label).toBe("Gas here");
   });
 
   it("labels a kind it knows, and falls back to the raw kind otherwise", () => {
