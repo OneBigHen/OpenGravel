@@ -32,6 +32,7 @@
     "library:takedown": "node --import tsx scripts/route-library/takedown.ts",
     "route-library:snapshot": "node --import tsx scripts/route-library/build-pack.ts --library tests/fixtures/route-library/source --out \"${TMPDIR:-/tmp}/og-route-library-snapshot\" --name pack.sqlite --snapshot scripts/route-library/phrases.snapshot.json",
     "scorecard": "node --conditions=react-server --import tsx scripts/scorecard/run.ts",
+    "scorecard:towns": "node --conditions=react-server --import tsx scripts/scorecard/towns.ts",
     "scorecard:combine": "node --conditions=react-server --import tsx scripts/scorecard/combine-cli.ts"
   },
   "dependencies": {

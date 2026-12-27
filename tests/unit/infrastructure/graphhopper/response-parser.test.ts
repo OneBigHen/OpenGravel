@@ -347,6 +347,10 @@ describe("GraphHopper response parser", () => {
     expect(normalizeGraphHopperProviderError(400, "Cannot find point 3")).toMatchObject({
       code: "outside-coverage",
     });
+    // Long Island: inside the graph's box, with no road of it there.
+    expect(normalizeGraphHopperProviderError(400, "Could not find a valid point after 3 tries, for the point:40.85,-73.1")).toMatchObject({
+      code: "outside-coverage",
+    });
     expect(normalizeGraphHopperProviderError(422, "No route was found")).toMatchObject({
       code: "no-route",
       recoverable: false,

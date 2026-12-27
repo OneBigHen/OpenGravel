@@ -469,6 +469,12 @@ export interface RouteCandidateProvider {
   graph?(signal: AbortSignal): Promise<ProviderGraphFacts | null>;
 
   /**
+   * Whether `place` can be ridden to from `origin` without a long way round
+   * (water with only a toll bridge over it). `true` when nobody could say.
+   */
+  reaches?(origin: Coordinate, place: Coordinate, avoidTolls: boolean, signal: AbortSignal): Promise<boolean>;
+
+  /**
    * Proposes candidate paths for one request. Resolves with what the provider
    * has (possibly nothing) and rejects on failure or abort; the caller decides
    * whether a provider outage removes candidates or fails the plan (§3).
