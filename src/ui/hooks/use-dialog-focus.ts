@@ -8,12 +8,13 @@ const FOCUSABLE =
   'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 // Safari does not focus a button that is tapped, so on an iPhone "what had
-// focus" when a dialog opens is the page itself. The last control pressed is
-// what opened it.
-let pressed: HTMLElement | null = null;
+// focus" when a dialog opens is whatever the button stands in. The control
+// pressed a moment ago is what opened it.
+let pressed: { readonly control: HTMLElement | null; readonly at: number } = { control: null, at: 0 };
+const PRESSED_MS = 1_000;
 if (typeof document !== "undefined") {
   document.addEventListener("click", (event) => {
-    pressed = event.target instanceof Element ? event.target.closest<HTMLElement>(FOCUSABLE) : null;
+    pressed = { control: event.target instanceof Element ? event.target.closest<HTMLElement>(FOCUSABLE) : null, at: Date.now() };
   }, true);
 }
 
@@ -37,7 +38,7 @@ export function useDialogFocus(dialogRef: DialogRef, onClose: () => void): void 
     if (dialog === null) return;
     const doc = dialog.ownerDocument;
     const focused = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
-    const invoker = focused === null || focused === doc.body ? pressed : focused;
+    const invoker = pressed.control !== null && Date.now() - pressed.at < PRESSED_MS && doc.contains(pressed.control) ? pressed.control : focused;
 
     const focusables = (): HTMLElement[] =>
       Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
