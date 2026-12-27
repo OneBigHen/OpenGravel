@@ -245,10 +245,13 @@ export class BasemapArchiveStore {
 
   /** Removes every archive and the cached assets. */
   static async clear(): Promise<void> {
-    if (BasemapArchiveStore.supported()) {
-      const root = await navigator.storage.getDirectory();
-      await root.removeEntry(DIRECTORY, { recursive: true }).catch(() => undefined);
-    }
     if (typeof caches !== "undefined") await caches.delete(BASEMAP_ASSET_CACHE);
+    if (!BasemapArchiveStore.supported()) return;
+    // Private browsing in Safari offers this storage and then refuses to open it: no map was ever kept there.
+    const root = await navigator.storage.getDirectory().catch(() => null);
+    await root?.removeEntry(DIRECTORY, { recursive: true }).catch((error: unknown) => {
+      // Nothing downloaded is fine. Anything else is a map still on the phone, and the rider is told.
+      if ((error as { name?: string } | null)?.name !== "NotFoundError") throw error;
+    });
   }
 }
