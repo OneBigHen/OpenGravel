@@ -9,6 +9,9 @@ v/bin/python fetch-overture.py work                      # about 15 minutes, 320
 v/bin/python build-place-index.py work places-v1.sqlite  # about 4 minutes, 460 MB
 ```
 
+Opening hours come from OpenStreetMap: `python3 fetch-hours.py work-hours place-hours-v1.tsv` (3 minutes), copied to
+`/var/lib/opengravel/place-hours-v1.tsv` the same way. Without it, places show no hours.
+
 Copy the file to `/var/lib/opengravel/places-v1.sqlite.part` on the server, then `mv` it into place
 (`OGV_PLACE_INDEX_PATH` names another path). The server looks for a missing file once a minute, but keeps an
 open one: restart `ogv.service` after replacing it. Without the file, search asks Photon and TomTom as before.

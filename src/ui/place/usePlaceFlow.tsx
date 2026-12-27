@@ -32,6 +32,7 @@ import { usableRangeMiles } from "@/application/ride-session/fuel-ahead";
 import { routeOrderInsertionBeforeId } from "@/application/planner/stop-insertion";
 import { lineLengthMeters } from "@/application/map-layers";
 import { rankAlong, rankNearby, type StopRow } from "./stop-ranking";
+import { PlaceOpen } from "@/ui/place/PlaceOpen";
 import { StopResults } from "./StopResults";
 
 type ResultReturn = { readonly extent: MapExtent; readonly detent: SheetDetent };
@@ -549,7 +550,7 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
         <span className="og-result-row__meta">
           {resultMeta(place.context, rider === null ? null : miles)}
         </span>
-        {place.openNow === undefined ? null : <span className="og-result-row__open" data-open={place.openNow ? "true" : "false"}>{place.openNow ? "Open now" : "Closed now"}</span>}
+        <PlaceOpen place={place} className="og-result-row__open" />
       </button>
       {/* Google's per-row Directions: straight to the ride, no card first. */}
       <button type="button" className="og-result-row__go" data-testid="category-result-directions" aria-label={`Directions to ${place.name}`} title="Directions" onClick={() => void directions(place)}>

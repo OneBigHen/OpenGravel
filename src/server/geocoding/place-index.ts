@@ -19,8 +19,10 @@ import { dedupePlaces, type PlaceMatch } from "@/application/geocoding/place-sea
 import { PLACE_CATEGORIES } from "@/application/geocoding/place-query";
 import { US_STATE_CODES, US_STATE_NAMES, withoutTrailingUsState } from "@/application/geocoding/us-states";
 import { haversine } from "@/domain/geometry/analysis";
+import type { OpeningHours } from "@/application/places/opening-hours";
 import type { Coordinate } from "@/domain/ride/types";
 import { isGasPump } from "@/server/geocoding/gas-pump";
+import { placeHoursFromEnv, type PlaceHours } from "@/server/geocoding/place-hours";
 
 export const PLACE_INDEX_VERSION = "1";
 const DEFAULT_PATH = "/var/lib/opengravel/places-v1.sqlite";
@@ -46,6 +48,8 @@ export interface IndexedPlace {
   readonly coordinate: Coordinate;
   /** 0–1: how sure the file is that riders mean this one. */
   readonly weight: number;
+  /** When it is open; absent when nobody has said. */
+  readonly hours?: OpeningHours;
 }
 
 export interface PlaceArea { readonly west: number; readonly south: number; readonly east: number; readonly north: number }
@@ -272,7 +276,7 @@ function oneListingEach(rows: readonly Scored[]): Scored[] {
   return kept;
 }
 
-export function openPlaceIndex(path: string): PlaceIndex | null {
+export function openPlaceIndex(path: string, hours?: PlaceHours): PlaceIndex | null {
   if (!existsSync(path)) return null;
   let db: DatabaseSync;
   let match: StatementSync;
@@ -451,6 +455,10 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     return changed ? parts.join(" ") : null;
   };
 
+  const hoursOf = (row: Row): { hours?: OpeningHours } => {
+    const found = STOPPED_FOR.has(row.kind) || row.kind === "gas" ? hours?.for({ name: row.name, kind: row.kind, coordinate: { lat: row.lat, lon: row.lon } }) : undefined;
+    return found === undefined ? {} : { hours: found };
+  };
   const placeOf = ({ row }: Pick<Scored, "row">, oneOfMany = false): PlaceMatch => {
     const where = row.kind === "town" || row.town === row.name ? [row.town === row.name ? "" : row.town, row.region] : [row.town, row.region];
     const area = where.filter((part) => part !== "").join(", ");
@@ -467,11 +475,12 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       provider: "opengravel",
       kind: row.kind,
       ...(row.brand === "" ? {} : { brand: row.brand }),
+      ...hoursOf(row),
     };
   };
   const indexed = ({ row }: Scored): IndexedPlace => ({
     id: `og:${row.id}`, name: row.name, what: row.what, town: row.town, region: row.region, street: row.street, brand: row.brand,
-    coordinate: { lat: row.lat, lon: row.lon }, weight: row.weight,
+    coordinate: { lat: row.lat, lon: row.lon }, weight: row.weight, ...hoursOf(row),
   });
   /** The rows of a kind in a set of squares, one row for a pump listed twice. */
   const inCells = (names: readonly string[], kind: StopKind, limit: number, keep: (row: Row) => boolean = () => true, anyWord: readonly string[] = []): IndexedPlace[] =>
@@ -644,6 +653,6 @@ let shared: { readonly path: string; readonly index: PlaceIndex | null; readonly
 /** The index at `OGV_PLACE_INDEX_PATH`; a file copied over after the start is picked up within a minute. */
 export function placeIndexFromEnv(env: Readonly<Record<string, string | undefined>> = process.env, now: () => number = Date.now): PlaceIndex | null {
   const path = env["OGV_PLACE_INDEX_PATH"]?.trim() || DEFAULT_PATH;
-  if (shared?.path !== path || (shared.index === null && now() - shared.at >= RECHECK_MS)) shared = { path, index: openPlaceIndex(path), at: now() };
+  if (shared?.path !== path || (shared.index === null && now() - shared.at >= RECHECK_MS)) shared = { path, index: openPlaceIndex(path, placeHoursFromEnv(env)), at: now() };
   return shared.index;
 }

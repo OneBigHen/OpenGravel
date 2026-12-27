@@ -8,6 +8,7 @@
  * question first, and only a "yes" (said, or on the big button) does it.
  */
 
+import { openWords } from "@/application/places/opening-hours";
 import { useEffect, useRef, useState } from "react";
 
 import type { PlaceMatch, PlaceSearchPort } from "@/application/geocoding/place-search";
@@ -132,7 +133,7 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
 
   const placeCard = (rows: readonly AlongRidePlace[], at: number): VoiceCard => {
     const row = rows[at]!;
-    const facts = [alongRideDistanceLabel(row), alongRideExtraLabel(row.extraMinutes), row.place.openNow === false ? "closed now" : null];
+    const facts = [alongRideDistanceLabel(row), alongRideExtraLabel(row.extraMinutes), openWords(row.place, Date.now())?.open === false ? "closed now" : null];
     return {
       title: row.place.name,
       text: facts.filter((fact) => fact !== null).join(" · ") || undefined,
@@ -162,7 +163,8 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
       remainingMeters: secondary?.remainingDistanceMeters ?? null, remainingSeconds: secondary?.remainingDurationSeconds ?? null,
     });
     // One said to be shut goes last; one nobody knows about keeps its place.
-    const best = [...rows.filter((row) => row.place.openNow !== false), ...rows.filter((row) => row.place.openNow === false)];
+    const shut = (row: AlongRidePlace): boolean => openWords(row.place, Date.now())?.open === false;
+    const best = [...rows.filter((row) => !shut(row)), ...rows.filter(shut)];
     return best.length === 0 ? { title: `No ${said} found near here` } : placeCard(best, 0);
   };
 
