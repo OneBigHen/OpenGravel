@@ -21,7 +21,7 @@ describe("MapLibre visual detail", () => {
       type: "raster-dem",
       tiles: [MAPTERHORN_TILES],
       encoding: "terrarium",
-      tileSize: 512,
+      tileSize: 256,
       maxzoom: 16,
     });
   });

@@ -543,6 +543,24 @@ describe("MapLibreHost — the real host against a fake renderer", () => {
     host.dispose();
   });
 
+  it("draws a planning layer only while it has something in it: each one costs memory on 3D terrain", async () => {
+    const host = await createMapLibreHost(container(), OPTIONS);
+    const map = currentMap();
+    const shown = new Map<string, unknown>();
+    Object.assign(map, { setLayoutProperty: (id: string, name: string, value: unknown) => { if (name === "visibility") shown.set(id, value); } });
+    map.fire("load");
+    const layersOf = (source: string): string[] => overlayLayers(DEFAULT_MAP_PALETTE).filter((layer) => layer.source === source).map((layer) => layer.id);
+
+    host.applyScene(scene());
+    for (const source of ["avoidAreas", "avoidPreview", "roadSpans", "roadSpanPreview", "sketch", "sketchDraft", "changedSpan"] as const) {
+      expect(layersOf(MAP_SOURCE_IDS[source]).map((id) => shown.get(id)), source).toEqual(layersOf(MAP_SOURCE_IDS[source]).map(() => "none"));
+    }
+    host.applyScene(scene({ changedSpan: { coordinates: [COORDINATE, { lon: -75.1, lat: 40 }] } }));
+    expect(shown.get(MAP_LAYER_IDS.changedSpan)).toBe("visible");
+    expect(shown.has(MAP_LAYER_IDS.riderPosition)).toBe(false);
+    host.dispose();
+  });
+
   it("adds stretchable pill images only when the basemap exposes glyphs and restores them on style reload", async () => {
     fake.state.glyphs = "https://tiles.example/fonts/{fontstack}/{range}.pbf";
     const element = container();
