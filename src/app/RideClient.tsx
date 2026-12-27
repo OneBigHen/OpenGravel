@@ -297,7 +297,9 @@ export function RideClient({
     const surfaceVoiceFor = createSurfaceVoiceCache(() => riderSettings.read().units);
     const curveVoiceFor = createCurveVoiceCache(() => riderSettings.read().units);
     const glareVoiceFor = createGlareVoiceCache();
+    const progressMemory = createRideProgressStorage();
     const store = createRideFocusStore({
+      progressMemory,
       controller: sessions,
       announceOpportunity: sayAside,
       feelOpportunity: (kind) => haptic(kind === "opportunity" ? "medium" : "success"),
@@ -425,7 +427,7 @@ export function RideClient({
         const navigationEngine = createRideNavigationEngine({
           session: sessions,
           routeStartsHere,
-          progressMemory: createRideProgressStorage(),
+          progressMemory,
           ...(speech === undefined ? {} : { speech }),
           ...(announceSurface === undefined ? {} : { surfaceVoice: announceSurface }),
           route,
