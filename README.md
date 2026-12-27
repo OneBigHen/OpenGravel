@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/hero.jpg" alt="OpenGravel: a 32-mile curvy ride from Hawk Mountain to Jim Thorpe, PA, compared against the fastest route, with turn-by-turn ride mode on a phone" width="100%">
+  <img src="docs/media/hero.jpg" alt="OpenGravel: three gravel loops from Jim Thorpe, PA on a laptop, and turn-by-turn ride mode on a phone" width="100%">
 </p>
 
 <h1 align="center">OpenGravel</h1>
@@ -20,65 +20,60 @@
   <img src="https://img.shields.io/badge/Next.js-16-black?logo=next.js" alt="Next.js 16">
   <img src="https://img.shields.io/badge/MapLibre-GL-396CB2?logo=maplibre" alt="MapLibre GL">
   <img src="https://img.shields.io/badge/routing-GraphHopper-4ab34a" alt="GraphHopper">
-  <img src="https://img.shields.io/badge/tests-~3%2C000-6fe3a3" alt="About 3,000 tests">
+  <img src="https://img.shields.io/badge/tests-8%2C000%2B-6fe3a3" alt="More than 8,000 tests">
   <img src="https://img.shields.io/badge/PWA-installable-5aa9e6" alt="Installable PWA">
 </p>
 
 ---
 
-Every map app can get you there fast. Riders want something else: the road that climbs the ridge, the gravel shortcut, the loop that ends back home in time for dinner. OpenGravel plans for that ride. It asks how you want to ride (fast, balanced, curvy or backroads; paved through dirt), finds several real options and shows what each one costs in minutes, curves and surface. Then it takes you there with big, sunlight-readable turn cards.
+Every map app can get you there fast. Riders want something else: the road that climbs the ridge, the gravel shortcut, the loop that ends back home in time for dinner. OpenGravel plans for that ride. Open it and it has up to three loops from where you are, with the time, the miles and how much is gravel. Pick one, press Start, and it takes you there with big turn cards you can read in the sun.
 
 It is free, it runs in your browser, it needs no account, and you can host the whole thing yourself.
 
 <p align="center">
-  <img src="docs/media/plan-a-ride.gif" alt="Planning a real ride: search Jim Thorpe, choose Curvy, and compare the curvy Best Ride with the Fastest route" width="860">
-  <br><sub>Real routing, no fixture: Hawk Mountain → Jim Thorpe, PA. The curvy ride takes 15 more minutes and gives you 3.2 curvy miles and a mile of gravel.</sub>
+  <img src="docs/media/phones.jpg" alt="Three phones: loops from where you are, turn-by-turn ride mode, and a ride from the library" width="100%">
+  <br><sub>Real routing around Jim Thorpe, PA. The ride screen is a simulated ride.</sub>
 </p>
 
 ## What it does
 
-<p align="center">
-  <img src="docs/media/plan-ride-explore.jpg" alt="Three phones: comparing ride options, turn-by-turn ride mode, and a rider-shared route from the library" width="100%">
-</p>
+### 🗺️ Find a ride
+- **Loops from your door.** Say how long you want and how much gravel, and get up to three round trips that fit the time.
+- **Or somewhere to go.** "Where to?" finds towns, gas, food, overlooks, camping and moto shops, and any of them can be a stop on the ride you already have.
+- **Say it in your own words.** *"2 hours, some gravel, coffee halfway, back by 5."* It runs on your phone, shows what it understood, and changes nothing you did not ask for.
+- **Shape it.** Keep a road you like, avoid one you don't, ride it the other way, or draw a line with your finger and it snaps to the roads.
+- **Honest numbers.** Every ride shows its time, miles, and paved, unpaved and unknown surface. What the app doesn't know, it calls unknown.
 
-### 🗺️ Plan the ride you actually want
-- **Ride style, not just "avoid highways".** Roads: *Fast · Balanced · Curvy · Backroads*. Surface: *Paved · Mostly paved · Mixed · Dirt OK*. Avoid highways and tolls.
-- **Honest comparisons.** Every option shows time, miles, measured **curvy miles**, a **paved/gravel split** and live traffic. "Why this ride?" explains the pick, and anything the app doesn't know is labelled unknown.
-- **Loops from home.** Say how long you want to ride (1–6 h) and get a round trip sized to fit.
-- **Shape it by hand.** Add stops, block areas you want to skip, or **draw the route with your finger**. The line snaps to the roads you drew.
-- **Describe it in words** (optional AI). *"Three hours of twisty backroads, lunch stop in Jim Thorpe, home before dark."* You review the proposal before anything changes.
+### 🧭 A library of real rides
+- **5,802 rides across all 50 states and DC** on the hosted site, from 222 sources. Each one credits its source and links back to it. Search by name, state, length or kind of road, or see what is good near you today.
+- **A copy you host starts with 112 rides** in and around Pennsylvania, shared by riders in the [PA Adventure Bike Rides](https://www.facebook.com/groups/214850105910753/) community and the [Roost](https://roostlocker.com/) GPX locker.
+
+<p align="center">
+  <img src="docs/media/library.jpg" alt="The Library: rides near you today, the best within 75 miles, and a map of every ride" width="860">
+</p>
 
 ### ⛅ Know before you go
-- **Weather over the ride window** from the National Weather Service, for when you actually leave (now, in 1 h, tomorrow at 8 AM…).
-- **Fuel range** checked against the route for the bike in your garage, less your reserve.
-- **Daylight**: warns you if the ride ends after sunset.
-- **Elevation profile** with climb, descent and the steepest grade.
+- **Weather for when you leave**, from the National Weather Service, with ice and cold called out.
+- **Daylight**: a warning when the ride ends after dark.
+- **Closed roads** on the ride, and a way around when there is one.
+- **Gas** along the way against your bike's range, climbs, and photos of the road where they exist.
 
 ### 🏍️ Ride it
-- **Turn-by-turn Ride Focus**: a big turn card, speed, miles and time left, with the map taking most of the screen. There's a high-contrast **Day** theme for direct sunlight and a **Night** theme for dusk.
-- **Voice prompts**, **re-center**, and **Head Home** from anywhere.
-- **Free Ride**: no route, just ride. Get live speed, heading, moving time, max speed and elevation, with optional suggestions for roads worth a detour.
-- **Record** your track and keep it in *My rides*.
-
-<p align="center">
-  <img src="docs/media/ride-day.jpg" alt="Ride mode in the high-contrast Day theme" width="260">
-  &nbsp;&nbsp;
-  <img src="docs/media/desktop-day.jpg" alt="The desktop planner in the Day theme" width="560">
-</p>
-
-### 🧭 Explore 112 real rides
-A built-in library of **112 routes across Pennsylvania and nearby states**, shared by riders in the [PA Adventure Bike Rides](https://www.facebook.com/groups/214850105910753/) community and the [Roost](https://roostlocker.com/) GPX locker. Each route comes with its **surface estimate**, **miles of curves**, how far away it starts, the group's **photos and trail notes**, and a link to the original post. Filter by distance, surface or *curvy only*, then tap **Plan this ride** or **Export GPX**.
-
-<p align="center">
-  <img src="docs/media/explore.jpg" alt="The Explore ride library with route cards and a map of every route" width="860">
-</p>
+- **Turn by turn**, with voice, speed limits, a high-contrast **Day** theme and a **Night** theme.
+- **Far from the start?** It guides you there first, the quick way or the good way, and home again after.
+- **Ask it out loud** in the iPhone app: gas, food, how far, skip this stop, head home.
+- **Free Ride**: no route, just ride, with a nudge toward good roads nearby.
+- **Record** any ride and keep it in your Library.
 
 ### 🔒 Yours, not ours
-- **No account and no tracking by default.** Rides, bikes and recordings live in your browser (IndexedDB). Telemetry is off until you opt in.
+- **No account and no tracking by default.** Rides, bikes and recordings live in your browser. Telemetry is off until you opt in.
 - **GPX in, GPX out.** Import from Garmin, Calimoto, Kurviger, REVER or any other app, and export to your GPS.
-- **Share a link** with a rich preview, and a privacy preview before anything leaves your device.
-- **Installable** on iPhone, Android and desktop as a PWA. There's also a native **iOS shell** with [Ferrostar](https://github.com/stadiamaps/ferrostar) navigation in [`apps/ios`](apps/ios).
-- **Offline maps and offline routing** when you build a region pack ([`infra/maps`](infra/maps)).
+- **Share a link**, with a preview of what it shows before anything leaves your device.
+- **Installs** on iPhone, Android and desktop as a web app. There's also an iOS app in [`apps/ios`](apps/ios), not in the App Store yet.
+- **Rides without signal**, and full offline maps and routing when you build a region pack ([`infra/maps`](infra/maps)).
+
+### 📍 Where it works
+Its own loops cover the **Mid-Atlantic, from New York to northern Virginia**. Everywhere else in the US the library and turn-by-turn still work, on a plain motorcycle route that says so.
 
 ## Why another route app?
 
@@ -101,7 +96,7 @@ npm ci
 npm run dev:demo      # no keys, no routing server: open http://localhost:3000
 ```
 
-`dev:demo` loads the real route library in **Explore**. Planning, weather and search use labelled sample answers, so you can try every screen offline. Don't navigate with the demo routes.
+`dev:demo` loads the bundled rides in the **Library**. Planning, weather and search use labelled sample answers, so you can try every screen offline. Don't navigate with the demo routes.
 
 **Real routing** needs a [GraphHopper](https://github.com/graphhopper/graphhopper) server with the four motorcycle profiles in [`infra/graphhopper/custom-models`](infra/graphhopper/custom-models) (`motorcycle_fastest`, `_twisty`, `_scenic`, `_adventure`):
 
@@ -124,7 +119,7 @@ Optional browser/PWA Spotify controls use PKCE and never stream audio in the bro
 
 ```mermaid
 flowchart LR
-  UI["Plan · Ride · Explore<br/>(React 19, MapLibre)"] -- typed commands --> APP["Application<br/>PlanningSession · RideSession"]
+  UI["Plan · Ride · Library<br/>(React 19, MapLibre)"] -- typed commands --> APP["Application<br/>PlanningSession · RideSession"]
   APP --> DOM["Domain<br/>RideDocument · scoring · evidence"]
   APP -- same-origin API --> SRV["Server routes<br/>(Next.js 16)"]
   SRV --> GH["GraphHopper<br/>4 motorcycle profiles"]
@@ -136,7 +131,7 @@ flowchart LR
 - The **domain** is framework-free: ride documents, route scoring, curvature from real bend geometry, surface evidence.
 - The **map never decides anything.** Map clicks become typed intents, and the application layer applies them as undoable commands.
 - **Credentials stay on the server.** The browser only talks to its own origin.
-- **Architecture tests** enforce those boundaries in CI, next to about 3,000 unit and integration tests and a Playwright browser suite.
+- **Architecture tests** enforce those boundaries in CI, next to more than 8,000 unit and integration tests and a Playwright browser suite.
 
 Read [`docs/architecture.md`](docs/architecture.md) before changing boundaries.
 
@@ -147,11 +142,10 @@ npm run test:e2e:critical                                        # Playwright, a
 
 ## Roadmap
 
-- [ ] Routing across the whole continental US (the hosted demo covers PA and nearby states)
-- [ ] Fun-road scoring out of shadow mode: elevation, traffic and junction density feeding the pick
-- [ ] Native iOS navigation on device, then CarPlay
-- [ ] Community route submissions with moderation
-- [ ] More route libraries. Got a club GPX collection? [Open an issue](https://github.com/OneBigHen/OpenGravel/issues).
+- [ ] Our own loops beyond the Mid-Atlantic
+- [ ] The iPhone app in TestFlight
+- [ ] Talk to it while riding, tested in a real helmet
+- [ ] More ride libraries. Got a club GPX collection? [Open an issue](https://github.com/OneBigHen/OpenGravel/issues).
 
 ## Contributing
 
@@ -159,7 +153,7 @@ Riders and developers are both welcome. Bug reports from real rides are gold. St
 
 ## Credits
 
-- **Routes and photos**: members of [PA Adventure Bike Rides](https://www.facebook.com/groups/214850105910753/) and [Roost](https://roostlocker.com/). Every route credits the rider who posted it and links back to the original post; see [docs/ride-credits.md](docs/ride-credits.md). If you shared a route and want it credited differently or removed, [open an issue](https://github.com/OneBigHen/OpenGravel/issues). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+- **Bundled routes and photos**: members of [PA Adventure Bike Rides](https://www.facebook.com/groups/214850105910753/) and [Roost](https://roostlocker.com/). Every route credits the rider who posted it and links back to the original post; see [docs/ride-credits.md](docs/ride-credits.md). If you shared a route and want it credited differently or removed, [open an issue](https://github.com/OneBigHen/OpenGravel/issues). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - **Map data** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Tiles from [OpenFreeMap](https://openfreemap.org/) / [OpenMapTiles](https://www.openmaptiles.org/).
 - **Routing** by [GraphHopper](https://github.com/graphhopper/graphhopper), **search** by [Photon](https://github.com/komoot/photon), **weather** by the [National Weather Service](https://www.weather.gov/documentation/services-web-api), **rendering** by [MapLibre GL JS](https://maplibre.org/), **native navigation** by [Ferrostar](https://github.com/stadiamaps/ferrostar).
 

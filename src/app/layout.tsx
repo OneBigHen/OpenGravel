@@ -74,12 +74,12 @@ const display = Outfit({
   display: "swap",
 });
 
-/** Link previews use the app's own desktop screenshot. */
+/** Link previews show the app on two phones. */
 const SHARE_IMAGE = {
   url: "/screenshots/social-preview.png",
-  width: 1200,
-  height: 630,
-  alt: "OpenGravel route planner with a sample motorcycle ride",
+  width: 1280,
+  height: 640,
+  alt: "OpenGravel: motorcycle loops from your door, ridden turn by turn",
 };
 
 export const metadata: Metadata = {
