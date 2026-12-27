@@ -19,8 +19,10 @@ import { dedupePlaces, type PlaceMatch } from "@/application/geocoding/place-sea
 import { PLACE_CATEGORIES } from "@/application/geocoding/place-query";
 import { US_STATE_CODES, US_STATE_NAMES, withoutTrailingUsState } from "@/application/geocoding/us-states";
 import { haversine } from "@/domain/geometry/analysis";
+import { openWords, type OpeningHours } from "@/application/places/opening-hours";
 import type { Coordinate } from "@/domain/ride/types";
 import { isGasPump } from "@/server/geocoding/gas-pump";
+import { placeHoursFromEnv, type PlaceHours } from "@/server/geocoding/place-hours";
 
 export const PLACE_INDEX_VERSION = "1";
 const DEFAULT_PATH = "/var/lib/opengravel/places-v1.sqlite";
@@ -46,6 +48,8 @@ export interface IndexedPlace {
   readonly coordinate: Coordinate;
   /** 0–1: how sure the file is that riders mean this one. */
   readonly weight: number;
+  /** When it is open; absent when nobody has said. */
+  readonly hours?: OpeningHours;
 }
 
 export interface PlaceArea { readonly west: number; readonly south: number; readonly east: number; readonly north: number }
@@ -196,6 +200,9 @@ function fitOf(typed: string, row: Row): number {
 
 /** Kinds where every branch is as good as another, so the nearest one wins. */
 const INTERCHANGEABLE = new Set(["gas", "food", "coffee", "treat", "shop", "bar", "charge", "place", "lodging", "road"]);
+/** "Phoenixville VegFest" is filed as a restaurant, open one Saturday in June. */
+const ONCE_A_YEAR = /(?<!mani)fest(?:ival)?$/i;
+const OPEN_IS_WORTH_MILES = 1;
 const SAID_BY_ITS_MARK = new Set(["gas", "coffee", "road"]);
 /** A park, lake or campground is listed at its gate, its office and its middle: one row, the best one. */
 const SPREAD_OUT = new Set(["park", "camp", "view", "peak", "sight"]);
@@ -272,7 +279,7 @@ function oneListingEach(rows: readonly Scored[]): Scored[] {
   return kept;
 }
 
-export function openPlaceIndex(path: string): PlaceIndex | null {
+export function openPlaceIndex(path: string, hours?: PlaceHours): PlaceIndex | null {
   if (!existsSync(path)) return null;
   let db: DatabaseSync;
   let match: StatementSync;
@@ -291,7 +298,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
   const stocked = (lat: number, lon: number): boolean => lat >= area.south && lat <= area.north && lon >= area.west && lon <= area.east;
   const rowsFor = (expression: string, limit: number): Row[] => match.all(expression, limit) as unknown as Row[];
   /** Whether a row really is the kind it is filed under. */
-  const isReal = (row: Row): boolean => row.kind !== "gas" || isGasPump(row);
+  const isReal = (row: Row): boolean => (row.kind === "gas" ? isGasPump(row) : !(row.kind === "food" && ONCE_A_YEAR.test(row.name)));
 
   /** Every typed word must appear; the last one may still be half typed. */
   const wordsOf = (typed: string): string => {
@@ -451,6 +458,10 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
     return changed ? parts.join(" ") : null;
   };
 
+  const hoursOf = (row: Row): { hours?: OpeningHours } => {
+    const found = STOPPED_FOR.has(row.kind) || row.kind === "gas" ? hours?.for({ name: row.name, kind: row.kind, coordinate: { lat: row.lat, lon: row.lon } }) : undefined;
+    return found === undefined ? {} : { hours: found };
+  };
   const placeOf = ({ row }: Pick<Scored, "row">, oneOfMany = false): PlaceMatch => {
     const where = row.kind === "town" || row.town === row.name ? [row.town === row.name ? "" : row.town, row.region] : [row.town, row.region];
     const area = where.filter((part) => part !== "").join(", ");
@@ -467,18 +478,27 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       provider: "opengravel",
       kind: row.kind,
       ...(row.brand === "" ? {} : { brand: row.brand }),
+      ...hoursOf(row),
     };
   };
   const indexed = ({ row }: Scored): IndexedPlace => ({
     id: `og:${row.id}`, name: row.name, what: row.what, town: row.town, region: row.region, street: row.street, brand: row.brand,
-    coordinate: { lat: row.lat, lon: row.lon }, weight: row.weight,
+    coordinate: { lat: row.lat, lon: row.lon }, weight: row.weight, ...hoursOf(row),
   });
   /** The rows of a kind in a set of squares, one row for a pump listed twice. */
   const inCells = (names: readonly string[], kind: StopKind, limit: number, keep: (row: Row) => boolean = () => true, anyWord: readonly string[] = []): IndexedPlace[] =>
     oneListingEach(rowsFor(`more:"k${kind}"${anyWord.length === 0 ? "" : ` AND {name more}:(${anyWord.map((word) => `"${word}"`).join(" OR ")})`} AND cells:(${names.join(" OR ")})`, limit).filter((row) => isReal(row) && keep(row)).map((row) => ({ row, fit: 1, miles: null, score: 0 }))).map(indexed);
 
-  const answer = (rows: readonly Scored[], sure: boolean, typeSaid = false): PlaceIndexAnswer => {
-    const listed = oneListingEach(rows.slice(0, 40));
+  /** Asked for any pump or any lunch: one known to be open is worth a mile more riding, and one that is shut waits behind the rest. */
+  const openFirst = (rows: readonly Scored[]): Scored[] => {
+    const now = Date.now();
+    return rows.map((entry) => {
+      const open = openWords(hoursOf(entry.row), now)?.open;
+      return { entry, cost: (entry.miles ?? 0) - (open === true ? OPEN_IS_WORTH_MILES : 0) + (open === false ? 1_000 : 0) };
+    }).sort((a, b) => a.cost - b.cost).map(({ entry }) => entry);
+  };
+  const answer = (rows: readonly Scored[], sure: boolean, typeSaid = false, anyWillDo = typeSaid): PlaceIndexAnswer => {
+    const listed = anyWillDo ? openFirst(oneListingEach(rows.slice(0, 120))) : oneListingEach(rows.slice(0, 40));
     const shown = dedupePlaces(listed.map((entry) => placeOf(entry))).slice(0, 8);
     const places = shown.map((place) => {
       const entry = listed.find(({ row }) => `og:${row.id}` === place.id);
@@ -498,7 +518,7 @@ export function openPlaceIndex(path: string): PlaceIndex | null {
       const exact = MIXED_KINDS.has(kind) ? ofType(here, bias) : [];
       const rows = exact.length > 0 ? exact : nearest(kind, bias);
       // "gas" is never the city of Gastonia.
-      if (rows.length > 0 || !known) return answer(rows, known, exact.length > 0);
+      if (rows.length > 0 || !known) return answer(rows, known, exact.length > 0, true);
     }
 
     const dealers = bias === undefined ? [] : dealersOf(here, bias).slice(0, 5);
@@ -644,6 +664,6 @@ let shared: { readonly path: string; readonly index: PlaceIndex | null; readonly
 /** The index at `OGV_PLACE_INDEX_PATH`; a file copied over after the start is picked up within a minute. */
 export function placeIndexFromEnv(env: Readonly<Record<string, string | undefined>> = process.env, now: () => number = Date.now): PlaceIndex | null {
   const path = env["OGV_PLACE_INDEX_PATH"]?.trim() || DEFAULT_PATH;
-  if (shared?.path !== path || (shared.index === null && now() - shared.at >= RECHECK_MS)) shared = { path, index: openPlaceIndex(path), at: now() };
+  if (shared?.path !== path || (shared.index === null && now() - shared.at >= RECHECK_MS)) shared = { path, index: openPlaceIndex(path, placeHoursFromEnv(env)), at: now() };
   return shared.index;
 }

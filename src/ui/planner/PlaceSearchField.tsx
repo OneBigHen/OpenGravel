@@ -34,6 +34,7 @@ import { placeKey, type RememberedPlace } from "@/application/geocoding/place-me
 import { withoutTrailingUsState } from "@/application/geocoding/us-states";
 import { formatAway, METERS_PER_MILE } from "@/application/planner/measurements";
 import { haversine } from "@/domain/geometry/analysis";
+import { PlaceOpen } from "@/ui/place/PlaceOpen";
 import type { Coordinate } from "@/domain/ride/types";
 
 /** Wait this long after the last keystroke before asking (and spending a rate-limit slot). */
@@ -512,9 +513,10 @@ export function PlaceSearchField({
               <>
                 {mark?.(option.place.kind ?? "place")}
                 <span className="og-place-search__name">{option.place.name}</span>
-                {option.place.context === "" ? null : (
-                  <span className="og-place-search__context">{option.place.context}</span>
-                )}
+                <span className="og-place-search__context">
+                  <PlaceOpen place={option.place} after={option.place.context === "" ? "" : " · "} />
+                  {option.place.context}
+                </span>
                 {milesTo(option.place)}
               </>
             )}
