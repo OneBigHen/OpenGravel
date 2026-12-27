@@ -8,6 +8,7 @@ import type { PointRowVm, RouteCardVm } from "@/application/planner/planner-view
 import { longestUnknown, longestUnpaved, type Stretch } from "@/application/planner/stretch-extent";
 import { milesWords } from "@/application/planner/surface-facts";
 import { toStartLine } from "@/application/ride-session/approach-request";
+import { haversine } from "@/domain/geometry/analysis";
 import type { StopId } from "@/domain/ride/ids";
 import type { Coordinate, RideDocument } from "@/domain/ride/types";
 import { Icon } from "@/ui/next/icons";
@@ -19,6 +20,7 @@ import { RoadsOnRide } from "@/ui/next/RoadMarks";
 import type { useRoadMarks } from "@/ui/next/useRoadMarks";
 import type { BackBy, ReadRides } from "@/ui/next/useFreshHome";
 import { PassportRideLine } from "@/ui/passport/PassportRideLine";
+import { StreetPhotos } from "@/ui/place/StreetPhotos";
 import { PlannerAlongOpportunities } from "@/ui/planner/PlannerAlongOpportunities";
 import { PlannerElevationProfile } from "@/ui/planner/PlannerElevationProfile";
 import { PlannerFuelAlong } from "@/ui/planner/PlannerFuelAlong";
@@ -75,6 +77,11 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
   const stretches = ([["unpaved", longestUnpaved(card.surfaceRuns, card.distanceMeters)], ["unknown", longestUnknown(card.surfaceRuns, card.distanceMeters)]] as const)
     .flatMap(([kind, stretch]) => (stretch === null ? [] : [{ kind, stretch, text: `Longest ${kind} stretch: ${milesWords(Math.min(stretch.toMeters - stretch.fromMeters, kind === "unknown" ? card.surfaceMeters?.unknown ?? Infinity : Infinity))} mi, from mile ${milesWords(stretch.fromMeters)}` }]));
   const between = stops.flatMap(({ ref, label }) => (ref.kind === "stop" ? [{ id: ref.stopId, label }] : []));
+  // A loop ends where it began: only a ride to somewhere has a place to know on sight.
+  const finish = document.intent.finish;
+  const begin = document.intent.start;
+  const arriving = finish === null || (begin !== null && haversine(begin.coordinate, finish.coordinate) < 400) ? null
+    : { at: finish.coordinate, name: stops.find(({ ref }) => ref.kind === "finish")?.label ?? "the finish" };
   const toStart = document.intent.departure.kind === "now" ? toStartLine(String(document.rideId)) : null;
   return (
     <>
@@ -118,6 +125,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
             usableRangeMiles={range !== undefined && Number.isFinite(range) ? Math.max(0, range - (bike.reserveMiles ?? 0)) : null} />
         </section>
       )}
+      {arriving === null ? null : <section><StreetPhotos coordinate={arriving.at} name={arriving.name} title={`Where you arrive: ${arriving.name}`} /></section>}
       <section>
         <PassportRideLine line={route.geometry} libraryService={libraryService} />
         <PlannerAlongOpportunities route={route} departure={document.intent.departure} source={providers?.mapLayers} onAddStop={onAddStop} />
