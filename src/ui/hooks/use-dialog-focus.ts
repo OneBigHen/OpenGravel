@@ -7,6 +7,16 @@ type DialogRef = { readonly current: HTMLElement | null };
 const FOCUSABLE =
   'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
+// Safari does not focus a button that is tapped, so on an iPhone "what had
+// focus" when a dialog opens is the page itself. The last control pressed is
+// what opened it.
+let pressed: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (event) => {
+    pressed = event.target instanceof Element ? event.target.closest<HTMLElement>(FOCUSABLE) : null;
+  }, true);
+}
+
 /**
  * Focus management for OpenGravel's true modals (12 §20): focus enters the
  * dialog's first meaningful control on open, Tab stays inside while the modal
@@ -26,7 +36,8 @@ export function useDialogFocus(dialogRef: DialogRef, onClose: () => void): void 
     const dialog = dialogRef.current;
     if (dialog === null) return;
     const doc = dialog.ownerDocument;
-    const invoker = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
+    const focused = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
+    const invoker = focused === null || focused === doc.body ? pressed : focused;
 
     const focusables = (): HTMLElement[] =>
       Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(

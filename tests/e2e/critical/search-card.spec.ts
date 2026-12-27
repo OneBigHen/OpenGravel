@@ -1,7 +1,7 @@
 import { findNearby } from "./search-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { connectedCoordinates, RIDER_FIX, WAWA, useConnectedRouteFixture } from "./connected-route-fixture";
-import { clickMapAtCoordinate, expectDrawnScene, expectHealthyMap, fractionOf, plannerMap, settledExtent } from "./map-helpers";
+import { clickMapAtCoordinate, expectDrawnScene, expectHealthyMap, fractionOf, plannerMap, settledExtent, statusSaid } from "./map-helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, geolocation: { latitude: 40.8757, longitude: -75.7324 }, permissions: ["geolocation"] });
 test.beforeEach(async ({ page }) => { await useConnectedRouteFixture(page); await page.goto("/"); await expect(plannerMap(page)).toBeVisible(); await settledExtent(page); });
@@ -181,7 +181,7 @@ for (const clock of CLOCKS) for (const width of [320, 1024]) {
     const replan = page.waitForRequest((request) => request.url().includes("/api/route-plan") && request.method() === "POST"
       && request.postDataJSON().request.options.surfacePreference === "pavement");
     // Watched from before the tap: the words last only until the first answer.
-    const updating = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+    const updating = statusSaid(page, "Updating ride…");
     await page.getByTestId("surface-preference-pavement").check();
     await replan;
     await updating;

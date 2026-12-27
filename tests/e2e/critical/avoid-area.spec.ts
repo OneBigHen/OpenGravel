@@ -11,6 +11,7 @@ import {
   settledExtent,
   type Coordinate, openRefine,
   pressPlan,
+  statusSaid,
 } from "./map-helpers";
 
 /**
@@ -196,7 +197,7 @@ test("a rectangle over the route is authored, reaches the request, and is undone
   await openRefine(page);
   await page.getByTestId("draw-rectangle").click();
   // Armed before the drag; see `settleReplan`.
-  const fenceInFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const fenceInFlight = statusSaid(page, "Updating ride…");
   await dragMapCoordinates(page, corners);
   await fenceInFlight;
   await settleFailedReplan(page);
@@ -233,7 +234,7 @@ test("a rectangle over the route is authored, reaches the request, and is undone
   // Undo crosses exactly one entry and the ride goes back to no area (03 §27,
   // 04 §20) — and the answer comes back, because the constraint is gone.
   // Armed before the press; see `settleReplan`.
-  const undoInFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const undoInFlight = statusSaid(page, "Updating ride…");
   await page.getByTestId("undo").click();
   await undoInFlight;
   await settleReplan(page);
@@ -269,7 +270,7 @@ test("an area over the start raises the conflict surface, which never resolves i
   await openRefine(page);
   await page.getByTestId("draw-rectangle").click();
   // Armed before the drag; see `settleReplan`.
-  const conflictInFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const conflictInFlight = statusSaid(page, "Updating ride…");
   await dragMapCoordinates(page, rectangleAround(startBefore, 0.001, 0.001));
   await conflictInFlight;
   await settleReplan(page);
@@ -297,9 +298,7 @@ test("an area over the start raises the conflict surface, which never resolves i
 
   // Remove area: one press, and the conflict goes with the area.
   // Armed before the press; see `settleReplan`.
-  const conflictRemoveInFlight = expect(page.getByTestId("status-line")).toHaveText(
-    "Updating ride…",
-  );
+  const conflictRemoveInFlight = statusSaid(page, "Updating ride…");
   await page.getByTestId("conflict-remove-0").click();
   await conflictRemoveInFlight;
   await settleReplan(page);

@@ -22,6 +22,7 @@ import {
   settledExtent,
   type Coordinate,
   pressPlan,
+  statusSaid,
 } from "./map-helpers";
 
 /**
@@ -381,7 +382,7 @@ test("cancelling inside the latency window keeps the last route on screen", asyn
   // Armed before the tap: the tap's own `click` call can outlast the fixture's 2 s
   // window under CPU load (see `map-helpers.ts`), and the in-flight copy is exactly
   // what this test cancels inside.
-  const inFlight = expect(page.getByTestId("status-line")).toHaveText("Updating ride…");
+  const inFlight = statusSaid(page, "Updating ride…");
   await clickMapAtCoordinate(page, DESTINATION_COORDINATE);
   await inFlight;
   // The edit asked for itself, so there is nothing to press while it runs.
