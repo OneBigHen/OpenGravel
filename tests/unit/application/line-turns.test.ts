@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
+
 import { detailsAlongLine, TRACK_TURNS_BACK, turnsAlongLine, UNROUTED_ROAD } from "@/application/planner/line-turns";
 import { askOncePerLine, createStartWithTurns, fetchLineFacts } from "@/application/planner/start-with-turns";
 import { surfaceMixLabel } from "@/application/roads/engine-road-evidence";
@@ -208,13 +210,14 @@ describe("asking the router", () => {
 
   it("asks the basic router about a line that leaves our map, and only then", async () => {
     const box = async () => [-76, 40, -75, 41] as const;
+    const isPublic = (): boolean => true;
     const colorado = LINE.map(({ lon, lat }) => ({ lon: lon - 30, lat }));
     const match = vi.fn(async (line: readonly Coordinate[]) => ({
       geometry: line, distanceMeters: 4000, durationSeconds: 300,
       instructions: [start, turn(1, "Turn right onto Clear Creek Road", { maneuver: "right", roadName: "Clear Creek Road" }), finish(2)],
     }));
     const ours = vi.fn(async () => Response.json({ paths: [path] }));
-    const options = { fetcher: ours, url: "http://router", elsewhere: { coverage: box, router: { match } } };
+    const options = { fetcher: ours, url: "http://router", elsewhere: { isPublic, coverage: box, router: { match } } };
     const far = await lineFacts(colorado, options);
     expect(far?.turns?.instructions.map((step) => step.text)).toEqual(["Continue onto Pine Hill Road", "Turn right onto Clear Creek Road", "Arrive at destination"]);
     // Turns only: nobody measured these roads.
@@ -225,14 +228,23 @@ describe("asking the router", () => {
     expect(ours).toHaveBeenCalledTimes(1);
 
     // Another road than the rider's is no turns; a busy server is asked again.
-    const astray = { coverage: box, router: { match: vi.fn(async () => ({ geometry: [at(-3_000_000, 5000), at(-3_000_000, 9000)], distanceMeters: 1, durationSeconds: 1, instructions: [start, finish(1)] })) } };
+    const astray = { isPublic, coverage: box, router: { match: vi.fn(async () => ({ geometry: [at(-3_000_000, 5000), at(-3_000_000, 9000)], distanceMeters: 1, durationSeconds: 1, instructions: [start, finish(1)] })) } };
     const other = [at(-3_000_000, 0), at(-3_000_000, 2000)];
     expect((await lineFacts(other, { ...options, elsewhere: astray }))?.turns).toBeNull();
-    const busy = { coverage: box, router: { match: vi.fn(async () => { throw new ValhallaRoutingError("provider-unavailable", "busy", true); }) } };
+    const busy = { isPublic, coverage: box, router: { match: vi.fn(async () => { throw new ValhallaRoutingError("provider-unavailable", "busy", true); }) } };
     const third = [at(-3_000_000, 0), at(-3_000_000, 2500)];
     expect(await lineFacts(third, { ...options, elsewhere: busy })).toBeNull();
     expect(await lineFacts(third, { ...options, elsewhere: busy })).toBeNull();
     expect(busy.router.match).toHaveBeenCalledTimes(2);
+  });
+
+  it("never shows another server a rider's own line", async () => {
+    const match = vi.fn();
+    const ours = vi.fn(async () => Response.json({ message: "out of bounds" }, { status: 400 }));
+    const mine = LINE.map(({ lon, lat }) => ({ lon: lon - 31, lat }));
+    const elsewhere = { isPublic: () => false, coverage: async () => [-76, 40, -75, 41] as const, router: { match } };
+    expect(await lineFacts(mine, { fetcher: ours, url: "http://router", elsewhere })).toEqual({ turns: null, evidence: null });
+    expect(match).not.toHaveBeenCalled();
   });
 
   it("asks again after the router was down", async () => {

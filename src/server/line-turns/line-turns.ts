@@ -6,9 +6,11 @@
  * be shown. Anything short of a good match is `null`: the ride still starts and
  * follows its line, as it always did, with no invented turn.
  *
- * A line that leaves our own map is matched by the basic router instead, so a
- * Library ride has its turns anywhere in the country (#305). Those are turns
- * only: what the roads are made of stays unknown.
+ * A Library ride that leaves our own map is matched by the basic router instead,
+ * so it has its turns anywhere in the country (#305). Those are turns only: what
+ * the roads are made of stays unknown. That router is somebody else's server, so
+ * it is only ever shown a line that is already public: a rider's own file or
+ * recording can start at their door.
  */
 
 import { createHash } from "node:crypto";
@@ -23,6 +25,7 @@ import { engineCoverage, insideCoverage, type CoverageBox } from "@/infrastructu
 import { graphHopperUrlFromEnv } from "@/infrastructure/routing/graphhopper/config";
 import { parseGraphHopperPath, type GraphHopperPath, type GraphHopperResponse } from "@/infrastructure/routing/graphhopper/response-parser";
 import { summarizeRoadDetails } from "@/infrastructure/routing/graphhopper/road-details";
+import { packHasLine } from "@/server/route-library/pack";
 import { createValhallaRouter, ValhallaRoutingError, type BasicRoute, type ValhallaRouter } from "@/infrastructure/routing/valhalla/router";
 
 /** Our longest ready-made ride has under 5,000 points. */
@@ -105,8 +108,10 @@ export async function matchLine(line: readonly Coordinate[], options: MatchOptio
   return { status: response.status, ...(path === undefined ? {} : { path }) };
 }
 
-/** Who answers for a line that leaves our own map. */
+/** Who answers for a Library ride that leaves our own map. */
 export interface Elsewhere {
+  /** Whether anybody can already read this line. */
+  readonly isPublic: (line: readonly Coordinate[]) => boolean;
   readonly coverage: () => Promise<CoverageBox | null>;
   readonly router: Pick<ValhallaRouter, "match">;
 }
@@ -114,7 +119,7 @@ export interface Elsewhere {
 let shared: Elsewhere | null = null;
 
 export function elsewhereFromEnv(): Elsewhere {
-  shared ??= { coverage: engineCoverage({ baseUrl: graphHopperUrlFromEnv() }), router: createValhallaRouter({ env: process.env }) };
+  shared ??= { isPublic: packHasLine, coverage: engineCoverage({ baseUrl: graphHopperUrlFromEnv() }), router: createValhallaRouter({ env: process.env }) };
   return shared;
 }
 
@@ -138,7 +143,7 @@ export async function lineFacts(line: readonly Coordinate[], options: MatchOptio
   try {
     const box = await options.elsewhere?.coverage() ?? null;
     let facts: LineFacts;
-    if (options.elsewhere !== undefined && box !== null && line.some((point) => !insideCoverage(box, point))) {
+    if (options.elsewhere !== undefined && box !== null && line.some((point) => !insideCoverage(box, point)) && options.elsewhere.isPublic(line)) {
       const timeout = AbortSignal.timeout(MATCH_TIMEOUT_MS);
       facts = await factsElsewhere(line, options.elsewhere.router, options.signal === undefined ? timeout : AbortSignal.any([timeout, options.signal]));
     } else {

@@ -14,7 +14,7 @@ import { decodeIndex, INDEX_FORMAT } from "@/application/route-library/index-cod
 import { parseGpx } from "@/infrastructure/import/gpx-parser";
 import { libraryRideAsCatalogEntry } from "@/server/route-library/as-catalog-entry";
 import { gpxResponse, indexResponse, linesResponse, manifestResponse, rideResponse } from "@/server/route-library/http";
-import { packManifest, resetPackForTests } from "@/server/route-library/pack";
+import { packHasLine, packManifest, resetPackForTests } from "@/server/route-library/pack";
 
 const FIXTURE = path.resolve(import.meta.dirname, "../../fixtures/route-library/pack.sqlite");
 const work = mkdtempSync(path.join(tmpdir(), "route-library-http-"));
@@ -317,6 +317,23 @@ describe("a library ride as a catalog entry", () => {
     expect(libraryRideAsCatalogEntry("no-such-ride")).toBeNull();
     delete process.env["OGV_ROUTE_LIBRARY_PACK"];
     expect(libraryRideAsCatalogEntry("nc-cherohala-skyway")).toBeNull();
+  });
+});
+
+describe("whether a line is already public", () => {
+  it("knows a library ride's own line, and no other", () => {
+    const line = libraryRideAsCatalogEntry("nc-cherohala-skyway")!.geometry;
+    expect(line.length).toBeGreaterThan(2);
+    expect(packHasLine(line)).toBe(true);
+    expect(packHasLine(line.slice(1))).toBe(false);
+    expect(packHasLine([{ lon: -105.2, lat: 39.7 }, ...line])).toBe(false);
+    expect(packHasLine([])).toBe(false);
+  });
+
+  it("says no when there is no library", () => {
+    const line = libraryRideAsCatalogEntry("nc-cherohala-skyway")!.geometry;
+    delete process.env["OGV_ROUTE_LIBRARY_PACK"];
+    expect(packHasLine(line)).toBe(false);
   });
 });
 
