@@ -23,6 +23,7 @@ export function BreadcrumbSummary({ route, document, libraryService, elevation, 
   // Phones show the essentials and the main actions; the chart, legs, export
   // and save open under More, so the map keeps most of the screen.
   const [more, setMore] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [startState, setStartState] = useState<"idle" | "starting">("idle");
   const [startError, setStartError] = useState<string | null>(null);
@@ -51,7 +52,8 @@ export function BreadcrumbSummary({ route, document, libraryService, elevation, 
   const exportGpx = (): void => {
     const exportTitle = rideExportTitle(document.title);
     const xml = buildPlannedTrackGpx({ title: exportTitle, geometry: line, waypoints: waypointsFromIntent(document.intent), createdTime: document.createdAt, ...(document.provenance.credit === undefined ? {} : { credit: document.provenance.credit }) });
-    downloadExport(new TextEncoder().encode(xml), exportFilename(exportTitle, "planned-track"));
+    setExportFailed(false);
+    void downloadExport(new TextEncoder().encode(xml), exportFilename(exportTitle, "planned-track")).catch(() => setExportFailed(true));
   };
   return (
     <section className="og-breadcrumb-summary" aria-label="Breadcrumb route" data-testid="breadcrumb-summary" data-editing={editing ? "true" : undefined} data-more={more ? "true" : undefined}>
@@ -82,6 +84,7 @@ export function BreadcrumbSummary({ route, document, libraryService, elevation, 
         <div className="og-breadcrumb-summary__actions">
           <button type="button" onClick={exportGpx}>Export GPX</button>
           {libraryService === undefined ? null : <form onSubmit={(event) => { event.preventDefault(); void save(); }}><label htmlFor="breadcrumb-title">Save to My rides</label><input id="breadcrumb-title" value={title} onChange={(event) => { setTitle(event.target.value); setSaveState("idle"); }} placeholder="Route name" /><button type="submit" disabled={title.trim() === "" || saveState === "saving"}>Save</button></form>}
+          {exportFailed ? <p role="alert">Could not make the GPX file. Try again.</p> : null}
           {saveState === "saved" ? <p role="status">Saved to My rides.</p> : saveState === "failed" ? <p role="alert">Could not save this route. Try again.</p> : null}
         </div>
         </div>

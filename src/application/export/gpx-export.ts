@@ -324,15 +324,38 @@ export interface DownloadDocument {
   body: HTMLElement;
 }
 
-/** Download bytes through an object URL, then release it after the click task. */
-export function downloadExport(
+export type ExportOutcome = "downloaded" | "shared" | "cancelled";
+
+/** The installed iPhone app: its web view has no downloads, and a click on one does nothing at all. */
+function inIphoneApp(): boolean {
+  return (globalThis as { readonly Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.() === true;
+}
+
+/** The phone's share sheet, where "Save to Files" keeps it. */
+async function shareFile(file: File): Promise<ExportOutcome> {
+  try {
+    await navigator.share({ files: [file] });
+    return "shared";
+  } catch (error) {
+    // Closing the sheet is a choice, not a failure.
+    if ((error as { name?: string } | null)?.name === "AbortError") return "cancelled";
+    throw error;
+  }
+}
+
+/**
+ * Hands the rider a file: a download in a browser, the share sheet in the iPhone
+ * app. Rejects when no file could be handed over, so the caller can say so.
+ */
+export async function downloadExport(
   bytes: Uint8Array,
   filename: string,
   documentRef: DownloadDocument = document,
   mime = "application/gpx+xml",
-): void {
+): Promise<ExportOutcome> {
   const copy = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(copy).set(bytes);
+  if (inIphoneApp()) return shareFile(new File([copy], filename, { type: mime }));
   const objectUrl = URL.createObjectURL(new Blob([copy], { type: mime }));
   const anchor = documentRef.createElement("a");
   anchor.href = objectUrl;
@@ -340,7 +363,9 @@ export function downloadExport(
   documentRef.body.appendChild(anchor);
   anchor.click();
   setTimeout(() => {
-    URL.revokeObjectURL(objectUrl);
     if (anchor.parentNode === documentRef.body) documentRef.body.removeChild(anchor);
   }, 0);
+  // Safari reads the file after the click, and asks the rider first: a file taken away early never arrives.
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+  return "downloaded";
 }

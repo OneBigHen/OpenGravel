@@ -1164,14 +1164,14 @@ export function RideFocus({
    * the ride's storage, so that is what it exports — and it says so if the file
    * cannot be made rather than leaving a dead button.
    */
-  const exportRideGpx = (): void => {
+  const exportRideGpx = async (): Promise<void> => {
     // The line ridden when the ride recorded one (the card's own line), else the
     // plan's. A card cannot export a line it is not showing.
     const line = recordedLine.length >= 2 ? recordedLine : availableRouteLine;
     if (line.length < 2) return;
     try {
       const title = rideExportTitle(null);
-      downloadExport(
+      await downloadExport(
         new TextEncoder().encode(buildPlannedTrackGpx({
           title,
           geometry: line,

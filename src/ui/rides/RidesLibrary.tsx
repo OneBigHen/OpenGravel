@@ -415,8 +415,8 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
       mode,
       mode === "original" ? { extension: originalExtension(source.originalFilename, source.originalMime) } : undefined,
     );
-    downloadExport(bytes, filename, undefined, mode === "original" ? (source.originalMime ?? undefined) : undefined);
-    emitTelemetry("export_completed");
+    const outcome = await downloadExport(bytes, filename, undefined, mode === "original" ? (source.originalMime ?? undefined) : undefined);
+    if (outcome !== "cancelled") emitTelemetry("export_completed");
   }
 
   const load = async (): Promise<void> => {

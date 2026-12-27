@@ -1,5 +1,6 @@
 "use client";
 
+import { downloadExport } from "@/application/export/gpx-export";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { createSettingsLibraryService } from "@/app/settings-library";
 import { SATELLITE_PREFERENCE_KEY } from "@/application/map/preferences";
@@ -165,14 +166,9 @@ export function SettingsClient() {
           riderSettings: createLocalStorageRiderSettings().read(),
         },
       };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `opengravel-data-${new Date().toISOString().slice(0, 10)}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      setStatusMessage("Your data export was downloaded.");
+      const outcome = await downloadExport(new TextEncoder().encode(JSON.stringify(payload, null, 2)),
+        `opengravel-data-${new Date().toISOString().slice(0, 10)}.json`, undefined, "application/json");
+      setStatusMessage(outcome === "cancelled" ? null : outcome === "shared" ? "Your data export was saved or sent." : "Your data export was downloaded.");
     } catch {
       setStatusMessage("Could not export your data. Your local rides were left unchanged.");
     }

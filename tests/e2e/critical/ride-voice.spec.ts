@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { rideMapReady, startRide } from "./ride-focus-helpers";
 
-test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["geolocation"], geolocation: { latitude: 40.1385, longitude: -75.4385 } });
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 test.describe.configure({ timeout: 120_000 });
 
 /**
@@ -10,7 +10,7 @@ test.describe.configure({ timeout: 120_000 });
  * iPhone app, so a stand-in "hears" the sentences here: this proves what the
  * ride does with the words, not that an iPhone hears them over the wind.
  */
-test("a rider asks for gas out loud, says yes, and the ride goes by it", async ({ page }, testInfo) => {
+test("a rider asks for gas out loud, says yes, and the ride goes by it", async ({ page, browserName }, testInfo) => {
   await page.addInitScript(() => {
     const heard = ["how far", "find gas", "yes"];
     const said: string[] = [];
@@ -22,6 +22,16 @@ test("a rider asks for gas out loud, says yes, and the ride goes by it", async (
       },
       TextToSpeech: { speak: async ({ text }: { text: string }) => { said.push(text); await new Promise((resolve) => setTimeout(resolve, 700)); }, stop: async () => undefined },
     } } });
+  });
+  // Playwright's Safari refuses location for good, so the ride gets a phone's own answers there.
+  if (browserName === "webkit") await page.addInitScript(() => {
+    const fix = (ok: PositionCallback) => window.setInterval(() => {
+      if (location.pathname !== "/ride") return;
+      ok({ timestamp: Date.now(), coords: { latitude: 40.1385, longitude: -75.4385, accuracy: 5, altitude: null, altitudeAccuracy: null, heading: null, speed: 0 } } as GeolocationPosition);
+    }, 500);
+    Object.defineProperty(Navigator.prototype, "geolocation", { configurable: true, get: () => ({
+      watchPosition: fix, clearWatch: (id: number) => window.clearInterval(id), getCurrentPosition: (ok: PositionCallback) => { fix(ok); },
+    }) });
   });
   await page.route("**/api/geocode?*", (route) => route.fulfill({ json: { status: "ok", places: [
     { id: "fixture:gas", label: "Ridge Road Gas, PA", name: "Ridge Road Gas", context: "PA", coordinate: { lon: -75.4345, lat: 40.1335 }, provider: "fixture" },

@@ -26,7 +26,7 @@ const LINE = [
 // The offline flavour's land, woods, parks and roads (`OPENGRAVEL_FLAVOR`).
 const KEPT_MAP_COLOURS = { earth: "#f1ede2", wood: "#d6e4c6", park: "#d3e2c3", major: "#fbe0a0", minor: "#ffffff" };
 
-test.use({ geolocation: { latitude: LINE[0]!.lat, longitude: LINE[0]!.lon, accuracy: 5 }, permissions: ["geolocation"] });
+test.use({ geolocation: { latitude: LINE[0]!.lat, longitude: LINE[0]!.lon, accuracy: 5 }, permissions: ["geolocation"], serviceWorkers: "allow" });
 test.setTimeout(180_000);
 
 async function saveRide(page: Page): Promise<void> {

@@ -14,14 +14,14 @@ export { expect, type BrowserContext, type Page } from "@playwright/test";
  * in an ordinary window with a folder of its own, as on a rider's phone.
  */
 export const test = base.extend({
-  context: async ({ context, playwright, browserName, contextOptions, baseURL, viewport, hasTouch, permissions, geolocation, storageState }, provide) => {
+  context: async ({ context, playwright, browserName, contextOptions, baseURL, viewport, hasTouch, permissions, geolocation, storageState, serviceWorkers }, provide) => {
     if (browserName !== "webkit") {
       await provide(context);
       return;
     }
     const folder = mkdtempSync(join(tmpdir(), "og-lasting-"));
     const lasting = await playwright.webkit.launchPersistentContext(folder, {
-      ...contextOptions, baseURL, viewport, hasTouch, permissions, geolocation, serviceWorkers: "allow",
+      ...contextOptions, baseURL, viewport, hasTouch, permissions, geolocation, serviceWorkers,
     });
     // An ordinary window cannot be opened with storage already in it.
     const seeds = typeof storageState === "object" ? storageState.origins.flatMap((origin) => origin.localStorage) : [];

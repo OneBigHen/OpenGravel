@@ -604,7 +604,8 @@ export function RouteDetail({
 
   function exportGpx(): void {
     const xml = buildPlannedRouteGpx({ title: entry.name, geometry: entry.geometry, ...(entry.credit === undefined ? {} : { credit: entry.credit }) });
-    downloadExport(new TextEncoder().encode(xml), exportFilename(entry.name, "planned-route"));
+    void downloadExport(new TextEncoder().encode(xml), exportFilename(entry.name, "planned-route"))
+      .catch(() => setStatus("The GPX file could not be saved."));
   }
 
   /** Keep a copy in My rides and stay here: the ride page is for reading. */

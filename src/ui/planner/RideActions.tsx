@@ -132,7 +132,7 @@ export function RideActions({
       ...(document.provenance.credit === undefined ? {} : { credit: document.provenance.credit }),
     };
     const xml = mode === "planned-route" ? buildPlannedRouteGpx(input) : buildPlannedTrackGpx(input);
-    downloadExport(new TextEncoder().encode(xml), exportFilename(exportTitle, mode));
+    await downloadExport(new TextEncoder().encode(xml), exportFilename(exportTitle, mode));
   };
 
   const recordRideNow = async (): Promise<void> => {

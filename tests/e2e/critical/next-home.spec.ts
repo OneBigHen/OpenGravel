@@ -949,7 +949,7 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await expect(page.getByTestId("next-ask-open")).toContainText("Via Swamp Creek Rd");
   });
 
-  test("with a ride on the map, a place can be a stop on it", async ({ page }) => {
+  test("with a ride on the map, a place can be a stop on it", async ({ page, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const looked: { q: string; line: [number, number][] }[] = [];
     await page.route("**/api/geocode/along", async (route) => {
@@ -971,7 +971,9 @@ test.describe("a rider's own ride on the redesigned home", () => {
     await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "mid");
     // Below the edge of the half-open sheet: the Tab key opens the rest, and never scrolls the whole screen.
     await page.getByTestId("next-ask-open").focus();
-    for (let tab = 0; tab < 40 && await page.getByTestId("next-planner").getAttribute("data-sheet") !== "full"; tab += 1) await page.keyboard.press("Tab");
+    // Safari's plain Tab stops at text fields only; Option-Tab is its every-control one.
+    const nextControl = browserName === "webkit" ? "Alt+Tab" : "Tab";
+    for (let tab = 0; tab < 40 && await page.getByTestId("next-planner").getAttribute("data-sheet") !== "full"; tab += 1) await page.keyboard.press(nextControl);
     await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "full");
     expect(await page.getByTestId("next-planner").evaluate((home) => home.scrollTop)).toBe(0);
     await page.getByTestId("next-add-stop").click();

@@ -2,6 +2,8 @@ import { expect, test } from "../lasting";
 import { expectHealthyMap, plannerMap } from "./map-helpers";
 import { startRide } from "./ride-focus-helpers";
 
+test.use({ serviceWorkers: "allow" });
+
 /** A real lost-signal reload/cold tab, using the production service worker.
  * The existing fixture area includes the road graph, map archive and labels.
  * This gate must run against next start, never a development server. */
