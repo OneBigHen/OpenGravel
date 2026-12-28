@@ -9,6 +9,9 @@ const CELL = 1_000;
 const ROW = 100_000;
 /** A crossing this close to the line is on it; the one on the farm lane beside it is not. */
 const ON_LINE_METERS = 12;
+/** A long straight piece is a straight road, or a track with few points cutting its bends: only the first runs right over it. */
+const LONG_PIECE_METERS = 150;
+const ON_LONG_PIECE_METERS = 3;
 /** A crossing drawn as a point and as a piece of road, or twice in one creek bed. */
 const SAME_METERS = 60;
 
@@ -69,7 +72,7 @@ export function crossingsOn(line: readonly Coordinate[], { places, runs, cells }
           const off = Math.hypot(px - dx * share, py - dy * share);
           // Ridden twice, it is told where it comes first.
           const had = best.get(at);
-          if (off <= ON_LINE_METERS && (had === undefined || (off < had.off && along + length * share - had.along < SAME_METERS))) best.set(at, { off, along: along + length * share });
+          if (off <= (length > LONG_PIECE_METERS ? ON_LONG_PIECE_METERS : ON_LINE_METERS) && (had === undefined || (off < had.off && along + length * share - had.along < SAME_METERS))) best.set(at, { off, along: along + length * share });
         }
       }
     }

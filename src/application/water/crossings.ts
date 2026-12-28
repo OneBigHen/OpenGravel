@@ -48,7 +48,7 @@ export function riverLine({ river, riversRead }: WaterCrossings): RiverLine {
   if (!riversRead) return { text: "River levels couldn't be checked. Look before you ride in.", tone: "unknown" };
   if (river === null) return { text: "No river reading nearby, so the depth is unknown. Look before you ride in.", tone: "unknown" };
   const where = `${river.name}, ${mile(river.awayMeters)} mi away, is`;
-  if (river.level === "very-high") return { text: `${where} very high for today's date. Expect deep, fast water.`, tone: "warn" };
+  if (river.level === "very-high") return { text: `${where} very high for today's date. The crossings could be deep and fast.`, tone: "warn" };
   if (river.level === "high") return { text: `${where} high for today's date. The crossings may be deeper than usual.`, tone: "warn" };
   return { text: `${where} ${river.level === "normal" ? "normal" : river.level === "low" ? "low" : "very low"} for today's date. A creek can still be deeper: look first.`, tone: "unknown" };
 }

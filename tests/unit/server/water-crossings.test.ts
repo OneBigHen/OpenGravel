@@ -14,7 +14,7 @@ beforeEach(clearRiverCache);
 
 describe("crossings on a line", () => {
   it("counts the ones on the road, in riding order, and not the farm lane's beside it", () => {
-    const found = crossingsOn(line, fordsAt([41.5, -77.35], [41.50005, -77.45], [41.5003, -77.42], [41.6, -77.45]));
+    const found = crossingsOn(line, fordsAt([41.5, -77.35], [41.50002, -77.45], [41.5003, -77.42], [41.6, -77.45]));
     expect(found.map(({ alongMeters }) => Math.round(alongMeters / 100))).toEqual([42, 125]);
   });
 
@@ -23,6 +23,12 @@ describe("crossings on a line", () => {
     const [first, ...more] = crossingsOn([...line, ...[...line].reverse().slice(1)], fordsAt([41.5, -77.45]));
     expect(more).toEqual([]);
     expect(first!.alongMeters).toBeLessThan(5_000);
+  });
+
+  it("trusts a detailed track near a crossing more than a straight cut between far points", () => {
+    const beside = fordsAt([41.50006, -77.45]);
+    expect(crossingsOn(line, beside)).toEqual([]);
+    expect(crossingsOn([-77.451, -77.4495, -77.448].map((lon) => ({ lat: 41.5, lon })), beside)).toHaveLength(1);
   });
 
   it("does not count the ditch on a lane that only meets the road", () => {
@@ -103,7 +109,7 @@ describe("the words", () => {
 
   it("never says a crossing is safe, whatever the river does", () => {
     const at = (level: "very-low" | "normal" | "high" | "very-high") => riverLine(water({ river: { name: "Pine Creek at Cedar Run", level, awayMeters: 5_000 } }));
-    expect(at("very-high")).toEqual({ text: "Pine Creek at Cedar Run, 3.1 mi away, is very high for today's date. Expect deep, fast water.", tone: "warn" });
+    expect(at("very-high")).toEqual({ text: "Pine Creek at Cedar Run, 3.1 mi away, is very high for today's date. The crossings could be deep and fast.", tone: "warn" });
     expect(at("high").tone).toBe("warn");
     for (const said of [at("normal"), at("very-low"), riverLine(water()), riverLine(water({ riversRead: false }))]) {
       expect(said.tone).toBe("unknown");
