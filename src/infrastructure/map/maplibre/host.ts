@@ -197,6 +197,7 @@ import {
   rideSky,
 } from "@/infrastructure/map/maplibre/ride-scenery";
 import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } from "@/infrastructure/map/maplibre/ride-trees-layer";
+import { releaseTilePhotos } from "./tile-photo-release";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
 import { sunLighting } from "@/infrastructure/map/maplibre/sun-lighting";
 import { toDayTerrain } from "@/infrastructure/map/day-terrain-style";
@@ -4091,6 +4092,7 @@ export async function createMapLibreHost(
     map.on("render", onRender);
     // A lost context is a failed renderer, not a working one (4.0s).
     map.on("webglcontextlost", onContextLost);
+    releaseTilePhotos(map);
   }
 
   /**
