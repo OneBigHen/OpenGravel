@@ -215,6 +215,25 @@ describe("an early way home", () => {
     expect(find).not.toHaveBeenCalled();
   });
 
+  it("water crossings stored with the ride are known with no signal, with no river level; today's answer replaces them", async () => {
+    const today = { alongMeters: [9_000], river: { name: "Pine Creek", level: "high", awayMeters: 900 }, riversRead: true };
+    const ask = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(today));
+    const keptWater = [8_000];
+    let water: unknown;
+    function Water({ noSignal }: { readonly noSignal: boolean }) {
+      water = useRoadAhead({ store, routeKey: "route_a", rideId: RIDE, line: LINE, surfaceRuns: NO_RUNS, alongMeters: MILE, onRoute: true, speedMps: 20, remainingSeconds: 3_600, stoodMinutes: null, nowMs: NOW, noSignal, keptWater }).water;
+      return null;
+    }
+    const view = render(<Water noSignal />);
+    await settle(1);
+    expect(water).toEqual({ alongMeters: [8_000], river: null, riversRead: false });
+    expect(ask).not.toHaveBeenCalled();
+    view.rerender(<Water noSignal={false} />);
+    await settle(1);
+    expect(water).toEqual(today);
+    ask.mockRestore();
+  });
+
   it("asked about today, the stored ones are not used, and today's are handed over to be stored", async () => {
     const onHomes = vi.fn();
     let next = 0;

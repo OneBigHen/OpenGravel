@@ -10,6 +10,7 @@ import { stopsToKeep } from "@/application/offline/kept-stops";
 import type { RideRepositoryPort } from "@/application/persistence/ride-repository";
 import { fetchLineFacts } from "@/application/planner/start-with-turns";
 import { surfaceRunSpans } from "@/application/roads/engine-road-evidence";
+import { fetchWaterCrossings } from "@/application/water/fetch-crossings";
 import type { RideId } from "@/domain/ride/ids";
 import { createHttpMapLayersSource } from "@/infrastructure/map-layers/http-map-layers-source";
 import {
@@ -34,6 +35,7 @@ export function createBrowserRidePackService(library?: Pick<LibraryService, "sav
           : { instructions: saved.line.instructions }),
         ...(surfaceRuns === null ? {} : { surfaceRuns }),
         stops: (signal) => stopsToKeep(createHttpMapLayersSource(), saved.line.geometry, signal),
+        water: async (signal) => (await fetchWaterCrossings(saved.line.geometry, fetch, signal))?.alongMeters ?? null,
         ...(from === undefined ? {} : {
           waysHome: async (ride, found, signal) => {
             // Asked for when a ride is kept, and not before.
