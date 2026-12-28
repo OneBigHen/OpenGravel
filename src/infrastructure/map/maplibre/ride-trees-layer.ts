@@ -45,9 +45,9 @@ export interface TreeLook { readonly shade: Rgb; readonly lit: Rgb; readonly sun
 type Rgb = readonly [number, number, number];
 
 const LOOKS: Readonly<Record<"night" | "wet" | SunTone, readonly [Rgb, Rgb]>> = {
-  day: [[0.19, 0.25, 0.15], [0.52, 0.59, 0.36]],
-  unknown: [[0.19, 0.25, 0.15], [0.52, 0.59, 0.36]],
-  golden: [[0.17, 0.19, 0.13], [0.62, 0.55, 0.29]],
+  day: [[0.19, 0.25, 0.15], [0.44, 0.54, 0.35]],
+  unknown: [[0.19, 0.25, 0.15], [0.44, 0.54, 0.35]],
+  golden: [[0.17, 0.2, 0.14], [0.53, 0.52, 0.31]],
   dusk: [[0.13, 0.16, 0.17], [0.31, 0.34, 0.33]],
   night: [[0.03, 0.06, 0.06], [0.12, 0.18, 0.18]],
   wet: [[0.19, 0.23, 0.17], [0.43, 0.48, 0.35]],
