@@ -45,6 +45,8 @@ export function findTrees({ metres, width, height, left, top }: Heights, metresP
       }
     }
     const [x, y] = [(column - left + 0.5) / TILE_DOTS, (row - top + 0.5) / TILE_DOTS];
+    // Where the file ends, a crown standing over its edge would be found from both sides.
+    if ((left === 0 && column < 2) || (top === 0 && row < 2) || (left + TILE_DOTS === width && column > width - 3) || (top + TILE_DOTS === height && row > height - 3)) return;
     if (x >= 0 && x < 1 && y >= 0 && y < 1) trees.push({ x, y, height: tall, radius });
   };
   // Every summit is a tree; the ground still wooded between them belongs to trees whose tops the map ran together.

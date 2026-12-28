@@ -4,9 +4,10 @@
  * and the roofs share their depth, so a house hides the one behind it.
  */
 
+import { groundAt, type GroundMap } from "./ride-ground";
 import { metersPerTile, tileSpot, type Rgb, type TreeTile } from "./ride-trees";
 import { tileMatrix, type TreeLook } from "./ride-trees-layer";
-import { roofCorners, type RoofShape } from "./roof-shape";
+import { roofCorners, type Plan, type RoofShape } from "./roof-shape";
 
 export const RIDE_ROOFS_LAYER_ID = "og-ride-roofs";
 
@@ -16,23 +17,25 @@ const MOST_ROOFS = 2_400;
 const FORGET_METERS = 1_100;
 const REBUILD_MS = 900;
 const GROUNDS_A_FRAME = 24;
+const FIRST_GROUNDS_A_FRAME = 120;
 /** The walls rise between these zooms (`buildingExtrusionLayerSpec`); the roof goes up with them. */
 const [RISE_FROM, RISE_TO] = [14, 15.5];
 
 export interface House {
   readonly lon: number;
   readonly lat: number;
-  /** The shape in metres east and south of `lon`, `lat`. */
-  readonly shape: RoofShape;
+  /** The blocks it stands on and the roofs over them, in metres east and south of `lon`, `lat`. A flat-topped building has no roofs. */
+  readonly plan: Plan;
+  readonly roofs: readonly RoofShape[];
   readonly walls: number;
   readonly colour: Rgb;
 }
-interface Standing { readonly house: House; ground: number | null }
+export interface Standing { readonly house: House; ground: number | null }
 
-interface RoofLayerMap {
+interface RoofLayerMap extends GroundMap {
   getCenter(): { readonly lng: number; readonly lat: number };
   getZoom(): number;
-  queryTerrainElevation?(at: readonly [number, number]): number | null;
+  triggerRepaint?(): void;
 }
 
 const VERTEX = `#version 300 es
@@ -65,7 +68,10 @@ export interface RideRoofsLayer {
   readonly id: string;
   readonly type: "custom";
   readonly renderingMode: "3d";
+  has(id: string | number): boolean;
   add(id: string | number, house: House): void;
+  /** Every building put up now, for its shadow. */
+  houses(): Iterable<Standing>;
   setLook(look: TreeLook, light: Rgb): void;
   onAdd(map: unknown, gl: WebGL2RenderingContext): void;
   onRemove(): void;
@@ -76,7 +82,7 @@ const metersApart = (a: { readonly lon: number; readonly lat: number }, b: { rea
   Math.hypot((a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180), a.lat - b.lat) * 111_320;
 
 /** Writes one roof into `data` from `at`, in shares of the tile `from`; the ground and the height over it stay apart. */
-export function writeRoof(data: Float32Array, at: number, { lon, lat, shape, walls, colour }: House, ground: number, from: TreeTile): void {
+export function writeRoof(data: Float32Array, at: number, { lon, lat, walls, colour }: House, shape: RoofShape, ground: number, from: TreeTile): void {
   const spot = tileSpot({ lon, lat });
   const wide = metersPerTile(from);
   roofCorners(shape).forEach(([x, y, height, nx, ny, nz], nth) => {
@@ -98,15 +104,18 @@ export function createRideRoofsLayer(initial: TreeLook, initialLight: Rgb): Ride
   let from: TreeTile = { x: 0, y: 0 };
   let [count, dirty, built, turn] = [0, false, Number.NEGATIVE_INFINITY, 0];
 
-  /** The terrain sharpens as the rider comes near: a few houses a frame are asked again how high they stand. */
-  function settle(asked: RoofLayerMap): void {
+  /** The terrain sharpens as the rider comes near: a few houses a frame are asked again how high they stand, new ones first. */
+  function settle(asked: RoofLayerMap): boolean {
     const houses = [...standing.values()];
-    for (let nth = 0; nth < Math.min(GROUNDS_A_FRAME, houses.length); nth += 1) {
-      const one = houses[turn % houses.length]!;
+    const fresh = houses.filter(({ ground }) => ground === null);
+    const some = fresh.length > 0 ? fresh : houses;
+    for (let nth = 0; nth < Math.min(fresh.length > 0 ? FIRST_GROUNDS_A_FRAME : GROUNDS_A_FRAME, some.length); nth += 1) {
+      const one = some[turn % some.length]!;
       turn += 1;
-      const ground = asked.queryTerrainElevation?.([one.house.lon, one.house.lat]) ?? null;
+      const ground = groundAt(asked, one.house.lon, one.house.lat);
       if (ground !== null && (one.ground === null || Math.abs(ground - one.ground) > 0.3)) { one.ground = ground; dirty = true; }
     }
+    return fresh.length > 0;
   }
 
   function build(gl: WebGL2RenderingContext, centre: { readonly lon: number; readonly lat: number }): void {
@@ -116,10 +125,15 @@ export function createRideRoofsLayer(initial: TreeLook, initialLight: Rgb): Ride
     data ??= new Float32Array(MOST_ROOFS * CORNERS * FLOATS);
     count = 0;
     for (const { house, ground } of standing.values()) {
-      if (ground === null || count >= MOST_ROOFS) continue;
-      writeRoof(data, count * CORNERS * FLOATS, house, ground, from);
-      count += 1;
+      if (ground === null) continue;
+      for (const roof of house.roofs) {
+        if (count >= MOST_ROOFS) break;
+        writeRoof(data, count * CORNERS * FLOATS, house, roof, ground, from);
+        count += 1;
+      }
     }
+    // Writing nothing would write everything: zero means "the rest of the list" there.
+    if (count === 0) return;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * CORNERS * FLOATS);
   }
@@ -128,6 +142,8 @@ export function createRideRoofsLayer(initial: TreeLook, initialLight: Rgb): Ride
     id: RIDE_ROOFS_LAYER_ID,
     type: "custom",
     renderingMode: "3d",
+    has: (id) => standing.has(id),
+    houses: () => standing.values(),
     add(id, house) { standing.set(id, { house, ground: null }); },
     setLook(next, nextLight) { [look, light] = [next, nextLight]; },
     onAdd(added, gl) {
@@ -167,13 +183,15 @@ export function createRideRoofsLayer(initial: TreeLook, initialLight: Rgb): Ride
       if (program === null || map === null || standing.size === 0) return;
       const up = Math.min(1, Math.max(0, (map.getZoom() - RISE_FROM) / (RISE_TO - RISE_FROM)));
       if (up < 0.4) return;
-      settle(map);
+      const waiting = settle(map);
       const now = performance.now();
       if (dirty && now - built > REBUILD_MS) {
         const { lng, lat } = map.getCenter();
         build(gl, { lon: lng, lat });
         [dirty, built] = [false, now];
       }
+      // A rider who stands still gets the rest of the roofs too.
+      if (waiting || dirty) map.triggerRepaint?.();
       if (count === 0) return;
       gl.useProgram(program);
       gl.uniformMatrix4fv(uniforms["u_matrix"] ?? null, false, tileMatrix(mainMatrix, from));

@@ -181,6 +181,7 @@ import {
   RIDE_RELIEF_LAYER_ID,
   RIDE_RELIEF_SOURCE_ID,
   rideBuildingPaint,
+  RIDE_LINE_WIDTHS,
   rideRoofLight,
   rideLandPaint,
   rideLaterPaint,
@@ -200,6 +201,7 @@ import {
 import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } from "@/infrastructure/map/maplibre/ride-trees-layer";
 import { RIDE_ROOFS_LAYER_ID, createRideRoofsLayer, type RideRoofsLayer } from "./ride-roofs-layer";
 import { createRideRoofs, type RideRoofs, type RoofMap } from "./ride-roofs";
+import { RIDE_SHADOWS_LAYER_ID, createRideShadows, type RideShadowsLayer } from "./ride-shadows-layer";
 import { releaseTilePhotos } from "./tile-photo-release";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
 import { sunLighting } from "@/infrastructure/map/maplibre/sun-lighting";
@@ -2347,6 +2349,7 @@ export async function createMapLibreHost(
   let rideRoofs: RideRoofs | null = null;
   let rideRoofSource: string | null = null;
   let ridePitched: RideRoofsLayer | null = null;
+  let rideShade: RideShadowsLayer | null = null;
   /** The basemap's layers put away for this ride. */
   let rideQuiet: readonly string[] = [];
   /** The basemap's own ground and road colours, given back when the ride ends. */
@@ -2377,7 +2380,7 @@ export async function createMapLibreHost(
     if (sceneryApplied?.map !== map) rideRepainted = new Map();
     sceneryApplied = { map, key };
     try {
-      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID, RIDE_SHADOWS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
       if (!wanted) {
         container.removeAttribute("data-ride-scenery");
         container.style.removeProperty("--og-ride-fade");
@@ -2408,7 +2411,11 @@ export async function createMapLibreHost(
       }
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) {
         map.setLayoutProperty?.(BUILDING_EXTRUSION_LAYER_ID, "visibility", "visible");
-        for (const [property, value] of Object.entries(rideBuildingPaint(basemapLook, wetSky() && lighting.tone === "golden" ? "day" : lighting.tone))) map.setPaintProperty?.(BUILDING_EXTRUSION_LAYER_ID, property, value);
+        for (const [property, value] of Object.entries(rideBuildingPaint(basemapLook, wetSky() && lighting.tone === "golden" ? "day" : lighting.tone))) {
+          const key = `${BUILDING_EXTRUSION_LAYER_ID}|${property}`;
+          if (!rideRepainted.has(key)) rideRepainted.set(key, { id: BUILDING_EXTRUSION_LAYER_ID, property, value: map.getPaintProperty?.(BUILDING_EXTRUSION_LAYER_ID, property) });
+          map.setPaintProperty?.(BUILDING_EXTRUSION_LAYER_ID, property, value);
+        }
       }
       if (terrainOn) {
         const look = treeLook(basemapLook, lighting.tone, wetSky(), sun?.azimuth ?? null);
@@ -2420,11 +2427,14 @@ export async function createMapLibreHost(
           const anchor = belowOverlay(map, standingAnchor(styleLayers));
           if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) map.moveLayer(BUILDING_EXTRUSION_LAYER_ID, anchor);
           ridePitched = createRideRoofsLayer(look, rideRoofLight(basemapLook, lighting.tone));
-          if (map.getLayer(RIDE_ROOFS_LAYER_ID) !== undefined) map.removeLayer(RIDE_ROOFS_LAYER_ID);
+          rideShade = createRideShadows(look, rideTrees, ridePitched.houses);
+          for (const id of [RIDE_ROOFS_LAYER_ID, RIDE_SHADOWS_LAYER_ID]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+          map.addLayer(rideShade, map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined ? BUILDING_EXTRUSION_LAYER_ID : anchor);
           map.addLayer(ridePitched, anchor);
           map.addLayer(rideTrees, anchor);
         } else {
           rideTrees?.setLook(look);
+          rideShade?.setLook(look);
           ridePitched?.setLook(look, rideRoofLight(basemapLook, lighting.tone));
         }
       }
@@ -2432,8 +2442,11 @@ export async function createMapLibreHost(
         for (const [property, value] of Object.entries(rideLaterPaint(basemapLook))) map.setPaintProperty?.(MAP_LAYER_IDS.routeLater, property, value);
       }
       const ink = rideLinePaint(basemapLook);
-      for (const [id, color] of [[MAP_LAYER_IDS.routeSelected, ink.line], [MAP_LAYER_IDS.routeCasing, ink.edge]] as const) {
-        if (map.getLayer(id) !== undefined) map.setPaintProperty?.(id, "line-color", color);
+      for (const [id, color, width] of [[MAP_LAYER_IDS.routeSelected, ink.line, RIDE_LINE_WIDTHS.line], [MAP_LAYER_IDS.routeCasing, ink.edge, RIDE_LINE_WIDTHS.edge]] as const) {
+        if (map.getLayer(id) === undefined) continue;
+        if (!rideRepainted.has(`${id}|line-width`)) rideRepainted.set(`${id}|line-width`, { id, property: "line-width", value: map.getPaintProperty?.(id, "line-width") });
+        map.setPaintProperty?.(id, "line-color", color);
+        map.setPaintProperty?.(id, "line-width", width);
       }
       if (map.getLayer(MAP_LAYER_IDS.routeCasing) !== undefined) {
         map.addLayer(rideShadowLayerSpec(MAP_SOURCE_IDS.routes) as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeCasing);

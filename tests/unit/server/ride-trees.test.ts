@@ -93,6 +93,9 @@ describe("GET /api/ride-trees", () => {
     expect([none.status, (await none.arrayBuffer()).byteLength]).toEqual([200, 0]);
     expect((await ask("x=2&y=2", async () => { throw new Error("no signal"); })).status).toBe(503);
     expect((await ask("x=2&y=2", async () => new Response(null, { status: 500 }))).status).toBe(503);
+    // Turned away is not "no trees here": that answer would be kept for a month.
+    expect((await ask("x=2&y=2", async () => new Response(null, { status: 403 }))).status).toBe(503);
+    expect((await ask("x=300&y=30000", shelf(new Uint8Array(300)))).status).toBe(503);
   });
 
   it("refuses what is not a square", async () => {

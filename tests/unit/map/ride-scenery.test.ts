@@ -23,7 +23,8 @@ describe("the ride map's land", () => {
     const [, , paved, asphalt, unpaved, gravel, unknown] = paint[0]!.value as unknown[];
     expect([paved, unpaved]).toEqual(["paved", "unpaved"]);
     expect(new Set([asphalt, gravel, unknown, paint[1]!.value]).size).toBe(4);
-    expect(paint[2]!.value).toBe(asphalt);
+    // A big road is no exception: nothing is drawn as pavement on a guess.
+    expect(paint[2]!.value).toEqual(paint[0]!.value);
     expect(rideLandPaint([{ id: "road-street", type: "line" }], "night", "day")).toEqual([]);
   });
 

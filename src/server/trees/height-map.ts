@@ -50,7 +50,7 @@ export function readHeader(bytes: Buffer): Shelf | null {
 
 async function bytesOf(reach: Reach, url: string, from: number, length: number, signal: AbortSignal): Promise<Buffer | null> {
   const response = await reach(url, { headers: { range: `bytes=${from}-${from + length - 1}` }, signal });
-  if (response.status === 404 || response.status === 403) return null;
+  if (response.status === 404) return null;
   if (response.status !== 206) throw new Error(`the height map answered ${response.status}`);
   return Buffer.from(await response.arrayBuffer());
 }
@@ -103,6 +103,8 @@ export async function readHeights(x: number, y: number, margin: number, signal: 
   const metres = new Uint8Array(width * rows.length);
   await Promise.all(rows.map(async ([from, to], at) => {
     const line = await unpack(packed.subarray(from, to));
+    // A short row would read as bare ground.
+    if (line.length !== FILE_SIZE) throw new Error("a row of the height map is not whole");
     // Each dot is kept as its difference from the one before it.
     let value = 0;
     for (let dot = 0; dot < column - left + width; dot += 1) {

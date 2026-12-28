@@ -189,7 +189,7 @@ export function buildingExtrusionLayerSpec(source: string, night = false): Reado
         : ["interpolate", ["linear"], height, 0, "#dcd5c6", 40, "#e6e0d3", 150, "#f1ede4"],
       "fill-extrusion-opacity": 0.9,
       "fill-extrusion-vertical-gradient": true,
-      "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, height],
+      "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, ["coalesce", ["feature-state", "walls"], height]],
       "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, base],
     },
   };

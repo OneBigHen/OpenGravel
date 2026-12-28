@@ -75,7 +75,7 @@ export function rideLandPaint(layers: readonly { readonly id: string; readonly t
     if (/^(road|bridge)-(path|steps|pedestrian)/.test(id) && type === "line") return [{ id, property: "line-opacity", value: 0 }];
     // Asphalt grey between pale shoulders, gravel as gravel. A road whose surface the map does not say is neither.
     const road = look === "night" ? null : /^(?:road|bridge)-(street|street-low|minor-link|secondary-tertiary|primary)(-case)?$/.exec(id);
-    if (road !== null) return [{ id, property: "line-color", value: road[2] !== undefined ? ink.shoulder : ["match", ["get", "surface"], "paved", ink.asphalt, "unpaved", ink.gravel, road[1] === "primary" ? ink.asphalt : ink.road] }];
+    if (road !== null) return [{ id, property: "line-color", value: road[2] !== undefined ? ink.shoulder : ["match", ["get", "surface"], "paved", ink.asphalt, "unpaved", ink.gravel, ink.road] }];
     // Close up the night map's dots for an unknown surface turn into a string of beads: here it is a darker grey than pavement.
     if (look === "night" && /^(road|bridge)-secondary-tertiary$/.test(id)) {
       return [
@@ -83,9 +83,11 @@ export function rideLandPaint(layers: readonly { readonly id: string; readonly t
         { id, property: "line-color", value: ["match", ["get", "surface"], "paved", "#7f8c86", "unpaved", "#b8925a", "#59645f"] },
       ];
     }
-    // A highway is asphalt too; its amber edge says it is the big road.
+    // Over a dark photo the main road outshone the line being ridden.
+    if (look === "night" && /^(road|bridge)-(primary|minor-link|motorway-trunk|major-link)(-2)?$/.test(id)) return [{ id, property: "line-color", value: ["match", ["get", "surface"], "paved", "#74807b", "unpaved", "#b8925a", "#5f6a65"] }];
+    // The amber edge says it is the big road.
     const highway = look === "night" ? null : /^(?:road|bridge)-(?:motorway-trunk|major-link)(?:-2)?(-case)?$/.exec(id);
-    if (highway !== null) return [{ id, property: "line-color", value: highway[1] === undefined ? ink.asphalt : HIGHWAY_EDGE }];
+    if (highway !== null) return [{ id, property: "line-color", value: highway[1] === undefined ? ["match", ["get", "surface"], "paved", ink.asphalt, "unpaved", ink.gravel, ink.road] : HIGHWAY_EDGE }];
     if (id === "contour-line") return [{ id, property: "line-opacity", value: 0.14 }];
     return [];
   });
@@ -197,6 +199,12 @@ export function rideNameGapLayerSpec(source: string, image: string): Readonly<Re
   };
 }
 
+/** The ride's own line, slimmer than the planner's: the asphalt shows beside it. */
+export const RIDE_LINE_WIDTHS = {
+  line: ["interpolate", ["linear"], ["zoom"], 12, 6, 14, 7, 15, 9, 16, 12, 17, 15],
+  edge: ["interpolate", ["linear"], ["zoom"], 12, 10, 14, 11.5, 15, 13, 16, 16, 17, 19],
+} as const;
+
 export const RIDE_SHADOW_LAYER_ID = "ogv-ride-shadow";
 
 /** A soft shadow under the road being ridden, so it sits on the land and stands clear of bright fields. */
@@ -209,9 +217,9 @@ export function rideShadowLayerSpec(source: string): Readonly<Record<string, unk
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": "#0d1420",
-      "line-width": ["interpolate", ["linear"], ["zoom"], 14, 24, 15, 30, 16, 36, 17, 44],
+      "line-width": ["interpolate", ["linear"], ["zoom"], 14, 22, 15, 26, 16, 30, 17, 36],
       "line-blur": 14,
-      "line-opacity": 0.5,
+      "line-opacity": 0.36,
     },
   };
 }
@@ -227,12 +235,12 @@ const BUILDINGS: Readonly<Record<"night" | SunTone, readonly [string, string, st
   unknown: ["#b9a591", "#c9bba8", "#bdbab0", "#a5afb4"],
   golden: ["#c4a583", "#d6ba97", "#cdb79a", "#b8aa9a"],
   dusk: ["#837d83", "#928c92", "#8b8a92", "#7e848f"],
-  night: ["#3f4348", "#474c51", "#454b52", "#434b54"],
+  night: ["#4a4f55", "#535960", "#515860", "#4e5762"],
 };
 
 /** How much of a roof's own colour (`ride-roofs.ts`) this hour leaves. */
 const ROOF_LIGHT: Readonly<Record<"night" | SunTone, readonly [number, number, number]>> = {
-  day: [255, 252, 246], unknown: [255, 252, 246], golden: [262, 232, 196], dusk: [146, 148, 164], night: [70, 77, 90],
+  day: [255, 252, 246], unknown: [255, 252, 246], golden: [262, 232, 196], dusk: [146, 148, 164], night: [80, 88, 103],
 };
 
 /** The same light for the pitched roofs, as shares. */
@@ -247,5 +255,5 @@ export function rideBuildingPaint(look: BasemapLook, tone: SunTone): Readonly<Re
   const inks = BUILDINGS[hour];
   const stone = ["interpolate", ["linear"], ["coalesce", ["get", "height"], ["get", "render_height"], 5], 3, inks[0], 8, inks[1], 18, inks[2], 40, inks[3]];
   const own = ["rgb", ...(["r", "g", "b"] as const).map((part, at) => ["min", 255, ["*", ["to-number", ["feature-state", part], 0], ROOF_LIGHT[hour][at]]])];
-  return { "fill-extrusion-color": ["case", ["boolean", ["feature-state", "roof"], false], own, stone], "fill-extrusion-opacity": 1 };
+  return { "fill-extrusion-color": ["case", ["boolean", ["feature-state", "roof"], false], own, stone], "fill-extrusion-opacity": 1, "fill-extrusion-vertical-gradient": false };
 }
