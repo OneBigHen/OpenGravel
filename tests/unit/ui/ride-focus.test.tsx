@@ -3936,6 +3936,30 @@ describe("asking the ride out loud", () => {
     expect(navigateTo).not.toHaveBeenCalled();
   });
 
+  it("with no signal, finds the gas kept with the ride and offers no new route to it", async () => {
+    const offline = vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      const kept = (id: string, kind: "fuel" | "food", lon: number) => ({ id, filter: "food", kind, name: id, coordinate: { lon, lat: 40.1385 }, summary: null, photoUrl: null, detailUrl: null, attribution: "OpenStreetMap" });
+      const keptPackForLine = vi.fn(async () => ({ rideId: "ride_kept", line: LINE, stops: [kept("Kept Gas", "fuel", -75.436), kept("Kept Diner", "food", -75.43)] } as unknown as Awaited<ReturnType<RidePackLookup["keptPackForLine"]>>));
+      const [listen, search] = [ears("find gas", "find coffee"), gas()];
+      await harness({ position: "fresh", listen, placeSearch: search, reroutePlanner: replanner(), ridePacks: { keptPackForLine } });
+      await screen.findByText("No signal, kept ride");
+      await ask();
+      await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("Kept Gas"));
+      expect(screen.getByTestId("ride-voice-text")).toHaveTextContent("mi ahead · hours not checked");
+      expect(screen.queryByTestId("ride-voice-yes")).toBeNull();
+      await ask();
+      await waitFor(() => expect(screen.getByTestId("ride-voice-title")).toHaveTextContent("No signal"));
+      expect(search.search).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("ride-menu"));
+      expect(await screen.findByTestId("ride-fuel-line")).toHaveTextContent("Kept Gas");
+      expect(screen.queryByTestId("ride-fuel-add-stop")).toBeNull();
+      expect(screen.getByTestId("ride-no-signal-rows")).toHaveTextContent(/Next food \d+ mi · Kept Diner.*Weather, a new routeneed signal/);
+    } finally {
+      offline.mockRestore();
+    }
+  });
+
   it("a yes to nothing changes nothing", async () => {
     const listen = ears("yes");
     const { store } = await harness({ position: "fresh", listen, placeSearch: gas(), reroutePlanner: replanner() });

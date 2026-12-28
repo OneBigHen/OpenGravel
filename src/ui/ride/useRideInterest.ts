@@ -25,6 +25,7 @@ import {
 } from "@/application/ride-interest";
 import { FUEL_LOOK_AHEAD_MILES, type GasAhead } from "@/application/ride-session/fuel-ahead";
 import { BREAK_MAX_AHEAD_MILES } from "@/application/ride-session/break-ahead";
+import { withKeptStops } from "@/application/offline/kept-stops";
 import type { MapLayersSource } from "@/application/map-layers";
 import type { PlaceScene, PlacesSource } from "@/application/places";
 import type { Coordinate } from "@/domain/ride/types";
@@ -40,6 +41,8 @@ export interface UseRideInterestOptions {
   readonly position: Coordinate | null;
   /** How far along the line the navigation holds the rider, or `null` when it can't say. */
   readonly alongMeters?: number | null;
+  /** The stops kept with this ride, for the kinds the ride could not ask about. */
+  readonly keptStops?: readonly RideInterestPoint[] | undefined;
 }
 
 export interface RideInterestView {
@@ -57,6 +60,10 @@ export interface RideInterestView {
   readonly fuelAhead: readonly GasAhead[];
   /** Food and coffee ahead within a break's reach, nearest first, whatever the sheet's filter. */
   readonly breakPlaces: readonly AheadRideInterestPoint[];
+  /** Gas, food and coffee anywhere along the ride, for an answer with no signal. */
+  readonly stops: readonly RideInterestPoint[];
+  /** The next place to eat or drink a coffee, as far ahead as gas is looked for. */
+  readonly foodAhead: AheadRideInterestPoint | undefined;
   /**
    * How many gas stations the prefetch found along the whole route, behind the
    * rider included. Zero is a provider that did not answer, and the sheet says
@@ -76,6 +83,7 @@ export function useRideInterest({
   routeLine,
   position,
   alongMeters = null,
+  keptStops,
 }: UseRideInterestOptions): RideInterestView {
   const [overlay] = useState(() => createRideInterestOverlay({ discoverSource, mapLayersSource, placesSource }));
   useEffect(() => () => overlay.dispose(), [overlay]);
@@ -120,9 +128,13 @@ export function useRideInterest({
   const scenePlaces = useMemo(() => buildRideInterestScene(mapAhead, { selectedId }), [mapAhead, selectedId]);
   // Fuel is asked for further ahead than the map's pins: a rider plans a tank,
   // not a glance, and a station 60 miles out still answers the question.
+  const stops = useMemo(
+    () => withKeptStops(state.points.filter(({ kind }) => kind === "fuel" || kind === "food" || kind === "coffee"), keptStops),
+    [state.points, keptStops],
+  );
   const fuelPoints = useMemo(
-    () => state.points.filter((point) => point.kind === "fuel"),
-    [state.points],
+    () => stops.filter((point) => point.kind === "fuel"),
+    [stops],
   );
   const fuelAhead = useMemo<readonly GasAhead[]>(() => {
     if (position === null) return [];
@@ -139,11 +151,15 @@ export function useRideInterest({
   // A break is offered from the prefetched food and coffee whatever the
   // filter shows, like gas: "where do I eat" is not a browsing question.
   const breakPoints = useMemo(
-    () => state.points.filter((point) => point.kind === "food" || point.kind === "coffee"),
-    [state.points],
+    () => stops.filter((point) => point.kind !== "fuel"),
+    [stops],
   );
   const breakPlaces = useMemo(
     () => (position === null ? [] : pointsAheadOfRider(breakPoints, routeLine, position, { maxAheadMiles: BREAK_MAX_AHEAD_MILES, alongMeters })),
+    [breakPoints, position, routeLine, alongMeters],
+  );
+  const foodAhead = useMemo(
+    () => (position === null ? undefined : pointsAheadOfRider(breakPoints, routeLine, position, { maxAheadMiles: FUEL_LOOK_AHEAD_MILES, alongMeters })[0]),
     [breakPoints, position, routeLine, alongMeters],
   );
   const selectedPoint = useMemo(
@@ -158,6 +174,8 @@ export function useRideInterest({
     fuelAhead,
     fuelFound,
     breakPlaces,
+    stops,
+    foodAhead,
     selectedPoint,
     select: setSelectedId,
     clear: useCallback(() => setSelectedId(null), []),

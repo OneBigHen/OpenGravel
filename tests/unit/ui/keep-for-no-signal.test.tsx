@@ -40,6 +40,18 @@ describe("Keep for no signal", () => {
     expect(toggle).toHaveAttribute("aria-checked", "true");
   });
 
+  it("counts the gas and food kept with it", async () => {
+    const keep = (more: object) => service({ rideIsKept: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true), keepRide: vi.fn(async () => ({ status: "kept" as const, bytes: 31_000_000, tiles: 150, turns: true, ...more })) });
+    for (const [more, words] of [[{ stops: 14 }, "map, track, turns and 14 gas and food stops"], [{ stops: 1, waysHome: 2 }, "map, track, turns, 2 early ways home and a gas or food stop"], [{ turns: false, stops: 3 }, "map, track and 3 gas and food stops, no turns yet"]] as const) {
+      const view = render(<KeepForNoSignal rideId="ride_a" service={keep(more)} />);
+      const toggle = await screen.findByRole("switch", { name: "Keep for no signal" });
+      await vi.waitFor(() => expect(toggle).not.toBeDisabled());
+      fireEvent.click(toggle);
+      expect(await screen.findByText(`Kept, 31 MB: ${words}`)).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
   it("counts the early ways home kept with it, and says when it is looking for them", async () => {
     let done: () => void = () => undefined;
     const packs = service({
