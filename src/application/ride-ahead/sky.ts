@@ -8,6 +8,8 @@
 import { formatDistance } from "@/application/planner/measurements";
 import type { LineStretch } from "@/application/route-intelligence/line-check";
 import { spokenDistance } from "@/application/free-ride/opportunity";
+import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
+import type { WaterCrossings } from "@/application/water/crossings";
 import type { Coordinate } from "@/domain/ride/types";
 
 export interface AheadPoint extends Coordinate { readonly inSeconds: number }
@@ -47,7 +49,7 @@ export function isAheadReport(value: unknown): value is AheadReport {
 }
 
 export interface AheadFact {
-  readonly kind: "warning" | "thunder" | "work" | "ice" | "snow" | "rain" | "wind" | "dark" | "deer" | "fair";
+  readonly kind: "warning" | "thunder" | "water" | "work" | "ice" | "snow" | "rain" | "wind" | "dark" | "deer" | "fair";
   readonly text: string;
   readonly tone: "danger" | "warn" | "plain";
   /** Said aloud once; `null`: shown only. */
@@ -80,6 +82,8 @@ export interface AheadContext {
   readonly endsMs: number | null;
   /** Road work reported on this ride, and how far along it the rider is. */
   readonly work?: readonly LineStretch[] | undefined;
+  /** The water crossings mapped on this ride. */
+  readonly water?: WaterCrossings | null | undefined;
   readonly alongMeters?: number | null;
 }
 
@@ -100,6 +104,33 @@ function workFact({ work, alongMeters }: AheadContext): AheadFact | null {
   return { kind: "work", tone: "warn", nth: job.fromMeters, text, say: `Road work reported ${away > HERE_METERS ? `in ${spokenDistance(away)}` : "here"}.` };
 }
 
+const WATER_AHEAD_METERS = METERS_PER_MILE;
+/** Through it and out the other side. */
+const WATER_PAST_METERS = 30;
+/** Fords this close together are told as one run of them. */
+const SAME_WATER_METERS = 800;
+
+/** The next mapped water crossing: how deep it is nobody knows, so nothing here says it can be ridden. */
+function waterFact({ water, alongMeters }: AheadContext): AheadFact | null {
+  if (water == null || alongMeters == null) return null;
+  const all = [...water.alongMeters].sort((a, b) => a - b);
+  const next = all.findIndex((meters) => meters + WATER_PAST_METERS > alongMeters);
+  if (next < 0 || all[next]! - alongMeters > WATER_AHEAD_METERS) return null;
+  let [first, last] = [next, next];
+  while (first > 0 && all[first]! - all[first - 1]! <= SAME_WATER_METERS) first -= 1;
+  while (last + 1 < all.length && all[last + 1]! - all[last]! <= SAME_WATER_METERS) last += 1;
+  const count = last - next + 1;
+  const name = count === 1 ? "Water crossing" : `${count} water crossings`;
+  const away = all[next]! - alongMeters;
+  const near = formatManeuverDistance(Math.max(0, away)) === "now";
+  const high = water.river?.level === "high" || water.river?.level === "very-high";
+  return {
+    kind: "water", tone: high ? "danger" : "warn", nth: all[first]!,
+    text: `${name} ${near ? "here" : `in ${formatManeuverDistance(away)}`}${high ? ", rivers are high" : ""}`,
+    say: `${name} ${near ? "here" : `in ${spokenDistance(away)}`}.${high ? " Rivers near this ride are high today." : ""}`,
+  };
+}
+
 /** Deer move at dusk, and most in the fall. */
 function deerHour({ nowMs, sunsetMs }: AheadContext): boolean {
   const month = new Date(nowMs).getMonth();
@@ -110,7 +141,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
   const { nowMs, sunsetMs, endsMs } = context;
   const facts: AheadFact[] = [];
   const fresh = report !== null && nowMs - report.askedAtMs < AHEAD_KEEP_MS ? report : null;
-  const work = workFact(context);
+  const onRoad = [waterFact(context), workFact(context)].filter((fact) => fact !== null);
   // The quarter hour being ridden counts; what is behind does not.
   const sky = (fresh?.sky ?? []).filter(({ inSeconds }) => fresh!.askedAtMs + inSeconds * 1000 > nowMs - 8 * 60_000);
   if (fresh !== null) {
@@ -119,7 +150,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
     if (warning !== undefined) facts.push({ kind: "warning", tone: "danger", text: `${warning.event}${later(at(warning.inSeconds))}${warning.place === undefined ? "" : `: ${warning.place}`}`, say: `${warning.event} on your way${warning.place === undefined ? "" : ` for ${warning.place}`}, ${said(at(warning.inSeconds))}.` });
     const thunder = sky.find((sample) => sample.thunder);
     if (thunder !== undefined && warning === undefined) facts.push({ kind: "thunder", tone: "danger", text: `Thunderstorm ${when(at(thunder.inSeconds))}`, say: `Thunderstorm likely ${said(at(thunder.inSeconds))}.` });
-    if (work !== null) facts.push(work);
+    facts.push(...onRoad);
     const road = fresh.road;
     if (road !== null && road.tempF <= COLD_ROAD_F && !road.dry) {
       const degrees = Math.round(road.tempF);
@@ -136,7 +167,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
     }
     const gust = Math.max(-1, ...sky.map((sample) => sample.gustMph ?? -1));
     if (gust >= GUST_MPH) facts.push({ kind: "wind", tone: "warn", text: `Gusts to ${Math.round(gust)} mph`, say: `Wind gusts to ${Math.round(gust)} miles an hour.` });
-  } else if (work !== null) facts.push(work);
+  } else facts.push(...onRoad);
   if (deerHour(context)) facts.push({ kind: "deer", tone: "plain", text: "Deer hour", say: null });
   const darkIn = sunsetMs === null ? null : Math.round((sunsetMs - nowMs) / 60_000);
   if (darkIn !== null && darkIn > 0 && darkIn <= DARK_MINUTES && (endsMs === null || endsMs > sunsetMs!)) facts.push({ kind: "dark", tone: "plain", text: `Sunset ${when(darkIn)}`, say: null });

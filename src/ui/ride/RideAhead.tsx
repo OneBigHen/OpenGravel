@@ -4,13 +4,14 @@
  * What the rider meets in the coming hour, under the turn card: one line, the
  * worst first ("Rain in 25 min · Gusts to 40 mph"). Asked every few minutes.
  * With no signal the last answer counts down until it is about roads already
- * ridden; what needs no signal (road work, sunset, deer hour) stays.
+ * ridden; what needs no signal (road work, fords, sunset, deer hour) stays.
  */
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { aheadFacts, isAheadReport, pointsAhead, type AheadFact, type AheadReport } from "@/application/ride-ahead/sky";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
+import type { WaterCrossings } from "@/application/water/crossings";
 import { haversine } from "@/domain/geometry/analysis";
 import type { LineStretch } from "@/application/route-intelligence/line-check";
 import type { Coordinate } from "@/domain/ride/types";
@@ -31,12 +32,14 @@ export interface RideAheadInput {
   readonly remainingSeconds: number | null;
   /** Road work reported on this ride; kept on the phone, so it needs no signal. */
   readonly work?: readonly LineStretch[] | undefined;
+  /** The water crossings mapped on it, kept the same way. */
+  readonly water?: WaterCrossings | null;
   readonly say: (text: string) => void;
 }
 
 const newsOf = ({ kind, nth }: AheadFact): string => (nth === undefined ? kind : `${kind}:${nth}`);
 
-export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingSeconds, work, say }: RideAheadInput): readonly AheadFact[] {
+export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingSeconds, work, water, say }: RideAheadInput): readonly AheadFact[] {
   const [report, setReport] = useState<AheadReport | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const along = useMemo(() => { const meters = [0]; for (let at = 1; at < line.length; at += 1) meters.push(meters[at - 1]! + haversine(line[at - 1]!, line[at]!)); return meters; }, [line]);
@@ -71,10 +74,10 @@ export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingS
   const facts = useMemo(() => {
     if (!on) return [];
     const sunset = here === null ? null : sunsetOnDepartureDay(here, new Date(nowMs).toISOString());
-    return aheadFacts(report, { nowMs, sunsetMs: sunset === null ? null : Date.parse(sunset.sunset), endsMs: remainingSeconds === null ? null : nowMs + remainingSeconds * 1000, work, alongMeters });
-  }, [on, here, nowMs, remainingSeconds, report, work, alongMeters]);
+    return aheadFacts(report, { nowMs, sunsetMs: sunset === null ? null : Date.parse(sunset.sunset), endsMs: remainingSeconds === null ? null : nowMs + remainingSeconds * 1000, work, water, alongMeters });
+  }, [on, here, nowMs, remainingSeconds, report, work, water, alongMeters]);
 
-  // Each kind of trouble is said once on a ride, and each road work once; a changing number is not news.
+  // Each kind of trouble is said once on a ride, and each road work and ford once; a changing number is not news.
   const told = useRef(new Set<string>());
   const due = facts.filter((fact) => fact.say !== null).map(newsOf).join();
   const speak = useEffectEvent(() => {

@@ -8,6 +8,7 @@
 import { WAYS_OFF_STORAGE_KEY } from "@/application/persistence/local-data-keys";
 import type { LineCheck } from "@/application/route-intelligence/line-check";
 
+import { isWaterCrossings, type WaterCrossings } from "@/application/water/crossings";
 import type { WayOff } from "./ways-off";
 
 export interface KnownAhead {
@@ -16,6 +17,8 @@ export interface KnownAhead {
   readonly points: number;
   /** What the road authorities said of the line, and when; `null` when nobody has answered. */
   readonly roads: { readonly check: LineCheck; readonly atMs: number } | null;
+  /** The water crossings mapped on it; absent when nobody has answered. */
+  readonly water?: WaterCrossings;
   /** Early ways home, the nearest first, and the places on the ride already asked about. */
   readonly homes: readonly WayOff[];
   readonly asked: readonly number[];
@@ -41,7 +44,8 @@ export function readAhead(routeKey: string, points: number): KnownAhead {
   try {
     const known = JSON.parse(window.localStorage.getItem(WAYS_OFF_STORAGE_KEY) ?? "null") as KnownAhead | null;
     if (known === null || known.routeKey !== routeKey || known.points !== points || !Array.isArray(known.homes) || !Array.isArray(known.asked)) return nothingKnown(routeKey, points);
-    const whole = known.homes.every(isWay) && Object.values(known.around).every(isWay) && (known.roads === null || (Array.isArray(known.roads.check.notices) && Number.isFinite(known.roads.atMs)));
+    const whole = known.homes.every(isWay) && Object.values(known.around).every(isWay) && (known.roads === null || (Array.isArray(known.roads.check.notices) && Number.isFinite(known.roads.atMs)))
+      && (known.water === undefined || isWaterCrossings(known.water));
     return whole ? known : nothingKnown(routeKey, points);
   } catch {
     return nothingKnown(routeKey, points);

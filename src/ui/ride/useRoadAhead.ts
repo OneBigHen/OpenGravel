@@ -17,6 +17,7 @@ import { stoppingNotices, type LineCheck } from "@/application/route-intelligenc
 import { homeAsks, spotsAlong, stillAhead, turnOffAt, unpavedAhead, type WayOff, type WayOffAsk } from "@/application/ride-session/ways-off";
 import { keepAhead, readAhead, withWaysHome, type KnownAhead } from "@/application/ride-session/ways-off-memory";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
+import { isWaterCrossings, type WaterCrossings } from "@/application/water/crossings";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RideFocusStore } from "@/ui/stores/ride-focus-store";
@@ -57,6 +58,8 @@ export interface RoadAhead {
   readonly check: LineCheck | null;
   /** When they were asked. */
   readonly askedAtMs: number | null;
+  /** The water crossings mapped on this ride; `null` when nobody has answered. */
+  readonly water: WaterCrossings | null;
   /** The next junction to go home from, still ahead. */
   readonly home: WayOff | null;
   readonly homeLooking: boolean;
@@ -66,6 +69,17 @@ export interface RoadAhead {
   readonly late: { readonly minutes: number; readonly at: string } | null;
   /** The next stretch off pavement, and the way around it once the rider asked for one. */
   readonly unpaved: { readonly inMeters: number; readonly forMeters: number; readonly way: FoundWay | "unasked"; readonly look: () => void } | null;
+}
+
+/** The crossings on a line; `null` when nobody answered. */
+async function askWater(line: readonly Coordinate[], signal: AbortSignal): Promise<WaterCrossings | null> {
+  try {
+    const response = await fetch("/api/water-crossings", { method: "POST", headers: { "content-type": "application/json" }, signal, body: JSON.stringify({ line: line.map(({ lon, lat }) => [lon, lat]) }) });
+    const water: unknown = response.ok ? await response.json() : null;
+    return isWaterCrossings(water) ? water : null;
+  } catch {
+    return null;
+  }
 }
 
 const idOf = (routeKey: string, { fromMeters, toMeters }: { readonly fromMeters: number; readonly toMeters: number }): string => `${routeKey}:${Math.round(fromMeters)}-${Math.round(toMeters)}`;
@@ -119,6 +133,22 @@ export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, along
     return () => { live = false; window.clearInterval(timer); };
   }, [online, line]);
   const check = known?.roads?.check ?? null;
+
+  // The map's crossings do not change on the way: one answer is enough, and it stays when the signal goes.
+  const waterUnknown = known !== null && known.water === undefined;
+  useEffect(() => {
+    if (!online || !waterUnknown) return;
+    const stop = new AbortController();
+    let timer = 0;
+    const ask = async (tries: number): Promise<void> => {
+      const water = await askWater(line, stop.signal);
+      if (stop.signal.aborted) return;
+      if (water !== null) learn((before) => ({ ...before, water }));
+      else if (tries > 1) timer = window.setTimeout(() => void ask(tries - 1), AGAIN_MS);
+    };
+    void ask(TRIES);
+    return () => { stop.abort(); window.clearTimeout(timer); };
+  }, [online, waterUnknown, line]);
 
   const [gaveUp, setGaveUp] = useState<string | null>(null);
   /** Every place was answered for on this visit: news, and not what a reload found on the phone. */
@@ -218,6 +248,7 @@ export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, along
     shut,
     check,
     askedAtMs: known?.roads?.atMs ?? null,
+    water: known?.water ?? null,
     home,
     homeLooking: loop && riding && !complete && gaveUp !== routeKey && !noSignal,
     homeNone: loop && riding && complete && known.homes.length === 0,

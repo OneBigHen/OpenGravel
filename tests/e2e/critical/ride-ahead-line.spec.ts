@@ -29,11 +29,12 @@ test("the ride says rain and a freezing road ahead under the turn card", async (
   await expect(line).toHaveCount(0);
 });
 
-test("the ride says road work ahead, with no forecast to lean on", async ({ page, context }, testInfo) => {
+test("the ride says water and road work ahead, with no forecast to lean on", async ({ page, context }, testInfo) => {
   const unknown = { status: "unknown", value: null, confidence: null, provenance: [], reason: null };
   await page.route("**/api/ride-ahead", (route) => route.fulfill({ status: 503, body: "" }));
   await page.route("**/api/ride-check", (route) => route.fulfill({ json: { closures: unknown, access: unknown, notices: [{ code: "road-work-on-route", message: "One lane at the bridge.", mile: 0.6 }], work: [{ fromMeters: 1_000, toMeters: 1_000 }] } }));
   await context.grantPermissions(["geolocation"]);
+  await page.route("**/api/water-crossings", (route) => route.fulfill({ json: { alongMeters: [800], river: { name: "Pine Creek at Cedar Run", level: "high", awayMeters: 5_000 }, riversRead: true } }));
   const rider = { latitude: 40.1385, longitude: -75.4385, accuracy: 5 };
   await context.setGeolocation(rider);
   await page.goto("/");
@@ -47,5 +48,11 @@ test("the ride says road work ahead, with no forecast to lean on", async ({ page
     await page.waitForTimeout(500);
   }
   await expect(fact).toHaveText(/^Road work in \d/);
+  await expect(page.getByTestId("ride-ahead")).toContainText(/^Water crossing in [\d.]+ (ft|mi), rivers are high/);
+  // Both stay when the signal goes.
+  await context.setOffline(true);
+  await page.waitForTimeout(1_000);
+  await expect(page.getByTestId("ride-ahead")).toContainText("Water crossing");
+  await context.setOffline(false);
   await page.screenshot({ path: testInfo.outputPath("work.png") });
 });

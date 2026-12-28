@@ -61,6 +61,21 @@ describe("the coming hour", () => {
     expect(news[0]!.say).toBe("Road work reported in 1 mile.");
   });
 
+  it("names the water across the road from a mile out, a run of fords once, and never that it can be ridden", () => {
+    const river = { name: "Pine Creek", level: "normal" as const, awayMeters: 5_000 };
+    const water = { alongMeters: [10_000, 10_400, 10_900, 30_000], river, riversRead: true };
+    const at = (alongMeters: number, over: object = {}) => aheadFacts(null, { nowMs: NOW, sunsetMs: null, endsMs: null, water: { ...water, ...over }, alongMeters })[0];
+    expect(at(8_000)).toBeUndefined();
+    expect(at(9_195)).toMatchObject({ text: "3 water crossings in 0.5 mi", tone: "warn", nth: 10_000 });
+    // Inside the run it counts on, and is no news.
+    expect(at(10_100)).toMatchObject({ text: "2 water crossings in 1000 ft", nth: 10_000 });
+    expect(at(10_895)).toMatchObject({ text: "Water crossing here", nth: 10_000 });
+    expect(at(10_950)).toBeUndefined();
+    expect(at(29_195)).toMatchObject({ text: "Water crossing in 0.5 mi", nth: 30_000 });
+    expect(at(29_195, { river: { ...river, level: "very-high" } })).toMatchObject({ text: "Water crossing in 0.5 mi, rivers are high", tone: "danger" });
+    expect(at(29_195, { alongMeters: [] })).toBeUndefined();
+  });
+
   it("refuses an answer in another shape", () => {
     expect(isAheadReport(report())).toBe(true);
     for (const bad of [null, {}, { ...report(), sky: [{ inSeconds: 0, tempF: "71" }] }, { ...report(), warnings: "none" }]) expect(isAheadReport(bad)).toBe(false);

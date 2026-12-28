@@ -746,6 +746,7 @@ the primary button.
 - 2026-12-28: **Speed stands with its limit, on the map.** That frees the strip: elevation, distance left, arrival. A swipe along it turns the page (speed, climb, tour); stopped, a tap changes one number. The stylesheet budget grew by 24 lines for these.
 - 2026-12-28: A weather warning names its place ("Blizzard Warning: N. Virginia Blue Ridge"): the ridge can have a blizzard while the valley beside it has rain.
 - 2026-12-28: **Road work ahead, said once.** The coming-hour line names the next road work reported on this ride from two miles out ("Road work in 1 mi", "Road work for 3 mi" inside it), after a storm and before cold, rain and wind. Reports close together are one job. It needs no signal. Where no state reports any, nothing is said: never "no road work".
+- 2026-12-28: **Water across the road, said before the rider is in it.** The same line names the next mapped crossing from a mile out ("Water crossing in 0.5 mi"), ahead of road work, in red with "rivers are high" when the nearest gauge says so. Fords close together are one run, spoken once. It needs no signal once the ride has begun with one. It never says a crossing can be ridden.
 
 ## Open proposals
 
