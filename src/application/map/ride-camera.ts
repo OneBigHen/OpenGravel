@@ -22,6 +22,8 @@ export interface RideCamera {
   readonly bearing: number | null;
   readonly zoom: number;
   readonly pitch: number;
+  /** The tilt over raised ground (3D hills). On a flat map it would be a photo sliding away into haze. */
+  readonly hillPitch: number;
 }
 
 export interface RideCameraInput {
@@ -43,6 +45,17 @@ export interface RideCameraInput {
 export const RIDE_CAMERA_PITCH = 60;
 /** The tilt at a junction: from higher up, one street is told from the next. */
 export const TURN_CAMERA_PITCH = 46;
+
+/** Where the hills stand up the camera sits lower: on the open road the far ridges and the sky come into view. */
+const HILL_OPEN_PITCH = 74;
+/** With bends coming it looks from higher up, or the near hillside hides the next one. */
+const HILL_BENDS_PITCH = 66;
+const HILL_TURN_PITCH = 54;
+/** The lowest the map may ever look: any lower and the ground is a sliver. */
+export const MAX_MAP_PITCH = 78;
+/** The road read for bends, and how much longer than a straight line it is when it counts as all bends. */
+const BENDS_AHEAD_METERS = 700;
+const ALL_BENDS_EXCESS = 0.2;
 
 /** Below this speed a GPS course is noise (a walking pace). */
 const COURSE_MIN_SPEED_MPS = 2.5;
@@ -124,6 +137,23 @@ export function routeBearingAt(line: readonly Coordinate[], position: Coordinate
   return bearingBetween(nearest.point, from);
 }
 
+/** 0 for a straight road ahead, 1 for one that is all bends. */
+export function bendsAhead(line: readonly Coordinate[], position: Coordinate): number {
+  const nearest = nearestOnLine(line, position);
+  if (nearest === null || nearest.meters > ROUTE_NEAR_METERS) return 0;
+  let travelled = 0;
+  let straight = 0;
+  let from = nearest.point;
+  for (let index = nearest.index + 1; index < line.length && travelled < BENDS_AHEAD_METERS; index += 1) {
+    const next = line[index]!;
+    travelled += haversine(from, next);
+    from = next;
+    straight = haversine(nearest.point, from);
+  }
+  if (travelled < 1) return 0;
+  return Math.min(1, Math.max(0, (1 - straight / travelled) / ALL_BENDS_EXCESS));
+}
+
 export function rideCameraFor(input: RideCameraInput): RideCamera {
   const moving = input.speedMps !== null && input.speedMps >= COURSE_MIN_SPEED_MPS;
   const course = moving && input.headingDegrees !== null && Number.isFinite(input.headingDegrees)
@@ -134,5 +164,6 @@ export function rideCameraFor(input: RideCameraInput): RideCamera {
   const near = input.maneuverMeters === null ? 0 : Math.min(1, Math.max(0, (TURN_FAR_METERS - input.maneuverMeters) / (TURN_FAR_METERS - TURN_NEAR_METERS)));
   const eased = near * near * (3 - 2 * near);
   zoom += Math.max(0, TURN_ZOOM - zoom) * eased;
-  return { center: input.position, bearing, zoom, pitch: RIDE_CAMERA_PITCH + (TURN_CAMERA_PITCH - RIDE_CAMERA_PITCH) * eased };
+  const hillPitch = HILL_OPEN_PITCH + (HILL_BENDS_PITCH - HILL_OPEN_PITCH) * bendsAhead(input.routeLine, input.position);
+  return { center: input.position, bearing, zoom, hillPitch: hillPitch + (HILL_TURN_PITCH - hillPitch) * eased, pitch: RIDE_CAMERA_PITCH + (TURN_CAMERA_PITCH - RIDE_CAMERA_PITCH) * eased };
 }

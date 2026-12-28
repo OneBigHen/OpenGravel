@@ -114,6 +114,28 @@ export function ridePhotoLayerSpec(look: BasemapLook, tone: SunTone): Readonly<R
   return { id: RIDE_PHOTO_ID, type: "raster", source: RIDE_PHOTO_ID, minzoom: 12, paint: { "raster-fade-duration": 250, ...PHOTO[look === "night" ? "night" : tone] } };
 }
 
+/**
+ * The air over raised ground: each ridge paler than the one before it, the last
+ * one standing against the sky, the way the Blue Ridge looks from its own road.
+ * Evening keeps the hour's colours; night has a pale skyline, so the hills still show.
+ */
+export function rideSky(sky: Readonly<Record<string, unknown>>, look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
+  const noon = look !== "night" && (tone === "day" || tone === "unknown");
+  return {
+    ...sky,
+    ...(noon ? { "sky-color": "#5f9fd0", "horizon-color": "#e6eef2", "fog-color": "#cfdde2" } : {}),
+    ...(look === "night" ? { "sky-color": "#0e1a29", "horizon-color": "#4a6078", "fog-color": "#2b3d50" } : {}),
+    "sky-horizon-blend": 0.7,
+    "horizon-fog-blend": 0.9,
+    "fog-ground-blend": 0.7,
+  };
+}
+
+/** The road being ridden, bright enough to lead the eye across a dark forest. */
+export function rideLinePaint(look: BasemapLook): { readonly line: string; readonly edge: string } {
+  return look === "night" ? { line: "#cda6f7", edge: "#170b26" } : { line: "#9355ea", edge: "#321059" };
+}
+
 export const RIDE_NAME_GAP_LAYER_ID = "og-ride-name-gap";
 
 /**
@@ -129,6 +151,25 @@ export function rideNameGapLayerSpec(source: string, image: string): Readonly<Re
     filter: ["in", ["get", "state"], ["literal", ["selected", "later"]]],
     layout: { "symbol-placement": "line", "symbol-spacing": 22, "icon-image": image, "icon-allow-overlap": true, "icon-ignore-placement": false, "icon-padding": 4 },
     paint: { "icon-opacity": 0 },
+  };
+}
+
+export const RIDE_SHADOW_LAYER_ID = "ogv-ride-shadow";
+
+/** A soft shadow under the road being ridden, so it sits on the land and stands clear of bright fields. */
+export function rideShadowLayerSpec(source: string): Readonly<Record<string, unknown>> {
+  return {
+    id: RIDE_SHADOW_LAYER_ID,
+    type: "line",
+    source,
+    filter: ["==", ["get", "state"], "selected"],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": "#0d1420",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 14, 24, 15, 30, 16, 36, 17, 44],
+      "line-blur": 14,
+      "line-opacity": 0.5,
+    },
   };
 }
 

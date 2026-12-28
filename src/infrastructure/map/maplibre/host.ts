@@ -97,7 +97,7 @@ import type { PlaceId } from "@/application/places/types";
 import { RADAR_ATTRIBUTION } from "@/application/map-layers/radar";
 import { meanWindArrowDirectionDeg } from "@/application/map-layers/wind";
 import { clampInsetsToViewport, type MapInsets } from "@/application/map/insets";
-import type { RideCamera } from "@/application/map/ride-camera";
+import { MAX_MAP_PITCH, type RideCamera } from "@/application/map/ride-camera";
 import { metersPerPixelAt } from "@/application/map/scale";
 import { SKETCH_FINGER_PIXELS, SKETCH_POINTER_PIXELS } from "@/domain/sketch/snap";
 import {
@@ -184,11 +184,15 @@ import {
   rideBuildingPaint,
   rideLandPaint,
   rideLaterPaint,
+  rideLinePaint,
   rideNameGapLayerSpec,
+  RIDE_SHADOW_LAYER_ID,
+  rideShadowLayerSpec,
   ridePhotoLayerSpec,
   ridePhotoSourceSpec,
   rideReliefLayerSpec,
   rideReliefSourceSpec,
+  rideSky,
 } from "@/infrastructure/map/maplibre/ride-scenery";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
 import { sunLighting } from "@/infrastructure/map/maplibre/sun-lighting";
@@ -2142,6 +2146,7 @@ export async function createMapLibreHost(
     // scene sync only re-lights the map when the sun has actually moved.
     const key = [
       terrainOn ? "3d" : "flat",
+      sceneryOn(map) ? "ride" : "plan",
       basemapLook,
       hillshade ? "shade" : "noshade",
       lighting.tone,
@@ -2158,7 +2163,7 @@ export async function createMapLibreHost(
       }
       if (terrainOn) {
         map.setLight?.(lighting.light);
-        map.setSky?.(lighting.sky);
+        map.setSky?.(sceneryOn(map) ? rideSky(lighting.sky, basemapLook, lighting.tone) : lighting.sky);
       }
       container.setAttribute(
         MAP_SUN_ATTRIBUTE,
@@ -2306,7 +2311,7 @@ export async function createMapLibreHost(
       if (requested) reportTerrain(!newDem && terrainHasContent && map.isSourceLoaded?.(TERRAIN_SOURCE_ID) === true ? "ready" : "loading");
       else if (terrainTimer !== null) { clearTimeout(terrainTimer); terrainTimer = null; }
 
-      const scenery = sceneryApplied !== null && sceneryApplied.map === map && sceneryApplied.key !== "off";
+      const scenery = sceneryOn(map);
       const visibility = terrainOn || scenery ? "visible" : "none";
       if (map.getLayer(HILLSHADE_LAYER_ID) !== undefined) {
         map.setLayoutProperty?.(HILLSHADE_LAYER_ID, "visibility", !scenery && (terrainOn || latestScene?.infoLayers?.visible.includes("hillshade")) ? "visible" : "none");
@@ -2325,6 +2330,10 @@ export async function createMapLibreHost(
    * (`ride-scenery.ts`), on a hosted map only. The planner keeps its flat, quiet
    * map. With 3D terrain the same shading lies on the raised ground.
    */
+  function sceneryOn(map: MapLibreMap): boolean {
+    return sceneryApplied !== null && sceneryApplied.map === map && sceneryApplied.key !== "off";
+  }
+
   function applyRideScenery(map: MapLibreMap, riding: boolean): void {
     if (process.env.NODE_ENV === "development") (window as unknown as Record<string, unknown>)["__ogmap"] = map;
     const wanted = riding && !drawingOfflineBasemap && !satelliteVisible
@@ -2335,14 +2344,18 @@ export async function createMapLibreHost(
     if (sceneryApplied === null ? !wanted : sceneryApplied.map === map && sceneryApplied.key === key && (!wanted || map.getLayer(RIDE_RELIEF_LAYER_ID) !== undefined)) return;
     sceneryApplied = { map, key };
     try {
-      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, RIDE_NAME_GAP_LAYER_ID]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
       if (!wanted) {
         container.removeAttribute("data-ride-scenery");
+        container.style.removeProperty("--og-ride-fade");
         for (const id of [RIDE_RELIEF_SOURCE_ID, RIDE_PHOTO_ID]) if (map.getSource(id) !== undefined) map.removeSource(id);
         if (!terrainOn) {
           if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) map.setLayoutProperty?.(BUILDING_EXTRUSION_LAYER_ID, "visibility", "none");
           map.setLight?.(DEFAULT_LIGHT);
         }
+        // The planner's own route colours and sky come back.
+        applyHikeRouteColors(map);
+        applySunLighting(map);
         return;
       }
       if (map.getSource(RIDE_RELIEF_SOURCE_ID) === undefined) map.addSource(RIDE_RELIEF_SOURCE_ID, rideReliefSourceSpec());
@@ -2363,6 +2376,13 @@ export async function createMapLibreHost(
       if (map.getLayer(MAP_LAYER_IDS.routeLater) !== undefined) {
         for (const [property, value] of Object.entries(rideLaterPaint(basemapLook))) map.setPaintProperty?.(MAP_LAYER_IDS.routeLater, property, value);
       }
+      const ink = rideLinePaint(basemapLook);
+      for (const [id, color] of [[MAP_LAYER_IDS.routeSelected, ink.line], [MAP_LAYER_IDS.routeCasing, ink.edge]] as const) {
+        if (map.getLayer(id) !== undefined) map.setPaintProperty?.(id, "line-color", color);
+      }
+      if (map.getLayer(MAP_LAYER_IDS.routeCasing) !== undefined) {
+        map.addLayer(rideShadowLayerSpec(MAP_SOURCE_IDS.routes) as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeCasing);
+      }
       if (map.getLayer(MAP_LAYER_IDS.routeArrow) !== undefined) {
         map.addLayer(rideNameGapLayerSpec(MAP_SOURCE_IDS.routes, ROUTE_ARROW_IMAGE_ID) as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeArrow);
       }
@@ -2372,6 +2392,10 @@ export async function createMapLibreHost(
       if (map.getLayer(HILLSHADE_LAYER_ID) !== undefined) map.setLayoutProperty?.(HILLSHADE_LAYER_ID, "visibility", "none");
       // The far end of the map dissolves into this hour's air (map.css).
       container.style.setProperty("--og-ride-air", String(lighting.sky["horizon-color"]));
+      // With the hills up the sky is real, and the map runs all the way to it.
+      if (terrainOn) container.style.setProperty("--og-ride-fade", "none");
+      else container.style.removeProperty("--og-ride-fade");
+      applySunLighting(map);
       container.setAttribute("data-ride-scenery", lighting.tone);
     } catch {
       // Scenery, not a fact the rider steers by: the map keeps drawing without it.
@@ -3359,7 +3383,7 @@ export async function createMapLibreHost(
     current.map.easeTo({
       center: [camera.center.lon, camera.center.lat],
       zoom: camera.zoom,
-      pitch: camera.pitch,
+      pitch: terrainOn ? camera.hillPitch : camera.pitch,
       ...(camera.bearing === null ? {} : { bearing: camera.bearing }),
       offset: [Math.round(x), Math.round(y)],
       duration,
@@ -3926,6 +3950,7 @@ export async function createMapLibreHost(
         attributionControl: options.basemap !== "empty" || drawingOfflineBasemap ? { compact: true } : false,
         // A rider's first pan must not fight an animation.
         fadeDuration: 0,
+        maxPitch: MAX_MAP_PITCH,
         // Left to itself the map keeps five screens of tiles already ridden past, for every
         // source: with photos and hills an iPhone page grew by 10 MB a second (2026-12-28).
         maxTileCacheSize: TILES_KEPT,
