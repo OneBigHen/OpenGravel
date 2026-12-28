@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { keepAboveGround } from "@/infrastructure/map/maplibre/follow-ground";
-import { rideLandPaint, rideNameGapLayerSpec, ridePhotoLayerSpec } from "@/infrastructure/map/maplibre/ride-scenery";
+import { rideLandPaint, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky } from "@/infrastructure/map/maplibre/ride-scenery";
 
 describe("the ride map's land", () => {
   const layers = [
@@ -27,6 +27,16 @@ describe("the ride map's land", () => {
   it("claims the room on the ride line without drawing anything", () => {
     expect(rideNameGapLayerSpec("routes", "arrow")).toMatchObject({ paint: { "icon-opacity": 0 }, layout: { "icon-ignore-placement": false } });
   });
+});
+
+describe("the sky over 3D hills", () => {
+  const evening = { "sky-color": "#111111", "horizon-color": "#222222", "atmosphere-blend": 0 };
+  it("keeps the evening's own colours and gives day and night their own", () => {
+    expect(rideSky(evening, "map", "golden")).toMatchObject(evening);
+    expect(rideSky(evening, "map", "day")["sky-color"]).not.toBe("#111111");
+    expect(rideSky(evening, "night", "golden")["horizon-color"]).not.toBe("#222222");
+  });
+  it("leaves the ground near the rider clear of haze", () => expect(rideSky(evening, "map", "day")["fog-ground-blend"]).toBeGreaterThanOrEqual(0.6));
 });
 
 describe("the camera over 3D ground", () => {

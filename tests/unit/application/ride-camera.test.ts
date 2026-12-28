@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   RIDE_CAMERA_PITCH,
   bearingBetween,
+  bendsAhead,
   nearestOnLine,
   rideCameraFor,
   routeBearingAt,
@@ -99,5 +100,19 @@ describe("ride camera (DV-10)", () => {
   it("stands back on a Free Ride so the good roads around are on the map", () => {
     const riding = { position: EAST[0]!, headingDegrees: 90, speedMps: 15, routeLine: [], maneuverMeters: null, previousBearing: null };
     expect(rideCameraFor({ ...riding, roaming: true }).zoom).toBe(rideCameraFor(riding).zoom - 2);
+  });
+
+  it("over 3D hills looks to the horizon on a straight road, from higher up at bends, and higher still at a turn", () => {
+    const zigzag = Array.from({ length: 12 }, (_, nth) => ({ lon: -75.45 + nth * 0.0008, lat: 40.13 + (nth % 2) * 0.0012 }));
+    const riding = { position: EAST[0]!, headingDegrees: 90, speedMps: 15, routeLine: EAST, maneuverMeters: null, previousBearing: null };
+    const straight = rideCameraFor(riding);
+    const bends = rideCameraFor({ ...riding, routeLine: zigzag });
+    const turn = rideCameraFor({ ...riding, routeLine: zigzag, maneuverMeters: 50 });
+    expect([straight.hillPitch, bends.hillPitch, turn.hillPitch].map(Math.round)).toEqual([74, 66, 54]);
+    // A flat map keeps its own tilt whatever the road does.
+    expect(bends.pitch).toBe(RIDE_CAMERA_PITCH);
+    // Off the line, or without one, nothing is known of the road ahead.
+    expect(bendsAhead(zigzag, { lon: -75.45, lat: 40.2 })).toBe(0);
+    expect(bendsAhead([], EAST[0]!)).toBe(0);
   });
 });

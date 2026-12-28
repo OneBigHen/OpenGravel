@@ -815,6 +815,39 @@ describe("MapLibreHost — the real host against a fake renderer", () => {
     host.dispose();
   });
 
+  it("rides toward a horizon over 3D hills, and gives the planner its own sky and route colour back", async () => {
+    const element = container();
+    const host = await createMapLibreHost(element, { ...OPTIONS, basemap: "openfreemap" });
+    const map = currentMap();
+    map.fire("style.load");
+    map.fire("load");
+    const sky = () => fake.state.skyCalls.at(-1) as Record<string, unknown>;
+    const route = () => fake.state.paintCalls.filter((call) => call.id === "ogv-route-selected" && call.name === "line-color").at(-1)?.value;
+    host.setTerrain3d?.(true);
+    host.applyScene(scene());
+    const planner = sky();
+    host.applyScene(scene({ mode: "ride" }));
+    expect(sky()["fog-ground-blend"]).toBe(0.7);
+    expect(planner["fog-ground-blend"]).not.toBe(0.7);
+    expect(element.style.getPropertyValue("--og-ride-fade")).toBe("none");
+    expect((map as unknown as { getLayer(id: string): unknown }).getLayer("ogv-ride-shadow")).toBeDefined();
+    const riding = route();
+    const camera = { center: { lat: 40, lon: -75 }, zoom: 16, pitch: 60, hillPitch: 74, bearing: 0 };
+    host.followCamera?.(camera, { top: 0, right: 0, bottom: 0, left: 0 });
+    expect(fake.state.easeCalls.at(-1)).toMatchObject({ pitch: 74 });
+    host.setTerrain3d?.(false);
+    host.applyScene(scene({ mode: "ride" }));
+    expect(element.style.getPropertyValue("--og-ride-fade")).toBe("");
+    host.followCamera?.(camera, { top: 0, right: 0, bottom: 0, left: 0 });
+    expect(fake.state.easeCalls.at(-1)).toMatchObject({ pitch: 60 });
+    host.setTerrain3d?.(true);
+    host.applyScene(scene());
+    expect(sky()["fog-ground-blend"]).toBe(planner["fog-ground-blend"]);
+    expect((map as unknown as { getLayer(id: string): unknown }).getLayer("ogv-ride-shadow")).toBeUndefined();
+    expect(route()).not.toBe(riding);
+    host.dispose();
+  });
+
   it("acknowledges DEM content and keeps a tile failure unavailable even when metadata finishes", async () => {
     const host = await createMapLibreHost(container(), OPTIONS);
     const updates: { layerId: string; state: string }[] = [];
@@ -2127,7 +2160,7 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
     map.fire("load");
     map.fire("idle");
     expect(element.getAttribute("data-map-painted")).toBe("false");
-    host.followCamera?.({ center: { lat: 40, lon: -75 }, zoom: 16, pitch: 45, bearing: 0 }, { top: 0, right: 0, bottom: 0, left: 0 });
+    host.followCamera?.({ center: { lat: 40, lon: -75 }, zoom: 16, pitch: 45, hillPitch: 70, bearing: 0 }, { top: 0, right: 0, bottom: 0, left: 0 });
     // Nothing glides behind the veil.
     expect((map as unknown as { easeTo: ReturnType<typeof vi.fn> }).easeTo.mock.lastCall?.[0]).toMatchObject({ duration: 0 });
     map.fire("render");
@@ -2140,7 +2173,7 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
 
   describe("following a rider", () => {
     const at = (lat: number, heading = 0): Partial<MapScene> => ({ mode: "ride", riderPosition: { coordinate: { lat, lon: -75 }, confidence: "good", heading } });
-    const camera = (lat: number) => ({ center: { lat, lon: -75 }, zoom: 16, pitch: 45, bearing: 0 });
+    const camera = (lat: number) => ({ center: { lat, lon: -75 }, zoom: 16, pitch: 45, hillPitch: 70, bearing: 0 });
     const INSETS = { top: 100, right: 80, bottom: 120, left: 16 };
     const following = async () => {
       vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout", "Date"] });
