@@ -1516,7 +1516,7 @@ describe("Explore UI", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove for everyone" }));
 
     expect(await screen.findByText(/Removed for everyone/)).toBeInTheDocument();
-    const posts = fetcher.mock.calls.filter((call) => call[1]?.method === "POST" && !String(call[0]).includes("/api/ride-check"));
+    const posts = fetcher.mock.calls.filter((call) => call[1]?.method === "POST" && !String(call[0]).includes("/api/ride-check") && !String(call[0]).includes("/api/water-crossings"));
     expect(posts).toHaveLength(1);
     expect(JSON.parse(String(posts[0]?.[1]?.body))).toMatchObject({ ownerToken });
   });

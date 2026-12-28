@@ -5,6 +5,7 @@ import { Icon } from "@/ui/next/icons";
 import { RidePage } from "@/ui/next/RidePage";
 import { RoadLooks } from "@/ui/planner/RoadLooks";
 import { RideClimbs, RideGas, RideRoad } from "@/ui/next/RidePageDetails";
+import { WaterOnRide } from "@/ui/water/WaterOnRide";
 import { rideWords } from "@/application/route-library/ride-words";
 import { RouteLinePreview } from "@/ui/explore/RouteLinePreview";
 import { approachLabel } from "@/application/ride-session/approach-request";
@@ -735,7 +736,7 @@ export function RouteDetail({
     >
       {fullGeometry ? <RideClimbs entry={entry} source={registry.elevationProfile} /> : null}
       <RoutePreparationSection variant="brief" preparation={preparation} />
-      {libraryRide?.kind === "area" ? null : <RideRoad truth={truth} worth={worth} notices={notices} />}
+      {libraryRide?.kind === "area" ? null : <RideRoad truth={truth} worth={worth} notices={notices} water={fullGeometry ? <WaterOnRide line={entry.geometry} /> : null} />}
       {fullGeometry && libraryRide?.kind !== "area" ? <RoadLooks routeId={entry.id} line={entry.geometry} distanceMeters={entry.distanceKm === null ? undefined : entry.distanceKm * 1000} /> : null}
       {fullGeometry ? <RideGas entry={entry} source={mapLayersSource} usableRangeMiles={fuelUsableMiles} /> : null}
       {aboutPart}

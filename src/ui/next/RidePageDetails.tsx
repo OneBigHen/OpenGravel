@@ -5,7 +5,7 @@
  * it about a planned ride: climbs, the road, gas, then what the ride is like.
  */
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import type { CatalogEntry } from "@/application/explore/catalog";
 import { isStopping, noticeText, type LineNotice } from "@/application/route-intelligence/line-check";
@@ -34,11 +34,13 @@ export function RideGas({ entry, source, usableRangeMiles }: {
 }
 
 /** The three truth lines, with the source's own claims about surface, track and access said once, beside them. */
-export function RideRoad({ truth, worth, notices = [] }: {
+export function RideRoad({ truth, worth, notices = [], water = null }: {
   readonly truth: RideTruth;
   readonly worth: Worth | null;
   /** The roads behind the checked line, in the authorities' words. */
   readonly notices?: readonly LineNotice[];
+  /** The water crossings on it. */
+  readonly water?: ReactNode;
 }) {
   const claims = worth?.truth ?? [];
   const claimed = claims.find((line) => line.key === "surface")?.text;
@@ -55,6 +57,7 @@ export function RideRoad({ truth, worth, notices = [] }: {
           <p key={line.key} className="og-truth__line" data-truth={line.key}><span className="og-truth__dot" data-tone="unknown" aria-hidden="true" /><span className="og-truth__text">{line.text}</span></p>
         ))}
       </div>
+      {water}
     </section>
   );
 }
