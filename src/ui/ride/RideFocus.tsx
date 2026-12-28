@@ -1719,7 +1719,7 @@ export function RideFocus({
         ) : roadNews !== null && onRoute && !sheetVisible && terminal === null && alert === null ? (
           <RoadNewsCard news={roadNews} busy={rerouteBusy} onRideOn={rideOn}
             onTake={(way): void => { void store.getState().takeWayOff(way); }} />
-        ) : stopAhead.shown !== null && !stopHeld && !sheetVisible && terminal === null && alert === null && !saveTroubleLasts ? (
+        ) : stopAhead.shown !== null && stopAhead.shown.stop.state !== "unknown" && !stopHeld && !sheetVisible && terminal === null && alert === null && !saveTroubleLasts ? (
           <RideStopAheadCard shown={stopAhead.shown} memory={stopAheadMemory} onOpen={openStopRow} />
         ) : null}
       </header>

@@ -193,7 +193,10 @@ export function useStopAhead(input: StopAheadInput): { readonly shown: ShownStop
       }
     }
   }
-  const shown = open.find((entry) => entry.stop.id === shownId) ?? open[0] ?? null;
+  // A place known to be on or open comes before one whose hours nobody knows.
+  const known = open.filter(({ stop }) => stop.state !== "unknown");
+  const choice = known.length > 0 ? known : open;
+  const shown = choice.find((entry) => entry.stop.id === shownId) ?? choice[0] ?? null;
   if ((shown?.stop.id ?? null) !== shownId) setShownId(shown?.stop.id ?? null);
   useEffect(() => {
     for (const [id, meters] of seen.closest) memory.cameWithin(id, meters);
