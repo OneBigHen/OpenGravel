@@ -63,6 +63,18 @@ describe("a ready-made ride held against the road authorities", () => {
     expect(((await (await ask([source("closures", [{ kind: "work-zone", description: "One lane." }])])).json()) as LineCheck).blocks).toBeUndefined();
   });
 
+  it("says where the road work is, one job once, and not work on a road it only crosses", async () => {
+    const at = (lon: number, lat = 40.1) => ({ lon, lat });
+    const job = (geometry: RoadAuthorityRecord["geometry"], description = "One lane."): Partial<RoadAuthorityRecord> => ({ kind: "work-zone", geometry, description });
+    const work = async (records: readonly Partial<RoadAuthorityRecord>[]) => ((await (await ask([source("closures", records)])).json()) as LineCheck).work;
+    const both = await work([job({ type: "point", coordinate: at(-75.69) }), job({ type: "line", coordinates: [at(-75.692), at(-75.688)] }, "Both sides.")]);
+    expect(both).toHaveLength(1);
+    expect(both![0]!.fromMeters).toBeGreaterThan(640);
+    expect(both![0]!.toMeters).toBeLessThan(1_060);
+    expect(await work([job({ type: "line", coordinates: [at(-75.69, 40.09), at(-75.69, 40.11)] })])).toBeUndefined();
+    expect(await work([{}])).toBeUndefined();
+  });
+
   it("puts every stop in one short line", () => {
     const at = (code: LineNotice["code"], mile?: number): LineNotice => ({ code, message: "x", ...(mile === undefined ? {} : { mile }) });
     expect(stopsInShort([at("road-closure-reported", 48.8), at("access-prohibited", 66.4)])).toBe("Closed at mile 49, motorcycles not allowed at mile 66.");

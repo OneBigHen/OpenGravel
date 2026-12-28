@@ -28,3 +28,24 @@ test("the ride says rain and a freezing road ahead under the turn card", async (
   await page.getByTestId("ride-menu").click();
   await expect(line).toHaveCount(0);
 });
+
+test("the ride says road work ahead, with no forecast to lean on", async ({ page, context }, testInfo) => {
+  const unknown = { status: "unknown", value: null, confidence: null, provenance: [], reason: null };
+  await page.route("**/api/ride-ahead", (route) => route.fulfill({ status: 503, body: "" }));
+  await page.route("**/api/ride-check", (route) => route.fulfill({ json: { closures: unknown, access: unknown, notices: [{ code: "road-work-on-route", message: "One lane at the bridge.", mile: 0.6 }], work: [{ fromMeters: 1_000, toMeters: 1_000 }] } }));
+  await context.grantPermissions(["geolocation"]);
+  const rider = { latitude: 40.1385, longitude: -75.4385, accuracy: 5 };
+  await context.setGeolocation(rider);
+  await page.goto("/");
+  await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  await page.getByTestId("start-ride").click();
+  await rideMapLoaded(page);
+  const fact = page.getByTestId("ride-ahead").locator('[data-kind="work"]');
+  // Rolling: the ride is under way once it is on its line.
+  for (let step = 0; step < 20 && await fact.count() === 0; step += 1) {
+    await context.setGeolocation({ ...rider, latitude: rider.latitude + (step % 2) * 0.00002 });
+    await page.waitForTimeout(500);
+  }
+  await expect(fact).toHaveText(/^Road work in \d/);
+  await page.screenshot({ path: testInfo.outputPath("work.png") });
+});

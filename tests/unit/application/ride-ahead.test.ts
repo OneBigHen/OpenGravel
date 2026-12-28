@@ -44,6 +44,23 @@ describe("the coming hour", () => {
     expect(texts(null, { sunsetMs: NOW + 40 * MIN, endsMs: NOW + 20 * MIN })).toEqual([]);
   });
 
+  it("names the next road work from two miles out, with or without a forecast", () => {
+    const work = [{ fromMeters: 10_000, toMeters: 10_000 }, { fromMeters: 20_000, toMeters: 26_000 }];
+    const at = (alongMeters: number | null, said: AheadReport | null = null) => texts(said, { work, alongMeters });
+    expect(at(5_000)).toEqual([]);
+    expect(at(null)).toEqual([]);
+    expect(at(8_400)).toEqual(["Road work in 1 mi"]);
+    expect(at(9_950)).toEqual(["Road work here"]);
+    expect(at(10_200)).toEqual([]);
+    expect(at(21_172)).toEqual(["Road work for 3 mi"]);
+    expect(at(26_200)).toEqual([]);
+    expect(at(8_400, report({ sky: hour({ 3: { rainMm: 1 } }) }))).toEqual(["Road work in 1 mi", "Rain in 30 min"]);
+    // Each one is news of its own.
+    const news = [8_400, 19_000].map((alongMeters) => aheadFacts(null, { nowMs: NOW, sunsetMs: null, endsMs: null, work, alongMeters })[0]!);
+    expect(news.map(({ nth }) => nth)).toEqual([10_000, 20_000]);
+    expect(news[0]!.say).toBe("Road work reported in 1 mile.");
+  });
+
   it("refuses an answer in another shape", () => {
     expect(isAheadReport(report())).toBe(true);
     for (const bad of [null, {}, { ...report(), sky: [{ inSeconds: 0, tempF: "71" }] }, { ...report(), warnings: "none" }]) expect(isAheadReport(bad)).toBe(false);

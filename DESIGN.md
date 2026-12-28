@@ -745,6 +745,7 @@ the primary button.
 - 2026-12-28: **You are a bike, if you like.** The rider's mark is a blue dart or one of five bikes seen from behind; a bike leans as the road turns. Seen flat or from the side, the plain arrow stands in.
 - 2026-12-28: **Speed stands with its limit, on the map.** That frees the strip: elevation, distance left, arrival. A swipe along it turns the page (speed, climb, tour); stopped, a tap changes one number. The stylesheet budget grew by 24 lines for these.
 - 2026-12-28: A weather warning names its place ("Blizzard Warning: N. Virginia Blue Ridge"): the ridge can have a blizzard while the valley beside it has rain.
+- 2026-12-28: **Road work ahead, said once.** The coming-hour line names the next road work reported on this ride from two miles out ("Road work in 1 mi", "Road work for 3 mi" inside it), after a storm and before cold, rain and wind. Reports close together are one job. It needs no signal. Where no state reports any, nothing is said: never "no road work".
 
 ## Open proposals
 

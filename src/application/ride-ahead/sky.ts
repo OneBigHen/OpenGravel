@@ -5,6 +5,9 @@
  * left out, never called dry or clear.
  */
 
+import { formatDistance } from "@/application/planner/measurements";
+import type { LineStretch } from "@/application/route-intelligence/line-check";
+import { spokenDistance } from "@/application/free-ride/opportunity";
 import type { Coordinate } from "@/domain/ride/types";
 
 export interface AheadPoint extends Coordinate { readonly inSeconds: number }
@@ -44,11 +47,13 @@ export function isAheadReport(value: unknown): value is AheadReport {
 }
 
 export interface AheadFact {
-  readonly kind: "warning" | "thunder" | "ice" | "snow" | "rain" | "wind" | "dark" | "deer" | "fair";
+  readonly kind: "warning" | "thunder" | "work" | "ice" | "snow" | "rain" | "wind" | "dark" | "deer" | "fair";
   readonly text: string;
   readonly tone: "danger" | "warn" | "plain";
   /** Said aloud once; `null`: shown only. */
   readonly say: string | null;
+  /** Which one of its kind, where each is news of its own. */
+  readonly nth?: number;
 }
 
 /** Less rain than this in a quarter hour does not wet a road; any snow counts. */
@@ -73,6 +78,26 @@ export interface AheadContext {
   /** Today's sunset where the rider is, and when the ride ends; `null` when unknown. */
   readonly sunsetMs: number | null;
   readonly endsMs: number | null;
+  /** Road work reported on this ride, and how far along it the rider is. */
+  readonly work?: readonly LineStretch[] | undefined;
+  readonly alongMeters?: number | null;
+}
+
+const METERS_PER_MILE = 1609.344;
+/** Time to slow down and look, and near enough to matter. */
+const WORK_AHEAD_METERS = 2 * METERS_PER_MILE;
+/** A single reported spot stays up until the rider is well past its sign. */
+const WORK_PAST_METERS = 150;
+const HERE_METERS = 150;
+
+/** The next reported road work. Work nobody reported is never called clear. */
+function workFact({ work, alongMeters }: AheadContext): AheadFact | null {
+  if (work === undefined || alongMeters == null) return null;
+  const job = work.find(({ toMeters }) => toMeters + WORK_PAST_METERS > alongMeters);
+  if (job === undefined || job.fromMeters - alongMeters > WORK_AHEAD_METERS) return null;
+  const [away, left] = [job.fromMeters - alongMeters, job.toMeters - alongMeters];
+  const text = away > HERE_METERS ? `Road work in ${formatDistance(away)}` : left > METERS_PER_MILE / 2 ? `Road work for ${formatDistance(left)}` : "Road work here";
+  return { kind: "work", tone: "warn", nth: job.fromMeters, text, say: `Road work reported ${away > HERE_METERS ? `in ${spokenDistance(away)}` : "here"}.` };
 }
 
 /** Deer move at dusk, and most in the fall. */
@@ -85,6 +110,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
   const { nowMs, sunsetMs, endsMs } = context;
   const facts: AheadFact[] = [];
   const fresh = report !== null && nowMs - report.askedAtMs < AHEAD_KEEP_MS ? report : null;
+  const work = workFact(context);
   // The quarter hour being ridden counts; what is behind does not.
   const sky = (fresh?.sky ?? []).filter(({ inSeconds }) => fresh!.askedAtMs + inSeconds * 1000 > nowMs - 8 * 60_000);
   if (fresh !== null) {
@@ -93,6 +119,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
     if (warning !== undefined) facts.push({ kind: "warning", tone: "danger", text: `${warning.event}${later(at(warning.inSeconds))}${warning.place === undefined ? "" : `: ${warning.place}`}`, say: `${warning.event} on your way${warning.place === undefined ? "" : ` for ${warning.place}`}, ${said(at(warning.inSeconds))}.` });
     const thunder = sky.find((sample) => sample.thunder);
     if (thunder !== undefined && warning === undefined) facts.push({ kind: "thunder", tone: "danger", text: `Thunderstorm ${when(at(thunder.inSeconds))}`, say: `Thunderstorm likely ${said(at(thunder.inSeconds))}.` });
+    if (work !== null) facts.push(work);
     const road = fresh.road;
     if (road !== null && road.tempF <= COLD_ROAD_F && !road.dry) {
       const degrees = Math.round(road.tempF);
@@ -109,7 +136,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
     }
     const gust = Math.max(-1, ...sky.map((sample) => sample.gustMph ?? -1));
     if (gust >= GUST_MPH) facts.push({ kind: "wind", tone: "warn", text: `Gusts to ${Math.round(gust)} mph`, say: `Wind gusts to ${Math.round(gust)} miles an hour.` });
-  }
+  } else if (work !== null) facts.push(work);
   if (deerHour(context)) facts.push({ kind: "deer", tone: "plain", text: "Deer hour", say: null });
   const darkIn = sunsetMs === null ? null : Math.round((sunsetMs - nowMs) / 60_000);
   if (darkIn !== null && darkIn > 0 && darkIn <= DARK_MINUTES && (endsMs === null || endsMs > sunsetMs!)) facts.push({ kind: "dark", tone: "plain", text: `Sunset ${when(darkIn)}`, say: null });

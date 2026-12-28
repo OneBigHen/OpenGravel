@@ -756,7 +756,7 @@ export function RideFocus({
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
   const comingHour = useRideAhead({
     on: terminal === null && navigation !== null, noSignal: noSignalRide.noSignal, here: navigation?.position.coordinate ?? null,
-    line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, say: (text) => store.getState().sayRoadNews(text),
+    line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, work: roadAhead.check?.work, say: (text) => store.getState().sayRoadNews(text),
   });
   const rideInterest = useRideInterest({
     discoverSource,
