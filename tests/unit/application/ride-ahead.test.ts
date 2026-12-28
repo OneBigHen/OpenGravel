@@ -76,6 +76,21 @@ describe("the coming hour", () => {
     expect(at(29_195, { alongMeters: [] })).toBeUndefined();
   });
 
+  it("names angled tracks and steel decks from half a mile, a street of tram rails once, and says when they are wet", () => {
+    const water = { alongMeters: [], river: null, riversRead: false, grip: { rails: [10_000, 10_300, 10_600, 30_000], decks: [30_200] } };
+    const at = (alongMeters: number, said: AheadReport | null = null) => aheadFacts(said, { nowMs: NOW, sunsetMs: null, endsMs: null, water, alongMeters })[0];
+    expect(at(9_000)).toBeUndefined();
+    expect(at(9_600)).toMatchObject({ kind: "rails", text: "Angled tracks in 0.2 mi", tone: "warn", nth: 10_000 });
+    expect(at(10_200)).toMatchObject({ kind: "rails", nth: 10_000 });
+    expect(at(10_700)).toBeUndefined();
+    expect(at(29_990)).toMatchObject({ text: "Angled tracks here", say: "Railroad tracks cross at an angle here." });
+    expect(at(30_050)).toMatchObject({ kind: "deck", nth: 30_200 });
+    expect(at(29_990, report({ sky: hour({ 0: { rainMm: 1 } }) }))).toMatchObject({ text: "Angled tracks here, wet", say: "Railroad tracks cross at an angle here. It could be wet." });
+    expect(at(29_990, report({ sky: hour({ 3: { rainMm: 1 } }) }))!.text).toBe("Angled tracks here");
+    // Water across the road is worse.
+    expect(aheadFacts(null, { nowMs: NOW, sunsetMs: null, endsMs: null, water: { ...water, alongMeters: [30_100] }, alongMeters: 29_990 }).map(({ kind }) => kind)).toEqual(["water", "rails"]);
+  });
+
   it("refuses an answer in another shape", () => {
     expect(isAheadReport(report())).toBe(true);
     for (const bad of [null, {}, { ...report(), sky: [{ inSeconds: 0, tempF: "71" }] }, { ...report(), warnings: "none" }]) expect(isAheadReport(bad)).toBe(false);

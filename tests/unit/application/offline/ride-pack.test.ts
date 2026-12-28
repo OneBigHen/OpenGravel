@@ -422,15 +422,16 @@ describe("water crossings kept with a ride", () => {
   };
 
   it("are there with no signal", async () => {
-    const { service } = await keep(async () => [1_200, 5_400]);
-    expect((await service.keptPackForLine(LINE))?.water).toEqual([1_200, 5_400]);
+    const { service } = await keep(async () => ({ alongMeters: [1_200, 5_400], grip: { rails: [900], decks: [] } }));
+    expect((await service.keptPackForLine(LINE))).toMatchObject({ water: [1_200, 5_400], grip: { rails: [900], decks: [] } });
   });
 
   it("never hold up or spoil a keep, and nothing is claimed when nobody answered", async () => {
-    for (const water of [async () => [], async () => null, () => new Promise<never>(() => undefined), async () => { throw new Error("busy"); }]) {
+    for (const water of [async () => ({ alongMeters: [] }), async () => null, () => new Promise<never>(() => undefined), async () => { throw new Error("busy"); }]) {
       const { outcome, service } = await keep(water);
       expect(outcome.status).toBe("kept");
       expect(await service.keptPackForLine(LINE)).not.toHaveProperty("water");
+      expect(await service.keptPackForLine(LINE)).not.toHaveProperty("grip");
     }
   });
 });

@@ -49,7 +49,7 @@ export function isAheadReport(value: unknown): value is AheadReport {
 }
 
 export interface AheadFact {
-  readonly kind: "warning" | "thunder" | "water" | "work" | "ice" | "snow" | "rain" | "wind" | "dark" | "deer" | "fair";
+  readonly kind: "warning" | "thunder" | "water" | "work" | "rails" | "deck" | "ice" | "snow" | "rain" | "wind" | "dark" | "deer" | "fair";
   readonly text: string;
   readonly tone: "danger" | "warn" | "plain";
   /** Said aloud once; `null`: shown only. */
@@ -131,6 +131,34 @@ function waterFact({ water, alongMeters }: AheadContext): AheadFact | null {
   };
 }
 
+/** Time to slow and square up to it; sooner it would be forgotten. */
+const GRIP_AHEAD_METERS = METERS_PER_MILE / 2;
+const GRIP_PAST_METERS = 20;
+/** A street with a tram in it crosses its rails again and again: one run of them is told once. */
+const SAME_GRIP_METERS = 400;
+
+/** The next rails at a sharp angle or bare steel deck, whichever is nearer. Wet, both are far slicker. */
+function gripFact({ water, alongMeters }: AheadContext, wetNow: boolean): AheadFact | null {
+  if (water?.grip === undefined || alongMeters == null) return null;
+  const { rails, decks } = water.grip;
+  const next = ([["rails", rails], ["deck", decks]] as const).flatMap(([kind, places]) => {
+    const all = [...places].sort((a, b) => a - b);
+    const at = all.findIndex((meters) => meters + GRIP_PAST_METERS > alongMeters);
+    if (at < 0 || all[at]! - alongMeters > GRIP_AHEAD_METERS) return [];
+    let first = at;
+    while (first > 0 && all[first]! - all[first - 1]! <= SAME_GRIP_METERS) first -= 1;
+    return [{ kind, away: all[at]! - alongMeters, nth: all[first]! }];
+  }).sort((a, b) => a.away - b.away)[0];
+  if (next === undefined) return null;
+  const near = formatManeuverDistance(Math.max(0, next.away)) === "now";
+  const [text, say] = next.kind === "rails" ? ["Angled tracks", "Railroad tracks cross at an angle"] : ["Steel bridge", "Steel bridge deck"];
+  return {
+    kind: next.kind, tone: "warn", nth: next.nth,
+    text: `${text} ${near ? "here" : `in ${formatManeuverDistance(next.away)}`}${wetNow ? ", wet" : ""}`,
+    say: `${say} ${near ? "here" : `in ${spokenDistance(next.away)}`}.${wetNow ? " It could be wet." : ""}`,
+  };
+}
+
 /** Deer move at dusk, and most in the fall. */
 function deerHour({ nowMs, sunsetMs }: AheadContext): boolean {
   const month = new Date(nowMs).getMonth();
@@ -141,9 +169,10 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
   const { nowMs, sunsetMs, endsMs } = context;
   const facts: AheadFact[] = [];
   const fresh = report !== null && nowMs - report.askedAtMs < AHEAD_KEEP_MS ? report : null;
-  const onRoad = [waterFact(context), workFact(context)].filter((fact) => fact !== null);
   // The quarter hour being ridden counts; what is behind does not.
   const sky = (fresh?.sky ?? []).filter(({ inSeconds }) => fresh!.askedAtMs + inSeconds * 1000 > nowMs - 8 * 60_000);
+  const wetNow = sky[0] !== undefined && wet(sky[0]) && fresh!.askedAtMs + sky[0].inSeconds * 1000 < nowMs + 5 * 60_000;
+  const onRoad = [waterFact(context), gripFact(context, wetNow), workFact(context)].filter((fact) => fact !== null);
   if (fresh !== null) {
     const at = (inSeconds: number): number => minutesUntil(inSeconds, fresh, nowMs);
     const warning = fresh.warnings?.[0];

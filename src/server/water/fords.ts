@@ -37,13 +37,24 @@ export function fordList(places: Int32Array, runs: Uint8Array): FordList {
   return { places, runs, cells };
 }
 
+const unpacked = (places: string, runs: string): FordList => {
+  const bytes = Buffer.from(places, "base64");
+  return fordList(Int32Array.from({ length: bytes.length / 4 }, (_, at) => bytes.readInt32LE(at * 4)), Uint8Array.from(Buffer.from(runs, "base64")));
+};
+
 let loaded: Promise<FordList> | null = null;
 export function loadFords(): Promise<FordList> {
-  loaded ??= import("./fords.data.json").then(({ default: { places, runs } }) => {
-    const bytes = Buffer.from(places, "base64");
-    return fordList(Int32Array.from({ length: bytes.length / 4 }, (_, at) => bytes.readInt32LE(at * 4)), Uint8Array.from(Buffer.from(runs, "base64")));
-  }).catch((error: unknown) => { loaded = null; throw error; });
+  loaded ??= import("./fords.data.json").then(({ default: { places, runs } }) => unpacked(places, runs)).catch((error: unknown) => { loaded = null; throw error; });
   return loaded;
+}
+
+/** Rails at a sharp angle and steel decks, from `infra/water/build-grip.py`. */
+export interface GripLists { readonly rails: FordList; readonly decks: FordList }
+let grip: Promise<GripLists> | null = null;
+export function loadGrip(): Promise<GripLists> {
+  grip ??= import("./grip.data.json").then(({ default: { rails, decks } }) => ({ rails: unpacked(rails.places, rails.runs), decks: unpacked(decks.places, decks.runs) }))
+    .catch((error: unknown) => { grip = null; throw error; });
+  return grip;
 }
 
 export interface Crossing { readonly alongMeters: number; readonly coordinate: Coordinate }

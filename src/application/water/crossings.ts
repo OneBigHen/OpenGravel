@@ -1,3 +1,5 @@
+import { isRoadGrip, type RoadGrip } from "./grip";
+
 /**
  * Water crossings on a ride: the fords OpenStreetMap has on the ride's own
  * roads, and how high the nearest measured river runs today. Nothing here says
@@ -21,12 +23,15 @@ export interface WaterCrossings {
   readonly river: CrossingRiver | null;
   /** The rivers were asked about and answered. */
   readonly riversRead: boolean;
+  /** Tracks and steel decks on the same line, told by the same map; left out when there are none. */
+  readonly grip?: RoadGrip;
 }
 
 export const isWaterCrossings = (value: unknown): value is WaterCrossings => {
   const said = value as Partial<WaterCrossings> | null;
   return typeof said === "object" && said !== null && Array.isArray(said.alongMeters) && said.alongMeters.every((meters) => typeof meters === "number")
-    && typeof said.riversRead === "boolean" && (said.river === null || typeof said.river?.name === "string");
+    && typeof said.riversRead === "boolean" && (said.river === null || typeof said.river?.name === "string")
+    && (said.grip === undefined || isRoadGrip(said.grip));
 };
 
 const METERS_PER_MILE = 1609.344;
@@ -54,7 +59,7 @@ export function riverLine({ river, riversRead }: WaterCrossings): RiverLine {
 }
 
 /** The first one, with enough road around it to see on the map. */
-export function firstCrossingStretch({ alongMeters }: WaterCrossings): { readonly fromMeters: number; readonly toMeters: number } {
+export function firstCrossingStretch(alongMeters: readonly number[]): { readonly fromMeters: number; readonly toMeters: number } {
   return { fromMeters: Math.max(0, alongMeters[0]! - 400), toMeters: alongMeters[0]! + 400 };
 }
 
