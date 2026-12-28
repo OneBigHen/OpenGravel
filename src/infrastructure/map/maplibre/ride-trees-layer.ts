@@ -32,6 +32,8 @@ const RESORT_DEGREES = 10;
 /** How far behind and beside the middle of the screen the picture still shows ground. */
 const BEHIND_METERS = 420;
 const SIDE_METERS = 260;
+/** Leaves are drawn on the crowns nearer than this; past it they would only flicker. */
+const LEAVES_TO_METERS = 330;
 const FLOATS = 10;
 const RETRY_MS = 15_000;
 
@@ -63,7 +65,7 @@ export function treeLook(look: BasemapLook, tone: SunTone, wetSky: boolean, sunA
   return { shade, lit, air, shadow, sun: [Math.sin(from) * flat, -Math.cos(from) * flat, up] };
 }
 
-const UNIFORMS = ["u_matrix", "u_middle", "u_tile", "u_reach", "u_shade", "u_lit", "u_sun", "u_air"] as const;
+const UNIFORMS = ["u_matrix", "u_middle", "u_tile", "u_reach", "u_shade", "u_lit", "u_sun", "u_air", "u_eye"] as const;
 type UniformName = (typeof UNIFORMS)[number];
 
 const VERTEX = `#version 300 es
@@ -76,7 +78,11 @@ uniform mat4 u_matrix;
 uniform vec2 u_middle;
 uniform float u_tile;
 uniform float u_reach;
+uniform vec3 u_eye;
 out vec3 v_normal;
+out vec3 v_leaf;
+out vec3 v_look;
+out vec3 v_round;
 out float v_up;
 out float v_light;
 out vec3 v_tint;
@@ -92,7 +98,12 @@ void main() {
   float wide = mix(a_ring.y, (1.0 - up) * 1.1, point) * a_tree.w * lump * grown;
   float tall = a_kind.y;
   vec2 around = vec2(cos(angle), sin(angle));
-  gl_Position = u_matrix * vec4(a_tree.xy + around * wide / u_tile, a_tree.z + mix(0.22, 1.0, up) * tall * grown - 0.6, 1.0);
+  vec3 spot = vec3(a_tree.xy + around * wide / u_tile, a_tree.z + mix(0.22, 1.0, up) * tall * grown - 0.6);
+  gl_Position = u_matrix * vec4(spot, 1.0);
+  // Metres round the trunk, and the way to the eye: the leaves are worked out from these.
+  v_leaf = vec3(around * wide, up * tall * 0.78) + a_kind.z * vec3(91.0, 47.0, 23.0);
+  v_look = (u_eye - spot) * vec3(u_tile, u_tile, 1.0);
+  v_round = vec3(around * mix(sqrt(max(0.0, 1.0 - pow(up * 1.5 - 0.6, 2.0))), 0.9, point), mix(up * 1.5 - 0.6, 0.35, point));
   // Leaves are never smooth: every corner leans its own way a little, always the same way.
   vec3 lean = vec3(sin(angle * 5.0 + turn * 3.0 + up * 9.0), cos(angle * 4.0 + turn * 5.0 - up * 7.0), sin(angle * 3.0 + turn * 11.0)) * 0.2;
   v_normal = normalize(vec3(around * mix(1.0 - up * 0.75, 0.9, point), mix(up * 1.3 - 0.15, 0.4, point)) + lean);
@@ -105,6 +116,9 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 in vec3 v_normal;
+in vec3 v_leaf;
+in vec3 v_look;
+in vec3 v_round;
 in float v_up;
 in float v_light;
 in vec3 v_tint;
@@ -114,12 +128,46 @@ uniform vec3 u_lit;
 uniform vec3 u_sun;
 uniform vec3 u_air;
 out vec4 color;
+float chance(vec3 at) { at = fract(at * vec3(0.1031, 0.103, 0.0973)); at += dot(at, at.yxz + 33.33); return fract((at.x + at.y) * at.z); }
+float clump(vec3 at) {
+  vec3 cell = floor(at);
+  vec3 in_ = at - cell;
+  in_ = in_ * in_ * (3.0 - 2.0 * in_);
+  vec2 step_ = vec2(0.0, 1.0);
+  vec4 low = vec4(chance(cell), chance(cell + step_.yxx), chance(cell + step_.xyx), chance(cell + step_.yyx));
+  vec4 high = vec4(chance(cell + step_.xxy), chance(cell + step_.yxy), chance(cell + step_.xyy), chance(cell + step_.yyy));
+  vec4 mid = mix(low, high, in_.z);
+  vec2 row = mix(mid.xz, mid.yw, in_.x);
+  return mix(row.x, row.y, in_.y);
+}
 void main() {
   // Light goes into a crown and a little way round it.
   float sun = max(0.0, (dot(normalize(v_normal), u_sun) + 0.25) / 1.25);
   // The foot of a crown is in its neighbours' shade.
   float light = clamp(0.04 + 0.7 * sun + 0.3 * v_up, 0.0, 1.0) * mix(0.5, 1.0, smoothstep(0.0, 0.6, v_up)) * (0.72 + 0.5 * v_light);
-  color = vec4(mix(mix(u_shade, u_lit, light) * v_tint, u_air, v_far), 1.0);
+  float away = length(v_look);
+  float near = 1.0 - smoothstep(${LEAVES_TO_METERS - 90}.0, ${LEAVES_TO_METERS}.0, away);
+  float whole = 1.0;
+  if (near > 0.0) {
+    // Boughs a metre or so wide with sprays of leaves on them: lit on the sun's side, dark in the gaps between.
+    vec3 bough = v_leaf * 0.85;
+    float full = clump(bough);
+    float relief = full - clump(bough + u_sun * 0.6);
+    // Sprays are crisp close up and go before they are too small to hold still.
+    float dot_ = max(length(dFdx(v_leaf)), length(dFdy(v_leaf)));
+    float fine = 1.0 - smoothstep(0.1, 0.26, dot_);
+    float leaf = 0.5;
+    if (fine > 0.0) leaf = mix(0.5, smoothstep(0.28, 0.72, 0.65 * clump(v_leaf * 3.1) + 0.35 * clump(v_leaf * 7.0 + 5.0)), fine);
+    float gaps = smoothstep(0.2, 0.55, full + 0.35 * (leaf - 0.5));
+    float dapple = (0.5 + 0.55 * gaps) * (0.72 + 0.56 * leaf) + 0.9 * relief;
+    light = mix(light, light * clamp(dapple, 0.22, 1.7) * 1.12, near);
+    // A crown has no clean edge: where it turns away from the eye, only its boughs are left.
+    float facing = dot(normalize(v_round), v_look / away);
+    float ragged = 0.62 * (1.0 - full) + 0.5 * (0.5 - leaf);
+    float soft = max(0.03, fwidth(facing - ragged) * 0.7);
+    whole = mix(1.0, smoothstep(-soft, soft, facing - ragged + 0.02), near);
+  }
+  color = vec4(mix(mix(u_shade, u_lit, light) * v_tint, u_air, v_far), 1.0) * whole;
 }`;
 
 export interface Crown { readonly spots: Float32Array; readonly corners: Uint16Array }
@@ -136,7 +184,7 @@ export function crownShape(sides: number, rings: readonly (readonly [number, num
   return { spots: new Float32Array(spots), corners: new Uint16Array(corners) };
 }
 const CROWNS: readonly Crown[] = [
-  crownShape(7, [[0.5, 0], [0.96, 0.26], [0.98, 0.55], [0.62, 0.86]]),
+  crownShape(9, [[0.45, 0], [0.92, 0.2], [1.04, 0.45], [0.9, 0.7], [0.52, 0.91]]),
   crownShape(5, [[0.95, 0.15], [0.84, 0.68]]),
 ];
 
@@ -432,7 +480,8 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
       gl.uniform3fv(uniforms.u_air ?? null, look.air);
       gl.uniform1f(uniforms.u_reach ?? null, REACH_METERS);
       gl.depthMask(false);
-      gl.disable(gl.BLEND);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.BACK);
       gl.frontFace(gl.CW);
@@ -444,7 +493,9 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
         // Two tiles a frame are put in order again; one never drawn before goes first in line.
         if (wood.arrays === null || (turned > RESORT_DEGREES && sorts < 2)) { upload(gl, wood, bearing, plain); sorts += 1; }
         else if (turned > RESORT_DEGREES) again = true;
-        gl.uniformMatrix4fv(uniforms.u_matrix ?? null, false, tileMatrix(mainMatrix, wood.tile));
+        const matrix = tileMatrix(mainMatrix, wood.tile);
+        gl.uniformMatrix4fv(uniforms.u_matrix ?? null, false, matrix);
+        gl.uniform3fv(uniforms.u_eye ?? null, eyeOf(matrix));
         gl.uniform2f(uniforms.u_middle ?? null, middle.x - wood.tile.x, middle.y - wood.tile.y);
         gl.uniform1f(uniforms.u_tile ?? null, metersPerTile(wood.tile));
         const crown = wood.plain ? 1 : 0;
@@ -454,7 +505,6 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
       if (again) map.triggerRepaint?.();
       gl.bindVertexArray(null);
       gl.depthMask(true);
-      gl.enable(gl.BLEND);
       gl.disable(gl.CULL_FACE);
     },
   };
@@ -474,6 +524,15 @@ export function leanOf(grid: Float32Array, x: number, y: number, wide: number): 
   const step = 0.5 / (GRID - 1);
   const [west, east, north, south] = [Math.max(0, x - step), Math.min(1, x + step), Math.max(0, y - step), Math.min(1, y + step)];
   return [(heightAt(grid, east, y) - heightAt(grid, west, y)) / ((east - west) * wide), (heightAt(grid, x, south) - heightAt(grid, x, north)) / ((south - north) * wide)];
+}
+
+/** Where the eye is, in the matrix's own measure: the one spot that lands nowhere on the screen. */
+export function eyeOf(matrix: ArrayLike<number>): [number, number, number] {
+  const row = (nth: number): [number, number, number, number] => [matrix[nth]!, matrix[4 + nth]!, matrix[8 + nth]!, -matrix[12 + nth]!];
+  const [a, b, c] = [row(0), row(1), row(3)];
+  const det = (i: number, j: number, k: number): number => a[i]! * (b[j]! * c[k]! - b[k]! * c[j]!) - a[j]! * (b[i]! * c[k]! - b[k]! * c[i]!) + a[k]! * (b[i]! * c[j]! - b[j]! * c[i]!);
+  const whole = det(0, 1, 2) || 1;
+  return [det(3, 1, 2) / whole, det(0, 3, 2) / whole, det(0, 1, 3) / whole];
 }
 
 /** The map's matrix for spots given in one tile (0 to 1) and heights in metres. Worked out in full precision: a tree must not jitter. */

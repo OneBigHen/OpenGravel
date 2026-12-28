@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { middleOf, createRideRoofs } from "@/infrastructure/map/maplibre/ride-roofs";
 import { TREE_ZOOM, clearOfRoad, colourOf, metersPerTile, readTrees, roofOf, tileSpot, tintOf, type Photo } from "@/infrastructure/map/maplibre/ride-trees";
-import { crownShape, heightAt, tileMatrix, treeLook } from "@/infrastructure/map/maplibre/ride-trees-layer";
+import { crownShape, eyeOf, heightAt, tileMatrix, treeLook } from "@/infrastructure/map/maplibre/ride-trees-layer";
 import { groundInOneRun, quietOnRide, standingAnchor } from "@/infrastructure/map/maplibre/ride-scenery";
 
 const tile = { x: 18_511, y: 25_100 };
@@ -15,6 +15,12 @@ function sent(trees: readonly (readonly [number, number, number, number])[]): Ar
   trees.forEach(([x, y, height, radius], nth) => { view.setUint16(nth * 6, x * 65_536, true); view.setUint16(nth * 6 + 2, y * 65_536, true); view.setUint8(nth * 6 + 4, height * 5); view.setUint8(nth * 6 + 5, radius * 20); });
   return view.buffer;
 }
+
+it("finds the eye from the picture's matrix", () => {
+  // An eye at (3, -2, 5) looking down the third axis.
+  const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, -3, 2, -7, -5];
+  expect(eyeOf(matrix).map((part) => Math.round(part * 1e6) / 1e6)).toEqual([3, -2, 5]);
+});
 
 describe("trees measured from above", () => {
   it("stand where they were measured, as tall and as wide", () => {

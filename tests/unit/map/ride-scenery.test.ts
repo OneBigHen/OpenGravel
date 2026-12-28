@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { keepAboveGround } from "@/infrastructure/map/maplibre/follow-ground";
+import { keepAboveGround, missedGround } from "@/infrastructure/map/maplibre/follow-ground";
 import { rideLandPaint, rideWaterLayerSpecs, RIDE_WATER_LAYER_IDS, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky } from "@/infrastructure/map/maplibre/ride-scenery";
 
 describe("the ride map's land", () => {
@@ -81,5 +81,10 @@ describe("the camera over 3D ground", () => {
     expect(map(0, 713, null)).not.toHaveBeenCalled();
     expect(map(0, null)).not.toHaveBeenCalled();
     expect(() => keepAboveGround({ getTerrain: () => ({}) })).not.toThrow();
+  });
+  it("knows a resting camera that was set down before the heights came", () => {
+    const at = (elevation: number, ground: number | null, moving = false, terrain: unknown = {}) =>
+      missedGround({ getTerrain: () => terrain, isMoving: () => moving, getCenter: () => ({}), getCenterElevation: () => elevation, queryTerrainElevation: () => ground });
+    expect([at(0, 757), at(755, 757), at(0, 757, true), at(0, 757, false, null), at(0, null)]).toEqual([757, null, null, null, null]);
   });
 });

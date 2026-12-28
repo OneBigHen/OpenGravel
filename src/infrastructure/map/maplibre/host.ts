@@ -175,7 +175,7 @@ import {
 import type { MapLibreProtocolHost, MapView } from "@/infrastructure/map/offline-basemap";
 import { createSignalWatch, type HostedTile } from "@/infrastructure/map/maplibre/signal-watch";
 import { linkCheckPath, RIDE_PACK_MAX_ZOOM, RIDE_PACK_MIN_ZOOM } from "@/application/offline/ride-pack";
-import { keepAboveGround, type GroundedMap } from "@/infrastructure/map/maplibre/follow-ground";
+import { keepAboveGround, missedGround, type GroundedMap, type RestingMap } from "@/infrastructure/map/maplibre/follow-ground";
 import {
   RIDE_NAME_GAP_LAYER_ID,
   RIDE_PHOTO_ID,
@@ -229,6 +229,8 @@ export function fetchMapEngine(): void {
 const MAX_FIT_ZOOM = 15;
 
 /** Camera animation, unless the rider asked for reduced motion (12 §13). */
+const MOST_LANDINGS = 6;
+const TIPPED_DEGREES = 4;
 const FIT_DURATION_MS = 450;
 /**
  * One press of a zoom button, or one tap on the compass, eases this long.
@@ -3831,7 +3833,7 @@ export async function createMapLibreHost(
     // terrain-source event counts once the source reports itself loaded.
     if (event?.sourceId === TERRAIN_SOURCE_ID) {
       terrainHasContent = true;
-      if (current.map.isSourceLoaded?.(TERRAIN_SOURCE_ID) === true) reportTerrain("ready");
+      if (current.map.isSourceLoaded?.(TERRAIN_SOURCE_ID) === true) { reportTerrain("ready"); settleOnGround(current); }
     }
     // Whether it was a basemap tile or one of our own GeoJSON sources, the
     // renderer is parsing and drawing. The starvation bound has been satisfied and
@@ -3846,6 +3848,25 @@ export async function createMapLibreHost(
     markReady(current);
   }
 
+  /** A camera set down before the heights came is set down again now that they are here; at most a few times, so a map that cannot say never loops. */
+  let landings = 0;
+  function settleOnGround(current: HostAttempt): void {
+    if (!terrainOn || stopFlyover !== null) return;
+    const map = current.map as unknown as RestingMap;
+    const follow = riderHasCamera ? null : latestFollow;
+    const tipped = follow !== null && current.map.isMoving?.() !== true && Math.abs((current.map.getPitch?.() ?? follow.camera.hillPitch) - follow.camera.hillPitch) > TIPPED_DEGREES;
+    const ground = missedGround(map);
+    if (ground === null && !tipped) { landings = 0; return; }
+    if (landings >= MOST_LANDINGS) return;
+    landings += 1;
+    if (ground !== null) map.setCenterElevation?.(ground);
+    if (follow === null) return;
+    // From under the ground the angle and distance came out wrong too: the ride's own camera again, and its height.
+    runFollow(current, follow.camera, follow.insets, false);
+    const missed = missedGround(map);
+    if (missed !== null) map.setCenterElevation?.(missed);
+  }
+
   function onIdle(): void {
     const current = attempt;
     if (disposed || current === null || !current.styleReady) return;
@@ -3857,6 +3878,7 @@ export async function createMapLibreHost(
     if (terrainRequested && current.map.getSource(TERRAIN_SOURCE_ID) !== undefined && current.map.isSourceLoaded?.(TERRAIN_SOURCE_ID) === true) {
       terrainHasContent = true;
       reportTerrain("ready");
+      settleOnGround(current);
     }
   }
 

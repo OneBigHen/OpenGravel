@@ -67,3 +67,12 @@ describe("our own names as map tiles", () => {
     expect(make).toHaveBeenCalledTimes(5);
   });
 });
+
+it("says it covers nowhere when there is no place file, which is not an error", async () => {
+  const before = process.env["OGV_PLACE_INDEX_PATH"];
+  delete process.env["OGV_PLACE_INDEX_PATH"];
+  const { GET } = await import("@/app/api/places/names/route");
+  const answer = GET();
+  expect([answer.status, await answer.json()]).toEqual([200, { bounds: null }]);
+  if (before !== undefined) process.env["OGV_PLACE_INDEX_PATH"] = before;
+});
