@@ -35,4 +35,6 @@ test("where a ride crosses itself, the card says go straight and the later road 
   }).toPass({ timeout: 30_000 });
   await expect(page.getByTestId("ride-maneuver").getByText("Go straight")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("crossing.png") });
+  // The app may still be asking for another plan: that answer is nobody's business now.
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });

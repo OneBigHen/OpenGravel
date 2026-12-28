@@ -2907,11 +2907,11 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     await harness({ position: "fresh" });
     const strip = screen.getByTestId("ride-metric-strip");
     const slots = strip.querySelectorAll("button");
-    // Elevation waits, unseen, until the phone reports one.
-    expect(slots).toHaveLength(2);
+    expect(slots).toHaveLength(3);
     expect(strip).toHaveAttribute("data-mode", "guided");
     expect(strip).toHaveAttribute("data-preset", "navigate");
-    expect(screen.queryByTestId("ride-metric-slot-0")).toBeNull();
+    // This phone reports no height, so the time left has its place.
+    expect(screen.getByTestId("ride-metric-slot-0")).toHaveAttribute("data-metric", "route.timeRemaining");
     // Speed stands on the map beside the speed limit, not in the strip.
     expect(screen.getByTestId("ride-speed-bubble")).toHaveTextContent("32");
     // The fixture engine has not answered, so the distance left is the whole
@@ -2996,14 +2996,14 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     expect(screen.queryByTestId("ride-metric-option-speed.current")).toBeNull();
     expect(screen.getByTestId("ride-metric-option-route.distanceRemaining")).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.click(screen.getByTestId("ride-metric-option-route.timeRemaining"));
+    fireEvent.click(screen.getByTestId("ride-metric-option-route.progress"));
     expect(screen.queryByTestId("ride-metric-picker")).toBeNull();
-    expect(screen.getByTestId("ride-metric-slot-1")).toHaveAttribute("data-metric", "route.timeRemaining");
+    expect(screen.getByTestId("ride-metric-slot-1")).toHaveAttribute("data-metric", "route.progress");
     // Only that slot changed.
     expect(screen.getByTestId("ride-metric-slot-2")).toHaveAttribute("data-metric", "route.eta");
     expect(screen.getByTestId("ride-metric-strip")).toHaveAttribute("data-preset", "custom");
-    expect(settings.saved.at(-1)?.uiPreferences.rideMetrics).toEqual(["elevation.current", "route.timeRemaining", "route.eta"]);
-    expect(screen.getByTestId("ride-metric-announcement")).toHaveTextContent("Readout 2 now shows Time left.");
+    expect(settings.saved.at(-1)?.uiPreferences.rideMetrics).toEqual(["elevation.current", "route.progress", "route.eta"]);
+    expect(screen.getByTestId("ride-metric-announcement")).toHaveTextContent("Readout 2 now shows Progress.");
     expect(screen.getByTestId("ride-metric-slot-1")).toHaveFocus();
   });
 
@@ -3377,9 +3377,9 @@ describe("the ride screen's number scale and controls (small-screen design syste
     // the critical small-phone layout spec's job ("ride screen fits").
     const strip = screen.getByTestId("ride-menu").closest(".og-ride__strip");
     expect(strip).not.toBeNull();
-    expect(strip?.querySelectorAll(".og-ride-metrics__slot")).toHaveLength(2);
+    expect(strip?.querySelectorAll(".og-ride-metrics__slot")).toHaveLength(3);
     expect(strip?.querySelector(".og-ride__strip-end")).toBeNull();
-    expect(strip?.querySelectorAll("button")).toHaveLength(4);
+    expect(strip?.querySelectorAll("button")).toHaveLength(5);
     expect(strip?.querySelector("button")).toBe(end);
     expect(screen.queryByTestId("ride-strip-stop")).toBeNull();
     expect(screen.getByTestId("ride-menu")).toHaveTextContent("Menu");

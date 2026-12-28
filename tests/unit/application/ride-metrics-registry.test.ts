@@ -647,12 +647,14 @@ describe("the strip model", () => {
   });
 
   it("shows exactly three slots with the guided defaults", () => {
-    const model = strip(navigation());
+    const model = strip(navigation({ position: { ...FRESH, altitudeMeters: 500 } }));
     expect(model.slots).toHaveLength(3);
     expect(model.shownIds).toEqual(["elevation.current", "route.distanceRemaining", "route.eta"]);
     expect(model.preset?.id).toBe("navigate");
-    // No altitude yet: not drawn, never a dash.
-    expect(model.slots[0].hidden).toBe(true);
+    expect(model.slots[0].reading.displayValue).toBe("1640");
+    // No height from this phone: the time left stands there, never a gap or a dash.
+    expect(strip(navigation()).shownIds).toEqual(["route.timeRemaining", "route.distanceRemaining", "route.eta"]);
+    expect(strip(navigation()).preset?.id).toBe("navigate");
     expect(model.slots[1].caption).toBe("Dist left");
   });
 
@@ -759,11 +761,11 @@ describe("the strip with slice B telemetry", () => {
       nowMs: NOW_MS,
     };
     const recording = buildRideMetricStrip({ ...input, navigation: navigation({ recordingId: asRecordingId("rec_g") }) });
-    expect(recording.shownIds).toEqual(["elevation.current", "time.moving", "route.eta"]);
+    expect(recording.shownIds).toEqual(["route.timeRemaining", "time.moving", "route.eta"]);
     expect(recording.sources).toEqual({ recording: true });
     expect(recording.slots[1].reading.displayValue).toBe("30:00");
     const plain = buildRideMetricStrip({ ...input, navigation: navigation() });
-    expect(plain.shownIds).toEqual(["elevation.current", "route.distanceRemaining", "route.eta"]);
+    expect(plain.shownIds).toEqual(["route.timeRemaining", "route.distanceRemaining", "route.eta"]);
   });
 
   it("passes altitude and the paused state through to the resolvers", () => {

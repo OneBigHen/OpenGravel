@@ -566,6 +566,9 @@ function firstBasemapLabelId(map: MapLibreMap): string | undefined {
 }
 
 /** Where the ride's lines go: above the basemap's roads, under its labels (PF-1). */
+/** Tiles kept per source beyond the ones on screen: enough to look back, or turn round. */
+const TILES_KEPT = 24;
+
 function routeLineAnchor(map: MapLibreMap): string | undefined {
   return routeLineAnchorId(map.getStyle?.()?.layers ?? []);
 }
@@ -3923,6 +3926,9 @@ export async function createMapLibreHost(
         attributionControl: options.basemap !== "empty" || drawingOfflineBasemap ? { compact: true } : false,
         // A rider's first pan must not fight an animation.
         fadeDuration: 0,
+        // Left to itself the map keeps five screens of tiles already ridden past, for every
+        // source: with photos and hills an iPhone page grew by 10 MB a second (2026-12-28).
+        maxTileCacheSize: TILES_KEPT,
         // `mapbox://` URLs become HTTPS API URLs with the public token; any
         // other host's request is left alone (OGV-D-265).
         ...(mapboxToken === null

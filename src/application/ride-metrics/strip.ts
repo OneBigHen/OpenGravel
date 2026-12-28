@@ -176,6 +176,13 @@ export function readoutPages(own: RideMetricSlots, mode: RideMetricMode, sources
   return [own, ...ready];
 }
 
+/** A phone that reports no height shows the time left in its place, so the strip never has a gap. */
+function withoutAltitude(ids: RideMetricSlots, mode: RideMetricMode, altitudeMeters: number | null): RideMetricSlots {
+  if (altitudeMeters !== null || mode !== "guided" || ids.includes("route.timeRemaining")) return ids;
+  const [first, second, third] = ids.map((id) => (id === "elevation.current" ? "route.timeRemaining" : id));
+  return [first!, second!, third!];
+}
+
 export function buildRideMetricStrip(input: RideMetricStripInput): RideMetricStripModel {
   const mode = rideMetricMode(input.navigation);
   const preferenceKey = preferenceKeyFor(mode);
@@ -186,7 +193,7 @@ export function buildRideMetricStrip(input: RideMetricStripInput): RideMetricStr
   const own = shownMetricIds(input.settings.uiPreferences[preferenceKey], mode, sources);
   const pages = readoutPages(own, mode, sources);
   const page = (input.page ?? 0) < pages.length ? input.page ?? 0 : 0;
-  const shownIds = pages[page]!;
+  const shownIds = withoutAltitude(pages[page]!, mode, input.navigation.position.altitudeMeters ?? null);
   const context = contextOf(input, mode);
   const slot = (index: number): RideMetricSlotView => {
     const reading = resolveRideMetric(shownIds[index]!, context);
@@ -209,7 +216,7 @@ export function buildRideMetricStrip(input: RideMetricStripInput): RideMetricStr
     shownIds,
     page,
     pages: pages.length,
-    preset: presetMatching(shownIds),
+    preset: presetMatching(pages[page]!),
     customizable: customizableNow(input.navigation, speed),
     overLimit: input.overLimit === true && shownIds.includes("speed.current"),
   };

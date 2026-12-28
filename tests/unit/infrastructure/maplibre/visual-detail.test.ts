@@ -22,7 +22,7 @@ describe("MapLibre visual detail", () => {
       tiles: [MAPTERHORN_TILES],
       encoding: "terrarium",
       tileSize: 256,
-      maxzoom: 16,
+      maxzoom: 14,
     });
   });
 
