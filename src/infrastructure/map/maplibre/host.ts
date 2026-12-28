@@ -207,7 +207,7 @@ import {
 import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } from "@/infrastructure/map/maplibre/ride-trees-layer";
 import { RIDE_ROOFS_LAYER_ID, createRideRoofsLayer, type RideRoofsLayer } from "./ride-roofs-layer";
 import { createRideRoofs, type RideRoofs, type RoofMap } from "./ride-roofs";
-import { NAMED_LAYER_IDS, NAMED_PLACES_LAYER_ID, namedPlaceImages, namedPlacesLayerSpecs, placeSourceOf } from "./named-places";
+import { NAMED_LAYER_IDS, NAMED_PLACES_LAYER_ID, NAMED_QUIET_IDS, OWN_PLACES_SOURCE_ID, namedPlaceImages, namedPlacesLayerSpecs, ownPlacesArea, ownPlacesSourceSpec, placeSourceOf, type OwnPlacesArea } from "./named-places";
 import { RIDE_SHADOWS_LAYER_ID, createRideShadows, type RideShadowsLayer } from "./ride-shadows-layer";
 import { releaseTilePhotos } from "./tile-photo-release";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
@@ -2379,12 +2379,31 @@ export async function createMapLibreHost(
     return latestScene?.wetSky === true;
   }
 
+  /** Where our own list of businesses reaches; asked for once a page, and without an answer the hosted map's names stay. */
+  let ownPlaces: OwnPlacesArea | null = null;
+  let ownPlacesAsked = false;
+  const ownPlacesUrl = (): string => `${window.location.origin}${assetUrl(options.assetBasePath, "/api/places/names")}`;
+  function askOwnPlaces(): void {
+    if (ownPlacesAsked) return;
+    ownPlacesAsked = true;
+    void (async () => {
+      try {
+        const answer = await fetch(ownPlacesUrl());
+        ownPlaces = answer.ok ? ownPlacesArea(await answer.json()) : null;
+        if (ownPlaces !== null && attempt?.styleReady) syncNamedPlaces(attempt.map, latestScene?.mode === "ride");
+      } catch {
+        // No signal: the next map that is made asks again.
+        ownPlacesAsked = false;
+      }
+    })();
+  }
   /** Which way the places are on this map now: beside a ride they stay under every road name. */
   let placesShown: { readonly map: MapLibreMap; readonly key: string } | null = null;
   /** Businesses and sights by name, in place of the basemap's own sparse grey ones. A hike has its own points. */
   function syncNamedPlaces(map: MapLibreMap, riding: boolean): void {
     const wanted = getActivityMode() !== "hike" && !drawingOfflineBasemap;
-    const key = `${wanted}|${riding}|${basemapLook}`;
+    if (wanted) askOwnPlaces();
+    const key = `${wanted}|${riding}|${basemapLook}|${ownPlaces?.join() ?? ""}`;
     if (placesShown?.map === map && placesShown.key === key && (map.getLayer(NAMED_PLACES_LAYER_ID) !== undefined) === wanted) return;
     try {
       const layers = map.getStyle?.()?.layers ?? [];
@@ -2395,7 +2414,10 @@ export async function createMapLibreHost(
       if (wanted) {
         for (const image of namedPlaceImages()) if (!map.hasImage(image.id)) map.addImage(image.id, image.data, image.options as PlacePillImage["options"]);
         const under = riding ? belowOverlay(map, standingAnchor(layers)) : places.basemapLayers[0];
-        for (const spec of namedPlacesLayerSpecs(places.source, fonts, basemapLook, riding)) map.addLayer(spec as unknown as MapLibreLayerSpec, under);
+        if (ownPlaces !== null && map.getSource(OWN_PLACES_SOURCE_ID) === undefined) {
+          map.addSource(OWN_PLACES_SOURCE_ID, ownPlacesSourceSpec(`${ownPlacesUrl()}/{z}/{x}/{y}`, ownPlaces) as never);
+        }
+        for (const spec of namedPlacesLayerSpecs(places.source, fonts, basemapLook, riding, ownPlaces)) map.addLayer(spec as unknown as MapLibreLayerSpec, under);
         // Close up a name is whole beside the planned line too; farther out the towns and shields along it matter more.
         if (!riding && map.getLayer(MAP_LAYER_IDS.routeArrow) !== undefined) {
           map.addLayer({ ...rideNameGapLayerSpec(MAP_SOURCE_IDS.routes, ROUTE_ARROW_IMAGE_ID), id: ROUTE_NAME_GAP_LAYER_ID, minzoom: 13 } as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeArrow);
@@ -2416,7 +2438,9 @@ export async function createMapLibreHost(
   let placesQuiet = false;
   function syncPlacesAtTurn(map: MapLibreMap, close: boolean): void {
     if (placesQuiet === close || map.getLayer(NAMED_PLACES_LAYER_ID) === undefined) return;
-    for (const property of ["text-opacity", "icon-opacity"]) map.setPaintProperty?.(NAMED_PLACES_LAYER_ID, property, close ? 0 : 1);
+    for (const id of NAMED_QUIET_IDS) if (map.getLayer(id) !== undefined) {
+      for (const property of ["text-opacity", "icon-opacity"]) map.setPaintProperty?.(id, property, close ? 0 : 1);
+    }
     placesQuiet = close;
   }
 

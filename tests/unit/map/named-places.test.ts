@@ -1,7 +1,7 @@
 import { validateStyleMin, featureFilter, expression } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 
-import { NAMED_GAS_LAYER_ID, NAMED_PLACES_LAYER_ID, NAMED_STOPS_LAYER_ID, namedPlaceImages, namedPlacesLayerSpecs, placeSourceOf } from "@/infrastructure/map/maplibre/named-places";
+import { NAMED_GAS_LAYER_ID, NAMED_LAYER_IDS, ownPlacesArea, NAMED_PLACES_LAYER_ID, NAMED_STOPS_LAYER_ID, namedPlaceImages, namedPlacesLayerSpecs, placeSourceOf } from "@/infrastructure/map/maplibre/named-places";
 
 interface Spec { readonly id: string; readonly filter: never; readonly layout: Record<string, unknown> }
 const specs = namedPlacesLayerSpecs("composite", ["DIN Pro Medium"], "map", true) as unknown as readonly Spec[];
@@ -57,6 +57,26 @@ describe("places by name", () => {
   it("gives the least known gas its room before the best known cafe, and falls back from an empty English name", () => {
     expect(Number(read("symbol-sort-key", { class: "motorist", maki: "fuel", filterrank: 5 }))).toBeLessThan(Number(read("symbol-sort-key", { class: "food_and_drink", maki: "cafe", filterrank: 0 })));
     expect(String(read("text-field", { name_en: "", name: "Joe's" }))).toBe("Joe's");
+  });
+
+  it("takes the businesses from our own list where it reaches, and everything else from the hosted map", () => {
+    const both = namedPlacesLayerSpecs("composite", ["DIN Pro Medium"], "map", false, [-81, 38, -73, 43]) as unknown as readonly (Spec & { readonly source: string })[];
+    expect(both.map(({ id }) => id)).toEqual([...NAMED_LAYER_IDS]);
+    expect(validateStyleMin({ version: 8, glyphs: "https://a.test/{fontstack}/{range}.pbf", sprite: "https://a.test/s", sources: { composite: { type: "vector", url: "https://a.test" }, "og-own-places": { type: "vector", tiles: ["https://a.test"] } }, layers: both as never })).toEqual([]);
+    const drawnFrom = (source: string, cls: string, lon: number): number => {
+      const tile = { z: 14, x: Math.floor(((lon + 180) / 360) * 2 ** 14), y: 6192, wrap: 0, key: "", isChildOf: () => false, overscaledZ: 14, equals: () => false, toString: () => "" };
+      const feature = { type: 1 as const, properties: { name: "A", class: cls, filterrank: 1 }, geometry: [[{ x: 4000, y: 4000 }]], extent: 8192 };
+      return both.filter((spec) => spec.source === source).filter((spec) => featureFilter(spec.filter, "layers[0].filter").filter({ zoom: 16 } as never, feature as never, tile as never)).length;
+    };
+    expect(drawnFrom("composite", "food_and_drink", -75.1)).toBe(0);
+    expect(drawnFrom("composite", "food_and_drink", -90)).toBe(1);
+    expect(drawnFrom("composite", "park_like", -75.1)).toBe(1);
+    expect(drawnFrom("og-own-places", "food_and_drink", -75.1)).toBe(1);
+  });
+
+  it("does not take an error page for an area", () => {
+    expect(ownPlacesArea({ bounds: [-81, 38, -73, 43] })).toEqual([-81, 38, -73, 43]);
+    for (const answer of [null, {}, { bounds: [1, 2] }, { bounds: ["a", 1, 2, 3] }]) expect(ownPlacesArea(answer)).toBeNull();
   });
 
   it("knows the hosted map's places, all of their layers, and leaves another map's alone", () => {

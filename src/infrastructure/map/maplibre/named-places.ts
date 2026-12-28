@@ -17,7 +17,24 @@ export const NAMED_GAS_LAYER_ID = "og-named-gas";
 /** Everything else: it steps back while a turn is close. */
 export const NAMED_PLACES_LAYER_ID = "og-named-places";
 /** In the order they are drawn; the last one gets its room first. */
-export const NAMED_LAYER_IDS = [NAMED_PLACES_LAYER_ID, NAMED_STOPS_LAYER_ID, NAMED_GAS_LAYER_ID] as const;
+const LAYER_ORDER = [NAMED_PLACES_LAYER_ID, NAMED_STOPS_LAYER_ID, NAMED_GAS_LAYER_ID] as const;
+/** The same three once more, from OpenGravel's own list of businesses. */
+const OWN = "-own";
+export const NAMED_LAYER_IDS: readonly string[] = LAYER_ORDER.flatMap((id) => [id, id + OWN]);
+/** The ones that step back at a turn. */
+export const NAMED_QUIET_IDS: readonly string[] = [NAMED_PLACES_LAYER_ID, NAMED_PLACES_LAYER_ID + OWN];
+export const OWN_PLACES_SOURCE_ID = "og-own-places";
+/** Where OpenGravel's own list knows the businesses. */
+export type OwnPlacesArea = readonly [west: number, south: number, east: number, north: number];
+export function ownPlacesArea(answer: unknown): OwnPlacesArea | null {
+  const bounds = (answer as { readonly bounds?: unknown } | null)?.bounds;
+  return Array.isArray(bounds) && bounds.length === 4 && bounds.every((edge) => typeof edge === "number" && Number.isFinite(edge)) ? (bounds as unknown as OwnPlacesArea) : null;
+}
+export function ownPlacesSourceSpec(tiles: string, area: OwnPlacesArea): Readonly<Record<string, unknown>> {
+  return { type: "vector", tiles: [tiles], bounds: [...area], minzoom: 12, maxzoom: 14, attribution: "© Overture Maps Foundation" };
+}
+/** What the own list is asked for. Inside its area the hosted map leaves these to it and keeps the rest: parks, sights, hospitals, schools. */
+const OWN_KINDS: readonly PlaceKind[] = ["gas", "food", "coffee", "bar", "lodging", "camp", "repair", "store"];
 /** The hosted map's own list of places; another basemap's list has other words and is left alone. */
 const PLACES = "poi_label";
 
@@ -125,19 +142,22 @@ export function placeSourceOf(layers: readonly { readonly id: string; readonly t
 /** An empty English name is no name. */
 const NAME = ["case", ["!=", ["coalesce", ["get", "name_en"], ""], ""], ["get", "name_en"], ["coalesce", ["get", "name"], ""]];
 
-export function namedPlacesLayerSpecs(source: string, fonts: readonly string[], look: BasemapLook, riding: boolean): readonly Readonly<Record<string, unknown>>[] {
+export function namedPlacesLayerSpecs(source: string, fonts: readonly string[], look: BasemapLook, riding: boolean, own: OwnPlacesArea | null = null): readonly Readonly<Record<string, unknown>>[] {
   const roadside = ["match", CLASS, ["food_and_drink", "food_and_drink_stores", "motorist", "lodging", "historic", "landmark"], true, false];
   const gas = ["==", byKind((kind) => (kind === "gas" ? 1 : 0)), 1];
   const stop = ["all", ["==", byKind((kind) => (STOPS.includes(kind) ? 1 : 0)), 1], ["<=", RANK, 4]];
-  const which: Readonly<Record<(typeof NAMED_LAYER_IDS)[number], unknown>> = {
+  const which: Readonly<Record<(typeof LAYER_ORDER)[number], unknown>> = {
     [NAMED_GAS_LAYER_ID]: gas,
     [NAMED_STOPS_LAYER_ID]: stop,
     [NAMED_PLACES_LAYER_ID]: ["all", ["!", gas], ["!", stop]],
   };
-  return NAMED_LAYER_IDS.map((id) => ({
-    id,
+  const [west, south, east, north] = own ?? [0, 0, 0, 0];
+  const area = { type: "Polygon", coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]] };
+  const leftToOwn = ["all", ["==", byKind((kind) => (OWN_KINDS.includes(kind) ? 1 : 0)), 1], ["within", area]];
+  return LAYER_ORDER.flatMap((id) => (own === null ? [{ id, mine: false }] : [{ id, mine: false }, { id, mine: true }])).map(({ id, mine }) => ({
+    id: mine ? id + OWN : id,
     type: "symbol",
-    source,
+    source: mine ? OWN_PLACES_SOURCE_ID : source,
     "source-layer": PLACES,
     minzoom: riding ? 13 : 12,
     filter: ["all",
@@ -147,6 +167,7 @@ export function namedPlacesLayerSpecs(source: string, fonts: readonly string[], 
       // The map thins these itself far out, so every stop a rider makes is let through; the rest waits for a closer look.
       ["<=", RANK, ["step", ["zoom"], ["case", roadside, 5, 2], 14, ["case", roadside, 5, 3], 15, 5]],
       which[id],
+      ...(own === null || mine ? [] : [["!", leftToOwn]]),
     ],
     layout: {
       "symbol-sort-key": ["+", ["*", RANKS, byKind((kind) => TURN[kind])], RANK],
