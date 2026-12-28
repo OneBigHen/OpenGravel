@@ -101,7 +101,7 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       filter: ["all", isPolygon, ["!=", ["get", "layerId"], "slope"]],
       paint: {
         "fill-color": colourByLayer(palette),
-        "fill-opacity": ["match", ["get", "layerId"], "weather", 0.16, 0.12],
+        "fill-opacity": ["match", ["get", "layerId"], "weather", 0.16, "storm-risk", 0.28, 0.12],
       },
     },
     {
@@ -234,7 +234,8 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       id: INFO_LAYER_IDS.pointSelected,
       type: "circle",
       source: INFO_SOURCE_ID,
-      filter: ["all", ["==", ["get", "selected"], true], ["!", ["in", ["get", "layerId"], ["literal", OWN_POINT_LAYERS]]]],
+      // Points only: a circle layer would put a ball on every corner of a tapped area.
+      filter: ["all", isPoint, ["==", ["get", "selected"], true], ["!", ["in", ["get", "layerId"], ["literal", OWN_POINT_LAYERS]]]],
       paint: {
         "circle-radius": 10,
         "circle-color": colourByLayer(palette),

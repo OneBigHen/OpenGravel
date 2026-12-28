@@ -171,14 +171,14 @@ export const MAP_LAYERS: readonly MapLayerDefinition[] = [
     id: "storm-risk", name: "Severe storm risk", category: "conditions", kind: "features",
     legend: "Green low, yellow, orange, red, then purple worst",
     source: "NOAA Storm Prediction Center",
-    caveat: "Today's forecast for wide areas of the US, not a warning for one road. No colour means no thunderstorms were forecast, not that none can form.",
+    caveat: "Today's forecast for wide areas of the US, not a warning for one road. No color means no thunderstorms were forecast, not that none can form.",
     minZoom: 4, color: "#c9a400", glyph: "⛈",
   },
   {
     id: "snow-depth", name: "Snow on the ground", category: "conditions", kind: "raster",
     legend: "Gray under 2 in, teal under 4, blue from 4, purple from 3 ft",
     source: "NOAA snow analysis",
-    caveat: "A daily estimate for squares about half a mile wide. No colour means less than half an inch was estimated, not that a road is clear or plowed, and it says nothing about ice.",
+    caveat: "A daily estimate for squares about half a mile wide. No color means less than half an inch was estimated, not that a road is clear or plowed, and it says nothing about ice.",
     minZoom: 4, color: "#397c96", glyph: "❄",
   },
   {
@@ -415,7 +415,7 @@ export const MAP_LAYERS: readonly MapLayerDefinition[] = [
   },
   {
     id: "geology", name: "Rock under the road", category: "access", kind: "raster",
-    legend: "Each colour is rock of one age and kind",
+    legend: "Each color is rock of one age and kind",
     source: "Macrostrat, from state and USGS geologic maps",
     caveat: "Bedrock from maps of mixed ages and detail. It is not the road surface. Hold a spot and ask What's here? for the rock's name and age.",
     minZoom: 4, color: "#7b4fa0", glyph: "◆",

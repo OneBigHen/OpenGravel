@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { INFO_LAYER_IDS, infoLayerSpecs } from "@/infrastructure/map/maplibre/info-layers";
+import { DEFAULT_MAP_PALETTE } from "@/infrastructure/map/maplibre/style";
 import { parseStormOutlook, riversProvider } from "@/server/map-layers/rivers-and-storms";
 import { clearRiverCache, flowLevel, riverName } from "@/server/rivers/gauges";
 
@@ -55,4 +57,9 @@ describe("severe storm risk", () => {
     expect(() => parseStormOutlook({}, NOW)).toThrow();
     expect(parseStormOutlook({ features: [] }, NOW)).toEqual([]);
   });
+});
+
+it("puts the tapped mark on points only, never on the corners of a tapped area", () => {
+  const spec = infoLayerSpecs(DEFAULT_MAP_PALETTE).find(({ id }) => id === INFO_LAYER_IDS.pointSelected);
+  expect(JSON.stringify(spec?.filter)).toContain('["==",["geometry-type"],"Point"]');
 });
