@@ -74,7 +74,7 @@ import { createHomeLocationStorage } from "@/infrastructure/storage/home-locatio
 import { unknownEvidence } from "@/domain/evidence/types";
 import { speedLimitAt } from "@/domain/route/types";
 import { createLocalStorageRideFocusPointer } from "@/infrastructure/storage/ride-focus-pointer";
-import { createLocalStorageFreeRideTelemetry } from "@/infrastructure/storage/free-ride-telemetry-storage";
+import { createLocalStorageFreeRideTelemetry, GUIDED_RIDE_TELEMETRY_STORAGE_KEY } from "@/infrastructure/storage/free-ride-telemetry-storage";
 import { createLocalStorageRiderSettings } from "@/infrastructure/storage/rider-settings-storage";
 import { createLocalStorageGarageStorage } from "@/infrastructure/storage/garage-storage";
 import { activeBike } from "@/application/garage/garage-model";
@@ -245,6 +245,7 @@ export function RideClient({
     });
     // Moving time and max speed for a Free Ride that records nothing, kept with the session across a reload.
     const freeRideTelemetry = createFreeRideTelemetry({ storage: createLocalStorageFreeRideTelemetry() });
+    const guidedRideTelemetry = createFreeRideTelemetry({ starts: "any-ride", storage: createLocalStorageFreeRideTelemetry(undefined, GUIDED_RIDE_TELEMETRY_STORAGE_KEY) });
     const { suggestionQuery, returnPlanner } = createClientFreeRideServices({
       rides,
       geometry,
@@ -308,6 +309,7 @@ export function RideClient({
       pointer,
       riderSettings,
       freeRideTelemetry,
+      guidedRideTelemetry,
       recording,
       saveBacktrack: (input) => saveBacktrack({ ...input, rides, geometry }),
       saveSuggestionLine: async (line) => (await geometry.put({ kind: "line", coordinates: [...line] }, { kind: "route" })).geometryRef,
@@ -440,6 +442,7 @@ export function RideClient({
             : nativeShellPositionSource() ?? createBrowserPositionSource()),
           onSessionFix: (fix, appliedState) => {
             freeRideTelemetry.accept(fix, appliedState);
+            guidedRideTelemetry.accept(fix, appliedState);
             safety.acceptFix({
               atMs: Date.parse(fix.observedAt),
               lat: fix.coordinate.lat,

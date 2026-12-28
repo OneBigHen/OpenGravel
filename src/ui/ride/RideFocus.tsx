@@ -105,6 +105,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import type { BasemapMode, MapHost, MapHostFactory, MapLoadStatus } from "@/application/map/map-host";
 import { roadReading, roadStat } from "@/application/ride-metrics/road-stat";
 import { useRideTerrain } from "./ride-terrain";
+import { bendMarks, bendsToMark } from "@/application/map/bends-on-road";
 import { turnOnRoad } from "@/application/map/turn-on-road";
 import type { MapIntent } from "@/application/map/types";
 import {
@@ -149,6 +150,7 @@ import { useNoSignalRide, type RidePackLookup } from "@/ui/ride/useNoSignalRide"
 import { RideNoSignalChip, RideNoSignalRows } from "@/ui/ride/RideNoSignal";
 import { RideMetricPicker } from "@/ui/ride/RideMetricPicker";
 import { RouteOutline } from "./RouteOutline";
+import { RideMarkPicker } from "@/ui/ride/RideMarkPicker";
 import { RideMetricStrip } from "@/ui/ride/RideMetricStrip";
 import { turnSize as turnSizeFor, type TurnSize } from "@/ui/ride/turn-size";
 import { RideMusicEntry } from "@/ui/ride/RideMusicEntry";
@@ -156,7 +158,7 @@ import { RideSafetyOverlay, RideSafetyPanel } from "@/ui/ride/RideSafetyPanel";
 import { EmergencyCard } from "@/ui/safety/EmergencyCard";
 import { readRoadsNear } from "@/application/safety/emergency-roads";
 import type { RideSafety } from "@/application/safety/ride-safety";
-import { RIDE_METRIC_PRESETS, RIDE_METRIC_REGISTRY } from "@/application/ride-metrics/registry";
+import { presetsFor, RIDE_METRIC_REGISTRY } from "@/application/ride-metrics/registry";
 import type { SpotifyPlayerPort } from "@/application/ride-session/ports/spotify-player";
 import type { StoreApi } from "zustand/vanilla";
 import { haversine } from "@/domain/geometry/analysis";
@@ -834,6 +836,12 @@ export function RideFocus({
   }, [availableRouteLine, onRoute, progressFraction, routeMeters, turnIndexes]);
   const nextTurn = useMemo(() => (nextTurnIndex === null ? null : turnOnRoad(availableRouteLine, nextTurnIndex, turnIndexes.find((index) => index > nextTurnIndex) ?? null)), [availableRouteLine, nextTurnIndex, turnIndexes]);
 
+  // Which bends are close, by name: their stripes are cut once a bend, not once a fix.
+  const marked = onRoute && ridingMeters !== null ? bendsToMark(routeBendList, ridingMeters) : [];
+  const markedKey = marked.map((bend) => bend.startMeters).join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const bendsShown = useMemo(() => bendMarks(availableRouteLine, marked), [availableRouteLine, markedKey]);
+
   const keptRoad = useKeptRoad(navigation?.plan.rideId ?? null, readKeptRoad);
   const scene = useMemo(
     () => {
@@ -861,13 +869,14 @@ export function RideFocus({
       return {
       ...projected,
       ...(nextTurn === null ? {} : { turn: nextTurn }),
+      ...(bendsShown.length === 0 ? {} : { bends: bendsShown }),
       roadSpans: keptRoad,
       routes: breadcrumbWaypoints === null || recordedLine.length < 2 || navigation?.recordingId === null ? projected.routes : [{ id: asRouteCandidateId("route_recording"), role: null, geometry: recordedLine, state: "travelled" as const }, ...projected.routes],
       // Optional like the rest of `MapScene`: a ride with nothing to show
       // along it stays exactly the scene it was before OGV#13.
       ...(rideInterest.scenePlaces.length === 0 ? {} : { places: rideInterest.scenePlaces }),
     }; },
-    [availableRouteLine, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, nextTurn, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
+    [availableRouteLine, bendsShown, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, nextTurn, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
   );
 
   const selectRideInterest = rideInterest.select;
@@ -2545,7 +2554,7 @@ export function RideFocus({
             <details className="og-ride__more og-ride__style" data-testid="ride-style">
               <summary className="og-ride__sheet-row">
                 <span className="og-ride__sheet-row-label">Screen</span>
-                <span className="og-ride__sheet-row-hint">Day or night, north up, 3D</span>
+                <span className="og-ride__sheet-row-hint">Day or night, your bike, 3D</span>
               </summary>
               <div className="og-ride__display" data-testid="ride-display" role="group" aria-label="Screen">
                 {DISPLAY_CHOICES.map((choice) => (
@@ -2574,6 +2583,7 @@ export function RideFocus({
                   <span className="og-ride__switch-knob" />
                 </span>
               </button>
+              <RideMarkPicker />
               <button
                 type="button"
                 className="og-ride__switch-row"
@@ -2759,7 +2769,7 @@ export function RideFocus({
           }}
           onPreset={(id): void => {
             if (store.getState().applyRideMetricPreset(id)) {
-              const preset = RIDE_METRIC_PRESETS.find((candidate) => candidate.id === id);
+              const preset = presetsFor(metrics.mode, metrics.sources).find((candidate) => candidate.id === id);
               setMetricAnnouncement(`Readouts set to ${preset?.label ?? "the preset"}.`);
             }
             closePicker();
@@ -2836,6 +2846,7 @@ export function RideFocus({
               model={metrics}
               slotRef={slotRef}
               onShowControls={toggleSheet}
+              onTurnPage={(step): void => store.getState().turnReadoutPage(step)}
               onChooseSlot={(index): void => {
                 // The picker takes the sheet's place unless a pause holds it.
                 setSheetOpen(false);

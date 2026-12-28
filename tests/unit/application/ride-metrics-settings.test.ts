@@ -65,12 +65,12 @@ describe("V2 → V3 migration", () => {
     expect(settings.units).toBe("metric");
     expect(settings.uiPreferences.rideMetrics.slice(0, 2)).toEqual(["speed.current", "route.eta"]);
     // The missing third slot comes from the guided defaults, not a repeat.
-    expect(settings.uiPreferences.rideMetrics[2]).toBe("route.distanceRemaining");
+    expect(settings.uiPreferences.rideMetrics[2]).toBe("elevation.current");
   });
 
   it("fills missing slots from the mode defaults", () => {
     const settings = parseRiderSettings(v2(["elevation"], []));
-    expect(settings.uiPreferences.rideMetrics).toEqual(["elevation.current", "speed.current", "route.distanceRemaining"]);
+    expect(settings.uiPreferences.rideMetrics).toEqual(["elevation.current", "route.distanceRemaining", "route.eta"]);
     expect(settings.uiPreferences.recordingMetrics).toEqual(defaultMetricSlots("recording"));
   });
 
@@ -118,7 +118,7 @@ describe("presets are derived, not persisted (§2.3)", () => {
 describe("normalizeMetricSlots", () => {
   it("never returns a repeated metric even when the fallback overlaps the choice", () => {
     const slots = normalizeMetricSlots(["route.timeRemaining"], defaultMetricSlots("guided"));
-    expect(slots).toEqual(["route.timeRemaining", "speed.current", "route.distanceRemaining"]);
+    expect(slots).toEqual(["route.timeRemaining", "elevation.current", "route.distanceRemaining"]);
   });
 });
 

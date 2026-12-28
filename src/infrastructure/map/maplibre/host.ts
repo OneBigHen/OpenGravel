@@ -183,6 +183,7 @@ import {
   RIDE_RELIEF_SOURCE_ID,
   rideBuildingPaint,
   rideLandPaint,
+  rideLaterPaint,
   rideNameGapLayerSpec,
   ridePhotoLayerSpec,
   ridePhotoSourceSpec,
@@ -2355,6 +2356,9 @@ export async function createMapLibreHost(
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) {
         map.setLayoutProperty?.(BUILDING_EXTRUSION_LAYER_ID, "visibility", "visible");
         for (const [property, value] of Object.entries(rideBuildingPaint(basemapLook, lighting.tone))) map.setPaintProperty?.(BUILDING_EXTRUSION_LAYER_ID, property, value);
+      }
+      if (map.getLayer(MAP_LAYER_IDS.routeLater) !== undefined) {
+        for (const [property, value] of Object.entries(rideLaterPaint(basemapLook))) map.setPaintProperty?.(MAP_LAYER_IDS.routeLater, property, value);
       }
       if (map.getLayer(MAP_LAYER_IDS.routeArrow) !== undefined) {
         map.addLayer(rideNameGapLayerSpec(MAP_SOURCE_IDS.routes, ROUTE_ARROW_IMAGE_ID) as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeArrow);

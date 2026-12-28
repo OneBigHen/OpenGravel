@@ -89,6 +89,12 @@ export interface FreeRideTelemetryOptions {
   readonly storage?: FreeRideTelemetryStoragePort | null;
   readonly nowMs?: () => number;
   readonly writeIntervalMs?: number;
+  /**
+   * What starts the fold: a Free Ride (the default), or any ride being ridden. A
+   * second fold of the second kind gives a guided ride its max speed and climb
+   * without making it look like a Free Ride to save.
+   */
+  readonly starts?: "free-ride" | "any-ride";
 }
 
 interface Loaded {
@@ -144,6 +150,7 @@ export function createFreeRideTelemetry(options: FreeRideTelemetryOptions = {}):
   }
 
   function freeRide(state: Pick<RideSessionState, "activity" | "resumeActivity">): boolean {
+    if (options.starts === "any-ride") return state.activity === "guided" || state.activity === "free" || state.activity === "paused";
     return state.activity === "free" || (state.activity === "paused" && state.resumeActivity === "free");
   }
 

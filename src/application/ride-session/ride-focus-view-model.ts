@@ -446,6 +446,10 @@ export interface RideFocusViewModelInput {
   readonly recordingTelemetry?: RecordingTelemetry | null;
   /** A Free Ride's live telemetry when it is not recording (§6, §11); absent means none. */
   readonly liveTelemetry?: RecordingTelemetry | null;
+  /** The same numbers for an unrecorded guided ride: readouts only. */
+  readonly guidedTelemetry?: RecordingTelemetry | null;
+  /** The page of readouts the strip was swiped to; 0 is the rider's own. */
+  readonly readoutPage?: number;
   /** The device-motion beta's lean reading (§ motion.lean); absent means no motion source is wired up. */
   readonly lean?: LeanMetricSnapshot | null;
   readonly recordingStatus?: RecordingControllerSnapshot["status"] | null;
@@ -1365,7 +1369,8 @@ export function buildRideFocusViewModel(
       telemetry: routeAnswer,
       recordingSummary: input.recordingSummary ?? null,
       recordingTelemetry: input.recordingTelemetry ?? null,
-      liveTelemetry: input.liveTelemetry ?? null,
+      liveTelemetry: input.liveTelemetry ?? input.guidedTelemetry ?? null,
+      page: input.readoutPage ?? 0,
       lean: input.lean ?? null,
       settings: input.riderSettings ?? createRiderSettings(),
       nowMs: Date.parse(now),

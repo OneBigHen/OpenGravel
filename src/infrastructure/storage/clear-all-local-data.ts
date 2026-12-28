@@ -14,7 +14,7 @@ import { RIDE_FOCUS_POINTER_KEY } from "@/infrastructure/storage/ride-focus-poin
 import { RIDE_PROGRESS_STORAGE_KEY } from "@/infrastructure/storage/ride-progress-storage";
 import { HOME_LOCATION_STORAGE_KEY } from "@/infrastructure/storage/home-location-storage";
 import { RIDER_SETTINGS_STORAGE_KEY } from "@/infrastructure/storage/rider-settings-storage";
-import { FREE_RIDE_TELEMETRY_STORAGE_KEY } from "@/infrastructure/storage/free-ride-telemetry-storage";
+import { FREE_RIDE_TELEMETRY_STORAGE_KEY, GUIDED_RIDE_TELEMETRY_STORAGE_KEY } from "@/infrastructure/storage/free-ride-telemetry-storage";
 import { invalidatePlaceMemoryCaches, PLACE_MEMORY_STORAGE_KEY } from "@/infrastructure/storage/place-memory-storage";
 import { LIVE_RIDER_NAME_STORAGE_KEY, LIVE_SESSION_STORAGE_KEY } from "@/application/live/storage-keys";
 
@@ -51,12 +51,16 @@ export const LOCAL_DATA_STORAGE_KEYS = [
   PLANNER_PLACES_PREFERENCE_KEY,
   RIDER_SETTINGS_STORAGE_KEY,
   FREE_RIDE_TELEMETRY_STORAGE_KEY,
+  GUIDED_RIDE_TELEMETRY_STORAGE_KEY,
+  "ogv.ride-mark.v1",
   // The rider's saved places and recents (names plus coordinates) and the
   // device choices a borrowed phone should not keep on their behalf.
   PLACE_MEMORY_STORAGE_KEY,
   APPEARANCE_STORAGE_KEY,
   APPEARANCE_SUN_STORAGE_KEY,
   NAV_SCREEN_STORAGE_KEY,
+  "ogv.ride-3d.v1",
+  "ogv.ride-3d.open",
   LIVE_ACTIVITY_STORAGE_KEY,
   FRONT_DOOR_ASK_STORAGE_KEY,
   FRONT_DOOR_CAMERAS_STORAGE_KEY,

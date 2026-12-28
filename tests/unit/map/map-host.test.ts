@@ -33,7 +33,9 @@ import {
 import { resolveIntent } from "@/infrastructure/map/maplibre/host";
 import { fingerprintScene, planSceneSync } from "@/infrastructure/map/maplibre/scene-diff";
 import {
+  BEND_INK,
   DEFAULT_MAP_PALETTE,
+  TURN_INK,
   HIT_LAYER_IDS,
   MAP_LAYER_IDS,
   MAP_SOURCE_IDS,
@@ -847,8 +849,8 @@ describe("the cartography table", () => {
 
     for (const layer of routeLayers(palette)) {
       const colour = layer.paint?.["line-color"];
-      // "#68716f" is the ridden road's fixed grey (PF-7), not a palette colour.
-      if (typeof colour === "string" && colour.startsWith("#") && colour !== "#68716f") {
+      // "#68716f" is the ridden road's fixed grey (PF-7); the turn arrow is ink and white in both looks.
+      if (typeof colour === "string" && colour.startsWith("#") && !["#68716f", TURN_INK.edge, TURN_INK.fill, BEND_INK].includes(colour)) {
         expect(Object.values(palette)).toContain(colour);
       }
     }

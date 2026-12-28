@@ -31,15 +31,15 @@ export function rideReliefSourceSpec(): Readonly<Record<string, unknown>> {
 /** The heights written along a hill's lines: true, and nothing a rider reads at 50 mph. */
 export const QUIET_ON_RIDE: readonly string[] = ["contour-label"];
 
-interface LandInk { readonly land: string; readonly forest: string; readonly meadow: string }
+interface LandInk { readonly land: string; readonly forest: string; readonly meadow: string; readonly road: string }
 
 /** The ground itself, by the hour: fresh by day, warm late, blue at dusk, and at night dark but never black. */
 const LAND: Readonly<Record<"night" | SunTone, LandInk>> = {
-  day: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe" },
-  unknown: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe" },
-  golden: { land: "#efe3ca", forest: "#b9c598", meadow: "#dcd9ab" },
-  dusk: { land: "#c9c8cb", forest: "#8fa598", meadow: "#b2bab0" },
-  night: { land: "#18242a", forest: "#1b3a33", meadow: "#1c302e" },
+  day: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#dedacb" },
+  unknown: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#dedacb" },
+  golden: { land: "#efe3ca", forest: "#b9c598", meadow: "#dcd9ab", road: "#e2d3b6" },
+  dusk: { land: "#c9c8cb", forest: "#8fa598", meadow: "#b2bab0", road: "#b9b8bd" },
+  night: { land: "#18242a", forest: "#1b3a33", meadow: "#1c302e", road: "#626f76" },
 };
 
 export interface LandPaint { readonly id: string; readonly property: string; readonly value: unknown }
@@ -52,6 +52,10 @@ export function rideLandPaint(layers: readonly { readonly id: string; readonly t
     if (type === "background" && !id.startsWith("ogv-")) return [{ id, property: "background-color", value: ink.land }];
     if (id === "landcover" || id === "landuse") return [{ id, property: "fill-color", value: cover }];
     if (id === "landcover_wood" || id === "national-park") return [{ id, property: "fill-color", value: ink.forest }];
+    // The photo shows every parking aisle already; drawn white they outshone the road being ridden.
+    if (/^(road|bridge)-minor/.test(id)) return [{ id, property: "line-opacity", value: ["match", ["get", "class"], "service", 0, 0.85] }];
+    if (/^(road|bridge)-(path|steps|pedestrian)/.test(id) && type === "line") return [{ id, property: "line-opacity", value: 0 }];
+    if (look !== "night" && /^(road|bridge)-(street|street-low|minor-link|secondary-tertiary|primary)$/.test(id)) return [{ id, property: "line-color", value: ink.road }];
     if (id === "contour-line") return [{ id, property: "line-opacity", value: 0.14 }];
     return [];
   });
@@ -61,9 +65,9 @@ interface ReliefInk { readonly shadow: string; readonly light: string }
 
 /** The sunny and the shaded side of a hill, by the hour the map is lit in. */
 const RELIEF: Readonly<Record<"night" | SunTone, ReliefInk>> = {
-  day: { shadow: "rgba(74, 62, 48, 0.62)", light: "rgba(255, 253, 244, 0.4)" },
-  unknown: { shadow: "rgba(74, 62, 48, 0.62)", light: "rgba(255, 253, 244, 0.4)" },
-  golden: { shadow: "rgba(82, 56, 58, 0.66)", light: "rgba(255, 214, 140, 0.6)" },
+  day: { shadow: "rgba(40, 58, 66, 0.55)", light: "rgba(255, 253, 244, 0.4)" },
+  unknown: { shadow: "rgba(40, 58, 66, 0.55)", light: "rgba(255, 253, 244, 0.4)" },
+  golden: { shadow: "rgba(46, 52, 72, 0.6)", light: "rgba(255, 214, 140, 0.6)" },
   dusk: { shadow: "rgba(58, 52, 74, 0.68)", light: "rgba(255, 214, 190, 0.6)" },
   night: { shadow: "rgba(2, 6, 9, 0.85)", light: "rgba(118, 158, 170, 0.34)" },
 };
@@ -79,7 +83,7 @@ export function rideReliefLayerSpec(look: BasemapLook, tone: SunTone): Readonly<
       "hillshade-method": "igor",
       "hillshade-illumination-anchor": "viewport",
       "hillshade-illumination-direction": 320,
-      "hillshade-exaggeration": 0.85,
+      "hillshade-exaggeration": 0.62,
       "hillshade-shadow-color": ink.shadow,
       "hillshade-highlight-color": ink.light,
     },
@@ -103,7 +107,7 @@ const PHOTO: Readonly<Record<"night" | SunTone, Readonly<Record<string, number>>
   unknown: { "raster-opacity": 0.86, "raster-saturation": -0.12, "raster-contrast": -0.08, "raster-brightness-min": 0.1, "raster-brightness-max": 1 },
   golden: { "raster-opacity": 0.8, "raster-saturation": 0, "raster-contrast": 0.05, "raster-brightness-min": 0.04, "raster-brightness-max": 0.92, "raster-hue-rotate": -12 },
   dusk: { "raster-opacity": 0.75, "raster-saturation": -0.35, "raster-contrast": 0, "raster-brightness-min": 0.02, "raster-brightness-max": 0.66, "raster-hue-rotate": 14 },
-  night: { "raster-opacity": 0.72, "raster-saturation": -0.45, "raster-contrast": 0.12, "raster-brightness-min": 0, "raster-brightness-max": 0.34, "raster-hue-rotate": 24 },
+  night: { "raster-opacity": 0.72, "raster-saturation": -0.45, "raster-contrast": 0.12, "raster-brightness-min": 0, "raster-brightness-max": 0.42, "raster-hue-rotate": 24 },
 };
 
 export function ridePhotoLayerSpec(look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
@@ -126,6 +130,11 @@ export function rideNameGapLayerSpec(source: string, image: string): Readonly<Re
     layout: { "symbol-placement": "line", "symbol-spacing": 22, "icon-image": image, "icon-allow-overlap": true, "icon-ignore-placement": false, "icon-padding": 4 },
     paint: { "icon-opacity": 0 },
   };
+}
+
+/** The way on after the stretch being ridden: over a photo the planner's pale line looks like the ride ends. */
+export function rideLaterPaint(look: BasemapLook): Readonly<Record<string, unknown>> {
+  return { "line-color": look === "night" ? "#9a84bd" : "#8d6cb0", "line-width": ["interpolate", ["linear"], ["zoom"], 15, 7, 16, 9, 17, 11] };
 }
 
 /** Standing buildings over the photo: pale stone, so they read as buildings and not as holes in it. */

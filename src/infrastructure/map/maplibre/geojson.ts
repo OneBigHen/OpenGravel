@@ -720,20 +720,22 @@ export function changedSpanFeatureCollection(scene: MapScene): GeoJsonFeatureCol
   };
 }
 
-/** The next turn's arrow: its shaft along the road, and its head at the far end, turned the way out. */
+/** The next turn's arrow (its shaft along the road, its head turned the way out) and the edges of the bends ahead. */
 export function turnFeatureCollection(scene: MapScene): GeoJsonFeatureCollection {
+  const features: GeoJsonFeature[] = (scene.bends ?? []).filter((bend) => isDrawableLine(bend.geometry)).map((bend, index) => ({
+    type: "Feature", id: 2 + index, properties: { id: "bend", side: bend.outside === "left" ? -1 : 1, hairpin: bend.hairpin }, geometry: { type: "LineString", coordinates: line(bend.geometry) },
+  }));
   const turn = scene.turn ?? null;
   const end = turn?.[turn.length - 1];
-  if (turn === null || end === undefined || !isDrawableLine(turn)) return EMPTY;
-  // Over the last few metres, not the last pair of points: those may be a hand's width apart.
-  const from = [...turn].reverse().find((point) => haversine(point, end) >= 8) ?? turn[0]!;
-  return {
-    type: "FeatureCollection",
-    features: [
+  if (turn !== null && end !== undefined && isDrawableLine(turn)) {
+    // Over the last few metres, not the last pair of points: those may be a hand's width apart.
+    const from = [...turn].reverse().find((point) => haversine(point, end) >= 8) ?? turn[0]!;
+    features.push(
       { type: "Feature", id: 0, properties: { id: "turn" }, geometry: { type: "LineString", coordinates: line(turn) } },
       { type: "Feature", id: 1, properties: { id: "turn-head", bearing: bearingBetween(from, end) }, geometry: { type: "Point", coordinates: position(end) } },
-    ],
-  };
+    );
+  }
+  return features.length === 0 ? EMPTY : { type: "FeatureCollection", features };
 }
 
 /** The elevation-profile scrub marker, or nothing (UX rework phase 3). */

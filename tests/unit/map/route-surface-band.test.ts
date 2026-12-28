@@ -268,7 +268,7 @@ describe("the direction arrows", () => {
       "icon-size": 1,
       "icon-image": ROUTE_ARROW_IMAGE_ID,
       "icon-ignore-placement": true,
-      "icon-allow-overlap": true,
+      "icon-allow-overlap": false,
       "symbol-sort-key": 0,
     });
   });

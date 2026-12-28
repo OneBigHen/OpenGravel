@@ -571,8 +571,8 @@ describe("MapLibreHost — the real host against a fake renderer", () => {
 
     // Eight pill images, the two time tags, the rider's heading arrow, the three ride pins, the
     // route's direction arrow (05 §11), four wind strength bands
-    // (map-experience wave 3), plus six font-independent search pins.
-    expect(map.images.size).toBe(25);
+    // (map-experience wave 3), six font-independent search pins and the turn arrow's head.
+    expect(map.images.size).toBe(26);
     expect(map.layers.has(MAP_LAYER_IDS.placePill)).toBe(true);
     expect(map.layers.has(MAP_LAYER_IDS.placeSelected)).toBe(true);
     expect(map.layers.has(MAP_LAYER_IDS.riderHeading)).toBe(true);
@@ -582,7 +582,7 @@ describe("MapLibreHost — the real host against a fake renderer", () => {
     map.fire("style.load");
 
     expect(fake.state.imageAdds).toHaveLength(firstImageAdds * 2);
-    expect(map.images.size).toBe(25);
+    expect(map.images.size).toBe(26);
     expect(map.layers.has(MAP_LAYER_IDS.placePill)).toBe(true);
     host.dispose();
   });

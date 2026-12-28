@@ -434,6 +434,13 @@ export function isDraggablePointRef(ref: MapObjectRef | null): boolean {
 }
 
 /** Everything `buildMapScene` projects (02 §17). */
+/** One tight bend on the ride's own line. */
+export interface MapBendMark {
+  readonly geometry: readonly Coordinate[];
+  readonly outside: "left" | "right";
+  readonly hairpin: boolean;
+}
+
 export interface MapScene {
   readonly mode: MapMode;
   readonly routes: readonly RouteScene[];
@@ -482,6 +489,8 @@ export interface MapScene {
   readonly scrubMarker?: Coordinate | null;
   /** The next turn's own stretch of road, drawn as an arrow through the junction while riding. */
   readonly turn?: readonly Coordinate[] | null;
+  /** The tight bends just ahead, each marked along its outside edge while riding. */
+  readonly bends?: readonly MapBendMark[];
   /**
    * The rider is comparing rides in the sheet (PF-8): the other choices draw at
    * full strength instead of their quiet look. Presentation only.

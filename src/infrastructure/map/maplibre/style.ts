@@ -181,6 +181,9 @@ export const MAP_LAYER_IDS = {
   routeArrow: "ogv-route-arrow",
   routeLabel: "ogv-route-label",
   routeSunsetMarker: "ogv-route-sunset-marker",
+  bendEdge: "ogv-bend-edge",
+  bendHairpin: "ogv-bend-hairpin",
+  turnGap: "ogv-turn-gap",
   turnEdge: "ogv-turn-edge",
   turnShaft: "ogv-turn-shaft",
   turnHead: "ogv-turn-head",
@@ -278,6 +281,8 @@ function equals(key: string, value: string | boolean): unknown {
 
 /** Road paint: the same white and dark edge in both looks, like the marking it stands for. */
 export const TURN_INK = { fill: "#fffdf8", edge: "#1b1226" } as const;
+/** Copper, like nothing else on the map: the outside edge of a tight bend. */
+export const BEND_INK = "#e8894a";
 export const TURN_HEAD_IMAGE_ID = "ogv-turn-head";
 
 const LINE_LAYOUT = { "line-join": "round", "line-cap": "round" } as const;
@@ -624,7 +629,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       },
     },
     // Drawn with the line, under every sign on it: hills lay one run of lines at a time over the ground.
-    ...turnLayers().slice(0, 2),
+    ...turnLayers().slice(0, 4),
     {
       // Which way to go, without opening anything: chevrons laid along the
       // selected line by MapLibre's own line placement, so they follow a bend
@@ -643,7 +648,8 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         // Line placement lays the image's own left-to-right along the line, and
         // this image points up: a quarter turn makes it point the way you ride.
         "icon-rotate": 90,
-        "icon-allow-overlap": true,
+        // They give way to the turn's own arrow (`turnGap`), and to nothing they stand on themselves.
+        "icon-allow-overlap": false,
         "icon-ignore-placement": true,
         "symbol-sort-key": 0,
       },
@@ -1241,7 +1247,7 @@ export function overlayLayers(palette: MapPalette): readonly MapLayerSpec[] {
     ...roadSpanLayers(palette),
     ...roadSpanPreviewLayers(palette),
     ...withKept(routeLayers(palette), keptStretchLayers(palette)),
-    ...turnLayers().slice(2),
+    ...turnLayers().slice(4),
     ...changedSpanLayers(palette),
     ...pointLayers(palette),
     ...riderPositionLayers(palette),
@@ -1258,13 +1264,24 @@ const TURN_ZOOM = 14.6;
  */
 export function turnLayers(): readonly MapLayerSpec[] {
   const width = (stops: readonly [number, number, number]): unknown => ["interpolate", ["linear"], ["zoom"], 15, stops[0], 16, stops[1], 17, stops[2]];
-  const shaft = ["==", ["geometry-type"], "LineString"];
+  const shaft = equals("id", "turn");
+  /** Beside the ride line, on the outside of the bend: past its edge by `gap` points. */
+  const beside = (gap: number): unknown => width3((stop) => ["*", ["get", "side"], stop + gap]);
+  const width3 = (of: (half: number) => unknown): unknown => ["interpolate", ["linear"], ["zoom"], 15, of(8), 16, of(10.5), 17, of(12)];
+  const flat = { "line-join": "round", "line-cap": "butt" } as const;
   return [
+    { id: MAP_LAYER_IDS.bendEdge, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: equals("id", "bend"), layout: flat,
+      paint: { "line-color": BEND_INK, "line-width": width([7, 9, 10]), "line-offset": beside(4.5) } },
+    { id: MAP_LAYER_IDS.bendHairpin, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: ["all", equals("id", "bend"), equals("hairpin", true)], layout: flat,
+      paint: { "line-color": BEND_INK, "line-width": width([4, 5, 6]), "line-offset": beside(14) } },
     { id: MAP_LAYER_IDS.turnEdge, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: shaft, layout: LINE_LAYOUT,
       paint: { "line-color": TURN_INK.edge, "line-width": width([9, 13, 16]) } },
     { id: MAP_LAYER_IDS.turnShaft, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: shaft, layout: LINE_LAYOUT,
       paint: { "line-color": TURN_INK.fill, "line-width": width([5, 8, 10]) } },
-    { id: MAP_LAYER_IDS.turnHead, type: "symbol", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: ["==", ["geometry-type"], "Point"],
+    { id: MAP_LAYER_IDS.turnGap, type: "symbol", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: shaft,
+      layout: { "symbol-placement": "line", "symbol-spacing": 14, "icon-image": ROUTE_ARROW_IMAGE_ID, "icon-allow-overlap": true, "icon-ignore-placement": false, "icon-padding": 0 },
+      paint: { "icon-opacity": 0 } },
+    { id: MAP_LAYER_IDS.turnHead, type: "symbol", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: equals("id", "turn-head"),
       layout: {
         "icon-image": TURN_HEAD_IMAGE_ID, "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "map",
         "icon-size": width([0.62, 0.86, 1.05]), "icon-allow-overlap": true, "icon-ignore-placement": true,

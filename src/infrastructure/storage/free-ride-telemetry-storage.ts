@@ -24,6 +24,9 @@ import { parseRecordingTelemetryState } from "@/domain/recording/telemetry";
 
 export const FREE_RIDE_TELEMETRY_STORAGE_KEY = "opengravel.vnext.free-ride-telemetry";
 
+/** The same for a guided ride's own numbers. */
+export const GUIDED_RIDE_TELEMETRY_STORAGE_KEY = "opengravel.vnext.guided-ride-telemetry";
+
 export interface FreeRideTelemetryStorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -40,11 +43,12 @@ function defaultStorage(): FreeRideTelemetryStorageLike | null {
 
 export function createLocalStorageFreeRideTelemetry(
   storage: FreeRideTelemetryStorageLike | null = defaultStorage(),
+  key: string = FREE_RIDE_TELEMETRY_STORAGE_KEY,
 ): FreeRideTelemetryStoragePort {
   return {
     read(sessionId) {
       try {
-        const raw = storage?.getItem(FREE_RIDE_TELEMETRY_STORAGE_KEY);
+        const raw = storage?.getItem(key);
         if (raw === null || raw === undefined) return null;
         const entry: unknown = JSON.parse(raw);
         if (typeof entry !== "object" || entry === null) return null;
@@ -58,7 +62,7 @@ export function createLocalStorageFreeRideTelemetry(
     write(sessionId, state) {
       if (storage === null) return false;
       try {
-        storage.setItem(FREE_RIDE_TELEMETRY_STORAGE_KEY, JSON.stringify({ version: 1, sessionId, state }));
+        storage.setItem(key, JSON.stringify({ version: 1, sessionId, state }));
         return true;
       } catch {
         return false;
@@ -66,7 +70,7 @@ export function createLocalStorageFreeRideTelemetry(
     },
     clear() {
       try {
-        storage?.removeItem(FREE_RIDE_TELEMETRY_STORAGE_KEY);
+        storage?.removeItem(key);
       } catch {
         // Best effort: a leftover entry names a session that is over and is never read for another.
       }

@@ -117,7 +117,7 @@ import {
   type RiderSettings,
   type RiderSettingsStoragePort,
 } from "@/application/ride-metrics/rider-settings";
-import { MOVING_SPEED_MPS, RIDE_METRIC_PRESETS, metricAvailable, type RideMetricId, type RideMetricPresetId } from "@/application/ride-metrics/registry";
+import { MOVING_SPEED_MPS, presetsFor, metricAvailable, type RideMetricId, type RideMetricPresetId } from "@/application/ride-metrics/registry";
 import { storedAfterChoice } from "@/application/ride-metrics/strip";
 import type { RideInterestFilter } from "@/application/ride-interest";
 import type { MotionPort } from "@/application/ride-session/ports/motion-port";
@@ -289,6 +289,8 @@ export interface RideFocusStoreState {
   /** `true` while the stop confirmation is open (08 §2 "stop/exit ride"). */
   readonly stopConfirm: boolean;
   readonly canSaveFreeRideSummary: boolean;
+  /** Which page of readouts the strip was swiped to; 0 is the rider's own three. */
+  readonly readoutPage: number;
   readonly recordingCleanupPending: boolean;
   readonly recordingToggleBusy: boolean;
   readonly savedSummaryRideId: RideId | null;
@@ -441,6 +443,8 @@ export interface RideFocusStoreActions {
    * strip says the rider may customize now, so a moving rider cannot change it.
    */
   setRideMetric(index: number, id: RideMetricId): boolean;
+  /** Swipes the strip to the next page of readouts, or the one before. The rider's own three are the first page. */
+  turnReadoutPage(step: 1 | -1): void;
   /** Puts a preset's three metrics in the strip and saves them (§2.3). */
   applyRideMetricPreset(id: RideMetricPresetId): boolean;
   /** The ride sheet's along-route interest filter (OGV#13 §3): saved per device. */
@@ -547,6 +551,8 @@ export interface RideFocusStoreOptions {
    * hides, and drops it when the ride ends. Absent: Free Ride offers none.
    */
   readonly freeRideTelemetry?: FreeRideTelemetry;
+  /** The same numbers for a guided ride, for its readouts only. */
+  readonly guidedRideTelemetry?: FreeRideTelemetry;
   readonly saveSuggestionLine?: (line: readonly Coordinate[]) => Promise<GeometryRef>;
   readonly saveFreeRideSummary?: (input: {
     readonly state: RideSessionState;
@@ -626,6 +632,7 @@ export function createRideFocusStore(
     telemetry,
     riderSettings: riderSettingsStorage,
     freeRideTelemetry,
+    guidedRideTelemetry,
     motion: createMotion,
     routeWarnings = (): readonly RouteWarning[] => [],
     setInterval: schedule = (handler, ms): number =>
@@ -704,6 +711,7 @@ export function createRideFocusStore(
   /** The session whose Free Ride telemetry was dropped at its end, so it is dropped once. */
   let liveTelemetryEndedFor: string | null = null;
   /** That session's final numbers, for the finish summary. */
+  let guidedTelemetryEndedFor: string | null = null;
   let endedLiveTelemetry: RecordingTelemetry | null = null;
   let detachPageListeners: (() => void) | null = null;
   let unwatchRiderReports: (() => void) | null = null;
@@ -722,6 +730,7 @@ export function createRideFocusStore(
   function flushLiveTelemetry(): void {
     try {
       freeRideTelemetry?.flush();
+      guidedRideTelemetry?.flush();
     } catch {
       // Live-only for this page.
     }
@@ -764,6 +773,20 @@ export function createRideFocusStore(
         return endedLiveTelemetry;
       }
       return freeRideTelemetry.snapshot(state);
+    } catch {
+      return null;
+    }
+  }
+
+  /** The numbers behind a guided ride's readouts: this ride's own, or the Free Ride's it grew out of. */
+  function guidedTelemetryFor(state: RideSessionState | null): RecordingTelemetry | null {
+    if (guidedRideTelemetry === undefined || state === null) return null;
+    try {
+      if (state.activity === "completed") {
+        if (guidedTelemetryEndedFor !== state.sessionId) { guidedTelemetryEndedFor = state.sessionId; guidedRideTelemetry.end(); }
+        return null;
+      }
+      return guidedRideTelemetry.snapshot(state);
     } catch {
       return null;
     }
@@ -1165,6 +1188,7 @@ export function createRideFocusStore(
               recordingSummary: recordingSnapshot?.summary ?? null,
               recordingTelemetry: recordingSnapshot?.telemetry ?? null,
               liveTelemetry,
+              guidedTelemetry: liveTelemetry ?? guidedTelemetryFor(state),
               lean: leanSnapshot(),
               recordingStatus: recordingSnapshot?.status ?? null,
               bufferedRecordingPointCount: recordingSnapshot?.bufferedPointCount ?? 0,
@@ -1175,6 +1199,7 @@ export function createRideFocusStore(
               routeWarnings: routeWarnings(),
               mapReady: current.mapReady,
               riderSettings: current.riderSettings,
+              readoutPage: current.readoutPage,
               suggestions: state?.suggestions ?? "off",
               surfaceRuns,
             });
@@ -2393,6 +2418,7 @@ export function createRideFocusStore(
       cameraExtent: null,
       stopConfirm: false,
       canSaveFreeRideSummary: false,
+      readoutPage: 0,
       recordingCleanupPending: false,
       recordingToggleBusy: false,
       savedSummaryRideId: null,
@@ -2413,17 +2439,27 @@ export function createRideFocusStore(
         if (index < 0 || index >= strip.shownIds.length) return false;
         const current = get().riderSettings;
         const stored = current.uiPreferences[strip.preferenceKey];
-        saveRiderSettings(withMetricSlots(current, strip.preferenceKey, storedAfterChoice(stored, strip.shownIds, index, id)));
+        // Changed on a swiped-to page, the three on screen become the rider's own.
+        const from = get().readoutPage === 0 ? stored : strip.shownIds;
+        set({ readoutPage: 0 });
+        saveRiderSettings(withMetricSlots(current, strip.preferenceKey, storedAfterChoice(from, strip.shownIds, index, id)));
         // From this same tap: iOS motion permission requires the gesture's own call stack.
         primeMotionIfChosen([id]);
         return true;
       },
 
+      turnReadoutPage(step: 1 | -1): void {
+        const pages = get().viewModel?.metrics.pages ?? 1;
+        set({ readoutPage: (get().readoutPage + step + pages) % pages });
+        refresh();
+      },
+
       applyRideMetricPreset(id: RideMetricPresetId): boolean {
         const strip = get().viewModel?.metrics ?? null;
-        const preset = RIDE_METRIC_PRESETS.find((candidate) => candidate.id === id) ?? null;
-        if (strip === null || preset === null || !strip.customizable) return false;
-        if (!preset.slots.every((metric) => metricAvailable(metric, strip.mode, strip.sources))) return false;
+        if (strip === null || !strip.customizable) return false;
+        const preset = presetsFor(strip.mode, strip.sources).find((candidate) => candidate.id === id);
+        if (preset === undefined) return false;
+        set({ readoutPage: 0 });
         saveRiderSettings(withMetricSlots(get().riderSettings, strip.preferenceKey, preset.slots));
         primeMotionIfChosen(preset.slots);
         return true;

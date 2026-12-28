@@ -29,7 +29,7 @@ describe("POST /api/ride-ahead", () => {
     const { body } = await ask({ points: POINTS });
     expect(body.sky).toEqual([{ inSeconds: 0, tempF: 40, rainMm: 0, snow: false, thunder: false, gustMph: 20 }, { inSeconds: 2700, tempF: 40, rainMm: 0.5, snow: false, thunder: false, gustMph: 20 }]);
     expect(body.road).toMatchObject({ tempF: 32.2, inSeconds: 0, dry: false });
-    expect(body.warnings).toEqual([{ event: "Winter Storm Warning", inSeconds: 0 }, { event: "Winter Storm Warning", inSeconds: 2700 }]);
+    expect(body.warnings).toEqual([{ event: "Winter Storm Warning", inSeconds: 0, place: "Garrett" }, { event: "Winter Storm Warning", inSeconds: 2700, place: "Garrett" }]);
   });
 
   it("asks for about where the rider is, not exactly", async () => {

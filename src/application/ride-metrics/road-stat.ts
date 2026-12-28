@@ -6,9 +6,8 @@
  * 1. just out of a bend: how far the bike had to lean for it, worked out from the
  *    speed and the bend's radius. It is shown after the bend, never in it, and it
  *    is called an estimate because nothing on the bike measured it;
- * 2. bends coming in the next mile;
- * 3. how far to where the bends begin;
- * 4. how high the rider is.
+ * 2. how far to where the bends begin;
+ * 3. how high the rider is.
  *
  * With nothing known the slot is not drawn.
  */
@@ -19,7 +18,7 @@ import type { Bend } from "@/application/ride-session/curves-ahead";
 import type { RideMetricReading, UnitPreference } from "./registry";
 
 export interface RoadStat {
-  readonly kind: "lean" | "bends" | "to-bends" | "elevation";
+  readonly kind: "lean" | "to-bends" | "elevation";
   readonly value: string;
   readonly unit: string | null;
   readonly caption: string;
@@ -60,8 +59,6 @@ export function roadStat({ bends, alongMeters, ridden, altitudeMeters, units }: 
     const lean = ridden !== null && past >= 0 && past <= LEAN_SHOWN_METERS ? leanFor(ridden.bend.radiusMeters, ridden.speedMps) : null;
     if (lean !== null) return { kind: "lean", value: `${lean}°`, unit: null, caption: "Lean, est.", spoken: `About ${lean} degrees of lean in the last bend, estimated` };
     const ahead = bends.filter((bend) => bend.startMeters > alongMeters && bend.startMeters <= alongMeters + LOOK_AHEAD_METERS);
-    const soon = ahead.filter((bend) => bend.startMeters <= alongMeters + METERS_PER_MILE).length;
-    if (soon >= BENDS_WORTH) return { kind: "bends", value: String(soon), unit: "bends", caption: "Next mile", spoken: `${soon} tight bends in the next mile` };
     const first = ahead.find((bend, index) => (ahead[index + BENDS_WORTH - 1]?.startMeters ?? Infinity) <= bend.startMeters + METERS_PER_MILE);
     if (first !== undefined) {
       const away = Math.max(0.1, (first.startMeters - alongMeters) / longMeters);

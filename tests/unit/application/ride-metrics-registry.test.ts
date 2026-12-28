@@ -75,10 +75,11 @@ describe("the registry", () => {
     expect(Object.keys(RIDE_METRIC_REGISTRY)).toHaveLength(RIDE_METRIC_IDS.length);
   });
 
-  it("builds only already-credible metrics through slice C (no Smart, route-ahead, grade or tilt/lateral-G)", () => {
+  it("builds only already-credible metrics through slice C (no route-ahead, grade or tilt/lateral-G)", () => {
     const live = RIDE_METRIC_IDS.filter((id) => RIDE_METRIC_REGISTRY[id].availability === "live");
     expect(live.sort()).toEqual([
       "context.daylightRemaining",
+      "context.smart",
       "distance.recorded",
       "elevation.current",
       "elevation.gain",
@@ -105,7 +106,7 @@ describe("the registry", () => {
   });
 
   it("resolves a planned metric as unsupported, shown as a dash", () => {
-    for (const id of ["context.smart", "terrain.grade", "motion.tilt", "road.curvesAhead"] as const) {
+    for (const id of ["terrain.grade", "motion.tilt", "road.curvesAhead"] as const) {
       const reading = read(id);
       expect(reading.state).toBe("unsupported");
       expect(reading.displayValue).toBe(NO_VALUE);
@@ -123,53 +124,57 @@ describe("the registry", () => {
 });
 
 describe("speed.current", () => {
+  // A guided ride shows it on the badge, never in the strip.
+  const readSpeed = (overrides: Partial<RideMetricContext> = {}) => read("speed.current", { mode: "free-ride", ...overrides });
+
   it("formats imperial and metric", () => {
-    expect(read("speed.current")).toMatchObject({ displayValue: "47", unit: "mph", state: "ready", source: "navigation" });
-    expect(read("speed.current", { units: "metric" })).toMatchObject({ displayValue: "76", unit: "km/h" });
-    expect(read("speed.current").accessibleDetail).toBe("47 miles per hour");
+    expect(readSpeed()).toMatchObject({ displayValue: "47", unit: "mph", state: "ready", source: "navigation" });
+    expect(readSpeed({ units: "metric" })).toMatchObject({ displayValue: "76", unit: "km/h" });
+    expect(readSpeed().accessibleDetail).toBe("47 miles per hour");
   });
 
   it("shows a truthful zero", () => {
-    expect(read("speed.current", { position: { ...context().position, speedMps: 0 } })).toMatchObject({
+    expect(readSpeed({ position: { ...context().position, speedMps: 0 } })).toMatchObject({
       displayValue: "0",
       state: "ready",
     });
   });
 
   it("waits, never zero, when there is no fix or the device reports no speed", () => {
-    const noFix = read("speed.current", {
+    const noFix = readSpeed({
       position: { quality: "unavailable", speedMps: null, headingDegrees: null, accuracyMeters: null, observedAtMs: null },
     });
     expect(noFix).toMatchObject({ state: "waiting", displayValue: NO_VALUE });
-    const noSpeed = read("speed.current", { position: { ...context().position, speedMps: null } });
+    const noSpeed = readSpeed({ position: { ...context().position, speedMps: null } });
     expect(noSpeed).toMatchObject({ state: "waiting", displayValue: NO_VALUE });
     // OG-20: the dash still says what it will be in, never a bare dash.
     expect(noFix.unit).toBe("mph");
     expect(noSpeed.unit).toBe("mph");
-    expect(read("speed.current", { units: "metric", position: { ...context().position, speedMps: null } }).unit).toBe("km/h");
-    const expired = read("speed.current", { position: { ...context().position, observedAtMs: NOW_MS - 16_000 } });
+    expect(readSpeed({ units: "metric", position: { ...context().position, speedMps: null } }).unit).toBe("km/h");
+    const expired = readSpeed({ position: { ...context().position, observedAtMs: NOW_MS - 16_000 } });
     expect(expired).toMatchObject({ displayValue: NO_VALUE, unit: "mph" });
   });
 
   it("holds an ageing value as stale, then expires it to a dash", () => {
-    const held = read("speed.current", { position: { ...context().position, observedAtMs: NOW_MS - 8_000 } });
+    const held = readSpeed({ position: { ...context().position, observedAtMs: NOW_MS - 8_000 } });
     expect(held).toMatchObject({ state: "stale", displayValue: "47", quality: "low" });
     expect(held.accessibleDetail).toContain("last reading 8 seconds ago");
     expect(held.expiresAt).toBe(NOW_MS - 8_000 + METRIC_FRESHNESS.gps.expiresAfterMs);
 
-    const expired = read("speed.current", { position: { ...context().position, observedAtMs: NOW_MS - 16_000 } });
+    const expired = readSpeed({ position: { ...context().position, observedAtMs: NOW_MS - 16_000 } });
     expect(expired).toMatchObject({ state: "stale", displayValue: NO_VALUE });
   });
 
   it("reports a withheld (stale-port) speed as stale, not current", () => {
-    const reading = read("speed.current", {
+    const reading = readSpeed({
       position: { ...context().position, quality: "stale", speedMps: null, observedAtMs: NOW_MS - 42_000 },
     });
     expect(reading).toMatchObject({ state: "stale", displayValue: NO_VALUE });
   });
 
-  it("is supported in every mode", () => {
-    for (const mode of ["guided", "recording", "free-ride"] as const) expect(read("speed.current", { mode }).state).toBe("ready");
+  it("fills a slot on a recording and a free ride, and leaves a guided one to the badge", () => {
+    for (const mode of ["recording", "free-ride"] as const) expect(readSpeed({ mode }).state).toBe("ready");
+    expect(metricAvailable("speed.current", "guided")).toBe(false);
   });
 });
 
@@ -267,10 +272,10 @@ describe("recording metrics", () => {
 
 describe("presets and choices", () => {
   it("offers only presets whose every metric the mode can show (the experimental lean beta counts as showable)", () => {
-    // "instrument" needs Lean, live (experimental) and needing no recording, in every mode.
-    expect(presetsFor("guided").map((preset) => preset.id)).toEqual(["navigate", "instrument"]);
+    // Max speed and climb need numbers this ride has kept: with no source, their sets stay away.
+    expect(presetsFor("guided").map((preset) => preset.id)).toEqual(["navigate", "tour"]);
     // "tour" needs moving time, which a recording ride has by default.
-    expect(presetsFor("recording").map((preset) => preset.id)).toEqual(["tour", "instrument", "record"]);
+    expect(presetsFor("recording").map((preset) => preset.id)).toEqual(["speed", "climb", "tour", "instrument", "record"]);
     expect(presetsFor("free-ride").map((preset) => preset.id)).toEqual(["instrument"]);
   });
 
@@ -563,9 +568,9 @@ describe("motion.lean (experimental)", () => {
 
 describe("freshness (§4.1)", () => {
   it("marks a live value current, held, then expired, with the reason spoken", () => {
-    expect(read("speed.current").freshness).toBe("current");
-    expect(read("speed.current", { position: { ...context().position, observedAtMs: NOW_MS - 6_000 } }).freshness).toBe("held");
-    const gone = read("speed.current", { position: { ...context().position, observedAtMs: NOW_MS - 16_000 } });
+    expect(read("speed.current", { mode: "free-ride" }).freshness).toBe("current");
+    expect(read("speed.current", { mode: "free-ride", position: { ...context().position, observedAtMs: NOW_MS - 6_000 } }).freshness).toBe("held");
+    const gone = read("speed.current", { mode: "free-ride", position: { ...context().position, observedAtMs: NOW_MS - 16_000 } });
     expect(gone).toMatchObject({ freshness: "expired", state: "stale", displayValue: NO_VALUE });
     expect(gone.accessibleDetail).toBe("unavailable, no GPS reading for 16 seconds");
   });
@@ -644,14 +649,16 @@ describe("the strip model", () => {
   it("shows exactly three slots with the guided defaults", () => {
     const model = strip(navigation());
     expect(model.slots).toHaveLength(3);
-    expect(model.shownIds).toEqual(["speed.current", "route.distanceRemaining", "route.eta"]);
+    expect(model.shownIds).toEqual(["elevation.current", "route.distanceRemaining", "route.eta"]);
     expect(model.preset?.id).toBe("navigate");
-    expect(model.slots[0].spokenValue).toBe("Speed, 47 miles per hour.");
+    // No altitude yet: not drawn, never a dash.
+    expect(model.slots[0].hidden).toBe(true);
     expect(model.slots[1].caption).toBe("Dist left");
   });
 
   it("hides the speed slot until the first fix, then shows a real number (OG-20)", () => {
-    const noFix = strip(navigation({
+    const routeless = { activity: "free" as const, plan: { ...navigation().plan, route: null } };
+    const noFix = strip(navigation({ ...routeless,
       position: {
         coordinate: null,
         observedAt: null,
@@ -669,11 +676,11 @@ describe("the strip model", () => {
     expect(noFix.slots.filter((slot) => !slot.hidden)).toHaveLength(2);
 
     // A fix, even a stopped one, brings the slot back with a number, never a dash.
-    const fixed = strip(navigation());
+    const fixed = strip(navigation(routeless));
     expect(fixed.slots[0].hidden).toBe(false);
     expect(fixed.slots[0].reading.displayValue).toBe("47");
     expect(fixed.slots[0].reading.unit).toBe("mph");
-    const stopped = strip(navigation({ position: { ...FRESH, speedMps: 0 } }));
+    const stopped = strip(navigation({ ...routeless, position: { ...FRESH, speedMps: 0 } }));
     expect(stopped.slots[0]).toMatchObject({ hidden: false, reading: { displayValue: "0" } });
   });
 
@@ -689,10 +696,10 @@ describe("the strip model", () => {
 
   it("displays a stored metric the mode cannot show as the mode default, without losing the choice", () => {
     // A stored choice a later slice builds (grade) is kept, but shown as a default.
-    expect(shownMetricIds(["terrain.grade", "route.eta", "speed.current"], "guided")).toEqual([
-      "route.distanceRemaining",
+    expect(shownMetricIds(["terrain.grade", "route.eta", "heading"], "guided")).toEqual([
+      "elevation.current",
       "route.eta",
-      "speed.current",
+      "heading",
     ]);
   });
 
@@ -710,8 +717,8 @@ describe("the strip model", () => {
   });
 
   it("reads rideMetrics for guided rides and recordingMetrics otherwise", () => {
-    const settings = withMetricSlots(createRiderSettings(), "rideMetrics", ["route.eta", "heading", "speed.current"]);
-    expect(strip(navigation(), settings).shownIds).toEqual(["route.eta", "heading", "speed.current"]);
+    const settings = withMetricSlots(createRiderSettings(), "rideMetrics", ["route.eta", "heading", "gps.accuracy"]);
+    expect(strip(navigation(), settings).shownIds).toEqual(["route.eta", "heading", "gps.accuracy"]);
     expect(strip(navigation(), settings).preset).toBeNull();
     const routeless = { ...navigation().plan, route: null };
     expect(strip(navigation({ activity: "free", plan: routeless, recordingId: asRecordingId("r") }), settings).preferenceKey).toBe(
@@ -721,7 +728,7 @@ describe("the strip model", () => {
 
   it("carries the over-the-limit state only onto a shown speed", () => {
     const over = buildRideMetricStrip({
-      navigation: navigation(),
+      navigation: navigation({ activity: "free", plan: { ...navigation().plan, route: null } }),
       telemetry: context().route!.answer,
       recordingSummary: null,
       settings: createRiderSettings(),
@@ -752,11 +759,11 @@ describe("the strip with slice B telemetry", () => {
       nowMs: NOW_MS,
     };
     const recording = buildRideMetricStrip({ ...input, navigation: navigation({ recordingId: asRecordingId("rec_g") }) });
-    expect(recording.shownIds).toEqual(["speed.current", "time.moving", "route.eta"]);
+    expect(recording.shownIds).toEqual(["elevation.current", "time.moving", "route.eta"]);
     expect(recording.sources).toEqual({ recording: true });
     expect(recording.slots[1].reading.displayValue).toBe("30:00");
     const plain = buildRideMetricStrip({ ...input, navigation: navigation() });
-    expect(plain.shownIds).toEqual(["speed.current", "route.distanceRemaining", "route.eta"]);
+    expect(plain.shownIds).toEqual(["elevation.current", "route.distanceRemaining", "route.eta"]);
   });
 
   it("passes altitude and the paused state through to the resolvers", () => {
@@ -839,11 +846,12 @@ describe("Free Ride live telemetry", () => {
     ]);
   });
 
-  it("offers none of them without the live source, and never on a guided ride that does not record", () => {
+  it("offers none of them without the live source, and all of them on a guided ride that has one", () => {
     for (const id of LIVE_METRICS) {
       expect(metricAvailable(id, "free-ride", { recording: false })).toBe(false);
-      expect(metricAvailable(id, "guided", live)).toBe(false);
-      expect(read(id, { mode: "guided", recording: null, liveTelemetry: TELEMETRY }).state).toBe("unsupported");
+      expect(metricAvailable(id, "guided", { recording: false })).toBe(false);
+      expect(metricAvailable(id, "guided", live)).toBe(true);
+      expect(read(id, { mode: "guided", recording: null, liveTelemetry: TELEMETRY }).state).toBe("ready");
     }
   });
 
@@ -907,7 +915,7 @@ describe("Free Ride live telemetry", () => {
     expect(chosen.slots[2].reading.displayValue).toBe("65");
   });
 
-  it("ignores a live fold on a recording ride and on a guided ride: they keep their own sources", () => {
+  it("ignores a live fold on a recording ride, and uses it on a guided ride nobody records", () => {
     const routeless = { ...navigation().plan, route: null };
     const recordingRide = buildRideMetricStrip({
       navigation: navigation({ activity: "free", plan: routeless, recordingId: asRecordingId("rec_1") }),
@@ -929,8 +937,8 @@ describe("Free Ride live telemetry", () => {
       settings: withMetricSlots(createRiderSettings(), "rideMetrics", ["speed.current", "time.moving", "route.eta"]),
       nowMs: NOW_MS,
     });
-    expect(guided.sources).toEqual({ recording: false });
-    expect(guided.shownIds).not.toContain("time.moving");
+    expect(guided.sources).toEqual({ recording: false, liveTelemetry: true });
+    expect(guided.shownIds).toContain("time.moving");
   });
 
   it("leaves a stored Free Ride layout as it was stored when the live source is absent", () => {

@@ -55,7 +55,7 @@ export interface SceneFingerprints {
   readonly infoLayers: string;
   /** The elevation scrub marker: a pointer stream re-uploads one point. */
   readonly scrubMarker: string;
-  /** The next turn's arrow: changes once a turn, not once a fix. */
+  /** The next turn's arrow and the marked bends: they change once a turn or a bend, not once a fix. */
   readonly turn: string;
   readonly selection: string;
 }
@@ -222,7 +222,7 @@ export function fingerprintScene(scene: MapScene): SceneFingerprints {
     places: placesKey(scene),
     infoLayers: infoLayersKey(scene),
     scrubMarker: scene.scrubMarker === undefined || scene.scrubMarker === null ? "none" : coordinateKey(scene.scrubMarker),
-    turn: scene.turn == null ? "none" : geometryKey(scene.turn),
+    turn: `${scene.turn == null ? "none" : geometryKey(scene.turn)}|${(scene.bends ?? []).map((bend) => geometryKey(bend.geometry)).join("/")}`,
     selection: selectionKey(scene),
   };
 }

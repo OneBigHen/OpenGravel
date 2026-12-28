@@ -515,7 +515,7 @@ function recordingTelemetry(
 
 /** A Free Ride with a live telemetry source (not recording: a recording is the source then). */
 function liveTelemetryReadable(context: RideMetricContext): boolean {
-  return context.mode === "free-ride" && context.recording === null && context.liveTelemetry !== undefined;
+  return context.mode !== "recording" && context.recording === null && context.liveTelemetry !== undefined;
 }
 
 function elevationParts(meters: number, units: UnitPreference): { value: string; unit: string } {
@@ -999,7 +999,7 @@ export function metricAvailable(id: RideMetricId, mode: RideMetricMode, sources?
   if (definition.needsRecording !== true) return true;
   const available = sourcesFor(mode, sources);
   if (available.recording) return true;
-  return mode === "free-ride" && definition.freeRideTelemetry === true && available.liveTelemetry === true;
+  return mode !== "recording" && definition.freeRideTelemetry === true && available.liveTelemetry === true;
 }
 
 export function resolveRideMetric(id: RideMetricId, context: RideMetricContext): RideMetricReading {
@@ -1022,7 +1022,7 @@ export function resolveRideMetric(id: RideMetricId, context: RideMetricContext):
  *   instruments that work from the very first fix.
  */
 const MODE_DEFAULTS: Readonly<Record<RideMetricMode, RideMetricSlots>> = {
-  guided: ["context.smart", "route.distanceRemaining", "route.eta"],
+  guided: ["elevation.current", "route.distanceRemaining", "route.eta"],
   recording: ["speed.current", "distance.recorded", "time.moving"],
   "free-ride": ["speed.current", "heading", "gps.accuracy"],
 };
@@ -1031,7 +1031,7 @@ export function defaultMetricSlots(mode: RideMetricMode): RideMetricSlots {
   return MODE_DEFAULTS[mode];
 }
 
-export type RideMetricPresetId = "navigate" | "explore" | "tour" | "off-road" | "instrument" | "record";
+export type RideMetricPresetId = "navigate" | "speed" | "climb" | "explore" | "tour" | "off-road" | "instrument" | "record";
 
 export interface RideMetricPreset {
   readonly id: RideMetricPresetId;
@@ -1042,6 +1042,8 @@ export interface RideMetricPreset {
 /** Templates over the three IDs; never persisted as a separate object. */
 export const RIDE_METRIC_PRESETS: readonly RideMetricPreset[] = [
   { id: "navigate", label: "Navigate", slots: ["speed.current", "route.distanceRemaining", "route.eta"] },
+  { id: "speed", label: "Speed", slots: ["speed.max", "speed.average", "time.moving"] },
+  { id: "climb", label: "Climb", slots: ["elevation.current", "elevation.gain", "elevation.loss"] },
   { id: "explore", label: "Explore", slots: ["speed.current", "elevation.current", "context.smart"] },
   { id: "tour", label: "Tour", slots: ["speed.current", "time.moving", "context.daylightRemaining"] },
   { id: "off-road", label: "Off-road", slots: ["speed.current", "terrain.grade", "context.smart"] },
@@ -1050,22 +1052,23 @@ export const RIDE_METRIC_PRESETS: readonly RideMetricPreset[] = [
   { id: "record", label: "Record", slots: ["speed.current", "distance.recorded", "time.moving"] },
 ];
 
-/** On a guided ride the Road slot stands where a layout has speed. */
-export function guidedSlots(slots: RideMetricSlots): RideMetricSlots {
-  const [first, second, third] = slots.map((id) => (id === "speed.current" ? "context.smart" : id));
-  return [first!, second!, third!];
-}
+/** On a guided ride, where speed is on the map beside its limit and never takes a slot. */
+const GUIDED_PRESETS: readonly RideMetricPreset[] = [
+  { id: "navigate", label: "Navigate", slots: ["elevation.current", "route.distanceRemaining", "route.eta"] },
+  { id: "speed", label: "Speed", slots: ["speed.max", "speed.average", "time.moving"] },
+  { id: "climb", label: "Climb", slots: ["elevation.current", "elevation.gain", "elevation.loss"] },
+  { id: "tour", label: "Tour", slots: ["route.timeRemaining", "context.daylightRemaining", "heading"] },
+  { id: "instrument", label: "Lean", slots: ["motion.lean", "speed.max", "elevation.current"] },
+];
 
 /** Presets whose every metric this mode can show today; the rest are hidden. */
 export function presetsFor(mode: RideMetricMode, sources?: RideMetricSources): readonly RideMetricPreset[] {
-  return RIDE_METRIC_PRESETS
-    .map((preset) => (mode === "guided" ? { ...preset, slots: guidedSlots(preset.slots) } : preset))
-    .filter((preset) => new Set(preset.slots).size === preset.slots.length && preset.slots.every((id) => metricAvailable(id, mode, sources)));
+  return (mode === "guided" ? GUIDED_PRESETS : RIDE_METRIC_PRESETS).filter((preset) => preset.slots.every((id) => metricAvailable(id, mode, sources)));
 }
 
 /** The preset the three IDs spell exactly, or `null` for a custom arrangement. */
 export function presetMatching(slots: readonly RideMetricId[]): RideMetricPreset | null {
-  return RIDE_METRIC_PRESETS.find((preset) => [preset.slots, guidedSlots(preset.slots)].some((layout) => layout.every((id, index) => slots[index] === id))) ?? null;
+  return [...GUIDED_PRESETS, ...RIDE_METRIC_PRESETS].find((preset) => preset.slots.every((id, index) => slots[index] === id)) ?? null;
 }
 
 const CATEGORY_LABEL: Readonly<Record<RideMetricCategory, string>> = {
