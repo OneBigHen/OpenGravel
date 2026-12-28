@@ -66,6 +66,8 @@ function mileOf(geometry: RoadAuthorityGeometry, line: readonly LngLat[]): numbe
 const SAMPLE_METERS = 15;
 /** A closed road is only crossed, not ridden, when the ride is on it for less. */
 const RIDDEN_METERS = 30;
+/** Road work under a bridge or across a junction is within reach for about 40 m of the ride, at most angles: that is not work on its road. */
+const WORKED_METERS = 60;
 /** Pieces of one closure this close together are one. */
 const JOIN_METERS = 60;
 /** Kept off the ends of a closed road, where it meets roads that are open. */
@@ -98,7 +100,7 @@ function sampled(route: readonly Coordinate[]): readonly Sample[] {
 type Sample = { readonly meters: number; readonly point: Coordinate };
 
 /** Where the ride is on this road or at this spot, first to last. A road only crossed is not ridden. */
-function riddenOf(geometry: RoadAuthorityGeometry, samples: readonly Sample[]): readonly (readonly Sample[])[] {
+function riddenOf(geometry: RoadAuthorityGeometry, samples: readonly Sample[], ridden = RIDDEN_METERS): readonly (readonly Sample[])[] {
   const road = indexRoute(geometry.type === "point" ? [geometry.coordinate] : geometry.coordinates);
   const within = geometry.type === "point" ? geometry.withinMeters ?? NEAR_POINT_METERS : ON_ROAD_METERS;
   const runs: Sample[][] = [];
@@ -108,7 +110,7 @@ function riddenOf(geometry: RoadAuthorityGeometry, samples: readonly Sample[]): 
     if (run === undefined || sample.meters - run.at(-1)!.meters > JOIN_METERS) runs.push([sample]);
     else run.push(sample);
   }
-  return geometry.type === "point" ? runs : runs.filter((run) => run.at(-1)!.meters - run[0]!.meters >= RIDDEN_METERS);
+  return geometry.type === "point" ? runs : runs.filter((run) => run.at(-1)!.meters - run[0]!.meters >= ridden);
 }
 
 /** The stretches of the ride on roads that can stop it. A ride that passes one twice has two. */
@@ -129,7 +131,7 @@ const MAX_WORK = 60;
 
 function workOf(verdict: RoadAuthorityVerdict, samples: readonly Sample[]): readonly LineStretch[] {
   const all = (verdict.places ?? []).filter(({ code }) => code === "road-work-on-route")
-    .flatMap(({ geometry }) => riddenOf(geometry, samples).map((ridden): LineStretch => ({ fromMeters: Math.round(ridden[0]!.meters), toMeters: Math.round(ridden.at(-1)!.meters) })))
+    .flatMap(({ geometry }) => riddenOf(geometry, samples, WORKED_METERS).map((ridden): LineStretch => ({ fromMeters: Math.round(ridden[0]!.meters), toMeters: Math.round(ridden.at(-1)!.meters) })))
     .sort((left, right) => left.fromMeters - right.fromMeters);
   const jobs: LineStretch[] = [];
   for (const stretch of all) {
