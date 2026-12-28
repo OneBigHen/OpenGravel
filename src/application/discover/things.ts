@@ -167,7 +167,7 @@ export function eventInWindow(place: Pick<NearbyPlace, "startUtc" | "endUtc">, c
 
 export function rankThingEvents(places: readonly NearbyPlace[], context: ThingsContext): readonly RiderOpportunity[] {
   const candidates = places.flatMap((place): Scored[] => {
-    if (place.kind !== "event" || GONE.has(place.eventStatus ?? "") || !eventInWindow(place, context)) return [];
+    if (place.kind !== "event" || GONE.has(place.eventStatus ?? "") || place.pick?.chore === true || !eventInWindow(place, context)) return [];
     const theme = eventTheme(place);
     if (theme === null) return [];
     const base = opportunityFromNearbyPlace(place, {
@@ -192,6 +192,8 @@ export function rankThingEvents(places: readonly NearbyPlace[], context: ThingsC
       + rideDistance(base.distanceMeters ?? 0)
       + (place.imageUrl == null ? 0 : 0.15)
       + (place.free === true ? 0.1 : 0)
+      // Settles near ties only: the provider's view of how good an outing it is.
+      + (place.pick?.score ?? 0) * 0.1
       - (place.approximatePin === true ? 0.35 : 0)
       - (note === null ? 0 : 0.9)
       - (days > 10 ? 0.8 : 0);
