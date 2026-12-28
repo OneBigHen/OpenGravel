@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildRideScene, splitRouteAtProgress } from "@/application/map/build-ride-scene";
+import { buildRideScene, NOW_METERS, splitRouteAtProgress } from "@/application/map/build-ride-scene";
+import { haversine } from "@/domain/geometry/analysis";
 import { asRouteCandidateId } from "@/domain/route/ids";
 
 const LINE = [
@@ -7,8 +8,9 @@ const LINE = [
   { lon: -77.19, lat: 40.11 },
 ] as const;
 
-/** Ten even steps along the equator, so length and longitude agree. */
-const EQUATOR = Array.from({ length: 11 }, (_, index) => ({ lon: index / 10, lat: 0 }));
+/** Ten even steps along the equator, so length and longitude agree: 1.9 km, all of it the road being ridden now. */
+const SPAN = 1 / 60;
+const EQUATOR = Array.from({ length: 11 }, (_, index) => ({ lon: (index / 10) * SPAN, lat: 0 }));
 
 const ROUTE_ID = asRouteCandidateId("route_followed");
 
@@ -66,7 +68,7 @@ describe("buildRideScene splits the followed line at the matcher's progress poin
     const [ahead, travelled] = scene.routes;
     // The split point is at 35 % of this line's own length, on the equator the
     // ten even steps were built on.
-    expect(travelled?.geometry.at(-1)?.lon).toBeCloseTo(0.35, 3);
+    expect(travelled?.geometry.at(-1)?.lon).toBeCloseTo(0.35 * SPAN, 6);
     expect(travelled?.geometry.at(-1)?.lat).toBeCloseTo(0, 6);
     // The two halves meet exactly, so the rider never sees a gap where they are.
     expect(ahead?.geometry[0]).toEqual(travelled?.geometry.at(-1));
@@ -90,7 +92,7 @@ describe("buildRideScene splits the followed line at the matcher's progress poin
     const ahead = scene.routes.find((route) => route.state === "selected")?.geometry ?? [];
     expect(travelled).toHaveLength(6);
     expect(ahead).toHaveLength(6);
-    expect(travelled.at(-1)?.lon).toBeCloseTo(0.5, 3);
+    expect(travelled.at(-1)?.lon).toBeCloseTo(0.5 * SPAN, 6);
     expect(ahead[0]).toEqual(travelled.at(-1));
   });
 
@@ -183,6 +185,44 @@ describe("buildRideScene carries the measured surface band", () => {
 
   it("draws no band when the answer carried no runs", () => {
     expect(scene(null, []).routes[0]?.surface).toBeUndefined();
+  });
+});
+
+describe("a ride that crosses itself", () => {
+  // East 3 km, a square north and back down across the way out, 10 km in all.
+  const steps = (from: readonly [number, number], to: readonly [number, number]) => Array.from({ length: 10 }, (_, at) => ({ lon: from[0] + ((to[0] - from[0]) * at) / 10, lat: from[1] + ((to[1] - from[1]) * at) / 10 }));
+  const CROSSING = [...steps([0, 0], [0.027, 0]), ...steps([0.027, 0], [0.027, 0.018]), ...steps([0.027, 0.018], [0.0045, 0.018]), ...steps([0.0045, 0.018], [0.0045, -0.009]), { lon: 0.0045, lat: -0.009 }];
+  const ride = (progressFraction: number | null, onRoute = true) => buildRideScene({
+    routeId: ROUTE_ID, routeLine: CROSSING, progressFraction, onRoute, position: { coordinate: CROSSING[0]!, quality: "fresh-good" },
+    surfaceRuns: [{ from: 0, to: 5_000, kind: "paved" }, { from: 5_000, to: 10_000, kind: "gravel" }],
+  }).routes;
+  const metersOf = (line: readonly { lon: number; lat: number }[]) => line.slice(1).reduce((sum, to, at) => sum + haversine(line[at]!, to), 0);
+
+  it("sets the road ridden now apart from the one that crosses it later", () => {
+    const [now, later, ...rest] = ride(0.02);
+    expect([now?.state, later?.state, ...rest.map(({ state }) => state)]).toEqual(["selected", "later", "travelled"]);
+    expect(metersOf(now!.geometry)).toBeCloseTo(NOW_METERS, -1);
+    expect(now!.geometry.every(({ lat }) => lat === 0)).toBe(true);
+    expect(later!.geometry[0]).toEqual(now!.geometry.at(-1));
+    expect(later!.geometry.at(-1)).toEqual(CROSSING.at(-1));
+  });
+
+  it("does so from the first moment, before any road is behind the rider", () => {
+    expect(ride(0).map(({ state }) => state)).toEqual(["selected", "later"]);
+  });
+
+  it("gives each part its own share of the surfaces", () => {
+    const [now, later] = ride(0.02);
+    expect(now!.surface?.map(({ kind }) => kind)).toEqual(["paved"]);
+    expect(now!.surface?.at(-1)?.to).toBe(1);
+    expect(later!.surface?.map(({ kind }) => kind)).toEqual(["paved", "gravel"]);
+    expect(later!.surface?.at(-1)?.to).toBeCloseTo(1, 6);
+  });
+
+  it("stays one line while nobody knows where on it the rider is, and near the end", () => {
+    expect(ride(null).map(({ state }) => state)).toEqual(["selected"]);
+    expect(ride(0.3, false).map(({ state }) => state)).toEqual(["selected"]);
+    expect(ride(0.9).map(({ state }) => state)).toEqual(["selected", "travelled"]);
   });
 });
 

@@ -738,6 +738,7 @@ the primary button.
   covered "Start here" and Layers.
 
 - 2026-12-27: Holding any spot offers **What's here?**: whose land, weather, nearest stops, rivers, stories, animals, rock, tonight's sky and the road's crash record. Each row names its source, fills in by itself, and says when it couldn't be checked. New layers join the list below the ones riders already know: snow and lightning beside the rain radar, rock under Land and access, never pushing "3D terrain" or "Road work" down.
+- 2026-12-27: **One road is yours now.** While riding, the next mile and a quarter is the bold line with arrows. What the ride does later is thin, pale and without arrows, under it, so a loop that crosses itself never shows two equal ways. Zoomed out it is one ride again. Close to a junction the card says "Go straight onto" in words; an arrow up beside a road name did not say what to do.
 
 ## Open proposals
 

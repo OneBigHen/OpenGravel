@@ -296,7 +296,7 @@ function stretchBetween(
 function surfaceBandFeatures(scene: MapScene): readonly GeoJsonFeature[] {
   const features: GeoJsonFeature[] = [];
   for (const route of scene.routes) {
-    if (route.state !== "selected" || !isDrawableRoute(route)) continue;
+    if ((route.state !== "selected" && route.state !== "later") || !isDrawableRoute(route)) continue;
     const runs = route.surface;
     if (runs === undefined || runs.length === 0) continue;
     const at = cumulativeLengths(route.geometry);
@@ -311,6 +311,7 @@ function surfaceBandFeatures(scene: MapScene): readonly GeoJsonFeature[] {
           id: route.id,
           state: ROUTE_SURFACE_FEATURE_STATE,
           surface: run.kind,
+          ...(route.state === "later" ? { later: true } : {}),
         },
         geometry: { type: "LineString", coordinates: line(stretch) },
       });
@@ -322,12 +323,12 @@ function surfaceBandFeatures(scene: MapScene): readonly GeoJsonFeature[] {
 /** The stretches of the chosen line nobody measured, so the map can show them as unknown rather than as pavement. */
 function unmeasuredFeatures(scene: MapScene): readonly GeoJsonFeature[] {
   return scene.routes.flatMap((route) => {
-    if (route.state !== "selected" || route.surface === undefined || !isDrawableRoute(route)) return [];
+    if ((route.state !== "selected" && route.state !== "later") || route.surface === undefined || !isDrawableRoute(route)) return [];
     const at = cumulativeLengths(route.geometry);
     return route.surface.flatMap((run) => {
       const stretch = run.kind === "unknown" ? stretchBetween(route.geometry, at, run.from, run.to) : [];
       return isDrawableLine(stretch) ? [{
-        type: "Feature" as const, id: 0, properties: { id: route.id, state: ROUTE_UNMEASURED_FEATURE_STATE },
+        type: "Feature" as const, id: 0, properties: { id: route.id, state: ROUTE_UNMEASURED_FEATURE_STATE, ...(route.state === "later" ? { later: true } : {}) },
         geometry: { type: "LineString" as const, coordinates: line(stretch) },
       }] : [];
     });

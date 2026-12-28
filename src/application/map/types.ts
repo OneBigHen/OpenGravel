@@ -64,7 +64,12 @@ export type MapMode = "plan" | "ride" | "explore";
  * painting the road behind the rider in that treatment would say the line was
  * abandoned. Only Ride Focus emits it, and only while progress is known.
  *
- * The projection emits `selected`/`alternative`/`travelled` today; the renderer
+ * `later` is the followed answer beyond the next mile or so. A loop that crosses
+ * itself put two equal lines under the rider's nose, and nothing said which one
+ * was theirs now: up close the later road is thin and pale, under the line being
+ * ridden. Zoomed out the two read as one ride. Only Ride Focus emits it.
+ *
+ * The projection emits `selected`/`alternative`/`travelled`/`later` today; the renderer
  * styles the others so the waves that author them do not need a cartography
  * change.
  *
@@ -80,7 +85,8 @@ export type RouteSceneState =
   | "preview"
   | "previous"
   | "proposed"
-  | "travelled";
+  | "travelled"
+  | "later";
 
 /**
  * Where one surface was measured along the line, as shares of its own length

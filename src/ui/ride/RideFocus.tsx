@@ -1242,9 +1242,10 @@ export function RideFocus({
   const startAlone = farFromStart !== null && terminal === null && position.tone === "good" &&
     guidance.kind === "suspended" && (guidance.reason === "off-route" || guidance.reason === "locating");
   const nextTurnSize = guidance.kind === "maneuver" ? turnSizeFor(guidance.maneuver.distanceMeters, navigation?.position.speedMps ?? null, turnSize) : "large";
-  // A roundabout exit and a U-turn say more than their arrow, so near the turn those keep their words.
+  // A roundabout exit and a U-turn say more than their arrow, so near the turn those keep their words; and an arrow
+  // straight up beside a road's name left the rider asking what to do there (owner, 2026-12-27).
   const turnWordsHidden = guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
-    (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn"));
+    (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn" && guidance.maneuver.glyph !== "continue"));
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
   const headBackText = headBack === null || headBack.side === null ? "Off your route" : whereText("Route", headBack.side);
 

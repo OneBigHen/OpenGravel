@@ -162,6 +162,8 @@ export const MAP_LAYER_IDS = {
   roadSpanPreviewHandle: "ogv-road-span-preview-handle",
   routePrevious: "ogv-route-previous",
   routeTravelled: "ogv-route-travelled",
+  routeLaterCasing: "ogv-route-later-casing",
+  routeLater: "ogv-route-later",
   routeAlternativeCasing: "ogv-route-alternative-casing",
   routeAlternative: "ogv-route-alternative",
   routeOverview: "ogv-route-overview",
@@ -298,6 +300,16 @@ function selectedRouteColor(palette: MapPalette, strong: boolean): string {
 export function hikeRoutePalette(palette: MapPalette): MapPalette {
   return { ...palette, routePlum: palette.trailBrown, routePlumStrong: palette.paper };
 }
+
+/**
+ * Zooms between which the later part of a ride being ridden goes from one ride
+ * with the rest to a thin pale line: seen whole it is the ride, up close it is
+ * a road the rider must not mistake for theirs.
+ */
+const LATER_WHOLE_ZOOM = 13;
+const LATER_QUIET_ZOOM = 14;
+/** What belongs to the later part disappears up close; the same thing on the road being ridden stays. */
+const quietWhenLater = (isLater: unknown, shown: number): unknown => ["interpolate", ["linear"], ["zoom"], LATER_WHOLE_ZOOM, shown, LATER_QUIET_ZOOM, ["case", isLater, 0, shown]];
 
 /** How far the after-sunset stretch goes from the line's colour towards its edge. */
 const AFTER_SUNSET_DEPTH = 0.35;
@@ -459,6 +471,31 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       },
     },
     {
+      // Under the road being ridden, so where a loop crosses itself the way on runs unbroken over it.
+      id: MAP_LAYER_IDS.routeLaterCasing,
+      type: "line",
+      source: MAP_SOURCE_IDS.routes,
+      filter: equals("state", "later"),
+      layout: LINE_LAYOUT,
+      paint: {
+        "line-color": routeCasingColor(palette),
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 11 * emphasisOf(palette), LATER_QUIET_ZOOM, 13 * emphasisOf(palette)],
+        "line-opacity": ["interpolate", ["linear"], ["zoom"], LATER_WHOLE_ZOOM, 0.9, LATER_QUIET_ZOOM, 0],
+      },
+    },
+    {
+      id: MAP_LAYER_IDS.routeLater,
+      type: "line",
+      source: MAP_SOURCE_IDS.routes,
+      filter: equals("state", "later"),
+      layout: LINE_LAYOUT,
+      paint: {
+        // Solid, like the after-sunset stretch: a see-through line shows its joins.
+        "line-color": ["interpolate", ["linear"], ["zoom"], LATER_WHOLE_ZOOM, selectedRouteColor(palette, false), LATER_QUIET_ZOOM, ["interpolate", ["linear"], 0.6, 0, selectedRouteColor(palette, false), 1, palette.paper]],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 6 * emphasisOf(palette), LATER_WHOLE_ZOOM, 6.5 * emphasisOf(palette), LATER_QUIET_ZOOM, 5, 17, 8],
+      },
+    },
+    {
       id: MAP_LAYER_IDS.routeCasing,
       type: "line",
       source: MAP_SOURCE_IDS.routes,
@@ -560,7 +597,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       paint: {
         "line-color": surfaceBandColor(palette),
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 3.5, 15, 4.5, 17, 6.5],
-        "line-opacity": 0.95,
+        "line-opacity": quietWhenLater(equals("later", true), 0.95),
       },
     },
     {
@@ -575,7 +612,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "line-color": palette.paper,
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 3.5, 15, 4.5, 17, 6.5],
         "line-dasharray": [0.7, 1.3],
-        "line-opacity": 0.8,
+        "line-opacity": quietWhenLater(equals("later", true), 0.8),
       },
     },
     {
@@ -587,7 +624,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       id: MAP_LAYER_IDS.routeArrow,
       type: "symbol",
       source: MAP_SOURCE_IDS.routes,
-      filter: equals("state", "selected"),
+      filter: ["in", ["get", "state"], ["literal", ["selected", "later"]]],
       layout: {
         "symbol-placement": "line",
         "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 12, 180, 14, 120, 17, 72],
@@ -600,6 +637,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "icon-ignore-placement": true,
         "symbol-sort-key": 0,
       },
+      paint: { "icon-opacity": quietWhenLater(equals("state", "later"), 1) },
     },
     {
       // "Fastest · 1 h 57 min" where each choice stands apart from the others,

@@ -229,7 +229,9 @@ function followedRoutes(
     input.onRoute === true && isFreshFix(input.position.quality)
       ? splitRouteAtProgress(routeLine, input.progressFraction ?? null)
       : null;
-  if (split === null) {
+  // At the very start nothing is behind the rider yet, and the way home may cross the way out.
+  const atStart = split === null && input.onRoute === true && isFreshFix(input.position.quality) && (input.progressFraction ?? -1) >= 0 && (input.progressFraction ?? 1) < 0.5;
+  if (split === null && !atStart) {
     const whole = {
       id: routeId,
       role: null,
@@ -248,18 +250,32 @@ function followedRoutes(
   // The band belongs to the line ahead: its runs are shares of the whole route,
   // so they are re-cut to the stretch still being followed. A run that is
   // already behind the rider has nothing left to paint.
-  const aheadSurface = surface === undefined ? undefined : cutSurfaceRuns(surface, input.progressFraction ?? 0);
+  const ahead = split?.ahead ?? routeLine;
+  if (!isDrawableLine(ahead)) return [];
+  const aheadSurface = surface === undefined || split === null ? surface : cutSurfaceRuns(surface, input.progressFraction ?? 0);
+  const nowShare = NOW_METERS / Math.max(1, lineMeters(ahead));
+  const parts = splitRouteAtProgress(ahead, nowShare);
+  const drawn = (geometry: readonly Coordinate[], state: "selected" | "later", runs: readonly RouteSurfaceRunScene[] | undefined): RouteScene => ({
+    id: routeId, role: null, tint: RIDE_ROUTE_TINT, geometry, state, ...(runs === undefined ? {} : { surface: runs }),
+  });
   return [
-    {
-      id: routeId,
-      role: null,
-      tint: RIDE_ROUTE_TINT,
-      geometry: split.ahead,
-      state: "selected" as const,
-      ...(aheadSurface === undefined ? {} : { surface: aheadSurface }),
-    },
-    { id: routeId, role: null, geometry: split.travelled, state: "travelled" as const },
+    ...(parts === null ? [drawn(ahead, "selected", aheadSurface)] : [
+      drawn(parts.travelled, "selected", aheadSurface === undefined ? undefined : firstSurfaceRuns(aheadSurface, nowShare)),
+      drawn(parts.ahead, "later", aheadSurface === undefined ? undefined : cutSurfaceRuns(aheadSurface, nowShare)),
+    ]),
+    ...(split === null ? [] : [{ id: routeId, role: null, geometry: split.travelled, state: "travelled" as const }]),
   ];
+}
+
+/** How much of the road ahead is "now": more than a riding view shows, and too little to come round and cross itself. */
+export const NOW_METERS = 2_000;
+
+const lineMeters = (line: readonly Coordinate[]): number => line.reduce((sum, point, at) => (at === 0 ? 0 : sum + haversine(line[at - 1]!, point)), 0);
+
+/** The band's part before `toShare`, as shares of that part. */
+function firstSurfaceRuns(runs: readonly RouteSurfaceRunScene[], toShare: number): readonly RouteSurfaceRunScene[] | undefined {
+  const cut = runs.filter((run) => run.from < toShare).map((run) => ({ kind: run.kind, from: run.from / toShare, to: Math.min(1, run.to / toShare) }));
+  return cut.length === 0 ? undefined : cut;
 }
 
 /**

@@ -558,7 +558,7 @@ function ordinal(value: number): string {
 /**
  * The rider sentence for one issued maneuver (8 §6: the domain states the
  * maneuver, the surface owns the sentence — VNX-007). A `turn` always names its
- * direction; a `continue` never claims one; a roundabout names an exit only
+ * direction; a `continue` is the arrow straight up, in words; a roundabout names an exit only
  * when the provider stated the number.
  */
 function maneuverCopy(
@@ -572,7 +572,7 @@ function maneuverCopy(
         roadPreposition: null,
       };
     case "continue":
-      return { actionText: "Continue", roadPreposition: "on" };
+      return { actionText: "Go straight", roadPreposition: "onto" };
     case "roundabout": {
       const exit = instruction.exitNumber;
       const known = typeof exit === "number" && Number.isInteger(exit) && exit >= 1;
