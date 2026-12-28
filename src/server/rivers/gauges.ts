@@ -5,6 +5,7 @@
  */
 
 import { haversine } from "@/domain/geometry/analysis";
+import type { RiverLevel } from "@/application/water/crossings";
 import type { Coordinate } from "@/domain/ride/types";
 
 const USGS_WATER = "https://api.waterdata.usgs.gov";
@@ -16,7 +17,7 @@ const BATCH = 50;
 const usualKept = new Map<string, Usual | null>();
 const MAX_KEPT = 20_000;
 
-export type RiverLevel = "very-low" | "low" | "normal" | "high" | "very-high";
+export type { RiverLevel };
 export const LEVEL_WORDS: Readonly<Record<RiverLevel, string>> = {
   "very-high": "Very high for the time of year", high: "High for the time of year", normal: "Normal for the time of year",
   low: "Low for the time of year", "very-low": "Very low for the time of year",

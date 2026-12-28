@@ -29,6 +29,7 @@ import { PlannerRouteWeather } from "@/ui/planner/PlannerRouteWeather";
 import { RoadLooks } from "@/ui/planner/RoadLooks";
 import { RideTruthLines } from "@/ui/planner/RideTruthLines";
 import type { PlannerActiveRoute } from "@/ui/planner/hooks/usePlannerActiveRoute";
+import { WaterOnRide } from "@/ui/water/WaterOnRide";
 import { usePlannerGreatRoads } from "@/ui/planner/hooks/usePlannerGreatRoads";
 
 /** Everything about the chosen ride, in the order a rider asks it: climb, weather, road, fuel, what is on the way. */
@@ -110,6 +111,7 @@ export function RideDetails({ card, route, document, providers, stops, onAddStop
       )}
       <section><h3>The road</h3>
         <RideTruthLines truth={[road, ...checks]} testId="next-ride-truth" onShowStretch={onShowStretch} />
+        <WaterOnRide line={route.geometry} onShowStretch={onShowStretch} />
         {stretches.map(({ kind, stretch, text }) => (
           <button key={kind} type="button" className="og-next__row og-next__row--jump" data-testid={`next-longest-${kind}`} onClick={() => onShowStretch(stretch)}>
             <i data-surface={kind} aria-hidden="true" /><span>{text}</span><Icon name="frame" /></button>
