@@ -738,7 +738,7 @@ the primary button.
   covered "Start here" and Layers.
 
 - 2026-12-27: Holding any spot offers **What's here?**: whose land, weather, nearest stops, rivers, stories, animals, rock, tonight's sky and the road's crash record. Each row names its source, fills in by itself, and says when it couldn't be checked. New layers join the list below the ones riders already know: snow and lightning beside the rain radar, rock under Land and access, never pushing "3D terrain" or "Road work" down.
-- 2026-12-28: **One nice stop ahead, quietly.** The ride menu shows one line under gas and break ("Farmers market in 9 mi · On until 1 PM", Add stop, Not now): only what will be on or open on arrival, never spoken, never a popup, and it gives way to a gas warning, a break offer, road news, a reroute and a near turn. Unknown hours say so. A "Ride there" link from another site never replaces a plan: it offers one tap on the home map.
+- 2026-12-28: **One nice stop ahead, quietly.** A glance card on the ride map (name, then "9 mi · On until 1 PM") for 25 seconds, once per place, at most one every ten minutes, only 1 to 15 miles out; a tap opens the menu, whose row keeps it with Add stop and Not now. Only what will be on or open on arrival, never spoken, never a popup. Every other card, the open menu, a near turn, a reroute, a gas warning and a break offer win. Unknown hours say so. A "Ride there" link from another site never replaces a plan: it offers one tap on the home map.
 
 ## Open proposals
 

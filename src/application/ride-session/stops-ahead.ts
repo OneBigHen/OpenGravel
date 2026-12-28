@@ -161,3 +161,36 @@ export function overOnArrival(stop: Pick<StopAhead, "endsAt">, meters: number, n
   const end = Date.parse(stop.endsAt ?? "");
   return Number.isFinite(end) && nowMs + (meters / METERS_PER_MILE / mph) * 3_600_000 >= end;
 }
+
+/** The glance card on the map: near enough to matter, far enough to decide. */
+export const CARD_MIN_MILES = 1;
+export const CARD_MAX_MILES = 15;
+export const CARD_SHOWS_MS = 25_000;
+export const CARD_GAP_MS = 10 * 60_000;
+
+/**
+ * Whether the card may be on the map now: `start` the first time for a place,
+ * `keep` while that showing lasts, `null` otherwise. One showing per place per
+ * ride, and one card every ten minutes at most; the menu row carries it on.
+ */
+export function glanceCard(input: {
+  readonly nowMs: number;
+  readonly id: string;
+  readonly meters: number;
+  /** The last card shown this ride. */
+  readonly last: { readonly id: string; readonly atMs: number } | null;
+  /** This place has had its card. */
+  readonly had: boolean;
+}): "start" | "keep" | null {
+  const miles = input.meters / METERS_PER_MILE;
+  if (miles < CARD_MIN_MILES || miles > CARD_MAX_MILES) return null;
+  const { last, nowMs } = input;
+  if (last?.id === input.id && nowMs - last.atMs < CARD_SHOWS_MS) return "keep";
+  if (input.had || (last !== null && nowMs - last.atMs < CARD_GAP_MS)) return null;
+  return "start";
+}
+
+/** "9 mi · On until 1 PM": the card's second line. */
+export function stopCardDetail(stop: Pick<StopAhead, "text">, meters: number): string {
+  return `${Math.round(meters / METERS_PER_MILE)} mi · ${stop.text}`;
+}

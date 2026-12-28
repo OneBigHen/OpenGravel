@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   distanceToStop,
+  glanceCard,
+  stopCardDetail,
   overOnArrival,
   placeOnRide,
   remainingLine,
@@ -78,5 +80,32 @@ describe("what the line says", () => {
     expect(overOnArrival(ends, 5 * 1609.344, now)).toBe(false);
     expect(overOnArrival(ends, 40 * 1609.344, now)).toBe(true);
     expect(overOnArrival({ endsAt: null }, 40 * 1609.344, now)).toBe(false);
+  });
+});
+
+describe("when the card is on the map", () => {
+  const MILE = 1609.344;
+  const ask = (over: Partial<Parameters<typeof glanceCard>[0]> = {}) =>
+    glanceCard({ nowMs: 1_000_000, id: "a", meters: 9 * MILE, last: null, had: false, ...over });
+
+  it("is only for a stop 1 to 15 miles away", () => {
+    expect(ask({ meters: 0.9 * MILE })).toBeNull();
+    expect(ask({ meters: MILE })).toBe("start");
+    expect(ask({ meters: 15 * MILE })).toBe("start");
+    expect(ask({ meters: 15.1 * MILE })).toBeNull();
+  });
+  it("lasts 25 seconds", () => {
+    expect(ask({ last: { id: "a", atMs: 1_000_000 - 24_999 }, had: true })).toBe("keep");
+    expect(ask({ last: { id: "a", atMs: 1_000_000 - 25_000 }, had: true })).toBeNull();
+  });
+  it("comes once per place, however long ago", () => {
+    expect(ask({ had: true, last: { id: "b", atMs: 0 } })).toBeNull();
+  });
+  it("comes at most once every ten minutes", () => {
+    expect(ask({ last: { id: "b", atMs: 1_000_000 - 599_999 } })).toBeNull();
+    expect(ask({ last: { id: "b", atMs: 1_000_000 - 600_000 } })).toBe("start");
+  });
+  it("says miles and the provider's words", () => {
+    expect(stopCardDetail({ text: "On until 1 PM" }, 9.2 * MILE)).toBe("9 mi · On until 1 PM");
   });
 });
