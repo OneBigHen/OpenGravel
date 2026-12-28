@@ -76,6 +76,13 @@ export function rideLandPaint(layers: readonly { readonly id: string; readonly t
     // Asphalt grey between pale shoulders, gravel as gravel. A road whose surface the map does not say is neither.
     const road = look === "night" ? null : /^(?:road|bridge)-(street|street-low|minor-link|secondary-tertiary|primary)(-case)?$/.exec(id);
     if (road !== null) return [{ id, property: "line-color", value: road[2] !== undefined ? ink.shoulder : ["match", ["get", "surface"], "paved", ink.asphalt, "unpaved", ink.gravel, road[1] === "primary" ? ink.asphalt : ink.road] }];
+    // Close up the night map's dots for an unknown surface turn into a string of beads: here it is a darker grey than pavement.
+    if (look === "night" && /^(road|bridge)-secondary-tertiary$/.test(id)) {
+      return [
+        { id, property: "line-dasharray", value: undefined },
+        { id, property: "line-color", value: ["match", ["get", "surface"], "paved", "#7f8c86", "unpaved", "#b8925a", "#59645f"] },
+      ];
+    }
     // A highway is asphalt too; its amber edge says it is the big road.
     const highway = look === "night" ? null : /^(?:road|bridge)-(?:motorway-trunk|major-link)(?:-2)?(-case)?$/.exec(id);
     if (highway !== null) return [{ id, property: "line-color", value: highway[1] === undefined ? ink.asphalt : HIGHWAY_EDGE }];

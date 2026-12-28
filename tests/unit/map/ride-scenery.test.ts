@@ -27,6 +27,13 @@ describe("the ride map's land", () => {
     expect(rideLandPaint([{ id: "road-street", type: "line" }], "night", "day")).toEqual([]);
   });
 
+  it("keeps an unknown surface apart from pavement at night, without dots", () => {
+    const [dots, colour] = rideLandPaint([{ id: "road-secondary-tertiary", type: "line" }], "night", "night");
+    expect(dots).toMatchObject({ property: "line-dasharray", value: undefined });
+    const [, , , paved, , gravel, unknown] = colour!.value as unknown[];
+    expect(new Set([paved, gravel, unknown]).size).toBe(3);
+  });
+
   it("keeps the photo dark at night", () => {
     const most = (look: "map" | "night") => (ridePhotoLayerSpec(look, "day")["paint"] as Record<string, number>)["raster-brightness-max"]!;
     expect(most("night")).toBeLessThan(0.5);
