@@ -35,7 +35,7 @@ export function createBrowserRidePackService(library?: Pick<LibraryService, "sav
           : { instructions: saved.line.instructions }),
         ...(surfaceRuns === null ? {} : { surfaceRuns }),
         stops: (signal) => stopsToKeep(createHttpMapLayersSource(), saved.line.geometry, signal),
-        water: async (signal) => (await fetchWaterCrossings(saved.line.geometry, fetch, signal))?.alongMeters ?? null,
+        water: (signal) => fetchWaterCrossings(saved.line.geometry, fetch, signal),
         ...(from === undefined ? {} : {
           waysHome: async (ride, found, signal) => {
             // Asked for when a ride is kept, and not before.

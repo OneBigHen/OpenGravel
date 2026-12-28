@@ -23,6 +23,8 @@ import type { LineFacts, LineTurns } from "@/application/planner/line-turns";
 import type { Coordinate } from "@/domain/ride/types";
 import type { RouteEvidence, RouteInstruction, SpeedLimitSpan } from "@/domain/route/types";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
+import type { WaterCrossings } from "@/application/water/crossings";
+import type { RoadGrip } from "@/application/water/grip";
 import type { WayOff } from "@/application/ride-session/ways-off";
 import type { RideInterestPoint } from "@/application/ride-interest/types";
 import { withWaysHome } from "@/application/ride-session/ways-off-memory";
@@ -191,8 +193,8 @@ export interface KeepSource {
   readonly waysHome?: (ride: Pick<RidePackRecord, "line" | "instructions" | "surfaceRuns">, found: (way: WayOff) => void, signal: AbortSignal) => Promise<void>;
   /** Gas, food and coffee along the line. */
   readonly stops?: (signal: AbortSignal) => Promise<readonly RideInterestPoint[]>;
-  /** How far along the line each mapped water crossing is. */
-  readonly water?: (signal: AbortSignal) => Promise<readonly number[] | null>;
+  /** How far along the line each mapped water crossing is, and its angled tracks and steel decks. */
+  readonly water?: (signal: AbortSignal) => Promise<Pick<WaterCrossings, "alongMeters" | "grip"> | null>;
 }
 
 /** One kept ride on the device. */
@@ -216,6 +218,8 @@ export interface RidePackRecord {
   readonly stops?: readonly RideInterestPoint[];
   /** How far along it each mapped water crossing is. The river levels are left out: they would be old. */
   readonly water?: readonly number[];
+  /** Where rails cross it at a sharp angle and where a bridge has a steel deck. */
+  readonly grip?: RoadGrip;
   /** The tile URLs this ride needs, as `rideTilePath` gives them. */
   readonly tiles: readonly string[];
   /** Bytes of map stored for this ride (tiles shared with another ride count for both). */
@@ -550,7 +554,8 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         ...(found?.evidence == null ? {} : { evidence: found.evidence }),
         ...(waysHome.length === 0 ? {} : { waysHome }),
         ...(stops === null || stops.length === 0 ? {} : { stops }),
-        ...(water === null || water.length === 0 ? {} : { water }),
+        ...(water === null || water.alongMeters.length === 0 ? {} : { water: water.alongMeters }),
+        ...(water?.grip === undefined ? {} : { grip: water.grip }),
         tiles,
         bytes,
       };

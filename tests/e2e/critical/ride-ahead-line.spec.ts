@@ -56,3 +56,30 @@ test("the ride says water and road work ahead, with no forecast to lean on", asy
   await context.setOffline(false);
   await page.screenshot({ path: testInfo.outputPath("work.png") });
 });
+
+test("the ride says tracks at a sharp angle ahead, and that they are wet", async ({ page, context }, testInfo) => {
+  await page.route("**/api/ride-ahead", (route) => route.fulfill({ json: { askedAtMs: Date.now(), warnings: [], road: null,
+    sky: Array.from({ length: 7 }, (_, nth) => ({ inSeconds: nth * 600, tempF: 52, rainMm: 0.8, snow: false, thunder: false, gustMph: 9 })) } }));
+  await page.route("**/api/water-crossings", (route) => route.fulfill({ json: { alongMeters: [], river: null, riversRead: false, grip: { rails: [600], decks: [5_000] } } }));
+  await context.grantPermissions(["geolocation"]);
+  const rider = { latitude: 40.1385, longitude: -75.4385, accuracy: 5 };
+  await context.setGeolocation(rider);
+  await page.goto("/");
+  await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  await page.getByTestId("next-grip").click();
+  await expect(page.getByTestId("ride-grip")).toContainText("Angled railroad tracks at mile 0.4");
+  await expect(page.getByTestId("ride-grip")).toContainText("Steel bridge deck at mile 3.1");
+  await page.getByTestId("ride-grip").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("grip-details.png") });
+  await page.getByTestId("start-ride").click();
+  await rideMapLoaded(page);
+  const fact = page.getByTestId("ride-ahead").locator('[data-kind="rails"]');
+  for (let step = 0; step < 20 && await fact.count() === 0; step += 1) {
+    await context.setGeolocation({ ...rider, latitude: rider.latitude + (step % 2) * 0.00002 });
+    await page.waitForTimeout(500);
+  }
+  await expect(fact).toHaveText(/^Angled tracks in [\d.]+ (ft|mi), wet$/);
+  const box = (await page.getByTestId("ride-ahead").boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: testInfo.outputPath("grip.png") });
+});

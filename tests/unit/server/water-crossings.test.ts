@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { crossingsLine, firstCrossingStretch, isWaterCrossings, riverLine, type WaterCrossings } from "@/application/water/crossings";
 import { clearRiverCache } from "@/server/rivers/gauges";
-import { crossingsOn, fordList, loadFords } from "@/server/water/fords";
+import { gripLines } from "@/application/water/grip";
+import { crossingsOn, fordList, loadFords, loadGrip } from "@/server/water/fords";
 import { handleWaterCrossings } from "@/server/water/handler";
 
 const NOW = Date.UTC(2026, 11, 27, 23);
@@ -59,8 +60,8 @@ describe("POST /api/water-crossings", () => {
     const url = new URL(String(input));
     return Response.json({ features: url.pathname.includes("latest") ? gauges : url.searchParams.getAll("monitoring_location_id").map(usual) });
   });
-  const ask = async (body: unknown, fetcher: unknown, fords = fordsAt([41.5, -77.45], [41.5, -77.32])) => {
-    const response = await handleWaterCrossings(new Request("http://x/api/water-crossings", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }), { fetch: fetcher as typeof fetch, now: () => NOW, fords: async () => fords });
+  const ask = async (body: unknown, fetcher: unknown, fords = fordsAt([41.5, -77.45], [41.5, -77.32]), grip = { rails: fordsAt(), decks: fordsAt() }) => {
+    const response = await handleWaterCrossings(new Request("http://x/api/water-crossings", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) }), { fetch: fetcher as typeof fetch, now: () => NOW, fords: async () => fords, grip: async () => grip });
     return { status: response.status, body: await response.json() as WaterCrossings };
   };
 
@@ -90,6 +91,25 @@ describe("POST /api/water-crossings", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("tells the angled tracks and steel decks on the ride, with or without water, and leaves them out when there are none", async () => {
+    // A deck is marked every fifty meters: it is one deck, told where it starts.
+    const grip = { rails: fordsAt([41.5, -77.42]), decks: fordsAt([41.5, -77.35], [41.5, -77.3495], [41.5, -77.349]) };
+    const { body } = await ask({ line: LINE }, usgs([]), fordsAt(), grip);
+    expect(isWaterCrossings(body)).toBe(true);
+    expect(body.alongMeters).toEqual([]);
+    expect(body.grip!.rails).toHaveLength(1);
+    expect(body.grip!.decks).toHaveLength(1);
+    expect(Math.round(body.grip!.decks[0]! / 100)).toBe(125);
+    expect((await ask({ line: LINE }, usgs([]))).body).not.toHaveProperty("grip");
+  });
+
+  it("carries the whole country's tracks and decks, the Riegelsville Bridge among them", async () => {
+    const { rails, decks } = await loadGrip();
+    expect(rails.places.length / 2).toBeGreaterThan(10_000);
+    // Over the Delaware from Pennsylvania to New Jersey, bare steel grate.
+    expect(crossingsOn([{ lat: 40.59397, lon: -75.19179 }, { lat: 40.59437, lon: -75.18985 }], decks).length).toBeGreaterThan(0);
+  });
+
   it("refuses what is not a line", async () => {
     for (const body of ["{", "null", { line: [] }, { line: [[-77, 41], ["a", 41]] }, { line: [[-77, 41], [-90, 41]] }, { line: [[-77, 99], [-77, 41]] }]) {
       expect((await ask(body, usgs([]))).status).toBe(400);
@@ -104,7 +124,13 @@ describe("the words", () => {
     expect(crossingsLine(water())).toBe("3 water crossings on the map, at miles 4.2, 11 and 18");
     expect(crossingsLine(water({ alongMeters: [500] }))).toBe("1 water crossing on the map, at mile 0.3");
     expect(crossingsLine(water({ alongMeters: [500, 1, 2, 3, 4] }))).toBe("5 water crossings on the map, the first at mile 0.3");
-    expect(firstCrossingStretch(water({ alongMeters: [100] }))).toEqual({ fromMeters: 0, toMeters: 500 });
+    expect(firstCrossingStretch([100])).toEqual({ fromMeters: 0, toMeters: 500 });
+  });
+
+  it("names tracks and steel decks", () => {
+    expect(gripLines({ rails: [1609.344 * 4.2, 1609.344 * 11], decks: [800] }).map(({ text }) => text)).toEqual(["Angled railroad tracks at miles 4.2 and 11", "Steel bridge deck at mile 0.5"]);
+    expect(gripLines({ rails: [], decks: [] })).toEqual([]);
+    expect(isWaterCrossings(water({ grip: { rails: ["1"], decks: [] } as never }))).toBe(false);
   });
 
   it("never says a crossing is safe, whatever the river does", () => {
