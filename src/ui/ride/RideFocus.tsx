@@ -787,6 +787,7 @@ export function RideFocus({
     route: guidedRouteId === null || availableRouteLine.length < 2 ? null : availableRouteLine,
     alongMeters,
     noSignal: noSignalRide.noSignal,
+    menuOpen: sheetVisible,
   });
   const voice = useRideVoice({
     listen: terminal === null ? listen : undefined,

@@ -203,6 +203,17 @@ export function glanceCard(input: {
   return "start";
 }
 
+/**
+ * Whether an outdoor place, its own card behind it or not yet due, should make
+ * room for a place known to be open. Not before the next card may show: until
+ * then a swap would only move what the rider is reading.
+ */
+export function outdoorGivesWay(input: Pick<Parameters<typeof glanceCard>[0], "nowMs" | "last" | "had" | "openAir" | "lastOpenAirMs">): boolean {
+  const { nowMs, last, lastOpenAirMs } = input;
+  if (input.openAir !== true || last === null || nowMs - last.atMs < CARD_GAP_MS) return false;
+  return input.had || (lastOpenAirMs != null && nowMs - lastOpenAirMs < OPEN_AIR_GAP_MS);
+}
+
 /** "9 mi · On until 1 PM": the card's second line. */
 export function stopCardDetail(stop: Pick<StopAhead, "text">, meters: number): string {
   return `${Math.round(meters / METERS_PER_MILE)} mi · ${stop.text}`;

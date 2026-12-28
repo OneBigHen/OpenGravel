@@ -15,6 +15,8 @@ import {
   ANSWER_STALE_MS,
   DEFAULT_ASK_AGAIN,
   distanceToStop,
+  glanceCard,
+  outdoorGivesWay,
   overOnArrival,
   placeOnRide,
   remainingLine,
@@ -98,6 +100,8 @@ export interface StopAheadInput {
   readonly route: readonly Coordinate[] | null;
   readonly alongMeters: number | null;
   readonly noSignal: boolean;
+  /** The menu is open: its row stays the place it was, under the rider's thumb. */
+  readonly menuOpen?: boolean;
 }
 
 export interface ShownStop {
@@ -201,7 +205,13 @@ export function useStopAhead(input: StopAheadInput): { readonly shown: ShownStop
   // A place fit for the map comes before one whose hours nobody knows.
   const fit = open.filter(({ stop }) => worthTheMap(stop));
   const choice = fit.length > 0 ? fit : open;
-  const shown = choice.find((entry) => entry.stop.id === shownId) ?? choice[0] ?? null;
+  const current = choice.find((entry) => entry.stop.id === shownId) ?? choice[0] ?? null;
+  const cardFor = ({ stop, meters }: { readonly stop: StopAhead; readonly meters: number }) =>
+    ({ nowMs, id: stop.id, meters, last: memory.lastCard(), had: memory.hadCard(stop.id), openAir: stop.openAir, lastOpenAirMs: memory.lastOpenAirMs() });
+  // An overlook that has had its say does not keep an open cafe off the map until it is passed.
+  const openPlace = current !== null && input.menuOpen !== true && outdoorGivesWay(cardFor(current))
+    ? fit.find((entry) => entry.stop.openAir !== true && glanceCard(cardFor(entry)) === "start") : undefined;
+  const shown = openPlace ?? current;
   if ((shown?.stop.id ?? null) !== shownId) setShownId(shown?.stop.id ?? null);
   useEffect(() => {
     for (const [id, meters] of seen.closest) memory.cameWithin(id, meters);
