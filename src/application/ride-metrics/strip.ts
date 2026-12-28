@@ -176,7 +176,7 @@ export function buildRideMetricStrip(input: RideMetricStripInput): RideMetricStr
       caption: RIDE_METRIC_REGISTRY[reading.id].shortLabel,
       spokenValue: `${reading.label}, ${reading.accessibleDetail}.`,
       // OG-20: before the first fix the speed slot is absent, not a dash.
-      hidden: reading.id === "speed.current" && reading.state === "waiting",
+      hidden: (reading.id === "speed.current" || reading.id === "context.smart") && reading.state === "waiting",
     };
   };
   // The lock reads a fresh speed whether or not the rider shows speed.

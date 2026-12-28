@@ -21,7 +21,8 @@ export interface SkySample {
 }
 /** The coldest road surface measured by a roadside station near the ride. */
 export interface ColdRoad { readonly inSeconds: number; readonly tempF: number; readonly dry: boolean; readonly name: string }
-export interface SkyWarning { readonly inSeconds: number; readonly event: string }
+/** `place`: where the Weather Service says it is; often the ridges and not the valley road below them. */
+export interface SkyWarning { readonly inSeconds: number; readonly event: string; readonly place?: string }
 
 export interface AheadReport {
   readonly askedAtMs: number;
@@ -89,7 +90,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
   if (fresh !== null) {
     const at = (inSeconds: number): number => minutesUntil(inSeconds, fresh, nowMs);
     const warning = fresh.warnings?.[0];
-    if (warning !== undefined) facts.push({ kind: "warning", tone: "danger", text: `${warning.event}${later(at(warning.inSeconds))}`, say: `${warning.event} on your way, ${said(at(warning.inSeconds))}.` });
+    if (warning !== undefined) facts.push({ kind: "warning", tone: "danger", text: `${warning.event}${later(at(warning.inSeconds))}${warning.place === undefined ? "" : `: ${warning.place}`}`, say: `${warning.event} on your way${warning.place === undefined ? "" : ` for ${warning.place}`}, ${said(at(warning.inSeconds))}.` });
     const thunder = sky.find((sample) => sample.thunder);
     if (thunder !== undefined && warning === undefined) facts.push({ kind: "thunder", tone: "danger", text: `Thunderstorm ${when(at(thunder.inSeconds))}`, say: `Thunderstorm likely ${said(at(thunder.inSeconds))}.` });
     const road = fresh.road;

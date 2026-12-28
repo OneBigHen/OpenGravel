@@ -44,6 +44,8 @@ export interface RidePlacesMapProps {
   readonly onCamera?: (camera: CameraView) => void;
   /** The look this surface insists on (Day/Night); never the remembered one. */
   readonly forcedLook?: "map" | "night";
+  /** The hills stand up (the rider's own choice, `ride-terrain.ts`). */
+  readonly terrain3d?: boolean;
   /** The rider's map layers (phase 8): fuel, incidents and alerts on the ride. */
   readonly layers?: MapLayersProps | undefined;
 }
@@ -64,6 +66,7 @@ export function RidePlacesMap({
   onHost,
   onCamera,
   forcedLook,
+  terrain3d = false,
   layers,
 }: RidePlacesMapProps) {
   const places = usePlacesOverlay({
@@ -117,6 +120,7 @@ export function RidePlacesMap({
         {...(onHost === undefined ? {} : { onHost })}
         {...(onCamera === undefined ? {} : { onCamera })}
         {...(forcedLook === undefined ? {} : { forcedLook })}
+        terrain3d={terrain3d}
       />
       {!controls ? null : <div className="og-places-overlay" data-testid="places-overlay">
         <PlacesControl

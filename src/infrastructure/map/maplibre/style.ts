@@ -140,6 +140,7 @@ export const MAP_SOURCE_IDS = {
   places: "ogv-places",
   infoLayers: INFO_SOURCE_ID,
   scrubMarker: "ogv-scrub-marker",
+  turn: "ogv-turn",
 } as const;
 
 /** Layer ids. Exported because hit-testing and the E2E seam both name them. */
@@ -180,6 +181,9 @@ export const MAP_LAYER_IDS = {
   routeArrow: "ogv-route-arrow",
   routeLabel: "ogv-route-label",
   routeSunsetMarker: "ogv-route-sunset-marker",
+  turnEdge: "ogv-turn-edge",
+  turnShaft: "ogv-turn-shaft",
+  turnHead: "ogv-turn-head",
   changedSpan: "ogv-changed-span",
   pointShaping: "ogv-point-shaping",
   pointStop: "ogv-point-stop",
@@ -271,6 +275,10 @@ export function osmBasemapStyle(palette: MapPalette, tiles: string, attribution:
 function equals(key: string, value: string | boolean): unknown {
   return ["==", ["get", key], value];
 }
+
+/** Road paint: the same white and dark edge in both looks, like the marking it stands for. */
+export const TURN_INK = { fill: "#fffdf8", edge: "#1b1226" } as const;
+export const TURN_HEAD_IMAGE_ID = "ogv-turn-head";
 
 const LINE_LAYOUT = { "line-join": "round", "line-cap": "round" } as const;
 const OFF_ROUTE_LAYOUT = { "line-join": "round", "line-cap": "butt" } as const;
@@ -615,6 +623,8 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "line-opacity": quietWhenLater(equals("later", true), 0.8),
       },
     },
+    // Drawn with the line, under every sign on it: hills lay one run of lines at a time over the ground.
+    ...turnLayers().slice(0, 2),
     {
       // Which way to go, without opening anything: chevrons laid along the
       // selected line by MapLibre's own line placement, so they follow a bend
@@ -1231,10 +1241,34 @@ export function overlayLayers(palette: MapPalette): readonly MapLayerSpec[] {
     ...roadSpanLayers(palette),
     ...roadSpanPreviewLayers(palette),
     ...withKept(routeLayers(palette), keptStretchLayers(palette)),
+    ...turnLayers().slice(2),
     ...changedSpanLayers(palette),
     ...pointLayers(palette),
     ...riderPositionLayers(palette),
     ...scrubMarkerLayers(palette),
+  ];
+}
+
+/** The next turn on the road: from where a rider can tell one street from the next. */
+const TURN_ZOOM = 14.6;
+
+/**
+ * One white arrow through the junction, over the ride line, by day and by night:
+ * a road marking, and the only white thing on the line's own road.
+ */
+export function turnLayers(): readonly MapLayerSpec[] {
+  const width = (stops: readonly [number, number, number]): unknown => ["interpolate", ["linear"], ["zoom"], 15, stops[0], 16, stops[1], 17, stops[2]];
+  const shaft = ["==", ["geometry-type"], "LineString"];
+  return [
+    { id: MAP_LAYER_IDS.turnEdge, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: shaft, layout: LINE_LAYOUT,
+      paint: { "line-color": TURN_INK.edge, "line-width": width([9, 13, 16]) } },
+    { id: MAP_LAYER_IDS.turnShaft, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: shaft, layout: LINE_LAYOUT,
+      paint: { "line-color": TURN_INK.fill, "line-width": width([5, 8, 10]) } },
+    { id: MAP_LAYER_IDS.turnHead, type: "symbol", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: ["==", ["geometry-type"], "Point"],
+      layout: {
+        "icon-image": TURN_HEAD_IMAGE_ID, "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "map",
+        "icon-size": width([0.62, 0.86, 1.05]), "icon-allow-overlap": true, "icon-ignore-placement": true,
+      } },
   ];
 }
 

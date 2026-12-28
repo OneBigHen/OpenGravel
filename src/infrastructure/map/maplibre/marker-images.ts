@@ -20,7 +20,7 @@
  */
 
 import type { PlaceImageData } from "./place-images";
-import type { MapPalette } from "./style";
+import { TURN_HEAD_IMAGE_ID, TURN_INK, type MapPalette } from "./style";
 
 export const MARKER_IMAGE_IDS = {
   start: "ogv-pin-start",
@@ -228,4 +228,36 @@ export function createRouteArrowImage(palette: MapPalette, tone: RouteArrowTone)
     data: { width: ARROW_SIZE, height: ARROW_SIZE, data },
     options: { pixelRatio: PIXEL_RATIO },
   };
+}
+
+/** A road-marking arrowhead: a broad white triangle with swept-back shoulders and a dark edge. */
+const TURN_HEAD: readonly (readonly [number, number])[] = [[0, -21], [20, 9], [0, 4], [-20, 9]];
+const TURN_HEAD_EDGE: readonly (readonly [number, number])[] = [[0, -28], [27, 15], [0, 8.5], [-27, 15]];
+const TURN_HEAD_SIZE = 64;
+
+/** The head of the next turn's arrow (`turnLayers`). It points up, and the map turns it the way out. */
+export function createTurnHeadImage(): MarkerImage {
+  const fill = rgb(TURN_INK.fill, WHITE);
+  const edge = rgb(TURN_INK.edge, INK);
+  const data = new Uint8Array(TURN_HEAD_SIZE * TURN_HEAD_SIZE * 4);
+  const samples = SUPERSAMPLE * SUPERSAMPLE;
+  for (let y = 0; y < TURN_HEAD_SIZE; y += 1) {
+    for (let x = 0; x < TURN_HEAD_SIZE; x += 1) {
+      const sum = [0, 0, 0];
+      let hits = 0;
+      for (let sample = 0; sample < samples; sample += 1) {
+        const px = x + ((sample % SUPERSAMPLE) + 0.5) / SUPERSAMPLE - TURN_HEAD_SIZE / 2;
+        const py = y + (Math.floor(sample / SUPERSAMPLE) + 0.5) / SUPERSAMPLE - TURN_HEAD_SIZE / 2;
+        const colour = inside(px, py, TURN_HEAD) ? fill : inside(px, py, TURN_HEAD_EDGE) ? edge : null;
+        if (colour === null) continue;
+        colour.forEach((value, channel) => { sum[channel]! += value; });
+        hits += 1;
+      }
+      if (hits === 0) continue;
+      const at = (y * TURN_HEAD_SIZE + x) * 4;
+      sum.forEach((value, channel) => { data[at + channel] = Math.round(value / hits); });
+      data[at + 3] = Math.round((255 * hits) / samples);
+    }
+  }
+  return { id: TURN_HEAD_IMAGE_ID, data: { width: TURN_HEAD_SIZE, height: TURN_HEAD_SIZE, data }, options: { pixelRatio: PIXEL_RATIO } };
 }

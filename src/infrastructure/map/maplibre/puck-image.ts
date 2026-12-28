@@ -66,10 +66,12 @@ export function createPuckImage(palette: MapPalette): {
       const cover = (fill + edge) / samples;
       if (cover === 0) continue;
       const blueShare = fill / (fill + edge);
+      // Lit from the upper left, like the hills: one side of the arrow catches it, the other falls away.
+      const lit = x < SIZE / 2 ? 1.22 : 0.8;
       const at = (y * SIZE + x) * 4;
       // Straight RGBA, like the place pills.
       for (let channel = 0; channel < 3; channel += 1) {
-        data[at + channel] = Math.round(blue[channel]! * blueShare + paper[channel]! * (1 - blueShare));
+        data[at + channel] = Math.round(Math.min(255, blue[channel]! * lit) * blueShare + paper[channel]! * (1 - blueShare));
       }
       data[at + 3] = Math.round(255 * cover);
     }

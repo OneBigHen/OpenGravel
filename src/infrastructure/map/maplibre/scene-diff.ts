@@ -55,6 +55,8 @@ export interface SceneFingerprints {
   readonly infoLayers: string;
   /** The elevation scrub marker: a pointer stream re-uploads one point. */
   readonly scrubMarker: string;
+  /** The next turn's arrow: changes once a turn, not once a fix. */
+  readonly turn: string;
   readonly selection: string;
 }
 
@@ -74,6 +76,7 @@ export interface SceneSyncPlan {
   readonly places: boolean;
   readonly infoLayers: boolean;
   readonly scrubMarker: boolean;
+  readonly turn: boolean;
   readonly selection: boolean;
   /** True when there was no previous scene: draw everything. */
   readonly all: boolean;
@@ -219,6 +222,7 @@ export function fingerprintScene(scene: MapScene): SceneFingerprints {
     places: placesKey(scene),
     infoLayers: infoLayersKey(scene),
     scrubMarker: scene.scrubMarker === undefined || scene.scrubMarker === null ? "none" : coordinateKey(scene.scrubMarker),
+    turn: scene.turn == null ? "none" : geometryKey(scene.turn),
     selection: selectionKey(scene),
   };
 }
@@ -253,6 +257,7 @@ const PARTS = [
   "places",
   "infoLayers",
   "scrubMarker",
+  "turn",
   "selection",
 ] as const satisfies readonly (keyof SceneFingerprints)[];
 
@@ -299,6 +304,7 @@ export function planSceneSync(
       places: true,
       infoLayers: true,
       scrubMarker: true,
+      turn: true,
       selection: true,
       all: true,
     };
@@ -328,6 +334,7 @@ export function planSceneSync(
     places: changed.has("places"),
     infoLayers: changed.has("infoLayers"),
     scrubMarker: changed.has("scrubMarker"),
+    turn: changed.has("turn"),
     selection: selectionChanged,
     all: false,
   };

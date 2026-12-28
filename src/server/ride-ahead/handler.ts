@@ -54,6 +54,12 @@ async function skyAt(points: readonly AheadPoint[], deps: AheadDeps, signal: Abo
   });
 }
 
+/** The first place an alert names, short enough for the line: "Northern Virginia Blue Ridge" → "N. Virginia Blue Ridge". */
+function placeOf(area: string): { readonly place?: string } {
+  const place = (area.split(";")[0] ?? "").trim().replace(/^(North|South|East|West)ern\b/, (word) => `${word[0]!}.`);
+  return place === "" || place.length > 34 ? {} : { place };
+}
+
 /** Asked for where the rider is, in half an hour and in an hour. */
 async function warningsAt(points: readonly AheadPoint[], deps: AheadDeps, signal: AbortSignal): Promise<readonly SkyWarning[]> {
   const asked = [...new Map([points[0]!, points[Math.floor(points.length / 2)]!, points.at(-1)!].reverse().map((point) => [`${point.lat},${point.lon}`, point])).values()].reverse();
@@ -62,7 +68,7 @@ async function warningsAt(points: readonly AheadPoint[], deps: AheadDeps, signal
     if (!response.ok) throw new Error(`warnings answered ${response.status}`);
     const there = deps.now() + inSeconds * 1000;
     const applies = ({ event, onset, ends }: WeatherAlert): boolean => RIDER_WARNINGS.test(event) && (ends === null || Date.parse(ends) > there) && (onset === null || Date.parse(onset) <= there + 1_800_000);
-    return parseNwsAlerts(await response.json()).filter(applies).map(({ event }) => ({ event, inSeconds }));
+    return parseNwsAlerts(await response.json()).filter(applies).map(({ event, area }) => ({ event, inSeconds, ...placeOf(area) }));
   }));
   return lists.flat().sort((a, b) => a.inSeconds - b.inSeconds);
 }

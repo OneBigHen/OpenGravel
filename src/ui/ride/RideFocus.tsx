@@ -96,13 +96,16 @@ import type { MilesPort } from "@/ui/ride/BestMiles";
 import { RideCard } from "@/ui/ride/RideCard";
 import { TO_ROUTE_START_WINDOW_SECONDS, toRouteText, trackGuidance, whereLine, whereText } from "@/application/ride-session/head-back";
 import { formatManeuverDistance, rideDoneText } from "@/application/ride-session/ride-focus-view-model";
-import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
+import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS, type Bend } from "@/application/ride-session/curves-ahead";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { RideFocusManeuver } from "@/application/ride-session/ride-focus-view-model";
 import type { PlacesSource } from "@/application/places";
 import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
 import type { BasemapMode, MapHost, MapHostFactory, MapLoadStatus } from "@/application/map/map-host";
+import { roadReading, roadStat } from "@/application/ride-metrics/road-stat";
+import { useRideTerrain } from "./ride-terrain";
+import { turnOnRoad } from "@/application/map/turn-on-road";
 import type { MapIntent } from "@/application/map/types";
 import {
   applyAppearance,
@@ -809,6 +812,28 @@ export function RideFocus({
     return ahead === null ? null : { ...ahead, along };
   }, [progressFraction, routeBendList, routeMeters]);
 
+  // The last bend ridden, with the speed held in it: what the Road slot says just after it.
+  const [riddenBend, setRiddenBend] = useState<{ readonly bend: Bend; readonly speedMps: number } | null>(null);
+  const ridingMeters = progressFraction === null ? null : progressFraction * routeMeters;
+  const speedNow = navigation?.position.speedMps ?? null;
+  const bendNow = ridingMeters === null ? undefined : routeBendList.find((bend) => ridingMeters >= bend.startMeters && ridingMeters <= bend.endMeters);
+  if (bendNow !== undefined && speedNow !== null && (riddenBend?.bend !== bendNow || riddenBend.speedMps !== speedNow)) setRiddenBend({ bend: bendNow, speedMps: speedNow });
+  const [terrain3d, toggleTerrain3d] = useRideTerrain();
+
+  /** Which turn is next: its place in the line, so its arrow is worked out once a turn and not once a fix. */
+  const nextTurnIndex = useMemo(() => {
+    if (progressFraction === null || !onRoute || turnIndexes.length === 0) return null;
+    const ridden = progressFraction * routeMeters;
+    let along = 0;
+    const turns = new Set(turnIndexes);
+    for (let index = 1; index < availableRouteLine.length; index += 1) {
+      along += haversine(availableRouteLine[index - 1]!, availableRouteLine[index]!);
+      if (along > ridden && turns.has(index)) return index;
+    }
+    return null;
+  }, [availableRouteLine, onRoute, progressFraction, routeMeters, turnIndexes]);
+  const nextTurn = useMemo(() => (nextTurnIndex === null ? null : turnOnRoad(availableRouteLine, nextTurnIndex, turnIndexes.find((index) => index > nextTurnIndex) ?? null)), [availableRouteLine, nextTurnIndex, turnIndexes]);
+
   const keptRoad = useKeptRoad(navigation?.plan.rideId ?? null, readKeptRoad);
   const scene = useMemo(
     () => {
@@ -835,13 +860,14 @@ export function RideFocus({
       });
       return {
       ...projected,
+      ...(nextTurn === null ? {} : { turn: nextTurn }),
       roadSpans: keptRoad,
       routes: breadcrumbWaypoints === null || recordedLine.length < 2 || navigation?.recordingId === null ? projected.routes : [{ id: asRouteCandidateId("route_recording"), role: null, geometry: recordedLine, state: "travelled" as const }, ...projected.routes],
       // Optional like the rest of `MapScene`: a ride with nothing to show
       // along it stays exactly the scene it was before OGV#13.
       ...(rideInterest.scenePlaces.length === 0 ? {} : { places: rideInterest.scenePlaces }),
     }; },
-    [availableRouteLine, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
+    [availableRouteLine, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, nextTurn, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
   );
 
   const selectRideInterest = rideInterest.select;
@@ -911,6 +937,7 @@ export function RideFocus({
     scene,
     onIntent: onMapIntent,
     hostFactory: openingHostFactory,
+    terrain3d,
     basemap,
     ...(assetBasePath === undefined ? {} : { assetBasePath }),
     // The map turns dark with the screen: Night contrast where the deployment
@@ -1102,7 +1129,13 @@ export function RideFocus({
     if (next && !follow) hostRef.current?.faceNorth?.();
   };
 
-  const metrics = viewModel.metrics;
+  const stat = viewModel.metrics.mode !== "guided" ? null : roadStat({
+    bends: routeBendList, alongMeters: onRoute ? ridingMeters : null, ridden: riddenBend,
+    altitudeMeters: navigation?.position.altitudeMeters ?? null, units: riderSettings.units,
+  });
+  const roadSlot = <T extends (typeof viewModel.metrics.slots)[number]>(slot: T): T => (slot.reading.id !== "context.smart" || stat === null ? slot
+    : { ...slot, hidden: false, caption: stat.caption, spokenValue: `${stat.spoken}.`, reading: roadReading(slot.reading, stat) });
+  const metrics = { ...viewModel.metrics, slots: [roadSlot(viewModel.metrics.slots[0]), roadSlot(viewModel.metrics.slots[1]), roadSlot(viewModel.metrics.slots[2])] as const };
   // The speed readout replaces the bubble; the posted-limit sign stays (§13.1).
   const speedShown = metrics.shownIds.includes("speed.current");
   const closePicker = (): void => {
@@ -1676,7 +1709,7 @@ export function RideFocus({
             <span><strong>{returnBusy ? "Planning…" : formatDuration(wayHome.durationSeconds)}</strong> {wayHome.savedHome ? "home" : "back to the start"}</span>
           </button>
         ) : terminal !== null || ((speedShown || position.speedText === null) && speedLimit === null) ? <span /> : (
-          <div className="og-ride__speeds">
+          <div className="og-ride__speeds" data-joined={speedLimit !== null && !speedShown && position.speedText !== null ? "true" : undefined}>
             {speedShown || position.speedText === null ? null : (
               <p
                 className="og-ride__speed"
@@ -2512,7 +2545,7 @@ export function RideFocus({
             <details className="og-ride__more og-ride__style" data-testid="ride-style">
               <summary className="og-ride__sheet-row">
                 <span className="og-ride__sheet-row-label">Screen</span>
-                <span className="og-ride__sheet-row-hint">Day or night, north up</span>
+                <span className="og-ride__sheet-row-hint">Day or night, north up, 3D</span>
               </summary>
               <div className="og-ride__display" data-testid="ride-display" role="group" aria-label="Screen">
                 {DISPLAY_CHOICES.map((choice) => (
@@ -2538,6 +2571,19 @@ export function RideFocus({
               >
                 <span className="og-ride__switch-row-label">North up</span>
                 <span className="og-ride__switch" aria-hidden="true" data-on={northUp ? "true" : "false"}>
+                  <span className="og-ride__switch-knob" />
+                </span>
+              </button>
+              <button
+                type="button"
+                className="og-ride__switch-row"
+                data-testid="ride-terrain-3d"
+                role="switch"
+                aria-checked={terrain3d}
+                onClick={toggleTerrain3d}
+              >
+                <span className="og-ride__switch-row-label">3D hills</span>
+                <span className="og-ride__switch" aria-hidden="true" data-on={terrain3d ? "true" : "false"}>
                   <span className="og-ride__switch-knob" />
                 </span>
               </button>

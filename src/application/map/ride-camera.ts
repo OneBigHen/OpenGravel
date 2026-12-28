@@ -39,8 +39,10 @@ export interface RideCameraInput {
   readonly previousBearing: number | null;
 }
 
-/** The tilt: a 3-D look that software renderers and older phones still draw fast; 55°+ loaded far tiles too slowly. */
-export const RIDE_CAMERA_PITCH = 50;
+/** The tilt on the open road: low enough to see the road climb and bend away. */
+export const RIDE_CAMERA_PITCH = 60;
+/** The tilt at a junction: from higher up, one street is told from the next. */
+export const TURN_CAMERA_PITCH = 46;
 
 /** Below this speed a GPS course is noise (a walking pace). */
 const COURSE_MIN_SPEED_MPS = 2.5;
@@ -48,8 +50,10 @@ const COURSE_MIN_SPEED_MPS = 2.5;
 const ROUTE_LOOKAHEAD_METERS = 60;
 /** Further than this from the line, its direction says nothing about the rider. */
 const ROUTE_NEAR_METERS = 80;
-/** Close enough to a turn to zoom in on it. */
-const TURN_ZOOM_METERS = 250;
+/** The camera comes down to a turn over this stretch, and is there by its end: never in one jump. */
+const TURN_FAR_METERS = 380;
+const TURN_NEAR_METERS = 120;
+const TURN_ZOOM = 16.9;
 
 /** Two levels out: about three miles of road ahead at town speed, five on the open road. */
 const ROAMING_ZOOM_OUT = 2;
@@ -57,10 +61,9 @@ const ROAMING_ZOOM_OUT = 2;
 /** `zoom` for a speed: street level in town, further ahead on open road. */
 export function zoomForSpeed(speedMps: number | null): number {
   if (speedMps === null || !Number.isFinite(speedMps)) return 16;
-  if (speedMps < 9) return 16.6; // under 20 mph
-  if (speedMps < 16) return 16; // under 36 mph
-  if (speedMps < 24) return 15.4; // under 54 mph
-  return 14.8;
+  // Between town (20 mph) and highway (65 mph) it slides: a zoom that stepped jumped at 36 mph and back at 35.
+  const share = Math.min(1, Math.max(0, (speedMps - 9) / (29 - 9)));
+  return 16.6 - 1.7 * share;
 }
 
 /** Initial bearing from `from` to `to`, degrees clockwise from north. */
@@ -128,6 +131,8 @@ export function rideCameraFor(input: RideCameraInput): RideCamera {
     : null;
   const bearing = course ?? routeBearingAt(input.routeLine, input.position) ?? input.previousBearing;
   let zoom = zoomForSpeed(input.speedMps) - (input.roaming === true ? ROAMING_ZOOM_OUT : 0);
-  if (input.maneuverMeters !== null && input.maneuverMeters < TURN_ZOOM_METERS) zoom = Math.max(zoom, 16.8);
-  return { center: input.position, bearing, zoom, pitch: RIDE_CAMERA_PITCH };
+  const near = input.maneuverMeters === null ? 0 : Math.min(1, Math.max(0, (TURN_FAR_METERS - input.maneuverMeters) / (TURN_FAR_METERS - TURN_NEAR_METERS)));
+  const eased = near * near * (3 - 2 * near);
+  zoom += Math.max(0, TURN_ZOOM - zoom) * eased;
+  return { center: input.position, bearing, zoom, pitch: RIDE_CAMERA_PITCH + (TURN_CAMERA_PITCH - RIDE_CAMERA_PITCH) * eased };
 }

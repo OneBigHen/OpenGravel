@@ -123,6 +123,7 @@ import {
   pointFeatureCollection,
   riderPositionFeatureCollection,
   scrubMarkerFeatureCollection,
+  turnFeatureCollection,
   roadSpanFeatureCollection,
   roadSpanPreviewFeatureCollection,
   routeFeatureCollection,
@@ -136,7 +137,7 @@ import { scaleOpacity } from "@/infrastructure/map/maplibre/scale-opacity";
 import { type RoadOpacityEntry, basemapRoadChanges, basemapRoadOpacityFactor, rideFocusChanges } from "@/infrastructure/map/maplibre/ride-focus-dim";
 import { routeLineAnchorId, routeLineBelowRoads } from "@/infrastructure/map/maplibre/route-anchor";
 import { createSearchPinImages, createSelectedPlaceLabel, searchLabelImageId, searchLabelName } from "@/infrastructure/map/maplibre/search-pin-images";
-import { createMarkerImages, createRouteArrowImage, ROUTE_ARROW_IMAGE_ID, type RouteArrowTone } from "@/infrastructure/map/maplibre/marker-images";
+import { createMarkerImages, createRouteArrowImage, createTurnHeadImage, ROUTE_ARROW_IMAGE_ID, type RouteArrowTone } from "@/infrastructure/map/maplibre/marker-images";
 import { createWindArrowImages } from "@/infrastructure/map/maplibre/wind-arrow-image";
 import { planSceneSync, type SceneFingerprints } from "@/infrastructure/map/maplibre/scene-diff";
 import {
@@ -153,6 +154,7 @@ import {
   routeLayers as styleRouteLayers,
   type MapStyleSpec,
   type MapLayerSpec,
+  TURN_HEAD_IMAGE_ID,
 } from "@/infrastructure/map/maplibre/style";
 import {
   BUILDING_EXTRUSION_LAYER_ID,
@@ -172,6 +174,21 @@ import {
 import type { MapLibreProtocolHost, MapView } from "@/infrastructure/map/offline-basemap";
 import { createSignalWatch, type HostedTile } from "@/infrastructure/map/maplibre/signal-watch";
 import { linkCheckPath, RIDE_PACK_MAX_ZOOM, RIDE_PACK_MIN_ZOOM } from "@/application/offline/ride-pack";
+import { keepAboveGround, type GroundedMap } from "@/infrastructure/map/maplibre/follow-ground";
+import {
+  QUIET_ON_RIDE,
+  RIDE_NAME_GAP_LAYER_ID,
+  RIDE_PHOTO_ID,
+  RIDE_RELIEF_LAYER_ID,
+  RIDE_RELIEF_SOURCE_ID,
+  rideBuildingPaint,
+  rideLandPaint,
+  rideNameGapLayerSpec,
+  ridePhotoLayerSpec,
+  ridePhotoSourceSpec,
+  rideReliefLayerSpec,
+  rideReliefSourceSpec,
+} from "@/infrastructure/map/maplibre/ride-scenery";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
 import { sunLighting } from "@/infrastructure/map/maplibre/sun-lighting";
 import { toDayTerrain } from "@/infrastructure/map/day-terrain-style";
@@ -746,6 +763,8 @@ function sourceData(sourceId: string, scene: MapScene): unknown {
       return riderPositionFeatureCollection(scene);
     case MAP_SOURCE_IDS.scrubMarker:
       return scrubMarkerFeatureCollection(scene);
+    case MAP_SOURCE_IDS.turn:
+      return turnFeatureCollection(scene);
     case MAP_SOURCE_IDS.places:
       return placesFeatureCollection(scene);
     case MAP_SOURCE_IDS.infoLayers:
@@ -1115,6 +1134,8 @@ export async function createMapLibreHost(
   let satelliteSeason: MapSeason | null = null;
   let seasonDrawn: MapSeason | null = null;
   let terrainOn = false;
+  /** What the ride's land was last drawn as (`applyRideScenery`). */
+  let sceneryApplied: { readonly map: MapLibreMap; readonly key: string } | null = null;
   /** Stops a flyover in progress (a new one, or the map going away). */
   let stopFlyover: (() => void) | null = null;
   let terrainPitchBefore: number | null = null;
@@ -1668,6 +1689,14 @@ export async function createMapLibreHost(
           placeImagesReady = false;
           recordError({ kind: "renderer", detail: `image:${image.id}` });
         }
+      }
+    }
+    if (!map.hasImage(TURN_HEAD_IMAGE_ID)) {
+      try {
+        const head = createTurnHeadImage();
+        map.addImage(head.id, head.data, head.options as PlacePillImage["options"]);
+      } catch {
+        recordError({ kind: "renderer", detail: `image:${TURN_HEAD_IMAGE_ID}` });
       }
     }
     // The heading arrow needs its image; without it the rider keeps the dot.
@@ -2273,9 +2302,10 @@ export async function createMapLibreHost(
       if (requested) reportTerrain(!newDem && terrainHasContent && map.isSourceLoaded?.(TERRAIN_SOURCE_ID) === true ? "ready" : "loading");
       else if (terrainTimer !== null) { clearTimeout(terrainTimer); terrainTimer = null; }
 
-      const visibility = terrainOn ? "visible" : "none";
+      const scenery = sceneryApplied !== null && sceneryApplied.map === map && sceneryApplied.key !== "off";
+      const visibility = terrainOn || scenery ? "visible" : "none";
       if (map.getLayer(HILLSHADE_LAYER_ID) !== undefined) {
-        map.setLayoutProperty?.(HILLSHADE_LAYER_ID, "visibility", terrainOn || latestScene?.infoLayers?.visible.includes("hillshade") ? "visible" : "none");
+        map.setLayoutProperty?.(HILLSHADE_LAYER_ID, "visibility", !scenery && (terrainOn || latestScene?.infoLayers?.visible.includes("hillshade")) ? "visible" : "none");
       }
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) {
         map.setLayoutProperty?.(BUILDING_EXTRUSION_LAYER_ID, "visibility", visibility);
@@ -2283,6 +2313,61 @@ export async function createMapLibreHost(
     } catch {
       reportTerrain("unavailable");
       recordError({ kind: "source", detail: TERRAIN_SOURCE_ID });
+    }
+  }
+
+  /**
+   * The ride map's land: shaded hills, standing buildings and the hour's light
+   * (`ride-scenery.ts`), on a hosted map only. The planner keeps its flat, quiet
+   * map. With 3D terrain the same shading lies on the raised ground.
+   */
+  function applyRideScenery(map: MapLibreMap, riding: boolean): void {
+    if (process.env.NODE_ENV === "development") (window as unknown as Record<string, unknown>)["__ogmap"] = map;
+    const wanted = riding && !drawingOfflineBasemap && !satelliteVisible
+      && (activeBasemap === "mapbox" || activeBasemap === "openfreemap");
+    const { sun } = wanted ? sunOverMap(map) : { sun: null };
+    const lighting = sunLighting(sun, basemapLook === "night");
+    const key = wanted ? `${terrainOn}|${basemapLook}|${lighting.tone}|${sun === null ? "" : Math.round(sun.altitude)}` : "off";
+    if (sceneryApplied === null ? !wanted : sceneryApplied.map === map && sceneryApplied.key === key && (!wanted || map.getLayer(RIDE_RELIEF_LAYER_ID) !== undefined)) return;
+    sceneryApplied = { map, key };
+    try {
+      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, RIDE_NAME_GAP_LAYER_ID]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+      if (!wanted) {
+        container.removeAttribute("data-ride-scenery");
+        for (const id of [RIDE_RELIEF_SOURCE_ID, RIDE_PHOTO_ID]) if (map.getSource(id) !== undefined) map.removeSource(id);
+        if (!terrainOn) {
+          if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) map.setLayoutProperty?.(BUILDING_EXTRUSION_LAYER_ID, "visibility", "none");
+          map.setLight?.(DEFAULT_LIGHT);
+        }
+        return;
+      }
+      if (map.getSource(RIDE_RELIEF_SOURCE_ID) === undefined) map.addSource(RIDE_RELIEF_SOURCE_ID, rideReliefSourceSpec());
+      const styleLayers = map.getStyle?.()?.layers ?? [];
+      if (mapboxToken !== null) {
+        if (map.getSource(RIDE_PHOTO_ID) === undefined) map.addSource(RIDE_PHOTO_ID, ridePhotoSourceSpec(mapboxSatelliteTiles(mapboxToken)));
+        map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone), belowOverlay(map, hillshadeBeforeId(styleLayers)));
+      }
+      map.addLayer(rideReliefLayerSpec(basemapLook, lighting.tone), belowOverlay(map, hillshadeBeforeId(styleLayers)));
+      if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) === undefined) {
+        const insertion = buildingInsertion(styleLayers);
+        if (insertion !== null) map.addLayer(buildingExtrusionLayerSpec(insertion.source, basemapLook === "night"), belowOverlay(map, insertion.beforeId));
+      }
+      if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) {
+        map.setLayoutProperty?.(BUILDING_EXTRUSION_LAYER_ID, "visibility", "visible");
+        for (const [property, value] of Object.entries(rideBuildingPaint(basemapLook, lighting.tone))) map.setPaintProperty?.(BUILDING_EXTRUSION_LAYER_ID, property, value);
+      }
+      if (map.getLayer(MAP_LAYER_IDS.routeArrow) !== undefined) {
+        map.addLayer(rideNameGapLayerSpec(MAP_SOURCE_IDS.routes, ROUTE_ARROW_IMAGE_ID) as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeArrow);
+      }
+      map.setLight?.(lighting.light);
+      for (const change of rideLandPaint(map.getStyle?.()?.layers ?? [], basemapLook, lighting.tone)) map.setPaintProperty?.(change.id, change.property, change.value);
+      for (const id of QUIET_ON_RIDE) if (map.getLayer(id) !== undefined) map.setLayoutProperty?.(id, "visibility", "none");
+      if (map.getLayer(HILLSHADE_LAYER_ID) !== undefined) map.setLayoutProperty?.(HILLSHADE_LAYER_ID, "visibility", "none");
+      // The far end of the map dissolves into this hour's air (map.css).
+      container.style.setProperty("--og-ride-air", String(lighting.sky["horizon-color"]));
+      container.setAttribute("data-ride-scenery", lighting.tone);
+    } catch {
+      // Scenery, not a fact the rider steers by: the map keeps drawing without it.
     }
   }
 
@@ -2476,6 +2561,7 @@ export async function createMapLibreHost(
       [MAP_SOURCE_IDS.places, plan.places],
       [MAP_SOURCE_IDS.infoLayers, plan.infoLayers],
       [MAP_SOURCE_IDS.scrubMarker, plan.scrubMarker],
+      [MAP_SOURCE_IDS.turn, plan.turn],
     ];
     for (const [sourceId, changed] of parts) {
       if (!changed) continue;
@@ -2491,6 +2577,7 @@ export async function createMapLibreHost(
     syncLayerRasters(current.map, scene);
     syncWindDrift(current.map, scene);
     applyTerrain(current.map);
+    applyRideScenery(current.map, scene.mode === "ride");
     armChangedSpanExpiry(current, scene.changedSpan ?? null);
     publishScene(scene);
   }
@@ -3269,7 +3356,7 @@ export async function createMapLibreHost(
       ...(camera.bearing === null ? {} : { bearing: camera.bearing }),
       offset: [Math.round(x), Math.round(y)],
       duration,
-      easing: (t: number): number => t,
+      easing: (t: number): number => { keepAboveGround(current.map as GroundedMap); return t; },
       essential: true,
     });
   }
@@ -3453,6 +3540,7 @@ export async function createMapLibreHost(
     current.fingerprints = null;
     // The style carried the light: the next sync has to set it again.
     sunApplied = null;
+    sceneryApplied = null;
     // A new style carries its own filters: forget what was hidden in the old one.
     rideDeclutterApplied = null;
     rideDeclutterOriginals.clear();

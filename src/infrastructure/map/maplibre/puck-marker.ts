@@ -15,7 +15,7 @@ import { emphasisOf, type MapPalette } from "./style";
  * stands, larger than its own numbers (48.6 and 26). These keep the arrow and its
  * halo the size riders had.
  */
-const ARROW_PX = 53.5;
+const ARROW_PX = 60;
 const HALO_RADIUS_PX = 30;
 
 export interface PuckMarker {
@@ -54,7 +54,8 @@ export function createPuckMarker(parent: HTMLElement): PuckMarker {
       root.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`;
       root.style.visibility = "visible";
       arrow.style.transform = `rotate(${turn.toFixed(2)}deg)`;
-      arrow.style.opacity = strong ? "1" : "0.75";
+      // A weak fix greys the arrow. See-through, the ride line showed inside it and it read as broken.
+      arrow.style.filter = strong ? "none" : "grayscale(0.75)";
       halo.style.transform = `scaleY(${Math.cos((pitch * Math.PI) / 180).toFixed(3)})`;
       halo.style.opacity = strong ? "0.18" : "0.08";
     },

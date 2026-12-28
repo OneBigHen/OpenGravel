@@ -599,6 +599,27 @@
   background: var(--og-ink); border-color: var(--og-map-canvas); color: var(--og-map-canvas);
 }
 
+/* Speed and its limit are one instrument: how fast, and how fast is allowed. */
+.og-ride__speeds[data-joined="true"] {
+  gap: 0;
+  padding: 5px;
+  border-radius: var(--og-radius-sheet);
+  background: var(--og-surface);
+  box-shadow: var(--og-shadow-float);
+}
+
+.og-ride__speeds[data-joined="true"] .og-ride__speed {
+  width: 74px;
+  height: 62px;
+  border-radius: var(--og-radius-control);
+  background: transparent;
+  box-shadow: none;
+}
+
+.og-ride__speeds[data-joined="true"] .og-ride__speed strong { font-size: 36px; letter-spacing: -0.02em; }
+.og-ride__speeds[data-joined="true"] .og-ride__speed[data-over="true"] { background: var(--og-danger); }
+.og-ride__speeds[data-joined="true"] .og-ride__limit { margin-left: 5px; box-shadow: none; }
+
 .og-ride__float-end {
   display: flex;
   flex-direction: column;
