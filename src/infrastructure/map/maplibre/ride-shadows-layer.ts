@@ -4,7 +4,7 @@
  * things; it is drawn on the land before the buildings and never on the route.
  */
 
-import type { Standing } from "./ride-roofs-layer";
+import type { RideRoofsLayer, Standing } from "./ride-roofs-layer";
 import { metersPerTile, tileSpot, type TreeTile } from "./ride-trees";
 import { tileMatrix, type RideTreesLayer, type TreeLook } from "./ride-trees-layer";
 
@@ -67,6 +67,7 @@ interface ShadowMap {
   getCenter(): { readonly lng: number; readonly lat: number };
   getZoom(): number;
   getBearing?(): number;
+  triggerRepaint?(): void;
 }
 export interface RideShadowsLayer {
   readonly id: string;
@@ -77,6 +78,7 @@ export interface RideShadowsLayer {
   onRemove(): void;
   render(gl: WebGL2RenderingContext, options: { readonly defaultProjectionData: { readonly mainMatrix: ArrayLike<number> } }): void;
 }
+type Houses = Pick<RideRoofsLayer, "houses" | "version">;
 type Trees = Pick<RideTreesLayer, "eachTree" | "leanAt" | "version">;
 
 /** Writes the shadows near `middle` (a spot on the zoom 16 map) into `data`, in shares of the tile `from`; answers how many. */
@@ -113,7 +115,7 @@ export function writeShadows(data: Float32Array, trees: Trees, houses: Iterable<
   return count;
 }
 
-export function createRideShadows(initial: TreeLook, trees: Trees, houses: () => Iterable<Standing>): RideShadowsLayer {
+export function createRideShadows(initial: TreeLook, trees: Trees, houses: Houses): RideShadowsLayer {
   let look = initial;
   let map: ShadowMap | null = null;
   let context: WebGL2RenderingContext | null = null;
@@ -179,11 +181,15 @@ export function createRideShadows(initial: TreeLook, trees: Trees, houses: () =>
       const middle = { x: here.x + (Math.sin(facing) * AHEAD_METERS) / wide, y: here.y - (Math.cos(facing) * AHEAD_METERS) / wide };
       const now = performance.now();
       const moved = Math.hypot(middle.x - at.x, middle.y - at.y) * wide;
-      if (now - built > REBUILD_MS && (moved > REBUILD_METERS || version !== trees.version() || sunX !== look.sun[0] || now - built > REBUILD_MS * 5)) {
+      const newest = trees.version() + houses.version();
+      const late = moved > REBUILD_METERS || version !== newest || sunX !== look.sun[0];
+      // A rider who stands still gets the last shadows too.
+      if (late && now - built <= REBUILD_MS) map.triggerRepaint?.();
+      else if (late) {
         data ??= new Float32Array(MOST_SHADOWS * FLOATS);
         from = { x: Math.floor(middle.x), y: Math.floor(middle.y) };
-        count = writeShadows(data, trees, houses(), middle, from, look.sun);
-        [built, version, sunX, at] = [now, trees.version(), look.sun[0], middle];
+        count = writeShadows(data, trees, houses.houses(), middle, from, look.sun);
+        [built, version, sunX, at] = [now, newest, look.sun[0], middle];
         if (count > 0) {
           gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
           gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * FLOATS);

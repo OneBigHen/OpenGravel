@@ -47,6 +47,24 @@ export function standingAnchor(layers: readonly { readonly id: string; readonly 
   return roads < 0 ? undefined : layers.slice(roads + 1).find(({ id, type }) => type === "symbol" || id.startsWith("ogv-"))?.id;
 }
 
+const ON_THE_GROUND = new Set(["background", "fill", "line", "raster", "hillshade", "color-relief"]);
+export interface GroundMove { readonly id: string; /** What it lay under before: where it goes back to. */ readonly before: string | undefined }
+/**
+ * Over raised ground the whole land is painted once more for every run of flat
+ * layers between names and marks: four times over, for a rider who sees one. Every
+ * flat layer above the standing things moves in one run, in its own order, under
+ * the names; `before` is the layer they all go under. `null` when there is nothing to move.
+ */
+export function groundInOneRun(layers: readonly { readonly id: string; readonly type: string }[], standing: string): { readonly under: string; readonly moves: readonly GroundMove[] } | null {
+  const from = layers.findIndex(({ id }) => id === standing);
+  const flat = ({ type }: { readonly type: string }): boolean => ON_THE_GROUND.has(type);
+  const first = from < 0 ? -1 : layers.findIndex((layer, at) => at > from && flat(layer));
+  const name = first < 0 ? -1 : layers.findIndex((layer, at) => at > first && !flat(layer));
+  if (name < 0) return null;
+  const moves = layers.flatMap((layer, at): GroundMove[] => (at > name && flat(layer) ? [{ id: layer.id, before: layers[at + 1]?.id }] : []));
+  return moves.length === 0 ? null : { under: layers[name]!.id, moves };
+}
+
 interface LandInk { readonly land: string; readonly forest: string; readonly meadow: string; readonly road: string; readonly asphalt: string; readonly gravel: string; readonly shoulder: string }
 
 /** The ground itself, by the hour: fresh by day, warm late, blue at dusk, and at night dark but never black. */
@@ -240,7 +258,7 @@ const BUILDINGS: Readonly<Record<"night" | SunTone, readonly [string, string, st
 
 /** How much of a roof's own colour (`ride-roofs.ts`) this hour leaves. */
 const ROOF_LIGHT: Readonly<Record<"night" | SunTone, readonly [number, number, number]>> = {
-  day: [255, 252, 246], unknown: [255, 252, 246], golden: [262, 232, 196], dusk: [146, 148, 164], night: [80, 88, 103],
+  day: [255, 252, 246], unknown: [255, 252, 246], golden: [262, 232, 196], dusk: [146, 148, 164], night: [98, 108, 126],
 };
 
 /** The same light for the pitched roofs, as shares. */

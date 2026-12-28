@@ -70,6 +70,9 @@ export interface RideRoofsLayer {
   readonly renderingMode: "3d";
   has(id: string | number): boolean;
   add(id: string | number, house: House): void;
+  remove(id: string | number): void;
+  /** Goes up when a building comes, goes or moves. */
+  readonly version: () => number;
   /** Every building put up now, for its shadow. */
   houses(): Iterable<Standing>;
   setLook(look: TreeLook, light: Rgb): void;
@@ -102,6 +105,7 @@ export function createRideRoofsLayer(initial: TreeLook, initialLight: Rgb): Ride
   /** Room for every roof once, on both sides, then written over. */
   let data: Float32Array | null = null;
   let from: TreeTile = { x: 0, y: 0 };
+  let changed = 0;
   let [count, dirty, built, turn] = [0, false, Number.NEGATIVE_INFINITY, 0];
 
   /** The terrain sharpens as the rider comes near: a few houses a frame are asked again how high they stand, new ones first. */
@@ -113,7 +117,7 @@ export function createRideRoofsLayer(initial: TreeLook, initialLight: Rgb): Ride
       const one = some[turn % some.length]!;
       turn += 1;
       const ground = groundAt(asked, one.house.lon, one.house.lat);
-      if (ground !== null && (one.ground === null || Math.abs(ground - one.ground) > 0.3)) { one.ground = ground; dirty = true; }
+      if (ground !== null && (one.ground === null || Math.abs(ground - one.ground) > 0.3)) { one.ground = ground; dirty = true; changed += 1; }
     }
     return fresh.length > 0;
   }
@@ -145,6 +149,8 @@ export function createRideRoofsLayer(initial: TreeLook, initialLight: Rgb): Ride
     has: (id) => standing.has(id),
     houses: () => standing.values(),
     add(id, house) { standing.set(id, { house, ground: null }); },
+    remove(id) { if (standing.delete(id)) { dirty = true; changed += 1; } },
+    version: () => changed,
     setLook(next, nextLight) { [look, light] = [next, nextLight]; },
     onAdd(added, gl) {
       map = added as RoofLayerMap;

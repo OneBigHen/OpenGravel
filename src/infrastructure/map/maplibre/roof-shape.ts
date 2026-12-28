@@ -126,11 +126,13 @@ function roofOver([left, top, right, bottom]: Rect, along: boolean, hipped: bool
 function runIn(wing: Rect, main: Rect, mainAlong: boolean): { readonly rect: Rect; readonly along: boolean } {
   const [left, top, right, bottom] = wing;
   const touches = (a: number, b: number): boolean => Math.abs(a - b) < SAME_LINE * 2;
-  if (mainAlong) {
+  // Past the end of the main block there is no roof to run in under.
+  const within = (from: number, to: number, low: number, high: number): boolean => from > low - SAME_LINE && to < high + SAME_LINE;
+  if (mainAlong && within(left, right, main[0], main[2])) {
     const ridge = (main[1] + main[3]) / 2;
     if (touches(top, main[3])) return { rect: [left, ridge, right, bottom], along: false };
     if (touches(bottom, main[1])) return { rect: [left, top, right, ridge], along: false };
-  } else {
+  } else if (!mainAlong && within(top, bottom, main[1], main[3])) {
     const ridge = (main[0] + main[2]) / 2;
     if (touches(left, main[2])) return { rect: [ridge, top, right, bottom], along: true };
     if (touches(right, main[0])) return { rect: [left, top, ridge, bottom], along: true };

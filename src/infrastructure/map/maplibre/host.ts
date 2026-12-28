@@ -166,6 +166,7 @@ import {
   DEFAULT_LIGHT,
   SUN_LIGHT,
   buildingInsertion,
+  thinGround,
   hillshadeBeforeId,
   hillshadeLayerSpec,
   terrainSourceSpec,
@@ -182,6 +183,8 @@ import {
   RIDE_RELIEF_SOURCE_ID,
   rideBuildingPaint,
   RIDE_LINE_WIDTHS,
+  groundInOneRun,
+  type GroundMove,
   rideRoofLight,
   rideLandPaint,
   rideLaterPaint,
@@ -2310,6 +2313,7 @@ export async function createMapLibreHost(
         // The block below resets the light to a default; the sun replaces it.
         sunApplied = null;
         map.setTerrain(terrainOn ? { source: TERRAIN_SOURCE_ID, exaggeration: TERRAIN_EXAGGERATION } : null);
+        thinGround(map);
         // A tilted map gets a sky and horizon haze, and a low sun that models
         // the extruded towns; flat again, the style's own sky and light return.
         map.setSky?.(terrainOn ? skySpec(basemapLook === "night") : undefined);
@@ -2352,6 +2356,8 @@ export async function createMapLibreHost(
   let rideShade: RideShadowsLayer | null = null;
   /** The basemap's layers put away for this ride. */
   let rideQuiet: readonly string[] = [];
+  /** The flat layers this ride moved under the names, and where each lay. */
+  let rideMoved: readonly GroundMove[] = [];
   /** The basemap's own ground and road colours, given back when the ride ends. */
   let rideRepainted = new Map<string, { readonly id: string; readonly property: string; readonly value: unknown }>();
   /** The ride is cut in new places at every fix; the trees are planted again only for another road. */
@@ -2377,10 +2383,18 @@ export async function createMapLibreHost(
     const lighting = sunLighting(sun, basemapLook === "night");
     const key = wanted ? `${terrainOn}|${wetSky()}|${basemapLook}|${lighting.tone}|${sun === null ? "" : Math.round(sun.altitude)}` : "off";
     if (sceneryApplied === null ? !wanted : sceneryApplied.map === map && sceneryApplied.key === key && (!wanted || map.getLayer(RIDE_RELIEF_LAYER_ID) !== undefined)) return;
-    if (sceneryApplied?.map !== map) rideRepainted = new Map();
+    if (sceneryApplied?.map !== map) { rideRepainted = new Map(); rideMoved = []; }
     sceneryApplied = { map, key };
     try {
       for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID, RIDE_SHADOWS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+      if (!(wanted && terrainOn) && rideRoofs !== null) {
+        if (rideRoofSource !== null) rideRoofs.clear(map as unknown as RoofMap, rideRoofSource);
+        rideRoofs = null;
+      }
+      if (!(wanted && terrainOn)) {
+        for (const { id, before } of [...rideMoved].reverse()) if (map.getLayer(id) !== undefined && (before === undefined || map.getLayer(before) !== undefined)) map.moveLayer(id, before);
+        rideMoved = [];
+      }
       if (!wanted) {
         container.removeAttribute("data-ride-scenery");
         container.style.removeProperty("--og-ride-fade");
@@ -2427,7 +2441,7 @@ export async function createMapLibreHost(
           const anchor = belowOverlay(map, standingAnchor(styleLayers));
           if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) map.moveLayer(BUILDING_EXTRUSION_LAYER_ID, anchor);
           ridePitched = createRideRoofsLayer(look, rideRoofLight(basemapLook, lighting.tone));
-          rideShade = createRideShadows(look, rideTrees, ridePitched.houses);
+          rideShade = createRideShadows(look, rideTrees, ridePitched);
           for (const id of [RIDE_ROOFS_LAYER_ID, RIDE_SHADOWS_LAYER_ID]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
           map.addLayer(rideShade, map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined ? BUILDING_EXTRUSION_LAYER_ID : anchor);
           map.addLayer(ridePitched, anchor);
@@ -2464,6 +2478,12 @@ export async function createMapLibreHost(
       rideQuiet = quietOnRide(styleLayers, terrainOn).filter((id) => map.getLayer(id) !== undefined);
       for (const id of rideQuiet) map.setLayoutProperty?.(id, "visibility", "none");
       if (map.getLayer(HILLSHADE_LAYER_ID) !== undefined) map.setLayoutProperty?.(HILLSHADE_LAYER_ID, "visibility", "none");
+      // The style does not list our own trees and roofs; the buildings beside them it does.
+      const run = terrainOn ? groundInOneRun(map.getStyle?.()?.layers ?? [], BUILDING_EXTRUSION_LAYER_ID) : null;
+      if (run !== null) {
+        for (const { id } of run.moves) map.moveLayer(id, run.under);
+        if (rideMoved.length === 0) rideMoved = run.moves;
+      }
       // The far end of the map dissolves into this hour's air (map.css).
       container.style.setProperty("--og-ride-air", String((wetSky() ? rideSky(lighting.sky, basemapLook, lighting.tone, true) : lighting.sky)["horizon-color"]));
       // With the hills up the sky is real, and the map runs all the way to it.

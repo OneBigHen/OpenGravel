@@ -27,10 +27,10 @@ export interface RoofMap {
   getCenter(): { readonly lng: number; readonly lat: number };
   querySourceFeatures?(source: string, options: { readonly sourceLayer: string }): readonly Building[];
   setFeatureState?(target: Target, state: Readonly<Record<string, unknown>>): void;
-  removeFeatureState?(target: Target): void;
+  removeFeatureState?(target: Omit<Target, "id"> & { readonly id?: string | number }): void;
 }
 interface PhotoColours { colourAt(spot: Coordinate): Rgb | null; photos(): number }
-interface HouseShelf { has(id: string | number): boolean; add(id: string | number, house: House): void }
+interface HouseShelf { has(id: string | number): boolean; add(id: string | number, house: House): void; remove(id: string | number): void }
 
 const outlineOf = ({ type, coordinates }: Building["geometry"]): readonly number[][] =>
   (type === "Polygon" ? (coordinates as number[][][])[0] : type === "MultiPolygon" ? (coordinates as number[][][][])[0]?.[0] : undefined) ?? [];
@@ -84,22 +84,30 @@ function whole(buildings: readonly Building[]): ReadonlyMap<string | number, { r
     const size = areaOf(outlineOf(building.geometry) as unknown as readonly Spot[]);
     const known = found.get(building.id);
     if (known === undefined) { found.set(building.id, { building, size, cut: false }); continue; }
-    const cut = known.cut || Math.abs(known.size - size) > 0.15 * Math.max(known.size, size);
+    const [one, other] = [middleOf(known.building.geometry), middleOf(building.geometry)];
+    const cut = known.cut || (one !== null && other !== null && metersFrom(one, other) > SAME_PIECE_METERS) || Math.abs(known.size - size) > 0.15 * Math.max(known.size, size);
     found.set(building.id, size > known.size ? { building, size, cut } : { ...known, cut });
   }
   return found;
 }
 
+/** Two pieces of one building this far apart are not the same piece seen twice. */
+const SAME_PIECE_METERS = 3;
 const metersFrom = (a: Coordinate, b: Coordinate): number => Math.hypot((a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180), a.lat - b.lat) * 111_320;
 const mixed = (from: Rgb, to: Rgb, share: number): Rgb => [0, 1, 2].map((at) => from[at]! + (to[at]! - from[at]!) * share) as unknown as Rgb;
 
-export interface RideRoofs { paint(map: RoofMap, source: string, colours: PhotoColours, now: number, shelf?: HouseShelf): void }
+export interface RideRoofs { paint(map: RoofMap, source: string, colours: PhotoColours, now: number, shelf?: HouseShelf): void; /** Gives every building its own height and colour back. */ clear(map: RoofMap, source: string): void }
 
 export function createRideRoofs(): RideRoofs {
   const painted = new Map<string | number, House | null>();
   let [last, photos] = [Number.NEGATIVE_INFINITY, -1];
   let from: Coordinate | null = null;
   return {
+    clear(map, source) {
+      painted.clear();
+      photos = -1;
+      map.removeFeatureState?.({ source, sourceLayer: "building" });
+    },
     paint(map, source, colours, now, shelf) {
       if (now - last < EVERY_MS || map.querySourceFeatures === undefined || map.setFeatureState === undefined) return;
       const { lng, lat } = map.getCenter();
@@ -115,12 +123,19 @@ export function createRideRoofs(): RideRoofs {
         if (house === undefined) {
           const middle = middleOf(building.geometry);
           const colour = middle === null ? null : colours.colourAt(middle);
-          if (middle === null || colour === null) continue;
+          if (middle === null || colour === null || metersFrom(here, middle) > NEAR_METERS) continue;
           const roof = roofOf(colour);
           house = cut ? null : houseOf(building, middle, roof);
           const [r, g, b] = house !== null && house.roofs.length > 0 ? mixed(roof, SIDING, 0.7) : roof;
           map.setFeatureState({ source, sourceLayer: "building", id }, { roof: true, r, g, b, ...(house === null ? {} : { walls: house.walls }) });
           painted.set(id, house);
+        }
+        // Its other half came in later: the walls go back to the map's own.
+        if (cut && house !== null) {
+          house = null;
+          painted.set(id, null);
+          shelf?.remove(id);
+          map.setFeatureState({ source, sourceLayer: "building", id }, { walls: null });
         }
         // One that was passed and taken down goes up again on the way back.
         if (house !== null && shelf !== undefined && !shelf.has(id) && metersFrom(here, house) < NEAR_METERS) shelf.add(id, house);

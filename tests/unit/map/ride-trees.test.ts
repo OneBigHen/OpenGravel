@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { middleOf, createRideRoofs } from "@/infrastructure/map/maplibre/ride-roofs";
 import { TREE_ZOOM, clearOfRoad, colourOf, metersPerTile, readTrees, roofOf, tileSpot, tintOf, type Photo } from "@/infrastructure/map/maplibre/ride-trees";
 import { crownShape, heightAt, tileMatrix, treeLook } from "@/infrastructure/map/maplibre/ride-trees-layer";
-import { quietOnRide, standingAnchor } from "@/infrastructure/map/maplibre/ride-scenery";
+import { groundInOneRun, quietOnRide, standingAnchor } from "@/infrastructure/map/maplibre/ride-scenery";
 
 const tile = { x: 18_511, y: 25_100 };
 const scale = 2 ** TREE_ZOOM;
@@ -44,7 +44,7 @@ describe("roofs in their own colour", () => {
   const house = { id: 7, geometry: { type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] } };
   it("tells a building its colour once, and leaves one without a photo plain", () => {
     const told: unknown[] = [];
-    const map = { getCenter: () => ({ lng: 0, lat: 0 }), querySourceFeatures: () => [house, { ...house, id: 8, geometry: { type: "Point" } }], setFeatureState: (...state: unknown[]) => { told.push(state); } };
+    const map = { getCenter: () => ({ lng: 1, lat: 1 }), querySourceFeatures: () => [house, { ...house, id: 8, geometry: { type: "Point" } }], setFeatureState: (...state: unknown[]) => { told.push(state); } };
     let photos = 0;
     const colours = { colourAt: () => (photos === 0 ? null : colourOf(photo([150, 80, 70]), 0.5, 0.5, 1)), photos: () => photos };
     const roofs = createRideRoofs();
@@ -103,6 +103,20 @@ describe("the ground kept in one piece", () => {
     expect(quietOnRide(layers, true)).toEqual(["contour-label", "road-oneway-arrow-blue", "turning-feature"]);
     expect(quietOnRide(layers, false)).toEqual(["contour-label"]);
   });
+  it("lays every flat layer over the hills in one run under the names, and knows the way back", () => {
+    const of = (list: readonly string[]) => list.map((id) => ({ id, type: id.startsWith("name") ? "symbol" : id === "trees" ? "custom" : "line" }));
+    const before = ["land", "trees", "name-shield", "route", "name-road", "slope", "name-pin", "turn"];
+    const run = groundInOneRun(of(before), "trees")!;
+    const order = [...before];
+    const move = (id: string, under: string | undefined) => { order.splice(order.indexOf(id), 1); order.splice(under === undefined ? order.length : order.indexOf(under), 0, id); };
+    for (const { id } of run.moves) move(id, run.under);
+    expect(order).toEqual(["land", "trees", "name-shield", "route", "slope", "turn", "name-road", "name-pin"]);
+    expect(groundInOneRun(of(order), "trees")).toBeNull();
+    for (const { id, before: back } of [...run.moves].reverse()) move(id, back);
+    expect(order).toEqual(before);
+    expect(groundInOneRun(of(before), "none")).toBeNull();
+  });
+
   it("stands buildings and trees over every road and under the first name", () => {
     expect(standingAnchor(layers)).toBe("road-label");
     expect(standingAnchor([])).toBeUndefined();

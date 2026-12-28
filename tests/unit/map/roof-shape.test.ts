@@ -40,6 +40,11 @@ describe("a pitched roof", () => {
     }
   });
 
+  it("does not run a wing's roof out over the yard past the end of the house", () => {
+    const [, wing] = roofs([[0, 0], [18, 0], [18, 9], [23, 9], [23, 15], [15, 15], [15, 9], [0, 9]]);
+    expect(Math.min(...wing!.eaves.map(([, y]) => y))).toBeGreaterThan(8.4);
+  });
+
   it("faces every slope up and every gable out", () => {
     const corners = roofCorners(roofShape(box(14, 8))!);
     expect(corners).toHaveLength(18);
@@ -95,7 +100,7 @@ describe("what stands beside a ride", () => {
     };
     const roofer = createRideRoofs();
     const colours = { colourAt: () => [120, 110, 100] as const, photos: () => 1 };
-    const paint = (now: number) => roofer.paint(map, "composite", colours, now, { has: (id) => shelf.has(id), add: (id, house) => { shelf.set(id, house); } });
+    const paint = (now: number) => roofer.paint(map, "composite", colours, now, { has: (id) => shelf.has(id), add: (id, house) => { shelf.set(id, house); }, remove: (id) => { shelf.delete(id); } });
     paint(0);
     expect([...shelf.keys()]).toEqual([1]);
     shelf.clear();
@@ -105,6 +110,27 @@ describe("what stands beside a ride", () => {
     centre = { lng: middle.lon, lat: middle.lat };
     paint(10_000);
     expect([...shelf.keys()]).toEqual([1]);
+  });
+
+  it("takes a roof down again when the other half of the building comes in", () => {
+    const shelf = new Map<string | number, House>();
+    const told: unknown[] = [];
+    let pieces = [middle.lon];
+    const map: RoofMap = {
+      getCenter: () => ({ lng: middle.lon, lat: middle.lat }),
+      querySourceFeatures: () => pieces.map((lon) => ({ id: 5, geometry: { type: "Polygon", coordinates: [ringAt(lon)] } })),
+      setFeatureState: (_target, state) => { told.push(state["walls"]); },
+    };
+    let photos = 1;
+    const colours = { colourAt: () => [120, 110, 100] as const, photos: () => photos };
+    const roofer = createRideRoofs();
+    const paint = (now: number) => roofer.paint(map, "composite", colours, now, { has: (id) => shelf.has(id), add: (id, house) => { shelf.set(id, house); }, remove: (id) => { shelf.delete(id); } });
+    paint(0);
+    expect(shelf.size).toBe(1);
+    pieces = [middle.lon, middle.lon + 14 / 85_000];
+    photos = 2;
+    paint(5_000);
+    expect([shelf.size, told.at(-1)]).toEqual([0, null]);
   });
 
   it("does not take a height that is still loading for the sea", () => {
