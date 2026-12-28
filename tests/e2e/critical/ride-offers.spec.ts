@@ -52,5 +52,5 @@ test("a Free Ride offer draws its route, skips left, and starts guidance on a ri
   await swipe(1);
   await expect(offer).toHaveCount(0);
   await expect(page.getByTestId("ride-activity")).toHaveText("Guided ride");
-  await expectDrawnScene(page, { routes: "1" });
+  await expectDrawnScene(page, { uniqueRoutes: "1" });
 });

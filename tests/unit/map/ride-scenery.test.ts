@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { keepAboveGround } from "@/infrastructure/map/maplibre/follow-ground";
+import { rideLandPaint, rideNameGapLayerSpec, ridePhotoLayerSpec } from "@/infrastructure/map/maplibre/ride-scenery";
+
+describe("the ride map's land", () => {
+  const layers = [
+    { id: "land", type: "background" }, { id: "landuse", type: "fill" }, { id: "road-street", type: "line" },
+    { id: "road-minor", type: "line" }, { id: "road-label", type: "symbol" }, { id: "ogv-background", type: "background" },
+  ];
+
+  it("repaints ground and streets it knows, and leaves names and our own layers alone", () => {
+    expect(rideLandPaint(layers, "map", "day").map(({ id }) => id)).toEqual(["land", "landuse", "road-street", "road-minor"]);
+  });
+
+  it("hides parking aisles, never a dirt track", () => {
+    const minor = rideLandPaint(layers, "map", "day").find(({ id }) => id === "road-minor");
+    expect(minor?.value).toEqual(["match", ["get", "class"], "service", 0, 0.85]);
+  });
+
+  it("keeps the photo dark at night", () => {
+    const most = (look: "map" | "night") => (ridePhotoLayerSpec(look, "day")["paint"] as Record<string, number>)["raster-brightness-max"]!;
+    expect(most("night")).toBeLessThan(0.5);
+    expect(most("map")).toBe(1);
+  });
+
+  it("claims the room on the ride line without drawing anything", () => {
+    expect(rideNameGapLayerSpec("routes", "arrow")).toMatchObject({ paint: { "icon-opacity": 0 }, layout: { "icon-ignore-placement": false } });
+  });
+});
+
+describe("the camera over 3D ground", () => {
+  const map = (elevation: number, ground: number | null, terrain: unknown = {}) => {
+    const wanted = { elevation, center: {}, setElevation: vi.fn() };
+    keepAboveGround({ getTerrain: () => terrain, queryTerrainElevation: () => ground, _camera: { _requestedCameraState: wanted } });
+    return wanted.setElevation;
+  };
+
+  it("goes straight to the ground when it never knew the height", () => expect(map(0, 713)).toHaveBeenCalledWith(713));
+  it("eases over rolling hills", () => expect(map(700, 710)).toHaveBeenCalledWith(701.2));
+  it("does nothing on a flat map, or before the heights load", () => {
+    expect(map(0, 713, null)).not.toHaveBeenCalled();
+    expect(map(0, null)).not.toHaveBeenCalled();
+    expect(() => keepAboveGround({ getTerrain: () => ({}) })).not.toThrow();
+  });
+});

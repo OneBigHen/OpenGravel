@@ -553,7 +553,7 @@ describe("maneuver copy (08 §2, §6)", () => {
     expect(guidance.maneuver.label).toBe("Turn left in 400 ft");
   });
 
-  it("names the direction of a turn and never claims one for a continue", () => {
+  it("names the direction of a turn, and says straight where the road goes on", () => {
     const bearing = view({
       navigation: navigation({ instruction: instruction({ maneuver: "slight-right" }) }),
     });
@@ -566,8 +566,8 @@ describe("maneuver copy (08 §2, §6)", () => {
       }),
     });
     if (straight.guidance.kind !== "maneuver") throw new Error("expected a maneuver");
-    expect(straight.guidance.maneuver.actionText).toBe("Continue");
-    expect(straight.guidance.maneuver.label).toBe("Continue on Ridge Road in 400 ft");
+    expect(straight.guidance.maneuver.actionText).toBe("Go straight");
+    expect(straight.guidance.maneuver.label).toBe("Go straight onto Ridge Road in 400 ft");
   });
 
   it("reads an immediate arrival as now, not as a distance of zero", () => {

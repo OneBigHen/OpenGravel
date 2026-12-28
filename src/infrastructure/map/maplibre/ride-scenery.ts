@@ -1,0 +1,144 @@
+/**
+ * What makes the ride map look like the land the rider is in, at a cost a phone
+ * can carry: shaded hills, standing buildings and haze in the hour's own light.
+ *
+ * It is not 3D terrain. Terrain keeps a picture of every tile and once took the
+ * iPhone page past its 2 GB limit; this is one shading layer from coarse height
+ * tiles (a tile covers about three miles, so a ride needs a handful) and the
+ * building shapes the basemap already downloaded.
+ */
+
+import type { BasemapLook } from "@/infrastructure/map/night-contrast-style";
+
+import { MAPTERHORN_TILES } from "./visual-detail";
+import type { SunTone } from "./sun-lighting";
+
+export const RIDE_RELIEF_SOURCE_ID = "og-ride-relief-dem";
+export const RIDE_RELIEF_LAYER_ID = "og-ride-relief";
+
+/** Heights at about 8 m a dot: every hollow a road follows, in a few small tiles. */
+export function rideReliefSourceSpec(): Readonly<Record<string, unknown>> {
+  return {
+    type: "raster-dem",
+    tiles: [MAPTERHORN_TILES],
+    encoding: "terrarium",
+    tileSize: 512,
+    maxzoom: 13,
+    attribution: "<a href='https://mapterhorn.com/attribution'>© Mapterhorn</a>",
+  };
+}
+
+/** The heights written along a hill's lines: true, and nothing a rider reads at 50 mph. */
+export const QUIET_ON_RIDE: readonly string[] = ["contour-label"];
+
+interface LandInk { readonly land: string; readonly forest: string; readonly meadow: string; readonly road: string }
+
+/** The ground itself, by the hour: fresh by day, warm late, blue at dusk, and at night dark but never black. */
+const LAND: Readonly<Record<"night" | SunTone, LandInk>> = {
+  day: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#dedacb" },
+  unknown: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#dedacb" },
+  golden: { land: "#efe3ca", forest: "#b9c598", meadow: "#dcd9ab", road: "#e2d3b6" },
+  dusk: { land: "#c9c8cb", forest: "#8fa598", meadow: "#b2bab0", road: "#b9b8bd" },
+  night: { land: "#18242a", forest: "#1b3a33", meadow: "#1c302e", road: "#626f76" },
+};
+
+export interface LandPaint { readonly id: string; readonly property: string; readonly value: unknown }
+
+/** The hosted map's ground, repainted for the ride. Only layers it knows; the rest keep their paint. */
+export function rideLandPaint(layers: readonly { readonly id: string; readonly type: string }[], look: BasemapLook, tone: SunTone): readonly LandPaint[] {
+  const ink = LAND[look === "night" ? "night" : tone];
+  const cover = ["match", ["get", "class"], ["wood", "scrub"], ink.forest, ["grass", "park", "pitch", "cemetery", "crop", "agriculture"], ink.meadow, ink.land];
+  return layers.flatMap(({ id, type }): LandPaint[] => {
+    if (type === "background" && !id.startsWith("ogv-")) return [{ id, property: "background-color", value: ink.land }];
+    if (id === "landcover" || id === "landuse") return [{ id, property: "fill-color", value: cover }];
+    if (id === "landcover_wood" || id === "national-park") return [{ id, property: "fill-color", value: ink.forest }];
+    // The photo shows every parking aisle already; drawn white they outshone the road being ridden.
+    if (/^(road|bridge)-minor/.test(id)) return [{ id, property: "line-opacity", value: ["match", ["get", "class"], "service", 0, 0.85] }];
+    if (/^(road|bridge)-(path|steps|pedestrian)/.test(id) && type === "line") return [{ id, property: "line-opacity", value: 0 }];
+    if (look !== "night" && /^(road|bridge)-(street|street-low|minor-link|secondary-tertiary|primary)$/.test(id)) return [{ id, property: "line-color", value: ink.road }];
+    if (id === "contour-line") return [{ id, property: "line-opacity", value: 0.14 }];
+    return [];
+  });
+}
+
+interface ReliefInk { readonly shadow: string; readonly light: string }
+
+/** The sunny and the shaded side of a hill, by the hour the map is lit in. */
+const RELIEF: Readonly<Record<"night" | SunTone, ReliefInk>> = {
+  day: { shadow: "rgba(40, 58, 66, 0.55)", light: "rgba(255, 253, 244, 0.4)" },
+  unknown: { shadow: "rgba(40, 58, 66, 0.55)", light: "rgba(255, 253, 244, 0.4)" },
+  golden: { shadow: "rgba(46, 52, 72, 0.6)", light: "rgba(255, 214, 140, 0.6)" },
+  dusk: { shadow: "rgba(58, 52, 74, 0.68)", light: "rgba(255, 214, 190, 0.6)" },
+  night: { shadow: "rgba(2, 6, 9, 0.85)", light: "rgba(118, 158, 170, 0.34)" },
+};
+
+/** Lit from the upper left of the screen, always: a hill lit from below reads as a hole. */
+export function rideReliefLayerSpec(look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
+  const ink = RELIEF[look === "night" ? "night" : tone];
+  return {
+    id: RIDE_RELIEF_LAYER_ID,
+    type: "hillshade",
+    source: RIDE_RELIEF_SOURCE_ID,
+    paint: {
+      "hillshade-method": "igor",
+      "hillshade-illumination-anchor": "viewport",
+      "hillshade-illumination-direction": 320,
+      "hillshade-exaggeration": 0.62,
+      "hillshade-shadow-color": ink.shadow,
+      "hillshade-highlight-color": ink.light,
+    },
+  };
+}
+
+export const RIDE_PHOTO_ID = "og-ride-photo";
+
+/** Two photo dots to a point: trees, fields and driveways hold their edges on a phone. */
+export function ridePhotoSourceSpec(tiles: string): Readonly<Record<string, unknown>> {
+  return { type: "raster", tiles: [tiles], tileSize: 256, maxzoom: 18, attribution: "© Mapbox © Maxar" };
+}
+
+/**
+ * The real ground from the air, under the roads and toned to the hour: the photo is
+ * always a summer noon, so evening warms and darkens it and night leaves only its
+ * shapes. It is laid thinner by night, where a bright field would outshine the line.
+ */
+const PHOTO: Readonly<Record<"night" | SunTone, Readonly<Record<string, number>>>> = {
+  day: { "raster-opacity": 0.86, "raster-saturation": -0.12, "raster-contrast": -0.08, "raster-brightness-min": 0.1, "raster-brightness-max": 1 },
+  unknown: { "raster-opacity": 0.86, "raster-saturation": -0.12, "raster-contrast": -0.08, "raster-brightness-min": 0.1, "raster-brightness-max": 1 },
+  golden: { "raster-opacity": 0.8, "raster-saturation": 0, "raster-contrast": 0.05, "raster-brightness-min": 0.04, "raster-brightness-max": 0.92, "raster-hue-rotate": -12 },
+  dusk: { "raster-opacity": 0.75, "raster-saturation": -0.35, "raster-contrast": 0, "raster-brightness-min": 0.02, "raster-brightness-max": 0.66, "raster-hue-rotate": 14 },
+  night: { "raster-opacity": 0.72, "raster-saturation": -0.45, "raster-contrast": 0.12, "raster-brightness-min": 0, "raster-brightness-max": 0.42, "raster-hue-rotate": 24 },
+};
+
+export function ridePhotoLayerSpec(look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
+  return { id: RIDE_PHOTO_ID, type: "raster", source: RIDE_PHOTO_ID, minzoom: 12, paint: { "raster-fade-duration": 250, ...PHOTO[look === "night" ? "night" : tone] } };
+}
+
+export const RIDE_NAME_GAP_LAYER_ID = "og-ride-name-gap";
+
+/**
+ * Keeps basemap names off the ride line. The line is drawn over road names, which
+ * left half letters sticking out from under it; unseen marks along the line claim
+ * that space, so a name is either whole beside the line or not there.
+ */
+export function rideNameGapLayerSpec(source: string, image: string): Readonly<Record<string, unknown>> {
+  return {
+    id: RIDE_NAME_GAP_LAYER_ID,
+    type: "symbol",
+    source,
+    filter: ["in", ["get", "state"], ["literal", ["selected", "later"]]],
+    layout: { "symbol-placement": "line", "symbol-spacing": 22, "icon-image": image, "icon-allow-overlap": true, "icon-ignore-placement": false, "icon-padding": 4 },
+    paint: { "icon-opacity": 0 },
+  };
+}
+
+/** The way on after the stretch being ridden: over a photo the planner's pale line looks like the ride ends. */
+export function rideLaterPaint(look: BasemapLook): Readonly<Record<string, unknown>> {
+  return { "line-color": look === "night" ? "#9a84bd" : "#8d6cb0", "line-width": ["interpolate", ["linear"], ["zoom"], 15, 7, 16, 9, 17, 11] };
+}
+
+/** Standing buildings over the photo: pale stone, so they read as buildings and not as holes in it. */
+export function rideBuildingPaint(look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
+  const color = look === "night" ? "#525659" : tone === "golden" ? "#f3e6d2" : tone === "dusk" ? "#c3c2c9" : "#f2efe8";
+  return { "fill-extrusion-color": color, "fill-extrusion-opacity": look === "night" ? 0.86 : 0.92 };
+}

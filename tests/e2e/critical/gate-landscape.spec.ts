@@ -72,7 +72,7 @@ test("turning the phone sideways mid-ride keeps the ride controls reachable", as
   await expectReachable(page, page.getByTestId("ride-menu"), "the ride Menu button");
   await expectReachable(page, page.getByRole("button", { name: "Show the whole route" }), "Show the whole route");
   await expectReachable(page, page.getByTestId("ride-maneuver"), "the next-turn banner");
-  for (const readout of [/^Speed/, /^Distance left/, /^Arrival/]) {
+  for (const readout of [/^Time left/, /^Distance left/, /^Arrival/]) {
     await expectReachable(page, page.getByRole("button", { name: readout }), `the ${String(readout)} readout`);
   }
   expect(await floatingControlProblems(page), "ride in landscape").toEqual([]);

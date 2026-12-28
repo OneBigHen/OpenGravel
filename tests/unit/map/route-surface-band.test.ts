@@ -112,7 +112,8 @@ describe("the surface band", () => {
       17,
       6.5,
     ]);
-    expect(surface.paint?.["line-opacity"]).toBe(0.95);
+    // Up close, only the road being ridden now keeps its band.
+    expect(surface.paint?.["line-opacity"]).toEqual(["interpolate", ["linear"], ["zoom"], 13, 0.95, 14, ["case", ["==", ["get", "later"], true], 0, 0.95]]);
   });
 
   it("paints gravel and dirt in the card strip's own hues, and leaves paved as the line's own colour", () => {
@@ -252,12 +253,13 @@ describe("the surface band", () => {
 });
 
 describe("the direction arrows", () => {
-  it("are line-placed symbols on the selected route only", () => {
+  it("are line-placed symbols on the ride only, and up close on the road ridden now only", () => {
     const arrow = byId(MAP_LAYER_IDS.routeArrow);
 
     expect(arrow.type).toBe("symbol");
     expect(arrow.source).toBe(MAP_SOURCE_IDS.routes);
-    expect(arrow.filter).toEqual(["==", ["get", "state"], "selected"]);
+    expect(arrow.filter).toEqual(["in", ["get", "state"], ["literal", ["selected", "later"]]]);
+    expect(arrow.paint?.["icon-opacity"]).toEqual(["interpolate", ["linear"], ["zoom"], 13, 1, 14, ["case", ["==", ["get", "state"], "later"], 0, 1]]);
     expect(arrow.layout).toMatchObject({
       "symbol-placement": "line",
       // Line placement runs the image's left-to-right along the line, and the
@@ -266,7 +268,7 @@ describe("the direction arrows", () => {
       "icon-size": 1,
       "icon-image": ROUTE_ARROW_IMAGE_ID,
       "icon-ignore-placement": true,
-      "icon-allow-overlap": true,
+      "icon-allow-overlap": false,
       "symbol-sort-key": 0,
     });
   });

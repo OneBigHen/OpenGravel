@@ -56,7 +56,8 @@ export function terrainSourceSpec(): Readonly<Record<string, unknown>> {
     tiles: [MAPTERHORN_TILES],
     encoding: "terrarium",
     tileSize: 256,
-    maxzoom: 16,
+    // About 5 m a dot. Finer heights cost four times the memory and moved no hill.
+    maxzoom: 14,
     attribution: "<a href='https://mapterhorn.com/attribution'>© Mapterhorn</a>",
   };
 }

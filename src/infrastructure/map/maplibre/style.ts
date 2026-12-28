@@ -140,6 +140,7 @@ export const MAP_SOURCE_IDS = {
   places: "ogv-places",
   infoLayers: INFO_SOURCE_ID,
   scrubMarker: "ogv-scrub-marker",
+  turn: "ogv-turn",
 } as const;
 
 /** Layer ids. Exported because hit-testing and the E2E seam both name them. */
@@ -162,6 +163,8 @@ export const MAP_LAYER_IDS = {
   roadSpanPreviewHandle: "ogv-road-span-preview-handle",
   routePrevious: "ogv-route-previous",
   routeTravelled: "ogv-route-travelled",
+  routeLaterCasing: "ogv-route-later-casing",
+  routeLater: "ogv-route-later",
   routeAlternativeCasing: "ogv-route-alternative-casing",
   routeAlternative: "ogv-route-alternative",
   routeOverview: "ogv-route-overview",
@@ -178,6 +181,12 @@ export const MAP_LAYER_IDS = {
   routeArrow: "ogv-route-arrow",
   routeLabel: "ogv-route-label",
   routeSunsetMarker: "ogv-route-sunset-marker",
+  bendEdge: "ogv-bend-edge",
+  bendHairpin: "ogv-bend-hairpin",
+  turnGap: "ogv-turn-gap",
+  turnEdge: "ogv-turn-edge",
+  turnShaft: "ogv-turn-shaft",
+  turnHead: "ogv-turn-head",
   changedSpan: "ogv-changed-span",
   pointShaping: "ogv-point-shaping",
   pointStop: "ogv-point-stop",
@@ -270,6 +279,12 @@ function equals(key: string, value: string | boolean): unknown {
   return ["==", ["get", key], value];
 }
 
+/** Road paint: the same white and dark edge in both looks, like the marking it stands for. */
+export const TURN_INK = { fill: "#fffdf8", edge: "#1b1226" } as const;
+/** Copper, like nothing else on the map: the outside edge of a tight bend. */
+export const BEND_INK = "#e8894a";
+export const TURN_HEAD_IMAGE_ID = "ogv-turn-head";
+
 const LINE_LAYOUT = { "line-join": "round", "line-cap": "round" } as const;
 const OFF_ROUTE_LAYOUT = { "line-join": "round", "line-cap": "butt" } as const;
 
@@ -298,6 +313,16 @@ function selectedRouteColor(palette: MapPalette, strong: boolean): string {
 export function hikeRoutePalette(palette: MapPalette): MapPalette {
   return { ...palette, routePlum: palette.trailBrown, routePlumStrong: palette.paper };
 }
+
+/**
+ * Zooms between which the later part of a ride being ridden goes from one ride
+ * with the rest to a thin pale line: seen whole it is the ride, up close it is
+ * a road the rider must not mistake for theirs.
+ */
+const LATER_WHOLE_ZOOM = 13;
+const LATER_QUIET_ZOOM = 14;
+/** What belongs to the later part disappears up close; the same thing on the road being ridden stays. */
+const quietWhenLater = (isLater: unknown, shown: number): unknown => ["interpolate", ["linear"], ["zoom"], LATER_WHOLE_ZOOM, shown, LATER_QUIET_ZOOM, ["case", isLater, 0, shown]];
 
 /** How far the after-sunset stretch goes from the line's colour towards its edge. */
 const AFTER_SUNSET_DEPTH = 0.35;
@@ -459,6 +484,31 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       },
     },
     {
+      // Under the road being ridden, so where a loop crosses itself the way on runs unbroken over it.
+      id: MAP_LAYER_IDS.routeLaterCasing,
+      type: "line",
+      source: MAP_SOURCE_IDS.routes,
+      filter: equals("state", "later"),
+      layout: LINE_LAYOUT,
+      paint: {
+        "line-color": routeCasingColor(palette),
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 11 * emphasisOf(palette), LATER_QUIET_ZOOM, 13 * emphasisOf(palette)],
+        "line-opacity": ["interpolate", ["linear"], ["zoom"], LATER_WHOLE_ZOOM, 0.9, LATER_QUIET_ZOOM, 0],
+      },
+    },
+    {
+      id: MAP_LAYER_IDS.routeLater,
+      type: "line",
+      source: MAP_SOURCE_IDS.routes,
+      filter: equals("state", "later"),
+      layout: LINE_LAYOUT,
+      paint: {
+        // Solid, like the after-sunset stretch: a see-through line shows its joins.
+        "line-color": ["interpolate", ["linear"], ["zoom"], LATER_WHOLE_ZOOM, selectedRouteColor(palette, false), LATER_QUIET_ZOOM, ["interpolate", ["linear"], 0.6, 0, selectedRouteColor(palette, false), 1, palette.paper]],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 6 * emphasisOf(palette), LATER_WHOLE_ZOOM, 6.5 * emphasisOf(palette), LATER_QUIET_ZOOM, 5, 17, 8],
+      },
+    },
+    {
       id: MAP_LAYER_IDS.routeCasing,
       type: "line",
       source: MAP_SOURCE_IDS.routes,
@@ -560,7 +610,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       paint: {
         "line-color": surfaceBandColor(palette),
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 3.5, 15, 4.5, 17, 6.5],
-        "line-opacity": 0.95,
+        "line-opacity": quietWhenLater(equals("later", true), 0.95),
       },
     },
     {
@@ -575,9 +625,11 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "line-color": palette.paper,
         "line-width": ["interpolate", ["linear"], ["zoom"], 8, 3, 12, 3.5, 15, 4.5, 17, 6.5],
         "line-dasharray": [0.7, 1.3],
-        "line-opacity": 0.8,
+        "line-opacity": quietWhenLater(equals("later", true), 0.8),
       },
     },
+    // Drawn with the line, under every sign on it: hills lay one run of lines at a time over the ground.
+    ...turnLayers().slice(0, 4),
     {
       // Which way to go, without opening anything: chevrons laid along the
       // selected line by MapLibre's own line placement, so they follow a bend
@@ -587,7 +639,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       id: MAP_LAYER_IDS.routeArrow,
       type: "symbol",
       source: MAP_SOURCE_IDS.routes,
-      filter: equals("state", "selected"),
+      filter: ["in", ["get", "state"], ["literal", ["selected", "later"]]],
       layout: {
         "symbol-placement": "line",
         "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 12, 180, 14, 120, 17, 72],
@@ -596,10 +648,12 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         // Line placement lays the image's own left-to-right along the line, and
         // this image points up: a quarter turn makes it point the way you ride.
         "icon-rotate": 90,
-        "icon-allow-overlap": true,
+        // They give way to the turn's own arrow (`turnGap`), and to nothing they stand on themselves.
+        "icon-allow-overlap": false,
         "icon-ignore-placement": true,
         "symbol-sort-key": 0,
       },
+      paint: { "icon-opacity": quietWhenLater(equals("state", "later"), 1) },
     },
     {
       // "Fastest · 1 h 57 min" where each choice stands apart from the others,
@@ -1193,10 +1247,45 @@ export function overlayLayers(palette: MapPalette): readonly MapLayerSpec[] {
     ...roadSpanLayers(palette),
     ...roadSpanPreviewLayers(palette),
     ...withKept(routeLayers(palette), keptStretchLayers(palette)),
+    ...turnLayers().slice(4),
     ...changedSpanLayers(palette),
     ...pointLayers(palette),
     ...riderPositionLayers(palette),
     ...scrubMarkerLayers(palette),
+  ];
+}
+
+/** The next turn on the road: from where a rider can tell one street from the next. */
+const TURN_ZOOM = 14.6;
+
+/**
+ * One white arrow through the junction, over the ride line, by day and by night:
+ * a road marking, and the only white thing on the line's own road.
+ */
+export function turnLayers(): readonly MapLayerSpec[] {
+  const width = (stops: readonly [number, number, number]): unknown => ["interpolate", ["linear"], ["zoom"], 15, stops[0], 16, stops[1], 17, stops[2]];
+  const shaft = equals("id", "turn");
+  /** Beside the ride line, on the outside of the bend: past its edge by `gap` points. */
+  const beside = (gap: number): unknown => width3((stop) => ["*", ["get", "side"], stop + gap]);
+  const width3 = (of: (half: number) => unknown): unknown => ["interpolate", ["linear"], ["zoom"], 15, of(8), 16, of(10.5), 17, of(12)];
+  const flat = { "line-join": "round", "line-cap": "butt" } as const;
+  return [
+    { id: MAP_LAYER_IDS.bendEdge, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: equals("id", "bend"), layout: flat,
+      paint: { "line-color": BEND_INK, "line-width": width([7, 9, 10]), "line-offset": beside(4.5) } },
+    { id: MAP_LAYER_IDS.bendHairpin, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: ["all", equals("id", "bend"), equals("hairpin", true)], layout: flat,
+      paint: { "line-color": BEND_INK, "line-width": width([4, 5, 6]), "line-offset": beside(14) } },
+    { id: MAP_LAYER_IDS.turnEdge, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: shaft, layout: LINE_LAYOUT,
+      paint: { "line-color": TURN_INK.edge, "line-width": width([9, 13, 16]) } },
+    { id: MAP_LAYER_IDS.turnShaft, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: shaft, layout: LINE_LAYOUT,
+      paint: { "line-color": TURN_INK.fill, "line-width": width([5, 8, 10]) } },
+    { id: MAP_LAYER_IDS.turnGap, type: "symbol", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: shaft,
+      layout: { "symbol-placement": "line", "symbol-spacing": 14, "icon-image": ROUTE_ARROW_IMAGE_ID, "icon-allow-overlap": true, "icon-ignore-placement": false, "icon-padding": 0 },
+      paint: { "icon-opacity": 0 } },
+    { id: MAP_LAYER_IDS.turnHead, type: "symbol", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: equals("id", "turn-head"),
+      layout: {
+        "icon-image": TURN_HEAD_IMAGE_ID, "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "map",
+        "icon-size": width([0.62, 0.86, 1.05]), "icon-allow-overlap": true, "icon-ignore-placement": true,
+      } },
   ];
 }
 

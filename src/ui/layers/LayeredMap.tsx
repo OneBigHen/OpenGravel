@@ -188,7 +188,7 @@ function LayeredMapWith({
         onViewport={viewport}
         onLoadStatus={handleLoadStatus}
         legend={legend}
-        terrain3d={view.enabled.includes("terrain-3d")}
+        terrain3d={map.terrain3d === true || view.enabled.includes("terrain-3d")}
         onToggleTerrain3d={() => view.toggle("terrain-3d")}
         onLayerStatus={view.onLayerStatus}
       />

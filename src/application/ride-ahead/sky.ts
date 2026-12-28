@@ -1,0 +1,209 @@
+/**
+ * What a rider meets in the coming hour: the sky where they will be, when they
+ * will be there, and how cold the road itself is. One or two short facts, the
+ * worst first. Nothing here says a road is safe, and what nobody measured is
+ * left out, never called dry or clear.
+ */
+
+import { formatDistance } from "@/application/planner/measurements";
+import type { LineStretch } from "@/application/route-intelligence/line-check";
+import { spokenDistance } from "@/application/free-ride/opportunity";
+import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
+import type { WaterCrossings } from "@/application/water/crossings";
+import type { Coordinate } from "@/domain/ride/types";
+
+export interface AheadPoint extends Coordinate { readonly inSeconds: number }
+
+/** The sky at one of the asked places at its own time; `null` where the forecast has no number. */
+export interface SkySample {
+  readonly inSeconds: number;
+  readonly tempF: number | null;
+  /** Water falling in that quarter of an hour. */
+  readonly rainMm: number | null;
+  readonly snow: boolean;
+  readonly thunder: boolean;
+  readonly gustMph: number | null;
+}
+/** The coldest road surface measured by a roadside station near the ride. */
+export interface ColdRoad { readonly inSeconds: number; readonly tempF: number; readonly dry: boolean; readonly name: string }
+/** `place`: where the Weather Service says it is; often the ridges and not the valley road below them. */
+export interface SkyWarning { readonly inSeconds: number; readonly event: string; readonly place?: string }
+
+export interface AheadReport {
+  readonly askedAtMs: number;
+  /** `null`: the forecast did not answer. */
+  readonly sky: readonly SkySample[] | null;
+  /** `null`: no station near, or none answered. */
+  readonly road: ColdRoad | null;
+  /** `null`: the Weather Service did not answer. */
+  readonly warnings: readonly SkyWarning[] | null;
+}
+
+const isNumberOrNull = (value: unknown): boolean => value === null || (typeof value === "number" && Number.isFinite(value));
+export function isAheadReport(value: unknown): value is AheadReport {
+  const said = value as Partial<AheadReport> | null;
+  return typeof said === "object" && said !== null && typeof said.askedAtMs === "number"
+    && (said.sky === null || (Array.isArray(said.sky) && said.sky.every((sample) => typeof sample?.inSeconds === "number" && [sample.tempF, sample.rainMm, sample.gustMph].every(isNumberOrNull))))
+    && (said.road === null || (typeof said.road?.tempF === "number" && typeof said.road.inSeconds === "number"))
+    && (said.warnings === null || (Array.isArray(said.warnings) && said.warnings.every((warning) => typeof warning?.event === "string" && typeof warning.inSeconds === "number")));
+}
+
+export interface AheadFact {
+  readonly kind: "warning" | "thunder" | "water" | "work" | "ice" | "snow" | "rain" | "wind" | "dark" | "deer" | "fair";
+  readonly text: string;
+  readonly tone: "danger" | "warn" | "plain";
+  /** Said aloud once; `null`: shown only. */
+  readonly say: string | null;
+  /** Which one of its kind, where each is news of its own. */
+  readonly nth?: number;
+}
+
+/** Less rain than this in a quarter hour does not wet a road; any snow counts. */
+const RAIN_MM = 0.2;
+const wet = (sample: SkySample): boolean => sample.snow || (sample.rainMm ?? 0) >= RAIN_MM;
+const GUST_MPH = 35;
+/** Water freezes on it; a station's own thermometer is a degree or so out. */
+export const COLD_ROAD_F = 33;
+/** An answer older than this is about roads already ridden. */
+export const AHEAD_KEEP_MS = 45 * 60_000;
+const DARK_MINUTES = 60;
+
+const minutesUntil = (inSeconds: number, report: AheadReport, nowMs: number): number => Math.max(0, Math.round((report.askedAtMs + inSeconds * 1000 - nowMs) / 60_000));
+/** To five minutes: a forecast is not a clock. */
+const when = (minutes: number): string => (minutes < 5 ? "now" : `in ${Math.round(minutes / 5) * 5} min`);
+/** Where the rider already is, the fact needs no time. */
+const later = (minutes: number): string => (minutes < 5 ? "" : ` ${when(minutes)}`);
+const said = (minutes: number): string => (minutes < 5 ? "about now" : `in about ${Math.round(minutes / 5) * 5} minutes`);
+
+export interface AheadContext {
+  readonly nowMs: number;
+  /** Today's sunset where the rider is, and when the ride ends; `null` when unknown. */
+  readonly sunsetMs: number | null;
+  readonly endsMs: number | null;
+  /** Road work reported on this ride, and how far along it the rider is. */
+  readonly work?: readonly LineStretch[] | undefined;
+  /** The water crossings mapped on this ride. */
+  readonly water?: WaterCrossings | null | undefined;
+  readonly alongMeters?: number | null;
+}
+
+const METERS_PER_MILE = 1609.344;
+/** Time to slow down and look, and near enough to matter. */
+const WORK_AHEAD_METERS = 2 * METERS_PER_MILE;
+/** A single reported spot stays up until the rider is well past its sign. */
+const WORK_PAST_METERS = 150;
+const HERE_METERS = 150;
+
+/** The next reported road work. Work nobody reported is never called clear. */
+function workFact({ work, alongMeters }: AheadContext): AheadFact | null {
+  if (work === undefined || alongMeters == null) return null;
+  const job = work.find(({ toMeters }) => toMeters + WORK_PAST_METERS > alongMeters);
+  if (job === undefined || job.fromMeters - alongMeters > WORK_AHEAD_METERS) return null;
+  const [away, left] = [job.fromMeters - alongMeters, job.toMeters - alongMeters];
+  const text = away > HERE_METERS ? `Road work in ${formatDistance(away)}` : left > METERS_PER_MILE / 2 ? `Road work for ${formatDistance(left)}` : "Road work here";
+  return { kind: "work", tone: "warn", nth: job.fromMeters, text, say: `Road work reported ${away > HERE_METERS ? `in ${spokenDistance(away)}` : "here"}.` };
+}
+
+const WATER_AHEAD_METERS = METERS_PER_MILE;
+/** Through it and out the other side. */
+const WATER_PAST_METERS = 30;
+/** Fords this close together are told as one run of them. */
+const SAME_WATER_METERS = 800;
+
+/** The next mapped water crossing: how deep it is nobody knows, so nothing here says it can be ridden. */
+function waterFact({ water, alongMeters }: AheadContext): AheadFact | null {
+  if (water == null || alongMeters == null) return null;
+  const all = [...water.alongMeters].sort((a, b) => a - b);
+  const next = all.findIndex((meters) => meters + WATER_PAST_METERS > alongMeters);
+  if (next < 0 || all[next]! - alongMeters > WATER_AHEAD_METERS) return null;
+  let [first, last] = [next, next];
+  while (first > 0 && all[first]! - all[first - 1]! <= SAME_WATER_METERS) first -= 1;
+  while (last + 1 < all.length && all[last + 1]! - all[last]! <= SAME_WATER_METERS) last += 1;
+  const count = last - next + 1;
+  const name = count === 1 ? "Water crossing" : `${count} water crossings`;
+  const away = all[next]! - alongMeters;
+  const near = formatManeuverDistance(Math.max(0, away)) === "now";
+  const high = water.river?.level === "high" || water.river?.level === "very-high";
+  return {
+    kind: "water", tone: high ? "danger" : "warn", nth: all[first]!,
+    text: `${name} ${near ? "here" : `in ${formatManeuverDistance(away)}`}${high ? ", rivers are high" : ""}`,
+    say: `${name} ${near ? "here" : `in ${spokenDistance(away)}`}.${high ? " Rivers near this ride are high today." : ""}`,
+  };
+}
+
+/** Deer move at dusk, and most in the fall. */
+function deerHour({ nowMs, sunsetMs }: AheadContext): boolean {
+  const month = new Date(nowMs).getMonth();
+  return month >= 9 && sunsetMs !== null && nowMs > sunsetMs - 30 * 60_000 && nowMs < sunsetMs + 90 * 60_000;
+}
+
+export function aheadFacts(report: AheadReport | null, context: AheadContext): readonly AheadFact[] {
+  const { nowMs, sunsetMs, endsMs } = context;
+  const facts: AheadFact[] = [];
+  const fresh = report !== null && nowMs - report.askedAtMs < AHEAD_KEEP_MS ? report : null;
+  const onRoad = [waterFact(context), workFact(context)].filter((fact) => fact !== null);
+  // The quarter hour being ridden counts; what is behind does not.
+  const sky = (fresh?.sky ?? []).filter(({ inSeconds }) => fresh!.askedAtMs + inSeconds * 1000 > nowMs - 8 * 60_000);
+  if (fresh !== null) {
+    const at = (inSeconds: number): number => minutesUntil(inSeconds, fresh, nowMs);
+    const warning = fresh.warnings?.[0];
+    if (warning !== undefined) facts.push({ kind: "warning", tone: "danger", text: `${warning.event}${later(at(warning.inSeconds))}${warning.place === undefined ? "" : `: ${warning.place}`}`, say: `${warning.event} on your way${warning.place === undefined ? "" : ` for ${warning.place}`}, ${said(at(warning.inSeconds))}.` });
+    const thunder = sky.find((sample) => sample.thunder);
+    if (thunder !== undefined && warning === undefined) facts.push({ kind: "thunder", tone: "danger", text: `Thunderstorm ${when(at(thunder.inSeconds))}`, say: `Thunderstorm likely ${said(at(thunder.inSeconds))}.` });
+    facts.push(...onRoad);
+    const road = fresh.road;
+    if (road !== null && road.tempF <= COLD_ROAD_F && !road.dry) {
+      const degrees = Math.round(road.tempF);
+      facts.push({ kind: "ice", tone: "warn", text: `Road ${degrees}°F${later(at(road.inSeconds))}, could be icy`, say: `The road ${at(road.inSeconds) < 5 ? "here" : "ahead"} measures ${degrees} degrees. It could be icy.` });
+    }
+    const first = sky.findIndex(wet);
+    if (first >= 0 && thunder === undefined) {
+      const { snow, inSeconds } = sky[first]!;
+      const [kind, name] = snow ? ["snow", "Snow"] as const : ["rain", "Rain"] as const;
+      const ends = sky.slice(first).find((sample) => sample.rainMm !== null && !wet(sample));
+      facts.push(at(inSeconds) < 5 && first === 0
+        ? { kind, tone: "warn", text: ends === undefined ? `${name} for the next hour` : `${name}, dry ${when(at(ends.inSeconds))}`, say: null }
+        : { kind, tone: "warn", text: `${name} ${when(at(inSeconds))}`, say: `${name} ${said(at(inSeconds))}.` });
+    }
+    const gust = Math.max(-1, ...sky.map((sample) => sample.gustMph ?? -1));
+    if (gust >= GUST_MPH) facts.push({ kind: "wind", tone: "warn", text: `Gusts to ${Math.round(gust)} mph`, say: `Wind gusts to ${Math.round(gust)} miles an hour.` });
+  } else facts.push(...onRoad);
+  if (deerHour(context)) facts.push({ kind: "deer", tone: "plain", text: "Deer hour", say: null });
+  const darkIn = sunsetMs === null ? null : Math.round((sunsetMs - nowMs) / 60_000);
+  if (darkIn !== null && darkIn > 0 && darkIn <= DARK_MINUTES && (endsMs === null || endsMs > sunsetMs!)) facts.push({ kind: "dark", tone: "plain", text: `Sunset ${when(darkIn)}`, say: null });
+  const temps = sky.flatMap(({ tempF }) => (tempF === null ? [] : [tempF]));
+  if (temps.length > 0 && facts.length < 2) {
+    const degrees = `${Math.round(temps[0]!)}°F`;
+    // Dry is said only when every quarter hour of it was answered.
+    const dry = facts.length === 0 && sky.length > 3 && sky.every((sample) => sample.rainMm !== null && !wet(sample));
+    facts.push({ kind: "fair", tone: "plain", text: dry ? `${degrees}, no rain for an hour` : degrees, say: null });
+  }
+  return facts.slice(0, 2);
+}
+
+const STEP_SECONDS = 10 * 60;
+const STEPS = 7;
+/** Asked when the ride's own pace is unknown: 38 mph. */
+const PACE_MPS = 17;
+
+/** Where the rider is every ten minutes of the coming hour. Without a line, where they are now. */
+export function pointsAhead({ here, line, along, alongMeters, remainingSeconds }: {
+  readonly here: Coordinate;
+  readonly line: readonly Coordinate[];
+  /** How far into the ride each point of the line is. */
+  readonly along: readonly number[];
+  readonly alongMeters: number | null;
+  readonly remainingSeconds: number | null;
+}): readonly AheadPoint[] {
+  const total = along.at(-1) ?? 0;
+  const left = alongMeters === null ? 0 : total - alongMeters;
+  const pace = remainingSeconds !== null && remainingSeconds > 60 && left > 500 ? left / remainingSeconds : PACE_MPS;
+  return Array.from({ length: STEPS }, (_, step) => {
+    const inSeconds = step * STEP_SECONDS;
+    if (step === 0 || alongMeters === null || line.length < 2) return { ...here, inSeconds };
+    const target = Math.min(total, alongMeters + pace * inSeconds);
+    const index = along.findIndex((meters) => meters >= target);
+    const { lon, lat } = line[index < 0 ? line.length - 1 : index]!;
+    return { lon, lat, inSeconds };
+  });
+}

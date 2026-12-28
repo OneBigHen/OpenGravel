@@ -87,6 +87,7 @@ import {
 import { MapZoomControls } from "@/ui/map/MapControls";
 import { RideOfferCard } from "@/ui/ride/RideOfferCard";
 import { RoadAheadCard } from "@/ui/ride/RoadAheadCard";
+import { RideAheadLine, useRideAhead } from "@/ui/ride/RideAhead";
 import { RoadNewsCard, RoadNewsRows, useRoadNews } from "@/ui/ride/RoadNews";
 import { useRoadAhead } from "@/ui/ride/useRoadAhead";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
@@ -95,13 +96,17 @@ import type { MilesPort } from "@/ui/ride/BestMiles";
 import { RideCard } from "@/ui/ride/RideCard";
 import { TO_ROUTE_START_WINDOW_SECONDS, toRouteText, trackGuidance, whereLine, whereText } from "@/application/ride-session/head-back";
 import { formatManeuverDistance, rideDoneText } from "@/application/ride-session/ride-focus-view-model";
-import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS } from "@/application/ride-session/curves-ahead";
+import { bendAhead, bendWords, bendsBetweenTurns, routeBends, MANEUVER_OVERLAP_METERS, type Bend } from "@/application/ride-session/curves-ahead";
 import { isVoiceMuted, setVoiceMuted, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { RideFocusManeuver } from "@/application/ride-session/ride-focus-view-model";
 import type { PlacesSource } from "@/application/places";
 import type { RideId } from "@/domain/ride/ids";
 import type { Coordinate } from "@/domain/ride/types";
 import type { BasemapMode, MapHost, MapHostFactory, MapLoadStatus } from "@/application/map/map-host";
+import { roadReading, roadStat } from "@/application/ride-metrics/road-stat";
+import { useRideTerrain } from "./ride-terrain";
+import { bendMarks, bendsToMark } from "@/application/map/bends-on-road";
+import { turnOnRoad } from "@/application/map/turn-on-road";
 import type { MapIntent } from "@/application/map/types";
 import {
   applyAppearance,
@@ -145,6 +150,8 @@ import { useNoSignalRide, type RidePackLookup } from "@/ui/ride/useNoSignalRide"
 import { RideNoSignalChip, RideNoSignalRows } from "@/ui/ride/RideNoSignal";
 import { RideMetricPicker } from "@/ui/ride/RideMetricPicker";
 import { RouteOutline } from "./RouteOutline";
+import "./ride-look.css";
+import { RideMarkPicker } from "@/ui/ride/RideMarkPicker";
 import { RideMetricStrip } from "@/ui/ride/RideMetricStrip";
 import { turnSize as turnSizeFor, type TurnSize } from "@/ui/ride/turn-size";
 import { RideMusicEntry } from "@/ui/ride/RideMusicEntry";
@@ -152,7 +159,7 @@ import { RideSafetyOverlay, RideSafetyPanel } from "@/ui/ride/RideSafetyPanel";
 import { EmergencyCard } from "@/ui/safety/EmergencyCard";
 import { readRoadsNear } from "@/application/safety/emergency-roads";
 import type { RideSafety } from "@/application/safety/ride-safety";
-import { RIDE_METRIC_PRESETS, RIDE_METRIC_REGISTRY } from "@/application/ride-metrics/registry";
+import { presetsFor, RIDE_METRIC_REGISTRY } from "@/application/ride-metrics/registry";
 import type { SpotifyPlayerPort } from "@/application/ride-session/ports/spotify-player";
 import type { StoreApi } from "zustand/vanilla";
 import { haversine } from "@/domain/geometry/analysis";
@@ -747,6 +754,10 @@ export function RideFocus({
     keptHomes: noSignalRide.stored?.waysHome, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
+  const comingHour = useRideAhead({
+    on: terminal === null && navigation !== null, noSignal: noSignalRide.noSignal, here: navigation?.position.coordinate ?? null,
+    line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, work: roadAhead.check?.work, water: roadAhead.water, say: (text) => store.getState().sayRoadNews(text),
+  });
   const rideInterest = useRideInterest({
     discoverSource,
     mapLayersSource,
@@ -804,6 +815,34 @@ export function RideFocus({
     return ahead === null ? null : { ...ahead, along };
   }, [progressFraction, routeBendList, routeMeters]);
 
+  // The last bend ridden, with the speed held in it: what the Road slot says just after it.
+  const [riddenBend, setRiddenBend] = useState<{ readonly bend: Bend; readonly speedMps: number } | null>(null);
+  const ridingMeters = progressFraction === null ? null : progressFraction * routeMeters;
+  const speedNow = navigation?.position.speedMps ?? null;
+  const bendNow = ridingMeters === null ? undefined : routeBendList.find((bend) => ridingMeters >= bend.startMeters && ridingMeters <= bend.endMeters);
+  if (bendNow !== undefined && speedNow !== null && (riddenBend?.bend !== bendNow || riddenBend.speedMps !== speedNow)) setRiddenBend({ bend: bendNow, speedMps: speedNow });
+  const [terrain3d, toggleTerrain3d] = useRideTerrain();
+
+  /** Which turn is next: its place in the line, so its arrow is worked out once a turn and not once a fix. */
+  const nextTurnIndex = useMemo(() => {
+    if (progressFraction === null || !onRoute || turnIndexes.length === 0) return null;
+    const ridden = progressFraction * routeMeters;
+    let along = 0;
+    const turns = new Set(turnIndexes);
+    for (let index = 1; index < availableRouteLine.length; index += 1) {
+      along += haversine(availableRouteLine[index - 1]!, availableRouteLine[index]!);
+      if (along > ridden && turns.has(index)) return index;
+    }
+    return null;
+  }, [availableRouteLine, onRoute, progressFraction, routeMeters, turnIndexes]);
+  const nextTurn = useMemo(() => (nextTurnIndex === null ? null : turnOnRoad(availableRouteLine, nextTurnIndex, turnIndexes.find((index) => index > nextTurnIndex) ?? null)), [availableRouteLine, nextTurnIndex, turnIndexes]);
+
+  // Which bends are close, by name: their stripes are cut once a bend, not once a fix.
+  const marked = onRoute && ridingMeters !== null ? bendsToMark(routeBendList, ridingMeters) : [];
+  const markedKey = marked.map((bend) => bend.startMeters).join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const bendsShown = useMemo(() => bendMarks(availableRouteLine, marked), [availableRouteLine, markedKey]);
+
   const keptRoad = useKeptRoad(navigation?.plan.rideId ?? null, readKeptRoad);
   const scene = useMemo(
     () => {
@@ -830,13 +869,15 @@ export function RideFocus({
       });
       return {
       ...projected,
+      ...(nextTurn === null ? {} : { turn: nextTurn }),
+      ...(bendsShown.length === 0 ? {} : { bends: bendsShown }),
       roadSpans: keptRoad,
       routes: breadcrumbWaypoints === null || recordedLine.length < 2 || navigation?.recordingId === null ? projected.routes : [{ id: asRouteCandidateId("route_recording"), role: null, geometry: recordedLine, state: "travelled" as const }, ...projected.routes],
       // Optional like the rest of `MapScene`: a ride with nothing to show
       // along it stays exactly the scene it was before OGV#13.
       ...(rideInterest.scenePlaces.length === 0 ? {} : { places: rideInterest.scenePlaces }),
     }; },
-    [availableRouteLine, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
+    [availableRouteLine, bendsShown, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, nextTurn, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
   );
 
   const selectRideInterest = rideInterest.select;
@@ -906,6 +947,7 @@ export function RideFocus({
     scene,
     onIntent: onMapIntent,
     hostFactory: openingHostFactory,
+    terrain3d,
     basemap,
     ...(assetBasePath === undefined ? {} : { assetBasePath }),
     // The map turns dark with the screen: Night contrast where the deployment
@@ -1097,7 +1139,13 @@ export function RideFocus({
     if (next && !follow) hostRef.current?.faceNorth?.();
   };
 
-  const metrics = viewModel.metrics;
+  const stat = viewModel.metrics.mode !== "guided" ? null : roadStat({
+    bends: routeBendList, alongMeters: onRoute ? ridingMeters : null, ridden: riddenBend,
+    altitudeMeters: navigation?.position.altitudeMeters ?? null, units: riderSettings.units,
+  });
+  const roadSlot = <T extends (typeof viewModel.metrics.slots)[number]>(slot: T): T => (slot.reading.id !== "context.smart" || stat === null ? slot
+    : { ...slot, hidden: false, caption: stat.caption, spokenValue: `${stat.spoken}.`, reading: roadReading(slot.reading, stat) });
+  const metrics = { ...viewModel.metrics, slots: [roadSlot(viewModel.metrics.slots[0]), roadSlot(viewModel.metrics.slots[1]), roadSlot(viewModel.metrics.slots[2])] as const };
   // The speed readout replaces the bubble; the posted-limit sign stays (§13.1).
   const speedShown = metrics.shownIds.includes("speed.current");
   const closePicker = (): void => {
@@ -1242,9 +1290,10 @@ export function RideFocus({
   const startAlone = farFromStart !== null && terminal === null && position.tone === "good" &&
     guidance.kind === "suspended" && (guidance.reason === "off-route" || guidance.reason === "locating");
   const nextTurnSize = guidance.kind === "maneuver" ? turnSizeFor(guidance.maneuver.distanceMeters, navigation?.position.speedMps ?? null, turnSize) : "large";
-  // A roundabout exit and a U-turn say more than their arrow, so near the turn those keep their words.
+  // A roundabout exit and a U-turn say more than their arrow, so near the turn those keep their words; and an arrow
+  // straight up beside a road's name left the rider asking what to do there (owner, 2026-12-27).
   const turnWordsHidden = guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
-    (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn"));
+    (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn" && guidance.maneuver.glyph !== "continue"));
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
   const headBackText = headBack === null || headBack.side === null ? "Off your route" : whereText("Route", headBack.side);
 
@@ -1598,6 +1647,8 @@ export function RideFocus({
           </p>
         )}
 
+        {terminal !== null || sheetVisible || alert !== null ? null : <RideAheadLine facts={comingHour} />}
+
         {alert !== null || !saveTroubleLasts || sheetVisible ? null : (
           <button type="button" className="og-ride__alert" data-testid="ride-save-alert" onClick={openSheet}>
             Ride points not saved
@@ -1668,7 +1719,7 @@ export function RideFocus({
             <span><strong>{returnBusy ? "Planning…" : formatDuration(wayHome.durationSeconds)}</strong> {wayHome.savedHome ? "home" : "back to the start"}</span>
           </button>
         ) : terminal !== null || ((speedShown || position.speedText === null) && speedLimit === null) ? <span /> : (
-          <div className="og-ride__speeds">
+          <div className="og-ride__speeds" data-joined={speedLimit !== null && !speedShown && position.speedText !== null ? "true" : undefined}>
             {speedShown || position.speedText === null ? null : (
               <p
                 className="og-ride__speed"
@@ -2504,7 +2555,7 @@ export function RideFocus({
             <details className="og-ride__more og-ride__style" data-testid="ride-style">
               <summary className="og-ride__sheet-row">
                 <span className="og-ride__sheet-row-label">Screen</span>
-                <span className="og-ride__sheet-row-hint">Day or night, north up</span>
+                <span className="og-ride__sheet-row-hint">Day or night, your bike, 3D</span>
               </summary>
               <div className="og-ride__display" data-testid="ride-display" role="group" aria-label="Screen">
                 {DISPLAY_CHOICES.map((choice) => (
@@ -2530,6 +2581,20 @@ export function RideFocus({
               >
                 <span className="og-ride__switch-row-label">North up</span>
                 <span className="og-ride__switch" aria-hidden="true" data-on={northUp ? "true" : "false"}>
+                  <span className="og-ride__switch-knob" />
+                </span>
+              </button>
+              <RideMarkPicker />
+              <button
+                type="button"
+                className="og-ride__switch-row"
+                data-testid="ride-terrain-3d"
+                role="switch"
+                aria-checked={terrain3d}
+                onClick={toggleTerrain3d}
+              >
+                <span className="og-ride__switch-row-label">3D hills</span>
+                <span className="og-ride__switch" aria-hidden="true" data-on={terrain3d ? "true" : "false"}>
                   <span className="og-ride__switch-knob" />
                 </span>
               </button>
@@ -2705,7 +2770,7 @@ export function RideFocus({
           }}
           onPreset={(id): void => {
             if (store.getState().applyRideMetricPreset(id)) {
-              const preset = RIDE_METRIC_PRESETS.find((candidate) => candidate.id === id);
+              const preset = presetsFor(metrics.mode, metrics.sources).find((candidate) => candidate.id === id);
               setMetricAnnouncement(`Readouts set to ${preset?.label ?? "the preset"}.`);
             }
             closePicker();
@@ -2782,6 +2847,7 @@ export function RideFocus({
               model={metrics}
               slotRef={slotRef}
               onShowControls={toggleSheet}
+              onTurnPage={(step): void => store.getState().turnReadoutPage(step)}
               onChooseSlot={(index): void => {
                 // The picker takes the sheet's place unless a pause holds it.
                 setSheetOpen(false);

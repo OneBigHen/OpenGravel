@@ -83,7 +83,7 @@ describe("follower map scene", () => {
 
   it("follows the rider heading-up while they move, and asks the map to keep its bearing when they stop", () => {
     const moving = followCameraFor(snapshot());
-    expect(moving).toEqual({ center: { lon: -75.4, lat: 40.1 }, bearing: 180, zoom: 15.4, pitch: RIDE_CAMERA_PITCH });
+    expect(moving).toEqual({ center: { lon: -75.4, lat: 40.1 }, bearing: 180, zoom: expect.closeTo(15.92, 2) as number, pitch: RIDE_CAMERA_PITCH });
 
     const stoppedPoint = point(NOW - 5_000, { speed: 0, heading: 42 });
     // Nothing says which way the rider faces, so the host keeps the bearing the

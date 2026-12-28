@@ -1,0 +1,20 @@
+/* The coming hour, one line under the turn card. Read at a glance, never tapped. */
+.og-ride-ahead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--og-space-4);
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--og-space-2) var(--og-space-4);
+  border-radius: var(--og-radius-sheet);
+  background: var(--og-surface);
+  box-shadow: var(--og-shadow-float);
+  color: var(--og-ink);
+  font-size: var(--og-text-body);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.og-ride-ahead [data-tone="danger"] { color: var(--og-danger); }
+.og-ride-ahead [data-tone="warn"]::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: var(--og-space-2); border-radius: var(--og-radius-pill); background: var(--og-warn); }

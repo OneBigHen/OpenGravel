@@ -9,15 +9,16 @@ import type { PlaceImageData } from "./place-images";
 
 export const PUCK_IMAGE_ID = "ogv-rider-puck";
 
-const SIZE = 72;
-const PIXEL_RATIO = 2;
+/** Drawn 60 points wide on a three-dot-a-point screen: every one of its dots is its own. */
+const SIZE = 180;
+const PIXEL_RATIO = 5;
 /** Samples per pixel edge, for smooth edges without a canvas. */
-const SUPERSAMPLE = 4;
+const SUPERSAMPLE = 3;
 
 type Point = readonly [number, number];
 
 /** Pointing up: tip, right foot, the notch, left foot. */
-const ARROW: readonly Point[] = [[36, 8], [60, 62], [36, 50], [12, 62]];
+const ARROW: readonly Point[] = [[90, 20], [150, 155], [90, 125], [30, 155]];
 
 function inside(x: number, y: number, polygon: readonly Point[]): boolean {
   let hit = false;
@@ -66,10 +67,12 @@ export function createPuckImage(palette: MapPalette): {
       const cover = (fill + edge) / samples;
       if (cover === 0) continue;
       const blueShare = fill / (fill + edge);
+      // Lit from the upper left, like the hills: one side of the arrow catches it, the other falls away.
+      const lit = x < SIZE / 2 ? 1.22 : 0.8;
       const at = (y * SIZE + x) * 4;
       // Straight RGBA, like the place pills.
       for (let channel = 0; channel < 3; channel += 1) {
-        data[at + channel] = Math.round(blue[channel]! * blueShare + paper[channel]! * (1 - blueShare));
+        data[at + channel] = Math.round(Math.min(255, blue[channel]! * lit) * blueShare + paper[channel]! * (1 - blueShare));
       }
       data[at + 3] = Math.round(255 * cover);
     }

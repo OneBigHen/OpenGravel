@@ -159,6 +159,7 @@
 
   /* The ride scale (small-screen-v2 §5): read at arm's length in sun. */
   --og-ride-text-maneuver: 44px;
+  --og-ride-text-speed: 36px;
   --og-ride-text-street: 20px;
   --og-ride-text-readout: 28px;
   --og-ride-text-unit: 12px;

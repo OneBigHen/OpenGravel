@@ -29,12 +29,15 @@ export interface LineCheck {
   readonly notices: readonly LineNotice[];
   /** Where the ride runs over what can stop it, first to last. */
   readonly blocks?: readonly LineBlock[];
+  /** Where the ride runs through reported road work, first to last. */
+  readonly work?: readonly LineStretch[];
 }
 
+/** A part of the ride, in meters from its start. */
+export interface LineStretch { readonly fromMeters: number; readonly toMeters: number }
+
 /** A stretch of the ride that is shut or off-limits, and the spots a way around must stay off. */
-export interface LineBlock {
-  readonly fromMeters: number;
-  readonly toMeters: number;
+export interface LineBlock extends LineStretch {
   readonly avoid: readonly (readonly Coordinate[])[];
 }
 
@@ -76,7 +79,7 @@ function squareAround(point: Coordinate, meters: number): readonly Coordinate[] 
   return [{ lon: west, lat: south }, { lon: east, lat: south }, { lon: east, lat: north }, { lon: west, lat: north }, { lon: west, lat: south }];
 }
 
-function sampled(route: readonly Coordinate[]): readonly { readonly meters: number; readonly point: Coordinate }[] {
+function sampled(route: readonly Coordinate[]): readonly Sample[] {
   const out: { meters: number; point: Coordinate }[] = [];
   let travelled = 0;
   for (let index = 1; index < route.length; index += 1) {
@@ -92,48 +95,59 @@ function sampled(route: readonly Coordinate[]): readonly { readonly meters: numb
   return out;
 }
 
-/** The stretches of the ride on roads that can stop it. A ride that passes one twice has two. */
-function blocksOf(verdict: RoadAuthorityVerdict, route: readonly Coordinate[]): readonly LineBlock[] {
-  const places = (verdict.places ?? []).filter(({ code }) => isStopping(code));
-  if (places.length === 0) return [];
-  const samples = sampled(route);
-  const blocks: LineBlock[] = [];
-  for (const { geometry } of places) {
-    const road = indexRoute(geometry.type === "point" ? [geometry.coordinate] : geometry.coordinates);
-    const within = geometry.type === "point" ? geometry.withinMeters ?? NEAR_POINT_METERS : ON_ROAD_METERS;
-    let run: { meters: number; point: Coordinate }[] = [];
-    const close = (): void => {
-      const [first, last] = [run[0], run.at(-1)];
-      const ridden = run;
-      run = [];
-      if (first === undefined || last === undefined) return;
-      if (geometry.type === "point") {
-        blocks.push({ fromMeters: first.meters, toMeters: last.meters, avoid: [squareAround(geometry.coordinate, AVOID_BOX_METERS)] });
-        return;
-      }
-      const length = last.meters - first.meters;
-      if (length < RIDDEN_METERS) return;
-      const inner = ridden.filter(({ meters }) => meters >= first.meters + END_METERS && meters <= last.meters - END_METERS);
-      const from = inner.length === 0 ? [ridden[Math.floor(ridden.length / 2)]!] : inner;
-      const every = Math.max(1, Math.ceil(Math.max(AVOID_EVERY_METERS / SAMPLE_METERS, from.length / MAX_AVOID_PER_BLOCK)));
-      blocks.push({ fromMeters: first.meters, toMeters: last.meters, avoid: from.filter((_, index) => index % every === 0).map(({ point }) => squareAround(point, AVOID_BOX_METERS)) });
-    };
-    for (const sample of samples) {
-      if (!road.passesWithin(sample.point, within)) continue;
-      const last = run.at(-1);
-      if (last !== undefined && sample.meters - last.meters > JOIN_METERS) close();
-      run.push(sample);
-    }
-    close();
+type Sample = { readonly meters: number; readonly point: Coordinate };
+
+/** Where the ride is on this road or at this spot, first to last. A road only crossed is not ridden. */
+function riddenOf(geometry: RoadAuthorityGeometry, samples: readonly Sample[]): readonly (readonly Sample[])[] {
+  const road = indexRoute(geometry.type === "point" ? [geometry.coordinate] : geometry.coordinates);
+  const within = geometry.type === "point" ? geometry.withinMeters ?? NEAR_POINT_METERS : ON_ROAD_METERS;
+  const runs: Sample[][] = [];
+  for (const sample of samples) {
+    if (!road.passesWithin(sample.point, within)) continue;
+    const run = runs.at(-1);
+    if (run === undefined || sample.meters - run.at(-1)!.meters > JOIN_METERS) runs.push([sample]);
+    else run.push(sample);
   }
-  return blocks.sort((left, right) => left.fromMeters - right.fromMeters);
+  return geometry.type === "point" ? runs : runs.filter((run) => run.at(-1)!.meters - run[0]!.meters >= RIDDEN_METERS);
+}
+
+/** The stretches of the ride on roads that can stop it. A ride that passes one twice has two. */
+function blocksOf(verdict: RoadAuthorityVerdict, samples: readonly Sample[]): readonly LineBlock[] {
+  return (verdict.places ?? []).filter(({ code }) => isStopping(code)).flatMap(({ geometry }) => riddenOf(geometry, samples).map((ridden): LineBlock => {
+    const [fromMeters, toMeters] = [ridden[0]!.meters, ridden.at(-1)!.meters];
+    if (geometry.type === "point") return { fromMeters, toMeters, avoid: [squareAround(geometry.coordinate, AVOID_BOX_METERS)] };
+    const inner = ridden.filter(({ meters }) => meters >= fromMeters + END_METERS && meters <= toMeters - END_METERS);
+    const from = inner.length === 0 ? [ridden[Math.floor(ridden.length / 2)]!] : inner;
+    const every = Math.max(1, Math.ceil(Math.max(AVOID_EVERY_METERS / SAMPLE_METERS, from.length / MAX_AVOID_PER_BLOCK)));
+    return { fromMeters, toMeters, avoid: from.filter((_, index) => index % every === 0).map(({ point }) => squareAround(point, AVOID_BOX_METERS)) };
+  })).sort((left, right) => left.fromMeters - right.fromMeters);
+}
+
+/** Feeds tell one job many times, a record for each lane, side and mile of it: this close together it is one. */
+const SAME_WORK_METERS = 2_000;
+const MAX_WORK = 60;
+
+function workOf(verdict: RoadAuthorityVerdict, samples: readonly Sample[]): readonly LineStretch[] {
+  const all = (verdict.places ?? []).filter(({ code }) => code === "road-work-on-route")
+    .flatMap(({ geometry }) => riddenOf(geometry, samples).map((ridden): LineStretch => ({ fromMeters: Math.round(ridden[0]!.meters), toMeters: Math.round(ridden.at(-1)!.meters) })))
+    .sort((left, right) => left.fromMeters - right.fromMeters);
+  const jobs: LineStretch[] = [];
+  for (const stretch of all) {
+    const last = jobs.at(-1);
+    if (last !== undefined && stretch.fromMeters - last.toMeters <= SAME_WORK_METERS) jobs[jobs.length - 1] = { fromMeters: last.fromMeters, toMeters: Math.max(last.toMeters, stretch.toMeters) };
+    else jobs.push(stretch);
+  }
+  return jobs.slice(0, MAX_WORK);
 }
 
 export function lineCheckOf(verdict: RoadAuthorityVerdict, route: readonly Coordinate[]): LineCheck {
   const line = route.map((point): LngLat => [point.lon, point.lat]);
-  const blocks = blocksOf(verdict, route);
+  const samples = (verdict.places ?? []).length === 0 ? [] : sampled(route);
+  const blocks = blocksOf(verdict, samples);
+  const work = workOf(verdict, samples);
   return {
     ...(blocks.length === 0 ? {} : { blocks }),
+    ...(work.length === 0 ? {} : { work }),
     closures: verdict.evidence.closures,
     access: verdict.evidence.access,
     notices: [...verdict.failures, ...verdict.warnings]

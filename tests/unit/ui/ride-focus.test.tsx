@@ -2910,15 +2910,14 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     expect(slots).toHaveLength(3);
     expect(strip).toHaveAttribute("data-mode", "guided");
     expect(strip).toHaveAttribute("data-preset", "navigate");
-    expect(screen.getByTestId("ride-metric-slot-0")).toHaveAttribute("data-metric", "speed.current");
-    expect(screen.getByTestId("ride-metric-value-0")).toHaveTextContent("32");
+    // This phone reports no height, so the time left has its place.
+    expect(screen.getByTestId("ride-metric-slot-0")).toHaveAttribute("data-metric", "route.timeRemaining");
+    // Speed stands on the map beside the speed limit, not in the strip.
+    expect(screen.getByTestId("ride-speed-bubble")).toHaveTextContent("32");
     // The fixture engine has not answered, so the distance left is the whole
     // route's length (never a dash, never 0).
     expect(screen.getByTestId("ride-metric-value-1")).not.toHaveTextContent("—");
     expect(screen.getByTestId("ride-metric-value-1").textContent).toMatch(/^\d/);
-    expect(screen.getByTestId("ride-metric-slot-0")).toHaveAccessibleName(
-      "Speed, 32 miles per hour. Show ride controls.",
-    );
   });
 
   it("shows the whole route's length, not 0 left, when off the route reads the ride's finish", async () => {
@@ -2947,7 +2946,7 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     expect(screen.getByTestId("ride-remaining")).not.toHaveTextContent("Unknown");
   });
 
-  it("drops the speed bubble while a readout shows speed, and keeps it otherwise", async () => {
+  it("keeps speed on the map whatever the readouts show", async () => {
     await harness({
       position: "fresh",
       riderSettings: settingsDouble({
@@ -2958,7 +2957,7 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     expect(screen.getByTestId("ride-speed-bubble")).toBeInTheDocument();
     cleanup();
     await harness({ position: "fresh" });
-    expect(screen.queryByTestId("ride-speed-bubble")).toBeNull();
+    expect(screen.getByTestId("ride-speed-bubble")).toBeInTheDocument();
   });
 
   it("opens the sheet, never a picker, when a readout is tapped while moving", async () => {
@@ -2993,18 +2992,18 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     expect(picker).toBeInTheDocument();
     // Presets first, then metrics by category; nothing slice A cannot back.
     expect(screen.getByTestId("ride-metric-preset-navigate")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.queryByTestId("ride-metric-option-context.smart")).toBeNull();
+    expect(screen.getByTestId("ride-metric-option-context.smart")).toBeInTheDocument();
+    expect(screen.queryByTestId("ride-metric-option-speed.current")).toBeNull();
     expect(screen.getByTestId("ride-metric-option-route.distanceRemaining")).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.click(screen.getByTestId("ride-metric-option-route.timeRemaining"));
+    fireEvent.click(screen.getByTestId("ride-metric-option-route.progress"));
     expect(screen.queryByTestId("ride-metric-picker")).toBeNull();
-    expect(screen.getByTestId("ride-metric-slot-1")).toHaveAttribute("data-metric", "route.timeRemaining");
+    expect(screen.getByTestId("ride-metric-slot-1")).toHaveAttribute("data-metric", "route.progress");
     // Only that slot changed.
-    expect(screen.getByTestId("ride-metric-slot-0")).toHaveAttribute("data-metric", "speed.current");
     expect(screen.getByTestId("ride-metric-slot-2")).toHaveAttribute("data-metric", "route.eta");
     expect(screen.getByTestId("ride-metric-strip")).toHaveAttribute("data-preset", "custom");
-    expect(settings.saved.at(-1)?.uiPreferences.rideMetrics).toEqual(["speed.current", "route.timeRemaining", "route.eta"]);
-    expect(screen.getByTestId("ride-metric-announcement")).toHaveTextContent("Readout 2 now shows Time left.");
+    expect(settings.saved.at(-1)?.uiPreferences.rideMetrics).toEqual(["elevation.current", "route.progress", "route.eta"]);
+    expect(screen.getByTestId("ride-metric-announcement")).toHaveTextContent("Readout 2 now shows Progress.");
     expect(screen.getByTestId("ride-metric-slot-1")).toHaveFocus();
   });
 
@@ -3019,7 +3018,7 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     fireEvent.click(screen.getByTestId("ride-metric-preset-navigate"));
     expect(screen.getByTestId("ride-metric-strip")).toHaveAttribute("data-preset", "navigate");
     expect(settings.saved.at(-1)?.uiPreferences.rideMetrics).toEqual([
-      "speed.current",
+      "elevation.current",
       "route.distanceRemaining",
       "route.eta",
     ]);

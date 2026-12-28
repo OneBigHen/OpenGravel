@@ -446,6 +446,10 @@ export interface RideFocusViewModelInput {
   readonly recordingTelemetry?: RecordingTelemetry | null;
   /** A Free Ride's live telemetry when it is not recording (§6, §11); absent means none. */
   readonly liveTelemetry?: RecordingTelemetry | null;
+  /** The same numbers for an unrecorded guided ride: readouts only. */
+  readonly guidedTelemetry?: RecordingTelemetry | null;
+  /** The page of readouts the strip was swiped to; 0 is the rider's own. */
+  readonly readoutPage?: number;
   /** The device-motion beta's lean reading (§ motion.lean); absent means no motion source is wired up. */
   readonly lean?: LeanMetricSnapshot | null;
   readonly recordingStatus?: RecordingControllerSnapshot["status"] | null;
@@ -558,7 +562,7 @@ function ordinal(value: number): string {
 /**
  * The rider sentence for one issued maneuver (8 §6: the domain states the
  * maneuver, the surface owns the sentence — VNX-007). A `turn` always names its
- * direction; a `continue` never claims one; a roundabout names an exit only
+ * direction; a `continue` is the arrow straight up, in words; a roundabout names an exit only
  * when the provider stated the number.
  */
 function maneuverCopy(
@@ -572,7 +576,7 @@ function maneuverCopy(
         roadPreposition: null,
       };
     case "continue":
-      return { actionText: "Continue", roadPreposition: "on" };
+      return { actionText: "Go straight", roadPreposition: "onto" };
     case "roundabout": {
       const exit = instruction.exitNumber;
       const known = typeof exit === "number" && Number.isInteger(exit) && exit >= 1;
@@ -1365,7 +1369,8 @@ export function buildRideFocusViewModel(
       telemetry: routeAnswer,
       recordingSummary: input.recordingSummary ?? null,
       recordingTelemetry: input.recordingTelemetry ?? null,
-      liveTelemetry: input.liveTelemetry ?? null,
+      liveTelemetry: input.liveTelemetry ?? input.guidedTelemetry ?? null,
+      page: input.readoutPage ?? 0,
       lean: input.lean ?? null,
       settings: input.riderSettings ?? createRiderSettings(),
       nowMs: Date.parse(now),

@@ -26,9 +26,12 @@ import {
   isDrawableSketchDraft,
   isDrawableRoute,
 } from "@/application/map/drawable";
+import { bearingBetween } from "@/application/map/ride-camera";
+import { smoothLine } from "@/application/map/turn-on-road";
 import type { MapObjectRef, MapScene, PointScene, RouteScene } from "@/application/map/types";
 import { ROUTE_AFTER_SUNSET_FEATURE_STATE, ROUTE_OFF_ROUTE_FEATURE_STATE, ROUTE_STEEP_FEATURE_STATE, ROUTE_SUNSET_MARKER_FEATURE_STATE, ROUTE_SURFACE_FEATURE_STATE, ROUTE_UNMEASURED_FEATURE_STATE } from "@/application/map/types";
 import type { PlaceScene } from "@/application/places/place-scene";
+import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
 /** GeoJSON positions, nests included: `[lon, lat]`, a line, or a polygon. */
@@ -69,6 +72,11 @@ function polygonRings(
   return value.map(line);
 }
 
+/** The road being ridden is drawn wide, where every joint of its line shows: its corners are rounded. */
+function withRoundedCorners(scene: MapScene): MapScene {
+  return { ...scene, routes: scene.routes.map((route) => (route.state !== "selected" || route.offRoute !== undefined ? route : { ...route, geometry: smoothLine(route.geometry) })) };
+}
+
 /** True when this object ref is the selected one. */
 function isSelected(selected: MapObjectRef | null, ref: MapObjectRef): boolean {
   if (selected === null || selected.kind !== ref.kind) return false;
@@ -86,7 +94,8 @@ function isSelected(selected: MapObjectRef | null, ref: MapObjectRef): boolean {
   }
 }
 
-export function routeFeatureCollection(scene: MapScene): GeoJsonFeatureCollection {
+export function routeFeatureCollection(asked: MapScene): GeoJsonFeatureCollection {
+  const scene = asked.mode === "ride" ? withRoundedCorners(asked) : asked;
   const features: GeoJsonFeature[] = [];
   scene.routes.forEach((route, index) => {
     // The drawable predicate is shared with the camera extent (4.0 review,
@@ -296,7 +305,7 @@ function stretchBetween(
 function surfaceBandFeatures(scene: MapScene): readonly GeoJsonFeature[] {
   const features: GeoJsonFeature[] = [];
   for (const route of scene.routes) {
-    if (route.state !== "selected" || !isDrawableRoute(route)) continue;
+    if ((route.state !== "selected" && route.state !== "later") || !isDrawableRoute(route)) continue;
     const runs = route.surface;
     if (runs === undefined || runs.length === 0) continue;
     const at = cumulativeLengths(route.geometry);
@@ -311,6 +320,7 @@ function surfaceBandFeatures(scene: MapScene): readonly GeoJsonFeature[] {
           id: route.id,
           state: ROUTE_SURFACE_FEATURE_STATE,
           surface: run.kind,
+          ...(route.state === "later" ? { later: true } : {}),
         },
         geometry: { type: "LineString", coordinates: line(stretch) },
       });
@@ -322,12 +332,12 @@ function surfaceBandFeatures(scene: MapScene): readonly GeoJsonFeature[] {
 /** The stretches of the chosen line nobody measured, so the map can show them as unknown rather than as pavement. */
 function unmeasuredFeatures(scene: MapScene): readonly GeoJsonFeature[] {
   return scene.routes.flatMap((route) => {
-    if (route.state !== "selected" || route.surface === undefined || !isDrawableRoute(route)) return [];
+    if ((route.state !== "selected" && route.state !== "later") || route.surface === undefined || !isDrawableRoute(route)) return [];
     const at = cumulativeLengths(route.geometry);
     return route.surface.flatMap((run) => {
       const stretch = run.kind === "unknown" ? stretchBetween(route.geometry, at, run.from, run.to) : [];
       return isDrawableLine(stretch) ? [{
-        type: "Feature" as const, id: 0, properties: { id: route.id, state: ROUTE_UNMEASURED_FEATURE_STATE },
+        type: "Feature" as const, id: 0, properties: { id: route.id, state: ROUTE_UNMEASURED_FEATURE_STATE, ...(route.state === "later" ? { later: true } : {}) },
         geometry: { type: "LineString" as const, coordinates: line(stretch) },
       }] : [];
     });
@@ -708,6 +718,24 @@ export function changedSpanFeatureCollection(scene: MapScene): GeoJsonFeatureCol
       },
     ],
   };
+}
+
+/** The next turn's arrow (its shaft along the road, its head turned the way out) and the edges of the bends ahead. */
+export function turnFeatureCollection(scene: MapScene): GeoJsonFeatureCollection {
+  const features: GeoJsonFeature[] = (scene.bends ?? []).filter((bend) => isDrawableLine(bend.geometry)).map((bend, index) => ({
+    type: "Feature", id: 2 + index, properties: { id: "bend", side: bend.outside === "left" ? -1 : 1, hairpin: bend.hairpin }, geometry: { type: "LineString", coordinates: line(bend.geometry) },
+  }));
+  const turn = scene.turn ?? null;
+  const end = turn?.[turn.length - 1];
+  if (turn !== null && end !== undefined && isDrawableLine(turn)) {
+    // Over the last few metres, not the last pair of points: those may be a hand's width apart.
+    const from = [...turn].reverse().find((point) => haversine(point, end) >= 8) ?? turn[0]!;
+    features.push(
+      { type: "Feature", id: 0, properties: { id: "turn" }, geometry: { type: "LineString", coordinates: line(turn) } },
+      { type: "Feature", id: 1, properties: { id: "turn-head", bearing: bearingBetween(from, end) }, geometry: { type: "Point", coordinates: position(end) } },
+    );
+  }
+  return features.length === 0 ? EMPTY : { type: "FeatureCollection", features };
 }
 
 /** The elevation-profile scrub marker, or nothing (UX rework phase 3). */

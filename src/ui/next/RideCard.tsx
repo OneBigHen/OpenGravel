@@ -70,7 +70,7 @@ function RoadStrip({ card }: { readonly card: RouteCardVm }) {
   const order = [...seen.filter(({ kind }) => kind === "paved"), ...seen.filter(({ kind }) => kind !== "paved")];
   return (
     <svg className="og-next__strip" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
-      {order.map((run) => <path key={`${run.kind}${run.from}`} data-surface={run.kind} d={`M${run.from * 100} 2H${Math.min(1, run.to) * 100}`} />)}
+      {order.map((run, index) => <path key={`${index}${run.kind}`} data-surface={run.kind} d={`M${run.from * 100} 2H${Math.min(1, run.to) * 100}`} />)}
     </svg>
   );
 }

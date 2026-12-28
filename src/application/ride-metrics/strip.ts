@@ -27,6 +27,7 @@ import {
   defaultMetricSlots,
   metricAvailable,
   presetMatching,
+  presetsFor,
   resolveRideMetric,
   type RideMetricContext,
   type RideMetricId,
@@ -62,6 +63,9 @@ export interface RideMetricStripModel {
   readonly slots: readonly [RideMetricSlotView, RideMetricSlotView, RideMetricSlotView];
   /** The IDs on screen, after any per-mode substitution. */
   readonly shownIds: RideMetricSlots;
+  /** The page on screen, and how many a swipe goes through. */
+  readonly page: number;
+  readonly pages: number;
   /** The preset the shown IDs spell, or `null` for a custom arrangement. */
   readonly preset: RideMetricPreset | null;
   /** §2.2: the picker opens only while this is true. */
@@ -83,6 +87,8 @@ export interface RideMetricStripInput {
    * the moving-time metrics are not offered.
    */
   readonly liveTelemetry?: RecordingTelemetry | null;
+  /** The page swiped to; 0, or one that no longer exists, is the rider's own three. */
+  readonly page?: number;
   /** The device-motion beta's lean reading, already computed upstream (§ motion.lean). Absent means no motion source is wired up. */
   readonly lean?: LeanMetricSnapshot | null;
   readonly settings: Pick<RiderSettings, "units" | "uiPreferences">;
@@ -148,15 +154,33 @@ function contextOf(input: RideMetricStripInput, mode: RideMetricMode): RideMetri
   };
 }
 
-/** Free Ride's live telemetry, only in Free Ride: a recording, or a route, has its own sources. */
+/** The live telemetry of a ride nobody records: a recording has its own. */
 function liveTelemetryOf(input: RideMetricStripInput, mode: RideMetricMode): RecordingTelemetry | null {
-  return mode === "free-ride" ? input.liveTelemetry ?? null : null;
+  return mode === "recording" ? null : input.liveTelemetry ?? null;
 }
 
 function customizableNow(navigation: SessionNavigationState, speed: RideMetricReading): boolean {
   if (navigation.activity === "completed") return false;
   if (navigation.activity === "paused") return true;
   return speed.state === "ready" && typeof speed.rawValue === "number" && speed.rawValue <= MOVING_SPEED_MPS;
+}
+
+/** Drawn only once there is something to show. */
+const ABSENT_UNTIL_KNOWN: readonly RideMetricId[] = ["speed.current", "context.smart", "elevation.current"];
+
+/** The pages a swipe goes through: the rider's own three, then every ready-made set that is not the same three. */
+export function readoutPages(own: RideMetricSlots, mode: RideMetricMode, sources?: RideMetricSources): readonly RideMetricSlots[] {
+  const ready = presetsFor(mode, sources).map(({ slots }) => slots)
+    // Lean needs the phone's leave to read its motion, which only a tap on it can ask for.
+    .filter((slots) => !slots.includes("motion.lean") && !slots.every((id, index) => own[index] === id));
+  return [own, ...ready];
+}
+
+/** A phone that reports no height shows the time left in its place, so the strip never has a gap. */
+function withoutAltitude(ids: RideMetricSlots, mode: RideMetricMode, altitudeMeters: number | null): RideMetricSlots {
+  if (altitudeMeters !== null || mode !== "guided" || ids.includes("route.timeRemaining")) return ids;
+  const [first, second, third] = ids.map((id) => (id === "elevation.current" ? "route.timeRemaining" : id));
+  return [first!, second!, third!];
 }
 
 export function buildRideMetricStrip(input: RideMetricStripInput): RideMetricStripModel {
@@ -166,7 +190,10 @@ export function buildRideMetricStrip(input: RideMetricStripInput): RideMetricStr
     recording: input.navigation.recordingId !== null,
     ...(liveTelemetryOf(input, mode) === null ? {} : { liveTelemetry: true }),
   };
-  const shownIds = shownMetricIds(input.settings.uiPreferences[preferenceKey], mode, sources);
+  const own = shownMetricIds(input.settings.uiPreferences[preferenceKey], mode, sources);
+  const pages = readoutPages(own, mode, sources);
+  const page = (input.page ?? 0) < pages.length ? input.page ?? 0 : 0;
+  const shownIds = withoutAltitude(pages[page]!, mode, input.navigation.position.altitudeMeters ?? null);
   const context = contextOf(input, mode);
   const slot = (index: number): RideMetricSlotView => {
     const reading = resolveRideMetric(shownIds[index]!, context);
@@ -176,18 +203,20 @@ export function buildRideMetricStrip(input: RideMetricStripInput): RideMetricStr
       caption: RIDE_METRIC_REGISTRY[reading.id].shortLabel,
       spokenValue: `${reading.label}, ${reading.accessibleDetail}.`,
       // OG-20: before the first fix the speed slot is absent, not a dash.
-      hidden: reading.id === "speed.current" && reading.state === "waiting",
+      hidden: ABSENT_UNTIL_KNOWN.includes(reading.id) && reading.state === "waiting",
     };
   };
-  // The lock reads a fresh speed whether or not the rider shows speed.
-  const speed = resolveRideMetric("speed.current", context);
+  // The lock reads a fresh speed whether or not the strip can show one: a guided ride has it on the badge.
+  const speed = resolveRideMetric("speed.current", { ...context, mode: "free-ride" });
   return {
     mode,
     sources,
     preferenceKey,
     slots: [slot(0), slot(1), slot(2)],
     shownIds,
-    preset: presetMatching(shownIds),
+    page,
+    pages: pages.length,
+    preset: presetMatching(pages[page]!),
     customizable: customizableNow(input.navigation, speed),
     overLimit: input.overLimit === true && shownIds.includes("speed.current"),
   };
