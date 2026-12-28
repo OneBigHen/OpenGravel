@@ -1,50 +1,69 @@
 import { describe, expect, it } from "vitest";
 
-import { TREE_ZOOM, canopyOf, metersPerTile, plantTile, tileSpot, type Canopy } from "@/infrastructure/map/maplibre/ride-trees";
+import { middleOf, createRideRoofs } from "@/infrastructure/map/maplibre/ride-roofs";
+import { TREE_ZOOM, clearOfRoad, colourOf, metersPerTile, readTrees, roofOf, tileSpot, tintOf, type Photo } from "@/infrastructure/map/maplibre/ride-trees";
 import { crownShape, heightAt, tileMatrix, treeLook } from "@/infrastructure/map/maplibre/ride-trees-layer";
 import { quietOnRide, standingAnchor } from "@/infrastructure/map/maplibre/ride-scenery";
 
-const SIZE = 256;
-/** A photo painted one colour, with a dot-by-dot roughness. */
-function photo(colour: (x: number, y: number) => readonly [number, number, number], rough: number): Uint8ClampedArray {
-  const rgba = new Uint8ClampedArray(SIZE * SIZE * 4);
-  for (let y = 0; y < SIZE; y += 1) for (let x = 0; x < SIZE; x += 1) {
-    const [r, g, b] = colour(x, y);
-    const off = (x + y) % 2 === 0 ? rough : -rough;
-    rgba.set([r + off, g + off, b + off, 255], (y * SIZE + x) * 4);
-  }
-  return rgba;
-}
-const share = ({ tree }: Canopy): number => tree.reduce((sum, cell) => sum + cell, 0) / tree.length;
-const WOOD: readonly [number, number, number] = [55, 78, 45];
 const tile = { x: 18_511, y: 25_100 };
+const scale = 2 ** TREE_ZOOM;
+const at = (x: number, y: number) => ({ lon: ((tile.x + x) / scale) * 360 - 180, lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * (tile.y + y)) / scale))) * 180) / Math.PI });
+const photo = (colour: readonly [number, number, number]): Photo => ({ size: 4, rgba: Uint8ClampedArray.from({ length: 64 }, (_, nth) => (nth % 4 === 3 ? 255 : colour[nth % 4]!)) });
+/** What the server sends: across, down, height and radius. */
+function sent(trees: readonly (readonly [number, number, number, number])[]): ArrayBuffer {
+  const view = new DataView(new ArrayBuffer(trees.length * 6));
+  trees.forEach(([x, y, height, radius], nth) => { view.setUint16(nth * 6, x * 65_536, true); view.setUint16(nth * 6 + 2, y * 65_536, true); view.setUint8(nth * 6 + 4, height * 5); view.setUint8(nth * 6 + 5, radius * 20); });
+  return view.buffer;
+}
 
-describe("trees read from the aerial photo", () => {
-  it("finds a wood, and none on grass, asphalt or water", () => {
-    expect(share(canopyOf(photo(() => WOOD, 12), SIZE))).toBe(1);
-    expect(share(canopyOf(photo(() => [110, 150, 80], 2), SIZE))).toBe(0);
-    expect(share(canopyOf(photo(() => [90, 90, 92], 12), SIZE))).toBe(0);
-    expect(share(canopyOf(photo(() => [40, 50, 66], 12), SIZE))).toBe(0);
+describe("trees measured from above", () => {
+  it("stand where they were measured, as tall and as wide", () => {
+    const [oak, spruce] = readTrees(sent([[0.25, 0.75, 14, 5], [0.5, 0.5, 20, 3]]), null);
+    expect([oak!.x.toFixed(3), oak!.y.toFixed(3), oak!.height, oak!.radius, oak!.point]).toEqual(["0.250", "0.750", 14, 5, 0]);
+    expect(spruce!.point).toBe(1);
+    expect(oak!.tint).toEqual([1, 1, 1]);
   });
 
-  it("stops at the edge of the wood", () => {
-    const half = canopyOf(photo((x) => (x < SIZE / 2 ? WOOD : [110, 150, 80]), 12), SIZE);
-    const trees = plantTile(tile, half, []);
-    expect(trees.length).toBeGreaterThan(1000);
-    expect(Math.max(...trees.map(({ x }) => x))).toBeLessThan(0.52);
-  });
-
-  it("leaves the road being ridden clear, and plants the same trees every time", () => {
-    const wood = canopyOf(photo(() => WOOD, 12), SIZE);
-    const scale = 2 ** TREE_ZOOM;
-    const at = (x: number, y: number) => ({ lon: ((tile.x + x) / scale) * 360 - 180, lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * (tile.y + y)) / scale))) * 180) / Math.PI });
-    const trees = plantTile(tile, wood, [[at(-0.2, 0.5), at(1.2, 0.5)]]);
-    const nearest = Math.min(...trees.map(({ y, radius }) => Math.abs(y - 0.5) * metersPerTile(tile) - radius));
-    expect(nearest).toBeGreaterThanOrEqual(8.9);
-    expect(plantTile(tile, wood, [[at(-0.2, 0.5), at(1.2, 0.5)]])).toEqual(trees);
-    expect(plantTile(tile, wood, []).length).toBeGreaterThan(trees.length);
+  it("leaves the road being ridden clear, whatever the map says", () => {
+    const trees = readTrees(sent([[0.5, 0.5, 10, 4], [0.5, 0.505, 10, 4], [0.5, 0.6, 10, 4]]), null);
+    expect(clearOfRoad(tile, trees, [[at(-0.2, 0.5), at(1.2, 0.5)]]).map(({ y }) => y.toFixed(1))).toEqual(["0.6"]);
+    expect(clearOfRoad(tile, trees, [])).toHaveLength(3);
     const back = tileSpot(at(0.25, 0.75));
     expect([back.x - tile.x, back.y - tile.y].map((value) => value.toFixed(3))).toEqual(["0.250", "0.750"]);
+    expect(metersPerTile(tile)).toBeGreaterThan(400);
+  });
+
+  it("keeps a purple maple purple and a shaded oak green", () => {
+    const [maple, oak] = [tintOf([95, 60, 62]), tintOf([45, 47, 44])];
+    expect(maple[0]).toBeGreaterThan(maple[1] * 1.3);
+    expect(Math.abs(oak[0] - oak[1])).toBeLessThan(0.15);
+  });
+});
+
+describe("roofs in their own colour", () => {
+  const house = { id: 7, geometry: { type: "Polygon", coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]] } };
+  it("tells a building its colour once, and leaves one without a photo plain", () => {
+    const told: unknown[] = [];
+    const map = { getCenter: () => ({ lng: 0, lat: 0 }), querySourceFeatures: () => [house, { ...house, id: 8, geometry: { type: "Point" } }], setFeatureState: (...state: unknown[]) => { told.push(state); } };
+    let photos = 0;
+    const colours = { colourAt: () => (photos === 0 ? null : colourOf(photo([150, 80, 70]), 0.5, 0.5, 1)), photos: () => photos };
+    const roofs = createRideRoofs();
+    roofs.paint(map, "composite", colours, 0);
+    expect(told).toHaveLength(0);
+    photos = 1;
+    roofs.paint(map, "composite", colours, 100);
+    expect(told).toHaveLength(0);
+    roofs.paint(map, "composite", colours, 5_000);
+    photos = 2;
+    roofs.paint(map, "composite", colours, 10_000);
+    expect(told).toHaveLength(1);
+    expect(middleOf(house.geometry)).toEqual({ lon: 1, lat: 1 });
+  });
+
+  it("never makes a roof green because a tree hangs over it", () => {
+    const [red, green, blue] = roofOf([70, 110, 60]);
+    expect(green).toBeLessThanOrEqual(Math.max(red, blue) + 0.02);
+    expect(roofOf([240, 240, 240])[0]).toBeGreaterThan(roofOf([60, 60, 60])[0]);
   });
 });
 

@@ -1,69 +1,27 @@
 /**
- * Where the trees beside a ride stand. They are read from the U.S. Geological
- * Survey's aerial photo (public domain, taken with the leaves on), so a hedgerow,
- * a wood's edge and the oak in a yard are where they are on the ground, and a
- * field, a road and a river stay open. Pure, so the rule is tested without a map.
+ * Where the trees beside a ride stand: measured from above, tree by tree, by the
+ * canopy height map (`/api/ride-trees`), so the oak in a yard, a hedgerow and a
+ * wood's edge are where they are on the ground, as tall and as wide. The U.S.
+ * Geological Survey's aerial photo (public domain) gives each its own colour, and
+ * each house the colour of its roof. Pure, so the rule is tested without a map.
  */
 
 import type { Coordinate } from "@/domain/ride/types";
 
 export const TREE_PHOTO_TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}";
-/** One photo tile: about 470 m across in Virginia. */
+/** One square: about 470 m across in Virginia. */
 export const TREE_ZOOM = 16;
-/** The photo is read in squares of two dots, under 4 m each. */
-const CELLS = 128;
-/** One tree at most in a square this many cells wide: crowns of a closed wood just touch. */
-const SPACING = 2;
-/** Room on both sides of the road being ridden. */
-const ROUTE_CLEAR_METERS = 9;
+/** Room between a crown and the middle of the road being ridden. */
+const ROUTE_CLEAR_METERS = 5;
 const EARTH_METERS = 40_075_016.686;
+/** A tree this much taller than it is wide is a conifer. */
+const SLENDER = 4.6;
 
-export interface Canopy {
-  /** 1 where a cell is tree crown. */
-  readonly tree: Uint8Array;
-  /** How bright the crown is in the photo, 0 to 1. */
-  readonly light: Float32Array;
-}
+export type Rgb = readonly [number, number, number];
+export interface Photo { readonly rgba: Uint8ClampedArray; readonly size: number }
 
-/** Tree crowns are dark, green and rough; grass is brighter and smooth, water and asphalt are not green. */
-export function canopyOf(rgba: Uint8ClampedArray, size: number): Canopy {
-  const step = Math.floor(size / CELLS);
-  const seen = new Uint8Array(CELLS * CELLS);
-  const light = new Float32Array(CELLS * CELLS);
-  for (let row = 0; row < CELLS; row += 1) {
-    for (let column = 0; column < CELLS; column += 1) {
-      let [red, green, blue, least, most] = [0, 0, 0, 255, 0];
-      for (let y = 0; y < step; y += 1) {
-        for (let x = 0; x < step; x += 1) {
-          const at = ((row * step + y) * size + column * step + x) * 4;
-          const [r, g, b] = [rgba[at]!, rgba[at + 1]!, rgba[at + 2]!];
-          red += r; green += g; blue += b;
-          const dot = 0.3 * r + 0.59 * g + 0.11 * b;
-          least = Math.min(least, dot); most = Math.max(most, dot);
-        }
-      }
-      const dots = step * step;
-      red /= dots; green /= dots; blue /= dots;
-      const luma = 0.3 * red + 0.59 * green + 0.11 * blue;
-      const cell = row * CELLS + column;
-      light[cell] = Math.min(1, luma / 120);
-      seen[cell] = luma < 112 && green - (red + blue) / 2 > 3 && blue <= green + 2 && most - least > 9 ? 1 : 0;
-    }
-  }
-  // A crown has company: a lone dark cell is a shadow, and a gap inside a wood is its shade.
-  const tree = new Uint8Array(CELLS * CELLS);
-  for (let row = 0; row < CELLS; row += 1) {
-    for (let column = 0; column < CELLS; column += 1) {
-      let near = 0;
-      for (let y = Math.max(0, row - 1); y <= Math.min(CELLS - 1, row + 1); y += 1) for (let x = Math.max(0, column - 1); x <= Math.min(CELLS - 1, column + 1); x += 1) near += seen[y * CELLS + x]!;
-      tree[row * CELLS + column] = near >= 4 ? 1 : 0;
-    }
-  }
-  return { tree, light };
-}
-
-/** One tree: where in its tile (0 to 1), how big in metres, how pointed (1 is a conifer), how light, and its own turn. */
-export interface Tree { readonly x: number; readonly y: number; readonly height: number; readonly radius: number; readonly point: number; readonly light: number; readonly turn: number }
+/** One tree: where in its square (0 to 1), how big in metres, how pointed (1 is a conifer), its own turn, and its colour against a usual green. */
+export interface Tree { readonly x: number; readonly y: number; readonly height: number; readonly radius: number; readonly point: number; readonly turn: number; readonly tint: Rgb }
 export interface TreeTile { readonly x: number; readonly y: number }
 
 export const metersPerTile = ({ y }: TreeTile): number => {
@@ -77,35 +35,66 @@ export function tileSpot({ lon, lat }: Coordinate): { readonly x: number; readon
 }
 
 /** The same number for the same spot every time: a tree does not move when the rider comes back. */
-function chance(a: number, b: number, c: number): number {
-  let hash = Math.imul(a, 374_761_393) ^ Math.imul(b, 668_265_263) ^ Math.imul(c, 2_147_483_647);
+function chance(a: number, b: number): number {
+  let hash = Math.imul(a, 374_761_393) ^ Math.imul(b, 668_265_263);
   hash = Math.imul(hash ^ (hash >>> 13), 1_274_126_177);
   return ((hash ^ (hash >>> 16)) >>> 0) / 4_294_967_296;
 }
 
-/** The trees of one tile, none of them on the road being ridden. */
-export function plantTile(tile: TreeTile, canopy: Canopy, routes: readonly (readonly Coordinate[])[]): readonly Tree[] {
-  const meters = metersPerTile(tile);
-  const margin = 30 / meters;
-  const near = routes.flatMap((route) => roadIn(tile, route, margin));
-  const trees: Tree[] = [];
-  const across = CELLS / SPACING;
-  for (let row = 0; row < across; row += 1) {
-    for (let column = 0; column < across; column += 1) {
-      const [gx, gy] = [tile.x * across + column, tile.y * across + row];
-      const x = (column + 0.15 + 0.7 * chance(gx, gy, 1)) / across;
-      const y = (row + 0.15 + 0.7 * chance(gx, gy, 2)) / across;
-      const cell = Math.floor(y * CELLS) * CELLS + Math.floor(x * CELLS);
-      if (canopy.tree[cell] !== 1) continue;
-      const size = chance(gx, gy, 3);
-      const conifer = chance(gx, gy, 4) < 0.16;
-      const radius = conifer ? 2.4 + size * 1.4 : 3.6 + size * 2.4;
-      const clear = (radius + ROUTE_CLEAR_METERS) / meters;
-      if (near.some(([a, b]) => awayFrom(x, y, a, b) < clear)) continue;
-      trees.push({ x, y, radius, height: conifer ? 13 + size * 8 : 9 + size * 8, point: conifer ? 1 : 0, light: canopy.light[cell]!, turn: chance(gx, gy, 5) });
+/** The photo's colour around a spot of its square (0 to 1), `reach` dots each way. */
+export function colourOf({ rgba, size }: Photo, x: number, y: number, reach: number): Rgb {
+  const [column, row] = [Math.floor(x * size), Math.floor(y * size)];
+  const sum = [0, 0, 0];
+  let dots = 0;
+  for (let down = Math.max(0, row - reach); down <= Math.min(size - 1, row + reach); down += 1) {
+    for (let across = Math.max(0, column - reach); across <= Math.min(size - 1, column + reach); across += 1) {
+      const at = (down * size + across) * 4;
+      sum[0]! += rgba[at]!; sum[1]! += rgba[at + 1]!; sum[2]! += rgba[at + 2]!;
+      dots += 1;
     }
   }
-  return trees;
+  return dots === 0 ? [0, 0, 0] : [sum[0]! / dots, sum[1]! / dots, sum[2]! / dots];
+}
+
+const lumaOf = ([red, green, blue]: Rgb): number => 0.3 * red + 0.59 * green + 0.11 * blue;
+/** A usual crown in the photo, as shares of its own brightness. */
+const USUAL: Rgb = [0.96, 1.08, 0.76];
+
+/** How this crown differs from a usual green, half as much as the photo says: there is shade and haze in it. A purple maple stays purple; a grey one is only in shadow. */
+export function tintOf(colour: Rgb): Rgb {
+  const luma = Math.max(12, lumaOf(colour));
+  const [red, green, blue] = colour.map((part, at) => (part / luma / USUAL[at]!) ** 0.5) as [number, number, number];
+  const purple = colour[0] > colour[1] * 1.08;
+  const bright = Math.min(1.15, Math.max(0.84, (luma / 70) ** 0.3));
+  const within = (value: number, least: number, most: number): number => bright * Math.min(most, Math.max(least, value));
+  return purple ? [within(red * 1.12, 0.9, 1.35), within(green * 0.82, 0.6, 1), within(blue, 0.8, 1.2)] : [within(red, 0.88, 1.12), within(green, 0.94, 1.06), within(blue, 0.8, 1.02)];
+}
+
+/** The trees `/api/ride-trees` sent (six bytes each, `packTrees`), coloured from the photo where there is one. */
+export function readTrees(bytes: ArrayBuffer, photo: Photo | null): readonly Tree[] {
+  const view = new DataView(bytes);
+  return Array.from({ length: Math.floor(bytes.byteLength / 6) }, (_, nth) => {
+    const at = nth * 6;
+    const [across, down] = [view.getUint16(at, true), view.getUint16(at + 2, true)];
+    const [x, y] = [(across + 0.5) / 65_536, (down + 0.5) / 65_536];
+    const [height, radius] = [view.getUint8(at + 4) / 5, view.getUint8(at + 5) / 20];
+    return { x, y, height, radius, point: height > 9 && height > radius * SLENDER ? 1 : 0, turn: chance(across, down), tint: photo === null ? [1, 1, 1] as const : tintOf(colourOf(photo, x, y, 1)) };
+  });
+}
+
+/** Without the trees that would stand on the road being ridden: the map is a metre or two off. */
+export function clearOfRoad(tile: TreeTile, trees: readonly Tree[], routes: readonly (readonly Coordinate[])[]): readonly Tree[] {
+  const meters = metersPerTile(tile);
+  const near = routes.flatMap((route) => roadIn(tile, route, 30 / meters));
+  return near.length === 0 ? trees : trees.filter(({ x, y, radius }) => !near.some(([a, b]) => awayFrom(x, y, a, b) < (radius + ROUTE_CLEAR_METERS) / meters));
+}
+
+/** A roof as it lies in the photo, as shares of full light; evened out, and never green: that is the tree hanging over it. */
+export function roofOf([red, seen, blue]: Rgb): Rgb {
+  const green = Math.min(seen, (red + blue) / 2 + 3);
+  const luma = Math.max(1, lumaOf([red, green, blue]));
+  const level = 0.38 + 0.4 * Math.min(1, luma / 200);
+  return [red, green, blue].map((part) => Math.min(1, level * (1 + 0.8 * (part / luma - 1)))) as unknown as Rgb;
 }
 
 type Spot = readonly [number, number];

@@ -197,6 +197,7 @@ import {
   rideSky,
 } from "@/infrastructure/map/maplibre/ride-scenery";
 import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } from "@/infrastructure/map/maplibre/ride-trees-layer";
+import { createRideRoofs, type RideRoofs, type RoofMap } from "./ride-roofs";
 import { releaseTilePhotos } from "./tile-photo-release";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
 import { sunLighting } from "@/infrastructure/map/maplibre/sun-lighting";
@@ -2341,6 +2342,8 @@ export async function createMapLibreHost(
 
   let rideTrees: RideTreesLayer | null = null;
   let rideTreesRoute = "";
+  let rideRoofs: RideRoofs | null = null;
+  let rideRoofSource: string | null = null;
   /** The basemap's layers put away for this ride. */
   let rideQuiet: readonly string[] = [];
   /** The basemap's own ground and road colours, given back when the ride ends. */
@@ -2409,6 +2412,8 @@ export async function createMapLibreHost(
         if (map.getLayer(RIDE_TREES_LAYER_ID) === undefined) {
           rideTrees = createRideTrees(look);
           rideTreesRoute = "";
+          rideRoofs = createRideRoofs();
+          rideRoofSource = buildingInsertion(styleLayers)?.source ?? null;
           const anchor = belowOverlay(map, standingAnchor(styleLayers));
           if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) map.moveLayer(BUILDING_EXTRUSION_LAYER_ID, anchor);
           map.addLayer(rideTrees, anchor);
@@ -3680,6 +3685,7 @@ export async function createMapLibreHost(
   /** The follow frame's own tiles and the ride's line are in: the ride can open on it. */
   function onRender(): void {
     const current = attempt;
+    if (rideRoofs !== null && rideRoofSource !== null && rideTrees !== null && current !== null && sceneryOn(current.map)) rideRoofs.paint(current.map as unknown as RoofMap, rideRoofSource, rideTrees, performance.now());
     if (!openingOnFollow || current === null || !current.styleReady || latestFollow === null) return;
     if (current.map.loaded?.() === true) showOpeningMap();
   }

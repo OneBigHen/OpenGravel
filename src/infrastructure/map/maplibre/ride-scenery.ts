@@ -124,7 +124,7 @@ export const RIDE_PHOTO_ID = "og-ride-photo";
 
 /** Two photo dots to a point: trees, fields and driveways hold their edges on a phone. */
 export function ridePhotoSourceSpec(tiles: string): Readonly<Record<string, unknown>> {
-  return { type: "raster", tiles: [tiles], tileSize: 256, maxzoom: 18, attribution: "© Mapbox © Maxar" };
+  return { type: "raster", tiles: [tiles], tileSize: 256, maxzoom: 18, attribution: "© Mapbox © Maxar · Tree heights © Meta, World Resources Institute (CC BY 4.0) · Colours USGS" };
 }
 
 /**
@@ -133,15 +133,15 @@ export function ridePhotoSourceSpec(tiles: string): Readonly<Record<string, unkn
  * shapes. It is laid thinner by night, where a bright field would outshine the line.
  */
 const PHOTO: Readonly<Record<"night" | SunTone, Readonly<Record<string, number>>>> = {
-  day: { "raster-opacity": 0.86, "raster-saturation": -0.12, "raster-contrast": -0.08, "raster-brightness-min": 0.1, "raster-brightness-max": 1 },
-  unknown: { "raster-opacity": 0.86, "raster-saturation": -0.12, "raster-contrast": -0.08, "raster-brightness-min": 0.1, "raster-brightness-max": 1 },
+  day: { "raster-opacity": 0.95, "raster-saturation": 0.06, "raster-contrast": 0, "raster-brightness-min": 0.05, "raster-brightness-max": 1 },
+  unknown: { "raster-opacity": 0.95, "raster-saturation": 0.06, "raster-contrast": 0, "raster-brightness-min": 0.05, "raster-brightness-max": 1 },
   golden: { "raster-opacity": 0.8, "raster-saturation": 0, "raster-contrast": 0.05, "raster-brightness-min": 0.04, "raster-brightness-max": 0.92, "raster-hue-rotate": -12 },
   dusk: { "raster-opacity": 0.75, "raster-saturation": -0.35, "raster-contrast": 0, "raster-brightness-min": 0.02, "raster-brightness-max": 0.66, "raster-hue-rotate": 14 },
   night: { "raster-opacity": 0.72, "raster-saturation": -0.45, "raster-contrast": 0.12, "raster-brightness-min": 0, "raster-brightness-max": 0.42, "raster-hue-rotate": 24 },
 };
 
 /** Under rain clouds there is no warm light and little colour. After dark the photo is dull already. */
-const WET_PHOTO: Readonly<Record<string, number>> = { ...PHOTO.day, "raster-saturation": -0.42, "raster-brightness-min": 0.05, "raster-brightness-max": 0.84 };
+const WET_PHOTO: Readonly<Record<string, number>> = { ...PHOTO.day, "raster-saturation": -0.2, "raster-brightness-min": 0.04, "raster-brightness-max": 0.88 };
 const isLight = (look: BasemapLook, tone: SunTone): boolean => look !== "night" && (tone === "day" || tone === "unknown" || tone === "golden");
 
 export function ridePhotoLayerSpec(look: BasemapLook, tone: SunTone, wetSky = false): Readonly<Record<string, unknown>> {
@@ -230,8 +230,16 @@ const BUILDINGS: Readonly<Record<"night" | SunTone, readonly [string, string, st
   night: ["#3f4348", "#474c51", "#454b52", "#434b54"],
 };
 
-/** Standing buildings over the photo. Solid: a see-through one is drawn twice. */
+/** How much of a roof's own colour (`ride-roofs.ts`) this hour leaves. */
+const ROOF_LIGHT: Readonly<Record<"night" | SunTone, readonly [number, number, number]>> = {
+  day: [255, 252, 246], unknown: [255, 252, 246], golden: [262, 232, 196], dusk: [146, 148, 164], night: [70, 77, 90],
+};
+
+/** Standing buildings over the photo, each under its own roof colour where the photo shows it. Solid: a see-through one is drawn twice. */
 export function rideBuildingPaint(look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
-  const inks = BUILDINGS[look === "night" ? "night" : tone];
-  return { "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "height"], ["get", "render_height"], 5], 3, inks[0], 8, inks[1], 18, inks[2], 40, inks[3]], "fill-extrusion-opacity": 1 };
+  const hour = look === "night" ? "night" : tone;
+  const inks = BUILDINGS[hour];
+  const stone = ["interpolate", ["linear"], ["coalesce", ["get", "height"], ["get", "render_height"], 5], 3, inks[0], 8, inks[1], 18, inks[2], 40, inks[3]];
+  const own = ["rgb", ...(["r", "g", "b"] as const).map((part, at) => ["min", 255, ["*", ["to-number", ["feature-state", part], 0], ROOF_LIGHT[hour][at]]])];
+  return { "fill-extrusion-color": ["case", ["boolean", ["feature-state", "roof"], false], own, stone], "fill-extrusion-opacity": 1 };
 }

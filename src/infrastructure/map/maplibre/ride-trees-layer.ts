@@ -8,7 +8,7 @@
 import type { Coordinate } from "@/domain/ride/types";
 
 import type { BasemapLook } from "@/infrastructure/map/night-contrast-style";
-import { TREE_PHOTO_TILES, TREE_ZOOM, canopyOf, metersPerTile, plantTile, tileSpot, type Canopy, type Tree, type TreeTile } from "./ride-trees";
+import { TREE_PHOTO_TILES, TREE_ZOOM, clearOfRoad, colourOf, metersPerTile, readTrees, tileSpot, type Photo, type Rgb, type Tree, type TreeTile } from "./ride-trees";
 import type { SunTone } from "./sun-lighting";
 
 export const RIDE_TREES_LAYER_ID = "og-ride-trees";
@@ -18,8 +18,8 @@ const REACH_METERS = 820;
 /** This far past the middle of the screen a crown is a few dots high, and half the corners draw it. */
 const PLAIN_FROM_METERS = 240;
 /** Far off, this share of the trees, each a little wider, looks like all of them. */
-const PLAIN_SHARE = 0.6;
-const PLAIN_WIDER = 1.22;
+const PLAIN_SHARE = 0.75;
+const PLAIN_WIDER = 1.12;
 /** Heights are read on a grid of this many points a side (19 m apart), a few a frame: each one asked costs time. */
 const GRID = 25;
 const HEIGHTS_A_FRAME = 40;
@@ -31,7 +31,8 @@ const RESORT_DEGREES = 10;
 /** How far behind and beside the middle of the screen the picture still shows ground. */
 const BEHIND_METERS = 420;
 const SIDE_METERS = 260;
-const FLOATS = 7;
+const FLOATS = 10;
+const RETRY_MS = 15_000;
 
 interface TreeMap {
   getCenter(): { readonly lng: number; readonly lat: number };
@@ -42,7 +43,6 @@ interface TreeMap {
 }
 
 export interface TreeLook { readonly shade: Rgb; readonly lit: Rgb; readonly sun: readonly [number, number, number] }
-type Rgb = readonly [number, number, number];
 
 const LOOKS: Readonly<Record<"night" | "wet" | SunTone, readonly [Rgb, Rgb]>> = {
   day: [[0.19, 0.25, 0.15], [0.44, 0.54, 0.35]],
@@ -71,6 +71,7 @@ precision highp float;
 in vec3 a_ring;
 in vec4 a_tree;
 in vec3 a_kind;
+in vec3 a_tint;
 uniform mat4 u_matrix;
 uniform vec2 u_middle;
 uniform float u_tile;
@@ -78,7 +79,7 @@ uniform float u_reach;
 out vec3 v_normal;
 out float v_up;
 out float v_light;
-out float v_kind;
+out vec3 v_tint;
 void main() {
   float up = a_ring.z;
   float point = a_kind.x;
@@ -90,14 +91,11 @@ void main() {
   float wide = mix(a_ring.y, (1.0 - up) * 1.1, point) * a_tree.w * lump * grown;
   float tall = a_kind.y;
   vec2 around = vec2(cos(angle), sin(angle));
-  gl_Position = u_matrix * vec4(a_tree.xy + around * wide / u_tile, a_tree.z + (up * 0.86 + 0.14) * tall * grown - 0.6, 1.0);
+  gl_Position = u_matrix * vec4(a_tree.xy + around * wide / u_tile, a_tree.z + mix(0.22, 1.0, up) * tall * grown - 0.6, 1.0);
   v_normal = normalize(vec3(around * mix(1.0 - up * 0.75, 0.9, point), mix(up * 1.3 - 0.15, 0.4, point)));
   v_up = up;
   v_light = fract(a_kind.z * 13.0);
-  // Trees of a kind stand together: the wood changes slowly over some 60 m, and each tree a little from its neighbour.
-  vec2 spot = a_tree.xy * u_tile;
-  float stand = sin(spot.x * 0.043 + 1.3 * sin(spot.y * 0.031)) * sin(spot.y * 0.052 + 1.7 * sin(spot.x * 0.027));
-  v_kind = point > 0.5 ? -1.0 : clamp(0.55 * stand + 1.1 * (fract(a_kind.z * 57.0) - 0.5), -0.8, 1.0);
+  v_tint = a_tint;
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -105,7 +103,7 @@ precision highp float;
 in vec3 v_normal;
 in float v_up;
 in float v_light;
-in float v_kind;
+in vec3 v_tint;
 uniform vec3 u_shade;
 uniform vec3 u_lit;
 uniform vec3 u_sun;
@@ -114,9 +112,7 @@ void main() {
   float sun = max(0.0, dot(normalize(v_normal), u_sun));
   // The foot of a crown is in its neighbours' shade.
   float light = clamp(0.04 + 0.7 * sun + 0.3 * v_up, 0.0, 1.0) * mix(0.62, 1.0, smoothstep(0.0, 0.55, v_up)) * (0.72 + 0.5 * v_light);
-  // Oak and maple run warm, pine and hemlock blue and dark.
-  vec3 leaf = v_kind > 0.0 ? mix(vec3(1.0), vec3(1.1, 1.03, 0.84), v_kind) : mix(vec3(1.0), vec3(0.72, 0.86, 0.94), -v_kind);
-  color = vec4(mix(u_shade, u_lit, light) * leaf, 1.0);
+  color = vec4(mix(u_shade, u_lit, light) * v_tint, 1.0);
 }`;
 
 export interface Crown { readonly spots: Float32Array; readonly corners: Uint16Array }
@@ -133,13 +129,14 @@ export function crownShape(sides: number, rings: readonly (readonly [number, num
   return { spots: new Float32Array(spots), corners: new Uint16Array(corners) };
 }
 const CROWNS: readonly Crown[] = [
-  crownShape(6, [[0.66, 0], [1, 0.38], [0.74, 0.8]]),
+  crownShape(7, [[0.5, 0], [0.96, 0.26], [0.98, 0.55], [0.62, 0.86]]),
   crownShape(5, [[0.95, 0.15], [0.84, 0.68]]),
 ];
 
 interface Wood {
   readonly tile: TreeTile;
-  readonly canopy: Canopy | null;
+  readonly found: readonly Tree[];
+  readonly photo: Photo | null;
   trees: readonly Tree[];
   /** Heights on the grid, how many of this round are read, and whether every one was ever known. */
   readonly grid: Float32Array;
@@ -157,7 +154,7 @@ interface Wood {
 
 /** One small canvas for every photo: a new one each time is memory the phone gives back late. */
 let reader: CanvasRenderingContext2D | null = null;
-async function readCanopy({ x, y }: TreeTile, signal: AbortSignal): Promise<Canopy | null> {
+async function readPhoto({ x, y }: TreeTile, signal: AbortSignal): Promise<Photo | null> {
   const response = await fetch(TREE_PHOTO_TILES.replace("{z}", String(TREE_ZOOM)).replace("{x}", String(x)).replace("{y}", String(y)), { signal });
   if (!response.ok) return null;
   const image = await createImageBitmap(await response.blob());
@@ -166,8 +163,13 @@ async function readCanopy({ x, y }: TreeTile, signal: AbortSignal): Promise<Cano
   if (reader.canvas.width !== image.width) { reader.canvas.width = image.width; reader.canvas.height = image.height; }
   reader.drawImage(image, 0, 0);
   image.close();
-  const { data, width } = reader.getImageData(0, 0, reader.canvas.width, reader.canvas.height);
-  return canopyOf(data, width);
+  return { rgba: reader.getImageData(0, 0, reader.canvas.width, reader.canvas.height).data, size: reader.canvas.width };
+}
+
+async function readMeasured({ x, y }: TreeTile, signal: AbortSignal): Promise<ArrayBuffer> {
+  const response = await fetch(`/api/ride-trees?x=${x}&y=${y}`, { signal });
+  if (!response.ok) throw new Error(`the trees answered ${response.status}`);
+  return response.arrayBuffer();
 }
 
 export interface RideTreesLayer {
@@ -176,6 +178,10 @@ export interface RideTreesLayer {
   readonly renderingMode: "3d";
   setRoutes(routes: readonly (readonly Coordinate[])[]): void;
   setLook(look: TreeLook): void;
+  /** The aerial photo's colour at a spot near the ride; `null` where no photo is held. */
+  colourAt(spot: Coordinate): Rgb | null;
+  /** Goes up with every new photo. */
+  readonly photos: () => number;
   onAdd(map: unknown, gl: WebGL2RenderingContext): void;
   onRemove(): void;
   render(gl: WebGL2RenderingContext, options: { readonly defaultProjectionData: { readonly mainMatrix: ArrayLike<number> } }): void;
@@ -190,6 +196,7 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
   let shapes: readonly { readonly spots: WebGLBuffer; readonly corners: WebGLBuffer }[] = [];
   let uniforms: Partial<Record<UniformName, WebGLUniformLocation | null>> = {};
   let turn = 0;
+  let seenPhotos = 0;
   /** Kept between sorts: a tile is put in order many times a minute. */
   let scratch = { far: new Float32Array(0), order: new Uint32Array(0), data: new Float32Array(0) };
   const woods = new Map<string, Wood>();
@@ -202,7 +209,7 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
   };
 
   function plant(wood: Wood): void {
-    wood.trees = wood.canopy === null ? [] : plantTile(wood.tile, wood.canopy, routes);
+    wood.trees = clearOfRoad(wood.tile, wood.found, routes);
     wood.sortedAt = null;
     wood.count = 0;
   }
@@ -210,14 +217,18 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
   function ask(tile: TreeTile, key: string): void {
     const controller = new AbortController();
     asking.set(key, controller);
-    readCanopy(tile, controller.signal).catch(() => null).then((canopy) => {
+    Promise.all([readMeasured(tile, controller.signal), readPhoto(tile, controller.signal).catch(() => null)]).then(([measured, photo]) => {
       if (controller.signal.aborted) return;
       asking.delete(key);
-      const wood: Wood = { tile, canopy, trees: [], grid: new Float32Array(GRID * GRID), read: 0, moved: false, grounded: false, plain: false, buffer: null, arrays: null, sortedAt: null, count: 0 };
+      if (photo !== null) seenPhotos += 1;
+      const wood: Wood = { tile, found: readTrees(measured, photo), photo, trees: [], grid: new Float32Array(GRID * GRID), read: 0, moved: false, grounded: false, plain: false, buffer: null, arrays: null, sortedAt: null, count: 0 };
       plant(wood);
       woods.set(key, wood);
       map?.triggerRepaint?.();
-    }).catch(() => undefined);
+    }).catch(() => {
+      // The square is asked again, but not at every frame.
+      if (!controller.signal.aborted) setTimeout(() => { if (asking.get(key) === controller) asking.delete(key); }, RETRY_MS);
+    });
   }
 
   /** Reads the next few heights of a tile from the terrain as it is drawn now; at the end of a round the trees move to them. */
@@ -253,7 +264,8 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
       const tree = trees[at]!;
       const to = nth * FLOATS;
       data[to] = tree.x; data[to + 1] = tree.y; data[to + 2] = heightAt(wood.grid, tree.x, tree.y); data[to + 3] = tree.radius * (plain ? PLAIN_WIDER : 1);
-      data[to + 4] = tree.point; data[to + 5] = tree.height * (0.8 + 0.35 * tree.light); data[to + 6] = tree.turn;
+      data[to + 4] = tree.point; data[to + 5] = tree.height; data[to + 6] = tree.turn;
+      data[to + 7] = tree.tint[0]; data[to + 8] = tree.tint[1]; data[to + 9] = tree.tint[2];
     });
     if (wood.arrays === null) {
       const buffer = gl.createBuffer();
@@ -265,7 +277,7 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
         gl.enableVertexAttribArray(0);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        for (const [slot, size, offset] of [[1, 4, 0], [2, 3, 16]] as const) {
+        for (const [slot, size, offset] of [[1, 4, 0], [2, 3, 16], [3, 3, 28]] as const) {
           gl.enableVertexAttribArray(slot);
           gl.vertexAttribPointer(slot, size, gl.FLOAT, false, FLOATS * 4, offset);
           gl.vertexAttribDivisor(slot, 1);
@@ -295,6 +307,13 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
       map?.triggerRepaint?.();
     },
     setLook(next) { look = next; },
+    colourAt(spot) {
+      const at = tileSpot(spot);
+      const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
+      const photo = woods.get(`${x}/${y}`)?.photo ?? null;
+      return photo === null ? null : colourOf(photo, at.x - x, at.y - y, 1);
+    },
+    photos: () => seenPhotos,
     onAdd(added, gl) {
       map = added as TreeMap;
       context = gl;
@@ -306,7 +325,7 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
         gl.compileShader(shader);
         gl.attachShader(made, shader);
       }
-      ["a_ring", "a_tree", "a_kind"].forEach((name, slot) => gl.bindAttribLocation(made, slot, name));
+      ["a_ring", "a_tree", "a_kind", "a_tint"].forEach((name, slot) => gl.bindAttribLocation(made, slot, name));
       gl.linkProgram(made);
       if (gl.getProgramParameter(made, gl.LINK_STATUS) !== true) return;
       program = made;
