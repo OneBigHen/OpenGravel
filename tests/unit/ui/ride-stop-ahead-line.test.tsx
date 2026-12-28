@@ -11,13 +11,15 @@ const stop = (id: string, name: string, steps: number, over: Partial<StopAhead> 
   ({ id, name, kind: "event", coordinate: north(steps), state: "on", text: "On until 1 PM", endsAt: null, ...over });
 const STOPS = [stop("a", "Farmers market", 13), stop("b", "Art museum", 30, { kind: "sight", state: "unknown", text: "Hours not known" })];
 
-const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
-  Response.json({ availability: "available", stops: STOPS, askAgain: { afterMiles: 5, afterSeconds: 45 } }));
+const answering = (stops: readonly StopAhead[]) => async (_url: string, _init?: RequestInit) =>
+  Response.json({ availability: "available", stops, askAgain: { afterMiles: 5, afterSeconds: 45 } });
+const fetchMock = vi.fn(answering(STOPS));
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockClear();
+  fetchMock.mockImplementation(answering(STOPS));
 });
 afterEach(() => {
   cleanup();
@@ -174,6 +176,26 @@ describe("the glance card", () => {
     move({ cardSlot: true });
     await wait(700_000);
     expect(card()).toBeNull();
+  });
+
+  it("lets an open place have its card while an overlook is still ahead, but not under an open menu", async () => {
+    const overlook = stop("o", "Hogback Overlook", 13, { kind: "sight", state: "unknown", text: "Overlook", openAir: true });
+    fetchMock.mockImplementation(answering([overlook, stop("c", "Trail Cafe", 15)]));
+    const { move } = await open({ cardSlot: true });
+    await wait(1_000);
+    expect(card()).toHaveTextContent("Hogback Overlook");
+    // Its card is over, and the next one is not due for ten minutes: the row does not jump.
+    await wait(300_000);
+    expect(line()).toHaveTextContent("Hogback Overlook");
+    move({ cardSlot: false, menuOpen: true });
+    await wait(400_000);
+    expect(line()).toHaveTextContent("Hogback Overlook");
+    move({ cardSlot: true, menuOpen: false });
+    await wait(7_000);
+    expect(card()).toHaveTextContent("Trail Cafe");
+    // It stays while it is ahead, its card gone or not.
+    await wait(60_000);
+    expect(line()).toHaveTextContent("Trail Cafe");
   });
 
   it("opens the menu on a tap and does not come back", async () => {
