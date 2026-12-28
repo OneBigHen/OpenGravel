@@ -151,6 +151,16 @@ function flow(locateStart: () => Promise<LocateOutcome> = vi.fn(async () => ({ s
 }
 
 describe("place flow", () => {
+  it("a tap that places a stop leaves the stops list open; a bare tap puts the sheet away", () => {
+    const view = flow();
+    const tap = { type: "map-click", coordinate: rider } as never;
+    act(() => { view.uiStore.getState().setSheetDetent("expanded"); view.uiStore.getState().setPlacementTool("place-stop"); });
+    act(() => { view.result.current.intercept(tap); });
+    expect(view.uiStore.getState().sheetDetent).toBe("expanded");
+    act(() => { view.uiStore.getState().setPlacementTool("idle"); });
+    act(() => { view.result.current.intercept(tap); });
+    expect(view.uiStore.getState().sheetDetent).toBe("peek");
+  });
   it("a category supplies map pins, frames them above the sheet, and opens a card without editing", async () => {
     const view = flow(); const before = view.rideStore.getState().document;
     render(<>{view.result.current.top}</>);
