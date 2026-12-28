@@ -12,8 +12,11 @@ import {
   type PlacesAlongRequest,
   type PlacesResult,
   type PlacesSource,
+  type RideAheadRequest,
+  type RideAheadResult,
 } from "@/application/places";
 import type { PlaceExtent, PlaceQuery } from "@/application/places";
+import { DEFAULT_ASK_AGAIN } from "@/application/ride-session/stops-ahead";
 import type { Coordinate } from "@/domain/ride/types";
 
 import { parsePlacesCollection, PlacesContractError } from "./places-geojson";
@@ -40,7 +43,7 @@ export function thinLine(line: readonly Coordinate[], max = MAX_ALONG_POINTS): r
   return out;
 }
 
-function unavailable(reason: string, retryable: boolean): PlacesResult {
+function unavailable(reason: string, retryable: boolean): PlacesResult & { readonly availability: "unavailable" } {
   return { availability: "unavailable", places: [], reason, retryable };
 }
 
@@ -49,7 +52,11 @@ export function createPlacesApiSource(config: PlacesApiConfig): PlacesSource {
   const doFetch = config.fetch ?? fetch;
   const timeoutMs = config.timeoutMs ?? 8000;
 
-  async function call(path: string, init: RequestInit, signal?: AbortSignal): Promise<PlacesResult> {
+  async function send(
+    path: string,
+    init: RequestInit,
+    signal?: AbortSignal,
+  ): Promise<{ readonly response: Response } | ReturnType<typeof unavailable>> {
     const timeout = AbortSignal.timeout(timeoutMs);
     const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout]);
     let response: Response;
@@ -71,6 +78,13 @@ export function createPlacesApiSource(config: PlacesApiConfig): PlacesSource {
     if (response.status === 401 || response.status === 403) return unavailable(UNAVAILABLE, false);
     if (response.status === 429 || response.status >= 500) return unavailable(UNAVAILABLE, true);
     if (!response.ok) return unavailable("Places could not answer this area.", false);
+    return { response };
+  }
+
+  async function call(path: string, init: RequestInit, signal?: AbortSignal): Promise<PlacesResult> {
+    const sent = await send(path, init, signal);
+    if (!("response" in sent)) return sent;
+    const { response } = sent;
     try {
       const parsed = parsePlacesCollection(await response.json());
       return {
@@ -105,12 +119,51 @@ export function createPlacesApiSource(config: PlacesApiConfig): PlacesSource {
         ...(query.kinds.length === 0 ? {} : { kinds: query.kinds, when: query.window }),
         ...(query.categories === undefined ? {} : { categories: query.categories }),
         ...(query.vicinity === undefined || query.vicinity === null ? {} : { vicinity: query.vicinity }),
+        ...(request.departAt === undefined ? {} : { depart_at: request.departAt }),
+        ...(request.durationMinutes === undefined ? {} : { duration_min: request.durationMinutes }),
+        // Sorted by route mile before the cut, so ask for all the provider will give.
+        ...(request.picks === true ? { picks: true, limit: 500 } : {}),
       };
       return call(
         "/places/along",
         { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
         signal,
       );
+    },
+    async rideAhead(request: RideAheadRequest, signal?: AbortSignal): Promise<RideAheadResult> {
+      const pair = (c: Coordinate): [number, number] => [c.lon, c.lat];
+      const sent = await send(
+        "/ride/ahead",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            position: pair(request.position),
+            ...(request.headingDegrees === undefined ? {} : { heading: request.headingDegrees }),
+            ...(request.line === undefined ? {} : { route: request.line.map(pair) }),
+            ...(request.speedMph === undefined ? {} : { speed_mph: request.speedMph }),
+          }),
+        },
+        signal,
+      );
+      if (!("response" in sent)) return sent;
+      try {
+        const body = (await sent.response.json()) as { meta?: { ask_again?: { after_mi?: unknown; after_s?: unknown } } };
+        const parsed = parsePlacesCollection(body);
+        const again = body.meta?.ask_again;
+        const positive = (value: unknown, fallback: number): number =>
+          typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+        return {
+          availability: "available",
+          places: parsed.places,
+          askAgain: {
+            afterMiles: positive(again?.after_mi, DEFAULT_ASK_AGAIN.afterMiles),
+            afterSeconds: positive(again?.after_s, DEFAULT_ASK_AGAIN.afterSeconds),
+          },
+        };
+      } catch (error) {
+        return unavailable(UNAVAILABLE, !(error instanceof PlacesContractError));
+      }
     },
   };
 }
