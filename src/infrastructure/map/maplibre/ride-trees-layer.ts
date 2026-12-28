@@ -78,6 +78,7 @@ uniform float u_reach;
 out vec3 v_normal;
 out float v_up;
 out float v_light;
+out float v_kind;
 void main() {
   float up = a_ring.z;
   float point = a_kind.x;
@@ -93,6 +94,10 @@ void main() {
   v_normal = normalize(vec3(around * mix(1.0 - up * 0.75, 0.9, point), mix(up * 1.3 - 0.15, 0.4, point)));
   v_up = up;
   v_light = fract(a_kind.z * 13.0);
+  // Trees of a kind stand together: the wood changes slowly over some 60 m, and each tree a little from its neighbour.
+  vec2 spot = a_tree.xy * u_tile;
+  float stand = sin(spot.x * 0.043 + 1.3 * sin(spot.y * 0.031)) * sin(spot.y * 0.052 + 1.7 * sin(spot.x * 0.027));
+  v_kind = point > 0.5 ? -1.0 : clamp(0.55 * stand + 1.1 * (fract(a_kind.z * 57.0) - 0.5), -0.8, 1.0);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -100,14 +105,18 @@ precision highp float;
 in vec3 v_normal;
 in float v_up;
 in float v_light;
+in float v_kind;
 uniform vec3 u_shade;
 uniform vec3 u_lit;
 uniform vec3 u_sun;
 out vec4 color;
 void main() {
   float sun = max(0.0, dot(normalize(v_normal), u_sun));
-  float light = clamp(0.12 + 0.62 * sun + 0.26 * v_up, 0.0, 1.0) * (0.8 + 0.35 * v_light);
-  color = vec4(mix(u_shade, u_lit, light), 1.0);
+  // The foot of a crown is in its neighbours' shade.
+  float light = clamp(0.04 + 0.7 * sun + 0.3 * v_up, 0.0, 1.0) * mix(0.62, 1.0, smoothstep(0.0, 0.55, v_up)) * (0.72 + 0.5 * v_light);
+  // Oak and maple run warm, pine and hemlock blue and dark.
+  vec3 leaf = v_kind > 0.0 ? mix(vec3(1.0), vec3(1.1, 1.03, 0.84), v_kind) : mix(vec3(1.0), vec3(0.72, 0.86, 0.94), -v_kind);
+  color = vec4(mix(u_shade, u_lit, light) * leaf, 1.0);
 }`;
 
 export interface Crown { readonly spots: Float32Array; readonly corners: Uint16Array }
