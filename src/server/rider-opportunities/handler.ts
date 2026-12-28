@@ -26,6 +26,9 @@ const MAX_LINE_POINTS = 5_000;
 const ROUTE_EVENT_BUFFER_MILES = 10;
 const ROUTE_DISCOVER_BUFFER_METERS = 7_500;
 const MILES_TO_METERS = 1609.344;
+/** The provider's longest riding time. */
+const MAX_RIDE_MINUTES = 7 * 24 * 60;
+const GONE_ON_ARRIVAL = new Set(["over", "closed", "dark"]);
 
 export interface RiderOpportunitiesDependencies {
   readonly env?: Env;
@@ -423,8 +426,15 @@ export async function handleRiderOpportunitiesRoute(
     placesSource === null
       ? Promise.resolve(null)
       : placesSource.alongRoute(
-          { line: route, bufferMiles: ROUTE_EVENT_BUFFER_MILES },
-          { kinds: ["happy_hour", "event"], window: "week" },
+          {
+            line: route,
+            bufferMiles: ROUTE_EVENT_BUFFER_MILES,
+            // Lets the provider say what each place will be like on arrival.
+            departAt: departAt ?? now,
+            ...(routeDurationSeconds === null ? {} : { durationMinutes: Math.min(MAX_RIDE_MINUTES, routeDurationSeconds / 60) }),
+            picks: true,
+          },
+          { kinds: ["event", "happy_hour", "brewery"], window: "week" },
           request.signal,
         ),
     handleDiscoverCorridor({
@@ -439,7 +449,9 @@ export async function handleRiderOpportunitiesRoute(
     }, request.signal),
   ]);
 
-  const nearby = placesAnswer?.availability === "available" ? placesAnswer.places : [];
+  const nearby = placesAnswer?.availability === "available"
+    ? placesAnswer.places.filter((place) => place.pick?.chore !== true && !GONE_ON_ARRIVAL.has(place.onArrival?.state ?? ""))
+    : [];
   const discovered = discoverAnswer.status === 200 && "places" in discoverAnswer.body
     ? discoverAnswer.body.places
     : [];

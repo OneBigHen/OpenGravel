@@ -22,7 +22,8 @@ export function asPlaceId(value: string): PlaceId {
   return value as PlaceId;
 }
 
-export type PlaceKind = "happy_hour" | "event" | "venue";
+/** `brewery` and `sight` are only returned when asked for by name. */
+export type PlaceKind = "happy_hour" | "event" | "venue" | "brewery" | "sight";
 
 /** Bounded business categories the advisor may ask for along a planned route. */
 export const PLACE_CATEGORIES = ["brewery", "coffee", "diner", "restaurant"] as const;
@@ -34,6 +35,30 @@ export type PlaceCategory = (typeof PLACE_CATEGORIES)[number];
  * `day` (browsing another day), `upcoming` (an event that has not started yet).
  */
 export type PlaceStatus = "now" | "later" | "done" | "day" | "upcoming";
+
+/** How good an outing the provider thinks an event is. */
+export interface PlacePick {
+  /** 0–1. */
+  readonly score: number;
+  readonly kind: string;
+  readonly lead: boolean;
+  /** An errand or a notice: never suggested. */
+  readonly chore: boolean;
+  readonly outdoor: boolean;
+  readonly why: readonly string[];
+}
+
+/**
+ * What the place will be like the minute the rider gets there. `unknown` is
+ * never read as open.
+ */
+export type ArrivalState = "on" | "open" | "soon" | "later" | "ending" | "over" | "closed" | "dark" | "unknown";
+
+export interface OnArrival {
+  readonly state: ArrivalState;
+  /** The provider's own words, ready to show ("On until 1 PM"). */
+  readonly text: string;
+}
 
 export interface NearbyPlace {
   readonly id: PlaceId;
@@ -95,6 +120,16 @@ export interface NearbyPlace {
   readonly url: string;
   /** Directions deep link, or `null`. */
   readonly mapsUrl: string | null;
+  /* Additive provider fields; absent when the provider said nothing. */
+  readonly pick?: PlacePick;
+  readonly arriveAt?: string;
+  readonly onArrival?: OnArrival;
+  readonly etaMinutes?: number;
+  readonly aheadMiles?: number;
+  readonly detourMinutes?: number;
+  /** Opening hours in OpenStreetMap form. */
+  readonly hours?: string;
+  readonly imageSourceUrl?: string;
   /** Along-route answers only: how far off the line, and where along it. */
   readonly offRouteMiles: number | null;
   readonly routeMile: number | null;
@@ -118,6 +153,25 @@ export const DEFAULT_PLACE_QUERY: PlaceQuery = {
   kinds: ["happy_hour", "event"],
   window: "today",
 };
+
+/** A rider's spot, sent without anything about who they are. */
+export interface RideAheadRequest {
+  readonly position: Coordinate;
+  readonly headingDegrees?: number;
+  /** The ride still to be ridden; absent on a free ride. */
+  readonly line?: readonly Coordinate[];
+  readonly speedMph?: number;
+}
+
+/** When to ask again: after so far or so long, whichever comes first. */
+export interface AskAgain {
+  readonly afterMiles: number;
+  readonly afterSeconds: number;
+}
+
+export type RideAheadResult =
+  | { readonly availability: "available"; readonly places: readonly NearbyPlace[]; readonly askAgain: AskAgain }
+  | { readonly availability: "unavailable"; readonly places: readonly []; readonly reason: string; readonly retryable: boolean };
 
 /** WGS84 viewport. */
 export interface PlaceExtent {
