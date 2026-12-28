@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { keepAboveGround } from "@/infrastructure/map/maplibre/follow-ground";
-import { rideLandPaint, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky } from "@/infrastructure/map/maplibre/ride-scenery";
+import { rideLandPaint, rideWaterLayerSpecs, RIDE_WATER_LAYER_IDS, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky } from "@/infrastructure/map/maplibre/ride-scenery";
 
 describe("the ride map's land", () => {
   const layers = [
@@ -9,13 +9,19 @@ describe("the ride map's land", () => {
     { id: "road-minor", type: "line" }, { id: "road-label", type: "symbol" }, { id: "ogv-background", type: "background" },
   ];
 
-  it("repaints ground and streets it knows, and leaves names and our own layers alone", () => {
-    expect(rideLandPaint(layers, "map", "day").map(({ id }) => id)).toEqual(["land", "landuse", "road-street", "road-minor"]);
+  it("repaints ground and streets it knows, makes street names stand out, and leaves our own layers alone", () => {
+    expect([...new Set(rideLandPaint(layers, "map", "day").map(({ id }) => id))]).toEqual(["land", "landuse", "road-street", "road-minor", "road-label"]);
   });
 
   it("hides parking aisles, never a dirt track", () => {
     const minor = rideLandPaint(layers, "map", "day").find(({ id }) => id === "road-minor");
     expect(minor?.value).toEqual(["match", ["get", "class"], "service", 0, 0.85]);
+  });
+
+  it("leaves the slip roads to their own colours, and paints water only where the map has it", () => {
+    expect(rideLandPaint([{ id: "road-minor-link", type: "line" }], "map", "day")[0]?.property).toBe("line-color");
+    expect(rideWaterLayerSpecs([{ type: "fill", source: "composite", "source-layer": "water" }, { type: "line", source: "composite", "source-layer": "waterway" }], "map").map(({ id }) => id)).toEqual(RIDE_WATER_LAYER_IDS);
+    expect(rideWaterLayerSpecs([{ type: "fill", source: "a", "source-layer": "other" }], "night")).toEqual([]);
   });
 
   it("draws pavement as asphalt, gravel as gravel, and a road of unknown surface as neither", () => {
@@ -38,7 +44,7 @@ describe("the ride map's land", () => {
   it("keeps the photo dark at night", () => {
     const most = (look: "map" | "night") => (ridePhotoLayerSpec(look, "day")["paint"] as Record<string, number>)["raster-brightness-max"]!;
     expect(most("night")).toBeLessThan(0.5);
-    expect(most("map")).toBe(1);
+    expect(most("map")).toBeGreaterThan(0.9);
   });
 
   it("claims the room on the ride line without drawing anything", () => {

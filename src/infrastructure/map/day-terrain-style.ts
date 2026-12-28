@@ -37,6 +37,7 @@ export const DAY_TERRAIN = {
   motorwayEdge: "#b98c45",
   unpaved: "#b07a35",
   unpavedEdge: "#f7f0e0",
+  unknownTrack: "#b5b3a8",
   path: "#d9cdb6",
   rail: "#b9b1a0",
   boundary: "#9a917f",
@@ -61,8 +62,10 @@ interface StyleDocument {
 }
 
 const UNPAVED: unknown = ["==", ["get", "surface"], "unpaved"];
-/** Tan on the map: an `unpaved` surface, or a track nobody recorded as paved. */
-const GRAVEL: unknown = ["any", UNPAVED, ["all", ["==", ["get", "class"], "track"], ["!=", ["get", "surface"], "paved"]]];
+/** Tan is for a surface somebody recorded as `unpaved`; a track is not proof of one. */
+const GRAVEL: unknown = UNPAVED;
+/** A track whose surface nobody recorded: seen to be a track, and claimed to be nothing. */
+const UNKNOWN_TRACK: unknown = ["all", ["==", ["get", "class"], "track"], ["!", ["has", "surface"]]];
 
 type RoadClass = "motorway" | "primary" | "small" | "path";
 
@@ -102,7 +105,7 @@ function paintRoad(layer: StyleLayer, kind: RoadClass, paint: Record<string, unk
   }
   paint["line-color"] = edge
     ? ["case", GRAVEL, DAY_TERRAIN.unpavedEdge, DAY_TERRAIN.roadEdge]
-    : ["case", GRAVEL, DAY_TERRAIN.unpaved, DAY_TERRAIN.road];
+    : ["case", GRAVEL, DAY_TERRAIN.unpaved, UNKNOWN_TRACK, DAY_TERRAIN.unknownTrack, DAY_TERRAIN.road];
   if (!edge) paint["line-width"] = gravelWidth(paint["line-width"]);
   if (paint["line-width"] === undefined) delete paint["line-width"];
 }

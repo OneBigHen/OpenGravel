@@ -89,7 +89,7 @@ export function rideLandPaint(layers: readonly { readonly id: string; readonly t
     if (id === "landcover" || id === "landuse") return [{ id, property: "fill-color", value: cover }];
     if (id === "landcover_wood" || id === "national-park") return [{ id, property: "fill-color", value: ink.forest }];
     // The photo shows every parking aisle already; drawn white they outshone the road being ridden.
-    if (/^(road|bridge)-minor/.test(id)) return [{ id, property: "line-opacity", value: ["match", ["get", "class"], "service", 0, 0.85] }];
+    if (/^(road|bridge)-minor(?!-link)/.test(id)) return [{ id, property: "line-opacity", value: ["match", ["get", "class"], "service", 0, 0.85] }];
     if (/^(road|bridge)-(path|steps|pedestrian)/.test(id) && type === "line") return [{ id, property: "line-opacity", value: 0 }];
     // Asphalt grey between pale shoulders, gravel as gravel. A road whose surface the map does not say is neither.
     const road = look === "night" ? null : /^(?:road|bridge)-(street|street-low|minor-link|secondary-tertiary|primary)(-case)?$/.exec(id);
@@ -106,6 +106,13 @@ export function rideLandPaint(layers: readonly { readonly id: string; readonly t
     // The amber edge says it is the big road.
     const highway = look === "night" ? null : /^(?:road|bridge)-(?:motorway-trunk|major-link)(?:-2)?(-case)?$/.exec(id);
     if (highway !== null) return [{ id, property: "line-color", value: highway[1] === undefined ? ["match", ["get", "surface"], "paved", ink.asphalt, "unpaved", ink.gravel, ink.road] : HIGHWAY_EDGE }];
+    // Over a photo a street's name has to stand out before a shop's.
+    if (id === "road-label" && type === "symbol") return look === "night"
+      ? [{ id, property: "text-color", value: "#eaf2f5" }, { id, property: "text-halo-color", value: "#0d1820" }, { id, property: "text-halo-width", value: 1.8 }]
+      : [{ id, property: "text-color", value: "#182b38" }, { id, property: "text-halo-color", value: "#f7f9f8" }, { id, property: "text-halo-width", value: 1.8 }];
+    if (/^water(way|-line|-point)-label$/.test(id) && type === "symbol") return look === "night"
+      ? [{ id, property: "text-color", value: "#98cadb" }, { id, property: "text-halo-color", value: "#0d1820" }, { id, property: "text-halo-width", value: 1.5 }]
+      : [{ id, property: "text-color", value: "#1d4f68" }, { id, property: "text-halo-color", value: "#eef5f7" }, { id, property: "text-halo-width", value: 1.5 }];
     if (id === "contour-line") return [{ id, property: "line-opacity", value: 0.14 }];
     return [];
   });
@@ -153,8 +160,8 @@ export function ridePhotoSourceSpec(tiles: string): Readonly<Record<string, unkn
  * shapes. It is laid thinner by night, where a bright field would outshine the line.
  */
 const PHOTO: Readonly<Record<"night" | SunTone, Readonly<Record<string, number>>>> = {
-  day: { "raster-opacity": 0.95, "raster-saturation": 0.06, "raster-contrast": 0, "raster-brightness-min": 0.05, "raster-brightness-max": 1 },
-  unknown: { "raster-opacity": 0.95, "raster-saturation": 0.06, "raster-contrast": 0, "raster-brightness-min": 0.05, "raster-brightness-max": 1 },
+  day: { "raster-opacity": 0.92, "raster-saturation": -0.06, "raster-contrast": -0.04, "raster-brightness-min": 0.07, "raster-brightness-max": 0.97 },
+  unknown: { "raster-opacity": 0.92, "raster-saturation": -0.06, "raster-contrast": -0.04, "raster-brightness-min": 0.07, "raster-brightness-max": 0.97 },
   golden: { "raster-opacity": 0.8, "raster-saturation": 0, "raster-contrast": 0.05, "raster-brightness-min": 0.04, "raster-brightness-max": 0.92, "raster-hue-rotate": -12 },
   dusk: { "raster-opacity": 0.75, "raster-saturation": -0.35, "raster-contrast": 0, "raster-brightness-min": 0.02, "raster-brightness-max": 0.66, "raster-hue-rotate": 14 },
   night: { "raster-opacity": 0.72, "raster-saturation": -0.45, "raster-contrast": 0.12, "raster-brightness-min": 0, "raster-brightness-max": 0.42, "raster-hue-rotate": 24 },
@@ -167,6 +174,25 @@ const isLight = (look: BasemapLook, tone: SunTone): boolean => look !== "night" 
 export function ridePhotoLayerSpec(look: BasemapLook, tone: SunTone, wetSky = false): Readonly<Record<string, unknown>> {
   const paint = wetSky && isLight(look, tone) ? WET_PHOTO : PHOTO[look === "night" ? "night" : tone];
   return { id: RIDE_PHOTO_ID, type: "raster", source: RIDE_PHOTO_ID, minzoom: 12, paint: { "raster-fade-duration": 250, ...paint } };
+}
+
+const [WATER_ID, STREAM_ID] = ["og-ride-water", "og-ride-stream"];
+/** The stream goes under the water: in a wide river its own line would show as a stripe. */
+export const RIDE_WATER_LAYER_IDS: readonly string[] = [STREAM_ID, WATER_ID];
+
+/** Rivers and creeks over the photo, where trees hide them: the way a rider knows which valley they are in. */
+export function rideWaterLayerSpecs(layers: readonly { readonly type: string; readonly source?: string; readonly "source-layer"?: string }[], look: BasemapLook): readonly Readonly<Record<string, unknown>>[] {
+  const from = (type: string, words: string): string | undefined => layers.find((layer) => layer.type === type && layer["source-layer"] === words)?.source;
+  const [water, stream] = [from("fill", "water"), from("line", "waterway")];
+  const night = look === "night";
+  return [
+    ...(stream === undefined ? [] : [{
+      id: STREAM_ID, type: "line", source: stream, "source-layer": "waterway", minzoom: 12,
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": night ? "#35718a" : "#4f93b3", "line-opacity": 0.8, "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1, 14, 1.6, 16, 2.6, 18, 4] },
+    }]),
+    ...(water === undefined ? [] : [{ id: WATER_ID, type: "fill", source: water, "source-layer": "water", paint: { "fill-color": night ? "#17435b" : "#4f93b3", "fill-opacity": night ? 0.85 : 0.66 } }]),
+  ];
 }
 
 /**
@@ -200,6 +226,8 @@ export function rideLinePaint(look: BasemapLook): { readonly line: string; reado
 }
 
 export const RIDE_NAME_GAP_LAYER_ID = "og-ride-name-gap";
+/** The same beside a planned line. */
+export const ROUTE_NAME_GAP_LAYER_ID = "og-route-name-gap";
 
 /**
  * Keeps basemap names off the ride line. The line is drawn over road names, which
@@ -244,7 +272,7 @@ export function rideShadowLayerSpec(source: string): Readonly<Record<string, unk
 
 /** The way on after the stretch being ridden: over a photo the planner's pale line looks like the ride ends. */
 export function rideLaterPaint(look: BasemapLook): Readonly<Record<string, unknown>> {
-  return { "line-color": look === "night" ? "#9a84bd" : "#8d6cb0", "line-width": ["interpolate", ["linear"], ["zoom"], 15, 7, 16, 9, 17, 11] };
+  return { "line-color": look === "night" ? "#9a84bd" : "#8d6cb0", "line-width": ["interpolate", ["linear"], ["zoom"], 15, 5, 16, 6, 17, 7] };
 }
 
 /** Sheds and houses in timber and brick, taller ones in stone, towers in concrete. */

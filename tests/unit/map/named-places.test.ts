@@ -1,39 +1,67 @@
 import { validateStyleMin, featureFilter, expression } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 
-import { namedPlaceImages, namedPlacesLayerSpec, placeSourceOf } from "@/infrastructure/map/maplibre/named-places";
+import { NAMED_GAS_LAYER_ID, NAMED_PLACES_LAYER_ID, NAMED_STOPS_LAYER_ID, namedPlaceImages, namedPlacesLayerSpecs, placeSourceOf } from "@/infrastructure/map/maplibre/named-places";
 
-const spec = namedPlacesLayerSpec("composite", ["DIN Pro Medium"], "map", true) as { readonly filter: never; readonly layout: Record<string, unknown> };
+interface Spec { readonly id: string; readonly filter: never; readonly layout: Record<string, unknown> }
+const specs = namedPlacesLayerSpecs("composite", ["DIN Pro Medium"], "map", true) as unknown as readonly Spec[];
 const place = (properties: Record<string, unknown>) => ({ type: 1 as const, properties: { name: "Somewhere", filterrank: 1, ...properties }, geometry: [] });
-const shown = (properties: Record<string, unknown>, zoom = 17): boolean => featureFilter(spec.filter, "layers[0].filter").filter({ zoom } as never, place(properties) as never);
+/** The layers that draw it. */
+const shownIn = (properties: Record<string, unknown>, zoom = 17): readonly string[] =>
+  specs.filter((spec) => featureFilter(spec.filter, "layers[0].filter").filter({ zoom } as never, place(properties) as never)).map(({ id }) => id);
 const read = (name: string, properties: Record<string, unknown>): unknown => {
-  const made = expression.createExpression(spec.layout[name] as never, `layers[0].layout.${name}`);
+  const made = expression.createExpression(specs[0]!.layout[name] as never, `layers[0].layout.${name}`);
   if (made.result === "error") throw new Error(JSON.stringify(made.value));
   return made.value.evaluate({ zoom: 17 } as never, place(properties) as never);
 };
+const markOf = (cls: string, maki?: string): string => String(read("icon-image", { class: cls, ...(maki === undefined ? {} : { maki }) })).replace("og-named-place-", "");
 
 describe("places by name", () => {
-  it("is a layer the map can draw", () => {
-    expect(validateStyleMin({ version: 8, glyphs: "https://a.test/{fontstack}/{range}.pbf", sprite: "https://a.test/s", sources: { composite: { type: "vector", url: "https://a.test" } }, layers: [spec as never, { ...namedPlacesLayerSpec("composite", ["DIN Pro Medium"], "night", false), id: "night" } as never] })).toEqual([]);
+  it("is made of layers the map can draw, by day and night, planning and riding", () => {
+    for (const look of ["map", "night"] as const) for (const riding of [true, false]) {
+      const layers = namedPlacesLayerSpecs("composite", ["DIN Pro Medium"], look, riding);
+      expect(validateStyleMin({ version: 8, glyphs: "https://a.test/{fontstack}/{range}.pbf", sprite: "https://a.test/s", sources: { composite: { type: "vector", url: "https://a.test" } }, layers: layers as never })).toEqual([]);
+    }
   });
 
-  it("shows shops and diners close up, and never a car park or a nameless block", () => {
-    expect(shown({ class: "store_like", maki: "shop", filterrank: 5 })).toBe(true);
-    expect(shown({ class: "store_like", maki: "shop", filterrank: 5 }, 14)).toBe(false);
-    expect(shown({ class: "motorist", maki: "fuel", filterrank: 3 }, 14)).toBe(true);
-    expect(shown({ class: "motorist", maki: "parking" })).toBe(false);
-    expect(shown({ class: "building", maki: "marker" })).toBe(false);
+  it("shows shops close up, a stop sooner, and never a car park, a nameless block or an empty name", () => {
+    expect(shownIn({ class: "store_like", maki: "shop", filterrank: 5 })).toEqual([NAMED_PLACES_LAYER_ID]);
+    expect(shownIn({ class: "store_like", maki: "shop", filterrank: 5 }, 14)).toEqual([]);
+    expect(shownIn({ class: "motorist", maki: "fuel", filterrank: 5 }, 13)).toEqual([NAMED_GAS_LAYER_ID]);
+    expect(shownIn({ class: "motorist", maki: "parking" })).toEqual([]);
+    expect(shownIn({ class: "building", maki: "marker" })).toEqual([]);
+    expect(shownIn({ class: "food_and_drink", maki: "cafe", name: "" })).toEqual([]);
   });
 
-  it("gives every kind a mark that exists, and gas the first place", () => {
+  it("draws every place once, and keeps the best known stops apart from what fades at a turn", () => {
+    expect(shownIn({ class: "food_and_drink", maki: "restaurant", filterrank: 1 })).toEqual([NAMED_STOPS_LAYER_ID]);
+    expect(shownIn({ class: "food_and_drink", maki: "restaurant", filterrank: 5 })).toEqual([NAMED_PLACES_LAYER_ID]);
+    expect(shownIn({ class: "religion", filterrank: 1 })).toEqual([NAMED_PLACES_LAYER_ID]);
+  });
+
+  it("never says gas where there is a charger, or a repair where cars are sold", () => {
+    expect(markOf("motorist", "fuel")).toBe("gas");
+    expect(markOf("motorist", "charging-station")).toBe("charge");
+    expect(markOf("commercial_services", "car-repair")).toBe("repair");
+    expect(markOf("store_like", "car")).toBe("store");
+    expect(markOf("lodging", "campsite")).toBe("camp");
+  });
+
+  it("has a picture for every mark", () => {
     const ids = new Set(namedPlaceImages().map(({ id }) => id));
-    for (const [cls, maki] of [["motorist", "fuel"], ["food_and_drink", "restaurant-pizza"], ["food_and_drink", "cafe"], ["store_like", "shop"], ["commercial_services", "car-repair"], ["historic", "monument"], ["religion", "x"], ["", undefined]]) expect(ids.has(String(read("icon-image", { class: cls, maki }))), `${cls}/${maki}`).toBe(true);
-    const gas = Number(read("symbol-sort-key", { class: "motorist", maki: "fuel", filterrank: 3 }));
-    expect(gas).toBeLessThan(Number(read("symbol-sort-key", { class: "food_and_drink", maki: "restaurant", filterrank: 1 })));
+    for (const [cls, maki] of [["motorist", "fuel"], ["food_and_drink", "bakery"], ["food_and_drink", "cafe"], ["store_like", "shop"], ["historic", "monument"], ["landmark", "viewpoint"], ["public_facilities", "toilet"], ["medical", "hospital"], ["religion", undefined], ["", undefined]] as const) expect(ids.has(`og-named-place-${markOf(cls, maki)}`), `${cls}/${maki}`).toBe(true);
+    // Each has its glyph in white on its colour.
+    for (const { data } of namedPlaceImages()) expect(data.data.filter((value, at) => at % 4 === 0 && value > 240 && data.data[at + 3] === 255).length).toBeGreaterThan(50);
   });
 
-  it("knows the hosted map's places and leaves another map's alone", () => {
-    expect(placeSourceOf([{ id: "poi-label", type: "symbol", source: "composite", "source-layer": "poi_label" }])).toEqual({ source: "composite", basemapLayer: "poi-label" });
+  it("gives the least known gas its room before the best known cafe, and falls back from an empty English name", () => {
+    expect(Number(read("symbol-sort-key", { class: "motorist", maki: "fuel", filterrank: 5 }))).toBeLessThan(Number(read("symbol-sort-key", { class: "food_and_drink", maki: "cafe", filterrank: 0 })));
+    expect(String(read("text-field", { name_en: "", name: "Joe's" }))).toBe("Joe's");
+  });
+
+  it("knows the hosted map's places, all of their layers, and leaves another map's alone", () => {
+    const layer = { type: "symbol", source: "composite", "source-layer": "poi_label" };
+    expect(placeSourceOf([{ id: "poi-label", ...layer }, { id: "poi-more", ...layer }])).toEqual({ source: "composite", basemapLayers: ["poi-label", "poi-more"] });
     expect(placeSourceOf([{ id: "poi", type: "symbol", source: "openmaptiles", "source-layer": "poi" }])).toBeNull();
   });
 });

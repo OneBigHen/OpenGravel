@@ -191,7 +191,10 @@ import {
   rideLight,
   rideLinePaint,
   quietOnRide,
+  RIDE_WATER_LAYER_IDS,
+  ROUTE_NAME_GAP_LAYER_ID,
   rideNameGapLayerSpec,
+  rideWaterLayerSpecs,
   standingAnchor,
   RIDE_SHADOW_LAYER_ID,
   rideShadowLayerSpec,
@@ -204,7 +207,7 @@ import {
 import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } from "@/infrastructure/map/maplibre/ride-trees-layer";
 import { RIDE_ROOFS_LAYER_ID, createRideRoofsLayer, type RideRoofsLayer } from "./ride-roofs-layer";
 import { createRideRoofs, type RideRoofs, type RoofMap } from "./ride-roofs";
-import { NAMED_PLACES_LAYER_ID, namedPlaceImages, namedPlacesLayerSpec, placeSourceOf } from "./named-places";
+import { NAMED_LAYER_IDS, NAMED_PLACES_LAYER_ID, namedPlaceImages, namedPlacesLayerSpecs, placeSourceOf } from "./named-places";
 import { RIDE_SHADOWS_LAYER_ID, createRideShadows, type RideShadowsLayer } from "./ride-shadows-layer";
 import { releaseTilePhotos } from "./tile-photo-release";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
@@ -2388,16 +2391,33 @@ export async function createMapLibreHost(
       const places = placeSourceOf(layers);
       const fonts = placeFontStack(map);
       if (places === null || fonts === null) return;
-      if (map.getLayer(NAMED_PLACES_LAYER_ID) !== undefined) map.removeLayer(NAMED_PLACES_LAYER_ID);
+      for (const id of [...NAMED_LAYER_IDS, ROUTE_NAME_GAP_LAYER_ID]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
       if (wanted) {
         for (const image of namedPlaceImages()) if (!map.hasImage(image.id)) map.addImage(image.id, image.data, image.options as PlacePillImage["options"]);
-        map.addLayer(namedPlacesLayerSpec(places.source, fonts, basemapLook, riding), riding ? belowOverlay(map, standingAnchor(layers)) : places.basemapLayer);
+        const under = riding ? belowOverlay(map, standingAnchor(layers)) : places.basemapLayers[0];
+        for (const spec of namedPlacesLayerSpecs(places.source, fonts, basemapLook, riding)) map.addLayer(spec as unknown as MapLibreLayerSpec, under);
+        // Close up a name is whole beside the planned line too; farther out the towns and shields along it matter more.
+        if (!riding && map.getLayer(MAP_LAYER_IDS.routeArrow) !== undefined) {
+          map.addLayer({ ...rideNameGapLayerSpec(MAP_SOURCE_IDS.routes, ROUTE_ARROW_IMAGE_ID), id: ROUTE_NAME_GAP_LAYER_ID, minzoom: 13 } as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeArrow);
+        }
       }
-      map.setLayoutProperty?.(places.basemapLayer, "visibility", wanted ? "none" : "visible");
+      for (const id of places.basemapLayers) map.setLayoutProperty?.(id, "visibility", wanted ? "none" : "visible");
+      placesQuiet = false;
       placesShown = { map, key };
     } catch {
       // The basemap's own names stay as they were.
     }
+  }
+
+  /**
+   * Close to a turn the small shops fade and the road is what is left to read. Only
+   * their ink changes, so the phone has no names to lay out again.
+   */
+  let placesQuiet = false;
+  function syncPlacesAtTurn(map: MapLibreMap, close: boolean): void {
+    if (placesQuiet === close || map.getLayer(NAMED_PLACES_LAYER_ID) === undefined) return;
+    for (const property of ["text-opacity", "icon-opacity"]) map.setPaintProperty?.(NAMED_PLACES_LAYER_ID, property, close ? 0 : 1);
+    placesQuiet = close;
   }
 
   function applyRideScenery(map: MapLibreMap, riding: boolean): void {
@@ -2411,7 +2431,7 @@ export async function createMapLibreHost(
     if (sceneryApplied?.map !== map) { rideRepainted = new Map(); rideMoved = []; }
     sceneryApplied = { map, key };
     try {
-      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID, RIDE_SHADOWS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, ...RIDE_WATER_LAYER_IDS, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID, RIDE_SHADOWS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
       if (!(wanted && terrainOn) && rideRoofs !== null) {
         if (rideRoofSource !== null) rideRoofs.clear(map as unknown as RoofMap, rideRoofSource);
         rideRoofs = null;
@@ -2442,6 +2462,7 @@ export async function createMapLibreHost(
       if (mapboxToken !== null) {
         if (map.getSource(RIDE_PHOTO_ID) === undefined) map.addSource(RIDE_PHOTO_ID, ridePhotoSourceSpec(mapboxSatelliteTiles(mapboxToken)));
         map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone, wetSky()), belowOverlay(map, hillshadeBeforeId(styleLayers)));
+        for (const spec of rideWaterLayerSpecs(styleLayers, basemapLook)) map.addLayer(spec as unknown as MapLibreLayerSpec, belowOverlay(map, hillshadeBeforeId(styleLayers)));
       }
       map.addLayer(rideReliefLayerSpec(basemapLook, lighting.tone, terrainOn ? lighting.hillshade.direction : null), belowOverlay(map, hillshadeBeforeId(styleLayers)));
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) === undefined) {
@@ -2729,6 +2750,7 @@ export async function createMapLibreHost(
     applyTerrain(current.map);
     applyRideScenery(current.map, scene.mode === "ride");
     syncNamedPlaces(current.map, scene.mode === "ride");
+    syncPlacesAtTurn(current.map, scene.mode === "ride" && scene.turnClose === true);
     clearTreesFromRoad(scene);
     armChangedSpanExpiry(current, scene.changedSpan ?? null);
     publishScene(scene);

@@ -72,6 +72,8 @@ export const NIGHT_CONTRAST = {
   primary: "#4e5853",
   minor: "#29332f",
   unpaved: "#d6a862",
+  /** A track whose surface nobody recorded: easy to see, and claimed to be nothing. */
+  unknownTrack: "#77827c",
   /** Gravel stays tan (gravel is the product) but a step back from the ride line. */
   unpavedOpacity: 0.8,
   /**
@@ -171,14 +173,15 @@ function roadColour(base: string): unknown {
     return closeUp(surfaceAware(NIGHT_CONTRAST.primary), surfaceAware(NIGHT_CONTRAST.primaryNear));
   }
   if (base === "minor") {
-    const track = (road: string): unknown => ["match", ["get", "class"], "track", NIGHT_CONTRAST.unpaved, surfaceAware(road)];
+    // A track is dashed; it is tan only where the tiles say what it is made of.
+    const track = (road: string): unknown => ["case", ["all", ["==", ["get", "class"], "track"], ["!", HAS_SURFACE]], NIGHT_CONTRAST.unknownTrack, surfaceAware(road)];
     return closeUp(track(NIGHT_CONTRAST.minor), track(NIGHT_CONTRAST.minorNear));
   }
   return closeUp(surfaceAware(NIGHT_CONTRAST.minor), surfaceAware(NIGHT_CONTRAST.minorNear));
 }
 
 /**
- * Tracks are dashed tan; secondary/tertiary and service roads are dotted where
+ * Tracks are dashed; secondary/tertiary and service roads are dotted where
  * the tiles do not say the surface is known. Paved-by-class roads (motorways,
  * primaries) keep a solid line.
  */
@@ -192,7 +195,7 @@ function roadDash(base: string): unknown | undefined {
   return undefined;
 }
 
-/** Tan on the map: an `unpaved` surface, or a track (always drawn tan). */
+/** The gravel network and the tracks: drawn at every zoom. */
 const GRAVEL: unknown = ["any", UNPAVED, ["==", ["get", "class"], "track"]];
 
 /**

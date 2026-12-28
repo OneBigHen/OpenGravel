@@ -19,7 +19,7 @@ export function searchLabelImageId(name: string): string { return `ogv-search-na
 /** The place name a label image id was made from (the inverse of searchLabelImageId). */
 export function searchLabelName(id: string): string { return id.slice("ogv-search-name:".length); }
 
-export function stroke(x: number, y: number, segments: readonly Segment[], width = 1.5): boolean {
+function stroke(x: number, y: number, segments: readonly Segment[], width = 1.5): boolean {
   return segments.some(([[ax, ay], [bx, by]]) => {
     const length = (bx - ax) ** 2 + (by - ay) ** 2;
     const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length));

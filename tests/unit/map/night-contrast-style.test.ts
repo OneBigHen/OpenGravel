@@ -114,6 +114,10 @@ function evaluate(expression: unknown, feature: Record<string, unknown>, zoom = 
       return feature[args[0] as string];
     case "has":
       return Object.hasOwn(feature, args[0] as string);
+    case "!":
+      return evaluate(args[0], feature) !== true;
+    case "all":
+      return args.every((arg) => evaluate(arg, feature) === true);
     case "any":
       return args.some((arg) => evaluate(arg, feature) === true);
     case "==":
@@ -252,7 +256,7 @@ describe("toNightContrast", () => {
     expect(seen(evaluate(layer("road-label")?.paint?.["text-color"], {}, 16) as string)).toBeGreaterThan(7);
     // Gravel keeps its own colour at every zoom.
     expect(riding("road-street", { surface: "unpaved" })).toBe(NIGHT_CONTRAST.unpaved);
-    expect(riding("road-minor", { class: "track" })).toBe(NIGHT_CONTRAST.unpaved);
+    expect(riding("road-minor", { class: "track" })).toBe(NIGHT_CONTRAST.unknownTrack);
   });
 
   it("names heights in feet", () => {
@@ -285,9 +289,9 @@ describe("toNightContrast", () => {
     const colour = layer("road-minor")?.paint?.["line-color"];
     // The fallback for "no surface value" is the minor grey...
     expect(evaluate(colour, { class: "service" })).toBe(NIGHT_CONTRAST.minor);
-    // ...tan only when the tiles actually say unpaved, or for a track.
+    // ...tan only when the tiles actually say unpaved: a track is no proof of one.
     expect(evaluate(colour, { class: "service", surface: "unpaved" })).toBe(NIGHT_CONTRAST.unpaved);
-    expect(evaluate(colour, { class: "track" })).toBe(NIGHT_CONTRAST.unpaved);
+    expect(evaluate(colour, { class: "track" })).toBe(NIGHT_CONTRAST.unknownTrack);
     expect(evaluate(layer("road-secondary-tertiary")?.paint?.["line-color"], {})).toBe(
       NIGHT_CONTRAST.primary,
     );
