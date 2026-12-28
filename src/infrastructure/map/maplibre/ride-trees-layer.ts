@@ -181,6 +181,8 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
   let shapes: readonly { readonly spots: WebGLBuffer; readonly corners: WebGLBuffer }[] = [];
   let uniforms: Partial<Record<UniformName, WebGLUniformLocation | null>> = {};
   let turn = 0;
+  /** Kept between sorts: a tile is put in order many times a minute. */
+  let scratch = { far: new Float32Array(0), order: new Uint32Array(0), data: new Float32Array(0) };
   const woods = new Map<string, Wood>();
   const asking = new Map<string, AbortController>();
 
@@ -193,6 +195,7 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
   function plant(wood: Wood): void {
     wood.trees = wood.canopy === null ? [] : plantTile(wood.tile, wood.canopy, routes);
     wood.sortedAt = null;
+    wood.count = 0;
   }
 
   function ask(tile: TreeTile, key: string): void {
@@ -231,10 +234,12 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
     const facing = (bearing * Math.PI) / 180;
     const [fx, fy] = [Math.sin(facing), -Math.cos(facing)];
     const trees = plain ? wood.trees.filter(({ turn: own }) => own < PLAIN_SHARE) : wood.trees;
-    const far = new Float32Array(trees.length);
+    if (scratch.far.length < trees.length) scratch = { far: new Float32Array(trees.length * 1.5), order: new Uint32Array(trees.length * 1.5), data: new Float32Array(Math.ceil(trees.length * 1.5) * FLOATS) };
+    const { far, data } = scratch;
     trees.forEach((tree, at) => { far[at] = tree.x * fx + tree.y * fy; });
-    const order = new Uint32Array(trees.length).map((_, at) => at).sort((a, b) => far[b]! - far[a]!);
-    const data = new Float32Array(order.length * FLOATS);
+    const order = scratch.order.subarray(0, trees.length);
+    for (let at = 0; at < order.length; at += 1) order[at] = at;
+    order.sort((a, b) => far[b]! - far[a]!);
     order.forEach((at, nth) => {
       const tree = trees[at]!;
       const to = nth * FLOATS;
@@ -263,7 +268,9 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
       gl.bindVertexArray(null);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, wood.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    // Room for every tree of the tile once, then written over: new room each time is memory the phone gives back late.
+    if (wood.count === 0) gl.bufferData(gl.ARRAY_BUFFER, wood.trees.length * FLOATS * 4, gl.DYNAMIC_DRAW);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, trees.length * FLOATS);
     wood.sortedAt = bearing;
     wood.plain = plain;
     wood.count = trees.length;
