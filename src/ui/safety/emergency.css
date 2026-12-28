@@ -92,7 +92,8 @@
   cursor: pointer;
 }
 
-.og-emergency__note {
+.og-emergency__note,
+.og-emergency__status {
   margin: 0;
   color: var(--og-ink-2);
   font-size: var(--og-text-meta);
@@ -170,6 +171,7 @@
   font: inherit;
   font-size: var(--og-text-meta);
   font-weight: 700;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -225,9 +227,7 @@
   color: var(--og-ink-2);
 }
 
-.og-emergency__road-name {
-  font-weight: 700;
-}
+.og-emergency__road-name { font-weight: 700; }
 
 .og-emergency__road-detail {
   color: var(--og-ink-2);
@@ -280,9 +280,6 @@
 
 .og-emergency__status {
   min-height: 1.4em;
-  margin: 0;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-meta);
 }
 
 .og-emergency__status[data-tone="done"] {
@@ -292,6 +289,8 @@
 .og-emergency__status[data-tone="error"] {
   color: var(--og-danger);
 }
+
+.og-emergency :is(li, p) a { color: inherit; }
 
 .og-emergency__offline {
   margin: 0;

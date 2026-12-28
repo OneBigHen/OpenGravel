@@ -50,6 +50,8 @@ const PATHS: Readonly<Record<IconKey, ReactNode>> = {
   "geology": <><path d="M3 17l9 4 9-4M3 12l9 4 9-4" /><path d="m12 3 9 4-9 4-9-4Z" /></>,
   "snow-depth": <path d="M12 3v18M4 7.5l16 9M20 7.5l-16 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5" />,
   "lightning": <path d="M13 3 5 14h6l-1 7 9-12h-6Z" />,
+  "river-levels": <><path d="M3 8c3-3 6 3 9 0s6 3 9 0" /><path d="M3 13c3-3 6 3 9 0s6 3 9 0" /><path d="M3 18c3-3 6 3 9 0s6 3 9 0" /></>,
+  "storm-risk": <><path d="M7 14a4 4 0 1 1 1-7.9A5 5 0 0 1 17.6 7 3.5 3.5 0 1 1 17.5 14Z" /><path d="m13 11-3 5h4l-3 5" /></>,
   "mvum": <><path d="M5 21 11 3M19 21 13 3" /><path d="m9 13 3-3 3 3" /></>,
   "hillshade": <><path d="m2 19 7-10 4 6 3-4 6 8Z" /><path d="m9 9 2 3" /></>,
   "contours": <><path d="M3 15c3-4 6 1 9-3s6 1 9-3" /><path d="M3 19c3-4 6 1 9-3s6 1 9-3" /><path d="M3 11c3-4 6 1 9-3s6 1 9-3" /></>,

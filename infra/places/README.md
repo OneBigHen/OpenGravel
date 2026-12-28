@@ -23,3 +23,7 @@ router and this box (`fetch-overture.py`) together: ground outside it is answere
 
 House numbers and businesses outside the riding area are not in it; those questions still go to them.
 Rebuild every few months: businesses open and close. The release is pinned in `fetch-overture.py`.
+
+## Emergency rooms
+
+`python3 -I infra/places/build-emergency-rooms.py` writes `src/application/safety/emergency-rooms.data.json`: US hospitals OpenStreetMap marks as having an emergency room. The emergency card carries it, so it works with no signal. Run it again every few months: hospitals close. Never use the place index for this; it files clinics and lab offices as hospitals.

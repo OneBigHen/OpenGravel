@@ -391,3 +391,26 @@ describe("a kept GPX and its turns", () => {
     }
   });
 });
+
+describe("gas and food kept with a ride", () => {
+  const stop = { id: "ri:layer:fuel:1", filter: "food", kind: "fuel", name: "Haneyville Gas", coordinate: LINE[2]!, summary: null, photoUrl: null, detailUrl: null, attribution: "OpenStreetMap" } as const;
+  const keep = async (stops: NonNullable<KeepSource["stops"]>) => {
+    const service = createRidePackService({ loadRide: async (id) => ({ ...source(id), stops }), tiles: fakeTiles(), packs: fakePacks(), stopsWaitMs: 20 });
+    return { outcome: await service.keepRide("ride_a"), service };
+  };
+
+  it("are there with no signal, and counted", async () => {
+    const { outcome, service } = await keep(async () => [stop]);
+    expect(outcome).toMatchObject({ status: "kept", stops: 1 });
+    expect((await service.keptPackForLine(LINE))?.stops).toEqual([stop]);
+    expect((await service.keptRides())[0]?.stops).toBe(1);
+  });
+
+  it("never hold up or spoil a keep: none, slow or failing, the ride is kept without", async () => {
+    for (const stops of [async () => [], () => new Promise<never>(() => undefined), async () => { throw new Error("busy"); }]) {
+      const { outcome } = await keep(stops);
+      expect(outcome.status).toBe("kept");
+      expect(outcome).not.toHaveProperty("stops");
+    }
+  });
+});

@@ -33,6 +33,7 @@ import {
   type EmergencyFormatId,
 } from "@/application/safety/emergency-card";
 import type { EmergencyRoadRead } from "@/application/safety/emergency-roads";
+import { EMERGENCY_ROOM_MILES, loadEmergencyRooms, nearestEmergencyRooms, type EmergencyRoomList } from "@/application/safety/emergency-rooms";
 import { nearestRoad, type NearestRoad, type RoadLine } from "@/domain/geometry/nearest-road";
 import type { Coordinate } from "@/domain/ride/types";
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
@@ -327,6 +328,8 @@ export function EmergencyCard({
           </button>
         </div>
 
+        {shown === null ? null : <EmergencyRooms at={shown} />}
+
         <p className="og-emergency__status" role="status" data-tone={status?.tone ?? "none"} data-testid="emergency-status">
           {status?.text ?? ""}
         </p>
@@ -335,5 +338,42 @@ export function EmergencyCard({
         </p>
       </div>
     </div>
+  );
+}
+
+/** Where help is: the nearest emergency rooms, from the list the app carries. 911 stays the first button. */
+function EmergencyRooms({ at }: { readonly at: Coordinate }) {
+  const [list, setList] = useState<EmergencyRoomList | null | "failed">(null);
+  useEffect(() => {
+    let live = true;
+    void loadEmergencyRooms().then((loaded) => { if (live) setList(loaded); }, () => { if (live) setList("failed"); });
+    return () => { live = false; };
+  }, []);
+  const rooms = useMemo(() => (list === null || list === "failed" ? [] : nearestEmergencyRooms(at, list)), [at, list]);
+  if (list === null) return null;
+  return (
+    <section data-testid="emergency-rooms" aria-label="Nearest emergency rooms">
+      {rooms.length === 0 ? (
+        <p className="og-emergency__note">{list === "failed" ? "The list of emergency rooms didn't open. 911 can name one." : `No emergency room on our US list within ${EMERGENCY_ROOM_MILES} miles.`}</p>
+      ) : (
+        <>
+          <ul className="og-emergency__formats">
+            {rooms.map((room, index) => (
+              <li key={`${room.coordinate.lat},${room.coordinate.lon}`} className="og-emergency__row">
+                <div className="og-emergency__row-text">
+                  <p className="og-emergency__row-label">{index === 0 ? "Nearest emergency room" : "Next nearest"}</p>
+                  <a className="og-emergency__row-value" href={`https://www.google.com/maps/dir/?api=1&destination=${room.coordinate.lat},${room.coordinate.lon}`} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${room.name}`}>{room.name}</a>
+                  <span className="og-emergency__road-detail">{room.away}, straight line</span>
+                </div>
+                {room.phone === null ? null : <a className="og-emergency__copy" href={`tel:+1${room.phone}`} aria-label={`Call ${room.name}`}>Call</a>}
+              </li>
+            ))}
+          </ul>
+          <p className="og-emergency__offline">
+            Hospitals from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>, {new Date(`${(list as EmergencyRoomList).asOf}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric" })}. One can have closed since: ask 911 where to go.
+          </p>
+        </>
+      )}
+    </section>
   );
 }

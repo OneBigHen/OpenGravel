@@ -46,7 +46,9 @@ export type MapLayerId =
   | "usgs-topo"
   | "geology"
   | "snow-depth"
-  | "lightning";
+  | "lightning"
+  | "river-levels"
+  | "storm-risk";
 
 /**
  * How the layer is drawn: a camera/view change (3D terrain), a raster tile
@@ -166,11 +168,25 @@ export const MAP_LAYERS: readonly MapLayerDefinition[] = [
     minZoom: 4, color: "#8a6200", glyph: "ϟ",
   },
   {
+    id: "storm-risk", name: "Severe storm risk", category: "conditions", kind: "features",
+    legend: "Green low, yellow, orange, red, then purple worst",
+    source: "NOAA Storm Prediction Center",
+    caveat: "Today's forecast for wide areas of the US, not a warning for one road. No color means no thunderstorms were forecast, not that none can form.",
+    minZoom: 4, color: "#c9a400", glyph: "⛈",
+  },
+  {
     id: "snow-depth", name: "Snow on the ground", category: "conditions", kind: "raster",
     legend: "Gray under 2 in, teal under 4, blue from 4, purple from 3 ft",
     source: "NOAA snow analysis",
-    caveat: "A daily estimate for squares about half a mile wide. No colour means less than half an inch was estimated, not that a road is clear or plowed, and it says nothing about ice.",
+    caveat: "A daily estimate for squares about half a mile wide. No color means less than half an inch was estimated, not that a road is clear or plowed, and it says nothing about ice.",
     minZoom: 4, color: "#397c96", glyph: "❄",
+  },
+  {
+    id: "river-levels", name: "River levels", category: "conditions", kind: "features",
+    legend: "Purple very high, blue high, green normal, tan low",
+    source: "USGS stream gauges",
+    caveat: "How each gauge compares with other years on this date. It is measured at the gauge, not at a ford, and small creeks have none. Look before you ride into water.",
+    minZoom: 8, color: "#2b77b0", glyph: "≈",
   },
   {
     id: "wind", name: "Wind", category: "conditions", kind: "features",
@@ -399,7 +415,7 @@ export const MAP_LAYERS: readonly MapLayerDefinition[] = [
   },
   {
     id: "geology", name: "Rock under the road", category: "access", kind: "raster",
-    legend: "Each colour is rock of one age and kind",
+    legend: "Each color is rock of one age and kind",
     source: "Macrostrat, from state and USGS geologic maps",
     caveat: "Bedrock from maps of mixed ages and detail. It is not the road surface. Hold a spot and ask What's here? for the rock's name and age.",
     minZoom: 4, color: "#7b4fa0", glyph: "◆",
@@ -429,6 +445,8 @@ const LAYER_ABOUT: Readonly<Record<MapLayerId, string>> = {
   "geology": "What kind of rock you are riding over, and how old it is.",
   "snow-depth": "Where snow is lying today and roughly how deep.",
   "lightning": "Where lightning has been striking in the last 15 minutes.",
+  "storm-risk": "Where severe thunderstorms are forecast today, and how bad.",
+  "river-levels": "Rivers running high or low for the time of year. Tap a dot for its name.",
   "active-fire": "Wildfires spotted by satellite in the last two days.",
   "weather-radar": "Where it is raining now, the last two hours, and the next 30 minutes.",
   "wind": "Which way the wind is blowing and how hard.",
