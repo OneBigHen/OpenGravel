@@ -13,6 +13,7 @@ import { rockAge, rockKinds } from "@/application/whats-here/rock";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 import type { PlaceIndex, StopKind } from "@/server/geocoding/place-index";
+import { LEVEL_WORDS, riverGauges } from "@/server/rivers/gauges";
 import type { TownLights } from "@/server/places/dark-sky";
 
 export interface HereDeps {
@@ -35,10 +36,6 @@ const text = (value: unknown): string => (typeof value === "string" ? value.trim
 const number = (value: unknown): number | null => {
   const read = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
   return Number.isFinite(read) ? read : null;
-};
-const point = (value: unknown): Coordinate | null => {
-  const [lon, lat] = list(fields(value)["coordinates"]).map(number);
-  return lon == null || lat == null ? null : { lon, lat };
 };
 
 /** A JSON answer that is one: a server's error page, or its 200 with an error inside, is a failure. */
@@ -148,52 +145,17 @@ const stops: Part = async (at, deps) => {
 };
 
 // --- water -----------------------------------------------------------------
-const USGS_WATER = "https://api.waterdata.usgs.gov";
 const WATER: HereSource = { name: "USGS stream gauges", href: "https://waterdata.usgs.gov/" };
 const WATER_MILES = 20;
-const FRESH_MS = 24 * 3_600_000;
-
-/** Where today's flow stands among every year's on this date. */
-export function flowWords(flow: number, percentiles: readonly (readonly [number, number])[]): string | null {
-  const at = (wanted: number): number | undefined => percentiles.find(([percent]) => percent === wanted)?.[1];
-  const [p10, p25, p75, p90] = [at(10), at(25), at(75), at(90)];
-  if (p10 === undefined || p25 === undefined || p75 === undefined || p90 === undefined) return null;
-  return flow >= p90 ? "Very high for the time of year" : flow > p75 ? "High for the time of year"
-    : flow <= p10 ? "Very low for the time of year" : flow < p25 ? "Low for the time of year" : "Normal for the time of year";
-}
 
 const water: Part = async (at, deps, signal) => {
-  const now = deps.now();
-  const query = new URLSearchParams({ f: "json", bbox: boxText(at, WATER_MILES), site_type_code: "ST", parameter_code: "00060", limit: "200" });
-  const gauges = required((await read(`${USGS_WATER}/ogcapi/v0/collections/latest-continuous/items?${query}`, deps, signal))["features"]).flatMap((feature) => {
-    const said = fields(fields(feature)["properties"]);
-    const where = point(fields(feature)["geometry"]), flow = number(said["value"]), id = text(said["monitoring_location_id"]), time = Date.parse(text(said["time"]));
-    return where === null || flow === null || !/^USGS-\d+$/.test(id) || !(now - time < FRESH_MS) ? [] : [{ id, flow, away: haversine(at, where) }];
-  }).sort((a, b) => a.away - b.away).slice(0, 6);
-  const none: HereAnswer = { status: "ok", known: false, source: WATER, headline: `No river gauge within ${WATER_MILES} miles`, detail: "Look at any ford before you ride into it." };
-  if (gauges.length === 0) return none;
-  const day = new Date(now).toISOString().slice(5, 10);
-  const normals = new URLSearchParams({ parameter_code: "00060", start_date: day, end_date: day, computation_type: "percentile" });
-  for (const { id } of gauges) normals.append("monitoring_location_id", id);
-  const usual = new Map(required((await read(`${USGS_WATER}/statistics/v0/observationNormals?${normals}`, deps, signal))["features"]).map((feature) => {
-    const said = fields(fields(feature)["properties"]);
-    const row = list(fields(list(said["data"])[0])["values"]).map(fields).find((entry) => entry["computation"] === "percentile") ?? {};
-    const values = list(row["values"]).map(number);
-    return [text(said["monitoring_location_id"]), { name: text(said["monitoring_location_name"]), percentiles: list(row["percentiles"]).map(number).flatMap((percent, nth): (readonly [number, number])[] => (percent === null || values[nth] == null ? [] : [[percent, values[nth]]])) }] as const;
-  }));
-  const items = gauges.flatMap(({ id, flow, away }): HereItem[] => {
-    const known = usual.get(id);
-    const words = known === undefined ? null : flowWords(flow, known.percentiles);
-    return known === undefined || known.name === "" || words === null ? [] : [{ name: riverName(known.name), note: `${words} · gauge ${formatAway(away)} away`, href: `https://waterdata.usgs.gov/monitoring-location/${id}/` }];
-  }).slice(0, 3);
-  return items.length === 0 ? none : { status: "ok", known: true, source: WATER, items, detail: "Measured at the gauge, not at a ford near you." };
+  const [west, south, east, north] = box(at, WATER_MILES);
+  const gauges = await riverGauges({ west, south, east, north }, { near: at, most: 6 }, deps, signal);
+  const items = gauges.slice(0, 3).map(({ id, name, level, coordinate }): HereItem => ({
+    name, note: `${LEVEL_WORDS[level]} · gauge ${formatAway(haversine(at, coordinate))} away`, href: `https://waterdata.usgs.gov/monitoring-location/${id}/` }));
+  return items.length === 0 ? { status: "ok", known: false, source: WATER, headline: `No river gauge within ${WATER_MILES} miles`, detail: "Look at any ford before you ride into it." }
+    : { status: "ok", known: true, source: WATER, items, detail: "Measured at the gauge, not at a ford near you." };
 };
-
-/** "SOUTH BRANCH POTOMAC RIVER AT FRANKLIN, WV" as a sign would write it. */
-export function riverName(name: string): string {
-  const bare = name.replace(/,?\s+[A-Z]{2}$/, "");
-  return bare !== bare.toUpperCase() ? bare : bare.toLowerCase().replace(/\b[a-z]/g, (letter) => letter.toUpperCase()).replace(/ (At|Near|Above|Below|Of|The|Nr|Bl|Ab)\b/g, (word) => word.toLowerCase());
-}
 
 // --- stories ---------------------------------------------------------------
 const STORIES: HereSource = { name: "Wikipedia", href: "https://en.wikipedia.org/" };

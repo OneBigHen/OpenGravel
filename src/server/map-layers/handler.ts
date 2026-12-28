@@ -29,6 +29,7 @@ import {
 } from "@/server/traffic-cameras/url-security";
 
 import { authorityProvider } from "./authority";
+import { riversProvider, stormRiskProvider } from "@/server/map-layers/rivers-and-storms";
 import { publicLandProvider } from "./public-land";
 import { hikingRoutesProvider } from "./hiking-routes";
 import { paGameLandsProvider } from "./pa-game-lands";
@@ -171,6 +172,8 @@ export function defaultProviders(env: Readonly<Record<string, string | undefined
   return [
     terrainProvider,
     fireProvider,
+    riversProvider,
+    stormRiskProvider,
     publicLandProvider,
     paGameLandsProvider,
     hikingRoutesProvider,

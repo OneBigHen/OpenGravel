@@ -46,7 +46,9 @@ export type MapLayerId =
   | "usgs-topo"
   | "geology"
   | "snow-depth"
-  | "lightning";
+  | "lightning"
+  | "river-levels"
+  | "storm-risk";
 
 /**
  * How the layer is drawn: a camera/view change (3D terrain), a raster tile
@@ -157,6 +159,20 @@ export const MAP_LAYERS: readonly MapLayerDefinition[] = [
     source: "NOAA nowCOAST, derived from Vaisala NLDN/GLD360",
     caveat: "Drawn every 15 minutes in squares about five miles wide, so it runs behind the storm. No marks does not mean no danger: if you hear thunder, get off the ridge.",
     minZoom: 4, color: "#8a6200", glyph: "ϟ",
+  },
+  {
+    id: "storm-risk", name: "Severe storm risk", category: "conditions", kind: "features",
+    legend: "Green low, yellow, orange, red, then purple worst",
+    source: "NOAA Storm Prediction Center",
+    caveat: "Today's forecast for wide areas of the US, not a warning for one road. No colour means no thunderstorms were forecast, not that none can form.",
+    minZoom: 4, color: "#c9a400", glyph: "⛈",
+  },
+  {
+    id: "river-levels", name: "River levels", category: "conditions", kind: "features",
+    legend: "Purple very high, blue high, green normal, tan low",
+    source: "USGS stream gauges",
+    caveat: "How each gauge compares with other years on this date. It is measured at the gauge, not at a ford, and small creeks have none. Look before you ride into water.",
+    minZoom: 8, color: "#2b77b0", glyph: "≈",
   },
   {
     id: "work-zones", name: "Road work", category: "conditions", kind: "features",
@@ -429,6 +445,8 @@ const LAYER_ABOUT: Readonly<Record<MapLayerId, string>> = {
   "geology": "What kind of rock you are riding over, and how old it is.",
   "snow-depth": "Where snow is lying today and roughly how deep.",
   "lightning": "Where lightning has been striking in the last 15 minutes.",
+  "storm-risk": "Where severe thunderstorms are forecast today, and how bad.",
+  "river-levels": "Rivers running high or low for the time of year. Tap a dot for its name.",
   "active-fire": "Wildfires spotted by satellite in the last two days.",
   "weather-radar": "Where it is raining now, the last two hours, and the next 30 minutes.",
   "wind": "Which way the wind is blowing and how hard.",

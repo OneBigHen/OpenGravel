@@ -4,7 +4,7 @@ import { rockAge, rockKinds } from "@/application/whats-here/rock";
 import { HERE_PARTS, type HereAnswer } from "@/application/whats-here/types";
 import type { PlaceIndex } from "@/server/geocoding/place-index";
 import { createWhatsHere } from "@/server/whats-here/handler";
-import { flowWords, riverName, type HereDeps } from "@/server/whats-here/parts";
+import type { HereDeps } from "@/server/whats-here/parts";
 
 const NOW = Date.UTC(2026, 11, 27, 23);
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status });
@@ -103,7 +103,5 @@ describe("What's here?", () => {
     expect(rockAge(365)).toBe("About 365 million years old, when fish ruled the seas and the first forests grew");
     expect(rockAge(1_100)).toContain("1.1 billion");
     expect(rockAge(0.02)).toContain("20 thousand");
-    expect(flowWords(5, [[10, 1]])).toBeNull();
-    expect(riverName("Pine Creek at Cedar Run, PA")).toBe("Pine Creek at Cedar Run");
   });
 });

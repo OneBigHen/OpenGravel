@@ -15,7 +15,7 @@ const SIZES = [
   { width: 390, height: 844 },
   { width: 320, height: 568 },
 ] as const;
-const NEW_LAYERS = ["gates", "fords", "private-roads", "rough-tracks", "usgs-topo", "geology", "snow-depth", "lightning"] as const;
+const NEW_LAYERS = ["gates", "fords", "private-roads", "rough-tracks", "usgs-topo", "geology", "snow-depth", "lightning", "river-levels", "storm-risk"] as const;
 
 test.describe.configure({ timeout: 120_000 });
 
