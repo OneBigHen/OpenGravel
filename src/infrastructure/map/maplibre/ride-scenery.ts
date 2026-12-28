@@ -47,16 +47,18 @@ export function standingAnchor(layers: readonly { readonly id: string; readonly 
   return roads < 0 ? undefined : layers.slice(roads + 1).find(({ id, type }) => type === "symbol" || id.startsWith("ogv-"))?.id;
 }
 
-interface LandInk { readonly land: string; readonly forest: string; readonly meadow: string; readonly road: string }
+interface LandInk { readonly land: string; readonly forest: string; readonly meadow: string; readonly road: string; readonly asphalt: string; readonly gravel: string; readonly shoulder: string }
 
 /** The ground itself, by the hour: fresh by day, warm late, blue at dusk, and at night dark but never black. */
 const LAND: Readonly<Record<"night" | SunTone, LandInk>> = {
-  day: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#dedacb" },
-  unknown: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#dedacb" },
-  golden: { land: "#efe3ca", forest: "#b9c598", meadow: "#dcd9ab", road: "#e2d3b6" },
-  dusk: { land: "#c9c8cb", forest: "#8fa598", meadow: "#b2bab0", road: "#b9b8bd" },
-  night: { land: "#18242a", forest: "#1b3a33", meadow: "#1c302e", road: "#626f76" },
+  day: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#c4c2b8", asphalt: "#8d9192", gravel: "#cfb78d", shoulder: "#ece8dc" },
+  unknown: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#c4c2b8", asphalt: "#8d9192", gravel: "#cfb78d", shoulder: "#ece8dc" },
+  golden: { land: "#efe3ca", forest: "#b9c598", meadow: "#dcd9ab", road: "#cdbfa8", asphalt: "#96918b", gravel: "#d8b781", shoulder: "#f3e4c8" },
+  dusk: { land: "#c9c8cb", forest: "#8fa598", meadow: "#b2bab0", road: "#a3a4aa", asphalt: "#777b83", gravel: "#b09d86", shoulder: "#cfced3" },
+  night: { land: "#18242a", forest: "#1b3a33", meadow: "#1c302e", road: "#626f76", asphalt: "#626f76", gravel: "#8b7a5e", shoulder: "#18242a" },
 };
+
+const HIGHWAY_EDGE = "#efc27a";
 
 export interface LandPaint { readonly id: string; readonly property: string; readonly value: unknown }
 
@@ -71,7 +73,12 @@ export function rideLandPaint(layers: readonly { readonly id: string; readonly t
     // The photo shows every parking aisle already; drawn white they outshone the road being ridden.
     if (/^(road|bridge)-minor/.test(id)) return [{ id, property: "line-opacity", value: ["match", ["get", "class"], "service", 0, 0.85] }];
     if (/^(road|bridge)-(path|steps|pedestrian)/.test(id) && type === "line") return [{ id, property: "line-opacity", value: 0 }];
-    if (look !== "night" && /^(road|bridge)-(street|street-low|minor-link|secondary-tertiary|primary)$/.test(id)) return [{ id, property: "line-color", value: ink.road }];
+    // Asphalt grey between pale shoulders, gravel as gravel. A road whose surface the map does not say is neither.
+    const road = look === "night" ? null : /^(?:road|bridge)-(street|street-low|minor-link|secondary-tertiary|primary)(-case)?$/.exec(id);
+    if (road !== null) return [{ id, property: "line-color", value: road[2] !== undefined ? ink.shoulder : ["match", ["get", "surface"], "paved", ink.asphalt, "unpaved", ink.gravel, road[1] === "primary" ? ink.asphalt : ink.road] }];
+    // A highway is asphalt too; its amber edge says it is the big road.
+    const highway = look === "night" ? null : /^(?:road|bridge)-(?:motorway-trunk|major-link)(?:-2)?(-case)?$/.exec(id);
+    if (highway !== null) return [{ id, property: "line-color", value: highway[1] === undefined ? ink.asphalt : HIGHWAY_EDGE }];
     if (id === "contour-line") return [{ id, property: "line-opacity", value: 0.14 }];
     return [];
   });

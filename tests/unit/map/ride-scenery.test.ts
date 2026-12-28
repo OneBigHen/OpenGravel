@@ -18,6 +18,15 @@ describe("the ride map's land", () => {
     expect(minor?.value).toEqual(["match", ["get", "class"], "service", 0, 0.85]);
   });
 
+  it("draws pavement as asphalt, gravel as gravel, and a road of unknown surface as neither", () => {
+    const paint = rideLandPaint([{ id: "road-street", type: "line" }, { id: "road-street-case", type: "line" }, { id: "bridge-motorway-trunk-2", type: "line" }], "map", "day");
+    const [, , paved, asphalt, unpaved, gravel, unknown] = paint[0]!.value as unknown[];
+    expect([paved, unpaved]).toEqual(["paved", "unpaved"]);
+    expect(new Set([asphalt, gravel, unknown, paint[1]!.value]).size).toBe(4);
+    expect(paint[2]!.value).toBe(asphalt);
+    expect(rideLandPaint([{ id: "road-street", type: "line" }], "night", "day")).toEqual([]);
+  });
+
   it("keeps the photo dark at night", () => {
     const most = (look: "map" | "night") => (ridePhotoLayerSpec(look, "day")["paint"] as Record<string, number>)["raster-brightness-max"]!;
     expect(most("night")).toBeLessThan(0.5);
