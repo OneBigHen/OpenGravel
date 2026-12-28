@@ -219,18 +219,18 @@ describe("an early way home", () => {
     const today = { alongMeters: [9_000], river: { name: "Pine Creek", level: "high", awayMeters: 900 }, riversRead: true };
     const ask = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(today));
     const keptWater = [8_000];
-    let water: unknown;
     function Water({ noSignal }: { readonly noSignal: boolean }) {
-      water = useRoadAhead({ store, routeKey: "route_a", rideId: RIDE, line: LINE, surfaceRuns: NO_RUNS, alongMeters: MILE, onRoute: true, speedMps: 20, remainingSeconds: 3_600, stoodMinutes: null, nowMs: NOW, noSignal, keptWater }).water;
-      return null;
+      const { water } = useRoadAhead({ store, routeKey: "route_a", rideId: RIDE, line: LINE, surfaceRuns: NO_RUNS, alongMeters: MILE, onRoute: true, speedMps: 20, remainingSeconds: 3_600, stoodMinutes: null, nowMs: NOW, noSignal, keptWater });
+      return <output>{JSON.stringify(water)}</output>;
     }
+    const said = (): unknown => JSON.parse(screen.getByRole("status").textContent);
     const view = render(<Water noSignal />);
     await settle(1);
-    expect(water).toEqual({ alongMeters: [8_000], river: null, riversRead: false });
+    expect(said()).toEqual({ alongMeters: [8_000], river: null, riversRead: false });
     expect(ask).not.toHaveBeenCalled();
     view.rerender(<Water noSignal={false} />);
     await settle(1);
-    expect(water).toEqual(today);
+    expect(said()).toEqual(today);
     ask.mockRestore();
   });
 

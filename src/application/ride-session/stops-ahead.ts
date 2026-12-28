@@ -172,11 +172,14 @@ export const CARD_MIN_MILES = 1;
 export const CARD_MAX_MILES = 15;
 export const CARD_SHOWS_MS = 25_000;
 export const CARD_GAP_MS = 10 * 60_000;
+/** A parkway has an overlook every mile: one outdoor stop is news, the next is not for this long. */
+export const OPEN_AIR_GAP_MS = 30 * 60_000;
 
 /**
  * Whether the card may be on the map now: `start` the first time for a place,
  * `keep` while that showing lasts, `null` otherwise. One showing per place per
- * ride, and one card every ten minutes at most; the menu row carries it on.
+ * ride, one card every ten minutes at most, and an outdoor place every thirty;
+ * the menu row carries it on.
  */
 export function glanceCard(input: {
   readonly nowMs: number;
@@ -186,12 +189,17 @@ export function glanceCard(input: {
   readonly last: { readonly id: string; readonly atMs: number } | null;
   /** This place has had its card. */
   readonly had: boolean;
+  /** It is an outdoor place that keeps no hours. */
+  readonly openAir?: boolean | undefined;
+  /** When the last card for one of those was shown this ride. */
+  readonly lastOpenAirMs?: number | null | undefined;
 }): "start" | "keep" | null {
   const miles = input.meters / METERS_PER_MILE;
   if (miles < CARD_MIN_MILES || miles > CARD_MAX_MILES) return null;
   const { last, nowMs } = input;
   if (last?.id === input.id && nowMs - last.atMs < CARD_SHOWS_MS) return "keep";
   if (input.had || (last !== null && nowMs - last.atMs < CARD_GAP_MS)) return null;
+  if (input.openAir === true && input.lastOpenAirMs != null && nowMs - input.lastOpenAirMs < OPEN_AIR_GAP_MS) return null;
   return "start";
 }
 
