@@ -138,27 +138,6 @@ export const MAP_LAYERS: readonly MapLayerDefinition[] = [
     minZoom: 4, color: "#65745d", glyph: "▦",
   },
   {
-    id: "geology", name: "Rock under the road", category: "view", kind: "raster",
-    legend: "Each colour is rock of one age and kind",
-    source: "Macrostrat, from state and USGS geologic maps",
-    caveat: "Bedrock from maps of mixed ages and detail. It is not the road surface. Hold a spot and ask What's here? for the rock's name and age.",
-    minZoom: 4, color: "#7b4fa0", glyph: "◆",
-  },
-  {
-    id: "snow-depth", name: "Snow on the ground", category: "conditions", kind: "raster",
-    legend: "Gray under 2 in, teal under 4, blue from 4, purple from 3 ft",
-    source: "NOAA snow analysis",
-    caveat: "A daily estimate for squares about half a mile wide. No colour means less than half an inch was estimated, not that a road is clear or plowed, and it says nothing about ice.",
-    minZoom: 4, color: "#397c96", glyph: "❄",
-  },
-  {
-    id: "lightning", name: "Lightning", category: "conditions", kind: "raster",
-    legend: "Strikes in the last 15 minutes, yellow to red to purple",
-    source: "NOAA nowCOAST, derived from Vaisala NLDN/GLD360",
-    caveat: "Drawn every 15 minutes in squares about five miles wide, so it runs behind the storm. No marks does not mean no danger: if you hear thunder, get off the ridge.",
-    minZoom: 4, color: "#8a6200", glyph: "ϟ",
-  },
-  {
     id: "work-zones", name: "Road work", category: "conditions", kind: "features",
     legend: "Work zones and lane closures from the state",
     source: "State transportation departments (USDOT work zone data)",
@@ -178,6 +157,20 @@ export const MAP_LAYERS: readonly MapLayerDefinition[] = [
     source: "RainViewer, using NOAA and other national radar",
     caveat: "Stale frames are labelled. Radar can miss showers in gaps or behind hills, so no rain shown does not guarantee clear weather.",
     minZoom: 4, color: "#397c96", colorToken: "--og-signal-blue", glyph: "☂",
+  },
+  {
+    id: "lightning", name: "Lightning", category: "conditions", kind: "raster",
+    legend: "Strikes in the last 15 minutes, yellow to red to purple",
+    source: "NOAA nowCOAST, derived from Vaisala NLDN/GLD360",
+    caveat: "Drawn every 15 minutes in squares about five miles wide, so it runs behind the storm. No marks does not mean no danger: if you hear thunder, get off the ridge.",
+    minZoom: 4, color: "#8a6200", glyph: "ϟ",
+  },
+  {
+    id: "snow-depth", name: "Snow on the ground", category: "conditions", kind: "raster",
+    legend: "Gray under 2 in, teal under 4, blue from 4, purple from 3 ft",
+    source: "NOAA snow analysis",
+    caveat: "A daily estimate for squares about half a mile wide. No colour means less than half an inch was estimated, not that a road is clear or plowed, and it says nothing about ice.",
+    minZoom: 4, color: "#397c96", glyph: "❄",
   },
   {
     id: "wind", name: "Wind", category: "conditions", kind: "features",
@@ -403,6 +396,13 @@ export const MAP_LAYERS: readonly MapLayerDefinition[] = [
     minZoom: 9,
     color: "#9da98f", colorToken: "--og-topo-sage",
     glyph: "▲",
+  },
+  {
+    id: "geology", name: "Rock under the road", category: "access", kind: "raster",
+    legend: "Each colour is rock of one age and kind",
+    source: "Macrostrat, from state and USGS geologic maps",
+    caveat: "Bedrock from maps of mixed ages and detail. It is not the road surface. Hold a spot and ask What's here? for the rock's name and age.",
+    minZoom: 4, color: "#7b4fa0", glyph: "◆",
   },
 ];
 

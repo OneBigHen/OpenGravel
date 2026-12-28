@@ -737,6 +737,8 @@ the primary button.
   names a rider sees. "Done, show my ride" in the planner sits under the round buttons and leaves the map's own menus clear: it
   covered "Start here" and Layers.
 
+- 2026-12-27: Holding any spot offers **What's here?**: whose land, weather, nearest stops, rivers, stories, animals, rock, tonight's sky and the road's crash record. Each row names its source, fills in by itself, and says when it couldn't be checked. New layers join the list below the ones riders already know: snow and lightning beside the rain radar, rock under Land and access, never pushing "3D terrain" or "Road work" down.
+
 ## Open proposals
 
 (none)
