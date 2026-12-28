@@ -35,9 +35,14 @@ export interface StopAhead {
   readonly state: Extract<ArrivalState, "on" | "open" | "soon" | "unknown">;
   /** "On until 1 PM", "Hours not known": the provider's words for the arrival. */
   readonly text: string;
+  /** An overlook, a waterfall, a state park, a battlefield: worth the stop with no hours to know. `text` says what it is, never that it is open. */
+  readonly openAir?: true;
   /** Events only: when it ends, when the source says. */
   readonly endsAt: string | null;
 }
+
+/** Fit for the card on the map: on or open when the rider is there, or a place that keeps no hours. */
+export const worthTheMap = ({ state, openAir }: Pick<StopAhead, "state" | "openAir">): boolean => state !== "unknown" || openAir === true;
 
 export type StopsAheadBody =
   | { readonly availability: "available"; readonly stops: readonly StopAhead[]; readonly askAgain: AskAgain }

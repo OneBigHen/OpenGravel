@@ -19,6 +19,7 @@ import {
   placeOnRide,
   remainingLine,
   shouldAsk,
+  worthTheMap,
   type LastAsk,
   type StopAhead,
   type StopsAheadBody,
@@ -193,9 +194,9 @@ export function useStopAhead(input: StopAheadInput): { readonly shown: ShownStop
       }
     }
   }
-  // A place known to be on or open comes before one whose hours nobody knows.
-  const known = open.filter(({ stop }) => stop.state !== "unknown");
-  const choice = known.length > 0 ? known : open;
+  // A place fit for the map comes before one whose hours nobody knows.
+  const fit = open.filter(({ stop }) => worthTheMap(stop));
+  const choice = fit.length > 0 ? fit : open;
   const shown = choice.find((entry) => entry.stop.id === shownId) ?? choice[0] ?? null;
   if ((shown?.stop.id ?? null) !== shownId) setShownId(shown?.stop.id ?? null);
   useEffect(() => {

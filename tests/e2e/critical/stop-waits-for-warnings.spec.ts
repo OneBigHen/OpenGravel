@@ -6,10 +6,11 @@ import { rideMapLoaded } from "./ride-focus-helpers";
 const RIDER = { latitude: 40.1385, longitude: -75.4385, accuracy: 5 };
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, geolocation: RIDER, permissions: ["geolocation"] });
 
-for (const { name, water, hours } of [
+for (const { name, water, hours, overlook } of [
   { name: "the stop card shows when nothing warns", water: false, hours: true },
   { name: "the stop card waits while water is ahead", water: true, hours: true },
   { name: "a stop whose hours nobody knows stays off the map", water: false, hours: false },
+  { name: "an overlook needs no hours", water: false, hours: false, overlook: true },
 ]) {
   test(name, async ({ page, context }) => {
     // The canned rides are a mile long and start on a turn: the same shape at the size of a ride, with one road on it.
@@ -30,6 +31,7 @@ for (const { name, water, hours } of [
     await page.route("**/api/water-crossings", (route) => route.fulfill({ json: { alongMeters: water ? [1_200] : [], river: null, riversRead: false } }));
     await page.route("**/api/ride/stops-ahead", (route) => route.fulfill({ json: { availability: "available", askAgain: { afterMiles: 5, afterSeconds: 120 },
       stops: [{ id: "park", kind: "sight", name: "Dutch Wonderland", coordinate: { lon: RIDER.longitude, lat: RIDER.latitude + 0.05 }, state: "unknown", text: "Hours not known", endsAt: null },
+        ...(overlook !== true ? [] : [{ id: "vista", kind: "sight", name: "Pisgah Vista", coordinate: { lon: RIDER.longitude, lat: RIDER.latitude + 0.05 }, state: "unknown", openAir: true, text: "Overlook", endsAt: null }]),
         ...(!hours ? [] : [{ id: "market", kind: "event", name: "Winter Farmers Market", coordinate: { lon: RIDER.longitude, lat: RIDER.latitude + 0.05 }, state: "on", text: "On until 1 PM", endsAt: null }])] } }));
     await page.goto("/");
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
@@ -47,9 +49,9 @@ for (const { name, water, hours } of [
       if (shown) break;
     }
     if (water) await expect(warning).toContainText("Water crossing in");
-    expect(shown).toBe(!water && hours);
-    // The place whose hours are known goes first.
-    if (shown) await expect(card).toContainText("Winter Farmers Market");
+    expect(shown).toBe(!water && (hours || overlook === true));
+    // The place fit for the map goes first.
+    if (shown) await expect(card).toContainText(overlook === true ? /Pisgah Vista.*Overlook/ : "Winter Farmers Market");
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 }

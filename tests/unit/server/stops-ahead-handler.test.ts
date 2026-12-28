@@ -44,6 +44,31 @@ describe("POST /api/ride/stops-ahead", () => {
     expect((await response.json()).stops).toEqual([]);
   });
 
+  it("says what an outdoor place is where it keeps no hours, and never that it is open", async () => {
+    const sight = places.find((p) => p.kind === "sight")!;
+    const unknown = { state: "unknown" as const, text: "Hours not known" };
+    const as = (category: string, name: string, onArrival: NonNullable<typeof sight.onArrival> = unknown) => ({ ...sight, id: name as typeof sight.id, category, name, onArrival });
+    const response = await handleStopsAheadRequest(post({ position: { lon: -75.2, lat: 40.3 } }), { source: source(async () => ({ ...available, places: [
+      as("viewpoint", "Pisgah Vista"), as("waterfall", "Onoko Falls"), as("park", "Leonard Harrison State Park"), as("park", "State Game Lands Number 80"), as("attraction", "Dutch Wonderland"), as("waterfall", "Bushkill Falls", { state: "open", text: "Open until 5 PM" }), as("viewpoint", "Late Rock", { state: "dark", text: "Dark by the time you get there" }),
+    ] })) });
+    const stops = (await response.json()).stops as { name: string; text: string; openAir?: true }[];
+    expect(stops.map(({ name, text, openAir }) => [name, text, openAir])).toEqual([
+      ["Pisgah Vista", "Overlook", true], ["Onoko Falls", "Waterfall", true], ["Leonard Harrison State Park", "State park", true],
+      ["State Game Lands Number 80", "Hours not known", undefined], ["Dutch Wonderland", "Hours not known", undefined], ["Bushkill Falls", "Open until 5 PM", undefined],
+    ]);
+  });
+
+  it.each([
+    ["historic", "Gettysburg National Military Park", "Battlefield"], ["park", "Cedar Creek and Belle Grove National Historical Park", "Historical park"],
+    ["historic", "Pennsylvania State Memorial, Gettysburg", "Memorial"], ["historic", "1st Minnesota Infantry Monument", "Monument"],
+    ["historic", "Middletown Historic District", "Historic district"], ["park", "Bucktail State Park Natural Area", "State park"],
+    ["historic", "Soldiers Memorial Hall", "Hours not known"], ["historic", "Weigley Mansion", "Hours not known"], ["museum", "Lincoln Memorial", "Hours not known"], ["attraction", "Luray Caverns", "Hours not known"],
+  ])("reads %s %s as %s", async (category, name, text) => {
+    const sight = places.find((p) => p.kind === "sight")!;
+    const response = await handleStopsAheadRequest(post({ position: { lon: -75.2, lat: 40.3 } }), { source: source(async () => ({ ...available, places: [{ ...sight, category, name, onArrival: { state: "unknown", text: "Hours not known" } }] })) });
+    expect((await response.json()).stops[0].text).toBe(text);
+  });
+
   it("rounds the spot and the line before anything leaves", async () => {
     const rideAhead = vi.fn(async (_ask: RideAheadRequest) => available);
     const line = Array.from({ length: 1_000 }, (_, i) => ({ lon: -75.123456 + i * 0.0001, lat: 40.123456, ele: 3 }));

@@ -144,6 +144,7 @@ function turnInBend(bend: { readonly startMeters: number; readonly endMeters: nu
 import { RideInterestCard } from "@/ui/ride/RideInterestCard";
 import { RideInterestPanel } from "@/ui/ride/RideInterestPanel";
 import { RideBreakLine, createBreakMemory, rideMovingMinutes } from "@/ui/ride/RideBreakLine";
+import { worthTheMap } from "@/application/ride-session/stops-ahead";
 import { RideStopAheadCard, RideStopAheadLine } from "@/ui/ride/RideStopAheadLine";
 import { createStopAheadMemory, useStopAhead } from "@/ui/ride/useStopAhead";
 import { useKeptRoad, type KeptRoadReader } from "@/ui/ride/useKeptRoad";
@@ -1719,7 +1720,7 @@ export function RideFocus({
         ) : roadNews !== null && onRoute && !sheetVisible && terminal === null && alert === null ? (
           <RoadNewsCard news={roadNews} busy={rerouteBusy} onRideOn={rideOn}
             onTake={(way): void => { void store.getState().takeWayOff(way); }} />
-        ) : stopAhead.shown !== null && stopAhead.shown.stop.state !== "unknown" && !stopHeld && !sheetVisible && terminal === null && alert === null && !saveTroubleLasts ? (
+        ) : stopAhead.shown !== null && worthTheMap(stopAhead.shown.stop) && !stopHeld && !sheetVisible && terminal === null && alert === null && !saveTroubleLasts ? (
           <RideStopAheadCard shown={stopAhead.shown} memory={stopAheadMemory} onOpen={openStopRow} />
         ) : null}
       </header>

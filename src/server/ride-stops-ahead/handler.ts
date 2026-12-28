@@ -93,20 +93,44 @@ function parseRequest(body: unknown): RideAheadRequest | string {
 const GOOD = new Set(["on", "open", "soon", "unknown"]);
 const GONE = new Set(["cancelled", "postponed", "sold_out"]);
 
+/** Outdoor places told by the end of their name. A "Memorial Hall" or a "Park Museum" keeps hours and fails. */
+const OPEN_AIR_NAMES: readonly (readonly [RegExp, string])[] = [
+  [/\bnational (military|battlefield) park$|\bbattlefield$/i, "Battlefield"],
+  [/\bnational historical park$/i, "Historical park"],
+  [/\bnational park$/i, "National park"],
+  [/\bstate park( natural area)?$/i, "State park"],
+  [/\bhistoric district$/i, "Historic district"],
+  [/\bmonument$/i, "Monument"],
+  [/\bmemorial$/i, "Memorial"],
+];
+
+/** What an outdoor place is, for one that keeps no hours. The provider has already left out those reached after dark. */
+function openAirWord({ kind, category, name }: NearbyPlace): string | null {
+  if (kind !== "sight") return null;
+  if (category === "viewpoint") return "Overlook";
+  if (category === "waterfall") return "Waterfall";
+  if (category !== "park" && category !== "historic") return null;
+  // "Pennsylvania State Memorial, Gettysburg": the town is not part of what it is.
+  const plain = name.split(",")[0]!.trim();
+  return OPEN_AIR_NAMES.find(([ending]) => ending.test(plain))?.[1] ?? null;
+}
+
 function toStop(place: NearbyPlace): StopAhead | null {
   const arrival = place.onArrival;
   // With no judgement of the arrival there is nothing true to say about it.
   if (arrival === undefined || !GOOD.has(arrival.state)) return null;
   if (place.pick?.chore === true || GONE.has(place.eventStatus ?? "") || place.approximatePin === true) return null;
   if (place.kind === "event" && place.motorcycleSpecific !== true && eventTheme(place) === null) return null;
+  const outdoors = arrival.state === "unknown" ? openAirWord(place) : null;
   return {
     id: place.id,
     kind: place.kind,
     name: place.name,
     coordinate: place.coordinate,
     state: arrival.state as StopAhead["state"],
+    ...(outdoors === null ? {} : { openAir: true as const }),
     // Unknown hours are said as unknown, whatever words came with them.
-    text: arrival.state === "unknown" && /\bopen\b/i.test(arrival.text) ? "Hours not known" : arrival.text,
+    text: outdoors ?? (arrival.state === "unknown" && /\bopen\b/i.test(arrival.text) ? "Hours not known" : arrival.text),
     endsAt: place.kind === "event" && place.allDay !== true ? place.endUtc ?? null : null,
   };
 }
