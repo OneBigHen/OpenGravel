@@ -13,7 +13,7 @@ import type { Coordinate } from "@/domain/ride/types";
 const METERS_PER_MILE = 1609.344;
 
 /** Used when nobody has named a pace yet. */
-export const DEFAULT_ASK_AGAIN: AskAgain = { afterMiles: 5, afterSeconds: 600 };
+export const DEFAULT_ASK_AGAIN: AskAgain = { afterMiles: 5, afterSeconds: 120 };
 /** Never asked more often than this, whatever the provider says. */
 export const MIN_ASK_GAP_MS = 40_000;
 /** An answer older than this judged an arrival that is no longer the rider's. */
