@@ -14,6 +14,8 @@ import { useEffect, useRef, useState } from "react";
 import type { PlaceMatch, PlaceSearchPort } from "@/application/geocoding/place-search";
 import { formatDuration } from "@/application/planner/measurements";
 import type { RideFocusSecondary, RideFocusViewModel } from "@/application/ride-session/ride-focus-view-model";
+import { pointsAheadOfRider, type AheadRideInterestPoint, type RideInterestPoint } from "@/application/ride-interest";
+import { FUEL_LOOK_AHEAD_MILES, wholeMiles } from "@/application/ride-session/fuel-ahead";
 import { RIDE_PHRASES, aloud, rideRequest, type RideListenPort } from "@/application/ride-session/ride-voice";
 import { isVoiceMuted, setVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { NextStop } from "@/application/ride-session/ride-stops";
@@ -30,6 +32,9 @@ const ANSWER_MS = 10_000;
 const QUESTION_MS = 25_000;
 /** With no answer from the place search by then, there is no signal worth waiting for. Shorter than a card stays. */
 const SEARCH_MS = 8_000;
+
+/** What the ride itself can answer for, by what the place search would be asked. */
+const KNOWN_KINDS: Readonly<Record<string, readonly string[]>> = { "gas station": ["fuel"], restaurant: ["food"], "coffee shop": ["coffee"] };
 
 /** More than this of a misheard sentence is not worth reading on a bike. */
 const HEARD_MOST = 40;
@@ -56,6 +61,8 @@ export interface RideVoiceInput {
   readonly secondary: RideFocusSecondary | null;
   readonly guidance: RideFocusViewModel["guidance"] | null;
   readonly noSignal: boolean;
+  /** Gas, food and coffee the ride already knows, for an answer with no signal. */
+  readonly stops?: readonly RideInterestPoint[];
   /** Something lies over the card. A question nobody can see is over: no late "yes" may answer it. */
   readonly covered: boolean;
   readonly canReroute: boolean;
@@ -142,10 +149,27 @@ export function useRideVoice(input: RideVoiceInput): RideVoice {
     };
   };
 
+  const knownCard = (rows: readonly AheadRideInterestPoint[], at: number): VoiceCard => ({
+    title: rows[at]!.point.name,
+    text: `${wholeMiles(rows[at]!.aheadMiles)} mi ahead · hours not checked`,
+    ...(at + 1 < rows.length ? { another: () => knownCard(rows, at + 1) } : {}),
+  });
+
+  /** With no signal: only what the ride knew before. It can be ridden to along the line, not routed to. */
+  const known = (query: string, said: string, category: boolean): VoiceCard => {
+    const { stops = [], line, position, alongMeters } = now.current;
+    const kinds = category ? KNOWN_KINDS[query] : undefined;
+    const points = kinds === undefined ? [] : stops.filter(({ kind }) => kinds.includes(kind));
+    if (points.length === 0) return { title: "No signal", text: "Places can be looked up once it is back." };
+    if (position?.quality !== "fresh-good" || position.coordinate === null) return { title: "Waiting for GPS", text: "Ask again once it knows where you are." };
+    const rows = pointsAheadOfRider(points, line, position.coordinate, { maxAheadMiles: FUEL_LOOK_AHEAD_MILES, alongMeters });
+    return rows.length === 0 ? { title: `No more ${said} that we know of on this ride`, text: "Looking further needs signal." } : knownCard(rows, 0);
+  };
+
   const find = async (query: string, said: string, category: boolean): Promise<VoiceCard> => {
     const { search, line, position, alongMeters, secondary, noSignal, canReroute } = now.current;
+    if (noSignal) return known(query, said, category);
     if (search === undefined || !canReroute) return { title: "Can't add a stop to this ride" };
-    if (noSignal) return { title: "No signal", text: "Places can be looked up once it is back." };
     if (position?.quality !== "fresh-good" || position.coordinate === null) return { title: "Waiting for GPS", text: "Ask again once it knows where you are." };
     const abort = new AbortController();
     looking.current = abort;

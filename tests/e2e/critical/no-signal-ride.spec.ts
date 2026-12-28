@@ -44,6 +44,13 @@ test("a ride kept for no signal rides in airplane mode: map, line and turns, and
   // Day, pinned: Auto follows the sun, and after sunset the ride draws the
   // night flavour, whose colours are not the day ones this test counts.
   await page.addInitScript(() => { try { window.localStorage.setItem("og-appearance", "day"); } catch { /* storage off */ } });
+  // The gas and food the ride is kept with.
+  await page.route("**/api/map-layers/along", async (route) => {
+    const layerId = (route.request().postDataJSON() as { layer?: string }).layer;
+    const name = layerId === "fuel" ? "Ridge Gas" : layerId === "food" ? "Ridge Diner" : null;
+    const at = LINE.at(-1)!;
+    await route.fulfill({ json: { available: true, stops: name === null ? [] : [{ alongMeters: 1_300, offMeters: 0, feature: { id: name, layerId, name, detail: null, weight: null, geometry: { type: "Point", coordinates: [at.lon, at.lat] } } }] } });
+  });
   // Plan and save, online.
   await page.goto("/?edit");
   await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
@@ -62,7 +69,7 @@ test("a ride kept for no signal rides in airplane mode: map, line and turns, and
   const toggle = row.getByRole("switch", { name: "Keep for no signal" });
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
-  await expect(row.locator('[data-testid^="keep-no-signal-status-"]')).toHaveText(/^Kept, \d+ (KB|MB): map, track and turns$/, { timeout: 60_000 });
+  await expect(row.locator('[data-testid^="keep-no-signal-status-"]')).toHaveText(/^Kept, \d+ (KB|MB): map, track, turns and 2 gas and food stops$/, { timeout: 60_000 });
   await expect(toggle).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null), { timeout: 30_000 }).toBe(true);
 
@@ -88,6 +95,14 @@ test("a ride kept for no signal rides in airplane mode: map, line and turns, and
     await rideMapReady(page);
     await expect(plannerMap(page)).toHaveAttribute("data-basemap", "offline");
     await expect(page.getByTestId("ride-no-signal")).toHaveText("No signal, kept ride");
+
+    // Gas and food, with nobody to ask.
+    await page.getByTestId("ride-menu").click();
+    await expect(page.getByTestId("ride-fuel-line")).toContainText("Ridge Gas");
+    await expect(page.getByTestId("ride-no-signal-rows")).toContainText("Ridge Diner");
+    await page.getByTestId("ride-no-signal-rows").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("no-signal-stops.png") });
+    await page.getByTestId("ride-menu").click();
 
     // Ride the line: the card moves on with the rider.
     const prompts = new Set<string>();

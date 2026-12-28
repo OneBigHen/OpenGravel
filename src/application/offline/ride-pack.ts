@@ -24,6 +24,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import type { RouteEvidence, RouteInstruction, SpeedLimitSpan } from "@/domain/route/types";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
 import type { WayOff } from "@/application/ride-session/ways-off";
+import type { RideInterestPoint } from "@/application/ride-interest/types";
 import { withWaysHome } from "@/application/ride-session/ways-off-memory";
 
 export const RIDE_PACK_MIN_ZOOM = 8;
@@ -188,6 +189,8 @@ export interface KeepSource {
   readonly facts?: (signal: AbortSignal) => Promise<LineFacts | null>;
   /** Early ways home along the ride, given one by one as they are found. */
   readonly waysHome?: (ride: Pick<RidePackRecord, "line" | "instructions" | "surfaceRuns">, found: (way: WayOff) => void, signal: AbortSignal) => Promise<void>;
+  /** Gas, food and coffee along the line. */
+  readonly stops?: (signal: AbortSignal) => Promise<readonly RideInterestPoint[]>;
 }
 
 /** One kept ride on the device. */
@@ -207,6 +210,8 @@ export interface RidePackRecord {
   readonly evidence?: RouteEvidence;
   /** Early ways home, the nearest first: asked for with signal, taken without. */
   readonly waysHome?: readonly WayOff[];
+  /** Gas, food and coffee along it, as they were when it was kept. */
+  readonly stops?: readonly RideInterestPoint[];
   /** The tile URLs this ride needs, as `rideTilePath` gives them. */
   readonly tiles: readonly string[];
   /** Bytes of map stored for this ride (tiles shared with another ride count for both). */
@@ -222,6 +227,8 @@ export interface KeptRideSummary {
   readonly turns: boolean;
   /** How many early ways home are kept with it, when there are any. */
   readonly waysHome?: number;
+  /** How many gas, food and coffee stops are kept with it, when there are any. */
+  readonly stops?: number;
 }
 
 /** The tiles' half: Cache Storage in the browser. */
@@ -260,7 +267,7 @@ export class RideTileError extends Error {
 export type KeepFailure = "no-line" | "too-long" | "not-covered" | "storage-full" | "network" | "cancelled";
 
 export type KeepOutcome =
-  | { readonly status: "kept"; readonly bytes: number; readonly tiles: number; readonly turns: boolean; readonly waysHome?: number }
+  | { readonly status: "kept"; readonly bytes: number; readonly tiles: number; readonly turns: boolean; readonly waysHome?: number; readonly stops?: number }
   | { readonly status: "failed"; readonly reason: KeepFailure; readonly message: string };
 
 export interface KeepProgress {
@@ -295,6 +302,7 @@ export interface RidePackServiceDeps {
   readonly concurrency?: number;
   readonly turnsWaitMs?: number;
   readonly waysWaitMs?: number;
+  readonly stopsWaitMs?: number;
 }
 
 /** A first guess at a tile's size, only to refuse a keep that cannot fit. */
@@ -303,6 +311,8 @@ const ESTIMATED_TILE_BYTES = 40_000;
 export const TURNS_WAIT_MS = 15_000;
 /** And the ways home this much longer; those found by then are kept. */
 export const WAYS_WAIT_MS = 15_000;
+/** The stops were asked for at the very start: a slow answer is not waited for long. */
+export const STOPS_WAIT_MS = 5_000;
 /** An added point sits on the road between the line's own points, or it is another ride. */
 const ADDED_POINT_METERS = 3;
 
@@ -366,6 +376,8 @@ function hasTurns(pack: Pick<RidePackRecord, "instructions" | "turns">): boolean
 }
 
 const waysOf = (pack: Pick<RidePackRecord, "waysHome">): { readonly waysHome?: number } => (pack.waysHome === undefined || pack.waysHome.length === 0 ? {} : { waysHome: pack.waysHome.length });
+
+const stopsOf = (pack: Pick<RidePackRecord, "stops">): { readonly stops?: number } => (pack.stops === undefined || pack.stops.length === 0 ? {} : { stops: pack.stops.length });
 
 /** The answer, or `null` once the rider stops waiting or `waitMs` is up. */
 async function withinTime<T>(answer: Promise<T | null>, waitMs: number, signal: AbortSignal | undefined): Promise<T | null> {
@@ -448,6 +460,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       const stopAsking = (): void => asking.abort();
       options.signal?.addEventListener("abort", stopAsking, { once: true });
       const answer = source.facts === undefined || options.signal?.aborted ? null : source.facts(asking.signal).catch(() => null);
+      const stopLook = source.stops === undefined || options.signal?.aborted ? null : source.stops(asking.signal).catch(() => null);
       let waysHome: readonly WayOff[] = [];
       const lookHome = async (line: readonly Coordinate[], instructions: readonly RouteInstruction[] | undefined): Promise<true> => {
         if (instructions !== undefined) await source.waysHome?.({ line, instructions, ...(source.surfaceRuns === undefined ? {} : { surfaceRuns: source.surfaceRuns }) }, (way) => { waysHome = withWaysHome([way], waysHome); }, asking.signal).catch(() => undefined);
@@ -510,6 +523,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         options.onProgress?.({ done, total: tiles.length, bytes, waysLeft: true });
         await withinTime(homeLook, deps.waysWaitMs ?? WAYS_WAIT_MS, options.signal);
       }
+      const stops = stopLook === null ? null : await withinTime(stopLook, deps.stopsWaitMs ?? STOPS_WAIT_MS, options.signal);
       stopAsking();
       options.signal?.removeEventListener("abort", stopAsking);
       if (options.signal?.aborted) return giveUp("cancelled");
@@ -529,6 +543,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         ...(turns === null ? {} : { turns }),
         ...(found?.evidence == null ? {} : { evidence: found.evidence }),
         ...(waysHome.length === 0 ? {} : { waysHome }),
+        ...(stops === null || stops.length === 0 ? {} : { stops }),
         tiles,
         bytes,
       };
@@ -542,7 +557,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         await written(() => (before === null ? deps.packs.delete(rideId) : deps.packs.put(before))).catch(() => undefined);
         return giveUp("cancelled");
       }
-      return { status: "kept", bytes: record.bytes, tiles: tiles.length, turns: hasTurns(record), ...waysOf(record) };
+      return { status: "kept", bytes: record.bytes, tiles: tiles.length, turns: hasTurns(record), ...waysOf(record), ...stopsOf(record) };
     }),
 
     dropRide: (rideId) => written(async () => {
@@ -566,7 +581,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
       const kept: KeptRideSummary[] = [];
       for (const pack of packs) {
         if (await complete(pack).catch(() => false)) {
-          kept.push({ rideId: pack.rideId, title: pack.title, keptAt: pack.keptAt, bytes: pack.bytes, turns: hasTurns(pack), ...waysOf(pack) });
+          kept.push({ rideId: pack.rideId, title: pack.title, keptAt: pack.keptAt, bytes: pack.bytes, turns: hasTurns(pack), ...waysOf(pack), ...stopsOf(pack) });
         }
       }
       return kept.sort((a, b) => b.keptAt.localeCompare(a.keptAt));

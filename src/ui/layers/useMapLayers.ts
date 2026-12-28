@@ -110,6 +110,8 @@ const LAYER_PROVIDER: Partial<Record<MapLayerId, InfoProvider>> = {
   weather: "nws",
   wind: "wind",
   "active-fire": "firms",
+  "river-levels": "rivers",
+  "storm-risk": "storm-risk",
   "great-roads": "roads",
   gravel: "roads",
   "rider-picked": "catalog",

@@ -16,7 +16,9 @@ import type { MapLayerSpec, MapPalette } from "./style";
 /** Dirt evidence draws dashed, like a dirt road on a paper map. */
 const DASHED_LINE_LAYERS = ["gravel", "rough-tracks"];
 /** Points that are not dots: wind draws arrows, and a twisty road's point is where its name goes. */
-const OWN_POINT_LAYERS = ["wind", "great-roads"];
+const OWN_POINT_LAYERS = ["wind", "great-roads", "river-levels"];
+/** Layers whose features each carry the colour that says how bad it is. */
+const OWN_COLOUR_LAYERS: readonly MapLayerId[] = ["river-levels", "storm-risk"];
 export const INFO_SOURCE_ID = "ogv-info";
 export const TRAFFIC_FLOW_SOURCE_ID = "ogv-traffic-flow";
 /** A picture layer's source and layer: "ogv-snow-depth". */
@@ -30,6 +32,8 @@ export const INFO_LAYER_IDS = {
   lineCasing: "ogv-info-line-casing",
   point: "ogv-info-point",
   pointSelected: "ogv-info-point-selected",
+  /** River gauges stand miles apart, so theirs show before the other dots do. */
+  gauge: "ogv-info-gauge",
   /** The wind layer's arrows (map-experience wave 3, item 13). */
   windArrow: "ogv-info-wind-arrow",
   label: "ogv-info-label",
@@ -44,6 +48,7 @@ export const INFO_LAYER_IDS = {
 export const INFO_HIT_LAYERS = [
   INFO_LAYER_IDS.pointSelected,
   INFO_LAYER_IDS.point,
+  INFO_LAYER_IDS.gauge,
   INFO_LAYER_IDS.windArrow,
   INFO_LAYER_IDS.line,
   INFO_LAYER_IDS.twisty,
@@ -59,7 +64,7 @@ function colourByLayer(palette: MapPalette): unknown {
     contours: palette.trailBrown, slope: palette.goldenHour, mvum: palette.deepSpruce,
     "work-zones": palette.ember, "active-fire": palette.emberStrong, "public-land": palette.topoSage,
   };
-  return ["match", ["get", "layerId"], ...MAP_LAYERS.flatMap((layer) => [layer.id, themed[layer.id] ?? layer.color]), palette.slate];
+  return ["match", ["get", "layerId"], ...MAP_LAYERS.flatMap((layer) => [layer.id, OWN_COLOUR_LAYERS.includes(layer.id) ? ["coalesce", ["get", "color"], layer.color] : themed[layer.id] ?? layer.color]), palette.slate];
 }
 
 /** Dots wait for this zoom, so the overview stays roads and places. */
@@ -96,7 +101,7 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       filter: ["all", isPolygon, ["!=", ["get", "layerId"], "slope"]],
       paint: {
         "fill-color": colourByLayer(palette),
-        "fill-opacity": ["match", ["get", "layerId"], "weather", 0.16, 0.12],
+        "fill-opacity": ["match", ["get", "layerId"], "weather", 0.16, "storm-risk", 0.28, 0.12],
       },
     },
     {
@@ -214,10 +219,23 @@ function baseInfoLayerSpecs(palette: MapPalette): readonly MapLayerSpec[] {
       },
     },
     {
+      id: INFO_LAYER_IDS.gauge,
+      type: "circle",
+      source: INFO_SOURCE_ID,
+      filter: ["all", isPoint, ["==", ["get", "layerId"], "river-levels"]],
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 5, 12, 8],
+        "circle-color": colourByLayer(palette),
+        "circle-stroke-color": palette.paper,
+        "circle-stroke-width": ["case", ["==", ["get", "selected"], true], 4, 2],
+      },
+    },
+    {
       id: INFO_LAYER_IDS.pointSelected,
       type: "circle",
       source: INFO_SOURCE_ID,
-      filter: ["all", ["==", ["get", "selected"], true], ["!", ["in", ["get", "layerId"], ["literal", OWN_POINT_LAYERS]]]],
+      // Points only: a circle layer would put a ball on every corner of a tapped area.
+      filter: ["all", isPoint, ["==", ["get", "selected"], true], ["!", ["in", ["get", "layerId"], ["literal", OWN_POINT_LAYERS]]]],
       paint: {
         "circle-radius": 10,
         "circle-color": colourByLayer(palette),

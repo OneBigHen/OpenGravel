@@ -6,10 +6,12 @@
 import type { LibraryService } from "@/application/library/library-service";
 import type { GeometryStore } from "@/application/geometry/geometry-store";
 import { createRidePackService, type KeepSource, type RidePackService } from "@/application/offline/ride-pack";
+import { stopsToKeep } from "@/application/offline/kept-stops";
 import type { RideRepositoryPort } from "@/application/persistence/ride-repository";
 import { fetchLineFacts } from "@/application/planner/start-with-turns";
 import { surfaceRunSpans } from "@/application/roads/engine-road-evidence";
 import type { RideId } from "@/domain/ride/ids";
+import { createHttpMapLayersSource } from "@/infrastructure/map-layers/http-map-layers-source";
 import {
   createCacheRideTileStore,
   createIndexedDbRidePackStore,
@@ -31,6 +33,7 @@ export function createBrowserRidePackService(library?: Pick<LibraryService, "sav
           ? { facts: (signal: AbortSignal) => fetchLineFacts(saved.line.geometry, fetch, signal) }
           : { instructions: saved.line.instructions }),
         ...(surfaceRuns === null ? {} : { surfaceRuns }),
+        stops: (signal) => stopsToKeep(createHttpMapLayersSource(), saved.line.geometry, signal),
         ...(from === undefined ? {} : {
           waysHome: async (ride, found, signal) => {
             // Asked for when a ride is kept, and not before.

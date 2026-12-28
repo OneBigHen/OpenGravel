@@ -747,6 +747,17 @@ export function RideFocus({
     keptHomes: noSignalRide.stored?.waysHome, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
+  const rideInterest = useRideInterest({
+    discoverSource,
+    mapLayersSource,
+    placesSource,
+    filter: riderSettings.uiPreferences.rideInterests,
+    routeKey: guidedRouteId,
+    routeLine: availableRouteLine,
+    position: navigation?.position.coordinate ?? null,
+    alongMeters,
+    keptStops: noSignalRide.stored?.stops,
+  });
   const voice = useRideVoice({
     listen: terminal === null ? listen : undefined,
     search: placeSearch,
@@ -757,6 +768,7 @@ export function RideFocus({
     secondary: viewModel?.secondary ?? null,
     guidance: viewModel?.guidance ?? null,
     noSignal: noSignalRide.noSignal,
+    stops: rideInterest.stops,
     covered: sheetVisible,
     canReroute: rerouteAvailable || navigation?.activity === "free",
     nextStop,
@@ -767,17 +779,6 @@ export function RideFocus({
     onGo: (place) => { void store.getState().navigateTo({ coordinate: place.coordinate, label: place.name }); },
     onHome: (way) => { void (way === null ? store.getState().headHome() : store.getState().takeWayOff(way)); },
   });
-  const rideInterest = useRideInterest({
-    discoverSource,
-    mapLayersSource,
-    placesSource,
-    filter: riderSettings.uiPreferences.rideInterests,
-    routeKey: guidedRouteId,
-    routeLine: availableRouteLine,
-    position: navigation?.position.coordinate ?? null,
-    alongMeters,
-  });
-
   /*
     The next tight bend on the same road ("Tight right · 350 ft"), measured from
     the route's own line. Turn instructions are dropped where the card already
@@ -2233,7 +2234,7 @@ export function RideFocus({
           a rider asks for most while riding. A Free Ride has its own rows here
           instead (recording, suggestions, ways home).
         */}
-        {terminal !== null || !noSignalRide.noSignal || navigation?.activity !== "guided" ? null : <RideNoSignalRows />}
+        {terminal !== null || !noSignalRide.noSignal || navigation?.activity !== "guided" ? null : <RideNoSignalRows stops={rideInterest.stops.length > 0} food={rideInterest.foodAhead} />}
         {terminal !== null || !rerouteAvailable || navigation?.activity !== "guided" ? null : (
           <RideDetour
             offRoute={navigation.offRouteState === "off-route"}
@@ -2271,7 +2272,7 @@ export function RideFocus({
 
         {/* "Next gas": one line, and one button when the tank will not reach
             the station ahead (maps-for-riders §5). */}
-        {terminal !== null || noSignalRide.noSignal ? null : (
+        {terminal !== null || (noSignalRide.noSignal && guidedRouteId === null) ? null : (
           <RideFuelLine
             stations={rideInterest.fuelAhead}
             stationsFound={rideInterest.fuelFound}
@@ -2282,7 +2283,7 @@ export function RideFocus({
             usableMiles={usableRangeMiles}
             remainingMiles={viewModel?.secondary.remainingDistanceMeters == null ? null : viewModel.secondary.remainingDistanceMeters / METERS_PER_MILE}
             source={mapLayersSource}
-            onAddStop={(coordinate, name): void => {
+            onAddStop={noSignalRide.noSignal ? undefined : (coordinate, name): void => {
               void store.getState().reroute({ coordinate, label: name });
             }}
           />
