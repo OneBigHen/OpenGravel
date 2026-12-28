@@ -101,15 +101,18 @@ describe("what stands beside a ride", () => {
     const roofer = createRideRoofs();
     const colours = { colourAt: () => [120, 110, 100] as const, photos: () => 1 };
     const paint = (now: number) => roofer.paint(map, "composite", colours, now, { has: (id) => shelf.has(id), add: (id, house) => { shelf.set(id, house); }, remove: (id) => { shelf.delete(id); } });
+    // What the map cut in two stands in its pieces, flat-topped.
+    const standing = () => [...shelf].map(([id, house]) => [String(id).split("/")[0], house.roofs.length > 0]);
+    const once = [["1", true], ["2", false], ["2", false]];
     paint(0);
-    expect([...shelf.keys()]).toEqual([1]);
+    expect(standing()).toEqual(once);
     shelf.clear();
     centre = { lng: middle.lon + 0.03, lat: middle.lat };
     paint(5_000);
     expect(shelf.size).toBe(0);
     centre = { lng: middle.lon, lat: middle.lat };
     paint(10_000);
-    expect([...shelf.keys()]).toEqual([1]);
+    expect(standing()).toEqual(once);
   });
 
   it("takes a roof down again when the other half of the building comes in", () => {
@@ -126,11 +129,12 @@ describe("what stands beside a ride", () => {
     const roofer = createRideRoofs();
     const paint = (now: number) => roofer.paint(map, "composite", colours, now, { has: (id) => shelf.has(id), add: (id, house) => { shelf.set(id, house); }, remove: (id) => { shelf.delete(id); } });
     paint(0);
-    expect(shelf.size).toBe(1);
+    expect([...shelf.values()].map((house) => house.roofs.length > 0)).toEqual([true]);
     pieces = [middle.lon, middle.lon + 14 / 85_000];
     photos = 2;
     paint(5_000);
-    expect([shelf.size, told.at(-1)]).toEqual([0, null]);
+    expect([...shelf.values()].map((house) => house.roofs.length)).toEqual([0, 0]);
+    expect(told.at(-1)).toBeNull();
   });
 
   it("does not take a height that is still loading for the sea", () => {

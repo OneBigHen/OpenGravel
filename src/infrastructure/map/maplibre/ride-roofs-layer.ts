@@ -7,11 +7,13 @@
 import { groundAt, type GroundMap } from "./ride-ground";
 import { metersPerTile, tileSpot, type Rgb, type TreeTile } from "./ride-trees";
 import { tileMatrix, type TreeLook } from "./ride-trees-layer";
-import { roofCorners, type Plan, type RoofShape } from "./roof-shape";
+import { facadeOf } from "./ride-facade";
+import { roofCorners, type Plan, type RoofShape, type Spot } from "./roof-shape";
 
 export const RIDE_ROOFS_LAYER_ID = "og-ride-roofs";
 
 const FLOATS = 11;
+const UPRIGHT = 0.05;
 const CORNERS = 18;
 const MOST_ROOFS = 2_400;
 const FORGET_METERS = 1_100;
@@ -29,6 +31,10 @@ export interface House {
   readonly roofs: readonly RoofShape[];
   readonly walls: number;
   readonly colour: Rgb;
+  /** Its outline, in metres like the plan, and what the map calls it. */
+  readonly ring: readonly Spot[];
+  readonly type: string;
+  readonly id: string | number;
 }
 export interface Standing { readonly house: House; ground: number | null }
 
@@ -85,11 +91,14 @@ const metersApart = (a: { readonly lon: number; readonly lat: number }, b: { rea
   Math.hypot((a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180), a.lat - b.lat) * 111_320;
 
 /** Writes one roof into `data` from `at`, in shares of the tile `from`; the ground and the height over it stay apart. */
-export function writeRoof(data: Float32Array, at: number, { lon, lat, walls, colour }: House, shape: RoofShape, ground: number, from: TreeTile): void {
+export function writeRoof(data: Float32Array, at: number, house: House, shape: RoofShape, ground: number, from: TreeTile): void {
+  const { lon, lat, walls, colour } = house;
+  // The upright end under a ridge is wall, not roof.
+  const gable = facadeOf(house.type, house.plan, walls, true, colour, house.id).tint;
   const spot = tileSpot({ lon, lat });
   const wide = metersPerTile(from);
   roofCorners(shape).forEach(([x, y, height, nx, ny, nz], nth) => {
-    data.set([spot.x - from.x + x! / wide, spot.y - from.y + y! / wide, ground, walls, nx!, ny!, nz!, height!, ...colour], at + nth * FLOATS);
+    data.set([spot.x - from.x + x! / wide, spot.y - from.y + y! / wide, ground, walls, nx!, ny!, nz!, height!, ...(Math.abs(nz!) < UPRIGHT ? gable : colour)], at + nth * FLOATS);
   });
 }
 

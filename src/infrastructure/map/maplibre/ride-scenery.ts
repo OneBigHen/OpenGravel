@@ -189,7 +189,7 @@ export function rideWaterLayerSpecs(layers: readonly { readonly type: string; re
     ...(stream === undefined ? [] : [{
       id: STREAM_ID, type: "line", source: stream, "source-layer": "waterway", minzoom: 12,
       layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": night ? "#35718a" : "#4f93b3", "line-opacity": 0.8, "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1, 14, 1.6, 16, 2.6, 18, 4] },
+      paint: { "line-color": night ? "#2a6079" : "#4288a8", "line-opacity": 0.7, "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1, 14, 1.6, 16, 2.6, 18, 4] },
     }]),
     ...(water === undefined ? [] : [{ id: WATER_ID, type: "fill", source: water, "source-layer": "water", paint: { "fill-color": night ? "#17435b" : "#4f93b3", "fill-opacity": night ? 0.85 : 0.66 } }]),
   ];

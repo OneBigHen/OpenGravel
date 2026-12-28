@@ -208,6 +208,7 @@ import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } f
 import { RIDE_ROOFS_LAYER_ID, createRideRoofsLayer, type RideRoofsLayer } from "./ride-roofs-layer";
 import { createRideRoofs, type RideRoofs, type RoofMap } from "./ride-roofs";
 import { NAMED_LAYER_IDS, NAMED_PLACES_LAYER_ID, NAMED_QUIET_IDS, OWN_PLACES_SOURCE_ID, namedPlaceImages, namedPlacesLayerSpecs, ownPlacesArea, ownPlacesSourceSpec, placeSourceOf, type OwnPlacesArea } from "./named-places";
+import { RIDE_WALLS_LAYER_ID, createRideWalls, type RideWallsLayer } from "./ride-walls-layer";
 import { RIDE_SHADOWS_LAYER_ID, createRideShadows, type RideShadowsLayer } from "./ride-shadows-layer";
 import { releaseTilePhotos } from "./tile-photo-release";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
@@ -2358,6 +2359,19 @@ export async function createMapLibreHost(
   let rideRoofSource: string | null = null;
   let ridePitched: RideRoofsLayer | null = null;
   let rideShade: RideShadowsLayer | null = null;
+  let rideWalls: RideWallsLayer | null = null;
+  let rideRoad: readonly Coordinate[] = [];
+  const SHOP_WINDOWS = new Set(["food_and_drink", "store_like", "commercial_services"]);
+  /** The shops named around the rider: a building with one inside has a shop window on the road. */
+  function shopsAround(map: MapLibreMap): readonly Coordinate[] {
+    if (map.getSource(OWN_PLACES_SOURCE_ID) === undefined) return [];
+    const found = (map as unknown as { querySourceFeatures?(source: string, options: object): readonly { readonly properties?: Readonly<Record<string, unknown>> | null; readonly geometry: { readonly type: string; readonly coordinates?: unknown } }[] }).querySourceFeatures?.(OWN_PLACES_SOURCE_ID, { sourceLayer: "poi_label" }) ?? [];
+    return found.flatMap(({ properties, geometry }) => {
+      if (geometry.type !== "Point" || !SHOP_WINDOWS.has(String(properties?.["class"]))) return [];
+      const [lon, lat] = geometry.coordinates as [number, number];
+      return [{ lon, lat }];
+    });
+  }
   /** The basemap's layers put away for this ride. */
   let rideQuiet: readonly string[] = [];
   /** The flat layers this ride moved under the names, and where each lay. */
@@ -2373,6 +2387,7 @@ export async function createMapLibreHost(
     if (key === rideTreesRoute) return;
     rideTreesRoute = key;
     rideTrees.setRoutes(parts.map(({ geometry }) => geometry));
+    rideRoad = parts.flatMap(({ geometry }) => geometry);
   }
 
   function wetSky(): boolean {
@@ -2455,7 +2470,7 @@ export async function createMapLibreHost(
     if (sceneryApplied?.map !== map) { rideRepainted = new Map(); rideMoved = []; }
     sceneryApplied = { map, key };
     try {
-      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, ...RIDE_WATER_LAYER_IDS, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID, RIDE_SHADOWS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, ...RIDE_WATER_LAYER_IDS, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID, RIDE_WALLS_LAYER_ID, RIDE_SHADOWS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
       if (!(wanted && terrainOn) && rideRoofs !== null) {
         if (rideRoofSource !== null) rideRoofs.clear(map as unknown as RoofMap, rideRoofSource);
         rideRoofs = null;
@@ -2512,13 +2527,16 @@ export async function createMapLibreHost(
           if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) map.moveLayer(BUILDING_EXTRUSION_LAYER_ID, anchor);
           ridePitched = createRideRoofsLayer(look, rideRoofLight(basemapLook, lighting.tone));
           rideShade = createRideShadows(look, rideTrees, ridePitched);
-          for (const id of [RIDE_ROOFS_LAYER_ID, RIDE_SHADOWS_LAYER_ID]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+          rideWalls = createRideWalls(look, rideRoofLight(basemapLook, lighting.tone), basemapLook === "night", ridePitched, { shops: () => shopsAround(map), road: () => rideRoad });
+          for (const id of [RIDE_ROOFS_LAYER_ID, RIDE_WALLS_LAYER_ID, RIDE_SHADOWS_LAYER_ID]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
           map.addLayer(rideShade, map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined ? BUILDING_EXTRUSION_LAYER_ID : anchor);
+          map.addLayer(rideWalls, anchor);
           map.addLayer(ridePitched, anchor);
           map.addLayer(rideTrees, anchor);
         } else {
           rideTrees?.setLook(look);
           rideShade?.setLook(look);
+          rideWalls?.setLook(look, rideRoofLight(basemapLook, lighting.tone), basemapLook === "night");
           ridePitched?.setLook(look, rideRoofLight(basemapLook, lighting.tone));
         }
       }
