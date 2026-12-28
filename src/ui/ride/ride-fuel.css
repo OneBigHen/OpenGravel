@@ -51,3 +51,8 @@
   color: var(--og-ink-2);
   font-size: var(--og-text-caption);
 }
+
+/* A stop worth making is the quietest of the three: a gas warning or a break offer wins. */
+:has(> .og-ride-break, > .og-ride-fuel[data-tone="warn"]) > .og-ride-stop-ahead {
+  display: none;
+}
