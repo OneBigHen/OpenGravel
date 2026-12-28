@@ -7,11 +7,10 @@
 import type { LngLat } from "@/application/map-layers";
 import { projectAlong } from "@/application/map-layers/along";
 import { thinLine } from "@/application/discover/search-area";
-import { haversine } from "@/domain/geometry/analysis";
-import { boundingBoxOf, indexRoute, padBox } from "@/domain/geometry/line-index";
+import { boundingBoxOf, padBox } from "@/domain/geometry/line-index";
 import type { EvidenceValue } from "@/domain/evidence/types";
 import type { RoadAuthorityFailureCode, RoadAuthorityVerdict, RoadAuthorityWarningCode } from "./coordinator";
-import { NEAR_POINT_METERS, ON_ROAD_METERS } from "./match";
+import { riddenOf, sampled, SAMPLE_METERS, WORKED_METERS, type Sample } from "./ridden";
 import type { RoadAuthorityGeometry } from "./types";
 import type { Coordinate } from "@/domain/ride/types";
 
@@ -62,14 +61,6 @@ function mileOf(geometry: RoadAuthorityGeometry, line: readonly LngLat[]): numbe
   return met.length === 0 ? null : Math.min(...met.map(({ alongMeters }) => alongMeters)) / METERS_PER_MILE;
 }
 
-/** The ride is looked at this often along its length. */
-const SAMPLE_METERS = 15;
-/** A closed road is only crossed, not ridden, when the ride is on it for less. */
-const RIDDEN_METERS = 30;
-/** Road work under a bridge or across a junction is within reach for about 40 m of the ride, at most angles: that is not work on its road. */
-const WORKED_METERS = 60;
-/** Pieces of one closure this close together are one. */
-const JOIN_METERS = 60;
 /** Kept off the ends of a closed road, where it meets roads that are open. */
 const END_METERS = 40;
 const AVOID_EVERY_METERS = 200;
@@ -79,38 +70,6 @@ const MAX_AVOID_PER_BLOCK = 12;
 function squareAround(point: Coordinate, meters: number): readonly Coordinate[] {
   const { west, south, east, north } = padBox(boundingBoxOf([point]), meters);
   return [{ lon: west, lat: south }, { lon: east, lat: south }, { lon: east, lat: north }, { lon: west, lat: north }, { lon: west, lat: south }];
-}
-
-function sampled(route: readonly Coordinate[]): readonly Sample[] {
-  const out: { meters: number; point: Coordinate }[] = [];
-  let travelled = 0;
-  for (let index = 1; index < route.length; index += 1) {
-    const [start, end] = [route[index - 1]!, route[index]!];
-    const meters = haversine(start, end);
-    const steps = Math.max(1, Math.ceil(meters / SAMPLE_METERS));
-    for (let step = index === 1 ? 0 : 1; step <= steps; step += 1) {
-      const t = step / steps;
-      out.push({ meters: travelled + meters * t, point: { lon: start.lon + (end.lon - start.lon) * t, lat: start.lat + (end.lat - start.lat) * t } });
-    }
-    travelled += meters;
-  }
-  return out;
-}
-
-type Sample = { readonly meters: number; readonly point: Coordinate };
-
-/** Where the ride is on this road or at this spot, first to last. A road only crossed is not ridden. */
-function riddenOf(geometry: RoadAuthorityGeometry, samples: readonly Sample[], ridden = RIDDEN_METERS): readonly (readonly Sample[])[] {
-  const road = indexRoute(geometry.type === "point" ? [geometry.coordinate] : geometry.coordinates);
-  const within = geometry.type === "point" ? geometry.withinMeters ?? NEAR_POINT_METERS : ON_ROAD_METERS;
-  const runs: Sample[][] = [];
-  for (const sample of samples) {
-    if (!road.passesWithin(sample.point, within)) continue;
-    const run = runs.at(-1);
-    if (run === undefined || sample.meters - run.at(-1)!.meters > JOIN_METERS) runs.push([sample]);
-    else run.push(sample);
-  }
-  return geometry.type === "point" ? runs : runs.filter((run) => run.at(-1)!.meters - run[0]!.meters >= ridden);
 }
 
 /** The stretches of the ride on roads that can stop it. A ride that passes one twice has two. */

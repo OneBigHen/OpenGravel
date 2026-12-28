@@ -19,6 +19,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import { dedupeRecords } from "./dedupe";
 import { matchDesignated, matchRecord } from "./match";
 import { inSeason, roadAuthorityEffect } from "./policy";
+import { riddenOf, sampled, WORKED_METERS, type Sample } from "./ridden";
 import type { RoadAuthoritySource } from "./road-authority-source";
 import type { BoundingBox, RoadAuthorityGeometry, RoadAuthorityRecord, RoadAuthoritySnapshot, RoadAuthoritySourceInfo } from "./types";
 
@@ -214,6 +215,7 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
       let accessRidden = false;
       let accessUncertain = false;
       const seen = new Set<string>();
+      let along: readonly Sample[] | undefined;
       const roadOf = new WeakMap<object, string>();
       const designations = new Map(matchDesignated(route, designated).map((match, index) => [designated[index]!.record, match]));
       for (const record of records) {
@@ -227,6 +229,9 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
         }
         const effect = roadAuthorityEffect(record, recordAuthority, match, at);
         if (effect.effect === "none") continue;
+        // Work on a road the route only crosses is not work on the route.
+        if (effect.code === "road-work-on-route" && record.geometry.type === "line" && match.strength === "touches"
+          && riddenOf(record.geometry, along ??= sampled(geometry), WORKED_METERS).length === 0) continue;
         if (effect.effect === "reject") blockedRoads.push({ code: effect.code, geometry: record.geometry });
         // Every piece of the road, though the news about it is told once.
         places.push({ code: effect.code, message: effect.message, geometry: record.geometry });

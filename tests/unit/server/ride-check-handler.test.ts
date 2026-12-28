@@ -76,6 +76,13 @@ describe("a ready-made ride held against the road authorities", () => {
     expect(await work([job({ type: "line", coordinates: [at(-75.70, 40.09464), at(-75.68, 40.10536)] })])).toBeUndefined();
     expect(await work([job({ type: "line", coordinates: [at(-75.6903), at(-75.6897)] })])).toHaveLength(1);
     expect(await work([{}])).toBeUndefined();
+    // The report before the start leaves the crossing out too, and keeps the job on its road.
+    const told = async (records: readonly Partial<RoadAuthorityRecord>[]) => ((await (await ask([source("closures", records)])).json()) as LineCheck).notices.map(({ code }) => code);
+    const crossing: RoadAuthorityRecord["geometry"] = { type: "line", coordinates: [at(-75.70, 40.09464), at(-75.68, 40.10536)] };
+    expect(await told([job(crossing)])).toEqual([]);
+    expect(await told([job({ type: "line", coordinates: [at(-75.6903), at(-75.6897)] })])).toEqual(["road-work-on-route"]);
+    // A closure is still told, even on a road the ride only crosses.
+    expect(await told([{ geometry: crossing }])).toEqual(["road-closure-reported"]);
   });
 
   it("puts every stop in one short line", () => {
