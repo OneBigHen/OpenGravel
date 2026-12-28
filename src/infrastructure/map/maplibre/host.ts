@@ -204,6 +204,7 @@ import {
 import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } from "@/infrastructure/map/maplibre/ride-trees-layer";
 import { RIDE_ROOFS_LAYER_ID, createRideRoofsLayer, type RideRoofsLayer } from "./ride-roofs-layer";
 import { createRideRoofs, type RideRoofs, type RoofMap } from "./ride-roofs";
+import { NAMED_PLACES_LAYER_ID, namedPlaceImages, namedPlacesLayerSpec, placeSourceOf } from "./named-places";
 import { RIDE_SHADOWS_LAYER_ID, createRideShadows, type RideShadowsLayer } from "./ride-shadows-layer";
 import { releaseTilePhotos } from "./tile-photo-release";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
@@ -2375,6 +2376,30 @@ export async function createMapLibreHost(
     return latestScene?.wetSky === true;
   }
 
+  /** Which way the places are on this map now: beside a ride they stay under every road name. */
+  let placesShown: { readonly map: MapLibreMap; readonly key: string } | null = null;
+  /** Businesses and sights by name, in place of the basemap's own sparse grey ones. A hike has its own points. */
+  function syncNamedPlaces(map: MapLibreMap, riding: boolean): void {
+    const wanted = getActivityMode() !== "hike" && !drawingOfflineBasemap;
+    const key = `${wanted}|${riding}|${basemapLook}`;
+    if (placesShown?.map === map && placesShown.key === key && (map.getLayer(NAMED_PLACES_LAYER_ID) !== undefined) === wanted) return;
+    try {
+      const layers = map.getStyle?.()?.layers ?? [];
+      const places = placeSourceOf(layers);
+      const fonts = placeFontStack(map);
+      if (places === null || fonts === null) return;
+      if (map.getLayer(NAMED_PLACES_LAYER_ID) !== undefined) map.removeLayer(NAMED_PLACES_LAYER_ID);
+      if (wanted) {
+        for (const image of namedPlaceImages()) if (!map.hasImage(image.id)) map.addImage(image.id, image.data, image.options as PlacePillImage["options"]);
+        map.addLayer(namedPlacesLayerSpec(places.source, fonts, basemapLook, riding), riding ? belowOverlay(map, standingAnchor(layers)) : places.basemapLayer);
+      }
+      map.setLayoutProperty?.(places.basemapLayer, "visibility", wanted ? "none" : "visible");
+      placesShown = { map, key };
+    } catch {
+      // The basemap's own names stay as they were.
+    }
+  }
+
   function applyRideScenery(map: MapLibreMap, riding: boolean): void {
     if (process.env.NODE_ENV === "development") (window as unknown as Record<string, unknown>)["__ogmap"] = map;
     const wanted = riding && !drawingOfflineBasemap && !satelliteVisible
@@ -2703,6 +2728,7 @@ export async function createMapLibreHost(
     syncWindDrift(current.map, scene);
     applyTerrain(current.map);
     applyRideScenery(current.map, scene.mode === "ride");
+    syncNamedPlaces(current.map, scene.mode === "ride");
     clearTreesFromRoad(scene);
     armChangedSpanExpiry(current, scene.changedSpan ?? null);
     publishScene(scene);
@@ -3657,7 +3683,7 @@ export async function createMapLibreHost(
     }
   }
   const unsubscribeActivity = subscribeActivityMode(() => {
-    if (attempt?.styleReady) { applyHikeStyle(attempt.map); applyHikeRouteColors(attempt.map); applyTerrain(attempt.map); }
+    if (attempt?.styleReady) { applyHikeStyle(attempt.map); applyHikeRouteColors(attempt.map); applyTerrain(attempt.map); syncNamedPlaces(attempt.map, latestScene?.mode === "ride"); }
   });
 
   /** A style reset drops all renderer images, sources and layers; restore the same scene. */

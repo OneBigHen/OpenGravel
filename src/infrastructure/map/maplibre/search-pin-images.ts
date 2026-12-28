@@ -7,7 +7,7 @@ const SIZE = 96;
 const RATIO = 2;
 const SAMPLES = 3;
 type Point = readonly [number, number];
-type Segment = readonly [Point, Point];
+export type Segment = readonly [Point, Point];
 type Color = readonly [number, number, number];
 const INK: Color = [22, 29, 28];
 const PAPER: Color = [255, 253, 247];
@@ -19,7 +19,7 @@ export function searchLabelImageId(name: string): string { return `ogv-search-na
 /** The place name a label image id was made from (the inverse of searchLabelImageId). */
 export function searchLabelName(id: string): string { return id.slice("ogv-search-name:".length); }
 
-function stroke(x: number, y: number, segments: readonly Segment[], width = 1.5): boolean {
+export function stroke(x: number, y: number, segments: readonly Segment[], width = 1.5): boolean {
   return segments.some(([[ax, ay], [bx, by]]) => {
     const length = (bx - ax) ** 2 + (by - ay) ** 2;
     const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length));
@@ -27,7 +27,7 @@ function stroke(x: number, y: number, segments: readonly Segment[], width = 1.5)
   });
 }
 
-const PATHS: Record<Exclude<PlaceGlyph, "place">, readonly Segment[]> = {
+export const PATHS: Record<Exclude<PlaceGlyph, "place">, readonly Segment[]> = {
   gas: [
     [[-6, 7], [3, 7]], [[-5, 7], [-5, -7]], [[-5, -7], [2, -7]], [[2, -7], [2, 7]],
     [[-5, -1], [2, -1]], [[-3, -5], [0, -5]], [[4, -6], [7, -3]], [[7, -3], [7, 4]],
