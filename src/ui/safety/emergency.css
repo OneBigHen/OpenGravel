@@ -290,9 +290,7 @@
   color: var(--og-danger);
 }
 
-.og-emergency :is(li, p) a {
-  color: inherit;
-}
+.og-emergency :is(li, p) a { color: inherit; }
 
 .og-emergency__offline {
   margin: 0;
