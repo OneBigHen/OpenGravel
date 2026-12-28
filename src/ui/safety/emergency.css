@@ -170,6 +170,7 @@
   font: inherit;
   font-size: var(--og-text-meta);
   font-weight: 700;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -291,6 +292,10 @@
 
 .og-emergency__status[data-tone="error"] {
   color: var(--og-danger);
+}
+
+.og-emergency :is(li, p) a {
+  color: inherit;
 }
 
 .og-emergency__offline {

@@ -217,3 +217,24 @@ describe("EmergencyCard — access", () => {
     expect(screen.getByText("The point you pressed on the map.")).toBeInTheDocument();
   });
 });
+
+describe("EmergencyCard: where help is", () => {
+  it("names the nearest emergency rooms from the app's own list, asks nobody, and keeps 911 first", async () => {
+    const asked = vi.spyOn(globalThis, "fetch");
+    renderCard({ coordinate: { lat: 41.7, lon: -77.4 } });
+    const rooms = await screen.findByTestId("emergency-rooms");
+    expect(rooms).toHaveTextContent(/Nearest emergency room.*UPMC Wellsboro.*mi .*straight line.*ask 911 where to go/);
+    expect(screen.getByRole("link", { name: "Call UPMC Wellsboro" })).toHaveAttribute("href", expect.stringMatching(/^tel:\+1\d{10}$/));
+    expect(screen.getByTestId("emergency-call").compareDocumentPosition(rooms) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+
+  it("says when the list holds none nearby, and is silent with no position", async () => {
+    const far = renderCard({ coordinate: { lat: 0, lon: -30 } });
+    expect(await screen.findByTestId("emergency-rooms")).toHaveTextContent("No emergency room on our US list within 150 miles.");
+    far.unmount();
+    renderCard({ coordinate: null });
+    expect(screen.queryByTestId("emergency-rooms")).toBeNull();
+  });
+});
