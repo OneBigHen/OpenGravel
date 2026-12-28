@@ -1,0 +1,28 @@
+/* The ride map's far end dissolves into the hour's own air: what is miles off is not a wall of small names. */
+[data-ride-scenery] :is(.maplibregl-map, .maplibregl-canvas-container) { background-color: var(--og-ride-air); }
+[data-ride-scenery] .maplibregl-canvas {
+  --og-map-far-fade: linear-gradient(to bottom, rgb(0 0 0 / 0.2) 0, rgb(0 0 0 / 0.72) 10%, rgb(0 0 0 / 0.94) 18%, rgb(0 0 0) 26%);
+  background-color: transparent; -webkit-mask-image: var(--og-map-far-fade); mask-image: var(--og-map-far-fade);
+}
+/* Speed and its limit are one instrument: how fast, and how fast is allowed. */
+.og-ride__speeds[data-joined="true"] { gap: 0; padding: var(--og-space-1); border-radius: var(--og-radius-sheet); background: var(--og-surface); box-shadow: var(--og-shadow-float); }
+.og-ride__speeds[data-joined="true"] .og-ride__speed { width: 74px; height: 62px; border-radius: var(--og-radius-control); background: transparent; box-shadow: none; }
+.og-ride__speeds[data-joined="true"] .og-ride__speed strong { font-size: var(--og-ride-text-speed); letter-spacing: -0.02em; }
+.og-ride__speeds[data-joined="true"] .og-ride__speed[data-over="true"] { background: var(--og-danger); }
+.og-ride__speeds[data-joined="true"] .og-ride__limit { margin-left: var(--og-space-1); box-shadow: none; }
+/* A swipe along the readouts turns their page; the dots say which page this is. */
+.og-ride-metrics { position: relative; touch-action: pan-y; }
+.og-ride-metrics__pages { position: absolute; inset: auto 0 0; display: flex; justify-content: center; gap: var(--og-space-1); pointer-events: none; }
+.og-ride-metrics__pages i { width: 5px; height: 5px; border-radius: var(--og-radius-pill); background: var(--og-line); }
+.og-ride-metrics__pages i[data-on] { background: var(--og-ink); }
+/* Which arrow or bike stands for the rider. */
+.og-ride-marks { display: grid; gap: var(--og-space-2); padding: 0 var(--og-space-3); }
+.og-ride-marks__row { display: flex; gap: var(--og-space-2); overflow-x: auto; scrollbar-width: none; }
+.og-ride-marks__mark {
+  display: grid; flex: 0 0 auto; justify-items: center; gap: var(--og-space-1); min-width: 76px; padding: var(--og-space-2);
+  border: 2px solid transparent; border-radius: var(--og-radius-control); background: var(--og-surface-2); color: var(--og-ink);
+  font: inherit; font-size: var(--og-text-meta); cursor: pointer;
+}
+.og-ride-marks__mark[aria-checked="true"] { border-color: var(--og-ink); }
+.og-ride-marks__mark:focus-visible { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: 2px; }
+.og-ride-marks__mark svg { width: 56px; height: 56px; fill: var(--og-map-signal); }

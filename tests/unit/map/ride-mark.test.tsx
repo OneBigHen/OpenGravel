@@ -35,9 +35,9 @@ describe("what stands for the rider on the ride map", () => {
     Object.defineProperty(picture, "naturalWidth", { value: 384 });
     marker.place({ ...at, turn: 10 });
     expect(arrow.style.display).toBe("none");
-    expect(picture.style.transform).toBe("rotate(11.00deg)");
+    expect(picture.style.transform).toBe("rotate(11deg)");
     marker.place({ ...at, turn: 350 });
-    expect(picture.style.transform).toBe("rotate(-11.00deg)");
+    expect(picture.style.transform).toBe("rotate(-11deg)");
     marker.place({ ...at, turn: 120 });
     expect(picture.style.display).toBe("none");
     marker.place({ ...at, turn: 0, pitch: 0 });

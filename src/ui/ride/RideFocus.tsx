@@ -150,6 +150,7 @@ import { useNoSignalRide, type RidePackLookup } from "@/ui/ride/useNoSignalRide"
 import { RideNoSignalChip, RideNoSignalRows } from "@/ui/ride/RideNoSignal";
 import { RideMetricPicker } from "@/ui/ride/RideMetricPicker";
 import { RouteOutline } from "./RouteOutline";
+import "./ride-look.css";
 import { RideMarkPicker } from "@/ui/ride/RideMarkPicker";
 import { RideMetricStrip } from "@/ui/ride/RideMetricStrip";
 import { turnSize as turnSizeFor, type TurnSize } from "@/ui/ride/turn-size";

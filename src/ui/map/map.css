@@ -48,16 +48,6 @@
   mask-composite: intersect;
 }
 
-/* Riding: the far end of the tilted map dissolves into the hour's own air, so
-   what is near is crisp and what is miles off is not a wall of small names. */
-[data-ride-scenery] :is(.maplibregl-map, .maplibregl-canvas-container) { background-color: var(--og-ride-air); }
-[data-ride-scenery] .maplibregl-canvas {
-  --og-map-far-fade: linear-gradient(to bottom, rgb(0 0 0 / 0.2) 0, rgb(0 0 0 / 0.72) 10%, rgb(0 0 0 / 0.94) 18%, rgb(0 0 0) 26%);
-  background-color: transparent;
-  -webkit-mask-image: var(--og-map-far-fade);
-  mask-image: var(--og-map-far-fade);
-}
-
 .og-map canvas:focus {
   outline: none;
 }

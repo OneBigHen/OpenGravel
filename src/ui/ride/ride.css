@@ -405,10 +405,7 @@
 
 /* Three readouts the rider can choose. */
 .og-ride-metrics {
-  position: relative;
   display: grid;
-  /* A swipe along it turns the page of readouts. */
-  touch-action: pan-y;
   flex: 1 1 auto;
   /* OG-20: the count follows the slots that are visible (three, or two before the
      first GPS fix), so a hidden speed slot never leaves an empty third. */
@@ -435,18 +432,6 @@
   font: inherit;
   cursor: pointer;
 }
-
-.og-ride-metrics__pages {
-  position: absolute;
-  inset: auto 0 0;
-  display: flex;
-  justify-content: center;
-  gap: var(--og-space-1);
-  pointer-events: none;
-}
-
-.og-ride-metrics__pages i { width: 5px; height: 5px; border-radius: 50%; background: var(--og-line); }
-.og-ride-metrics__pages i[data-on] { background: var(--og-ink); }
 
 .og-ride-metrics__slot + .og-ride-metrics__slot::before {
   content: "";
@@ -613,27 +598,6 @@
 :root[data-theme="night"] .og-ride__limit {
   background: var(--og-ink); border-color: var(--og-map-canvas); color: var(--og-map-canvas);
 }
-
-/* Speed and its limit are one instrument: how fast, and how fast is allowed. */
-.og-ride__speeds[data-joined="true"] {
-  gap: 0;
-  padding: 5px;
-  border-radius: var(--og-radius-sheet);
-  background: var(--og-surface);
-  box-shadow: var(--og-shadow-float);
-}
-
-.og-ride__speeds[data-joined="true"] .og-ride__speed {
-  width: 74px;
-  height: 62px;
-  border-radius: var(--og-radius-control);
-  background: transparent;
-  box-shadow: none;
-}
-
-.og-ride__speeds[data-joined="true"] .og-ride__speed strong { font-size: var(--og-ride-text-speed); letter-spacing: -0.02em; }
-.og-ride__speeds[data-joined="true"] .og-ride__speed[data-over="true"] { background: var(--og-danger); }
-.og-ride__speeds[data-joined="true"] .og-ride__limit { margin-left: 5px; box-shadow: none; }
 
 .og-ride__float-end {
   display: flex;
@@ -1264,28 +1228,6 @@
   outline: 2px solid var(--og-primary);
   outline-offset: 2px;
 }
-.og-ride-marks { display: grid; gap: var(--og-space-2); padding: 0 var(--og-space-3); }
-
-.og-ride-marks__row { display: flex; gap: var(--og-space-2); overflow-x: auto; scrollbar-width: none; }
-
-.og-ride-marks__mark {
-  display: grid;
-  flex: 0 0 auto;
-  justify-items: center;
-  gap: var(--og-space-1);
-  min-width: 76px;
-  padding: var(--og-space-2);
-  border: 2px solid transparent;
-  border-radius: var(--og-radius-control);
-  background: var(--og-surface-2);
-  color: var(--og-ink);
-  font: inherit;
-  font-size: var(--og-text-meta);
-}
-
-.og-ride-marks__mark[aria-checked="true"] { border-color: var(--og-ink); }
-.og-ride-marks__mark svg { width: 56px; height: 56px; fill: var(--og-map-signal); }
-
 .og-ride__switch-rows {
   display: flex;
   flex-direction: column;
