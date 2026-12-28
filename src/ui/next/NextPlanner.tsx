@@ -67,6 +67,7 @@ import { askAgain, askLabel, askOf, firstAsk, isBlank, isOwn, roadEnds, useRideA
 import { aroundExtent, OPENING_EXTENT, useOpeningRides } from "@/ui/next/useOpeningRides";
 import { neverWarning, type SavedRoadsAsk } from "@/ui/next/RoadMarks";
 import { PassingNote } from "@/ui/next/PassingNote";
+import { useDestinationLink, useIncomingDestination } from "@/ui/next/useDestinationLink";
 import { StartButton } from "@/ui/next/StartButton";
 import { capital, useRoadMarks } from "@/ui/next/useRoadMarks";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
@@ -226,10 +227,11 @@ export function NextPlanner({
 
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
+  const [incoming, setIncoming] = useIncomingDestination();
   const { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, dropBack, close, replaced, offRoad, rideWithout, otherWay, locating, asking: setting, failure, tooFar } = useRideAsk({
-    document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring, leftBehind: longAway && restoreStatus.state === "restored" && restoreStatus.asked !== true,
+    document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring, leftBehind: incoming === null && longAway && restoreStatus.state === "restored" && restoreStatus.asked !== true,
     // A ride brought back from last time is planned as it was, not asked for again.
-    idle: !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
+    idle: incoming === null && !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
   });
 
   // "Home after dark" is arithmetic, so every card can say it before any forecast lands.
@@ -266,6 +268,17 @@ export function NextPlanner({
   const fit = fits[chosen] ?? null;
   const sunsetFor = useCallback((leaveAt: string | null): string | null => (start === null ? null : sunsetOnDepartureDay(start, leaveAt ?? new Date().toISOString())?.sunset ?? null), [start]);
   const [goingTo, setGoingTo] = useState<PlaceMatch | null>(null);
+  const linked = useDestinationLink({
+    incoming, setIncoming, settled: !restoring, riding,
+    restoring: () => rideDocumentStore.getState().restoreStatus.state === "loading",
+    hasPlan: () => { const now = rideDocumentStore.getState().document; return !isBlank(now) || now.title !== null; },
+    go: async ({ coordinate, name }) => {
+      const place = { id: `link:${coordinate.lat},${coordinate.lon}`, label: name, name, context: "", coordinate, provider: "map" as const };
+      setLevel("low");
+      setGoingTo(place);
+      await goTo(place);
+    },
+  });
   const shut = loop ? null : shutOnArrival(goingTo, document.intent.finish?.coordinate ?? null, leavesMs, ride?.card.durationSeconds === undefined ? undefined : ride.card.durationSeconds + standing);
   const warningFor = (seconds: number | undefined): string | null => {
     const late = leaving === null ? null : minutesAfterDark(sunset, Date.parse(leaving), seconds);
@@ -576,7 +589,8 @@ export function NextPlanner({
         <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
       </header>
       {/* The open ride's own Resume stands on its card; with no card (no signal, nothing planned) this is the way back. */}
-      {rideMarks.told !== null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{rideMarks.told.text}</span>{rideMarks.told.undo === null ? null : <button type="button" onClick={rideMarks.told.undo}>Undo</button>}</div>
+      {linked.offer !== null ? <PassingNote key="linked" role="status" data-testid="next-linked" onGone={linked.dismiss}><button type="button" className="og-next__back" onClick={linked.accept}><span>Ride there: {linked.offer.name}</span></button></PassingNote>
+        : rideMarks.told !== null ? <div className="og-next__resume og-next__said" role="status" data-testid="next-road-told"><span>{rideMarks.told.text}</span>{rideMarks.told.undo === null ? null : <button type="button" onClick={rideMarks.told.undo}>Undo</button>}</div>
         : rideOpen && (!rideStart.resuming || (ride === undefined && !restoring)) ? <Link className="og-next__resume" href="/ride" data-testid="next-resume">You have a ride open. Go back to it</Link>
         : offRoad !== null ? <PassingNote key={`off:${offRoad}`} role="status" data-testid="next-road-told" waiting={waiting} onGone={dropBack}><span>{waiting ? `Finding rides without ${offRoad}` : !stillOn ? `${capital(offRoad)} is off your rides` : `Some of ${offRoad} is still on this ride`}</span><button type="button" onClick={() => { setLevel("low"); goBack(); }}>Undo</button></PassingNote>
         : replaced !== null && !waiting ? <PassingNote key={`back:${document.revision}`} onGone={dropBack}><button type="button" className="og-next__back" data-testid="next-go-back" onClick={() => { setLevel("low"); goBack(); }}><span>Go back to {replaced}</span></button></PassingNote> : null}

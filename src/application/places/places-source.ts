@@ -10,19 +10,26 @@
 
 import type { Coordinate } from "@/domain/ride/types";
 
-import type { PlaceExtent, PlaceQuery, PlacesResult } from "./types";
+import type { PlaceExtent, PlaceQuery, PlacesResult, RideAheadRequest, RideAheadResult } from "./types";
 
 export interface PlacesAlongRequest {
   /** The route line in travel order. Adapters may thin it; they never reorder it. */
   readonly line: readonly Coordinate[];
   /** Corridor half-width in miles (0 < buffer ≤ 10). */
   readonly bufferMiles: number;
+  /** With a riding time, each place is judged for the minute the rider gets there. */
+  readonly departAt?: string;
+  readonly durationMinutes?: number;
+  /** Leave errands and notices out before the provider applies its limit. */
+  readonly picks?: boolean;
 }
 
 export interface PlacesSource {
   readonly id: string;
   inExtent(extent: PlaceExtent, query: PlaceQuery, signal?: AbortSignal): Promise<PlacesResult>;
   alongRoute(request: PlacesAlongRequest, query: PlaceQuery, signal?: AbortSignal): Promise<PlacesResult>;
+  /** The few stops worth it ahead of a rider; server adapter only. */
+  rideAhead?(request: RideAheadRequest, signal?: AbortSignal): Promise<RideAheadResult>;
 }
 
 /** Largest viewport side, in degrees, a single request may cover (provider contract). */

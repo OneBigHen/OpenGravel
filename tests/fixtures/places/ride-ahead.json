@@ -1,0 +1,259 @@
+{
+ "type": "FeatureCollection",
+ "meta": {
+  "contract": "1.0",
+  "count": 8,
+  "generated_at": "2026-12-28T05:18:31.267976+00:00",
+  "attribution": "Things to do — Philly suburbs (events.henning.rodeo)",
+  "kinds": [
+   "event",
+   "happy_hour",
+   "brewery",
+   "sight"
+  ],
+  "considered": 73,
+  "filling": true,
+  "events_area": "asked",
+  "ask_again": {
+   "after_mi": 5,
+   "after_s": 45
+  }
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "id": "ev:3c6062ddebabf12788bec7cf98af448ad6cc69dd",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -75.1304588,
+     40.3100446
+    ]
+   },
+   "properties": {
+    "kind": "event",
+    "category": "market",
+    "categories": [
+     "market"
+    ],
+    "name": "Winter Doylestown Farmers Market",
+    "label": "Sat 10 AM",
+    "status": "upcoming",
+    "event_status": "active",
+    "change": null,
+    "change_label": "",
+    "start_utc": "2027-01-02T15:00:00+00:00",
+    "end_utc": "2027-01-02T18:00:00+00:00",
+    "all_day": false,
+    "venue": "Central Bucks Senior Center",
+    "address": "700 Shady Retreat Rd",
+    "city": "Doylestown",
+    "geo_precision": null,
+    "is_free": true,
+    "image": "https://buckscountyparent.com/wp-content/uploads/2026/12/Doylestown-Farmers-Market-Logo-e1797360039154.jpeg",
+    "popular": false,
+    "distance_mi": 9.1,
+    "url": "https://events.henning.rodeo/e/3c6062ddebabf12788bec7cf98af448ad6cc69dd",
+    "timezone": "America/New_York",
+    "motorcycle_specific": null,
+    "tags": [],
+    "pick": {
+     "kind": "market",
+     "score": 0.7361,
+     "chore": false,
+     "outdoor": false,
+     "unsure": false,
+     "lead": true,
+     "why": []
+    },
+    "ahead_mi": 11.4,
+    "eta_min": 19,
+    "arrive_at": "2027-01-02T16:19:28.069824+00:00",
+    "on_arrival": {
+     "state": "on",
+     "text": "On until 1 PM"
+    },
+    "stop_score": 0.87
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "si:wiki:5941718",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -75.1265,
+     40.3085
+    ]
+   },
+   "properties": {
+    "kind": "sight",
+    "category": "museum",
+    "name": "James A. Michener Art Museum",
+    "label": "Museum",
+    "status": "day",
+    "description": "Museum in Doylestown, Pennsylvania",
+    "hours": "We-Sa 10:00-17:00; Su 12:00-17:00; Nov Th[4] off; Dec 24 10:00-15:00; Dec 25 off; Dec 31 10:00-15:00; Jan 01 off",
+    "hours_checked": "2026-12-27",
+    "hours_until": null,
+    "fame": 0.21,
+    "city": "Doylestown",
+    "address": "",
+    "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f4/Michener_Museum_Dtown.JPG/960px-Michener_Museum_Dtown.JPG?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+    "image_source_url": "https://en.wikipedia.org/wiki/James_A._Michener_Art_Museum",
+    "url": "https://events.henning.rodeo/?loc=40.3085%2C-75.1265&place=James+A.+Michener+Art+Museum",
+    "source_label": "Wikipedia",
+    "timezone": "America/New_York",
+    "popular": false,
+    "distance_mi": 9.0,
+    "ahead_mi": 11.2,
+    "eta_min": 19,
+    "arrive_at": "2027-01-02T16:19:10.793523+00:00",
+    "on_arrival": {
+     "state": "open",
+     "text": "Open until 5 PM"
+    },
+    "stop_score": 0.568
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "ev:e89965287124f94a94fb5557801e17aa02836417",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -75.0474,
+     40.1814
+    ]
+   },
+   "properties": {
+    "kind": "event",
+    "category": "nightlife",
+    "categories": [
+     "nightlife"
+    ],
+    "name": "Modern Board Games for Adults",
+    "label": "Sat 11 AM",
+    "status": "upcoming",
+    "event_status": "active",
+    "change": null,
+    "change_label": "",
+    "start_utc": "2027-01-02T16:00:00+00:00",
+    "end_utc": "2027-01-02T20:00:00+00:00",
+    "all_day": false,
+    "venue": "Free Library of Southampton Township · Small Meeting Room",
+    "address": "947 Street Rd",
+    "city": "Southampton",
+    "geo_precision": null,
+    "is_free": true,
+    "image": "https://d68g328n4ug0e.cloudfront.net/data/feat_img/3354/3891/1759780268.png",
+    "popular": false,
+    "distance_mi": 3.0,
+    "url": "https://events.henning.rodeo/e/e89965287124f94a94fb5557801e17aa02836417",
+    "timezone": "America/New_York",
+    "motorcycle_specific": null,
+    "tags": [],
+    "pick": {
+     "kind": "games",
+     "score": 0.4874,
+     "chore": false,
+     "outdoor": false,
+     "unsure": false,
+     "lead": true,
+     "why": [
+      "Free"
+     ]
+    },
+    "ahead_mi": 3.8,
+    "eta_min": 7,
+    "arrive_at": "2027-01-02T16:06:31.132825+00:00",
+    "on_arrival": {
+     "state": "on",
+     "text": "On until 3 PM"
+    },
+    "stop_score": 0.567
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "hh:ChIJu9HtBk5WwYkRIf2BbNy9vA8",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -74.8341727,
+     40.247602199999996
+    ]
+   },
+   "properties": {
+    "kind": "happy_hour",
+    "category": "Italian Restaurant",
+    "name": "Revere Restaurant",
+    "label": "12 PM–6 PM",
+    "status": "later",
+    "starts": "12 PM",
+    "ends": "6 PM",
+    "minutes_left": null,
+    "minutes_until": 702,
+    "schedule": "Mon–Thu 12–6 PM · Fri–Sat 12–3 PM",
+    "specials": [],
+    "address": "802 River Rd, Ewing Township, NJ 08628, USA",
+    "city": "Ewing Township",
+    "rating": 4.6,
+    "rating_count": 1059,
+    "price": "moderate",
+    "dog": false,
+    "patio": true,
+    "confirmed": false,
+    "popular": false,
+    "distance_mi": 15.0,
+    "url": "https://events.henning.rodeo/happy/ChIJu9HtBk5WwYkRIf2BbNy9vA8",
+    "maps_url": "https://maps.google.com/?cid=1133989960601435425&g_mp=Cidnb29nbGUubWFwcy5wbGFjZXMudjEuUGxhY2VzLlNlYXJjaFRleHQQAhgEIAA",
+    "phone": "(609) 882-6365",
+    "image": null,
+    "logo": null,
+    "checked_at": "2026-12-21T02:13:40.097833+00:00",
+    "timezone": "America/New_York",
+    "ahead_mi": 18.8,
+    "eta_min": 32,
+    "arrive_at": "2027-01-02T16:32:12.884788+00:00",
+    "on_arrival": {
+     "state": "soon",
+     "text": "Happy hour from 12 PM"
+    },
+    "stop_score": 0.558
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "br:test",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -75.2,
+     40.3
+    ]
+   },
+   "properties": {
+    "kind": "brewery",
+    "category": "brewery",
+    "name": "Sample Brewing",
+    "label": "Brewery",
+    "status": "day",
+    "address": "1 Main St",
+    "city": "Sample",
+    "url": "https://events.henning.rodeo/",
+    "timezone": "America/New_York",
+    "rating": 4.5,
+    "rating_count": 120,
+    "distance_mi": 5,
+    "ahead_mi": 6,
+    "eta_min": 10,
+    "arrive_at": "2027-01-02T16:10:00+00:00",
+    "on_arrival": {
+     "state": "unknown",
+     "text": "Hours not known"
+    }
+   }
+  }
+ ]
+}

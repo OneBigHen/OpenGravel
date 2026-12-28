@@ -144,6 +144,9 @@ function turnInBend(bend: { readonly startMeters: number; readonly endMeters: nu
 import { RideInterestCard } from "@/ui/ride/RideInterestCard";
 import { RideInterestPanel } from "@/ui/ride/RideInterestPanel";
 import { RideBreakLine, createBreakMemory, rideMovingMinutes } from "@/ui/ride/RideBreakLine";
+import { worthTheMap } from "@/application/ride-session/stops-ahead";
+import { RideStopAheadCard, RideStopAheadLine } from "@/ui/ride/RideStopAheadLine";
+import { createStopAheadMemory, useStopAhead } from "@/ui/ride/useStopAhead";
 import { useKeptRoad, type KeptRoadReader } from "@/ui/ride/useKeptRoad";
 import { useRideInterest } from "@/ui/ride/useRideInterest";
 import { useNoSignalRide, type RidePackLookup } from "@/ui/ride/useNoSignalRide";
@@ -458,6 +461,7 @@ export function RideFocus({
   );
   const rootRef = useRef<HTMLElement | null>(null);
   const [breakMemory] = useState(createBreakMemory);
+  const [stopAheadMemory] = useState(createStopAheadMemory);
   const mapSlotRef = useRef<HTMLDivElement | null>(null);
   const topRef = useRef<HTMLElement | null>(null);
   const railRef = useRef<HTMLDivElement | null>(null);
@@ -768,6 +772,21 @@ export function RideFocus({
     position: navigation?.position.coordinate ?? null,
     alongMeters,
     keptStops: noSignalRide.stored?.stops,
+  });
+  // Cool stuff ahead: one answer for the card on the map and the row in the menu.
+  const remainingSeconds = viewModel?.secondary.remainingDurationSeconds ?? null;
+  const stopAhead = useStopAhead({
+    memory: stopAheadMemory,
+    active: terminal === null,
+    position: navigation?.position.coordinate ?? null,
+    fixFresh: navigation?.position.quality === "fresh-good" || navigation?.position.quality === "fresh-poor",
+    headingDegrees: navigation?.position.headingDegrees ?? null,
+    // The pace of the ride still to come, never the speed this second.
+    averageMph: guidedRouteId === null || remainingMeters === null || remainingSeconds === null || remainingSeconds <= 0 ? null
+      : (remainingMeters / METERS_PER_MILE) / (remainingSeconds / 3_600),
+    route: guidedRouteId === null || availableRouteLine.length < 2 ? null : availableRouteLine,
+    alongMeters,
+    noSignal: noSignalRide.noSignal,
   });
   const voice = useRideVoice({
     listen: terminal === null ? listen : undefined,
@@ -1295,6 +1314,15 @@ export function RideFocus({
   const turnWordsHidden = guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
     (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn" && guidance.maneuver.glyph !== "continue"));
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
+  // A turn close by, a reroute, road news: each matters more than a nice stop.
+  const stopHeld = (guidance.kind === "maneuver" && nextTurnSize === "large") || guidance.kind === "suspended"
+    || farFromStart !== null || rerouteBusy || toast !== null || roadNews !== null || roadAhead.shut !== null
+    // Water across the road or a storm: no time to sell a nice stop.
+    || comingHour.some(({ kind, tone }) => kind === "water" || tone === "danger");
+  const openStopRow = (): void => {
+    openSheet();
+    window.setTimeout(() => document.querySelector('[data-testid="ride-stop-ahead"]')?.scrollIntoView?.({ block: "center" }), 80);
+  };
   const headBackText = headBack === null || headBack.side === null ? "Off your route" : whereText("Route", headBack.side);
 
   /*
@@ -1692,6 +1720,8 @@ export function RideFocus({
         ) : roadNews !== null && onRoute && !sheetVisible && terminal === null && alert === null ? (
           <RoadNewsCard news={roadNews} busy={rerouteBusy} onRideOn={rideOn}
             onTake={(way): void => { void store.getState().takeWayOff(way); }} />
+        ) : stopAhead.shown !== null && worthTheMap(stopAhead.shown.stop) && !stopHeld && !sheetVisible && terminal === null && alert === null && !saveTroubleLasts ? (
+          <RideStopAheadCard shown={stopAhead.shown} memory={stopAheadMemory} onOpen={openStopRow} />
         ) : null}
       </header>
 
@@ -2349,6 +2379,20 @@ export function RideFocus({
             remainingMiles={viewModel?.secondary.remainingDistanceMeters == null ? null : viewModel.secondary.remainingDistanceMeters / METERS_PER_MILE}
             busy={rerouteBusy}
             onAddStop={!rerouteAvailable || navigation?.activity !== "guided" ? undefined : (coordinate, name): void => { void store.getState().reroute({ coordinate, label: name }); }}
+          />
+        )}
+
+        {terminal !== null ? null : (
+          <RideStopAheadLine
+            shown={stopAhead.shown}
+            held={stopHeld}
+            busy={rerouteBusy}
+            onRetire={stopAhead.retire}
+            addLabel={guidedRouteId === null ? "Go there" : "Add stop"}
+            onAddStop={navigation?.activity === "free"
+              ? (coordinate, name): void => { void store.getState().navigateTo({ coordinate, label: name }); }
+              : !rerouteAvailable || navigation?.activity !== "guided" ? undefined
+                : (coordinate, name): void => { void store.getState().reroute({ coordinate, label: name }); }}
           />
         )}
 

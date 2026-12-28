@@ -1,7 +1,7 @@
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 import type { InterestingPlace } from "./types";
-import type { NearbyPlace } from "@/application/places/types";
+import type { ArrivalState, NearbyPlace, OnArrival } from "@/application/places/types";
 
 export type RiderOpportunityKind = "event" | "happy-hour" | "place";
 
@@ -136,6 +136,16 @@ function timingScore(opportunity: Pick<RiderOpportunity, "timingFit" | "estimate
   return -0.8;
 }
 
+const ARRIVAL_FIT: Readonly<Record<ArrivalState, "fits" | "wait" | "misses" | "unknown">> = {
+  on: "fits", open: "fits", ending: "fits", soon: "wait", later: "wait",
+  over: "misses", closed: "misses", dark: "misses", unknown: "unknown",
+};
+
+/** Unknown hours are never worded as open. */
+function arrivalWords(arrival: OnArrival): string {
+  return arrival.state === "unknown" && /\bopen\b/i.test(arrival.text) ? "Hours not known" : arrival.text;
+}
+
 function routeCost(detourMinutes: number | null, offRouteMeters: number | null): number {
   if (detourMinutes !== null) {
     if (detourMinutes <= 3) return 0.75;
@@ -227,22 +237,28 @@ export function opportunityFromNearbyPlace(
 ): RiderOpportunity {
   const distanceMeters = context.center === undefined ? null : Math.round(haversine(context.center, place.coordinate));
   const offRouteMeters = place.offRouteMiles === null ? null : Math.round(place.offRouteMiles * 1609.344);
-  const estimatedArrivalAt = context.routeAware ? routeArrival(place.routeMile, context) : null;
-  const fit = context.routeAware
-    ? timingFit(place.startUtc ?? null, place.endUtc ?? null, estimatedArrivalAt)
-    : "unknown" as const;
+  // The provider's own arrival judgement knows hours this list does not; it wins.
+  const judged = context.routeAware ? place.onArrival : undefined;
+  const providerArrival = judged === undefined ? undefined : place.arriveAt;
+  const estimatedArrivalAt = context.routeAware ? providerArrival ?? routeArrival(place.routeMile, context) : null;
+  const fit = !context.routeAware
+    ? "unknown" as const
+    : judged === undefined
+      ? timingFit(place.startUtc ?? null, place.endUtc ?? null, estimatedArrivalAt)
+      : ARRIVAL_FIT[judged.state];
   // Provider-supplied route offsets are more useful than inventing a drive time.
   const detourMinutes = offRouteMeters === null ? null : Math.max(1, Math.round((2 * offRouteMeters) / (40_000 / 3_600) / 60));
   const base = {
     id: `place:${place.id}`,
-    kind: place.kind === "event" ? "event" as const : "happy-hour" as const,
+    kind: place.kind === "event" ? "event" as const
+      : place.kind === "brewery" || place.kind === "sight" ? "place" as const : "happy-hour" as const,
     name: place.name,
-    category: place.category,
+    category: place.kind === "brewery" ? "brewery" : place.category,
     coordinate: place.coordinate,
     // An event says where it is; a happy hour says what is on.
     description: place.kind === "event"
       ? [place.venue, place.city].filter((part) => typeof part === "string" && part.length > 0).join(", ") || place.label || null
-      : place.specials[0] ?? place.schedule ?? place.label ?? null,
+      : place.specials[0] ?? place.schedule ?? (place.label || null),
     ...(place.imageUrl == null ? {} : { imageUrl: place.imageUrl }),
     startsAt: place.startUtc ?? null,
     endsAt: place.endUtc ?? null,
@@ -262,13 +278,15 @@ export function opportunityFromNearbyPlace(
   return {
     ...base,
     score,
-    reason: reasonFor({
-      motorcycleSpecific: base.motorcycleSpecific,
-      routeAware: context.routeAware,
-      detourMinutes,
-      startsAt: base.startsAt,
-      now: Date.parse(context.now),
-    }),
+    reason: judged !== undefined
+      ? base.motorcycleSpecific ? `Motorcycle event · ${arrivalWords(judged)}` : arrivalWords(judged)
+      : reasonFor({
+        motorcycleSpecific: base.motorcycleSpecific,
+        routeAware: context.routeAware,
+        detourMinutes,
+        startsAt: base.startsAt,
+        now: Date.parse(context.now),
+      }),
   };
 }
 

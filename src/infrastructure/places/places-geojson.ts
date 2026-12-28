@@ -7,7 +7,15 @@
  * (which keep `contract: "1.0"`) cannot break us.
  */
 
-import { asPlaceId, type NearbyPlace, type PlaceKind, type PlaceStatus } from "@/application/places";
+import {
+  asPlaceId,
+  type ArrivalState,
+  type NearbyPlace,
+  type OnArrival,
+  type PlaceKind,
+  type PlacePick,
+  type PlaceStatus,
+} from "@/application/places";
 
 export const PLACES_CONTRACT = "1.0";
 
@@ -28,7 +36,7 @@ export interface ParsedPlacesCollection {
 
 type Json = Record<string, unknown>;
 
-const KINDS: readonly PlaceKind[] = ["happy_hour", "event", "venue"];
+const KINDS: readonly PlaceKind[] = ["happy_hour", "event", "venue", "brewery", "sight"];
 const STATUSES: readonly PlaceStatus[] = ["now", "later", "done", "day", "upcoming"];
 
 function record(value: unknown): value is Json {
@@ -64,6 +72,36 @@ function httpsUrl(value: unknown): string | null {
   }
 }
 
+const ARRIVAL_STATES: readonly ArrivalState[] = ["on", "open", "soon", "later", "ending", "over", "closed", "dark", "unknown"];
+const DEFAULT_CATEGORY: Readonly<Record<PlaceKind, string>> = {
+  happy_hour: "Bar", event: "Event", venue: "Place", brewery: "Brewery", sight: "Place",
+};
+
+/** `undefined` when not sent; `null` when sent and unreadable. */
+function parsePick(value: unknown): PlacePick | null | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!record(value)) return null;
+  const score = finite(value["score"]);
+  const chore = flag(value["chore"]);
+  if (score === null || score < 0 || score > 1 || chore === null) return null;
+  return {
+    score,
+    chore,
+    kind: text(value["kind"]),
+    lead: value["lead"] === true,
+    outdoor: value["outdoor"] === true,
+    why: Array.isArray(value["why"]) ? value["why"].filter((why): why is string => typeof why === "string") : [],
+  };
+}
+
+function parseArrival(value: unknown): OnArrival | null | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!record(value)) return null;
+  const state = value["state"] as ArrivalState;
+  const words = text(value["text"]);
+  return ARRIVAL_STATES.includes(state) && words !== "" ? { state, text: words } : null;
+}
+
 export function parsePlaceFeature(feature: unknown): NearbyPlace | null {
   if (!record(feature) || feature["type"] !== "Feature") return null;
   const id = text(feature["id"]);
@@ -77,13 +115,21 @@ export function parsePlaceFeature(feature: unknown): NearbyPlace | null {
   if (lon === null || lat === null || lon < -180 || lon > 180 || lat < -90 || lat > 90) return null;
   const kind = props["kind"];
   if (!KINDS.includes(kind as PlaceKind)) return null;
-  const status = props["status"] ?? (kind === "venue" ? "day" : null);
+  const status = props["status"] ?? (kind === "venue" || kind === "brewery" || kind === "sight" ? "day" : null);
   if (!STATUSES.includes(status as PlaceStatus)) return null;
   const name = text(props["name"]);
   const url = httpsUrl(props["url"]);
   if (name === "" || url === null) return null;
+  const pick = parsePick(props["pick"]);
+  const onArrival = parseArrival(props["on_arrival"]);
+  // A judgement we cannot read is not one we may half-use.
+  if (pick === null || onArrival === null) return null;
   const rating = finite(props["rating"]);
-  const reviewCount = finite(props["review_count"]);
+  const reviewCount = finite(props["review_count"]) ?? finite(props["rating_count"]);
+  const arriveAt = optionalText(props["arrive_at"]);
+  const etaMinutes = finite(props["eta_min"]);
+  const aheadMiles = finite(props["ahead_mi"]);
+  const detourMinutes = finite(props["detour_min"]);
   const specials = Array.isArray(props["specials"])
     ? props["specials"].filter((s): s is string => typeof s === "string" && s.trim() !== "").slice(0, 5)
     : [];
@@ -92,7 +138,7 @@ export function parsePlaceFeature(feature: unknown): NearbyPlace | null {
     kind: kind as PlaceKind,
     name,
     coordinate: { lon, lat },
-    category: text(props["category"], kind === "event" ? "Event" : kind === "venue" ? "Place" : "Bar"),
+    category: text(props["category"], DEFAULT_CATEGORY[kind as PlaceKind]),
     label: text(props["label"]),
     status: status as PlaceStatus,
     city: text(props["city"]),
@@ -124,6 +170,14 @@ export function parsePlaceFeature(feature: unknown): NearbyPlace | null {
             .map((value) => value.trim().toLowerCase()))].slice(0, 12),
         }
       : {}),
+    ...(pick === undefined ? {} : { pick }),
+    ...(onArrival === undefined ? {} : { onArrival }),
+    ...(arriveAt === null || !Number.isFinite(Date.parse(arriveAt)) ? {} : { arriveAt }),
+    ...(etaMinutes === null || etaMinutes < 0 ? {} : { etaMinutes }),
+    ...(aheadMiles === null || aheadMiles < 0 ? {} : { aheadMiles }),
+    ...(detourMinutes === null || detourMinutes < 0 ? {} : { detourMinutes }),
+    ...(optionalText(props["hours"]) === null ? {} : { hours: text(props["hours"]) }),
+    ...(httpsUrl(props["image_source_url"]) === null ? {} : { imageSourceUrl: httpsUrl(props["image_source_url"])! }),
     url,
     mapsUrl: httpsUrl(props["maps_url"]),
     offRouteMiles: finite(props["off_route_mi"]),
