@@ -181,6 +181,7 @@ import {
   RIDE_RELIEF_LAYER_ID,
   RIDE_RELIEF_SOURCE_ID,
   rideBuildingPaint,
+  rideRoofLight,
   rideLandPaint,
   rideLaterPaint,
   rideLight,
@@ -197,6 +198,7 @@ import {
   rideSky,
 } from "@/infrastructure/map/maplibre/ride-scenery";
 import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } from "@/infrastructure/map/maplibre/ride-trees-layer";
+import { RIDE_ROOFS_LAYER_ID, createRideRoofsLayer, type RideRoofsLayer } from "./ride-roofs-layer";
 import { createRideRoofs, type RideRoofs, type RoofMap } from "./ride-roofs";
 import { releaseTilePhotos } from "./tile-photo-release";
 import { declutterTargets, gasOnlyFilter } from "@/infrastructure/map/maplibre/ride-declutter";
@@ -2344,6 +2346,7 @@ export async function createMapLibreHost(
   let rideTreesRoute = "";
   let rideRoofs: RideRoofs | null = null;
   let rideRoofSource: string | null = null;
+  let ridePitched: RideRoofsLayer | null = null;
   /** The basemap's layers put away for this ride. */
   let rideQuiet: readonly string[] = [];
   /** The basemap's own ground and road colours, given back when the ride ends. */
@@ -2374,7 +2377,7 @@ export async function createMapLibreHost(
     if (sceneryApplied?.map !== map) rideRepainted = new Map();
     sceneryApplied = { map, key };
     try {
-      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
       if (!wanted) {
         container.removeAttribute("data-ride-scenery");
         container.style.removeProperty("--og-ride-fade");
@@ -2416,8 +2419,14 @@ export async function createMapLibreHost(
           rideRoofSource = buildingInsertion(styleLayers)?.source ?? null;
           const anchor = belowOverlay(map, standingAnchor(styleLayers));
           if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) map.moveLayer(BUILDING_EXTRUSION_LAYER_ID, anchor);
+          ridePitched = createRideRoofsLayer(look, rideRoofLight(basemapLook, lighting.tone));
+          if (map.getLayer(RIDE_ROOFS_LAYER_ID) !== undefined) map.removeLayer(RIDE_ROOFS_LAYER_ID);
+          map.addLayer(ridePitched, anchor);
           map.addLayer(rideTrees, anchor);
-        } else rideTrees?.setLook(look);
+        } else {
+          rideTrees?.setLook(look);
+          ridePitched?.setLook(look, rideRoofLight(basemapLook, lighting.tone));
+        }
       }
       if (map.getLayer(MAP_LAYER_IDS.routeLater) !== undefined) {
         for (const [property, value] of Object.entries(rideLaterPaint(basemapLook))) map.setPaintProperty?.(MAP_LAYER_IDS.routeLater, property, value);
@@ -3685,7 +3694,7 @@ export async function createMapLibreHost(
   /** The follow frame's own tiles and the ride's line are in: the ride can open on it. */
   function onRender(): void {
     const current = attempt;
-    if (rideRoofs !== null && rideRoofSource !== null && rideTrees !== null && current !== null && sceneryOn(current.map)) rideRoofs.paint(current.map as unknown as RoofMap, rideRoofSource, rideTrees, performance.now());
+    if (rideRoofs !== null && rideRoofSource !== null && rideTrees !== null && current !== null && sceneryOn(current.map)) rideRoofs.paint(current.map as unknown as RoofMap, rideRoofSource, rideTrees, performance.now(), ridePitched ?? undefined);
     if (!openingOnFollow || current === null || !current.styleReady || latestFollow === null) return;
     if (current.map.loaded?.() === true) showOpeningMap();
   }

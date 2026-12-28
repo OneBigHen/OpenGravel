@@ -235,6 +235,12 @@ const ROOF_LIGHT: Readonly<Record<"night" | SunTone, readonly [number, number, n
   day: [255, 252, 246], unknown: [255, 252, 246], golden: [262, 232, 196], dusk: [146, 148, 164], night: [70, 77, 90],
 };
 
+/** The same light for the pitched roofs, as shares. */
+export function rideRoofLight(look: BasemapLook, tone: SunTone): readonly [number, number, number] {
+  const [red, green, blue] = ROOF_LIGHT[look === "night" ? "night" : tone];
+  return [red / 255, green / 255, blue / 255];
+}
+
 /** Standing buildings over the photo, each under its own roof colour where the photo shows it. Solid: a see-through one is drawn twice. */
 export function rideBuildingPaint(look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
   const hour = look === "night" ? "night" : tone;
