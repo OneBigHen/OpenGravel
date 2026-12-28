@@ -52,7 +52,9 @@ export interface StopAheadMemory {
   /** The last glance card on the map, and which places have had theirs. */
   lastCard(): { readonly id: string; readonly atMs: number } | null;
   hadCard(id: string): boolean;
-  carded(id: string, atMs: number): void;
+  /** When the last card for an outdoor place was shown; `null` before the first. */
+  lastOpenAirMs(): number | null;
+  carded(id: string, atMs: number, openAir: boolean): void;
 }
 
 export function createStopAheadMemory(): StopAheadMemory {
@@ -63,6 +65,7 @@ export function createStopAheadMemory(): StopAheadMemory {
   const closest = new Map<string, number>();
   let card: { readonly id: string; readonly atMs: number } | null = null;
   const cards = new Set<string>();
+  let openAirMs: number | null = null;
   return {
     last: () => last,
     asked: (ask) => { last = ask; },
@@ -76,7 +79,8 @@ export function createStopAheadMemory(): StopAheadMemory {
     cameWithin: (id, meters) => { closest.set(id, meters); },
     lastCard: () => card,
     hadCard: (id) => cards.has(id),
-    carded: (id, atMs) => { card = { id, atMs }; cards.add(id); },
+    lastOpenAirMs: () => openAirMs,
+    carded: (id, atMs, openAir) => { card = { id, atMs }; cards.add(id); if (openAir) openAirMs = atMs; },
   };
 }
 

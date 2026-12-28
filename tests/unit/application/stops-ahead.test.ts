@@ -105,6 +105,14 @@ describe("when the card is on the map", () => {
     expect(ask({ last: { id: "b", atMs: 1_000_000 - 599_999 } })).toBeNull();
     expect(ask({ last: { id: "b", atMs: 1_000_000 - 600_000 } })).toBe("start");
   });
+  it("offers an outdoor place at most once every thirty minutes, and one that is open sooner", () => {
+    const NOW = 10_000_000;
+    const last = { id: "b", atMs: NOW - 700_000 };
+    expect(ask({ nowMs: NOW, last, openAir: true, lastOpenAirMs: last.atMs })).toBeNull();
+    expect(ask({ nowMs: NOW, last, openAir: false, lastOpenAirMs: last.atMs })).toBe("start");
+    expect(ask({ nowMs: NOW, last, openAir: true, lastOpenAirMs: NOW - 1_800_000 })).toBe("start");
+    expect(ask({ nowMs: NOW, last: { id: "a", atMs: NOW - 5_000 }, had: true, openAir: true, lastOpenAirMs: NOW - 5_000 })).toBe("keep");
+  });
   it("says miles and the provider's words", () => {
     expect(stopCardDetail({ text: "On until 1 PM" }, 9.2 * MILE)).toBe("9 mi · On until 1 PM");
   });

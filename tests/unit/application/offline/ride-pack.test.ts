@@ -414,3 +414,23 @@ describe("gas and food kept with a ride", () => {
     }
   });
 });
+
+describe("water crossings kept with a ride", () => {
+  const keep = async (water: NonNullable<KeepSource["water"]>) => {
+    const service = createRidePackService({ loadRide: async (id) => ({ ...source(id), water }), tiles: fakeTiles(), packs: fakePacks(), stopsWaitMs: 20 });
+    return { outcome: await service.keepRide("ride_a"), service };
+  };
+
+  it("are there with no signal", async () => {
+    const { service } = await keep(async () => [1_200, 5_400]);
+    expect((await service.keptPackForLine(LINE))?.water).toEqual([1_200, 5_400]);
+  });
+
+  it("never hold up or spoil a keep, and nothing is claimed when nobody answered", async () => {
+    for (const water of [async () => [], async () => null, () => new Promise<never>(() => undefined), async () => { throw new Error("busy"); }]) {
+      const { outcome, service } = await keep(water);
+      expect(outcome.status).toBe("kept");
+      expect(await service.keptPackForLine(LINE)).not.toHaveProperty("water");
+    }
+  });
+});

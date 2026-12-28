@@ -67,14 +67,15 @@ export function RideStopAheadCard({ shown, memory, onOpen }: {
   readonly onOpen: () => void;
 }) {
   const { id } = shown.stop;
+  const openAir = shown.stop.openAir === true;
   const { meters } = shown;
   const [onScreen, setOnScreen] = useState<string | null>(null);
   useEffect(() => {
     const look = (): void => {
       const nowMs = Date.now();
       const step = document.querySelector(MATTERS_MORE) !== null ? null
-        : glanceCard({ nowMs, id, meters, last: memory.lastCard(), had: memory.hadCard(id) });
-      if (step === "start") memory.carded(id, nowMs);
+        : glanceCard({ nowMs, id, meters, last: memory.lastCard(), had: memory.hadCard(id), openAir, lastOpenAirMs: memory.lastOpenAirMs() });
+      if (step === "start") memory.carded(id, nowMs, openAir);
       setOnScreen(step === null ? null : id);
     };
     const first = window.setTimeout(look, 0);
@@ -83,13 +84,13 @@ export function RideStopAheadCard({ shown, memory, onOpen }: {
       window.clearTimeout(first);
       window.clearInterval(timer);
     };
-  }, [id, meters, memory]);
+  }, [id, openAir, meters, memory]);
   if (onScreen !== id) return null;
   return (
     <button type="button" className="og-road-news og-road-news--stop" data-testid="ride-stop-card"
       onClick={() => {
         // Read: it does not come back when the menu shuts.
-        memory.carded(id, Date.now() - CARD_SHOWS_MS);
+        memory.carded(id, Date.now() - CARD_SHOWS_MS, openAir);
         onOpen();
       }}>
       <strong>{shown.stop.name}</strong>
