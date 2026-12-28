@@ -1,6 +1,6 @@
 import { expect, test } from "../lasting";
 
-import { plannerMap } from "./map-helpers";
+import { plannerMap, settledExtent } from "./map-helpers";
 
 /** The emergency card names the nearest emergency rooms with no signal at all, from the list the app carries. */
 test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: "allow" });
@@ -14,10 +14,12 @@ test("in airplane mode, the emergency card still names the nearest emergency roo
   try {
     expect((await page.reload())?.fromServiceWorker()).toBe(true);
     await expect(plannerMap(page)).toHaveAttribute("data-map-load", "ready", { timeout: 30_000 });
-    await page.mouse.move(200, 260);
-    await page.mouse.down();
-    await page.waitForTimeout(1_100);
-    await page.mouse.up();
+    // A map still settling lets a press go: ask again until its menu is there.
+    await settledExtent(page);
+    await expect(async () => {
+      await plannerMap(page).click({ button: "right", position: { x: 200, y: 260 } });
+      await expect(page.getByTestId("map-point-menu")).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
     await page.getByText("Where am I? Emergency").click();
     const rooms = page.getByTestId("emergency-rooms");
     await expect(rooms.getByRole("listitem")).toHaveCount(2);
