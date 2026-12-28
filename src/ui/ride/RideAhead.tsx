@@ -9,7 +9,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
-import { aheadFacts, isAheadReport, pointsAhead, type AheadFact, type AheadReport } from "@/application/ride-ahead/sky";
+import { aheadFacts, isAheadReport, isWetNow, pointsAhead, type AheadFact, type AheadReport } from "@/application/ride-ahead/sky";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
 import type { WaterCrossings } from "@/application/water/crossings";
 import { haversine } from "@/domain/geometry/analysis";
@@ -39,7 +39,7 @@ export interface RideAheadInput {
 
 const newsOf = ({ kind, nth }: AheadFact): string => (nth === undefined ? kind : `${kind}:${nth}`);
 
-export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingSeconds, work, water, say }: RideAheadInput): readonly AheadFact[] {
+export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingSeconds, work, water, say }: RideAheadInput): { readonly facts: readonly AheadFact[]; readonly wetNow: boolean } {
   const [report, setReport] = useState<AheadReport | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const along = useMemo(() => { const meters = [0]; for (let at = 1; at < line.length; at += 1) meters.push(meters[at - 1]! + haversine(line[at - 1]!, line[at]!)); return meters; }, [line]);
@@ -87,7 +87,7 @@ export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingS
     say(news.map(({ say: words }) => words).join(" "));
   });
   useEffect(() => { if (due !== "") speak(); }, [due]);
-  return facts;
+  return { facts, wetNow: on && isWetNow(report, nowMs) };
 }
 
 export function RideAheadLine({ facts }: { readonly facts: readonly AheadFact[] }) {

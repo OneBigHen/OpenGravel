@@ -110,25 +110,38 @@ const PHOTO: Readonly<Record<"night" | SunTone, Readonly<Record<string, number>>
   night: { "raster-opacity": 0.72, "raster-saturation": -0.45, "raster-contrast": 0.12, "raster-brightness-min": 0, "raster-brightness-max": 0.42, "raster-hue-rotate": 24 },
 };
 
-export function ridePhotoLayerSpec(look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
-  return { id: RIDE_PHOTO_ID, type: "raster", source: RIDE_PHOTO_ID, minzoom: 12, paint: { "raster-fade-duration": 250, ...PHOTO[look === "night" ? "night" : tone] } };
+/** Under rain clouds there is no warm light and little colour. After dark the photo is dull already. */
+const WET_PHOTO: Readonly<Record<string, number>> = { ...PHOTO.day, "raster-saturation": -0.42, "raster-brightness-min": 0.05, "raster-brightness-max": 0.84 };
+const isLight = (look: BasemapLook, tone: SunTone): boolean => look !== "night" && (tone === "day" || tone === "unknown" || tone === "golden");
+
+export function ridePhotoLayerSpec(look: BasemapLook, tone: SunTone, wetSky = false): Readonly<Record<string, unknown>> {
+  const paint = wetSky && isLight(look, tone) ? WET_PHOTO : PHOTO[look === "night" ? "night" : tone];
+  return { id: RIDE_PHOTO_ID, type: "raster", source: RIDE_PHOTO_ID, minzoom: 12, paint: { "raster-fade-duration": 250, ...paint } };
 }
 
 /**
  * The air over raised ground: each ridge paler than the one before it, the last
  * one standing against the sky, the way the Blue Ridge looks from its own road.
  * Evening keeps the hour's colours; night has a pale skyline, so the hills still show.
+ * In rain or snow the sky is cloud and the far hills go into it sooner.
  */
-export function rideSky(sky: Readonly<Record<string, unknown>>, look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
+export function rideSky(sky: Readonly<Record<string, unknown>>, look: BasemapLook, tone: SunTone, wetSky = false): Readonly<Record<string, unknown>> {
+  const cloud = wetSky && isLight(look, tone);
   const noon = look !== "night" && (tone === "day" || tone === "unknown");
   return {
     ...sky,
     ...(noon ? { "sky-color": "#5f9fd0", "horizon-color": "#e6eef2", "fog-color": "#cfdde2" } : {}),
     ...(look === "night" ? { "sky-color": "#0e1a29", "horizon-color": "#4a6078", "fog-color": "#2b3d50" } : {}),
+    ...(cloud ? { "sky-color": "#7f8d99", "horizon-color": "#c2cbd1", "fog-color": "#aeb9c0" } : {}),
     "sky-horizon-blend": 0.7,
     "horizon-fog-blend": 0.9,
-    "fog-ground-blend": 0.7,
+    "fog-ground-blend": wetSky ? 0.6 : 0.7,
   };
+}
+
+/** Cloud scatters the sun: a weaker light without its gold. */
+export function rideLight(light: Readonly<Record<string, unknown>>, wetSky: boolean): Readonly<Record<string, unknown>> {
+  return wetSky ? { ...light, color: "#dfe6ec", intensity: Number(light["intensity"] ?? 0.4) * 0.6 } : light;
 }
 
 /** The road being ridden, bright enough to lead the eye across a dark forest. */

@@ -491,6 +491,8 @@ export interface MapScene {
   readonly turn?: readonly Coordinate[] | null;
   /** The tight bends just ahead, each marked along its outside edge while riding. */
   readonly bends?: readonly MapBendMark[];
+  /** It is raining or snowing on the rider: the ride's sky is grey and its land duller. */
+  readonly wetSky?: boolean;
   /**
    * The rider is comparing rides in the sheet (PF-8): the other choices draw at
    * full strength instead of their quiet look. Presentation only.

@@ -184,6 +184,7 @@ import {
   rideBuildingPaint,
   rideLandPaint,
   rideLaterPaint,
+  rideLight,
   rideLinePaint,
   rideNameGapLayerSpec,
   RIDE_SHADOW_LAYER_ID,
@@ -2146,7 +2147,7 @@ export async function createMapLibreHost(
     // scene sync only re-lights the map when the sun has actually moved.
     const key = [
       terrainOn ? "3d" : "flat",
-      sceneryOn(map) ? "ride" : "plan",
+      sceneryOn(map) ? (wetSky() ? "ride-wet" : "ride") : "plan",
       basemapLook,
       hillshade ? "shade" : "noshade",
       lighting.tone,
@@ -2162,8 +2163,8 @@ export async function createMapLibreHost(
         map.setPaintProperty?.(HILLSHADE_LAYER_ID, "hillshade-illumination-anchor", lighting.hillshade.anchor);
       }
       if (terrainOn) {
-        map.setLight?.(lighting.light);
-        map.setSky?.(sceneryOn(map) ? rideSky(lighting.sky, basemapLook, lighting.tone) : lighting.sky);
+        map.setLight?.(sceneryOn(map) ? rideLight(lighting.light, wetSky()) : lighting.light);
+        map.setSky?.(sceneryOn(map) ? rideSky(lighting.sky, basemapLook, lighting.tone, wetSky()) : lighting.sky);
       }
       container.setAttribute(
         MAP_SUN_ATTRIBUTE,
@@ -2334,13 +2335,17 @@ export async function createMapLibreHost(
     return sceneryApplied !== null && sceneryApplied.map === map && sceneryApplied.key !== "off";
   }
 
+  function wetSky(): boolean {
+    return latestScene?.wetSky === true;
+  }
+
   function applyRideScenery(map: MapLibreMap, riding: boolean): void {
     if (process.env.NODE_ENV === "development") (window as unknown as Record<string, unknown>)["__ogmap"] = map;
     const wanted = riding && !drawingOfflineBasemap && !satelliteVisible
       && (activeBasemap === "mapbox" || activeBasemap === "openfreemap");
     const { sun } = wanted ? sunOverMap(map) : { sun: null };
     const lighting = sunLighting(sun, basemapLook === "night");
-    const key = wanted ? `${terrainOn}|${basemapLook}|${lighting.tone}|${sun === null ? "" : Math.round(sun.altitude)}` : "off";
+    const key = wanted ? `${terrainOn}|${wetSky()}|${basemapLook}|${lighting.tone}|${sun === null ? "" : Math.round(sun.altitude)}` : "off";
     if (sceneryApplied === null ? !wanted : sceneryApplied.map === map && sceneryApplied.key === key && (!wanted || map.getLayer(RIDE_RELIEF_LAYER_ID) !== undefined)) return;
     sceneryApplied = { map, key };
     try {
@@ -2362,7 +2367,7 @@ export async function createMapLibreHost(
       const styleLayers = map.getStyle?.()?.layers ?? [];
       if (mapboxToken !== null) {
         if (map.getSource(RIDE_PHOTO_ID) === undefined) map.addSource(RIDE_PHOTO_ID, ridePhotoSourceSpec(mapboxSatelliteTiles(mapboxToken)));
-        map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone), belowOverlay(map, hillshadeBeforeId(styleLayers)));
+        map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone, wetSky()), belowOverlay(map, hillshadeBeforeId(styleLayers)));
       }
       map.addLayer(rideReliefLayerSpec(basemapLook, lighting.tone), belowOverlay(map, hillshadeBeforeId(styleLayers)));
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) === undefined) {
@@ -2371,7 +2376,7 @@ export async function createMapLibreHost(
       }
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) {
         map.setLayoutProperty?.(BUILDING_EXTRUSION_LAYER_ID, "visibility", "visible");
-        for (const [property, value] of Object.entries(rideBuildingPaint(basemapLook, lighting.tone))) map.setPaintProperty?.(BUILDING_EXTRUSION_LAYER_ID, property, value);
+        for (const [property, value] of Object.entries(rideBuildingPaint(basemapLook, wetSky() && lighting.tone === "golden" ? "day" : lighting.tone))) map.setPaintProperty?.(BUILDING_EXTRUSION_LAYER_ID, property, value);
       }
       if (map.getLayer(MAP_LAYER_IDS.routeLater) !== undefined) {
         for (const [property, value] of Object.entries(rideLaterPaint(basemapLook))) map.setPaintProperty?.(MAP_LAYER_IDS.routeLater, property, value);
@@ -2386,12 +2391,12 @@ export async function createMapLibreHost(
       if (map.getLayer(MAP_LAYER_IDS.routeArrow) !== undefined) {
         map.addLayer(rideNameGapLayerSpec(MAP_SOURCE_IDS.routes, ROUTE_ARROW_IMAGE_ID) as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeArrow);
       }
-      map.setLight?.(lighting.light);
+      map.setLight?.(rideLight(lighting.light, wetSky()));
       for (const change of rideLandPaint(map.getStyle?.()?.layers ?? [], basemapLook, lighting.tone)) map.setPaintProperty?.(change.id, change.property, change.value);
       for (const id of QUIET_ON_RIDE) if (map.getLayer(id) !== undefined) map.setLayoutProperty?.(id, "visibility", "none");
       if (map.getLayer(HILLSHADE_LAYER_ID) !== undefined) map.setLayoutProperty?.(HILLSHADE_LAYER_ID, "visibility", "none");
       // The far end of the map dissolves into this hour's air (map.css).
-      container.style.setProperty("--og-ride-air", String(lighting.sky["horizon-color"]));
+      container.style.setProperty("--og-ride-air", String((wetSky() ? rideSky(lighting.sky, basemapLook, lighting.tone, true) : lighting.sky)["horizon-color"]));
       // With the hills up the sky is real, and the map runs all the way to it.
       if (terrainOn) container.style.setProperty("--og-ride-fade", "none");
       else container.style.removeProperty("--og-ride-fade");

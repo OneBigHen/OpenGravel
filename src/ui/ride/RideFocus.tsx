@@ -758,7 +758,7 @@ export function RideFocus({
     keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
-  const comingHour = useRideAhead({
+  const { facts: comingHour, wetNow } = useRideAhead({
     on: terminal === null && navigation !== null, noSignal: noSignalRide.noSignal, here: navigation?.position.coordinate ?? null,
     line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, work: roadAhead.check?.work, water: roadAhead.water, say: (text) => store.getState().sayRoadNews(text),
   });
@@ -891,13 +891,14 @@ export function RideFocus({
       ...projected,
       ...(nextTurn === null ? {} : { turn: nextTurn }),
       ...(bendsShown.length === 0 ? {} : { bends: bendsShown }),
+      ...(wetNow ? { wetSky: true } : {}),
       roadSpans: keptRoad,
       routes: breadcrumbWaypoints === null || recordedLine.length < 2 || navigation?.recordingId === null ? projected.routes : [{ id: asRouteCandidateId("route_recording"), role: null, geometry: recordedLine, state: "travelled" as const }, ...projected.routes],
       // Optional like the rest of `MapScene`: a ride with nothing to show
       // along it stays exactly the scene it was before OGV#13.
       ...(rideInterest.scenePlaces.length === 0 ? {} : { places: rideInterest.scenePlaces }),
     }; },
-    [availableRouteLine, bendsShown, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, nextTurn, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
+    [availableRouteLine, bendsShown, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, nextTurn, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel, wetNow],
   );
 
   const selectRideInterest = rideInterest.select;

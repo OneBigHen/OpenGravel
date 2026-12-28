@@ -36,6 +36,12 @@ describe("the sky over 3D hills", () => {
     expect(rideSky(evening, "map", "day")["sky-color"]).not.toBe("#111111");
     expect(rideSky(evening, "night", "golden")["horizon-color"]).not.toBe("#222222");
   });
+  it("is cloud in the rain by day, and stays the night's own after dark", () => {
+    expect(rideSky(evening, "map", "golden", true)["sky-color"]).not.toBe("#111111");
+    expect(rideSky(evening, "night", "night", true)["sky-color"]).toBe(rideSky(evening, "night", "night")["sky-color"]);
+    const colour = (wet: boolean) => (ridePhotoLayerSpec("map", "golden", wet)["paint"] as Record<string, number>)["raster-saturation"]!;
+    expect(colour(true)).toBeLessThan(colour(false));
+  });
   it("leaves the ground near the rider clear of haze", () => expect(rideSky(evening, "map", "day")["fog-ground-blend"]).toBeGreaterThanOrEqual(0.6));
 });
 
