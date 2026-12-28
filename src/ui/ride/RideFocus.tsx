@@ -1315,7 +1315,9 @@ export function RideFocus({
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
   // A turn close by, a reroute, road news: each matters more than a nice stop.
   const stopHeld = (guidance.kind === "maneuver" && nextTurnSize === "large") || guidance.kind === "suspended"
-    || farFromStart !== null || rerouteBusy || toast !== null || roadNews !== null || roadAhead.shut !== null;
+    || farFromStart !== null || rerouteBusy || toast !== null || roadNews !== null || roadAhead.shut !== null
+    // Water across the road or a storm: no time to sell a nice stop.
+    || comingHour.some(({ kind, tone }) => kind === "water" || tone === "danger");
   const openStopRow = (): void => {
     openSheet();
     window.setTimeout(() => document.querySelector('[data-testid="ride-stop-ahead"]')?.scrollIntoView?.({ block: "center" }), 80);
