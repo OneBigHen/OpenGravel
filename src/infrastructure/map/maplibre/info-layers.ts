@@ -7,7 +7,7 @@
  * source the host inserts under the basemap's labels, like satellite imagery.
  */
 
-import { MAP_LAYERS, windArrowProperties, type InfoFeature } from "@/application/map-layers";
+import { MAP_LAYERS, windArrowProperties, type InfoFeature, type MapLayerId } from "@/application/map-layers";
 import type { MapScene } from "@/application/map/types";
 
 import type { MapLayerSpec, MapPalette } from "./style";
@@ -19,7 +19,8 @@ const DASHED_LINE_LAYERS = ["gravel", "rough-tracks"];
 const OWN_POINT_LAYERS = ["wind", "great-roads"];
 export const INFO_SOURCE_ID = "ogv-info";
 export const TRAFFIC_FLOW_SOURCE_ID = "ogv-traffic-flow";
-export const USGS_TOPO_SOURCE_ID = "ogv-usgs-topo";
+/** A picture layer's source and layer: "ogv-snow-depth". */
+export const rasterOverlayId = (layerId: MapLayerId): string => `ogv-${layerId}`;
 
 export const INFO_LAYER_IDS = {
   fill: "ogv-info-fill",

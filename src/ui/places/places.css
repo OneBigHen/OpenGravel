@@ -566,64 +566,17 @@
 /* --------------------------------------------------------------------------
    Press and hold on the map: the point menu. Undo: the rider toast.
    -------------------------------------------------------------------------- */
-.og-map-point-menu {
-  position: fixed;
-  z-index: var(--og-z-overlay);
-  padding: var(--og-space-1);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-radius: var(--og-radius-card);
-  background: var(--og-surface);
-  color: var(--og-ink);
-  box-shadow: var(--og-shadow-float);
-}
+.og-map-point-menu { position: fixed; z-index: var(--og-z-overlay); padding: var(--og-space-1); overflow-y: auto; overscroll-behavior: contain; border-radius: var(--og-radius-card); background: var(--og-surface); color: var(--og-ink); box-shadow: var(--og-shadow-float); }
 .og-map-point-menu__spot { position: fixed; z-index: var(--og-z-map-ui); width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 5px solid var(--og-primary); border-radius: var(--og-radius-pill); background: var(--og-surface); box-shadow: var(--og-shadow-float); pointer-events: none; }
 .og-map-point-menu__name { display: grid; margin: 0; padding: var(--og-space-2) var(--og-space-3); border-bottom: 1px solid var(--og-line); font-size: var(--og-text-body); }
-.og-map-point-menu__row {
-  display: flex;
-  align-items: center;
-  gap: var(--og-space-3);
-  width: 100%;
-  min-height: var(--og-touch);
-  padding: var(--og-space-2) var(--og-space-3);
-  border: 0;
-  border-radius: var(--og-radius-control);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: var(--og-text-body);
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.og-map-point-menu__row svg {
-  flex: 0 0 20px;
-}
-
-.og-map-point-menu__row:hover {
-  background: var(--og-press);
-}
-
-.og-map-point-menu__row:focus-visible {
-  outline: var(--og-focus-width) solid var(--og-focus-ring);
-  outline-offset: -2px;
-}
-
-.og-map-point-menu__row:disabled {
-  color: var(--og-ink-2);
-  cursor: default;
-}
-
+.og-map-point-menu__row { display: flex; align-items: center; gap: var(--og-space-3); width: 100%; min-height: var(--og-touch); padding: var(--og-space-2) var(--og-space-3); border: 0; border-radius: var(--og-radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--og-text-body); font-weight: 600; text-align: left; cursor: pointer; }
+.og-map-point-menu__row svg { flex: 0 0 20px; }
+.og-map-point-menu__row:hover { background: var(--og-press); }
+.og-map-point-menu__row:focus-visible { outline: var(--og-focus-width) solid var(--og-focus-ring); outline-offset: -2px; }
+.og-map-point-menu__row:disabled { color: var(--og-ink-2); cursor: default; }
 /* The emergency row is not a ride edit: it is the way out, so it wears the
    danger colour and sits under a hairline instead of in the authoring list. */
-.og-map-point-menu__row--emergency {
-  margin-top: var(--og-space-1);
-  border-top: 1px solid var(--og-line);
-  border-radius: 0 0 var(--og-radius-control) var(--og-radius-control);
-  color: var(--og-danger);
-}
-
+.og-map-point-menu__row--emergency { margin-top: var(--og-space-1); border-top: 1px solid var(--og-line); border-radius: 0 0 var(--og-radius-control) var(--og-radius-control); color: var(--og-danger); }
 .og-map-point-menu__secondary, .og-map-point-menu__name small {
   color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 500;
 }

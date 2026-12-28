@@ -55,9 +55,10 @@
  */
 
 import { useDialogFocus } from "@/ui/hooks/use-dialog-focus";
+import { WhatsHere } from "@/ui/whats-here/WhatsHere";
 import { MapSpotName, type SpotNames } from "@/ui/map/MapSpotName";
 import { useResolvedTheme } from "@/ui/appearance/use-appearance";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { Coordinate } from "@/domain/ride/types";
 
 import { DEFAULT_MAP_EXTENT, drawnRoutesKey, sceneExtent, type MapExtent } from "@/application/map/build-map-scene";
@@ -84,6 +85,8 @@ import {
   LOOK_LABEL,
   LOOK_NOTE,
   readLookChoice,
+  readSeasonChoice,
+  subscribeLookChoice,
   writeLookChoice,
   type BasemapLook,
 } from "@/ui/map/basemap-look";
@@ -433,6 +436,8 @@ export function PlannerMap({
    * rider asked about.
    */
   const [emergencyAt, setEmergencyAt] = useState<Coordinate | null>(null);
+  /** The spot "What's here?" is open for, and the name it already had. */
+  const [hereAt, setHereAt] = useState<{ readonly at: Coordinate; readonly name: string | undefined } | null>(null);
   /**
    * The road lines the emergency card can use: the map's own loaded layer
    * features. Memoized on the layer scene so opening the card never rebuilds
@@ -653,6 +658,7 @@ export function PlannerMap({
         : desired === "night" && host.supportsNightLook !== true
           ? "map"
           : desired;
+      if (forcedLook === undefined) host.setSatelliteSeason?.(readSeasonChoice());
       if (resolved === "satellite") host.setSatellite?.(true);
       if (resolved === "night" || themeLookRef.current === "night") host.setBasemapLook?.("night");
       // A sheet-owned surface already holds this value; only its fallback (an
@@ -851,6 +857,12 @@ export function PlannerMap({
     host?.setBasemapLook?.(next === "night" || themeLookRef.current === "night" ? "night" : "map");
   }, []);
 
+  // The season picked in the layers sheet; a map that insists on its own look shows none.
+  const season = useSyncExternalStore(subscribeLookChoice, readSeasonChoice, () => null);
+  useEffect(() => {
+    if (forcedLook === undefined) hostRef.current?.setSatelliteSeason?.(season, true);
+  }, [season, forcedLook]);
+
   /** The rider's own pick: it is remembered, and it closes the menu. */
   const chooseLook = useCallback((next: BasemapLook): void => {
     applyLook(next);
@@ -1007,8 +1019,12 @@ export function PlannerMap({
           directionsWhenEmpty={directionsWhenEmpty} insets={insets} addStopDisabledReason={addStopDisabledReason} rows={typeof pointRows === "function" ? pointRows(pointMenu.coordinate, pointMenu.name !== undefined) : pointRows} names={spotNames}
           onClose={() => setPointMenu(null)}
           onAction={(action) => { if (pointMenu.name === undefined) onPointAction?.(action, pointMenu.coordinate); else onPointAction?.(action, pointMenu.coordinate, pointMenu.name); setPointMenu(null); }}
+          onHere={() => { setHereAt({ at: pointMenu.coordinate, name: pointMenu.name }); setPointMenu(null); }}
           onEmergency={() => { setEmergencyAt(pointMenu.coordinate); setPointMenu(null); }} />
       ) : null}
+
+      {hereAt === null ? null : <WhatsHere at={hereAt.at} name={hereAt.name} names={spotNames} onClose={() => setHereAt(null)}
+        {...(onPointAction === undefined ? {} : { onRideHere: () => { if (hereAt.name === undefined) onPointAction("finish", hereAt.at); else onPointAction("finish", hereAt.at, hereAt.name); setHereAt(null); } })} />}
 
       {emergencyAt === null ? null : (
         <EmergencyCard
@@ -1185,7 +1201,7 @@ const POINT_ROWS = [
 /** A thumb that rests still rolls this far; further is a drag. */
 const HOLD_DRAG_PX = 24;
 
-function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopDisabledReason, rows, names, onAction, onEmergency, onClose }: {
+function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopDisabledReason, rows, names, onAction, onHere, onEmergency, onClose }: {
   readonly intent: PointMenuIntent;
   readonly scene: MapScene;
   readonly directionsWhenEmpty: boolean;
@@ -1195,6 +1211,8 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
   readonly rows: PointRowSet | undefined;
   readonly names: SpotNames | undefined;
   readonly onAction: (action: MapPointAction) => void;
+  /** Opens what is known about the pressed point. */
+  readonly onHere: () => void;
   /** Opens the emergency card for the pressed point. */
   readonly onEmergency: () => void;
   readonly onClose: () => void;
@@ -1292,6 +1310,11 @@ function MapPointMenu({ intent, container, directionsWhenEmpty, insets, addStopD
           <span>{row.action === "finish" && directionsWhenEmpty ? "Directions to here" : rows?.[row.action] ?? row.label}{reason === null ? null : <> <span className="og-map-point-menu__secondary">— {reason}</span></>}</span>
         </button>;
       })}
+      {/* The editor's own row of this name opens its place card instead. */}
+      {rows === undefined ? null : <button type="button" className="og-map-point-menu__row" data-testid="map-point-here" onClick={(event) => { if (!fresh(event)) onHere(); }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+          <span>What&rsquo;s here?</span>
+        </button>}
       {/*
         The emergency card for this point: coordinates three ways, and the
         nearest mapped road, for a rider who needs to tell someone where they

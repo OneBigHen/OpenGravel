@@ -1,3 +1,4 @@
+import type { MapSeason } from "@/application/map/seasons";
 import type { Coordinate } from "@/domain/ride/types";
 /**
  * The renderer port (02-ARCHITECTURE-CONTRACT §17, 05 §2–§6, §9).
@@ -255,6 +256,9 @@ export interface MapHost {
    * choice is applied when it does).
    */
   setSatellite?(visible: boolean): void;
+  /** The season drawn over the aerial photo while satellite is on; `null` is the photo alone.
+   * `reach` comes in close enough to see it, for a rider who has just picked one. */
+  setSatelliteSeason?(season: MapSeason | null, reach?: boolean): void;
   /** True when this host can draw satellite imagery. */
   readonly supportsSatellite?: boolean;
   /**

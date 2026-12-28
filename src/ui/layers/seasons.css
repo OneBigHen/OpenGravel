@@ -1,0 +1,2 @@
+.og-layers__seasons { display: flex; flex-wrap: wrap; gap: var(--og-space-2); margin-top: var(--og-space-3); }
+.og-layers__seasons .og-chip { padding: 0 var(--og-space-3); }

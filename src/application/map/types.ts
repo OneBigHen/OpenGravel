@@ -19,7 +19,7 @@ import type { Coordinate, SketchIntent } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { RouteRole } from "@/domain/route/types";
 
-import type { InfoFeature, LayerRaster, MapLayerId } from "@/application/map-layers";
+import type { InfoFeature, LayerRaster, MapLayerId, RasterOverlay } from "@/application/map-layers";
 import type { PlaceId, PlaceScene } from "@/application/places";
 
 /** The map-layer part of a scene (UX rework phase 8). */
@@ -31,8 +31,8 @@ export interface InfoLayersScene {
    * it. Carried in the scene so the host needs no knowledge of the app's routes.
    */
   readonly trafficFlowTiles: string | null;
-  /** The USGS topographic tile template, or absent/`null` to hide it. */
-  readonly usgsTopoTiles?: string | null;
+  /** Pictures laid on the map (topo, rock, snow, lightning), bottom first. */
+  readonly overlays?: readonly RasterOverlay[];
   /**
    * One RainViewer radar frame as a raster tile template (`…/{z}/{x}/{y}`), or
    * `null` to hide the rain layer. The frame changes with the timeline, so this

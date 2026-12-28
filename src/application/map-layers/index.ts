@@ -7,4 +7,5 @@ export * from "./road-history";
 export * from "./ride-road";
 export * from "./good-roads";
 export * from "./radar";
+export * from "./raster-overlays";
 export * from "./wind";

@@ -19,6 +19,7 @@
  * host for a device without WebGL.
  */
 
+import { rasterOverlays, type MapLayerId } from "@/application/map-layers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MapHost } from "@/application/map/map-host";
@@ -616,6 +617,29 @@ describe("MapLibreHost — the real host against a fake renderer", () => {
     expect(pillFill("ogv-place-soon")).toEqual([251, 249, 244]);
     const fill = pillFill("ogv-place-soon");
     expect(contrastRatio(`#${fill.map((value) => value.toString(16).padStart(2, "0")).join("")}`, DEFAULT_MAP_PALETTE.ink)).toBeGreaterThanOrEqual(4.5);
+    host.dispose();
+  });
+
+  it("adds each picture layer once, and says when one didn't load", async () => {
+    const host = await createMapLibreHost(container(), OPTIONS);
+    const map = currentMap();
+    map.fire("load");
+    const states: string[] = [];
+    host.onLayerStatus?.(({ layerId, state }) => states.push(`${layerId} ${state}`));
+    const show = (now: number, ...on: readonly MapLayerId[]) => host.applyScene(scene({ infoLayers: { features: [], trafficFlowTiles: null, selectedId: null, visible: on, overlays: rasterOverlays(on, now) } }));
+    show(0, "lightning");
+    show(0, "lightning", "usgs-topo");
+    show(0, "lightning", "usgs-topo", "snow-depth");
+    fake.state.tileWrites.length = 0;
+    show(3_600_000, "lightning", "usgs-topo", "snow-depth");
+    expect(fake.state.tileWrites.map(({ source }) => source)).toEqual(["ogv-lightning"]);
+    fake.state.tileWrites.length = 0;
+    for (const id of ["ogv-usgs-topo", "ogv-snow-depth", "ogv-lightning"]) expect(map.layers.has(id), id).toBe(true);
+    expect(map.layers.has("ogv-geology")).toBe(false);
+    map.fire("error", { sourceId: "ogv-lightning", tile: { z: 6 }, error: new Error("503") });
+    map.fire("sourcedata", { sourceId: "ogv-lightning", tile: {} });
+    map.fire("error", { sourceId: "ogv-lightning", error: new Error("no tile") });
+    expect(states).toEqual(["lightning unavailable", "lightning ready"]);
     host.dispose();
   });
 

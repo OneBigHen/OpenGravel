@@ -10,7 +10,7 @@
  */
 
 import { RideCreditLine } from "@/ui/credit/RideCreditLine";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   curatedRideDistanceLine,
@@ -21,7 +21,11 @@ import {
   type InfoFeature,
   type LngLat,
 } from "@/application/map-layers";
+import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
+import { PlaceOpen } from "@/ui/place/PlaceOpen";
+import { StreetPhotos } from "@/ui/place/StreetPhotos";
+import { RoadLooks } from "@/ui/planner/RoadLooks";
 
 import { InfoFeatureMedia } from "./InfoFeatureMedia";
 
@@ -62,7 +66,8 @@ export function InfoFeatureCard({
     onRideRoad === undefined || !isRideRoadLayer(feature.layerId) || feature.geometry.type !== "LineString"
       ? null
       : rideRoadViaPoints(feature.geometry.coordinates, referenceLngLat(rideRoadReference));
-  const roadLine = isRideRoadLayer(feature.layerId) && feature.geometry.type === "LineString" && feature.geometry.coordinates.length >= 2 ? feature.geometry.coordinates.map(toCoordinate) : null;
+  const roadLine = useMemo(() => (isRideRoadLayer(feature.layerId) && feature.geometry.type === "LineString" && feature.geometry.coordinates.length >= 2 ? feature.geometry.coordinates.map(toCoordinate) : null), [feature]);
+  const roadMeters = useMemo(() => (roadLine ?? []).reduce((sum, at, index, line) => (index === 0 ? 0 : sum + haversine(line[index - 1]!, at)), 0), [roadLine]);
   const searchHref = point === null || layer.category !== "stops"
     ? null
     : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${feature.name} ${point[1]},${point[0]}`)}`;
@@ -101,6 +106,10 @@ export function InfoFeatureCard({
         </dl>
       )}
       {ride === null ? null : <RideCreditLine credit={ride.credit} />}
+      <PlaceOpen place={feature} />
+      {/* What it looks like, where somebody has photographed it. */}
+      {point !== null && layer.category === "stops" ? <StreetPhotos coordinate={toCoordinate(point)} name={feature.name} /> : null}
+      {roadLine === null ? null : <RoadLooks routeId={feature.id} line={roadLine} distanceMeters={roadMeters} />}
       {feature.media === undefined || feature.media === null ? null : (
         <InfoFeatureMedia media={feature.media} name={feature.name} />
       )}
@@ -162,7 +171,7 @@ export function InfoFeatureCard({
               )}
               {searchHref === null ? null : (
                 <a className="og-info-card__link" href={searchHref} target="_blank" rel="noreferrer">
-                  Hours and reviews
+                  {feature.hours === undefined ? "Hours and reviews" : "Reviews"}
                 </a>
               )}
               {sourceHref === null || feature.media?.playbackUrl != null ? null : (
