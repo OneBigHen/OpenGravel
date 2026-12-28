@@ -1,0 +1,411 @@
+/**
+ * Draws the trees beside a ride as one small shape repeated (`ride-trees.ts` says
+ * where). It holds a few tiles around the rider and forgets the rest. Trees are
+ * drawn far to near without touching the depth buffer, so they hide behind hills
+ * but the road drawn after them is never hidden by a tree.
+ */
+
+import type { Coordinate } from "@/domain/ride/types";
+
+import type { BasemapLook } from "@/infrastructure/map/night-contrast-style";
+import { TREE_PHOTO_TILES, TREE_ZOOM, canopyOf, metersPerTile, plantTile, tileSpot, type Canopy, type Tree, type TreeTile } from "./ride-trees";
+import type { SunTone } from "./sun-lighting";
+
+export const RIDE_TREES_LAYER_ID = "og-ride-trees";
+
+/** Trees stand this far around a point ahead of the middle of the screen, and shrink into the photo at the edge. */
+const REACH_METERS = 820;
+/** This far past the middle of the screen a crown is a few dots high, and half the corners draw it. */
+const PLAIN_FROM_METERS = 240;
+/** Far off, this share of the trees, each a little wider, looks like all of them. */
+const PLAIN_SHARE = 0.6;
+const PLAIN_WIDER = 1.22;
+/** Heights are read on a grid of this many points a side (19 m apart), a few a frame: each one asked costs time. */
+const GRID = 25;
+const HEIGHTS_A_FRAME = 40;
+const FIRST_HEIGHTS_A_FRAME = 160;
+const AHEAD_METERS = 60;
+const SEEN_FROM_ZOOM = 14.2;
+/** The trees are put in order again after the view turned this far. */
+const RESORT_DEGREES = 10;
+/** How far behind and beside the middle of the screen the picture still shows ground. */
+const BEHIND_METERS = 420;
+const SIDE_METERS = 260;
+const FLOATS = 7;
+
+interface TreeMap {
+  getCenter(): { readonly lng: number; readonly lat: number };
+  getZoom(): number;
+  getBearing?(): number;
+  queryTerrainElevation?(at: readonly [number, number]): number | null;
+  triggerRepaint?(): void;
+}
+
+export interface TreeLook { readonly shade: Rgb; readonly lit: Rgb; readonly sun: readonly [number, number, number] }
+type Rgb = readonly [number, number, number];
+
+const LOOKS: Readonly<Record<"night" | "wet" | SunTone, readonly [Rgb, Rgb]>> = {
+  day: [[0.19, 0.25, 0.15], [0.52, 0.59, 0.36]],
+  unknown: [[0.19, 0.25, 0.15], [0.52, 0.59, 0.36]],
+  golden: [[0.17, 0.19, 0.13], [0.62, 0.55, 0.29]],
+  dusk: [[0.13, 0.16, 0.17], [0.31, 0.34, 0.33]],
+  night: [[0.03, 0.06, 0.06], [0.12, 0.18, 0.18]],
+  wet: [[0.19, 0.23, 0.17], [0.43, 0.48, 0.35]],
+};
+
+/** The crowns' colours by the hour, and where the light comes from (`sunAzimuth` in degrees; unknown is north-west). */
+export function treeLook(look: BasemapLook, tone: SunTone, wetSky: boolean, sunAzimuth: number | null): TreeLook {
+  const light = look !== "night" && tone !== "dusk" && tone !== "night";
+  const [shade, lit] = LOOKS[look === "night" ? "night" : wetSky && light ? "wet" : tone];
+  const from = ((sunAzimuth ?? 315) * Math.PI) / 180;
+  const up = tone === "golden" ? 0.4 : 0.75;
+  const flat = Math.sqrt(1 - up * up);
+  return { shade, lit, sun: [Math.sin(from) * flat, -Math.cos(from) * flat, up] };
+}
+
+const UNIFORMS = ["u_matrix", "u_middle", "u_tile", "u_reach", "u_shade", "u_lit", "u_sun"] as const;
+type UniformName = (typeof UNIFORMS)[number];
+
+const VERTEX = `#version 300 es
+precision highp float;
+in vec3 a_ring;
+in vec4 a_tree;
+in vec3 a_kind;
+uniform mat4 u_matrix;
+uniform vec2 u_middle;
+uniform float u_tile;
+uniform float u_reach;
+out vec3 v_normal;
+out float v_up;
+out float v_light;
+void main() {
+  float up = a_ring.z;
+  float point = a_kind.x;
+  float away = distance(a_tree.xy, u_middle) * u_tile;
+  float grown = 1.0 - smoothstep(0.72, 1.0, away / u_reach);
+  float turn = a_kind.z * 6.2831;
+  float angle = a_ring.x * 6.2831 + turn;
+  float lump = 1.0 + 0.16 * sin(angle * 2.0 + turn * 7.0 + up * 5.0) * (1.0 - point);
+  float wide = mix(a_ring.y, (1.0 - up) * 1.1, point) * a_tree.w * lump * grown;
+  float tall = a_kind.y;
+  vec2 around = vec2(cos(angle), sin(angle));
+  gl_Position = u_matrix * vec4(a_tree.xy + around * wide / u_tile, a_tree.z + (up * 0.86 + 0.14) * tall * grown - 0.6, 1.0);
+  v_normal = normalize(vec3(around * mix(1.0 - up * 0.75, 0.9, point), mix(up * 1.3 - 0.15, 0.4, point)));
+  v_up = up;
+  v_light = fract(a_kind.z * 13.0);
+}`;
+
+const FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 v_normal;
+in float v_up;
+in float v_light;
+uniform vec3 u_shade;
+uniform vec3 u_lit;
+uniform vec3 u_sun;
+out vec4 color;
+void main() {
+  float sun = max(0.0, dot(normalize(v_normal), u_sun));
+  float light = clamp(0.12 + 0.62 * sun + 0.26 * v_up, 0.0, 1.0) * (0.8 + 0.35 * v_light);
+  color = vec4(mix(u_shade, u_lit, light), 1.0);
+}`;
+
+export interface Crown { readonly spots: Float32Array; readonly corners: Uint16Array }
+
+/** A crown as rings of `[width, height]` (0 to 1) from the foot up, closed on top; each spot is angle, width, height. */
+export function crownShape(sides: number, rings: readonly (readonly [number, number])[]): Crown {
+  const spots = rings.flatMap(([width, height], ring) => Array.from({ length: sides }, (_, side) => [side / sides + ring * 0.08, width, height])).flat();
+  spots.push(0, 0, 1);
+  const top = rings.length * sides;
+  const corners = rings.flatMap((_, ring) => Array.from({ length: sides }, (_side, side) => {
+    const [a, b] = [ring * sides + side, ring * sides + ((side + 1) % sides)];
+    return ring + 1 < rings.length ? [a, b, b + sides, a, b + sides, a + sides] : [a, b, top];
+  })).flat();
+  return { spots: new Float32Array(spots), corners: new Uint16Array(corners) };
+}
+const CROWNS: readonly Crown[] = [
+  crownShape(6, [[0.66, 0], [1, 0.38], [0.74, 0.8]]),
+  crownShape(5, [[0.95, 0.15], [0.84, 0.68]]),
+];
+
+interface Wood {
+  readonly tile: TreeTile;
+  readonly canopy: Canopy | null;
+  trees: readonly Tree[];
+  /** Heights on the grid, how many of this round are read, and whether every one was ever known. */
+  readonly grid: Float32Array;
+  read: number;
+  moved: boolean;
+  grounded: boolean;
+  /** Drawn with the plain crown when it was last put in order. */
+  plain: boolean;
+  buffer: WebGLBuffer | null;
+  /** The same trees read with the full crown and with the plain one. */
+  arrays: readonly [WebGLVertexArrayObject, WebGLVertexArrayObject] | null;
+  sortedAt: number | null;
+  count: number;
+}
+
+/** One small canvas for every photo: a new one each time is memory the phone gives back late. */
+let reader: CanvasRenderingContext2D | null = null;
+async function readCanopy({ x, y }: TreeTile, signal: AbortSignal): Promise<Canopy | null> {
+  const response = await fetch(TREE_PHOTO_TILES.replace("{z}", String(TREE_ZOOM)).replace("{x}", String(x)).replace("{y}", String(y)), { signal });
+  if (!response.ok) return null;
+  const image = await createImageBitmap(await response.blob());
+  reader ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (reader === null) return null;
+  if (reader.canvas.width !== image.width) { reader.canvas.width = image.width; reader.canvas.height = image.height; }
+  reader.drawImage(image, 0, 0);
+  image.close();
+  const { data, width } = reader.getImageData(0, 0, reader.canvas.width, reader.canvas.height);
+  return canopyOf(data, width);
+}
+
+export interface RideTreesLayer {
+  readonly id: string;
+  readonly type: "custom";
+  readonly renderingMode: "3d";
+  setRoutes(routes: readonly (readonly Coordinate[])[]): void;
+  setLook(look: TreeLook): void;
+  onAdd(map: unknown, gl: WebGL2RenderingContext): void;
+  onRemove(): void;
+  render(gl: WebGL2RenderingContext, options: { readonly defaultProjectionData: { readonly mainMatrix: ArrayLike<number> } }): void;
+}
+
+export function createRideTrees(initial: TreeLook): RideTreesLayer {
+  let look = initial;
+  let routes: readonly (readonly Coordinate[])[] = [];
+  let map: TreeMap | null = null;
+  let context: WebGL2RenderingContext | null = null;
+  let program: WebGLProgram | null = null;
+  let shapes: readonly { readonly spots: WebGLBuffer; readonly corners: WebGLBuffer }[] = [];
+  let uniforms: Partial<Record<UniformName, WebGLUniformLocation | null>> = {};
+  let turn = 0;
+  const woods = new Map<string, Wood>();
+  const asking = new Map<string, AbortController>();
+
+  const drop = (wood: Wood): void => {
+    if (context === null) return;
+    context.deleteBuffer(wood.buffer);
+    for (const array of wood.arrays ?? []) context.deleteVertexArray(array);
+  };
+
+  function plant(wood: Wood): void {
+    wood.trees = wood.canopy === null ? [] : plantTile(wood.tile, wood.canopy, routes);
+    wood.sortedAt = null;
+  }
+
+  function ask(tile: TreeTile, key: string): void {
+    const controller = new AbortController();
+    asking.set(key, controller);
+    readCanopy(tile, controller.signal).catch(() => null).then((canopy) => {
+      if (controller.signal.aborted) return;
+      asking.delete(key);
+      const wood: Wood = { tile, canopy, trees: [], grid: new Float32Array(GRID * GRID), read: 0, moved: false, grounded: false, plain: false, buffer: null, arrays: null, sortedAt: null, count: 0 };
+      plant(wood);
+      woods.set(key, wood);
+      map?.triggerRepaint?.();
+    }).catch(() => undefined);
+  }
+
+  /** Reads the next few heights of a tile from the terrain as it is drawn now; at the end of a round the trees move to them. */
+  function stand(wood: Wood, count: number): void {
+    const scale = 2 ** TREE_ZOOM;
+    for (const end = Math.min(GRID * GRID, wood.read + count); wood.read < end; wood.read += 1) {
+      const [x, y] = [(wood.read % GRID) / (GRID - 1), Math.floor(wood.read / GRID) / (GRID - 1)];
+      const lon = ((wood.tile.x + x) / scale) * 360 - 180;
+      const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (wood.tile.y + y)) / scale))) * 180) / Math.PI;
+      const height = map?.queryTerrainElevation?.([lon, lat]) ?? null;
+      // Not there yet: this same spot is asked again next frame.
+      if (height === null) return;
+      if (Math.abs(height - wood.grid[wood.read]!) > 0.4) { wood.grid[wood.read] = height; wood.moved = true; }
+    }
+    if (wood.read < GRID * GRID) return;
+    wood.read = 0;
+    if (wood.moved || !wood.grounded) wood.sortedAt = null;
+    wood.moved = false;
+    wood.grounded = true;
+  }
+
+  function upload(gl: WebGL2RenderingContext, wood: Wood, bearing: number, plain: boolean): void {
+    const facing = (bearing * Math.PI) / 180;
+    const [fx, fy] = [Math.sin(facing), -Math.cos(facing)];
+    const trees = plain ? wood.trees.filter(({ turn: own }) => own < PLAIN_SHARE) : wood.trees;
+    const far = new Float32Array(trees.length);
+    trees.forEach((tree, at) => { far[at] = tree.x * fx + tree.y * fy; });
+    const order = new Uint32Array(trees.length).map((_, at) => at).sort((a, b) => far[b]! - far[a]!);
+    const data = new Float32Array(order.length * FLOATS);
+    order.forEach((at, nth) => {
+      const tree = trees[at]!;
+      const to = nth * FLOATS;
+      data[to] = tree.x; data[to + 1] = tree.y; data[to + 2] = heightAt(wood.grid, tree.x, tree.y); data[to + 3] = tree.radius * (plain ? PLAIN_WIDER : 1);
+      data[to + 4] = tree.point; data[to + 5] = tree.height * (0.8 + 0.35 * tree.light); data[to + 6] = tree.turn;
+    });
+    if (wood.arrays === null) {
+      const buffer = gl.createBuffer();
+      const read = ({ spots, corners }: (typeof shapes)[number]): WebGLVertexArrayObject => {
+        const array = gl.createVertexArray();
+        gl.bindVertexArray(array);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, corners);
+        gl.bindBuffer(gl.ARRAY_BUFFER, spots);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        for (const [slot, size, offset] of [[1, 4, 0], [2, 3, 16]] as const) {
+          gl.enableVertexAttribArray(slot);
+          gl.vertexAttribPointer(slot, size, gl.FLOAT, false, FLOATS * 4, offset);
+          gl.vertexAttribDivisor(slot, 1);
+        }
+        return array;
+      };
+      wood.buffer = buffer;
+      wood.arrays = [read(shapes[0]!), read(shapes[1]!)];
+      gl.bindVertexArray(null);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, wood.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+    wood.sortedAt = bearing;
+    wood.plain = plain;
+    wood.count = trees.length;
+  }
+
+  return {
+    id: RIDE_TREES_LAYER_ID,
+    type: "custom",
+    renderingMode: "3d",
+    setRoutes(next) {
+      routes = next;
+      for (const wood of woods.values()) plant(wood);
+      map?.triggerRepaint?.();
+    },
+    setLook(next) { look = next; },
+    onAdd(added, gl) {
+      map = added as TreeMap;
+      context = gl;
+      const made = gl.createProgram();
+      for (const [kind, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
+        const shader = gl.createShader(kind);
+        if (shader === null) return;
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        gl.attachShader(made, shader);
+      }
+      ["a_ring", "a_tree", "a_kind"].forEach((name, slot) => gl.bindAttribLocation(made, slot, name));
+      gl.linkProgram(made);
+      if (gl.getProgramParameter(made, gl.LINK_STATUS) !== true) return;
+      program = made;
+      uniforms = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(made, name)]));
+      gl.bindVertexArray(null);
+      shapes = CROWNS.map((crown) => {
+        const [spots, corners] = [gl.createBuffer(), gl.createBuffer()];
+        gl.bindBuffer(gl.ARRAY_BUFFER, spots);
+        gl.bufferData(gl.ARRAY_BUFFER, crown.spots, gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, corners);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, crown.corners, gl.STATIC_DRAW);
+        return { spots, corners };
+      });
+    },
+    onRemove() {
+      for (const controller of asking.values()) controller.abort();
+      for (const wood of woods.values()) drop(wood);
+      asking.clear();
+      woods.clear();
+      if (context !== null) { for (const { spots, corners } of shapes) { context.deleteBuffer(spots); context.deleteBuffer(corners); } context.deleteProgram(program); }
+      program = null;
+      context = null;
+      map = null;
+    },
+    render(gl, { defaultProjectionData: { mainMatrix } }) {
+      if (program === null || map === null || map.getZoom() < SEEN_FROM_ZOOM) return;
+      const bearing = map.getBearing?.() ?? 0;
+      const facing = (bearing * Math.PI) / 180;
+      const { lng, lat } = map.getCenter();
+      const here = tileSpot({ lon: lng, lat });
+      const wide = metersPerTile({ x: Math.floor(here.x), y: Math.floor(here.y) });
+      const middle = { x: here.x + (Math.sin(facing) * AHEAD_METERS) / wide, y: here.y - (Math.cos(facing) * AHEAD_METERS) / wide };
+      const reach = REACH_METERS / wide;
+      const wanted = new Set<string>();
+      for (let x = Math.floor(middle.x - reach); x <= Math.floor(middle.x + reach); x += 1) {
+        for (let y = Math.floor(middle.y - reach); y <= Math.floor(middle.y + reach); y += 1) {
+          if (Math.hypot(middle.x - Math.min(x + 1, Math.max(x, middle.x)), middle.y - Math.min(y + 1, Math.max(y, middle.y))) > reach) continue;
+          const key = `${x}/${y}`;
+          wanted.add(key);
+          if (!woods.has(key) && !asking.has(key)) ask({ x, y }, key);
+        }
+      }
+      for (const [key, wood] of woods) if (!wanted.has(key)) { drop(wood); woods.delete(key); }
+      for (const [key, controller] of asking) if (!wanted.has(key)) { controller.abort(); asking.delete(key); }
+
+      const forward = ({ tile }: Wood): number => tile.x * Math.sin(facing) - tile.y * Math.cos(facing);
+      // What lies behind the rider or far to the side is off the screen.
+      const seen = ({ tile }: Wood): boolean => {
+        const [dx, dy] = [(tile.x + 0.5 - here.x) * wide, (tile.y + 0.5 - here.y) * wide];
+        const along = dx * Math.sin(facing) - dy * Math.cos(facing);
+        const aside = Math.abs(dx * Math.cos(facing) + dy * Math.sin(facing));
+        return along > -BEHIND_METERS - wide * 0.7 && aside < SIDE_METERS + Math.max(0, along) * 0.45 + wide * 0.7;
+      };
+      const drawn = [...woods.values()].filter((wood) => wood.trees.length > 0 && seen(wood)).sort((a, b) => forward(b) - forward(a));
+      // One tile a frame: the terrain sharpens under the trees as the rider comes near.
+      const waiting = drawn.filter(({ grounded }) => !grounded);
+      if (waiting.length > 0) { stand(waiting[turn % waiting.length]!, FIRST_HEIGHTS_A_FRAME); map.triggerRepaint?.(); }
+      else if (drawn.length > 0) stand(drawn[Math.floor(turn / 16) % drawn.length]!, HEIGHTS_A_FRAME);
+      turn += 1;
+
+      gl.useProgram(program);
+      let sorts = 0;
+      gl.uniform3fv(uniforms.u_shade ?? null, look.shade);
+      gl.uniform3fv(uniforms.u_lit ?? null, look.lit);
+      gl.uniform3fv(uniforms.u_sun ?? null, look.sun);
+      gl.uniform1f(uniforms.u_reach ?? null, REACH_METERS);
+      gl.depthMask(false);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      gl.frontFace(gl.CW);
+      let again = false;
+      for (const wood of drawn) {
+        if (!wood.grounded) continue;
+        const plain = ((wood.tile.x + 0.5 - here.x) * Math.sin(facing) - (wood.tile.y + 0.5 - here.y) * Math.cos(facing)) * wide > PLAIN_FROM_METERS;
+        const turned = wood.sortedAt === null || wood.plain !== plain ? 360 : Math.abs(((bearing - wood.sortedAt + 540) % 360) - 180);
+        // Two tiles a frame are put in order again; one never drawn before goes first in line.
+        if (wood.arrays === null || (turned > RESORT_DEGREES && sorts < 2)) { upload(gl, wood, bearing, plain); sorts += 1; }
+        else if (turned > RESORT_DEGREES) again = true;
+        gl.uniformMatrix4fv(uniforms.u_matrix ?? null, false, tileMatrix(mainMatrix, wood.tile));
+        gl.uniform2f(uniforms.u_middle ?? null, middle.x - wood.tile.x, middle.y - wood.tile.y);
+        gl.uniform1f(uniforms.u_tile ?? null, metersPerTile(wood.tile));
+        const crown = wood.plain ? 1 : 0;
+        gl.bindVertexArray(wood.arrays![crown]);
+        gl.drawElementsInstanced(gl.TRIANGLES, CROWNS[crown]!.corners.length, gl.UNSIGNED_SHORT, 0, wood.count);
+      }
+      if (again) map.triggerRepaint?.();
+      gl.bindVertexArray(null);
+      gl.depthMask(true);
+      gl.enable(gl.BLEND);
+      gl.disable(gl.CULL_FACE);
+    },
+  };
+}
+
+/** The height between the four grid points around a spot. */
+export function heightAt(grid: Float32Array, x: number, y: number): number {
+  const [gx, gy] = [Math.min(0.999_99, x) * (GRID - 1), Math.min(0.999_99, y) * (GRID - 1)];
+  const [column, row] = [Math.floor(gx), Math.floor(gy)];
+  const [right, down] = [gx - column, gy - row];
+  const at = row * GRID + column;
+  return (grid[at]! * (1 - right) + grid[at + 1]! * right) * (1 - down) + (grid[at + GRID]! * (1 - right) + grid[at + GRID + 1]! * right) * down;
+}
+
+/** The map's matrix for spots given in one tile (0 to 1) and heights in metres. Worked out in full precision: a tree must not jitter. */
+export function tileMatrix(main: ArrayLike<number>, tile: TreeTile): Float32Array {
+  const scale = 1 / 2 ** TREE_ZOOM;
+  const [ox, oy] = [tile.x * scale, tile.y * scale];
+  const up = 1 / (metersPerTile(tile) * 2 ** TREE_ZOOM);
+  const out = new Float32Array(16);
+  for (let row = 0; row < 4; row += 1) {
+    out[row] = main[row]! * scale;
+    out[4 + row] = main[4 + row]! * scale;
+    out[8 + row] = main[8 + row]! * up;
+    out[12 + row] = main[row]! * ox + main[4 + row]! * oy + main[12 + row]!;
+  }
+  return out;
+}

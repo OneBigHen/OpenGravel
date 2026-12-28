@@ -31,6 +31,22 @@ export function rideReliefSourceSpec(): Readonly<Record<string, unknown>> {
 /** The heights written along a hill's lines: true, and nothing a rider reads at 50 mph. */
 export const QUIET_ON_RIDE: readonly string[] = ["contour-label"];
 
+/**
+ * Small marks between the road layers: one-way arrows, turning circles, gates.
+ * Over raised ground each of them cuts the ground in two, and every cut keeps one
+ * more large picture of every tile: ten where two do. The route says which way.
+ */
+const CUTS_THE_GROUND = /oneway-arrow|road_one_way|turning-feature|level-crossing|gate-label/;
+export function quietOnRide(layers: readonly { readonly id: string; readonly type: string }[], standingHills: boolean): readonly string[] {
+  return [...QUIET_ON_RIDE, ...(standingHills ? layers.filter(({ id, type }) => (type === "symbol" || type === "circle") && CUTS_THE_GROUND.test(id)).map(({ id }) => id) : [])];
+}
+
+/** Where what stands on the ground belongs: over every road, under the first name. */
+export function standingAnchor(layers: readonly { readonly id: string; readonly type: string }[]): string | undefined {
+  const roads = layers.reduce((last, { id, type }, at) => (type === "line" && /^(road|bridge)[-_]/.test(id) ? at : last), -1);
+  return roads < 0 ? undefined : layers.slice(roads + 1).find(({ id, type }) => type === "symbol" || id.startsWith("ogv-"))?.id;
+}
+
 interface LandInk { readonly land: string; readonly forest: string; readonly meadow: string; readonly road: string }
 
 /** The ground itself, by the hour: fresh by day, warm late, blue at dusk, and at night dark but never black. */
@@ -72,8 +88,8 @@ const RELIEF: Readonly<Record<"night" | SunTone, ReliefInk>> = {
   night: { shadow: "rgba(2, 6, 9, 0.85)", light: "rgba(118, 158, 170, 0.34)" },
 };
 
-/** Lit from the upper left of the screen, always: a hill lit from below reads as a hole. */
-export function rideReliefLayerSpec(look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
+/** Flat, lit from the upper left of the screen: a hill lit from below reads as a hole. Standing hills (`sunAzimuth`) cannot, and take the real sun. */
+export function rideReliefLayerSpec(look: BasemapLook, tone: SunTone, sunAzimuth: number | null = null): Readonly<Record<string, unknown>> {
   const ink = RELIEF[look === "night" ? "night" : tone];
   return {
     id: RIDE_RELIEF_LAYER_ID,
@@ -81,9 +97,9 @@ export function rideReliefLayerSpec(look: BasemapLook, tone: SunTone): Readonly<
     source: RIDE_RELIEF_SOURCE_ID,
     paint: {
       "hillshade-method": "igor",
-      "hillshade-illumination-anchor": "viewport",
-      "hillshade-illumination-direction": 320,
-      "hillshade-exaggeration": 0.62,
+      "hillshade-illumination-anchor": sunAzimuth === null ? "viewport" : "map",
+      "hillshade-illumination-direction": sunAzimuth === null ? 320 : Math.round(sunAzimuth) % 360,
+      "hillshade-exaggeration": sunAzimuth === null ? 0.62 : 0.5,
       "hillshade-shadow-color": ink.shadow,
       "hillshade-highlight-color": ink.light,
     },
@@ -134,8 +150,8 @@ export function rideSky(sky: Readonly<Record<string, unknown>>, look: BasemapLoo
     ...(look === "night" ? { "sky-color": "#0e1a29", "horizon-color": "#4a6078", "fog-color": "#2b3d50" } : {}),
     ...(cloud ? { "sky-color": "#7f8d99", "horizon-color": "#c2cbd1", "fog-color": "#aeb9c0" } : {}),
     "sky-horizon-blend": 0.7,
-    "horizon-fog-blend": 0.9,
-    "fog-ground-blend": wetSky ? 0.6 : 0.7,
+    "horizon-fog-blend": 0.94,
+    "fog-ground-blend": wetSky ? 0.72 : 0.82,
   };
 }
 
@@ -191,8 +207,17 @@ export function rideLaterPaint(look: BasemapLook): Readonly<Record<string, unkno
   return { "line-color": look === "night" ? "#9a84bd" : "#8d6cb0", "line-width": ["interpolate", ["linear"], ["zoom"], 15, 7, 16, 9, 17, 11] };
 }
 
-/** Standing buildings over the photo: pale stone, so they read as buildings and not as holes in it. */
+/** Sheds and houses in timber and brick, taller ones in stone, towers in concrete. */
+const BUILDINGS: Readonly<Record<"night" | SunTone, readonly [string, string, string, string]>> = {
+  day: ["#b9a591", "#c9bba8", "#bdbab0", "#a5afb4"],
+  unknown: ["#b9a591", "#c9bba8", "#bdbab0", "#a5afb4"],
+  golden: ["#c4a583", "#d6ba97", "#cdb79a", "#b8aa9a"],
+  dusk: ["#837d83", "#928c92", "#8b8a92", "#7e848f"],
+  night: ["#3f4348", "#474c51", "#454b52", "#434b54"],
+};
+
+/** Standing buildings over the photo. Solid: a see-through one is drawn twice. */
 export function rideBuildingPaint(look: BasemapLook, tone: SunTone): Readonly<Record<string, unknown>> {
-  const color = look === "night" ? "#525659" : tone === "golden" ? "#f3e6d2" : tone === "dusk" ? "#c3c2c9" : "#f2efe8";
-  return { "fill-extrusion-color": color, "fill-extrusion-opacity": look === "night" ? 0.86 : 0.92 };
+  const inks = BUILDINGS[look === "night" ? "night" : tone];
+  return { "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "height"], ["get", "render_height"], 5], 3, inks[0], 8, inks[1], 18, inks[2], 40, inks[3]], "fill-extrusion-opacity": 1 };
 }
