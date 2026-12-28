@@ -87,6 +87,7 @@ import {
 import { MapZoomControls } from "@/ui/map/MapControls";
 import { RideOfferCard } from "@/ui/ride/RideOfferCard";
 import { RoadAheadCard } from "@/ui/ride/RoadAheadCard";
+import { RideAheadLine, useRideAhead } from "@/ui/ride/RideAhead";
 import { RoadNewsCard, RoadNewsRows, useRoadNews } from "@/ui/ride/RoadNews";
 import { useRoadAhead } from "@/ui/ride/useRoadAhead";
 import { RideRouteSketch } from "@/ui/ride/RideRouteSketch";
@@ -747,6 +748,10 @@ export function RideFocus({
     keptHomes: noSignalRide.stored?.waysHome, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
+  const comingHour = useRideAhead({
+    on: terminal === null && navigation !== null, noSignal: noSignalRide.noSignal, here: navigation?.position.coordinate ?? null,
+    line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, say: (text) => store.getState().sayRoadNews(text),
+  });
   const rideInterest = useRideInterest({
     discoverSource,
     mapLayersSource,
@@ -1598,6 +1603,8 @@ export function RideFocus({
             {toast}
           </p>
         )}
+
+        {terminal !== null || sheetVisible || alert !== null ? null : <RideAheadLine facts={comingHour} />}
 
         {alert !== null || !saveTroubleLasts || sheetVisible ? null : (
           <button type="button" className="og-ride__alert" data-testid="ride-save-alert" onClick={openSheet}>
