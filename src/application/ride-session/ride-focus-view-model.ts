@@ -601,7 +601,7 @@ function maneuverCopy(
 }
 
 /** The one glyph the card draws for a maneuver fact set. */
-function glyphOf(
+export function glyphOf(
   instruction: Pick<SessionInstruction, "kind" | "maneuver">,
 ): RideFocusManeuver["glyph"] {
   switch (instruction.kind) {
@@ -703,7 +703,7 @@ export function liveManeuverOf(
  * it defaults to the distance the instruction was issued at.
  */
 export function spokenManeuver(
-  instruction: SessionInstruction,
+  instruction: SessionInstruction & { readonly lanes?: string },
   distanceMeters: number = instruction.distanceMeters,
 ): string {
   const copy = maneuverCopy(instruction);
@@ -716,7 +716,7 @@ export function spokenManeuver(
     .replace(/ mi$/, " miles")
     .replace(/ ft$/, " feet");
   const action = copy.actionText.charAt(0).toLowerCase() + copy.actionText.slice(1);
-  return `In ${spokenDistance}, ${action}${road}.`;
+  return `In ${spokenDistance}, ${action}${road}.${instruction.lanes === undefined ? "" : ` ${instruction.lanes}.`}`;
 }
 
 function maneuverOf(

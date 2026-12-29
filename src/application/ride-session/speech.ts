@@ -29,6 +29,8 @@ export interface SpeechCue {
   readonly exitNumber?: number | null;
   readonly distanceMeters: number;
   readonly targetStopId: StopId | null;
+  /** "Use the right lane", where the lanes before this turn are mapped; said after it. */
+  readonly lanes?: string;
 }
 
 export interface SpeechPort {

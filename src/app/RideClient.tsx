@@ -8,6 +8,7 @@ import { useStore } from "zustand";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import type { BasemapMode, MapHostFactory } from "@/application/map/map-host";
+import type { LaneApproach } from "@/application/water/lanes";
 import { createHttpPlaceSearch } from "@/application/geocoding/place-search";
 import { createRideSessionController } from "@/application/ride-session/ride-session-controller";
 import { createClientRouteCandidateProvider } from "@/application/planner/client-planning-service";
@@ -202,6 +203,9 @@ export function RideClient({
   }, []);
   const crashMotion = useMemo(() => createBrowserLeanMotion(), []);
   const syncMotionRef = useRef<() => void>(() => undefined);
+  // The ride screen finds the lanes; the voice says them. Kept with the route they are along, so a new one never gets the old lanes.
+  const lanesRef = useRef<{ readonly routeId: string; readonly lanes: readonly LaneApproach[] } | null>(null);
+  const keepLanes = useCallback((routeId: string, lanes: readonly LaneApproach[]): void => { lanesRef.current = { routeId, lanes }; }, []);
   const requestMotion = useCallback(async () => {
     const answer = await crashMotion.requestPermission();
     // Permission can arrive after the share started: subscribe now.
@@ -432,6 +436,7 @@ export function RideClient({
           progressMemory,
           ...(speech === undefined ? {} : { speech }),
           ...(announceSurface === undefined ? {} : { surfaceVoice: announceSurface }),
+          lanesOf: (routeId) => (lanesRef.current?.routeId === routeId ? lanesRef.current.lanes : undefined),
           route,
           positionSource: nativeSource ?? (fixturePosition
             ? createFixturePositionSource({
@@ -631,6 +636,7 @@ export function RideClient({
       listen={listen}
       usableRangeMiles={usableFuelRange}
       ridePacks={ridePacks}
+      onLanes={keepLanes}
       readKeptRoad={readKeptRoad}
       milesFor={milesFor}
       discoverSource={discoverSource}

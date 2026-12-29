@@ -12,6 +12,7 @@ import {
   liveManeuverOf,
   type RideFocusGuidance,
 } from "@/application/ride-session/ride-focus-view-model";
+import { spokenManeuver } from "@/application/ride-session/ride-focus-view-model";
 import { createSurfaceVoice } from "@/application/ride-session/surface-ahead";
 import { mutableSpeech, setVoiceMuted } from "@/application/ride-session/voice-mute";
 import type { SpeechCue } from "@/application/ride-session/speech";
@@ -133,6 +134,39 @@ describe("RideSession navigation engine", () => {
       await engine.stop();
       setVoiceMuted(false);
     }
+  });
+
+  it("says the lane with the turn from half a mile out, not from two miles, not at the turn, and never another route's", async () => {
+    const said = async (lanesFor: string): Promise<readonly string[]> => {
+      const binding = { planningGeneration: 7, routeId: asRouteCandidateId("route_lanes") };
+      const now = tickingClock();
+      const controller = createRideSessionController({ now });
+      await controller.start({ activity: "guided", rideId: newRideId(), rideRevision: 1, route: binding, at: "2026-09-21T11:59:59.000Z" });
+      const positions = fakePositionSource();
+      const words: string[] = [];
+      const engine = createRideNavigationEngine({
+        session: controller, positionSource: positions.source, now,
+        route: {
+          mode: "guided", binding,
+          geometry: [position(lonAt(0), observedAt(0)).coordinate, position(lonAt(4_000), observedAt(0)).coordinate],
+          maneuvers: [{ instructionId: asSessionInstructionId("instr_lanes"), kind: "turn", maneuver: "right", roadName: "Welsh Road", targetStopId: null, atDistanceMeters: 2_000 }],
+        },
+        speech: { speak: (cue) => { words.push(spokenManeuver(cue)); } },
+        lanesOf: (routeId) => (routeId === lanesFor ? [{ atMeters: 1_990, lanes: "left|through|right" }] : undefined),
+      });
+      await engine.start();
+      for (const [nth, meters] of [100, 1_300, 1_310, 1_920].entries()) {
+        positions.position(position(lonAt(meters), observedAt(nth * 60)));
+        await engine.flush();
+      }
+      await engine.stop();
+      return words;
+    };
+    const own = await said("route_lanes");
+    expect(own).toHaveLength(3);
+    expect(own.map((words) => words.includes("Use the right lane."))).toEqual([false, true, false]);
+    expect(own[1]).toMatch(/^In .*, turn right onto Welsh Road\. Use the right lane\.$/);
+    expect((await said("route_other")).join(" ")).not.toContain("lane");
   });
 
   it("dispatches fixes and one routed instruction through the existing controller", async () => {
