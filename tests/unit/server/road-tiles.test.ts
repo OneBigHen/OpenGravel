@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -28,6 +28,22 @@ describe("our road tile handler", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toContain("immutable");
     expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(1_000);
+  });
+
+  it.runIf(process.platform === "linux")("lets go of a build that was deleted, asked for again or not", async () => {
+    const holds = (name: string) => readdirSync("/proc/self/fd").some((fd) => { try { return readlinkSync(`/proc/self/fd/${fd}`).startsWith(join(root, name)); } catch { return false; } });
+    const source = join(root, "20261229.pmtiles");
+    for (const version of ["asked", "forgotten"]) {
+      copyFileSync(source, join(root, `${version}.pmtiles`));
+      expect((await handleRoadTile(ask(), at(14, ...INSIDE, version), deps)).status).toBe(200);
+      expect(holds(`${version}.pmtiles`)).toBe(true);
+    }
+    rmSync(join(root, "asked.pmtiles"));
+    rmSync(join(root, "forgotten.pmtiles"));
+    expect((await handleRoadTile(ask(), at(14, ...INSIDE, "asked"), deps)).status).toBe(307);
+    copyFileSync(source, join(root, "next.pmtiles"));
+    await handleRoadTile(ask(), at(14, ...INSIDE, "next"), deps);
+    await expect.poll(() => holds("asked.pmtiles") || holds("forgotten.pmtiles")).toBe(false);
   });
 
   it.each([

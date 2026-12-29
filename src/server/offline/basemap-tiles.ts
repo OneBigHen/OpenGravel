@@ -87,15 +87,28 @@ async function archives(root: string): Promise<readonly OpenArchive[]> {
   return result;
 }
 
+/** A file that is gone is let go of: an open handle would keep its disk space until a restart. */
+function drop(path: string): void {
+  const kept = opened.get(path);
+  if (kept === undefined) return;
+  opened.delete(path);
+  void kept.entry.then((entry) => entry.handle.close()).catch(() => undefined);
+}
+
 /** One archive, held open and reopened when the file is replaced. Throws when it cannot be read. */
 export async function keptArchive(path: string): Promise<OpenArchive> {
-  const info = await stat(path);
+  const info = await stat(path).catch((caught: unknown) => {
+    drop(path);
+    throw caught;
+  });
   const stamp = `${info.size}-${info.mtimeMs}`;
   let kept = opened.get(path);
   if (kept === undefined || kept.stamp !== stamp) {
     const replaced = kept;
     kept = { stamp, entry: openArchive(path) };
     opened.set(path, kept);
+    // A retired file nobody asks for again is noticed when the next one opens.
+    for (const other of opened.keys()) if (other !== path) void stat(other).catch(() => drop(other));
     void replaced?.entry.then((entry) => entry.handle.close()).catch(() => undefined);
   }
   try {
