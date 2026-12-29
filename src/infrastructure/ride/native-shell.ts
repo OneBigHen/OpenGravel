@@ -12,6 +12,7 @@
 import type { PositionSource } from "@/application/ride-session/position-pipeline";
 import { spokenManeuver } from "@/application/ride-session/ride-focus-view-model";
 import type { SpeechPort } from "@/application/ride-session/speech";
+import { deviceVoice } from "./device-voices";
 import { noteNativeFix } from "@/infrastructure/native/native-geolocation";
 
 interface KeepAwakePlugin {
@@ -184,6 +185,8 @@ interface TextToSpeechPlugin {
     readonly lang: string;
     readonly rate: number;
     readonly category: "ambient" | "playback";
+    /** Its place in the plugin's own voice list. */
+    readonly voice?: number;
   }): Promise<void>;
   stop(): Promise<void>;
 }
@@ -201,10 +204,14 @@ export function nativeShellSpeech(scope: unknown = globalThis): SpeechPort | und
   if (capacitor?.isNativePlatform?.() !== true) return undefined;
   const plugin = capacitor.Plugins?.TextToSpeech;
   if (typeof plugin?.speak !== "function" || typeof plugin.stop !== "function") return undefined;
+  // The plugin flushes by default: the newest maneuver interrupts a stale one.
+  const say = (text: string): Promise<void> => {
+    const voice = deviceVoice();
+    return plugin.speak({ text, lang: "en-US", rate: 1, category: "playback", ...(voice === null ? {} : { voice: voice.index }) });
+  };
   return {
-    // The plugin flushes by default: the newest maneuver interrupts a stale one.
-    speak: (cue) => plugin.speak({ text: spokenManeuver(cue), lang: "en-US", rate: 1, category: "playback" }),
-    speakText: (text) => plugin.speak({ text, lang: "en-US", rate: 1, category: "playback" }),
+    speak: (cue) => say(spokenManeuver(cue)),
+    speakText: say,
     cancel: () => plugin.stop(),
   };
 }

@@ -390,7 +390,7 @@ export const KEPT_MAP_PATIENCE_MS = 5_000;
  * to settle before it lifts anyway (OG-26). The map is drawing by then; a tile
  * still on its way must not hide the whole map behind a loading card.
  */
-export const PAINT_FALLBACK_MS = 3_000;
+export const PAINT_FALLBACK_MS = 1_500;
 
 /**
  * How long the tiles may starve after `style.load` before the load is a failure
@@ -1082,6 +1082,8 @@ export async function createMapLibreHost(
   let automaticRetries = 0;
   /** When the attempt on screen first drew, for {@link RECOVERED_AFTER_MS}. */
   let painted: { readonly by: HostAttempt; readonly at: number } | null = null;
+  /** The sources of the map underneath that have sent a tile to this renderer. */
+  let baseSeen: { readonly by: HostAttempt; readonly ids: Set<string> } | null = null;
   let lostInBackground: HostAttempt | null = null;
   /** The veil is waiting for the first follow frame ({@link MapHostOptions.openOnFollow}). */
   let openingOnFollow = options.openOnFollow === true;
@@ -1952,7 +1954,7 @@ export async function createMapLibreHost(
   /** Draws the chosen season, or takes it off; a changed season is a new source, never a mix of two. */
   function syncSeason(map: MapLibreMap): void {
     try {
-      const wanted = satelliteVisible ? satelliteSeason : null;
+      const wanted = satelliteVisible && painted?.by === attempt ? satelliteSeason : null;
       const drawn = map.getLayer(SEASON_ID) === undefined ? null : seasonDrawn;
       if (drawn === wanted) return;
       if (map.getLayer(SEASON_ID) !== undefined) map.removeLayer(SEASON_ID);
@@ -1964,7 +1966,7 @@ export async function createMapLibreHost(
         tiles: [`${window.location.origin}${assetUrl(options.assetBasePath, `/api/map-tiles/season/${wanted}`)}/{z}/{x}/{y}`],
       });
       const firstLabel = map.getStyle?.()?.layers?.find((layer) => layer.type === "symbol")?.id;
-      map.addLayer({ id: SEASON_ID, type: "raster", source: SEASON_ID }, belowOverlay(map, firstLabel));
+      map.addLayer({ id: SEASON_ID, type: "raster", source: SEASON_ID, paint: { "raster-fade-duration": options.reducedMotion === true ? 0 : 600 } }, belowOverlay(map, firstLabel));
     } catch {
       recordError({ kind: "source", detail: SEASON_ID });
     }
@@ -3805,7 +3807,10 @@ export async function createMapLibreHost(
   function markPainted(current: HostAttempt): void {
     if (disposed || attempt !== current || current === lostInBackground || openingOnFollow) return;
     container.setAttribute(MAP_PAINTED_ATTRIBUTE, "true");
-    if (painted?.by !== current) painted = { by: current, at: Date.now() };
+    if (painted?.by === current) return;
+    painted = { by: current, at: Date.now() };
+    // Held back until now: its slow pictures share the connection with the map itself.
+    syncSeason(current.map);
   }
 
   function showOpeningMap(): void {
@@ -3820,7 +3825,10 @@ export async function createMapLibreHost(
   function onRender(): void {
     const current = attempt;
     if (rideRoofs !== null && rideRoofSource !== null && rideTrees !== null && current !== null && sceneryOn(current.map)) rideRoofs.paint(current.map as unknown as RoofMap, rideRoofSource, rideTrees, performance.now(), ridePitched ?? undefined);
-    if (!openingOnFollow || current === null || !current.styleReady || latestFollow === null) return;
+    if (current === null || !current.styleReady) return;
+    // `load` waits for every overlay too (satellite, terrain, traffic). The map underneath is enough to look at.
+    if (!openingOnFollow && painted?.by !== current && baseSeen?.by === current && [...baseSeen.ids].every((id) => current.map.isSourceLoaded?.(id) === true)) markPainted(current);
+    if (!openingOnFollow || latestFollow === null) return;
     if (current.map.loaded?.() === true) showOpeningMap();
   }
 
@@ -3844,7 +3852,11 @@ export async function createMapLibreHost(
     if (pictured !== null) reportLayer(pictured, "ready");
     // Tiles are arriving, so the link works after all. Our own layers prove
     // nothing: the rider's own dot updates every second with no signal at all.
-    if (isHostedTile(payload)) signalWatch.tileArrived(hostedTileOf(payload));
+    if (isHostedTile(payload)) {
+      signalWatch.tileArrived(hostedTileOf(payload));
+      if (baseSeen?.by !== current) baseSeen = { by: current, ids: new Set() };
+      baseSeen.ids.add(event!.sourceId!);
+    }
     markReady(current);
   }
 

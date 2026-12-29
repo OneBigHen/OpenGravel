@@ -45,6 +45,7 @@
  * (`deriveSessionNavigation`), which is why a stored `ageMs` never appears here.
  */
 
+import { distanceWords, roadWords } from "./spoken-words";
 import { rideSummaryStats, type RideSummaryStat } from "@/application/ride-metrics/ride-summary";
 import {
   UNKNOWN_VALUE,
@@ -697,29 +698,35 @@ export function liveManeuverOf(
   return { instructionId: maneuver.instructionId, distanceMeters };
 }
 
+/** What comes straight after a turn, when there is no time to say it then. */
+export type SpokenNext = Pick<SessionInstruction, "kind" | "maneuver" | "exitNumber" | "targetStopId" | "roadName">;
+
+/** "turn right onto Hill Road", "arrive at Wawa": the action and its road, to go inside a sentence. */
+function actionWords(facts: ManeuverFacts): string {
+  const copy = maneuverCopy(facts);
+  const roadName = roadNameOf({ kind: facts.kind, roadName: facts.roadName ?? null });
+  const action = copy.actionText.charAt(0).toLowerCase() + copy.actionText.slice(1);
+  return `${action}${roadName === null ? "" : ` ${copy.roadPreposition ?? "on"} ${roadWords(roadName)}`}`;
+}
+
 /**
- * The spoken form of an issued maneuver: the banner's own words, as one
- * sentence a rider hears in a helmet ("In 800 feet, turn left onto 1st
- * Avenue."). Units are spelled out, because a speech engine reads "mi" as
- * letters. `distanceMeters` is the live distance when the caller measured one;
- * it defaults to the distance the instruction was issued at.
+ * The spoken form of an issued maneuver, as one sentence a rider hears in a
+ * helmet ("In half a mile, turn left onto Route 23, then turn right onto Hill
+ * Road. Use the left lane."). Distances and road numbers are said the way a
+ * person says them. `distanceMeters` is the live distance when the caller
+ * measured one; it defaults to the distance the instruction was issued at.
  */
 export function spokenManeuver(
-  instruction: SessionInstruction & { readonly lanes?: string },
+  instruction: SessionInstruction & { readonly lanes?: string; readonly next?: SpokenNext },
   distanceMeters: number = instruction.distanceMeters,
 ): string {
-  const copy = maneuverCopy(instruction);
-  const roadName = roadNameOf(instruction);
-  const road = roadName === null ? "" : ` ${copy.roadPreposition ?? "on"} ${roadName}`;
-  const distance = formatManeuverDistance(distanceMeters);
-  if (distance === "now" || distance === UNKNOWN_VALUE) return `${copy.actionText}${road}${distance === "now" ? " now" : ""}.`;
-  const spokenDistance = distance
-    .replace(/^0\.5 mi$/, "half a mile")
-    .replace(/^1 mi$/, "1 mile")
-    .replace(/ mi$/, " miles")
-    .replace(/ ft$/, " feet");
-  const action = copy.actionText.charAt(0).toLowerCase() + copy.actionText.slice(1);
-  return `In ${spokenDistance}, ${action}${road}.${instruction.lanes === undefined ? "" : ` ${instruction.lanes}.`}`;
+  const known = isKnownMeasurement(distanceMeters);
+  const now = known && distanceMeters < IMMEDIATE_MANEUVER_METERS;
+  const action = actionWords(instruction);
+  const capital = action.charAt(0).toUpperCase() + action.slice(1);
+  const next = instruction.next === undefined ? "" : `, then ${actionWords(instruction.next)}`;
+  if (now || !known) return `${capital}${now && next === "" ? " now" : ""}${next}.`;
+  return `In ${distanceWords(distanceMeters)}, ${action}${next}.${instruction.lanes === undefined ? "" : ` ${instruction.lanes}.`}`;
 }
 
 function maneuverOf(

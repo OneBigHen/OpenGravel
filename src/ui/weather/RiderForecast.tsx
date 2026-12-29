@@ -63,21 +63,25 @@ export function useSunGlare(
 }
 
 /**
- * The forecast at the stretch's time decides how loud the line is: under an
- * overcast or wet sky the sun may never show, so the line drops into the card
- * and says so. Without a forecast the geometry stands as it is.
+ * The forecast at the stretch's time decides: under an overcast or wet sky
+ * there is no sun to warn of, so nothing is said. Until a forecast answers the
+ * line stays in the card, and says what it depends on.
  */
 export function underTheSky(reading: SunGlareReading | null, samples: readonly RouteWeatherSample[] | null): SunGlareReading | null {
-  if (reading === null || samples === null || samples.length === 0) return reading;
-  const timed = samples.filter((sample) => sample.eta !== null);
-  if (timed.length === 0) return reading;
+  if (reading === null) return null;
+  const timed = (samples ?? []).filter((sample) => sample.eta !== null);
+  if (timed.length === 0) return ifClear(reading);
   const nearest = timed.reduce((best, sample) =>
     Math.abs(Date.parse(sample.eta!) - reading.words.atMs) < Math.abs(Date.parse(best.eta!) - reading.words.atMs) ? sample : best);
-  if (!skyHidesSun(nearest.shortForecast)) return reading;
+  if (!nearest.shortForecast) return ifClear(reading);
+  return skyHidesSun(nearest.shortForecast) ? null : reading;
+}
+
+function ifClear(reading: SunGlareReading): SunGlareReading {
   // The hedge belongs to the sun's own clause, before the note about oncoming drivers.
   const { detail } = reading.words;
   const note = detail.endsWith(SUN_BEHIND_NOTE) ? SUN_BEHIND_NOTE : "";
-  const hedged = `${detail.slice(0, detail.length - note.length)}, if the clouds break${note}`;
+  const hedged = `${detail.slice(0, detail.length - note.length)}, if the sky is clear${note}`;
   return { prominent: false, words: { ...reading.words, detail: hedged } };
 }
 

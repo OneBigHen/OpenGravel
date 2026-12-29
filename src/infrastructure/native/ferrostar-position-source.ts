@@ -26,6 +26,8 @@ export interface FerrostarPositionSourceOptions {
   };
   /** The native screen ended on its own: the rider closed it, or arrived. */
   readonly onNativeEnded?: (reason: string) => void;
+  /** Native navigation refused this ride, so it neither guides nor speaks. */
+  readonly onRefused?: () => void;
   /**
    * How long a stopped watch keeps native navigation running in case the next
    * watch is a reroute of the same ride (F3). Default 1.5 s.
@@ -114,6 +116,7 @@ export function createFerrostarPositionSource(options: FerrostarPositionSourceOp
       let fallbackWatch: PositionWatch | null = null;
       const refused = (): void => {
         if (stopped) return;
+        options.onRefused?.();
         if (options.fallback === undefined) {
           observer.error({ code: "position-unavailable" });
           return;

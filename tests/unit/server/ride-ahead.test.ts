@@ -6,7 +6,7 @@ import { clearRoadCache } from "@/server/ride-ahead/roads";
 
 const NOW = Date.UTC(2026, 11, 28, 3, 5);
 const quarters = Array.from({ length: 11 }, (_, nth) => Date.UTC(2026, 11, 28, 3) / 1000 + nth * 900);
-const place = (rainAt: number) => ({ minutely_15: { time: quarters, precipitation: quarters.map((_, nth) => (nth >= rainAt ? 0.5 : 0)), snowfall: quarters.map(() => 0), wind_gusts_10m: quarters.map(() => 20), temperature_2m: quarters.map(() => 40), weather_code: quarters.map(() => 3) } });
+const place = (rainAt: number) => ({ minutely_15: { time: quarters, precipitation: quarters.map((_, nth) => (nth >= rainAt ? 0.5 : 0)), snowfall: quarters.map(() => 0), wind_gusts_10m: quarters.map(() => 20), temperature_2m: quarters.map(() => 40), weather_code: quarters.map(() => 3), cloud_cover_low: quarters.map(() => 10), cloud_cover_mid: quarters.map(() => 20), cloud_cover_high: quarters.map(() => 90) } });
 const station = (over: object = {}) => ({ name: "I-68 @ US-219", lat: 39.69, lon: -79.25, tsf0: 32.2, tmpf: 30, scond0: "Wet", utc_valid: "2026-12-28T02:50:00Z", ...over });
 const alert = (event: string, over: object = {}) => ({ type: "Feature", properties: { event, severity: "Severe", onset: "2026-12-28T01:00:00Z", ends: "2026-12-28T12:00:00Z", areaDesc: "Garrett", ...over } });
 const world = (over: { sky?: () => Response; road?: () => Response; warnings?: () => Response } = {}) => vi.fn(async (input: string | URL | Request) => {
@@ -27,7 +27,7 @@ beforeEach(clearRoadCache);
 describe("POST /api/ride-ahead", () => {
   it("reads each place at the time the rider is there", async () => {
     const { body } = await ask({ points: POINTS });
-    expect(body.sky).toEqual([{ inSeconds: 0, tempF: 40, rainMm: 0, snow: false, thunder: false, gustMph: 20 }, { inSeconds: 2700, tempF: 40, rainMm: 0.5, snow: false, thunder: false, gustMph: 20 }]);
+    expect(body.sky).toEqual([{ inSeconds: 0, tempF: 40, rainMm: 0, snow: false, thunder: false, gustMph: 20, cloudPct: 45 }, { inSeconds: 2700, tempF: 40, rainMm: 0.5, snow: false, thunder: false, gustMph: 20, cloudPct: 45 }]);
     expect(body.road).toMatchObject({ tempF: 32.2, inSeconds: 0, dry: false });
     expect(body.warnings).toEqual([{ event: "Winter Storm Warning", inSeconds: 0, place: "Garrett" }, { event: "Winter Storm Warning", inSeconds: 2700, place: "Garrett" }]);
   });

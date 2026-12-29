@@ -25,14 +25,32 @@ describe("season tiles", () => {
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/register"))).toHaveLength(1);
   });
 
+  it("keeps a picture for a day, shares one request between two askers, and never keeps a failure", async () => {
+    let status = 200;
+    let time = 0;
+    const fetchMock = answer(() => new Response("picture", { status }));
+    const drawn = () => fetchMock.mock.calls.filter(([url]) => !String(url).endsWith("/register")).length;
+    const tile = createSeasonTiles(fetchMock as typeof fetch, () => time);
+    await Promise.all([tile("fall", 12, 1, 1), tile("fall", 12, 1, 1)]);
+    await tile("fall", 12, 1, 1);
+    expect(drawn()).toBe(1);
+    time = 25 * 60 * 60 * 1_000;
+    await tile("fall", 12, 1, 1);
+    expect(drawn()).toBe(2);
+    status = 500;
+    await expect(tile("fall", 12, 2, 2)).rejects.toThrow();
+    status = 200;
+    expect(await tile("fall", 12, 2, 2)).not.toBeNull();
+  });
+
   it("tells a gap in the pictures from a search the service forgot, and asks again after the second", async () => {
     let body = "No assets found for tile";
     const fetchMock = answer(() => new Response(body, { status: 404 }));
     const tile = createSeasonTiles(fetchMock as typeof fetch);
     expect(await tile("fall", 12, 1, 1)).toBeNull();
     body = "Unknown search ID.";
-    await expect(tile("fall", 12, 1, 1)).rejects.toThrow();
-    await expect(tile("fall", 12, 1, 1)).rejects.toThrow();
+    await expect(tile("fall", 12, 2, 1)).rejects.toThrow();
+    await expect(tile("fall", 12, 2, 1)).rejects.toThrow();
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/register"))).toHaveLength(2);
   });
 

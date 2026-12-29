@@ -5,6 +5,7 @@
  */
 
 import { spokenManeuver } from "@/application/ride-session/ride-focus-view-model";
+import { deviceVoice } from "./device-voices";
 import type { SpeechPort } from "@/application/ride-session/speech";
 
 interface SpeechScope {
@@ -35,6 +36,9 @@ export function createBrowserSpeech(scope: SpeechScope = globalThis as SpeechSco
     new Promise<void>((resolve, reject) => {
       const utterance = new Utterance(text);
       utterance.lang = "en-US";
+      const chosen = deviceVoice();
+      const voice = chosen === null ? undefined : synth.getVoices?.().find(({ voiceURI }) => voiceURI === chosen.id);
+      if (voice !== undefined) utterance.voice = voice;
       const timer = setTimeout(resolve, SPEAK_TIMEOUT_MS);
       utterance.onend = () => { clearTimeout(timer); resolve(); };
       utterance.onerror = (event) => {

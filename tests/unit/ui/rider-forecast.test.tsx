@@ -17,19 +17,19 @@ describe("low sun under the forecast sky", () => {
     expect(underTheSky(reading, [sample("2026-12-15T20:00:00Z", "Cloudy"), sample("2026-12-15T21:30:00Z", "Mostly Sunny")])).toBe(reading);
   });
 
-  it("drops it into the card when the sky at that hour is overcast", () => {
-    const quiet = underTheSky(reading, [sample("2026-12-15T21:00:00Z", "Mostly Sunny"), sample("2026-12-15T21:40:00Z", "Light Rain")]);
-    expect(quiet).toEqual({ prominent: false, words: { ...reading.words, detail: "9 min from mile 31 (4:32 pm) on PA 183, if the clouds break" } });
+  it("says nothing when the sky at that hour is overcast or wet", () => {
+    expect(underTheSky(reading, [sample("2026-12-15T21:00:00Z", "Mostly Sunny"), sample("2026-12-15T21:40:00Z", "Light Rain")])).toBeNull();
+    expect(underTheSky(reading, [sample("2026-12-15T21:30:00Z", "Mostly Cloudy")])).toBeNull();
   });
 
-  it("hedges a sun behind the rider before the note about oncoming drivers", () => {
+  it("without a forecast, hedges a sun behind the rider before the note about oncoming drivers", () => {
     const behind: SunGlareReading = { prominent: false, words: { ...reading.words, kind: "behind", title: "Low sun behind you", detail: "9 min from mile 31 (4:32 pm) on PA 183. Drivers coming toward you look into it." } };
-    const quiet = underTheSky(behind, [sample("2026-12-15T21:30:00Z", "Mostly Cloudy")]);
-    expect(quiet?.words.detail).toBe("9 min from mile 31 (4:32 pm) on PA 183, if the clouds break. Drivers coming toward you look into it.");
+    const quiet = underTheSky(behind, [sample("2026-12-15T21:30:00Z", null)]);
+    expect(quiet?.words.detail).toBe("9 min from mile 31 (4:32 pm) on PA 183, if the sky is clear. Drivers coming toward you look into it.");
   });
 
-  it("leaves the geometry alone without a forecast", () => {
-    expect(underTheSky(reading, null)).toBe(reading);
+  it("keeps it in the card, with what it depends on, until a forecast answers", () => {
+    expect(underTheSky(reading, null)).toEqual({ prominent: false, words: { ...reading.words, detail: "9 min from mile 31 (4:32 pm) on PA 183, if the sky is clear" } });
     expect(underTheSky(null, [sample("2026-12-15T21:30:00Z", "Cloudy")])).toBeNull();
   });
 });

@@ -35,7 +35,7 @@ function pointsOf(text: string): readonly AheadPoint[] | null {
 async function skyAt(points: readonly AheadPoint[], deps: AheadDeps, signal: AbortSignal): Promise<readonly SkySample[]> {
   const query = new URLSearchParams({
     latitude: points.map(({ lat }) => lat).join(","), longitude: points.map(({ lon }) => lon).join(","),
-    minutely_15: "precipitation,snowfall,wind_gusts_10m,temperature_2m,weather_code", past_minutely_15: "1", forecast_minutely_15: "10",
+    minutely_15: "precipitation,snowfall,wind_gusts_10m,temperature_2m,weather_code,cloud_cover_low,cloud_cover_mid,cloud_cover_high", past_minutely_15: "1", forecast_minutely_15: "10",
     temperature_unit: "fahrenheit", wind_speed_unit: "mph", timeformat: "unixtime",
   });
   const response = await deps.fetch(`${OPEN_METEO_FORECAST_URL}?${query}`, { signal, headers: { accept: "application/json" } });
@@ -50,7 +50,10 @@ async function skyAt(points: readonly AheadPoint[], deps: AheadDeps, signal: Abo
     // Each number is about the quarter hour before its time.
     const slot = times.findIndex((time) => typeof time === "number" && time >= nowSeconds + inSeconds && time < nowSeconds + inSeconds + QUARTER);
     const read = (name: string): number | null => { const value = slot < 0 || !Array.isArray(series[name]) ? null : (series[name] as readonly unknown[])[slot]; return typeof value === "number" && Number.isFinite(value) ? value : null; };
-    return { inSeconds, tempF: read("temperature_2m"), rainMm: read("precipitation"), snow: (read("snowfall") ?? 0) > 0, thunder: (read("weather_code") ?? 0) >= 95, gustMph: read("wind_gusts_10m") };
+    // The sun shines through thin high cloud, so that counts for half.
+    const [low, mid, high] = [read("cloud_cover_low"), read("cloud_cover_mid"), read("cloud_cover_high")];
+    const cloudPct = low === null || mid === null || high === null ? null : Math.round(Math.max(low, mid, high / 2));
+    return { inSeconds, cloudPct, tempF: read("temperature_2m"), rainMm: read("precipitation"), snow: (read("snowfall") ?? 0) > 0, thunder: (read("weather_code") ?? 0) >= 95, gustMph: read("wind_gusts_10m") };
   });
 }
 

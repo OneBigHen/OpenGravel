@@ -179,7 +179,7 @@ describe("createSurfaceVoice", () => {
     expect(speakText).not.toHaveBeenCalled();
     await voice(at(4_400), speech);
     await voice(at(4_600), speech);
-    expect(speakText.mock.calls.map(([text]) => text)).toEqual(["Gravel for 1.9 miles ahead."]);
+    expect(speakText.mock.calls.map(([text]) => text)).toEqual(["Gravel ahead, for a mile and three quarters."]);
     await voice(at(7_500), speech); // unknown stretch 500 m ahead: card only
     expect(speakText).toHaveBeenCalledTimes(1);
   });

@@ -19,7 +19,7 @@ export async function GET(request: Request, context: { params: Promise<{ season:
   if (limiter.check(request) !== null || dailyCap.take() !== null) return nothing(0);
   try {
     const picture = await seasonTile(season, Number(z), Number(x), Number(y));
-    return picture === null ? nothing(3_600) : new Response(picture, { headers: { "content-type": "image/webp", "cache-control": "public, max-age=86400" } });
+    return picture === null ? nothing(3_600) : new Response(picture, { headers: { "content-type": "image/webp", "cache-control": "public, max-age=86400, stale-while-revalidate=604800" } });
   } catch {
     return nothing(0);
   }

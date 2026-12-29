@@ -39,7 +39,10 @@ import {
   type SpeechPort,
   type SpeechState,
   HALF_MILE_SAID_METERS,
+  lastCallMeters,
 } from "./speech";
+import type { SpokenNext } from "./ride-focus-view-model";
+import { distanceWords, roadWords } from "./spoken-words";
 import type { SurfaceVoice } from "./surface-ahead";
 import { laneWords, lanesForTurn, type LaneApproach } from "@/application/water/lanes";
 import { glyphOf } from "./ride-focus-view-model";
@@ -66,6 +69,10 @@ const REMEMBER_EVERY_METERS = 100;
 
 /** The lane is said with the half-mile call, and no longer when it is too late to change. */
 const LANES_UNTIL_METERS = 120;
+/** A turn this close behind another is told with it: there is no time to say it in between. */
+const NEXT_SOON_METERS = 200;
+/** A leg this long is worth a word: how long the rider can stop listening. */
+const LONG_LEG_METERS = 4_000;
 
 export interface RideNavigationEngineOptions {
   readonly session: RideSessionController;
@@ -169,6 +176,8 @@ export function createRideNavigationEngine(
   );
   const issuedInstructions = new Set<string>();
   /** Where the rider was when the turn ahead became the next one: marks before that belong to the junction before. */
+  /** The turn being ridden to, and the road it leaves the rider on. */
+  let leg: { readonly instructionId: string; readonly roadAfter: string | null } | null = null;
   let turnSince: { readonly instructionId: string; readonly fromMeters: number } | null = null;
   /** Whether this stretch of riding back has been spoken of; one sentence each time the rider turns round. */
   let toldToTurnAround = false;
@@ -359,7 +368,7 @@ export function createRideNavigationEngine(
       return;
     }
 
-    announceManeuver(frame, eventAt);
+    announceManeuver(frame, eventAt, fix.speedMps);
     if (status !== "active" || options.surfaceVoice === undefined || options.speech?.speakText === undefined) return;
     void options.surfaceVoice(frame.routeProgress, {
       speakText: (text, stillAhead) => {
@@ -390,7 +399,25 @@ export function createRideNavigationEngine(
     return lanes === null ? null : laneWords(lanes);
   }
 
-  function announceManeuver(matched: ProgressFrame, eventAt: string): void {
+  /** The turn right behind this one. Straight on is not one. */
+  function soonAfter({ followingManeuver, distanceToFollowingManeuverMeters: gap }: ProgressFrame): SpokenNext | null {
+    if (followingManeuver == null || gap == null || gap > NEXT_SOON_METERS) return null;
+    if (followingManeuver.kind === "continue" || followingManeuver.maneuver === "straight") return null;
+    return followingManeuver;
+  }
+
+  /** "Stay on Ridge Road for 12 miles", once, when a turn is done and the next is a long way off. */
+  function announceLeg(maneuver: NonNullable<ProgressFrame["nextManeuver"]>, distanceMeters: number): void {
+    const before = leg;
+    if (before?.instructionId === maneuver.instructionId) return;
+    leg = { instructionId: maneuver.instructionId, roadAfter: maneuver.kind === "arrive" ? null : maneuver.roadName };
+    if (before === null || before.roadAfter === null || distanceMeters < LONG_LEG_METERS) return;
+    trackSpeech(speech.announceText(`Stay on ${roadWords(before.roadAfter)} for ${distanceWords(distanceMeters)}.`, () =>
+      canSpeak() && frame?.nextManeuver?.instructionId === maneuver.instructionId,
+    ));
+  }
+
+  function announceManeuver(matched: ProgressFrame, eventAt: string, speedMps: number | null): void {
     const maneuver = matched.nextManeuver;
     if (maneuver === null) return;
 
@@ -419,7 +446,9 @@ export function createRideNavigationEngine(
     // Offered on every fix; the coordinator speaks one maneuver once per
     // distance band (2 mi, 0.5 mi, 100 m) and nothing after it is passed.
     const lanes = lanesFor(matched, distanceMeters);
-    trackSpeech(speech.announce(lanes === null ? cue : { ...cue, lanes }, () =>
+    const next = soonAfter(matched);
+    announceLeg(maneuver, distanceMeters);
+    trackSpeech(speech.announce({ ...cue, lastCallMeters: lastCallMeters(speedMps), ...(lanes === null ? {} : { lanes }), ...(next === null ? {} : { next }) }, () =>
       canSpeak() && frame?.nextManeuver?.instructionId === cue.instructionId,
     ));
   }

@@ -2150,6 +2150,28 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
     }
   });
 
+  it("shows the map as soon as the map underneath is in, and asks for season pictures only then", async () => {
+    const element = container();
+    const host = await createMapLibreHost(element, OPTIONS);
+    const map = currentMap();
+    host.setSatellite?.(true);
+    host.setSatelliteSeason?.("latest");
+    map.fire("style.load");
+    const season = () => (map as unknown as { getSource(id: string): unknown }).getSource("og-satellite-season");
+    expect(season()).toBeUndefined();
+    const isSourceLoaded = vi.fn((id: string) => id !== "streets");
+    Object.assign(map, { isSourceLoaded });
+    map.fire("sourcedata", { sourceId: "streets", tile: {} });
+    map.fire("render");
+    expect(element.getAttribute("data-map-painted")).not.toBe("true");
+    // The streets are in; an overlay is still on its way.
+    isSourceLoaded.mockImplementation((id) => id === "streets");
+    map.fire("render");
+    expect(element.getAttribute("data-map-painted")).toBe("true");
+    expect(season()).toBeDefined();
+    host.dispose();
+  });
+
   it("opens a ride on the rider's own spot: the veil stays until that frame is drawn", async () => {
     const element = container();
     const host = await createMapLibreHost(element, { ...OPTIONS, openOnFollow: true });
