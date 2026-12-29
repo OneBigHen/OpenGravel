@@ -136,6 +136,8 @@ import { RideVoiceButton, RideVoiceCard, useRideVoice } from "@/ui/ride/RideVoic
 import type { RideListenPort } from "@/application/ride-session/ride-voice";
 import { RideFuelLine } from "@/ui/ride/RideFuelLine";
 import "./ride-curve.css";
+import { RideLanes } from "./RideLanes";
+import type { LaneApproach } from "@/application/water/lanes";
 
 /** A turn instruction inside a bend's span is that bend: the card already says it. */
 function turnInBend(bend: { readonly startMeters: number; readonly endMeters: number }, turnAtMeters: number): boolean {
@@ -174,6 +176,8 @@ export interface RideFocusProps {
   readonly store: StoreApi<RideFocusStore>;
   /** Kept rides (R3-7): with no signal, says whether this line is one. */
   readonly ridePacks?: RidePackLookup;
+  /** Told the lanes marked along the guided route once they are known, for the voice. */
+  readonly onLanes?: (routeId: string, lanes: readonly LaneApproach[]) => void;
   /** The road the rider kept in this ride, drawn on its line. */
   readonly readKeptRoad?: KeptRoadReader;
   /** The renderer factory, supplied by the composition root (05 §2). */
@@ -389,6 +393,7 @@ export function RideFocus({
   exitHref = "/",
   usableRangeMiles = null,
   ridePacks,
+  onLanes,
   readKeptRoad,
 }: RideFocusProps) {
   const status = useStore(store, (state) => state.status);
@@ -756,8 +761,10 @@ export function RideFocus({
   const roadAhead = useRoadAhead({
     store, stoodMinutes, routeKey: terminal === null ? guidedRouteId : null, rideId: navigation?.plan.rideId ?? null, line: availableRouteLine, surfaceRuns,
     onRoute, speedMps: navigation?.position.speedMps ?? null, noSignal: noSignalRide.noSignal, ...roadContext,
-    keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
+    keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, keptLanes: noSignalRide.stored?.lanes, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
+  const lanesAlong = roadAhead.water?.lanes;
+  useEffect(() => { if (guidedRouteId !== null && lanesAlong !== undefined) onLanes?.(guidedRouteId, lanesAlong); }, [guidedRouteId, lanesAlong, onLanes]);
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
   const { facts: comingHour, wetNow } = useRideAhead({
     on: terminal === null && navigation !== null, noSignal: noSignalRide.noSignal, here: navigation?.position.coordinate ?? null,
@@ -1454,6 +1461,9 @@ export function RideFocus({
                   has none and this row is absent, never a guess). Display-only
                   like the "then" line, so the 1 Hz card does not read it out.
                 */}
+                {arrived || nextTurnSize === "small" ? null : (
+                  <RideLanes approaches={lanesAlong} turnMeters={alongMeters === null || !onRoute ? null : alongMeters + guidance.maneuver.distanceMeters} riderMeters={alongMeters} glyph={guidance.maneuver.glyph} />
+                )}
                 <div className="og-ride__maneuver-road-ahead" aria-hidden="true">
                   {surfaceAhead === null || surfaceAhead.inMeters > SURFACE_SOON_METERS ? null : (
                     <p

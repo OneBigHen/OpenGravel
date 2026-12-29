@@ -38,8 +38,11 @@ import {
   type SpeechCue,
   type SpeechPort,
   type SpeechState,
+  HALF_MILE_SAID_METERS,
 } from "./speech";
 import type { SurfaceVoice } from "./surface-ahead";
+import { laneWords, lanesForTurn, type LaneApproach } from "@/application/water/lanes";
+import { glyphOf } from "./ride-focus-view-model";
 import {
   createWakeLockCoordinator,
   type WakeLockCoordinator,
@@ -61,6 +64,9 @@ export interface RideProgressMemory {
 /** Remembered again once this much further along (or back). */
 const REMEMBER_EVERY_METERS = 100;
 
+/** The lane is said with the half-mile call, and no longer when it is too late to change. */
+const LANES_UNTIL_METERS = 120;
+
 export interface RideNavigationEngineOptions {
   readonly session: RideSessionController;
   /** `null` is valid for Free Ride: GPS continues without route progress. */
@@ -68,6 +74,8 @@ export interface RideNavigationEngineOptions {
   readonly positionSource: PositionSource;
   readonly speech?: SpeechPort;
   readonly surfaceVoice?: SurfaceVoice;
+  /** The lanes marked along the route with this id; nothing while they are not known. */
+  readonly lanesOf?: (routeId: string) => readonly LaneApproach[] | undefined;
   readonly wakeLock?: WakeLockPort | null;
   /** Accepted positions are sent to the recording authority after session journaling. */
   readonly onAcceptedFix?: (fix: PositionFix, state: RideSessionState) => Promise<void> | void;
@@ -160,6 +168,8 @@ export function createRideNavigationEngine(
     options.wakeLock ?? null,
   );
   const issuedInstructions = new Set<string>();
+  /** Where the rider was when the turn ahead became the next one: marks before that belong to the junction before. */
+  let turnSince: { readonly instructionId: string; readonly fromMeters: number } | null = null;
   /** Whether this stretch of riding back has been spoken of; one sentence each time the rider turns round. */
   let toldToTurnAround = false;
   const now = options.now ?? ((): string => new Date().toISOString());
@@ -369,6 +379,17 @@ export function createRideNavigationEngine(
       navigation.position.quality !== "stale" && navigation.position.quality !== "unavailable";
   }
 
+  function lanesFor({ nextManeuver, distanceAlongMeters }: ProgressFrame, distanceMeters: number): string | null {
+    const routeId = options.route?.binding?.routeId;
+    if (nextManeuver === null || routeId === undefined) return null;
+    if (turnSince?.instructionId !== nextManeuver.instructionId) turnSince = { instructionId: nextManeuver.instructionId, fromMeters: distanceAlongMeters };
+    if (distanceMeters > HALF_MILE_SAID_METERS || distanceMeters < LANES_UNTIL_METERS) return null;
+    const approaches = options.lanesOf?.(routeId);
+    if (approaches === undefined) return null;
+    const lanes = lanesForTurn(approaches, distanceAlongMeters + distanceMeters, turnSince.fromMeters, glyphOf(nextManeuver));
+    return lanes === null ? null : laneWords(lanes);
+  }
+
   function announceManeuver(matched: ProgressFrame, eventAt: string): void {
     const maneuver = matched.nextManeuver;
     if (maneuver === null) return;
@@ -397,7 +418,8 @@ export function createRideNavigationEngine(
     }
     // Offered on every fix; the coordinator speaks one maneuver once per
     // distance band (2 mi, 0.5 mi, 100 m) and nothing after it is passed.
-    trackSpeech(speech.announce(cue, () =>
+    const lanes = lanesFor(matched, distanceMeters);
+    trackSpeech(speech.announce(lanes === null ? cue : { ...cue, lanes }, () =>
       canSpeak() && frame?.nextManeuver?.instructionId === cue.instructionId,
     ));
   }

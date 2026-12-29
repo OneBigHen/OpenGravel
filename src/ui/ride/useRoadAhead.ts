@@ -19,6 +19,7 @@ import { keepAhead, readAhead, withWaysHome, type KnownAhead } from "@/applicati
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
 import type { WaterCrossings } from "@/application/water/crossings";
 import type { RoadGrip } from "@/application/water/grip";
+import type { LaneApproach } from "@/application/water/lanes";
 import { fetchWaterCrossings } from "@/application/water/fetch-crossings";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
@@ -75,7 +76,7 @@ export interface RoadAhead {
 
 const idOf = (routeKey: string, { fromMeters, toMeters }: { readonly fromMeters: number; readonly toMeters: number }): string => `${routeKey}:${Math.round(fromMeters)}-${Math.round(toMeters)}`;
 
-export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, alongMeters, onRoute, speedMps, remainingSeconds, stoodMinutes, nowMs, noSignal, keptHomes, keptWater, keptGrip, onHomes }: {
+export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, alongMeters, onRoute, speedMps, remainingSeconds, stoodMinutes, nowMs, noSignal, keptHomes, keptWater, keptGrip, keptLanes, onHomes }: {
   readonly store: StoreApi<RideFocusStore>;
   /** The route being followed; `null` when no ride is guided. */
   readonly routeKey: string | null;
@@ -97,6 +98,8 @@ export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, along
   readonly keptWater?: readonly number[] | undefined;
   /** Its angled tracks and steel decks, stored the same way. */
   readonly keptGrip?: RoadGrip | undefined;
+  /** The lanes before its junctions, stored the same way. */
+  readonly keptLanes?: readonly LaneApproach[] | undefined;
   /** Told once when every place on this ride was asked about just now, from `fromMeters` on. */
   readonly onHomes?: ((homes: readonly WayOff[], fromMeters: number) => void) | undefined;
 }): RoadAhead {
@@ -145,8 +148,8 @@ export function useRoadAhead({ store, routeKey, rideId, line, surfaceRuns, along
     return () => { stop.abort(); window.clearTimeout(timer); };
   }, [online, waterUnknown, line]);
 
-  const waterKept = useMemo<WaterCrossings | null>(() => (keptWater === undefined && keptGrip === undefined ? null
-    : { alongMeters: keptWater ?? [], river: null, riversRead: false, ...(keptGrip === undefined ? {} : { grip: keptGrip }) }), [keptWater, keptGrip]);
+  const waterKept = useMemo<WaterCrossings | null>(() => (keptWater === undefined && keptGrip === undefined && keptLanes === undefined ? null
+    : { alongMeters: keptWater ?? [], river: null, riversRead: false, ...(keptGrip === undefined ? {} : { grip: keptGrip }), ...(keptLanes === undefined ? {} : { lanes: keptLanes }) }), [keptWater, keptGrip, keptLanes]);
 
   const [gaveUp, setGaveUp] = useState<string | null>(null);
   /** Every place was answered for on this visit: news, and not what a reload found on the phone. */

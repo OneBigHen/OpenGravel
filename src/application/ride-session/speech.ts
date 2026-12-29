@@ -15,6 +15,13 @@ import type { SessionInstruction } from "@/domain/ride-session/types";
 export const SPEECH_STAGES_METERS: readonly number[] = [3_218, 805, 100];
 
 /**
+ * A turn first said from here on in is not said again at half a mile: a hundred
+ * yards later it would be the same sentence. The last call, at a hundred metres,
+ * always comes.
+ */
+export const HALF_MILE_SAID_METERS = 1_207;
+
+/**
  * Structured guidance only. A browser/native adapter owns localization and
  * spoken copy; the navigation engine never fabricates a provider instruction.
  * `distanceMeters` is the distance measured on the frame that offered the cue,
@@ -29,6 +36,8 @@ export interface SpeechCue {
   readonly exitNumber?: number | null;
   readonly distanceMeters: number;
   readonly targetStopId: StopId | null;
+  /** "Use the right lane", where the lanes before this turn are mapped; said after it. */
+  readonly lanes?: string;
 }
 
 export interface SpeechPort {
@@ -174,6 +183,7 @@ export function createSpeechCoordinator(port: SpeechPort | null): SpeechCoordina
         // Count a band only when playback starts. A dropped cue can be
         // offered again, and a failed adapter still cannot spam the rider.
         for (const threshold of crossed) current.spoken.add(threshold);
+        if (cue.distanceMeters <= HALF_MILE_SAID_METERS) current.spoken.add(805);
         return port.speak(cue);
       }, stillWanted);
     },

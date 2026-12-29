@@ -5,7 +5,7 @@ import { haversine } from "@/domain/geometry/analysis";
 import { boundingBoxOf } from "@/domain/geometry/line-index";
 import type { Coordinate } from "@/domain/ride/types";
 import { riverGauges } from "@/server/rivers/gauges";
-import { crossingsOn, loadFords, loadGrip, type Crossing, type FordList, type GripLists } from "./fords";
+import { crossingsOn, lanesOn, loadFords, loadGrip, loadLanes, type Crossing, type FordList, type GripLists, type LaneList } from "./fords";
 
 const MAX_POINTS = 20_000;
 const MAX_BYTES = 1_000_000;
@@ -16,7 +16,7 @@ const PAD_DEGREES = 0.25;
 const WIDEST_DEGREES = 3;
 const RANK: Readonly<Record<RiverLevel, number>> = { "very-high": 4, high: 3, normal: 2, low: 1, "very-low": 0 };
 
-export interface WaterDeps { readonly fetch: typeof fetch; readonly now: () => number; readonly fords: () => Promise<FordList>; readonly grip: () => Promise<GripLists> }
+export interface WaterDeps { readonly fetch: typeof fetch; readonly now: () => number; readonly fords: () => Promise<FordList>; readonly grip: () => Promise<GripLists>; readonly lanes?: () => Promise<LaneList> }
 
 function lineOf(text: string): readonly Coordinate[] | null {
   try {
@@ -49,7 +49,7 @@ async function riverBy(crossings: readonly Crossing[], deps: WaterDeps, signal: 
   return nearest.sort((a, b) => RANK[b.level] - RANK[a.level] || a.awayMeters - b.awayMeters)[0] ?? (askedEverywhere ? null : undefined);
 }
 
-export async function handleWaterCrossings(request: Request, deps: WaterDeps = { fetch: (...args) => fetch(...args), now: Date.now, fords: loadFords, grip: loadGrip }): Promise<Response> {
+export async function handleWaterCrossings(request: Request, deps: WaterDeps = { fetch: (...args) => fetch(...args), now: Date.now, fords: loadFords, grip: loadGrip, lanes: loadLanes }): Promise<Response> {
   const headers = { "cache-control": "private, no-store" };
   const text = await request.text().catch(() => "");
   const line = text.length > MAX_BYTES ? null : lineOf(text);
@@ -60,7 +60,9 @@ export async function handleWaterCrossings(request: Request, deps: WaterDeps = {
   const lists = await deps.grip().catch(() => null);
   const [rails, decks] = lists === null ? [[], []] : [along(lists.rails), along(lists.decks)];
   const grip = rails.length + decks.length === 0 ? {} : { grip: { rails, decks } };
-  if (crossings.length === 0) return Response.json({ alongMeters, river: null, riversRead: false, ...grip } satisfies WaterCrossings, { headers });
+  const marked = deps.lanes === undefined ? [] : await deps.lanes().then((list) => lanesOn(line, list), () => []);
+  const lanes = marked.length === 0 ? {} : { lanes: marked };
+  if (crossings.length === 0) return Response.json({ alongMeters, river: null, riversRead: false, ...grip, ...lanes } satisfies WaterCrossings, { headers });
   const river = await riverBy(crossings, deps, AbortSignal.timeout(RIVER_TIMEOUT_MS)).catch(() => undefined);
-  return Response.json({ alongMeters, river: river ?? null, riversRead: river !== undefined, ...grip } satisfies WaterCrossings, { headers });
+  return Response.json({ alongMeters, river: river ?? null, riversRead: river !== undefined, ...grip, ...lanes } satisfies WaterCrossings, { headers });
 }
