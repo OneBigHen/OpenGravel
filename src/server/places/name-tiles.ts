@@ -1,8 +1,8 @@
 /**
- * The businesses of the riding area, by name, as map tiles from our own place
- * file. The hosted map names a handful in a town; the file knows all of them.
+ * What a rider stops for in the riding area, by name, as map tiles from our own
+ * place file. The hosted map names a handful in a town; the file knows all of them.
  *
- * Only what a sign on the road would say: its parks, historic sites and clinics
+ * Only what a sign on the road would say: its parks, historic sites and hospitals
  * are left to the hosted map, because the file puts some of those in the wrong
  * town. The tiles speak the hosted map's own words (`class`, `maki`,
  * `filterrank`), so one set of marks draws both.
@@ -29,23 +29,23 @@ const MARKS: Readonly<Record<string, Mark>> = {
   bar: { class: "food_and_drink", maki: "bar", turn: 4 },
   beer: { class: "food_and_drink", maki: "beer", turn: 4 },
   shop: { class: "store_like", maki: "shop", turn: 5 },
+  view: { class: "landmark", maki: "viewpoint", turn: 3 },
 };
-const REPAIR: Mark = { class: "commercial_services", maki: "car-repair", turn: 4 };
-const STORE: Mark = { class: "store_like", maki: "shop", turn: 6 };
-/** Of all the other listings, the ones with a shop front. The words are the file's own. */
-const REPAIRS = ["Automotive repair", "Tire shop", "Tire dealer and repair", "Auto body shop"];
-const STORES = [
-  "Pharmacy", "Bank", "Bank or credit union", "Post office", "Laundromat", "Liquor store", "Discount store", "Department store", "Warehouse club store",
-  "Clothing store", "Shoe store", "Sporting goods store", "Building supply store", "Furniture store", "Electronics store", "Mobile phone store", "Bookstore",
-  "Antique store", "Gift shop", "Pet store", "Florist", "Flowers and gifts store", "Jewelry store", "Butcher shop", "Farmers market", "Specialty foods store",
-  "Nursery and gardening store", "Hair salon", "Barber", "Nail salon", "Auto dealer", "Car wash", "Shopping mall",
-];
-const OTHERS: ReadonlyMap<string, Mark> = new Map([...REPAIRS.map((what) => [what, REPAIR] as const), ...STORES.map((what) => [what, STORE] as const)]);
+/**
+ * Of all the other listings, the ones a rider rides to. Salons, banks, offices, clinics, schools and car shops
+ * are left out on purpose (owner, 2026-12-28): they are nothing to stop for. Search still finds them.
+ */
+const OTHERS: ReadonlyMap<string, Mark> = new Map([
+  ...["Farmers market", "Specialty foods store", "Seafood market", "Public market", "Orchard", "Pick your own farm", "Honey farm shop"].map((what) => [what, { class: "store_like", maki: "shop", turn: 6 }] as const),
+  ["Covered bridge", { class: "landmark", maki: "viewpoint", turn: 3 }],
+]);
 
 /** Somebody's cabin to rent by the week has no sign to ride up to, and a parking spot is no shop. */
 const NO_SIGN = new Set(["Holiday rental home", "Cabin", "Cottage", "Service apartment", "Motorcycle parking"]);
+/** Filed under a kind riders stop for, but not one of them. */
+const NOT_FOR_RIDERS = new Set(["Auto parts store", "Hardware store", "Welding supply store", "Hookah bar", "Observatory", "Cliff"]);
 const markOf = (place: IndexedPlace, kind: string): Mark | undefined =>
-  NO_SIGN.has(place.what) || (place.what === "Lodging" && place.brand === "") ? undefined : MARKS[kind] ?? OTHERS.get(place.what);
+  NO_SIGN.has(place.what) || NOT_FOR_RIDERS.has(place.what) || (place.what === "Lodging" && place.brand === "") ? undefined : MARKS[kind] ?? OTHERS.get(place.what);
 
 /** "Line-X of Delaware Valley - Hatboro" is its name and then some. */
 export function signName(name: string): string {

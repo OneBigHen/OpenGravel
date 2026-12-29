@@ -1,5 +1,5 @@
 /**
- * The businesses and sights on the map, by name, each with a coloured mark for
+ * What a rider stops for on the map, by name, each with a coloured mark for
  * its kind. They come from the map the page has loaded already. What a rider stops
  * for (gas, food, coffee, a bed, a repair) gets its place first, and a road's name
  * always wins from all of them. Pure: the renderer adapter puts it on the map.
@@ -33,7 +33,7 @@ export function ownPlacesArea(answer: unknown): OwnPlacesArea | null {
 export function ownPlacesSourceSpec(tiles: string, area: OwnPlacesArea): Readonly<Record<string, unknown>> {
   return { type: "vector", tiles: [tiles], bounds: [...area], minzoom: 12, maxzoom: 14, attribution: "© Overture Maps Foundation" };
 }
-/** What the own list is asked for. Inside its area the hosted map leaves these to it and keeps the rest: parks, sights, hospitals, schools. */
+/** What the own list is asked for. Inside its area the hosted map leaves these to it and keeps the rest: parks, sights, hospitals. */
 const OWN_KINDS: readonly PlaceKind[] = ["gas", "food", "coffee", "bar", "lodging", "camp", "repair", "store"];
 /** The hosted map's own list of places; another basemap's list has other words and is left alone. */
 const PLACES = "poi_label";
@@ -120,14 +120,29 @@ const byKind = (value: (kind: PlaceKind) => unknown): unknown => [
 ];
 
 /** Who gets the room when names are in each other's way: the smaller number, before any rank the map gives. */
-const TURN: Readonly<Record<PlaceKind, number>> = { gas: 0, repair: 1, medical: 1, view: 2, rest: 2, food: 3, coffee: 3, lodging: 4, camp: 4, bar: 5, sight: 5, charge: 5, store: 6, park: 6, other: 9 };
+const TURN: Readonly<Record<PlaceKind, number>> = { gas: 0, repair: 1, medical: 1, view: 2, rest: 2, food: 3, coffee: 3, lodging: 4, camp: 4, park: 4, sight: 4, bar: 5, charge: 5, store: 6, other: 9 };
 /** Two of the same rank and kind apart from each other: the rank runs from 0 to 5. */
 const RANKS = 10;
 const RANK = ["coalesce", ["get", "filterrank"], 5];
 
+/** The hosted map's shops that sell something to eat on the way. */
+const GROCERS = ["grocery", "convenience", "shop"];
+/** Its amusements worth riding to; a cinema or a dance school is not. */
+const AMUSEMENTS = ["museum", "amusement-park", "zoo", "aquarium", "castle", "monument", "attraction"];
+/**
+ * Only what a rider would stop for (owner, 2026-12-28): never schools, churches, offices, clinics, salons or gyms.
+ * Of the hosted map's repair shops only those that say motorcycle; the own list has the others sorted already.
+ */
+const forRiders = (own: boolean): unknown => ["match", byKind((kind) => kind),
+  ["gas", "food", "coffee", "bar", "lodging", "camp", "view", "rest", "medical", "park", "charge"], true,
+  "repair", own ? true : ["in", "motorcycle", ["downcase", ["concat", NAME, " ", ["to-string", ["coalesce", ["get", "type"], ""]]]]],
+  "store", own ? true : ["all", ["in", MAKI, ["literal", GROCERS]], ["any", ["==", CLASS, "food_and_drink_stores"], ["!=", MAKI, "shop"]]],
+  "sight", ["any", ["!=", CLASS, "arts_and_entertainment"], ["in", MAKI, ["literal", AMUSEMENTS]]],
+  false];
+
 /** Car parks, playing fields and unnamed blocks say nothing to a rider. */
 const NOT_THESE_KINDS = ["building", "place_like", "industrial"];
-const NOT_THESE_MARKS = ["parking", "parking-garage", "pitch", "playground", "basketball", "tennis", "baseball", "soccer", "swimming", "cemetery", "bicycle-share"];
+const NOT_THESE_MARKS = ["parking", "parking-garage", "pitch", "playground", "basketball", "tennis", "baseball", "soccer", "swimming", "cemetery", "bicycle-share", "dog-park", "golf"];
 /** All but the least known of these keep their names beside a turn, where a landmark helps. */
 const STOPS: readonly PlaceKind[] = ["repair", "medical", "view", "rest", "food", "coffee", "lodging", "camp"];
 
@@ -143,7 +158,9 @@ export function placeSourceOf(layers: readonly { readonly id: string; readonly t
 const NAME = ["case", ["!=", ["coalesce", ["get", "name_en"], ""], ""], ["get", "name_en"], ["coalesce", ["get", "name"], ""]];
 
 export function namedPlacesLayerSpecs(source: string, fonts: readonly string[], look: BasemapLook, riding: boolean, own: OwnPlacesArea | null = null): readonly Readonly<Record<string, unknown>>[] {
-  const roadside = ["match", CLASS, ["food_and_drink", "food_and_drink_stores", "motorist", "lodging", "historic", "landmark"], true, false];
+  const roadside = ["match", CLASS, ["food_and_drink", "food_and_drink_stores", "motorist", "lodging", "historic", "landmark", "visitor_amenities"], true, false];
+  // Parks sooner than the rest too, but not every green corner of a town.
+  const rest = (far: number, near: number): unknown => ["case", roadside, 5, ["==", CLASS, "park_like"], far + 1, near];
   const gas = ["==", byKind((kind) => (kind === "gas" ? 1 : 0)), 1];
   const stop = ["all", ["==", byKind((kind) => (STOPS.includes(kind) ? 1 : 0)), 1], ["<=", RANK, 4]];
   const which: Readonly<Record<(typeof LAYER_ORDER)[number], unknown>> = {
@@ -165,7 +182,8 @@ export function namedPlacesLayerSpecs(source: string, fonts: readonly string[], 
       ["!", ["in", CLASS, ["literal", NOT_THESE_KINDS]]],
       ["!", ["in", MAKI, ["literal", NOT_THESE_MARKS]]],
       // The map thins these itself far out, so every stop a rider makes is let through; the rest waits for a closer look.
-      ["<=", RANK, ["step", ["zoom"], ["case", roadside, 5, 2], 14, ["case", roadside, 5, 3], 15, 5]],
+      ["<=", RANK, ["step", ["zoom"], rest(2, 2), 14, rest(3, 3), 15, 5]],
+      forRiders(mine),
       which[id],
       ...(own === null || mine ? [] : [["!", leftToOwn]]),
     ],

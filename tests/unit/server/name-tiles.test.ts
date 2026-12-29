@@ -45,6 +45,13 @@ describe("our own names as map tiles", () => {
     expect(drawn(nameTile(indexOf([at(1, "Hawksbill Homes", "lodging", 0.5, 0.5, { what: "Holiday rental home" }), at(2, "Dr. Lee", "place", 0.2, 0.2, { what: "Dental clinic" }), at(3, "Next door", "food", 1.2, 0.5)]), HATBORO))).toEqual([]);
   });
 
+  it("names food, drink, groceries, motorcycle shops and overlooks, never a salon, a bank or a car shop", () => {
+    const rows = [["Diner", "food", "Diner"], ["Cellars", "beer", "Winery"], ["Giant", "shop", "Grocery store"], ["Moto", "moto", "Motorcycle repair"], ["Bake Oven Knob", "view", "Overlook"], ["Farm Stand", "place", "Farmers market"], ["Knecht's", "sight", "Covered bridge"],
+      ["Nails", "place", "Nail salon"], ["Bank", "place", "Bank"], ["Body Shop", "place", "Auto body shop"], ["Tires", "place", "Tire shop"], ["AutoZone", "shop", "Auto parts store"], ["School", "place", "Elementary school"], ["Hookah", "bar", "Hookah bar"]] as const;
+    const found = rows.map(([name, kind, what], nth) => at(nth + 1, name, kind, 0.05 + (nth % 4) * 0.25, 0.05 + Math.floor(nth / 4) * 0.25, { what }));
+    expect(drawn(nameTile(indexOf(found), HATBORO)).map((entry) => (entry as unknown as { name: string }).name).sort()).toEqual(["Bake Oven Knob", "Cellars", "Diner", "Farm Stand", "Giant", "Knecht's", "Moto"]);
+  });
+
   it("shortens a sign, never to nothing", () => {
     expect(signName("Line-X of Delaware Valley - Hatboro")).toBe("Line-X of Delaware Valley");
     expect(signName("Wawa Food Market #171")).toBe("Wawa Food Market");

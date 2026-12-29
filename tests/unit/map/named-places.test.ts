@@ -25,8 +25,8 @@ describe("places by name", () => {
   });
 
   it("shows shops close up, a stop sooner, and never a car park, a nameless block or an empty name", () => {
-    expect(shownIn({ class: "store_like", maki: "shop", filterrank: 5 })).toEqual([NAMED_PLACES_LAYER_ID]);
-    expect(shownIn({ class: "store_like", maki: "shop", filterrank: 5 }, 14)).toEqual([]);
+    expect(shownIn({ class: "arts_and_entertainment", maki: "museum", filterrank: 5 })).toEqual([NAMED_PLACES_LAYER_ID]);
+    expect(shownIn({ class: "arts_and_entertainment", maki: "museum", filterrank: 5 }, 14)).toEqual([]);
     expect(shownIn({ class: "motorist", maki: "fuel", filterrank: 5 }, 13)).toEqual([NAMED_GAS_LAYER_ID]);
     expect(shownIn({ class: "motorist", maki: "parking" })).toEqual([]);
     expect(shownIn({ class: "building", maki: "marker" })).toEqual([]);
@@ -36,7 +36,14 @@ describe("places by name", () => {
   it("draws every place once, and keeps the best known stops apart from what fades at a turn", () => {
     expect(shownIn({ class: "food_and_drink", maki: "restaurant", filterrank: 1 })).toEqual([NAMED_STOPS_LAYER_ID]);
     expect(shownIn({ class: "food_and_drink", maki: "restaurant", filterrank: 5 })).toEqual([NAMED_PLACES_LAYER_ID]);
-    expect(shownIn({ class: "religion", filterrank: 1 })).toEqual([NAMED_PLACES_LAYER_ID]);
+    expect(shownIn({ class: "park_like", maki: "park", filterrank: 1 })).toEqual([NAMED_PLACES_LAYER_ID]);
+  });
+
+  it("names what a rider stops for and nothing else", () => {
+    const seen = (cls: string, maki?: string, more: Record<string, unknown> = {}): boolean => shownIn({ class: cls, ...(maki === undefined ? {} : { maki }), ...more }).length === 1;
+    for (const [cls, maki] of [["food_and_drink", "restaurant"], ["food_and_drink", "cafe"], ["food_and_drink", "beer"], ["motorist", "fuel"], ["lodging", "lodging"], ["lodging", "campsite"], ["park_like", "park"], ["landmark", "viewpoint"], ["historic", "monument"], ["public_facilities", "toilet"], ["medical", "hospital"], ["food_and_drink_stores", "grocery"], ["arts_and_entertainment", "museum"]] as const) expect(seen(cls, maki), `${cls}/${maki}`).toBe(true);
+    for (const [cls, maki] of [["education", "school"], ["education", "college"], ["religion", "place-of-worship"], ["medical", "doctor"], ["medical", "dentist"], ["medical", "pharmacy"], ["store_like", "shop"], ["store_like", "clothing-store"], ["store_like", "car"], ["commercial_services", "bank"], ["commercial_services", "car-repair"], ["public_facilities", "library"], ["public_facilities", "fire-station"], ["sport_and_leisure", "fitness-centre"], ["park_like", "dog-park"], ["arts_and_entertainment", "cinema"], ["general", undefined]] as const) expect(seen(cls, maki), `${cls}/${maki}`).toBe(false);
+    expect(seen("commercial_services", "car-repair", { name: "Hatboro Motorcycle Works" })).toBe(true);
   });
 
   it("never says gas where there is a charger, or a repair where cars are sold", () => {
