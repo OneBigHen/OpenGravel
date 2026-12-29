@@ -15,3 +15,9 @@ pointing the variable at the file before.
 
 Data © OpenStreetMap contributors, ODbL. How a road is judged is written at the top of the script. The ratings say
 what the shape of the road is, nothing about its surface today, its traffic or whether it is open.
+
+# Lanes before a turn
+
+`python3 build-turn-lanes.py` asks OpenStreetMap (Overpass) for the painted lane arrows in PA, NJ, MD, DE, DC, NY, VA
+and WV and writes `src/server/water/lanes.data.json`, which ships with the app. Run it again to refresh them; the file
+says its date. A lane nobody mapped an arrow for stays blank. Data © OpenStreetMap contributors, ODbL.

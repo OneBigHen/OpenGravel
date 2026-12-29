@@ -1,4 +1,5 @@
 import { isRoadGrip, type RoadGrip } from "./grip";
+import { isLaneApproaches, type LaneApproach } from "./lanes";
 
 /**
  * Water crossings on a ride: the fords OpenStreetMap has on the ride's own
@@ -25,13 +26,16 @@ export interface WaterCrossings {
   readonly riversRead: boolean;
   /** Tracks and steel decks on the same line, told by the same map; left out when there are none. */
   readonly grip?: RoadGrip;
+  /** The lanes painted before the junctions on it; left out when none are mapped. */
+  readonly lanes?: readonly LaneApproach[];
 }
 
 export const isWaterCrossings = (value: unknown): value is WaterCrossings => {
   const said = value as Partial<WaterCrossings> | null;
   return typeof said === "object" && said !== null && Array.isArray(said.alongMeters) && said.alongMeters.every((meters) => typeof meters === "number")
     && typeof said.riversRead === "boolean" && (said.river === null || typeof said.river?.name === "string")
-    && (said.grip === undefined || isRoadGrip(said.grip));
+    && (said.grip === undefined || isRoadGrip(said.grip))
+    && (said.lanes === undefined || isLaneApproaches(said.lanes));
 };
 
 const METERS_PER_MILE = 1609.344;

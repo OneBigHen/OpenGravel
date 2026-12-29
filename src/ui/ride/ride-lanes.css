@@ -1,0 +1,8 @@
+/* The lanes before a turn, on the turn card: painted arrows between dashed lines, the ride's own lit. */
+.og-ride-lanes { display: flex; grid-column: 1 / -1; justify-self: stretch; justify-content: center; }
+.og-ride-lanes svg {
+  flex: 0 1 56px; height: 40px; padding: 4px 0; opacity: 0.38;
+  fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.og-ride-lanes svg + svg { border-left: 2px dashed color-mix(in srgb, currentColor 60%, transparent); }
+.og-ride-lanes svg[data-use] { opacity: 1; stroke-width: 3.4; }

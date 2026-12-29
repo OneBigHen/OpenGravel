@@ -1,4 +1,5 @@
 import { expect, test } from "../lasting";
+import type { RoutePlanSuccessBody } from "../../../src/application/planner/ports/route-plan-contract";
 import { rideMapLoaded } from "./ride-focus-helpers";
 
 /** The coming hour under the turn card: the worst first, and never over the ride's own buttons. */
@@ -82,4 +83,51 @@ test("the ride says tracks at a sharp angle ahead, and that they are wet", async
   const box = (await page.getByTestId("ride-ahead").boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   await page.screenshot({ path: testInfo.outputPath("grip.png") });
+});
+
+test("the turn card shows the lanes before the turn, the ride's own lit, until it is made", async ({ page, context }, testInfo) => {
+  test.setTimeout(60_000);
+  // North 500 m, then right; the lanes are marked only 40 m before that junction.
+  const start = { lon: -75.4385, lat: 40.1385 };
+  const north = (meters: number) => ({ latitude: start.lat + meters / 111_195, longitude: start.lon, accuracy: 5 });
+  const corner = { lon: start.lon, lat: north(500).latitude };
+  const geometry = [start, { lon: start.lon, lat: north(250).latitude }, corner, { lon: start.lon + 0.01, lat: corner.lat }, { lon: start.lon + 0.02, lat: corner.lat }];
+  await page.route("**/api/route-plan", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as RoutePlanSuccessBody;
+    if (!response.ok()) { await route.fulfill({ response }); return; }
+    const says = { text: "", distanceMeters: 500, durationSeconds: 40 };
+    const candidates = body.bundle.candidates.slice(0, 1).map((candidate) => ({ ...candidate, geometry, instructions: [
+      { ...says, type: "continue", roadName: "Bristol Road", geometryIndex: 0 },
+      { ...says, type: "turn", maneuver: "right", roadName: "Street Road", geometryIndex: 2 },
+    ] }));
+    await route.fulfill({ response, json: { ...body, bundle: { ...body.bundle, candidates, selectedRouteId: candidates[0]!.id, roles: { ...body.bundle.roles, "best-ride": candidates[0]!.id, fastest: candidates[0]!.id, "lower-workload": null } } } });
+  });
+  await page.route("**/api/water-crossings", (route) => route.fulfill({ json: { alongMeters: [], river: null, riversRead: false, lanes: [{ atMeters: 460, lanes: "left|through|through|right" }] } }));
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(north(0));
+  await page.goto("/");
+  await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  await page.getByTestId("start-ride").click();
+  await rideMapLoaded(page);
+  const [card, row] = [page.getByTestId("ride-maneuver"), page.getByTestId("ride-lanes")];
+  const rideTo = (meters: number, says: RegExp): Promise<void> => expect(async () => {
+    await context.setGeolocation(north(meters + Math.random()));
+    await expect(card).toContainText(says, { timeout: 1_500 });
+  }).toPass({ timeout: 20_000 });
+  await rideTo(330, /\b[56]\d\d ft/);
+  await expect(row).toHaveAttribute("aria-label", "Use the right lane");
+  await expect(row.locator("svg")).toHaveCount(4);
+  await expect(row.locator("svg[data-use]")).toHaveCount(1);
+  const [outer, inner] = [(await card.boundingBox())!, (await row.boundingBox())!];
+  expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+  expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height + 1);
+  await page.screenshot({ path: testInfo.outputPath("lanes.png") });
+  // Past the marks, not yet round the corner, and with the signal gone: still there.
+  await context.setOffline(true);
+  await rideTo(475, /\b\d\d ft|\b100 ft|Now/);
+  await expect(row).toHaveAttribute("aria-label", "Use the right lane");
+  await page.screenshot({ path: testInfo.outputPath("lanes-near.png") });
+  await context.setOffline(false);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });

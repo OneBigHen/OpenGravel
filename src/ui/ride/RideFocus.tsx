@@ -136,6 +136,7 @@ import { RideVoiceButton, RideVoiceCard, useRideVoice } from "@/ui/ride/RideVoic
 import type { RideListenPort } from "@/application/ride-session/ride-voice";
 import { RideFuelLine } from "@/ui/ride/RideFuelLine";
 import "./ride-curve.css";
+import { RideLanes } from "./RideLanes";
 
 /** A turn instruction inside a bend's span is that bend: the card already says it. */
 function turnInBend(bend: { readonly startMeters: number; readonly endMeters: number }, turnAtMeters: number): boolean {
@@ -755,7 +756,7 @@ export function RideFocus({
   const roadAhead = useRoadAhead({
     store, stoodMinutes, routeKey: terminal === null ? guidedRouteId : null, rideId: navigation?.plan.rideId ?? null, line: availableRouteLine, surfaceRuns,
     onRoute, speedMps: navigation?.position.speedMps ?? null, noSignal: noSignalRide.noSignal, ...roadContext,
-    keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
+    keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, keptLanes: noSignalRide.stored?.lanes, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
   const comingHour = useRideAhead({
@@ -1449,6 +1450,9 @@ export function RideFocus({
                   has none and this row is absent, never a guess). Display-only
                   like the "then" line, so the 1 Hz card does not read it out.
                 */}
+                {arrived || nextTurnSize === "small" ? null : (
+                  <RideLanes approaches={roadAhead.water?.lanes} turnMeters={alongMeters === null || !onRoute ? null : alongMeters + guidance.maneuver.distanceMeters} riderMeters={alongMeters} glyph={guidance.maneuver.glyph} />
+                )}
                 <div className="og-ride__maneuver-road-ahead" aria-hidden="true">
                   {surfaceAhead === null || surfaceAhead.inMeters > SURFACE_SOON_METERS ? null : (
                     <p
