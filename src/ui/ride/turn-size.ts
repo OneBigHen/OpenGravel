@@ -11,6 +11,13 @@ const NEAR_METERS = 500;
 const NEAR_SECONDS = 25;
 const STAY_LARGE = 1.3;
 
+const AT_METERS = 220;
+const AT_SECONDS = 9;
+/** The last stretch before a turn, where the road through it matters more than any shop beside it. In a town every turn is near: a wider reach would hide the town. */
+export function atTurn(distanceMeters: number, speedMps: number | null, now: boolean): boolean {
+  return Number.isFinite(distanceMeters) && distanceMeters <= Math.max(AT_METERS, (speedMps ?? 0) * AT_SECONDS) * (now ? STAY_LARGE : 1);
+}
+
 export function turnSize(distanceMeters: number, speedMps: number | null, now: TurnSize): TurnSize {
   // A distance nobody measured is not "far".
   if (!Number.isFinite(distanceMeters)) return "large";

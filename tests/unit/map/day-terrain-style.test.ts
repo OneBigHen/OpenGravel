@@ -38,7 +38,8 @@ describe("Day terrain", () => {
       expect(drawn(colour, { surface: "paved", class: "tertiary" })).toBe(DAY_TERRAIN.road);
       expect(drawn(colour, { class: "tertiary" })).toBe(DAY_TERRAIN.road);
     }
-    expect(drawn(paintOf(outdoors, "road-minor")["line-color"], { class: "track" })).toBe(DAY_TERRAIN.unpaved);
+    expect(drawn(paintOf(outdoors, "road-minor")["line-color"], { class: "track" })).toBe(DAY_TERRAIN.unknownTrack);
+    expect(drawn(paintOf(outdoors, "road-minor")["line-color"], { class: "track", surface: "unpaved" })).toBe(DAY_TERRAIN.unpaved);
     expect(drawn(paintOf(outdoors, "road-minor")["line-color"], { class: "track", surface: "paved" })).toBe(DAY_TERRAIN.road);
   });
 

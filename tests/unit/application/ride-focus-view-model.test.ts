@@ -689,6 +689,12 @@ describe("then row and junction guidance (08 §2, §6)", () => {
     ).toBeNull();
   });
 
+  it("does not say to go straight on along the road the turn already names", () => {
+    const on = (roadName: string) => card(telemetryWithFollowing(300, { kind: "continue", maneuver: "straight", roadName, exitNumber: null }), { ...HEAD, roadName: "F.T. Valley Rd" });
+    expect(on("F.T. Valley Rd").then).toBeNull();
+    expect(on("PA-23").then?.roadName).toBe("PA-23");
+  });
+
   it("never pairs the then row with an instruction the frame already left", () => {
     const stale = telemetryWithFollowing(400, {
       afterInstructionId: asSessionInstructionId("ins_other"),

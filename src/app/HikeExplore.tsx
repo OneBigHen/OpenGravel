@@ -203,7 +203,7 @@ function TrailMap({ feature, thumbnail = false, mapboxToken }: { feature: TrailF
         const before = hillshadeBeforeId(map.getStyle().layers ?? []);
         const hillshade = hillshadeLayerSpec(palette) as import("maplibre-gl").HillshadeLayerSpecification;
         map.addLayer(theme === "night" ? { ...hillshade, paint: { ...hillshade.paint, "hillshade-exaggeration": 0.5, "hillshade-highlight-color": palette.slate } } : hillshade, before);
-        map.addSource("trail", { type: "geojson", data: { type: "Feature", properties: {}, geometry: feature.geometry } });
+        map.addSource("trail", { type: "geojson", data: { type: "Feature", properties: {}, geometry: feature.geometry as unknown as import("geojson").Geometry } });
         map.addLayer({ id: "trail-casing", type: "line", source: "trail", paint: { "line-color": palette.paper, "line-width": thumbnail ? 5 : 7 } });
         map.addLayer({ id: "trail-line", type: "line", source: "trail", paint: { "line-color": palette.trailBrown, "line-width": thumbnail ? 3 : 4 } });
         const bounds = new maplibregl.LngLatBounds();

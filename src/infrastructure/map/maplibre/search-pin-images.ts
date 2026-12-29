@@ -7,7 +7,7 @@ const SIZE = 96;
 const RATIO = 2;
 const SAMPLES = 3;
 type Point = readonly [number, number];
-type Segment = readonly [Point, Point];
+export type Segment = readonly [Point, Point];
 type Color = readonly [number, number, number];
 const INK: Color = [22, 29, 28];
 const PAPER: Color = [255, 253, 247];
@@ -27,7 +27,7 @@ function stroke(x: number, y: number, segments: readonly Segment[], width = 1.5)
   });
 }
 
-const PATHS: Record<Exclude<PlaceGlyph, "place">, readonly Segment[]> = {
+export const PATHS: Record<Exclude<PlaceGlyph, "place">, readonly Segment[]> = {
   gas: [
     [[-6, 7], [3, 7]], [[-5, 7], [-5, -7]], [[-5, -7], [2, -7]], [[2, -7], [2, 7]],
     [[-5, -1], [2, -1]], [[-3, -5], [0, -5]], [[4, -6], [7, -3]], [[7, -3], [7, 4]],

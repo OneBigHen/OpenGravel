@@ -165,13 +165,24 @@ function deerHour({ nowMs, sunsetMs }: AheadContext): boolean {
   return month >= 9 && sunsetMs !== null && nowMs > sunsetMs - 30 * 60_000 && nowMs < sunsetMs + 90 * 60_000;
 }
 
+/** The quarter hours still to come of an answer that is not too old. The one being ridden counts; what is behind does not. */
+function skyToCome(report: AheadReport | null, nowMs: number): readonly SkySample[] {
+  if (report === null || nowMs - report.askedAtMs >= AHEAD_KEEP_MS) return [];
+  return (report.sky ?? []).filter(({ inSeconds }) => report.askedAtMs + inSeconds * 1000 > nowMs - 8 * 60_000);
+}
+
+/** Rain or snow where the rider is, now. `false` also when nobody knows: it only colours the map's sky, and says nothing. */
+export function isWetNow(report: AheadReport | null, nowMs: number): boolean {
+  const now = skyToCome(report, nowMs)[0];
+  return now !== undefined && wet(now) && report!.askedAtMs + now.inSeconds * 1000 < nowMs + 5 * 60_000;
+}
+
 export function aheadFacts(report: AheadReport | null, context: AheadContext): readonly AheadFact[] {
   const { nowMs, sunsetMs, endsMs } = context;
   const facts: AheadFact[] = [];
   const fresh = report !== null && nowMs - report.askedAtMs < AHEAD_KEEP_MS ? report : null;
-  // The quarter hour being ridden counts; what is behind does not.
-  const sky = (fresh?.sky ?? []).filter(({ inSeconds }) => fresh!.askedAtMs + inSeconds * 1000 > nowMs - 8 * 60_000);
-  const wetNow = sky[0] !== undefined && wet(sky[0]) && fresh!.askedAtMs + sky[0].inSeconds * 1000 < nowMs + 5 * 60_000;
+  const sky = skyToCome(report, nowMs);
+  const wetNow = isWetNow(report, nowMs);
   const onRoad = [waterFact(context), gripFact(context, wetNow), workFact(context)].filter((fact) => fact !== null);
   if (fresh !== null) {
     const at = (inSeconds: number): number => minutesUntil(inSeconds, fresh, nowMs);
