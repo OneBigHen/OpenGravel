@@ -33,7 +33,7 @@ export function RideLanes({ approaches, turnMeters, riderMeters, glyph }: {
   return (
     <div className="og-ride-lanes" role="img" aria-label={laneWords(lanes)} data-testid="ride-lanes">
       {lanes.map(({ arrow, use }, nth) => (
-        <svg key={nth} viewBox="0 0 24 24" aria-hidden="true" data-use={use || undefined} data-arrow={arrow}><path d={PATHS[arrow]} /></svg>
+        <svg key={nth} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-use={use || undefined} data-arrow={arrow}><path d={PATHS[arrow]} /></svg>
       ))}
     </div>
   );
