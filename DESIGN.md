@@ -758,6 +758,7 @@ the primary button.
 - 2026-12-28: **The ground is one picture.** One-way arrows, turning circles, crossings and gates are put away on standing hills: each cut the ground in two, and each cut cost another large picture of every tile. The route says which way.
 - 2026-12-28: **Compare rides, Stops and Start sit on whole pixels.** Their text had a fractional line height, so it was drawn a pixel up or down from one visit to the next. Baselines re-recorded for it.
 - 2026-12-28: **One nice stop ahead, quietly.** A glance card on the ride map (name, then "9 mi · On until 1 PM") for 25 seconds, once per place, at most one every ten minutes, only 1 to 15 miles out; a tap opens the menu, whose row keeps it with Add stop and Not now. Only what will be on or open on arrival, never spoken, never a popup. Every other card, the open menu, a near turn, a reroute, a gas warning and a break offer win. Unknown hours say so. A "Ride there" link from another site never replaces a plan: it offers one tap on the home map.
+- 2026-12-28: **Save, Share and Start labels sit on whole pixels** in the ride summary, as Compare rides does. Baselines re-recorded: those labels move one pixel, nothing else.
 
 ## Open proposals
 
