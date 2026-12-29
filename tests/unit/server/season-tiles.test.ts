@@ -43,6 +43,14 @@ describe("season tiles", () => {
     expect(await tile("fall", 12, 2, 2)).not.toBeNull();
   });
 
+  it("counts only what it asks the service for", async () => {
+    let left = 1;
+    const tile = createSeasonTiles(answer(() => new Response("picture")) as typeof fetch, Date.now, () => left-- > 0);
+    await tile("fall", 12, 1, 1);
+    await expect(tile("fall", 12, 2, 2)).rejects.toThrow();
+    expect(await tile("fall", 12, 1, 1)).not.toBeNull();
+  });
+
   it("tells a gap in the pictures from a search the service forgot, and asks again after the second", async () => {
     let body = "No assets found for tile";
     const fetchMock = answer(() => new Response(body, { status: 404 }));

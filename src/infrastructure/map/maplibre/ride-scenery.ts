@@ -10,6 +10,8 @@
 
 import type { BasemapLook } from "@/infrastructure/map/night-contrast-style";
 
+import { IN_FULL_LEAF, type LeafSeason } from "@/application/map/leaf-season";
+
 import { MAPTERHORN_TILES } from "./visual-detail";
 import type { SunTone } from "./sun-lighting";
 
@@ -65,6 +67,21 @@ export function groundInOneRun(layers: readonly { readonly id: string; readonly 
   return moves.length === 0 ? null : { under: layers[name]!.id, moves };
 }
 
+/**
+ * The light everything on the ground is drawn in, asked once for all of it: a
+ * rider who chose Day at ten at night gets a map they can read, not half of each.
+ * The sky keeps the real hour.
+ */
+export function rideHour(look: BasemapLook, tone: SunTone): SunTone {
+  return look !== "night" && tone === "night" ? "unknown" : tone;
+}
+
+/** Colours mixed by the year's shares: `#rrggbb` in, `#rrggbb` out. */
+function mixed(inks: readonly string[], shares: readonly number[]): string {
+  const part = (at: number): string => Math.round(inks.reduce((sum, ink, nth) => sum + parseInt(ink.slice(at, at + 2), 16) * shares[nth]!, 0)).toString(16).padStart(2, "0");
+  return `#${part(1)}${part(3)}${part(5)}`;
+}
+
 interface LandInk { readonly land: string; readonly forest: string; readonly meadow: string; readonly road: string; readonly asphalt: string; readonly gravel: string; readonly shoulder: string }
 
 /** The ground itself, by the hour: fresh by day, warm late, blue at dusk, and at night dark but never black. */
@@ -73,7 +90,7 @@ const LAND: Readonly<Record<"night" | SunTone, LandInk>> = {
   unknown: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#c4c2b8", asphalt: "#8d9192", gravel: "#cfb78d", shoulder: "#ece8dc" },
   golden: { land: "#efe3ca", forest: "#b9c598", meadow: "#dcd9ab", road: "#cdbfa8", asphalt: "#96918b", gravel: "#d8b781", shoulder: "#f3e4c8" },
   dusk: { land: "#c9c8cb", forest: "#8fa598", meadow: "#b2bab0", road: "#a3a4aa", asphalt: "#777b83", gravel: "#b09d86", shoulder: "#cfced3" },
-  night: { land: "#18242a", forest: "#1b3a33", meadow: "#1c302e", road: "#626f76", asphalt: "#626f76", gravel: "#8b7a5e", shoulder: "#18242a" },
+  night: { land: "#1d2b31", forest: "#203832", meadow: "#283b36", road: "#626f76", asphalt: "#626f76", gravel: "#8b7a5e", shoulder: "#1d2b31" },
 };
 
 const HIGHWAY_EDGE = "#efc27a";
@@ -81,13 +98,14 @@ const HIGHWAY_EDGE = "#efc27a";
 export interface LandPaint { readonly id: string; readonly property: string; readonly value: unknown }
 
 /** The hosted map's ground, repainted for the ride. Only layers it knows; the rest keep their paint. */
-export function rideLandPaint(layers: readonly { readonly id: string; readonly type: string }[], look: BasemapLook, tone: SunTone): readonly LandPaint[] {
-  const ink = LAND[look === "night" ? "night" : tone];
+export function rideLandPaint(layers: readonly { readonly id: string; readonly type: string }[], look: BasemapLook, tone: SunTone, leaves: LeafSeason = IN_FULL_LEAF): readonly LandPaint[] {
+  const hour = LAND[look === "night" ? "night" : tone];
+  const ink = look === "night" ? hour : { ...hour, forest: mixed(["#a08d74", "#b5c796", hour.forest, "#b99a6c"], leaves), meadow: mixed(["#cfc8ac", hour.meadow, hour.meadow, "#d3c9a0"], leaves) };
   const cover = ["match", ["get", "class"], ["wood", "scrub"], ink.forest, ["grass", "park", "pitch", "cemetery", "crop", "agriculture"], ink.meadow, ink.land];
   return layers.flatMap(({ id, type }): LandPaint[] => {
     if (type === "background" && !id.startsWith("ogv-")) return [{ id, property: "background-color", value: ink.land }];
     if (id === "landcover" || id === "landuse") return [{ id, property: "fill-color", value: cover }];
-    if (id === "landcover_wood" || id === "national-park") return [{ id, property: "fill-color", value: ink.forest }];
+    if (id === "landcover_wood") return [{ id, property: "fill-color", value: ink.forest }];
     // The photo shows every parking aisle already; drawn white they outshone the road being ridden.
     if (/^(road|bridge)-minor(?!-link)/.test(id)) return [{ id, property: "line-opacity", value: ["match", ["get", "class"], "service", 0, 0.85] }];
     if (/^(road|bridge)-(path|steps|pedestrian)/.test(id) && type === "line") return [{ id, property: "line-opacity", value: 0 }];
@@ -126,7 +144,7 @@ const RELIEF: Readonly<Record<"night" | SunTone, ReliefInk>> = {
   unknown: { shadow: "rgba(40, 58, 66, 0.55)", light: "rgba(255, 253, 244, 0.4)" },
   golden: { shadow: "rgba(46, 52, 72, 0.6)", light: "rgba(255, 214, 140, 0.6)" },
   dusk: { shadow: "rgba(58, 52, 74, 0.68)", light: "rgba(255, 214, 190, 0.6)" },
-  night: { shadow: "rgba(2, 6, 9, 0.85)", light: "rgba(118, 158, 170, 0.34)" },
+  night: { shadow: "rgba(2, 6, 9, 0.56)", light: "rgba(118, 158, 170, 0.34)" },
 };
 
 /** Flat, lit from the upper left of the screen: a hill lit from below reads as a hole. Standing hills (`sunAzimuth`) cannot, and take the real sun. */
@@ -162,17 +180,22 @@ export function ridePhotoSourceSpec(tiles: string): Readonly<Record<string, unkn
 const PHOTO: Readonly<Record<"night" | SunTone, Readonly<Record<string, number>>>> = {
   day: { "raster-opacity": 0.92, "raster-saturation": -0.06, "raster-contrast": -0.04, "raster-brightness-min": 0.07, "raster-brightness-max": 0.97 },
   unknown: { "raster-opacity": 0.92, "raster-saturation": -0.06, "raster-contrast": -0.04, "raster-brightness-min": 0.07, "raster-brightness-max": 0.97 },
-  golden: { "raster-opacity": 0.8, "raster-saturation": 0, "raster-contrast": 0.05, "raster-brightness-min": 0.04, "raster-brightness-max": 0.92, "raster-hue-rotate": -12 },
+  golden: { "raster-opacity": 0.84, "raster-saturation": -0.12, "raster-contrast": -0.02, "raster-brightness-min": 0.07, "raster-brightness-max": 0.93, "raster-hue-rotate": -5 },
   dusk: { "raster-opacity": 0.75, "raster-saturation": -0.35, "raster-contrast": 0, "raster-brightness-min": 0.02, "raster-brightness-max": 0.66, "raster-hue-rotate": 14 },
-  night: { "raster-opacity": 0.72, "raster-saturation": -0.45, "raster-contrast": 0.12, "raster-brightness-min": 0, "raster-brightness-max": 0.42, "raster-hue-rotate": 24 },
+  night: { "raster-opacity": 0.72, "raster-saturation": -0.5, "raster-contrast": 0.03, "raster-brightness-min": 0.025, "raster-brightness-max": 0.48, "raster-hue-rotate": 12 },
 };
 
 /** Under rain clouds there is no warm light and little colour. After dark the photo is dull already. */
 const WET_PHOTO: Readonly<Record<string, number>> = { ...PHOTO.day, "raster-saturation": -0.2, "raster-brightness-min": 0.04, "raster-brightness-max": 0.88 };
+/** Day chosen after dark: cool and even, no sun that is not there. */
+const AFTER_DARK: Readonly<Record<string, number>> = { "raster-opacity": 0.86, "raster-saturation": -0.32, "raster-contrast": -0.05, "raster-brightness-min": 0.13, "raster-brightness-max": 0.84, "raster-hue-rotate": 3 };
 const isLight = (look: BasemapLook, tone: SunTone): boolean => look !== "night" && (tone === "day" || tone === "unknown" || tone === "golden");
 
-export function ridePhotoLayerSpec(look: BasemapLook, tone: SunTone, wetSky = false): Readonly<Record<string, unknown>> {
-  const paint = wetSky && isLight(look, tone) ? WET_PHOTO : PHOTO[look === "night" ? "night" : tone];
+export function ridePhotoLayerSpec(look: BasemapLook, tone: SunTone, wetSky = false, leaves: LeafSeason = IN_FULL_LEAF): Readonly<Record<string, unknown>> {
+  const light = wetSky && isLight(look, tone) ? WET_PHOTO : look !== "night" && tone === "night" ? AFTER_DARK : PHOTO[look === "night" ? "night" : tone];
+  // The photo is a summer's: out of leaf its green goes, and the land under it shows more.
+  const faded = look === "night" ? 0 : 0.3 * leaves[0] + 0.14 * leaves[3];
+  const paint = { ...light, "raster-saturation": Math.max(-0.6, light["raster-saturation"]! - faded), "raster-opacity": light["raster-opacity"]! - faded / 4, "raster-hue-rotate": (light["raster-hue-rotate"] ?? 0) - 110 * faded, "raster-brightness-min": light["raster-brightness-min"]! + faded / 4 };
   return { id: RIDE_PHOTO_ID, type: "raster", source: RIDE_PHOTO_ID, minzoom: 12, paint: { "raster-fade-duration": 250, ...paint } };
 }
 
@@ -272,7 +295,8 @@ export function rideShadowLayerSpec(source: string): Readonly<Record<string, unk
 
 /** The way on after the stretch being ridden: over a photo the planner's pale line looks like the ride ends. */
 export function rideLaterPaint(look: BasemapLook): Readonly<Record<string, unknown>> {
-  return { "line-color": look === "night" ? "#9a84bd" : "#8d6cb0", "line-width": ["interpolate", ["linear"], ["zoom"], 15, 5, 16, 6, 17, 7] };
+  // Close up it is a thread to follow with the eye, never a second road to choose; from far out it is the ride.
+  return { "line-color": look === "night" ? "#8d83a8" : "#7d6f96", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 6, 14, 4, 15, 3, 17, 3.5] };
 }
 
 /** Sheds and houses in timber and brick, taller ones in stone, towers in concrete. */
@@ -286,7 +310,7 @@ const BUILDINGS: Readonly<Record<"night" | SunTone, readonly [string, string, st
 
 /** How much of a roof's own colour (`ride-roofs.ts`) this hour leaves. */
 const ROOF_LIGHT: Readonly<Record<"night" | SunTone, readonly [number, number, number]>> = {
-  day: [255, 252, 246], unknown: [255, 252, 246], golden: [262, 232, 196], dusk: [146, 148, 164], night: [98, 108, 126],
+  day: [255, 252, 246], unknown: [255, 252, 246], golden: [268, 246, 222], dusk: [146, 148, 164], night: [98, 108, 126],
 };
 
 /** The same light for the pitched roofs, as shares. */

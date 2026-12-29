@@ -771,6 +771,10 @@ the primary button.
 - 2026-12-28: **No sun warning under cloud** (owner: "it warned me despite totally overcast"). Said only when the forecast for that place and minute has the sky open and dry; no answer means no warning. The planner drops the line under an overcast sky.
 - 2026-12-28: **Anything beside the turn can be put away.** Menu, Screen, Show or hide: weather, storms, road work and water, stops, lanes, surface, speed, limit. What is hidden is not said either. Turns, "turn around" and crash checks are not on the list.
 - 2026-12-28: The map shows as soon as the map underneath is drawn. Satellite season pictures, terrain and overlays arrive on top of it and never hold the "Loading map…" card up.
+- 2026-12-28: **The ride camera looks at the road, not at the compass** (with Astra). It reads the next eight seconds of the rider's own line: turns up to 18 degrees toward a bend, steps aside for its exit, comes up over a junction and takes four seconds to go back down. It uses the same distance the turn card shows. On a slope the arrow is brought back to its place instead of sliding under the bottom strip.
+- 2026-12-28: **Woods keep the time of year.** Bare grey-brown crowns and leaf litter in winter, evergreens green, colour in autumn; worked out from date, latitude and height for the Mid-Atlantic only. It never draws snow: a date is not a snow report.
+- 2026-12-28: **One light for the whole ground.** Day chosen after dark is a readable, cool day map, not half night; golden hour is less orange; night valleys are no longer black.
+- 2026-12-28: **Only the stretch being ridden looks like a road to follow.** The rest of the route is a thin muted line close up and the ride's own width again from far out.
 
 ## Open proposals
 

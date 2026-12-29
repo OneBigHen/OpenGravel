@@ -2234,8 +2234,8 @@ describe("MapLibreHost — load health and bounded self-heal (4.0s)", () => {
       const usual = height(120);
       expect(height(170)).toBe(usual);
       expect(height(260)).toBe(usual);
-      // 680 px over the bottom controls, less 17%.
-      expect(usual).toBe(Math.round(680 * 0.83 - 400));
+      // 680 px over the bottom controls, less 18%.
+      expect(usual).toBe(Math.round(680 * 0.82 - 400));
       // Almost no map left: under the card, never behind it.
       expect(height(600) + 400).toBeGreaterThan(600);
       host.dispose();

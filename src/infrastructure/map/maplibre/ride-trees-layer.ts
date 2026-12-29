@@ -7,6 +7,7 @@
 
 import type { Coordinate } from "@/domain/ride/types";
 
+import { IN_FULL_LEAF, leafSeason } from "@/application/map/leaf-season";
 import type { BasemapLook } from "@/infrastructure/map/night-contrast-style";
 import { groundAt, type GroundMap } from "./ride-ground";
 import { TREE_PHOTO_TILES, TREE_ZOOM, clearOfRoad, colourOf, metersPerTile, readTrees, tileSpot, type Photo, type Rgb, type Tree, type TreeTile } from "./ride-trees";
@@ -20,7 +21,7 @@ const REACH_METERS = 820;
 const PLAIN_FROM_METERS = 240;
 /** Far off, this share of the trees, each a little wider, looks like all of them. */
 const PLAIN_SHARE = 0.75;
-const PLAIN_WIDER = 1.12;
+const PLAIN_WIDER = 1.06;
 /** Heights are read on a grid of this many points a side (19 m apart), a few a frame: each one asked costs time. */
 const GRID = 25;
 const HEIGHTS_A_FRAME = 40;
@@ -44,28 +45,30 @@ interface TreeMap extends GroundMap {
   triggerRepaint?(): void;
 }
 
-export interface TreeLook { readonly shade: Rgb; readonly lit: Rgb; readonly sun: readonly [number, number, number]; /** What far crowns fade into. */ readonly air: Rgb; /** How dark a shadow lies. */ readonly shadow: number }
+export interface TreeLook { readonly shade: Rgb; readonly lit: Rgb; readonly sun: readonly [number, number, number]; /** What far crowns fade into. */ readonly air: Rgb; /** How dark a shadow lies. */ readonly shadow: number; /** The day of the year, or `null` for leaves as the photo shows them. */ readonly day: number | null; /** How far out of leaf the woods are, 0 to 1: their shadow goes with the leaves. */ readonly bare: number }
 
 const LOOKS: Readonly<Record<"night" | "wet" | SunTone, readonly [Rgb, Rgb, Rgb, number]>> = {
   day: [[0.17, 0.23, 0.14], [0.45, 0.55, 0.35], [0.81, 0.87, 0.89], 0.42],
   unknown: [[0.17, 0.23, 0.14], [0.45, 0.55, 0.35], [0.81, 0.87, 0.89], 0.42],
-  golden: [[0.16, 0.19, 0.14], [0.54, 0.53, 0.31], [0.93, 0.84, 0.72], 0.46],
+  golden: [[0.16, 0.19, 0.17], [0.52, 0.52, 0.35], [0.89, 0.83, 0.75], 0.42],
   dusk: [[0.13, 0.16, 0.17], [0.31, 0.34, 0.33], [0.6, 0.6, 0.66], 0.36],
   night: [[0.03, 0.06, 0.06], [0.12, 0.18, 0.18], [0.17, 0.24, 0.31], 0.28],
   wet: [[0.19, 0.23, 0.17], [0.43, 0.48, 0.35], [0.68, 0.73, 0.75], 0.24],
 };
 
 /** The crowns' colours by the hour, and where the light comes from (`sunAzimuth` in degrees; unknown is north-west). */
-export function treeLook(look: BasemapLook, tone: SunTone, wetSky: boolean, sunAzimuth: number | null): TreeLook {
+export function treeLook(look: BasemapLook, tone: SunTone, wetSky: boolean, sunAzimuth: number | null, day: number | null = null, bare = 0): TreeLook {
   const light = look !== "night" && tone !== "dusk" && tone !== "night";
   const [shade, lit, air, shadow] = LOOKS[look === "night" ? "night" : wetSky && light ? "wet" : tone];
+  // Winter's warm greys turn purple under the night's blue.
+  const own: Rgb = look === "night" ? [lit[0] * (1 - 0.2 * bare), lit[1], lit[2] * (1 - 0.2 * bare)] : lit;
   const from = ((sunAzimuth ?? 315) * Math.PI) / 180;
   const up = tone === "golden" ? 0.4 : 0.75;
   const flat = Math.sqrt(1 - up * up);
-  return { shade, lit, air, shadow, sun: [Math.sin(from) * flat, -Math.cos(from) * flat, up] };
+  return { shade, lit: own, air, shadow, day, bare, sun: [Math.sin(from) * flat, -Math.cos(from) * flat, up] };
 }
 
-const UNIFORMS = ["u_matrix", "u_middle", "u_tile", "u_reach", "u_shade", "u_lit", "u_sun", "u_air", "u_eye"] as const;
+const UNIFORMS = ["u_matrix", "u_middle", "u_tile", "u_reach", "u_shade", "u_lit", "u_sun", "u_air", "u_eye", "u_season"] as const;
 type UniformName = (typeof UNIFORMS)[number];
 
 const VERTEX = `#version 300 es
@@ -79,6 +82,9 @@ uniform vec2 u_middle;
 uniform float u_tile;
 uniform float u_reach;
 uniform vec3 u_eye;
+uniform vec4 u_season;
+out float v_cover;
+out float v_bare;
 out vec3 v_normal;
 out vec3 v_leaf;
 out vec3 v_look;
@@ -91,7 +97,13 @@ void main() {
   float up = a_ring.z;
   float point = a_kind.x;
   float away = distance(a_tree.xy, u_middle) * u_tile;
-  float grown = 1.0 - smoothstep(0.72, 1.0, away / u_reach);
+  // Trees at the edge thin out one by one: shrunk ones were a field of green dots.
+  float grown = 1.0 - 0.18 * smoothstep(0.55, 1.0, away / u_reach);
+  // A tall narrow crown is likely to keep its needles; a likely shape, not a known tree.
+  // So is one the summer photo shows darker than the wood around it.
+  float keep = max(mix(0.05, 0.75, point), 0.75 * (1.0 - smoothstep(0.62, 0.8, dot(a_tint, vec3(0.333)))));
+  v_bare = u_season.x * (1.0 - keep);
+  v_cover = 1.0 - smoothstep(0.53 + 0.25 * a_kind.z, 0.8 + 0.2 * a_kind.z, away / u_reach);
   float turn = a_kind.z * 6.2831;
   float angle = a_ring.x * 6.2831 + turn;
   float lump = 1.0 + 0.16 * sin(angle * 2.0 + turn * 7.0 + up * 5.0) * (1.0 - point);
@@ -110,7 +122,9 @@ void main() {
   v_far = 0.14 * smoothstep(300.0, 820.0, away);
   v_up = up;
   v_light = fract(a_kind.z * 13.0);
-  v_tint = a_tint;
+  vec3 year = u_season.x * vec3(1.34, 1.0, 1.32) + u_season.y * vec3(1.09, 1.02, 0.9) + u_season.z * vec3(1.0)
+    + u_season.w * mix(vec3(1.22, 0.93, 0.72), vec3(1.5, 0.74, 0.6), a_kind.z);
+  v_tint = mix(a_tint, vec3(1.0), 0.85 * v_bare) * mix(year, vec3(0.94, 0.97, 1.03), mix(keep, 1.0, u_season.z));
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -123,6 +137,8 @@ in float v_up;
 in float v_light;
 in vec3 v_tint;
 in float v_far;
+in float v_cover;
+in float v_bare;
 uniform vec3 u_shade;
 uniform vec3 u_lit;
 uniform vec3 u_sun;
@@ -167,7 +183,18 @@ void main() {
     float soft = max(0.03, fwidth(facing - ragged) * 0.7);
     whole = mix(1.0, smoothstep(-soft, soft, facing - ragged + 0.02), near);
   }
-  color = vec4(mix(mix(u_shade, u_lit, light) * v_tint, u_air, v_far), 1.0) * whole;
+  if (v_bare > 0.0) {
+    // Out of leaf a crown is a haze of twigs, thick in the middle and thin at its edge, with the limbs showing through.
+    float out_ = length(v_round.xy);
+    float wander = clump(v_leaf * 0.9 + 11.0) - 0.5;
+    float spoke = abs(sin(atan(v_round.y, v_round.x) * 2.5 + wander * 2.5 + v_light * 6.0)) * max(out_, 0.15);
+    float limb = 1.0 - smoothstep(0.08, 0.08 + max(0.1, fwidth(out_) * 1.5), spoke);
+    float twig = smoothstep(0.25, 0.75, clump(v_leaf * 1.7));
+    float edge = smoothstep(0.0, 0.62, dot(normalize(v_round), v_look / away));
+    whole *= mix(1.0, (0.42 + 0.4 * twig) * edge, v_bare);
+    light = mix(light, clamp((light - 0.35) * 1.5 + 0.35 + 0.3 * (twig - 0.5) - 0.16 * limb, 0.0, 1.0), v_bare);
+  }
+  color = vec4(mix(mix(u_shade, u_lit, light) * v_tint, u_air, v_far), 1.0) * (whole * v_cover);
 }`;
 
 export interface Crown { readonly spots: Float32Array; readonly corners: Uint16Array }
@@ -203,6 +230,8 @@ interface Wood {
   /** The same trees read with the full crown and with the plain one. */
   arrays: readonly [WebGLVertexArrayObject, WebGLVertexArrayObject] | null;
   sortedAt: number | null;
+  /** The leaves on this tile, and the day they were worked out for. */
+  leaves: { readonly day: number; readonly season: Float32Array } | null;
   /** Trees the buffer has room for. */
   room: number;
   count: number;
@@ -289,7 +318,7 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
     Promise.all([readMeasured(tile, controller.signal), photo]).then(([measured, seen]) => {
       if (controller.signal.aborted) return;
       asking.delete(key);
-      const wood: Wood = { tile, found: readTrees(measured, seen), trees: [], grid: new Float32Array(GRID * GRID), read: 0, moved: false, grounded: false, plain: false, buffer: null, arrays: null, sortedAt: null, room: 0, count: 0 };
+      const wood: Wood = { tile, found: readTrees(measured, seen), trees: [], grid: new Float32Array(GRID * GRID), read: 0, moved: false, grounded: false, plain: false, buffer: null, arrays: null, sortedAt: null, leaves: null, room: 0, count: 0 };
       plant(wood);
       woods.set(key, wood);
       changed += 1;
@@ -498,6 +527,7 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
         gl.uniform3fv(uniforms.u_eye ?? null, eyeOf(matrix));
         gl.uniform2f(uniforms.u_middle ?? null, middle.x - wood.tile.x, middle.y - wood.tile.y);
         gl.uniform1f(uniforms.u_tile ?? null, metersPerTile(wood.tile));
+        gl.uniform4fv(uniforms.u_season ?? null, look.day === null ? FULL_LEAF : seasonOf(wood, look.day));
         const crown = wood.plain ? 1 : 0;
         gl.bindVertexArray(wood.arrays![crown]);
         gl.drawElementsInstanced(gl.TRIANGLES, CROWNS[crown]!.corners.length, gl.UNSIGNED_SHORT, 0, wood.count);
@@ -508,6 +538,16 @@ export function createRideTrees(initial: TreeLook): RideTreesLayer {
       gl.disable(gl.CULL_FACE);
     },
   };
+}
+
+const FULL_LEAF = new Float32Array(IN_FULL_LEAF);
+function seasonOf(wood: Wood, day: number): Float32Array {
+  if (wood.leaves?.day !== day) {
+    const scale = 2 ** TREE_ZOOM;
+    const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (wood.tile.y + 0.5)) / scale))) * 180) / Math.PI;
+    wood.leaves = { day, season: new Float32Array(leafSeason(day, { lat, lon: ((wood.tile.x + 0.5) / scale) * 360 - 180 }, heightAt(wood.grid, 0.5, 0.5))) };
+  }
+  return wood.leaves.season;
 }
 
 /** The height between the four grid points around a spot. */
