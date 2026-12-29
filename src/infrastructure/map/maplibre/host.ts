@@ -2544,7 +2544,9 @@ export async function createMapLibreHost(
         if (map.getSource(ROAD_DETAIL_SOURCE_ID) === undefined) map.addSource(ROAD_DETAIL_SOURCE_ID, roadDetailSourceSpec(`${window.location.origin}/api/map-tiles/roads/${detailBuild}/{z}/{x}/{y}`));
         drawDetailImages(map);
         // Over the map's own roads, under its names and everything that stands.
-        for (const spec of roadDetailLayerSpecs(basemapLook, hour)) map.addLayer(spec as unknown as MapLibreLayerSpec, belowOverlay(map, standingAnchor(styleLayers)));
+        // Lights and stop signs go over the trees and the ride line, or a junction hides its own light.
+        const onTop = map.getLayer(MAP_LAYER_IDS.routeArrow) !== undefined ? MAP_LAYER_IDS.routeArrow : undefined;
+        for (const spec of roadDetailLayerSpecs(basemapLook, hour)) map.addLayer(spec as unknown as MapLibreLayerSpec, spec["type"] === "symbol" && spec["source-layer"] === "control" ? onTop : belowOverlay(map, standingAnchor(styleLayers)));
       }
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) === undefined) {
         const insertion = buildingInsertion(styleLayers);

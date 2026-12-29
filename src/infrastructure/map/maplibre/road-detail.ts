@@ -99,7 +99,7 @@ export function roadDetailLayerSpecs(look: BasemapLook, tone: SunTone): readonly
     turn("og-detail-turn-back", "turn_backward", TWO_WAY, -90),
     {
       id: "og-detail-control", type: "symbol", source: ROAD_DETAIL_SOURCE_ID, "source-layer": "control", minzoom: 15,
-      layout: { "icon-image": ["match", ["get", "kind"], "stop", "og-stop", "og-signal"], "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.55, 17, 0.9, 19, 1.15], "icon-anchor": "bottom", "icon-padding": 0 },
+      layout: { "icon-image": ["match", ["get", "kind"], "stop", "og-stop", "og-signal"], "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.55, 17, 0.9, 19, 1.15], "icon-anchor": "bottom", "icon-padding": 0, "icon-allow-overlap": true, "icon-ignore-placement": true },
     },
   ];
 }

@@ -94,8 +94,9 @@ export function clearOfRoad(tile: TreeTile, trees: readonly Tree[], routes: read
 export function roofOf([red, seen, blue]: Rgb): Rgb {
   const green = Math.min(seen, (red + blue) / 2 + 3);
   const luma = Math.max(1, lumaOf([red, green, blue]));
-  const level = 0.38 + 0.4 * Math.min(1, luma / 200);
-  return [red, green, blue].map((part) => Math.min(1, level * (1 + 0.8 * (part / luma - 1)))) as unknown as Rgb;
+  // Pale and only half as coloured as the photo: a town of saturated brown lids was heavier than the road.
+  const level = 0.54 + 0.34 * Math.min(1, luma / 200);
+  return [red, green, blue].map((part) => Math.min(1, level * (1 + 0.42 * (part / luma - 1)))) as unknown as Rgb;
 }
 
 type Spot = readonly [number, number];
