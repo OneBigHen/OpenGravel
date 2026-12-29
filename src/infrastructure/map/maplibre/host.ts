@@ -1176,7 +1176,7 @@ export async function createMapLibreHost(
   // The photo is chosen apart from the road map. Choosing another road map must
   // not keep a Mapbox bill running unseen, so there Mapbox photos need naming.
   const photoToken = options.mapboxToken ?? (process.env.NEXT_PUBLIC_OGV_PHOTO?.trim().toLowerCase() === "mapbox" ? process.env.NEXT_PUBLIC_MAPBOX_TOKEN : undefined);
-  let photo = resolvePhotoSupplier(process.env.NEXT_PUBLIC_OGV_PHOTO, mapboxRecentlyRefused() ? null : photoToken);
+  let photo = resolvePhotoSupplier(process.env.NEXT_PUBLIC_OGV_PHOTO, mapboxRecentlyRefused() ? null : photoToken, process.env.NEXT_PUBLIC_OGV_PHOTO_TILES);
   /** Only over a real hosted map: the test and picture-tile maps ask nobody for anything. */
   const photoSupplier = () => (activeBasemap === "mapbox" || activeBasemap === "openfreemap" ? photo : null);
   let satelliteVisible = false;
@@ -2530,7 +2530,7 @@ export async function createMapLibreHost(
       const from = photoSupplier();
       if (from?.underRide === true) {
         if (map.getSource(RIDE_PHOTO_ID) === undefined) map.addSource(RIDE_PHOTO_ID, ridePhotoSourceSpec(from));
-        map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone, wetSky(), leaves), belowOverlay(map, hillshadeBeforeId(styleLayers)));
+        map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone, wetSky(), from.leafOff ? IN_FULL_LEAF : leaves), belowOverlay(map, hillshadeBeforeId(styleLayers)));
         for (const spec of rideWaterLayerSpecs(styleLayers, basemapLook)) map.addLayer(spec as unknown as MapLibreLayerSpec, belowOverlay(map, hillshadeBeforeId(styleLayers)));
       }
       map.addLayer(rideReliefLayerSpec(basemapLook, hour, terrainOn ? lighting.hillshade.direction : null), belowOverlay(map, hillshadeBeforeId(styleLayers)));
@@ -4005,7 +4005,7 @@ export async function createMapLibreHost(
   /** Rebuilds the map on the token-free suppliers after Mapbox refused a request. */
   function fallBackFromMapbox(): void {
     rememberMapboxRefusal();
-    photo = resolvePhotoSupplier(process.env.NEXT_PUBLIC_OGV_PHOTO, null);
+    photo = resolvePhotoSupplier(process.env.NEXT_PUBLIC_OGV_PHOTO, null, process.env.NEXT_PUBLIC_OGV_PHOTO_TILES);
     if (photo === null) satelliteVisible = false;
     // Only the photo was Mapbox's: the road map stays as it is.
     if (activeBasemap !== "mapbox") {

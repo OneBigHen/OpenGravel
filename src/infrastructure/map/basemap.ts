@@ -83,7 +83,10 @@ export function mapboxSatelliteTiles(token: string): string {
  * Who supplies the aerial photo (the satellite look and the ground of the 3D
  * ride). It is chosen apart from the road map, so losing one keeps the other.
  */
-export type PhotoProvider = "mapbox" | "usgs" | "none";
+export type PhotoProvider = "mapbox" | "usgs" | "state" | "none";
+
+/** Who took the pictures our own tile server hands out. */
+export const STATE_PHOTO_CREDIT = "Aerial photos: PEMA/PASDA, NJOGIS, NYS ITS, MD iMAP, VGIN, DE FirstMap, CT ECO, MassGIS, WVGISTC, USGS";
 
 /** USGS The National Map: public domain, no key. Softer than Mapbox, and it stops at zoom 16. */
 export const USGS_PHOTO_TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}";
@@ -99,6 +102,8 @@ export interface PhotoSupplier {
    * 2026-12-29), so the ride takes it only when the setting names it.
    */
   readonly underRide: boolean;
+  /** Taken in early spring, so it is bare already and the ride must not fade it for winter a second time. */
+  readonly leafOff: boolean;
   /** The satellite look's tile size and deepest zoom. */
   readonly satellite: { readonly tileSize: number; readonly maxzoom: number };
   /** The ride's: two photo dots to a point where the supplier has them. */
@@ -106,18 +111,33 @@ export interface PhotoSupplier {
 }
 
 /**
- * `NEXT_PUBLIC_OGV_PHOTO` (`mapbox`, `usgs` or `none`). Unset keeps Mapbox
- * while there is a public token, and USGS without one.
+ * `NEXT_PUBLIC_OGV_PHOTO` (`mapbox`, `usgs`, `state` or `none`). Unset keeps Mapbox
+ * while there is a public token, and USGS without one. `state` needs the address of
+ * the tile server in `NEXT_PUBLIC_OGV_PHOTO_TILES`; without a usable one it is read as unset.
  */
-export function resolvePhotoSupplier(raw: string | undefined, token: string | undefined | null): PhotoSupplier | null {
+export function resolvePhotoSupplier(raw: string | undefined, token: string | undefined | null, ownTiles?: string): PhotoSupplier | null {
   const wanted = raw?.trim().toLowerCase();
   if (wanted === "none") return null;
+  const own = ownTiles?.trim() ?? "";
+  if (wanted === "state" && /^https:\/\/.+\{z\}.+\{[xy]\}.+\{[xy]\}/.test(own)) {
+    return {
+      provider: "state",
+      tiles: own,
+      credit: STATE_PHOTO_CREDIT,
+      underRide: true,
+      leafOff: true,
+      satellite: { tileSize: 256, maxzoom: 19 },
+      // Zoom 18 is a point for every two feet: sharper than the phone can show on a tilted road.
+      ride: { tileSize: 256, maxzoom: 18 },
+    };
+  }
   if (wanted !== "usgs" && isPublicMapboxToken(token)) {
     return {
       provider: "mapbox",
       tiles: mapboxSatelliteTiles(token.trim()),
       credit: "© Mapbox © Maxar",
       underRide: true,
+      leafOff: false,
       satellite: { tileSize: 512, maxzoom: 19 },
       ride: { tileSize: 256, maxzoom: 18 },
     };
@@ -127,6 +147,7 @@ export function resolvePhotoSupplier(raw: string | undefined, token: string | un
     tiles: USGS_PHOTO_TILES,
     credit: "USGS The National Map",
     underRide: wanted === "usgs",
+    leafOff: false,
     satellite: { tileSize: 256, maxzoom: 16 },
     ride: { tileSize: 256, maxzoom: 16 },
   };

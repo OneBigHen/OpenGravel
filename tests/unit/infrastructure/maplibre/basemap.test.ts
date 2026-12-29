@@ -169,4 +169,19 @@ describe("resolvePhotoSupplier: the photo is chosen apart from the road map", ()
     // Asking for Mapbox without a token cannot work, so it is the free photo.
     expect(resolvePhotoSupplier("mapbox", undefined)?.provider).toBe("usgs");
   });
+
+  it("draws the state photos from our own server, bare already, when its address is given", () => {
+    const own = "https://tiles.example.test/photo/{z}/{x}/{y}.jpg";
+    const photo = resolvePhotoSupplier("state", token, own);
+    expect(photo).toMatchObject({ provider: "state", tiles: own, underRide: true, leafOff: true, ride: { maxzoom: 18 } });
+    expect(photo?.credit).toContain("PASDA");
+    expect(JSON.stringify(photo)).not.toContain("mapbox");
+    // No address, or one that is not a tile address over https: read as unset.
+    for (const bad of [undefined, "", "http://tiles.example.test/{z}/{x}/{y}.jpg", "https://tiles.example.test/photo"]) {
+      expect(resolvePhotoSupplier("state", token, bad)?.provider).toBe("mapbox");
+      expect(resolvePhotoSupplier("state", undefined, bad)?.provider).toBe("usgs");
+    }
+    // The address alone changes nothing: the setting chooses.
+    expect(resolvePhotoSupplier(undefined, token, own)?.provider).toBe("mapbox");
+  });
 });
