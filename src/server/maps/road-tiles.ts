@@ -89,6 +89,8 @@ export async function handleRoadTile(
       if (tile !== undefined && tile.data.byteLength > 0) {
         return new Response(tile.data, { headers: { "content-type": "application/x-protobuf", "cache-control": "public, max-age=31536000, immutable" } });
       }
+      // Ground our build covers with nothing on it (the road detail layer is mostly empty country): an empty tile, not a failure.
+      if (new URL(request.url).searchParams.get("else") === null) return new Response(null, { status: 204, headers: { "cache-control": "public, max-age=86400" } });
     }
   } catch {
     // Theirs stands in, below.

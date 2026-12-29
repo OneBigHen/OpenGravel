@@ -64,7 +64,8 @@ const USUAL: Rgb = [0.96, 1.08, 0.76];
 export function tintOf(colour: Rgb): Rgb {
   const luma = Math.max(12, lumaOf(colour));
   const [red, green, blue] = colour.map((part, at) => (part / luma / USUAL[at]!) ** 0.5) as [number, number, number];
-  const purple = colour[0] > colour[1] * 1.08;
+  // Red over green alone is also every brown field and bare wood: a maple is blue over brown too.
+  const purple = colour[0] > colour[1] * 1.2 && colour[2] > colour[1] * 0.92;
   const bright = Math.min(1.15, Math.max(0.84, (luma / 70) ** 0.3));
   const within = (value: number, least: number, most: number): number => bright * Math.min(most, Math.max(least, value));
   return purple ? [within(red * 1.12, 0.9, 1.35), within(green * 0.82, 0.6, 1), within(blue, 0.8, 1.2)] : [within(red, 0.88, 1.12), within(green, 0.94, 1.06), within(blue, 0.8, 1.02)];

@@ -207,6 +207,7 @@ import {
   rideSky,
   rideHour,
 } from "@/infrastructure/map/maplibre/ride-scenery";
+import { ROAD_DETAIL_LAYER_IDS, ROAD_DETAIL_SOURCE_ID, roadDetailImage, roadDetailLayerSpecs, roadDetailSourceSpec } from "@/infrastructure/map/maplibre/road-detail";
 import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } from "@/infrastructure/map/maplibre/ride-trees-layer";
 import { RIDE_ROOFS_LAYER_ID, createRideRoofsLayer, type RideRoofsLayer } from "./ride-roofs-layer";
 import { createRideRoofs, type RideRoofs, type RoofMap } from "./ride-roofs";
@@ -1177,6 +1178,20 @@ export async function createMapLibreHost(
   let satelliteSeason: MapSeason | null = null;
   let seasonDrawn: MapSeason | null = null;
   let terrainOn = false;
+  /** `NEXT_PUBLIC_OGV_ROAD_DETAIL` names our road detail build; unset, the ride paints no lanes. */
+  const detailBuild = process.env.NEXT_PUBLIC_OGV_ROAD_DETAIL?.trim() ?? "";
+  let detailImagesOn: MapLibreMap | null = null;
+  /** The detail layers' pictures are drawn when the map first asks for one. */
+  function drawDetailImages(map: MapLibreMap): void {
+    if (detailImagesOn === map) return;
+    detailImagesOn = map;
+    map.on("styleimagemissing", (event) => {
+      const id = (event as { readonly id?: unknown }).id;
+      if (typeof id !== "string" || map.hasImage(id)) return;
+      const image = roadDetailImage(id);
+      if (image !== null) map.addImage(id, image as unknown as PlacePillImage["data"], { pixelRatio: 2 } as PlacePillImage["options"]);
+    });
+  }
   /** What the ride's land was last drawn as (`applyRideScenery`). */
   let sceneryApplied: { readonly map: MapLibreMap; readonly key: string } | null = null;
   /** Stops a flyover in progress (a new one, or the map going away). */
@@ -2491,7 +2506,7 @@ export async function createMapLibreHost(
     if (sceneryApplied?.map !== map) { rideRepainted = new Map(); rideMoved = []; }
     sceneryApplied = { map, key };
     try {
-      for (const id of [RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, ...RIDE_WATER_LAYER_IDS, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID, RIDE_WALLS_LAYER_ID, RIDE_SHADOWS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
+      for (const id of [...ROAD_DETAIL_LAYER_IDS, RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, ...RIDE_WATER_LAYER_IDS, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID, RIDE_WALLS_LAYER_ID, RIDE_SHADOWS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
       if (!(wanted && terrainOn) && rideRoofs !== null) {
         if (rideRoofSource !== null) rideRoofs.clear(map as unknown as RoofMap, rideRoofSource);
         rideRoofs = null;
@@ -2503,7 +2518,7 @@ export async function createMapLibreHost(
       if (!wanted) {
         container.removeAttribute("data-ride-scenery");
         container.style.removeProperty("--og-ride-fade");
-        for (const id of [RIDE_RELIEF_SOURCE_ID, RIDE_PHOTO_ID]) if (map.getSource(id) !== undefined) map.removeSource(id);
+        for (const id of [RIDE_RELIEF_SOURCE_ID, RIDE_PHOTO_ID, ROAD_DETAIL_SOURCE_ID]) if (map.getSource(id) !== undefined) map.removeSource(id);
         if (!terrainOn) {
           if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) map.setLayoutProperty?.(BUILDING_EXTRUSION_LAYER_ID, "visibility", "none");
           map.setLight?.(DEFAULT_LIGHT);
@@ -2525,6 +2540,12 @@ export async function createMapLibreHost(
         for (const spec of rideWaterLayerSpecs(styleLayers, basemapLook)) map.addLayer(spec as unknown as MapLibreLayerSpec, belowOverlay(map, hillshadeBeforeId(styleLayers)));
       }
       map.addLayer(rideReliefLayerSpec(basemapLook, hour, terrainOn ? lighting.hillshade.direction : null), belowOverlay(map, hillshadeBeforeId(styleLayers)));
+      if (isRoadTileVersion(detailBuild)) {
+        if (map.getSource(ROAD_DETAIL_SOURCE_ID) === undefined) map.addSource(ROAD_DETAIL_SOURCE_ID, roadDetailSourceSpec(`${window.location.origin}/api/map-tiles/roads/${detailBuild}/{z}/{x}/{y}`));
+        drawDetailImages(map);
+        // Over the map's own roads, under its names and everything that stands.
+        for (const spec of roadDetailLayerSpecs(basemapLook, hour)) map.addLayer(spec as unknown as MapLibreLayerSpec, belowOverlay(map, standingAnchor(styleLayers)));
+      }
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) === undefined) {
         const insertion = buildingInsertion(styleLayers);
         if (insertion !== null) map.addLayer(buildingExtrusionLayerSpec(insertion.source, basemapLook === "night"), belowOverlay(map, insertion.beforeId));

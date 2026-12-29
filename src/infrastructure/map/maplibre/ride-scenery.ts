@@ -84,16 +84,21 @@ function mixed(inks: readonly string[], shares: readonly number[]): string {
 
 interface LandInk { readonly land: string; readonly forest: string; readonly meadow: string; readonly road: string; readonly asphalt: string; readonly gravel: string; readonly shoulder: string }
 
-/** The ground itself, by the hour: fresh by day, warm late, blue at dusk, and at night dark but never black. */
+/** The ground itself, by the hour: fresh by day, warm late, cooler but still a map to read at dusk, and at night dark but never black. */
 const LAND: Readonly<Record<"night" | SunTone, LandInk>> = {
   day: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#c4c2b8", asphalt: "#8d9192", gravel: "#cfb78d", shoulder: "#ece8dc" },
   unknown: { land: "#e9eadd", forest: "#b3cba6", meadow: "#d5dfbe", road: "#c4c2b8", asphalt: "#8d9192", gravel: "#cfb78d", shoulder: "#ece8dc" },
   golden: { land: "#efe3ca", forest: "#b9c598", meadow: "#dcd9ab", road: "#cdbfa8", asphalt: "#96918b", gravel: "#d8b781", shoulder: "#f3e4c8" },
-  dusk: { land: "#c9c8cb", forest: "#8fa598", meadow: "#b2bab0", road: "#a3a4aa", asphalt: "#777b83", gravel: "#b09d86", shoulder: "#cfced3" },
+  dusk: { land: "#dcdad4", forest: "#a3bb9d", meadow: "#c6cdb6", road: "#b3b2ae", asphalt: "#83878d", gravel: "#c3ac8a", shoulder: "#e2dfd8" },
   night: { land: "#1d2b31", forest: "#203832", meadow: "#283b36", road: "#626f76", asphalt: "#626f76", gravel: "#8b7a5e", shoulder: "#1d2b31" },
 };
 
 const HIGHWAY_EDGE = "#efc27a";
+
+/** The same road colours, for what is painted on the road (`road-detail.ts`). */
+export function rideRoadInk(look: BasemapLook, tone: SunTone): Pick<LandInk, "road" | "asphalt" | "gravel" | "shoulder"> {
+  return LAND[look === "night" ? "night" : tone];
+}
 
 export interface LandPaint { readonly id: string; readonly property: string; readonly value: unknown }
 
@@ -143,7 +148,7 @@ const RELIEF: Readonly<Record<"night" | SunTone, ReliefInk>> = {
   day: { shadow: "rgba(40, 58, 66, 0.55)", light: "rgba(255, 253, 244, 0.4)" },
   unknown: { shadow: "rgba(40, 58, 66, 0.55)", light: "rgba(255, 253, 244, 0.4)" },
   golden: { shadow: "rgba(46, 52, 72, 0.6)", light: "rgba(255, 214, 140, 0.6)" },
-  dusk: { shadow: "rgba(58, 52, 74, 0.68)", light: "rgba(255, 214, 190, 0.6)" },
+  dusk: { shadow: "rgba(52, 58, 72, 0.55)", light: "rgba(255, 224, 196, 0.55)" },
   night: { shadow: "rgba(2, 6, 9, 0.56)", light: "rgba(118, 158, 170, 0.34)" },
 };
 
@@ -181,7 +186,7 @@ const PHOTO: Readonly<Record<"night" | SunTone, Readonly<Record<string, number>>
   day: { "raster-opacity": 0.92, "raster-saturation": -0.06, "raster-contrast": -0.04, "raster-brightness-min": 0.07, "raster-brightness-max": 0.97 },
   unknown: { "raster-opacity": 0.92, "raster-saturation": -0.06, "raster-contrast": -0.04, "raster-brightness-min": 0.07, "raster-brightness-max": 0.97 },
   golden: { "raster-opacity": 0.84, "raster-saturation": -0.12, "raster-contrast": -0.02, "raster-brightness-min": 0.07, "raster-brightness-max": 0.93, "raster-hue-rotate": -5 },
-  dusk: { "raster-opacity": 0.75, "raster-saturation": -0.35, "raster-contrast": 0, "raster-brightness-min": 0.02, "raster-brightness-max": 0.66, "raster-hue-rotate": 14 },
+  dusk: { "raster-opacity": 0.86, "raster-saturation": -0.14, "raster-contrast": -0.02, "raster-brightness-min": 0.07, "raster-brightness-max": 0.86, "raster-hue-rotate": 0 },
   night: { "raster-opacity": 0.72, "raster-saturation": -0.5, "raster-contrast": 0.03, "raster-brightness-min": 0.025, "raster-brightness-max": 0.48, "raster-hue-rotate": 12 },
 };
 
@@ -304,13 +309,13 @@ const BUILDINGS: Readonly<Record<"night" | SunTone, readonly [string, string, st
   day: ["#b9a591", "#c9bba8", "#bdbab0", "#a5afb4"],
   unknown: ["#b9a591", "#c9bba8", "#bdbab0", "#a5afb4"],
   golden: ["#c4a583", "#d6ba97", "#cdb79a", "#b8aa9a"],
-  dusk: ["#837d83", "#928c92", "#8b8a92", "#7e848f"],
+  dusk: ["#a89b92", "#b5aaa0", "#aeaca6", "#9da6ab"],
   night: ["#4a4f55", "#535960", "#515860", "#4e5762"],
 };
 
 /** How much of a roof's own colour (`ride-roofs.ts`) this hour leaves. */
 const ROOF_LIGHT: Readonly<Record<"night" | SunTone, readonly [number, number, number]>> = {
-  day: [255, 252, 246], unknown: [255, 252, 246], golden: [268, 246, 222], dusk: [146, 148, 164], night: [98, 108, 126],
+  day: [255, 252, 246], unknown: [255, 252, 246], golden: [268, 246, 222], dusk: [214, 208, 204], night: [98, 108, 126],
 };
 
 /** The same light for the pitched roofs, as shares. */

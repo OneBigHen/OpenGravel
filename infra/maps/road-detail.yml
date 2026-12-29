@@ -1,0 +1,68 @@
+# What the road tiles do not carry and a rider can see from the saddle: lanes, turn
+# arrows, marked crossings, traffic lights and stop signs. One zoom (14); the map
+# stretches it closer. Built by scripts/build-detail.sh.
+schema_name: OpenGravel road detail
+schema_description: Lanes, turn lanes, crossings and junction control from OpenStreetMap
+attribution: <a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap contributors</a>
+sources:
+  osm:
+    type: osm
+    local_path: '${ args.osm_path }'
+args:
+  osm_path: The OpenStreetMap file to read
+layers:
+  - id: road
+    features:
+      - source: osm
+        geometry: line
+        min_zoom: 14
+        include_when:
+          highway: [motorway, motorway_link, trunk, trunk_link, primary, primary_link, secondary, secondary_link, tertiary, tertiary_link, unclassified, residential]
+        exclude_when:
+          area: "yes"
+        attributes:
+          - key: class
+            tag_value: highway
+          - key: lanes
+            tag_value: lanes
+            type: integer
+          - key: back
+            tag_value: lanes:backward
+            type: integer
+          - key: oneway
+            tag_value: oneway
+          - key: tunnel
+            tag_value: tunnel
+          - key: surface
+            tag_value: surface
+          - key: marks
+            tag_value: lane_markings
+          - key: turn
+            tag_value: turn:lanes
+          - key: turn_forward
+            tag_value: turn:lanes:forward
+          - key: turn_backward
+            tag_value: turn:lanes:backward
+  - id: crossing
+    features:
+      - source: osm
+        geometry: line
+        min_zoom: 14
+        include_when:
+          footway: crossing
+        exclude_when:
+          crossing: unmarked
+          crossing:markings: "no"
+        attributes:
+          - key: kind
+            tag_value: crossing
+  - id: control
+    features:
+      - source: osm
+        geometry: point
+        min_zoom: 14
+        include_when:
+          highway: [traffic_signals, stop]
+        attributes:
+          - key: kind
+            tag_value: highway
