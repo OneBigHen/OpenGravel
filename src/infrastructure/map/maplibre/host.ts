@@ -2522,7 +2522,7 @@ export async function createMapLibreHost(
       if (map.getSource(RIDE_RELIEF_SOURCE_ID) === undefined) map.addSource(RIDE_RELIEF_SOURCE_ID, rideReliefSourceSpec());
       const styleLayers = map.getStyle?.()?.layers ?? [];
       const from = photoSupplier();
-      if (from !== null) {
+      if (from?.underRide === true) {
         if (map.getSource(RIDE_PHOTO_ID) === undefined) map.addSource(RIDE_PHOTO_ID, ridePhotoSourceSpec(from));
         map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone, wetSky(), leaves), belowOverlay(map, hillshadeBeforeId(styleLayers)));
         for (const spec of rideWaterLayerSpecs(styleLayers, basemapLook)) map.addLayer(spec as unknown as MapLibreLayerSpec, belowOverlay(map, hillshadeBeforeId(styleLayers)));

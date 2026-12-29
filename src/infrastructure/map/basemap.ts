@@ -93,6 +93,12 @@ export interface PhotoSupplier {
   readonly tiles: string;
   /** Who is credited on the map. */
   readonly credit: string;
+  /**
+   * Whether it also lies under the 3D ride. The free photo is soft and pale and
+   * the streets vanish into it (tried toned down too, on the road at Jim Thorpe,
+   * 2026-12-29), so the ride takes it only when the setting names it.
+   */
+  readonly underRide: boolean;
   /** The satellite look's tile size and deepest zoom. */
   readonly satellite: { readonly tileSize: number; readonly maxzoom: number };
   /** The ride's: two photo dots to a point where the supplier has them. */
@@ -111,6 +117,7 @@ export function resolvePhotoSupplier(raw: string | undefined, token: string | un
       provider: "mapbox",
       tiles: mapboxSatelliteTiles(token.trim()),
       credit: "© Mapbox © Maxar",
+      underRide: true,
       satellite: { tileSize: 512, maxzoom: 19 },
       ride: { tileSize: 256, maxzoom: 18 },
     };
@@ -119,6 +126,7 @@ export function resolvePhotoSupplier(raw: string | undefined, token: string | un
     provider: "usgs",
     tiles: USGS_PHOTO_TILES,
     credit: "USGS The National Map",
+    underRide: wanted === "usgs",
     satellite: { tileSize: 256, maxzoom: 16 },
     ride: { tileSize: 256, maxzoom: 16 },
   };

@@ -2842,6 +2842,19 @@ describe("the aerial photo, chosen apart from the road map", () => {
     host.dispose();
   });
 
+  it("keeps the ride on the clean map without Mapbox, unless the free photo is named", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "");
+    for (const [setting, wanted] of [["", false], ["usgs", true]] as const) {
+      vi.stubEnv("NEXT_PUBLIC_OGV_PHOTO", setting);
+      const { host, map } = await open({ basemap: "openfreemap" });
+      map.fire("load");
+      host.applyScene(scene({ mode: "ride" }));
+      expect(map.sources.has("og-ride-relief-dem")).toBe(true);
+      expect(map.sources.has("og-ride-photo")).toBe(wanted);
+      host.dispose();
+    }
+  });
+
   it("asks nobody for a photo over the test map or the picture-tile map", async () => {
     for (const basemap of ["empty", "osm"] as const) {
       const { host, map } = await open({ basemap, mapboxToken: TOKEN });
