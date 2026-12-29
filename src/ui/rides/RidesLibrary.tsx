@@ -34,7 +34,7 @@ import { ImportPanel } from "./../import/ImportPanel";
 import { SavedRideGroupShare } from "./SavedRideGroupShare";
 import { formatDistance, formatDuration } from "@/application/planner/measurements";
 import { RecordedTrackThumbnail } from "./RecordedTrackThumbnail";
-import { staticPointsMapUrl, staticRouteMapUrl } from "@/application/map/static-map";
+import { routePicturesOff, staticPointsMapUrl, staticRouteMapUrl } from "@/application/map/static-map";
 import type { RoadProgressReader } from "@/application/roads/explorable-roads";
 import { RecordedRoadProgress, type RecordedRoadProgressState } from "./RecordedRoadProgress";
 import { RideRowMenu } from "./RideRowMenu";
@@ -966,7 +966,7 @@ export function RidesLibrary({ service: library, onOpen, importService, mapboxTo
           </ul>
         </Fragment>
       )) : null}
-      {status === "ready" && activeRides.length > 0 && mapboxToken !== undefined ? (
+      {status === "ready" && activeRides.length > 0 && mapboxToken !== undefined && !routePicturesOff() ? (
         <p className="og-explore__attribution">Map images © Mapbox © OpenStreetMap</p>
       ) : null}
       <p className="og-library__intro">Saved rides stay in this browser until you share them.</p>

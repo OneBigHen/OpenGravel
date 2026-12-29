@@ -112,7 +112,7 @@ import {
   describeBasemap,
   isPublicMapboxToken,
   mapboxRequestUrl,
-  mapboxSatelliteTiles,
+  resolvePhotoSupplier,
   OPENFREEMAP_DARK_STYLE_URL,
   OPENFREEMAP_STYLE_URL,
 } from "@/infrastructure/map/basemap";
@@ -1167,6 +1167,12 @@ export async function createMapLibreHost(
     options.basemap === "mapbox" && isPublicMapboxToken(options.mapboxToken) && !mapboxRecentlyRefused()
       ? options.mapboxToken.trim()
       : null;
+  // The photo is chosen apart from the road map: without a Mapbox token, or on
+  // another road map, the satellite look and the ride still have their ground.
+  const photoToken = options.mapboxToken ?? process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+  let photo = resolvePhotoSupplier(process.env.NEXT_PUBLIC_OGV_PHOTO, mapboxRecentlyRefused() ? null : photoToken);
+  /** Only over a real hosted map: the test and picture-tile maps ask nobody for anything. */
+  const photoSupplier = () => (activeBasemap === "mapbox" || activeBasemap === "openfreemap" ? photo : null);
   let satelliteVisible = false;
   let satelliteSeason: MapSeason | null = null;
   let seasonDrawn: MapSeason | null = null;
@@ -1918,7 +1924,7 @@ export async function createMapLibreHost(
   function applySatelliteRoads(map: MapLibreMap): void {
     if (map.setPaintProperty === undefined) return;
     try {
-      const factor = basemapRoadOpacityFactor({ satellite: satelliteVisible, rideShown: basemapRoadsRideShown, riding: basemapRoadsRiding });
+      const factor = basemapRoadOpacityFactor({ satellite: satelliteVisible && !drawingOfflineBasemap, rideShown: basemapRoadsRideShown, riding: basemapRoadsRiding });
       for (const change of basemapRoadChanges(map.getStyle?.()?.layers ?? [], factor, basemapRoadEntries)) {
         if (map.getLayer(change.id) !== undefined) map.setPaintProperty(change.id, change.property, change.value);
       }
@@ -1928,15 +1934,17 @@ export async function createMapLibreHost(
   }
 
   function addSatellite(map: MapLibreMap): void {
-    if (mapboxToken === null) return;
+    const from = photoSupplier();
+    // The phone's own map is for no signal: nothing from the air is asked for over it.
+    if (from === null || drawingOfflineBasemap) return;
     try {
       if (map.getSource(SATELLITE_ID) === undefined) {
         map.addSource(SATELLITE_ID, {
           type: "raster",
-          tiles: [mapboxSatelliteTiles(mapboxToken)],
-          tileSize: 512,
-          maxzoom: 19,
-          attribution: "© Mapbox © Maxar",
+          tiles: [from.tiles],
+          tileSize: from.satellite.tileSize,
+          maxzoom: from.satellite.maxzoom,
+          attribution: from.credit,
         });
       }
       if (map.getLayer(SATELLITE_ID) === undefined) {
@@ -1961,7 +1969,7 @@ export async function createMapLibreHost(
   /** Draws the chosen season, or takes it off; a changed season is a new source, never a mix of two. */
   function syncSeason(map: MapLibreMap): void {
     try {
-      const wanted = satelliteVisible && painted?.by === attempt ? satelliteSeason : null;
+      const wanted = satelliteVisible && !drawingOfflineBasemap && painted?.by === attempt ? satelliteSeason : null;
       const drawn = map.getLayer(SEASON_ID) === undefined ? null : seasonDrawn;
       if (drawn === wanted) return;
       if (map.getLayer(SEASON_ID) !== undefined) map.removeLayer(SEASON_ID);
@@ -2513,8 +2521,9 @@ export async function createMapLibreHost(
       }
       if (map.getSource(RIDE_RELIEF_SOURCE_ID) === undefined) map.addSource(RIDE_RELIEF_SOURCE_ID, rideReliefSourceSpec());
       const styleLayers = map.getStyle?.()?.layers ?? [];
-      if (mapboxToken !== null) {
-        if (map.getSource(RIDE_PHOTO_ID) === undefined) map.addSource(RIDE_PHOTO_ID, ridePhotoSourceSpec(mapboxSatelliteTiles(mapboxToken)));
+      const from = photoSupplier();
+      if (from !== null) {
+        if (map.getSource(RIDE_PHOTO_ID) === undefined) map.addSource(RIDE_PHOTO_ID, ridePhotoSourceSpec(from));
         map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone, wetSky(), leaves), belowOverlay(map, hillshadeBeforeId(styleLayers)));
         for (const spec of rideWaterLayerSpecs(styleLayers, basemapLook)) map.addLayer(spec as unknown as MapLibreLayerSpec, belowOverlay(map, hillshadeBeforeId(styleLayers)));
       }
@@ -3964,12 +3973,41 @@ export async function createMapLibreHost(
     attempt.map.triggerRepaint?.();
   }
 
-  /** Rebuilds the map on the token-free basemap after Mapbox refused a request. */
+  /** Puts the new supplier's photo where the old one lay, without rebuilding the map. */
+  function redrawPhoto(): void {
+    const current = attempt;
+    // A map still loading asks for its photo only once it is ready.
+    if (current === null || !current.styleReady) return;
+    const { map } = current;
+    try {
+      // The season lies over the photo, so it comes off too and goes back on top.
+      for (const id of [SEASON_ID, SATELLITE_ID, RIDE_PHOTO_ID]) {
+        if (map.getLayer(id) !== undefined) map.removeLayer(id);
+        if (map.getSource(id) !== undefined) map.removeSource(id);
+      }
+      seasonDrawn = null;
+      addSatellite(map);
+      syncSeason(map);
+      // Draw the ride's ground again, keeping what it remembers of the plain map.
+      if (sceneryApplied?.map === map) sceneryApplied = { map, key: "" };
+      applyRideScenery(map, latestScene?.mode === "ride");
+    } catch {
+      recordError({ kind: "source", detail: SATELLITE_ID });
+    }
+  }
+
+  /** Rebuilds the map on the token-free suppliers after Mapbox refused a request. */
   function fallBackFromMapbox(): void {
     rememberMapboxRefusal();
+    photo = resolvePhotoSupplier(process.env.NEXT_PUBLIC_OGV_PHOTO, null);
+    if (photo === null) satelliteVisible = false;
+    // Only the photo was Mapbox's: the road map stays as it is.
+    if (activeBasemap !== "mapbox") {
+      redrawPhoto();
+      return;
+    }
     activeBasemap = "openfreemap";
     mapboxToken = null;
-    satelliteVisible = false;
     style = OPENFREEMAP_STYLE_URL;
     configuredStyle = OPENFREEMAP_STYLE_URL;
     // The Mapbox night style is gone with the token; OpenFreeMap has its own.
@@ -4127,7 +4165,7 @@ export async function createMapLibreHost(
     if (pictured !== null) reportLayer(pictured, "unavailable");
     const error = classifyMapError(payload);
     if (error === null) return;
-    if (activeBasemap === "mapbox" && isMapboxRefusal(payload)) {
+    if ((activeBasemap === "mapbox" || photo?.provider === "mapbox") && isMapboxRefusal(payload)) {
       fallBackFromMapbox();
       return;
     }
@@ -4472,7 +4510,7 @@ export async function createMapLibreHost(
     },
 
     get supportsSatellite(): boolean {
-      return mapboxToken !== null;
+      return photoSupplier() !== null;
     },
 
     // Every basemap has a night look: Night contrast where the token allows a
@@ -4533,6 +4571,8 @@ export async function createMapLibreHost(
         map.setLayoutProperty?.(SATELLITE_ID, "visibility", visible ? "visible" : "none");
         applySatelliteRoads(map);
         syncSeason(map);
+        // The satellite look has its own ground: the ride's comes off, or back, at once.
+        if (latestScene !== null) applyRideScenery(map, latestScene.mode === "ride");
       } catch {
         recordError({ kind: "source", detail: SATELLITE_ID });
       }

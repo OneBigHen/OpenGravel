@@ -82,7 +82,7 @@ describe("Explore Ride and Things", () => {
       return Response.json(roads);
     });
     vi.stubGlobal("fetch", fetcher);
-    render(<ExplorePanel entries={[]} mapboxToken="public-test" />);
+    render(<ExplorePanel entries={[]} mapboxToken="pk.public-test" />);
     fireEvent.click(screen.getByRole("button", { name: "Find roads near me" }));
     expect(
       await screen.findByText("Bald Eagle forest road"),

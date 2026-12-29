@@ -2815,3 +2815,64 @@ describe("MapLibreHost — signal lost mid-ride", () => {
     expect(offlineBasemap.prepare).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the aerial photo, chosen apart from the road map", () => {
+  const TOKEN = "pk.test-public-token-123456";
+  type Spec = { readonly tiles: readonly string[]; readonly maxzoom: number };
+  const photoOf = (map: FakeMapInstance): Spec | undefined => map.sources.get("og-satellite") as Spec | undefined;
+  const open = async (options: Record<string, unknown>) => {
+    const host = await createMapLibreHost(container(), { ...OPTIONS, ...options } as never);
+    const map = currentMap();
+    map.fire("style.load");
+    return { host, map };
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    window.localStorage.clear();
+  });
+
+  it("has a free photo without a Mapbox token, and never names Mapbox", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", "");
+    const { host, map } = await open({ basemap: "openfreemap" });
+    expect(host.supportsSatellite).toBe(true);
+    expect(photoOf(map)?.tiles[0]).toContain("basemap.nationalmap.gov");
+    expect(photoOf(map)?.maxzoom).toBe(16);
+    expect(JSON.stringify([...map.sources.values()])).not.toContain("mapbox");
+    host.dispose();
+  });
+
+  it("asks nobody for a photo over the test map or the picture-tile map", async () => {
+    for (const basemap of ["empty", "osm"] as const) {
+      const { host, map } = await open({ basemap, mapboxToken: TOKEN });
+      expect(host.supportsSatellite).toBe(false);
+      expect(photoOf(map)).toBeUndefined();
+      host.dispose();
+    }
+  });
+
+  it("swaps a refused Mapbox photo for the free one without rebuilding the map", async () => {
+    const { host, map } = await open({ basemap: "openfreemap", mapboxToken: TOKEN });
+    map.fire("load");
+    expect(photoOf(map)?.tiles[0]).toContain("api.mapbox.com");
+    const built = fake.state.instances.length;
+    map.fire("error", { sourceId: "og-satellite", tile: {}, error: { status: 429, url: "https://api.mapbox.com/v4/mapbox.satellite/1/0/0", message: "x" } });
+    expect(fake.state.instances).toHaveLength(built);
+    expect(photoOf(map)?.tiles[0]).toContain("basemap.nationalmap.gov");
+    expect(map.layers.has("og-satellite")).toBe(true);
+    host.dispose();
+  });
+
+  it("asks for no photo while the phone's own map is drawn", async () => {
+    offlineBasemap.prepare.mockResolvedValueOnce({ version: 8, sources: {}, layers: [] });
+    const { host, map } = await open({ basemap: "openfreemap" });
+    host.setSatellite?.(true);
+    map.fire("load");
+    expect(photoOf(map)).toBeDefined();
+    window.dispatchEvent(new Event("offline"));
+    await vi.waitFor(() => expect(fake.state.styles.length).toBeGreaterThan(0));
+    expect(currentMap().sources.has("og-satellite")).toBe(false);
+    expect(currentMap().sources.has("og-satellite-season")).toBe(false);
+    host.dispose();
+  });
+});

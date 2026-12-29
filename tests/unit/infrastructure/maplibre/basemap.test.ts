@@ -28,6 +28,8 @@ import {
   isPublicMapboxToken,
   mapboxRequestUrl,
   mapboxSatelliteTiles,
+  resolvePhotoSupplier,
+  USGS_PHOTO_TILES,
   MAPBOX_OUTDOORS_STYLE_URL,
   resolveBasemapMode,
 } from "@/infrastructure/map/basemap";
@@ -142,5 +144,28 @@ describe("describeBasemap", () => {
     expect(spec.rasterTiles).toBeNull();
     expect(spec.attribution).toBeNull();
     expect(spec.needsNetwork).toBe(false);
+  });
+});
+
+describe("resolvePhotoSupplier: the photo is chosen apart from the road map", () => {
+  const token = "pk.test-public-token-123456";
+
+  it("keeps Mapbox while there is a public token, at the sizes it was drawn with", () => {
+    expect(resolvePhotoSupplier(undefined, token)).toMatchObject({ provider: "mapbox", tiles: mapboxSatelliteTiles(token), credit: "© Mapbox © Maxar", satellite: { tileSize: 512, maxzoom: 19 }, ride: { tileSize: 256, maxzoom: 18 } });
+  });
+
+  it("still has a photo without a token, and asks Mapbox for nothing", () => {
+    for (const none of [undefined, null, "", "sk.secret-token-123456"]) {
+      const photo = resolvePhotoSupplier(undefined, none);
+      expect(photo).toMatchObject({ provider: "usgs", tiles: USGS_PHOTO_TILES, ride: { maxzoom: 16 } });
+      expect(JSON.stringify(photo)).not.toContain("mapbox");
+    }
+  });
+
+  it("obeys the setting even with a token", () => {
+    expect(resolvePhotoSupplier(" USGS ", token)?.provider).toBe("usgs");
+    expect(resolvePhotoSupplier("none", token)).toBeNull();
+    // Asking for Mapbox without a token cannot work, so it is the free photo.
+    expect(resolvePhotoSupplier("mapbox", undefined)?.provider).toBe("usgs");
   });
 });

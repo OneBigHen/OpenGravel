@@ -4,6 +4,7 @@ import { creditText } from "@/domain/ride/credit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { routePicturesOff } from "@/application/map/static-map";
 import { PA_RIDING_AREAS, parsePaRidingArea } from "@/application/explore/riding-areas";
 
 import { AppBar } from "@/ui/nav/AppBar";
@@ -1065,7 +1066,7 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
                 highlightedId={highlightedId}
               />
             )}
-            {mapboxToken === undefined ? null : (
+            {mapboxToken === undefined || routePicturesOff() ? null : (
               <p className="og-explore__attribution">Map images © Mapbox © OpenStreetMap</p>
             )}
           </div>

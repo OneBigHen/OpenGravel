@@ -27,6 +27,7 @@ import {
 } from "@/application/map-layers";
 
 import { MAP_SEASONS, SEASON_CREDIT, type MapSeason } from "@/application/map/seasons";
+import { routePicturesOff } from "@/application/map/static-map";
 
 import type { MapLayerStatus } from "./useMapLayers";
 import { LayerIcon } from "./LayerIcon";
@@ -87,7 +88,7 @@ const LOOK_PREVIEW_STYLE: Readonly<Record<BasemapLook, string>> = {
  */
 function lookPreviewUrl(look: BasemapLook): string | null {
   const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-  if (token === undefined || !token.startsWith("pk.")) return null;
+  if (routePicturesOff() || token === undefined || !token.startsWith("pk.")) return null;
   return `https://api.mapbox.com/styles/v1/${LOOK_PREVIEW_STYLE[look]}/static/-75.74,40.87,11.3,0/112x112@2x?attribution=false&logo=false&access_token=${encodeURIComponent(token)}`;
 }
 

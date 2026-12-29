@@ -79,6 +79,51 @@ export function mapboxSatelliteTiles(token: string): string {
   return withToken(`${MAPBOX_API}/v4/mapbox.satellite/{z}/{x}/{y}@2x.jpg90`, token);
 }
 
+/**
+ * Who supplies the aerial photo (the satellite look and the ground of the 3D
+ * ride). It is chosen apart from the road map, so losing one keeps the other.
+ */
+export type PhotoProvider = "mapbox" | "usgs" | "none";
+
+/** USGS The National Map: public domain, no key. Softer than Mapbox, and it stops at zoom 16. */
+export const USGS_PHOTO_TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}";
+
+export interface PhotoSupplier {
+  readonly provider: Exclude<PhotoProvider, "none">;
+  readonly tiles: string;
+  /** Who is credited on the map. */
+  readonly credit: string;
+  /** The satellite look's tile size and deepest zoom. */
+  readonly satellite: { readonly tileSize: number; readonly maxzoom: number };
+  /** The ride's: two photo dots to a point where the supplier has them. */
+  readonly ride: { readonly tileSize: number; readonly maxzoom: number };
+}
+
+/**
+ * `NEXT_PUBLIC_OGV_PHOTO` (`mapbox`, `usgs` or `none`). Unset keeps Mapbox
+ * while there is a public token, and USGS without one.
+ */
+export function resolvePhotoSupplier(raw: string | undefined, token: string | undefined | null): PhotoSupplier | null {
+  const wanted = raw?.trim().toLowerCase();
+  if (wanted === "none") return null;
+  if (wanted !== "usgs" && isPublicMapboxToken(token)) {
+    return {
+      provider: "mapbox",
+      tiles: mapboxSatelliteTiles(token.trim()),
+      credit: "© Mapbox © Maxar",
+      satellite: { tileSize: 512, maxzoom: 19 },
+      ride: { tileSize: 256, maxzoom: 18 },
+    };
+  }
+  return {
+    provider: "usgs",
+    tiles: USGS_PHOTO_TILES,
+    credit: "USGS The National Map",
+    satellite: { tileSize: 256, maxzoom: 16 },
+    ride: { tileSize: 256, maxzoom: 16 },
+  };
+}
+
 /** OpenFreeMap's token-free Liberty vector style. */
 export const OPENFREEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 
