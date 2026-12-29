@@ -304,10 +304,15 @@ export function rideShadowLayerSpec(source: string): Readonly<Record<string, unk
   };
 }
 
-/** The way on after the stretch being ridden: over a photo the planner's pale line looks like the ride ends. */
-export function rideLaterPaint(look: BasemapLook): Readonly<Record<string, unknown>> {
-  // Close up it is a thread to follow with the eye, never a second road to choose; from far out it is the ride.
-  return { "line-color": look === "night" ? "#8d83a8" : "#7d6f96", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 6, 14, 4, 15, 3, 17, 3.5] };
+/**
+ * The way on after the stretch being ridden: the same line, a little slimmer and
+ * edged all the way out. Thin and grey, it read as the route ending.
+ */
+export function rideLaterPaint(look: BasemapLook): Readonly<Record<"line" | "edge", Readonly<Record<string, unknown>>>> {
+  return {
+    line: { "line-color": look === "night" ? "#b697e6" : "#8a55d6", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 6, 14, 6, 15, 7, 16, 9, 17, 11] },
+    edge: { "line-color": rideLinePaint(look).edge, "line-width": ["interpolate", ["linear"], ["zoom"], 12, 10, 14, 10, 15, 11, 16, 13.5, 17, 16], "line-opacity": 0.9 },
+  };
 }
 
 /** Sheds and houses in timber and brick, taller ones in stone, towers in concrete. */

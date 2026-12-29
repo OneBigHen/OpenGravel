@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { keepAboveGround, missedGround } from "@/infrastructure/map/maplibre/follow-ground";
-import { rideLight, rideLandPaint, rideWaterLayerSpecs, RIDE_WATER_LAYER_IDS, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky } from "@/infrastructure/map/maplibre/ride-scenery";
+import { rideLight, rideLandPaint, rideWaterLayerSpecs, RIDE_WATER_LAYER_IDS, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky, rideLaterPaint, RIDE_LINE_WIDTHS } from "@/infrastructure/map/maplibre/ride-scenery";
 
 describe("the ride map's land", () => {
   const layers = [
@@ -94,5 +94,18 @@ describe("the light on the buildings", () => {
     const soft = rideLight({ color: "#ff0000", intensity: 0.3 }, false);
     expect(soft).toEqual({ color: "#ffb3b3", intensity: 0.3 });
     expect(rideLight({ color: "#ff0000", intensity: 0.5 }, true)).toEqual({ color: "#dfe6ec", intensity: 0.3 });
+  });
+});
+
+describe("the way on after the stretch being ridden", () => {
+  it.each(["map", "night", "satellite"] as const)("stays a clear, edged route on the %s look", (look) => {
+    const { line, edge } = rideLaterPaint(look);
+    const widths = (value: unknown) => (value as unknown[]).slice(3).filter((_, i) => i % 2 === 1) as number[];
+    const zooms = (value: unknown) => (value as unknown[]).slice(3).filter((_, i) => i % 2 === 0) as number[];
+    const ridden = widths(RIDE_LINE_WIDTHS.line);
+    expect(zooms(line["line-width"])).toEqual(zooms(RIDE_LINE_WIDTHS.line));
+    widths(line["line-width"]).forEach((width, i) => expect(width).toBeGreaterThanOrEqual(0.7 * ridden[i]!));
+    widths(edge["line-width"]).forEach((width, i) => expect(width).toBeGreaterThan(widths(line["line-width"])[i]!));
+    expect(edge["line-opacity"]).toBe(0.9);
   });
 });

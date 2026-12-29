@@ -2588,15 +2588,21 @@ export async function createMapLibreHost(
           ridePitched?.setLook(look, rideRoofLight(basemapLook, hour));
         }
       }
-      if (map.getLayer(MAP_LAYER_IDS.routeLater) !== undefined) {
-        for (const [property, value] of Object.entries(rideLaterPaint(basemapLook))) map.setPaintProperty?.(MAP_LAYER_IDS.routeLater, property, value);
-      }
+      const later = rideLaterPaint(basemapLook);
       const ink = rideLinePaint(basemapLook);
-      for (const [id, color, width] of [[MAP_LAYER_IDS.routeSelected, ink.line, RIDE_LINE_WIDTHS.line], [MAP_LAYER_IDS.routeCasing, ink.edge, RIDE_LINE_WIDTHS.edge]] as const) {
+      // Every property is remembered first, so leaving the ride gives the planner its own line back.
+      for (const [id, paint] of [
+        [MAP_LAYER_IDS.routeLater, later.line],
+        [MAP_LAYER_IDS.routeLaterCasing, later.edge],
+        [MAP_LAYER_IDS.routeSelected, { "line-color": ink.line, "line-width": RIDE_LINE_WIDTHS.line }],
+        [MAP_LAYER_IDS.routeCasing, { "line-color": ink.edge, "line-width": RIDE_LINE_WIDTHS.edge }],
+      ] as const) {
         if (map.getLayer(id) === undefined) continue;
-        if (!rideRepainted.has(`${id}|line-width`)) rideRepainted.set(`${id}|line-width`, { id, property: "line-width", value: map.getPaintProperty?.(id, "line-width") });
-        map.setPaintProperty?.(id, "line-color", color);
-        map.setPaintProperty?.(id, "line-width", width);
+        for (const [property, value] of Object.entries(paint)) {
+          const key = `${id}|${property}`;
+          if (!rideRepainted.has(key)) rideRepainted.set(key, { id, property, value: map.getPaintProperty?.(id, property) });
+          map.setPaintProperty?.(id, property, value);
+        }
       }
       if (map.getLayer(MAP_LAYER_IDS.routeCasing) !== undefined) {
         map.addLayer(rideShadowLayerSpec(MAP_SOURCE_IDS.routes) as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeCasing);
