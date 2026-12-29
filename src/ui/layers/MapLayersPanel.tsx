@@ -133,7 +133,7 @@ function MapStyleRows({ style }: { readonly style: MapStyleChoice }) {
                 data-testid={`map-season-${id ?? "photo"}`} onClick={() => style.onSeason?.(id)}>{label}</button>
             ))}
           </div>
-          {(style.season ?? null) === null ? null : <p className="og-layers__credit">{style.season === "latest" ? "The last clear pass, up to two months back." : "How it looked in its last full season."} Zoomed far out you see the plain photo. {SEASON_CREDIT}.</p>}
+          {(style.season ?? null) === null ? null : <p className="og-layers__credit">{style.season === "latest" ? "The clearest pass of the last two months." : "How it looked in its last full season."} Zoomed far out you see the plain photo. {SEASON_CREDIT}.</p>}
         </>
       )}
       {lookPreviewUrl("map") === null ? null : <p className="og-layers__credit">Previews © Mapbox © OpenStreetMap</p>}

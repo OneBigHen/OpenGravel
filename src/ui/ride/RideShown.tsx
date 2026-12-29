@@ -78,6 +78,7 @@ export function RideVoiceRow({ voices }: { readonly voices: RideVoices | undefin
         <span className="og-ride__sheet-row-hint">Who speaks, and what about</span>
       </summary>
       {voices === undefined ? null : <VoicePicker voices={voices} />}
+      <p className="og-ride__sheet-row-hint">Turns are always said. Also say:</p>
       <Switches items={VOICE_ITEMS} />
     </details>
   );

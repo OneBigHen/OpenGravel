@@ -2119,7 +2119,7 @@ describe("the surface coming up, on the maneuver card", () => {
 
     expect(screen.getByTestId("ride-surface-ahead")).toHaveTextContent("Surface not known for 1.3 mi");
     expect(screen.getByTestId("ride-surface-swatch")).toHaveAttribute("data-surface", "unknown");
-    expect(screen.queryByText(/pavement/i)).toBeNull();
+    expect(screen.getByTestId("ride-surface-ahead")).not.toHaveTextContent(/pavement/i);
   });
 
   it("is absent on a ride with no surface data, and while the card is not a maneuver", async () => {

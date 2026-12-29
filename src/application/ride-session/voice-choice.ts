@@ -20,12 +20,12 @@ export type Grade = 1 | 2 | 3;
 /** Joke voices and the robotic ones kept for old times' sake. */
 const NOT_FOR_TURNS = /eloquence|speech\.synthesis\.voice\.|\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph)\b/i;
 /** Between voices as good as each other, the clearest over wind first. */
-const LIKED = ["zoe", "ava", "evan", "nathan", "joelle", "allison", "samantha"];
+const LIKED = ["zoe", "ava", "evan", "nathan", "joelle", "nicky", "aaron", "allison", "samantha"];
 
 function gradeOf({ id, name }: DeviceVoice): Grade {
   const words = `${id} ${name}`;
-  if (/premium|natural|neural|siri/i.test(words)) return 3;
-  return /enhanced|google|\balex\b/i.test(words) ? 2 : 1;
+  if (/premium|natural|neural/i.test(words)) return 3;
+  return /enhanced|siri|google|\balex\b/i.test(words) ? 2 : 1;
 }
 const liked = ({ name }: DeviceVoice): number => { const at = LIKED.findIndex((one) => name.toLowerCase().includes(one)); return at < 0 ? LIKED.length : at; };
 const PLACES: Readonly<Record<string, string>> = { "en-GB": "British", "en-AU": "Australian", "en-IE": "Irish", "en-ZA": "South African", "en-IN": "Indian" };

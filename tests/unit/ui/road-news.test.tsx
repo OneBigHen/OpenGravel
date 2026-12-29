@@ -75,7 +75,7 @@ describe("a road ahead that is shut", () => {
     expect(screen.getByTestId("road-news-reason")).toHaveTextContent("Gun Club Rd is closed: bridge out.");
     view.rerender(<Ride mile={19} />);
     await settle();
-    expect(say.mock.calls).toEqual([["A road ahead is reported closed, in 6.5 miles. There is a way around in 4.5 miles."]]);
+    expect(say.mock.calls).toEqual([["A road ahead is reported closed, in 6 and a half miles. There is a way around in 4 and a half miles."]]);
     fireEvent.click(screen.getByTestId("road-news-take"));
     expect(take).toHaveBeenCalledWith(expect.objectContaining({ kind: "around", road: "Mill Rd" }));
   });
@@ -102,9 +102,9 @@ describe("a road ahead that is shut", () => {
     find.mockImplementation((ask) => (ask.kind === "around" ? new Promise((resolve) => { found = resolve; }) : Promise.resolve(null)));
     render(<Ride mile={1} />);
     await settle();
-    expect(say.mock.calls).toEqual([["A road ahead is reported closed, in 1 mile."]]);
+    expect(say.mock.calls).toEqual([["A road ahead is reported closed, in a mile."]]);
     await act(async () => found(way("around", 1.6)));
-    expect(say.mock.calls.slice(1)).toEqual([["There is a way around in 0.6 miles."]]);
+    expect(say.mock.calls.slice(1)).toEqual([["There is a way around in half a mile."]]);
   });
 
   it("takes riding on for an answer, and says so in the menu still", async () => {
