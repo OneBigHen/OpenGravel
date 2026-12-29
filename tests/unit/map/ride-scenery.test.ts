@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { keepAboveGround, missedGround } from "@/infrastructure/map/maplibre/follow-ground";
-import { rideLandPaint, rideWaterLayerSpecs, RIDE_WATER_LAYER_IDS, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky } from "@/infrastructure/map/maplibre/ride-scenery";
+import { rideLight, rideLandPaint, rideWaterLayerSpecs, RIDE_WATER_LAYER_IDS, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky } from "@/infrastructure/map/maplibre/ride-scenery";
 
 describe("the ride map's land", () => {
   const layers = [
@@ -86,5 +86,13 @@ describe("the camera over 3D ground", () => {
     const at = (elevation: number, ground: number | null, moving = false, terrain: unknown = {}) =>
       missedGround({ getTerrain: () => terrain, isMoving: () => moving, getCenter: () => ({}), getCenterElevation: () => elevation, queryTerrainElevation: () => ground });
     expect([at(0, 757), at(755, 757), at(0, 757, true), at(0, 757, false, null), at(0, null)]).toEqual([757, null, null, null, null]);
+  });
+});
+
+describe("the light on the buildings", () => {
+  it("keeps only a touch of the sunset's orange, so a white roof stays white", () => {
+    const soft = rideLight({ color: "#ff0000", intensity: 0.3 }, false);
+    expect(soft).toEqual({ color: "#ffb3b3", intensity: 0.3 });
+    expect(rideLight({ color: "#ff0000", intensity: 0.5 }, true)).toEqual({ color: "#dfe6ec", intensity: 0.3 });
   });
 });

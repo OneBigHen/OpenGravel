@@ -508,6 +508,7 @@ interface MapLibreMap {
     options?: Record<string, unknown>,
   ): void;
   on(event: string, listener: (payload: unknown) => void): void;
+  setMissingStyleImageResolver?(resolver: (id: string) => void): unknown;
   off(event: string, listener: (payload: unknown) => void): void;
   remove(): void;
   isStyleLoaded?(): boolean;
@@ -1181,15 +1182,18 @@ export async function createMapLibreHost(
   /** `NEXT_PUBLIC_OGV_ROAD_DETAIL` names our road detail build; unset, the ride paints no lanes. */
   const detailBuild = process.env.NEXT_PUBLIC_OGV_ROAD_DETAIL?.trim() ?? "";
   let detailImagesOn: MapLibreMap | null = null;
-  /** The detail layers' pictures are drawn when the map first asks for one. */
+  /**
+   * The detail layers' pictures are drawn when the map first asks for one. It
+   * must be the map's resolver, which it waits for: a picture added from the
+   * "image missing" event comes too late for the square that asked.
+   */
   function drawDetailImages(map: MapLibreMap): void {
     if (detailImagesOn === map) return;
     detailImagesOn = map;
-    map.on("styleimagemissing", (event) => {
-      const id = (event as { readonly id?: unknown }).id;
-      if (typeof id !== "string" || map.hasImage(id)) return;
+    map.setMissingStyleImageResolver?.((id) => {
+      if (map.hasImage(id)) return;
       const image = roadDetailImage(id);
-      if (image !== null) map.addImage(id, image as unknown as PlacePillImage["data"], { pixelRatio: 2 } as PlacePillImage["options"]);
+      if (image !== null) map.addImage(id, image as unknown as PlacePillImage["data"], { pixelRatio: image.pixelRatio } as PlacePillImage["options"]);
     });
   }
   /** What the ride's land was last drawn as (`applyRideScenery`). */

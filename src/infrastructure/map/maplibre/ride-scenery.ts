@@ -243,9 +243,15 @@ export function rideSky(sky: Readonly<Record<string, unknown>>, look: BasemapLoo
   };
 }
 
-/** Cloud scatters the sun: a weaker light without its gold. */
+/**
+ * The light on the standing buildings. Cloud scatters the sun: a weaker light
+ * without its gold. Clear, only a touch of the hour's colour: the sunset's full
+ * orange turned every white roof brown.
+ */
 export function rideLight(light: Readonly<Record<string, unknown>>, wetSky: boolean): Readonly<Record<string, unknown>> {
-  return wetSky ? { ...light, color: "#dfe6ec", intensity: Number(light["intensity"] ?? 0.4) * 0.6 } : light;
+  if (wetSky) return { ...light, color: "#dfe6ec", intensity: Number(light["intensity"] ?? 0.4) * 0.6 };
+  const hour = light["color"];
+  return typeof hour === "string" && /^#[0-9a-f]{6}$/i.test(hour) ? { ...light, color: mixed([hour, "#ffffff"], [0.3, 0.7]) } : light;
 }
 
 /** The road being ridden, bright enough to lead the eye across a dark forest. */

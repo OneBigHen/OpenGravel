@@ -28,15 +28,24 @@ const UNPAVED = ["unpaved", "gravel", "fine_gravel", "compacted", "dirt", "earth
 
 type Expression = readonly unknown[] | number;
 
-const LANES: Expression = ["coalesce", ["get", "lanes"], ["case", ["==", ["get", "oneway"], "yes"], 1, 2]];
+const LANES: Expression = ["coalesce", ["get", "lanes"], ["case", ["in", ["coalesce", ["get", "oneway"], "no"], ["literal", ["yes", "-1"]]], 1, 2]];
 /** Lanes against the way the line is drawn; unrecorded on a two-way road, half of them. */
 const BACK: Expression = ["coalesce", ["get", "back"], ["floor", ["/", LANES, 2]]];
-const ONE_WAY: Expression = ["==", ["get", "oneway"], "yes"];
-const TWO_WAY: Expression = ["!", ["in", ["coalesce", ["get", "oneway"], "no"], ["literal", ["yes", "-1"]]]];
+/** Travel against the way the line is drawn (`oneway=-1`): left and right change places. */
+const AGAINST: Expression = ["==", ["get", "oneway"], "-1"];
+const ONE_WAY: Expression = ["in", ["coalesce", ["get", "oneway"], "no"], ["literal", ["yes", "-1"]]];
+const TWO_WAY: Expression = ["!", ONE_WAY];
 const OPEN_AIR: Expression = ["!", ["has", "tunnel"]];
-/** Paint is claimed only where somebody counted the lanes, and never on dirt. */
-const MARKED: Expression = ["all", OPEN_AIR, ["has", "lanes"], ["!=", ["coalesce", ["get", "marks"], ""], "no"], ["!", ["in", ["coalesce", ["get", "surface"], ""], ["literal", UNPAVED]]]];
-const BIG: Expression = ["in", ["get", "class"], ["literal", ["motorway", "trunk"]]];
+const UNMARKED: Expression = ["==", ["coalesce", ["get", "marks"], ""], "no"];
+/**
+ * Paint is claimed only where somebody counted the lanes, never on dirt, and on
+ * a minor road only where the pavement or the paint itself is recorded.
+ */
+const MARKED: Expression = ["all", OPEN_AIR, ["has", "lanes"], ["!", UNMARKED], ["!", ["in", ["coalesce", ["get", "surface"], ""], ["literal", UNPAVED]]],
+  ["any",
+    ["in", ["get", "class"], ["literal", ["motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link"]]],
+    ["in", ["coalesce", ["get", "surface"], ""], ["literal", PAVED]],
+    ["==", ["coalesce", ["get", "marks"], ""], "yes"]]];
 
 /** A length on the ground as screen points at every zoom, never thinner than `least`. */
 function metres(length: Expression, least?: number): Expression {
@@ -70,9 +79,9 @@ export function roadDetailLayerSpecs(look: BasemapLook, tone: SunTone): readonly
   const surface = ["match", ["coalesce", ["get", "surface"], ""], PAVED, ink.asphalt, UNPAVED, ink.gravel, ink.road];
   const wide = (extra: Expression): Expression => metres(["+", ["*", LANES, LANE_M], extra]);
   const half: Expression = ["*", LANES, LANE_M / 2];
-  const turn = (id: string, tag: string, filter: Expression, rotate: number): Readonly<Record<string, unknown>> => ({
+  const turn = (id: string, tag: string, filter: Expression, rotate: unknown): Readonly<Record<string, unknown>> => ({
     id, type: "symbol", source: ROAD_DETAIL_SOURCE_ID, "source-layer": "road", minzoom: 16,
-    filter: ["all", OPEN_AIR, ["has", tag], filter],
+    filter: ["all", OPEN_AIR, ["!", UNMARKED], ["has", tag], filter],
     layout: {
       "symbol-placement": "line-center",
       "icon-image": ["concat", "og-turn|", ["to-string", LANES], "|", ["get", tag]],
@@ -89,12 +98,12 @@ export function roadDetailLayerSpecs(look: BasemapLook, tone: SunTone): readonly
     { id: "og-detail-shoulder", type: "line", source: ROAD_DETAIL_SOURCE_ID, "source-layer": "road", minzoom: 15, filter: OPEN_AIR, layout, paint: { "line-color": ink.shoulder, "line-width": wide(["match", ["get", "class"], ["motorway", "trunk"], 4, ["primary", "secondary"], 2, 1.2]) } },
     { id: "og-detail-surface", type: "line", source: ROAD_DETAIL_SOURCE_ID, "source-layer": "road", minzoom: 15, filter: OPEN_AIR, layout, paint: { "line-color": surface, "line-width": wide(0) } },
     paint("og-detail-centre", ["all", MARKED, TWO_WAY, [">=", LANES, 2]], yellow, 0.3, ["*", ["-", BACK, ["/", LANES, 2]], LANE_M]),
-    // A one-way carriageway has its yellow line on the left and white on the right.
-    paint("og-detail-edge-left", ["all", MARKED, ["any", BIG, TWO_WAY]], ["case", ONE_WAY, yellow, white], 0.2, ["-", 0.2, half]),
-    paint("og-detail-edge-right", ["all", MARKED, ["any", BIG, TWO_WAY]], white, 0.2, ["-", half, 0.2]),
+    // A one-way road has its yellow line on the driver's left and white on the right.
+    paint("og-detail-edge-left", MARKED, ["case", ["==", ["get", "oneway"], "yes"], yellow, white], 0.2, ["-", 0.2, half]),
+    paint("og-detail-edge-right", MARKED, ["case", AGAINST, yellow, white], 0.2, ["-", half, 0.2]),
     ...LANE_LINES.map((nth) => paint(`og-detail-lane-${nth}`, ["all", MARKED, [">", LANES, nth], ["any", ONE_WAY, ["!=", BACK, nth]]], white, 0.18, ["*", ["-", nth, ["/", LANES, 2]], LANE_M], { "line-dasharray": [16, 40], "line-opacity": 0.9 })),
-    { id: "og-detail-crossing", type: "line", source: ROAD_DETAIL_SOURCE_ID, "source-layer": "crossing", minzoom: 16, filter: ["in", ["coalesce", ["get", "kind"], ""], ["literal", ["marked", "zebra", "traffic_signals", "uncontrolled"]]], paint: { "line-color": white, "line-width": metres(3), "line-dasharray": [0.18, 0.18], "line-opacity": 0.85 } },
-    turn("og-detail-turn", "turn", ONE_WAY, 90),
+    { id: "og-detail-crossing", type: "line", source: ROAD_DETAIL_SOURCE_ID, "source-layer": "crossing", minzoom: 16, filter: ["any", ["has", "markings"], ["in", ["coalesce", ["get", "kind"], ""], ["literal", ["marked", "zebra", "uncontrolled"]]]], paint: { "line-color": white, "line-width": metres(3), "line-dasharray": [0.18, 0.18], "line-opacity": 0.85 } },
+    turn("og-detail-turn", "turn", ONE_WAY, ["case", AGAINST, -90, 90]),
     turn("og-detail-turn-forward", "turn_forward", TWO_WAY, 90),
     turn("og-detail-turn-back", "turn_backward", TWO_WAY, -90),
     {
@@ -104,7 +113,7 @@ export function roadDetailLayerSpecs(look: BasemapLook, tone: SunTone): readonly
   ];
 }
 
-export interface DetailImage { readonly width: number; readonly height: number; readonly data: Uint8ClampedArray }
+export interface DetailImage { readonly width: number; readonly height: number; readonly data: Uint8ClampedArray; readonly pixelRatio: number }
 type Canvas = (width: number, height: number) => CanvasRenderingContext2D | null;
 
 const onPage: Canvas = (width, height) => {
@@ -140,12 +149,18 @@ function arrow(context: CanvasRenderingContext2D, left: number, [bend, tip]: (ty
   context.fill();
 }
 
+function picture(context: CanvasRenderingContext2D, width: number, height: number, pixelRatio: number): DetailImage {
+  return { width, height, data: context.getImageData(0, 0, width, height).data, pixelRatio };
+}
+
 /** The whole road's width, the arrows in the lanes on the side that travels this way (the right). */
 function turnImage(total: number, turns: string, canvas: Canvas): DetailImage | null {
   const lanes = turns.split("|");
   const wide = Math.min(8, Math.max(total, lanes.length));
-  const context = canvas(wide * 48, 160);
+  // Half size: an arrow is never more than a few points wide, and every picture stays for the ride.
+  const context = canvas(wide * 24, 80);
   if (context === null) return null;
+  context.scale(0.5, 0.5);
   context.strokeStyle = context.fillStyle = "#ffffff";
   context.lineWidth = 7;
   lanes.slice(0, wide).forEach((lane, nth) => {
@@ -154,7 +169,7 @@ function turnImage(total: number, turns: string, canvas: Canvas): DetailImage | 
       if (shape !== undefined) arrow(context, (wide - lanes.length + nth) * 48, shape);
     }
   });
-  return context.getImageData(0, 0, wide * 48, 160);
+  return picture(context, wide * 24, 80, 1);
 }
 
 function controlImage(kind: "og-signal" | "og-stop", canvas: Canvas): DetailImage | null {
@@ -193,7 +208,7 @@ function controlImage(kind: "og-signal" | "og-stop", canvas: Canvas): DetailImag
     context.textBaseline = "middle";
     context.fillText("STOP", 20, 21);
   }
-  return context.getImageData(0, 0, width, height);
+  return picture(context, width, height, 2);
 }
 
 /** The picture a detail layer asked for by name, or `null` when the name is not ours. */
