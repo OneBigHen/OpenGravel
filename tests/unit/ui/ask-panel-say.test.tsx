@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { loopAskFor } from "@/application/planner/home-by";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const ask: RideAsk = { minutes: 180, taste: "curvy", leaveAt: null, homeBy: null };
 const open = (onAsk = vi.fn()) => {
@@ -92,5 +92,52 @@ describe("the ride question, in the rider's own words (#534)", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Some gravel/ }));
     fireEvent.click(screen.getByTestId("next-ask-go"));
     expect(onAsk.mock.calls[0]![0]).toMatchObject({ minutes: 120, taste: "mixed" });
+  });
+
+  const reading = (read?: (words: string) => Promise<string | null>) => {
+    vi.useFakeTimers();
+    const onAsk = vi.fn();
+    render(<AskPanel ask={ask} words={read === undefined ? undefined : { read }} sunsetFor={() => null} onAsk={onAsk} onDraw={() => undefined} onFreeRide={undefined} onClose={() => undefined} />);
+    return onAsk;
+  };
+  const pause = (ms = 900) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+  it("words nobody understands are not shown as understood", async () => {
+    reading();
+    say("something for my dad");
+    expect(screen.queryByTestId("next-say-heard")).toBeNull();
+    await pause();
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent("Didn't catch that");
+    say("something for my dad, two hours");
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent("2 h · Twisty pavement");
+  });
+
+  it("the phone's own model reads what the rules can't, once the typing stops, and nothing else", async () => {
+    const read = vi.fn(async () => "60 minutes, mostly dirt");
+    const onAsk = reading(read);
+    say("two hours, some gravel");
+    await pause(5_000);
+    expect(read).not.toHaveBeenCalled();
+    say("a quick muddy");
+    await pause(500);
+    say("a quick muddy blast");
+    await pause();
+    expect(read.mock.calls).toEqual([["a quick muddy blast"]]);
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent("1 h · Most dirt");
+    expect(screen.getByRole("radio", { name: /1 h/ })).toBeChecked();
+    fireEvent.click(screen.getByTestId("next-ask-go"));
+    expect(onAsk.mock.calls[0]![0]).toMatchObject({ minutes: 60, taste: "dirt" });
+  });
+
+  it("a choice tapped while the words are being read stays", async () => {
+    let answer: (words: string | null) => void = () => undefined;
+    const onAsk = reading(() => new Promise((done) => { answer = done; }));
+    say("a quick muddy blast");
+    await pause();
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent("Working that out");
+    fireEvent.click(screen.getByRole("radio", { name: /2 h/ }));
+    await act(async () => { answer("60 minutes, mostly dirt"); });
+    fireEvent.click(screen.getByTestId("next-ask-go"));
+    expect(onAsk.mock.calls[0]![0]).toMatchObject({ minutes: 120, taste: "curvy" });
   });
 });

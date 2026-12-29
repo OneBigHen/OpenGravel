@@ -51,6 +51,7 @@ import { shutOnArrival } from "@/ui/next/shut-on-arrival";
 import { TollLine } from "@/ui/next/TollLine";
 import { WhereTo } from "@/ui/next/WhereTo";
 import { stopAskedFor, stopAskDone } from "@/ui/next/add-stop";
+import type { RideWordsPort } from "@/application/planner/plain-words";
 import { AskPanel, type RideAsk } from "@/ui/next/AskPanel";
 import { RoadGate } from "@/ui/next/RoadGate";
 import { useRoadGate, type GateAnswer } from "@/ui/next/useRoadGate";
@@ -110,6 +111,8 @@ const NOTED_METERS = 500;
 const AT_REST = { refineEditing: false, activeTool: "pan", placementTool: "idle" } as const;
 
 type NextPlannerProps = PlannerWorkspaceProps & Required<Pick<PlannerWorkspaceProps, "rideDocumentStore" | "planningSessionStore">> & {
+  /** Reads a ride asked for in words the rules can't, on the phones that can. */
+  readonly rideWords?: RideWordsPort | undefined;
   /** Opens today's planner on this same ride. */
   readonly onEdit: () => void;
   /** Opens it with the pen armed: a new drawing, or more of this one. */
@@ -139,7 +142,7 @@ function SaveButton({ onError, name, onKeep, onSaved, ...input }: Omit<Parameter
 
 export function NextPlanner({
   rideDocumentStore, planningSessionStore, mapHostFactory, basemap = "empty", libraryService, assetBasePath, geometryStore,
-  rideActions, places, shareService, preparationProviders, bikes = [], onEdit, onDraw,
+  rideActions, places, shareService, preparationProviders, bikes = [], rideWords, onEdit, onDraw,
 }: NextPlannerProps) {
   const router = useRouter();
   const document = useStore(rideDocumentStore, (state) => state.document);
@@ -711,7 +714,7 @@ export function NextPlanner({
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); closeFinding(); const kind = place.kind ?? (finding === "stop" ? wantedStop?.label : undefined); if (kind !== undefined) kinds.current.set(place.name, kind); if (finding === "stop") nextWanted(); joinStop(place.coordinate, place.name); } }}
         onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); const said = wantedTo; closeFinding(); if (said === null) setWantedStops([]); setLevel("low"); setGoingTo(place); void goTo(place, said ?? undefined); }} /> : null}
       {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
-      {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
+      {asking ? <AskPanel ask={currentAsk} words={rideWords} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
         changing={ride !== undefined} trip={ride !== undefined && !loop && !exactLine && document.intent.finish !== null ? viewModel.finishLabel : undefined}
         onAsk={(wanted) => {
           setAsking(false); setWantedStops(wanted.stops ?? []); setLevel("low");
