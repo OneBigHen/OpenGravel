@@ -77,6 +77,7 @@ import {
   type PointerTool,
 } from "@/application/map/interaction";
 import { assetUrl } from "@/application/map/asset-path";
+import { isRoadTileVersion, ownRoadTileUrl } from "@/application/map/road-tiles";
 import type { MapLayerDrawStatus, OverlayContext } from "@/application/map/map-host";
 import type { MapExtent } from "@/application/map/build-map-scene";
 import {
@@ -1150,6 +1151,11 @@ export async function createMapLibreHost(
    * revoked): a deployment without a payment method on Mapbox goes dark at its
    * cap, and the rider should keep a map.
    */
+  /** `NEXT_PUBLIC_OGV_ROAD_TILES` names our road build; unset, every road tile is the supplier's. */
+  const roadBuild = process.env.NEXT_PUBLIC_OGV_ROAD_TILES?.trim() ?? "";
+  const ownRoadTiles = isRoadTileVersion(roadBuild)
+    ? `${window.location.origin}${assetUrl(options.assetBasePath, `/api/map-tiles/roads/${roadBuild}`)}`
+    : null;
   let activeBasemap = options.basemap;
   const spec = describeBasemap(options.basemap);
   /**
@@ -4239,10 +4245,13 @@ export async function createMapLibreHost(
         // Left to itself the map keeps five screens of tiles already ridden past, for every
         // source: with photos and hills an iPhone page grew by 10 MB a second (2026-12-28).
         maxTileCacheSize: TILES_KEPT,
-        // `mapbox://` URLs become HTTPS API URLs with the public token; any
-        // other host's request is left alone (OGV-D-265).
+        // `mapbox://` URLs become HTTPS API URLs with the public token, and
+        // OpenFreeMap's road tiles become ours where we have them; anything
+        // else is left alone (OGV-D-265).
         ...(mapboxToken === null
-          ? {}
+          ? ownRoadTiles === null
+            ? {}
+            : { transformRequest: ((ours: string) => (url: string) => ({ url: ownRoadTileUrl(url, ours) }))(ownRoadTiles) }
           : {
               transformRequest: ((token: string) => (url: string) => ({ url: mapboxRequestUrl(url, token) }))(mapboxToken),
               // Mapbox styles carry `projection: {name: "globe"}`, a Mapbox-only

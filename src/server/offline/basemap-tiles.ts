@@ -78,29 +78,46 @@ async function archives(root: string): Promise<readonly OpenArchive[]> {
   }
   const result: OpenArchive[] = [];
   for (const name of names) {
-    const path = join(root, name);
     try {
-      const info = await stat(path);
-      const stamp = `${info.size}-${info.mtimeMs}`;
-      let kept = opened.get(path);
-      if (kept === undefined || kept.stamp !== stamp) {
-        const replaced = kept;
-        kept = { stamp, entry: openArchive(path) };
-        opened.set(path, kept);
-        void replaced?.entry.then((entry) => entry.handle.close()).catch(() => undefined);
-      }
-      try {
-        result.push(await kept.entry);
-      } catch (caught) {
-        // Not kept: the next tile tries the file again.
-        if (opened.get(path) === kept) opened.delete(path);
-        throw caught;
-      }
+      result.push(await keptArchive(join(root, name)));
     } catch {
       // An unreadable archive covers nothing.
     }
   }
   return result;
+}
+
+/** A file that is gone is let go of: an open handle would keep its disk space until a restart. */
+function drop(path: string): void {
+  const kept = opened.get(path);
+  if (kept === undefined) return;
+  opened.delete(path);
+  void kept.entry.then((entry) => entry.handle.close()).catch(() => undefined);
+}
+
+/** One archive, held open and reopened when the file is replaced. Throws when it cannot be read. */
+export async function keptArchive(path: string): Promise<OpenArchive> {
+  const info = await stat(path).catch((caught: unknown) => {
+    drop(path);
+    throw caught;
+  });
+  const stamp = `${info.size}-${info.mtimeMs}`;
+  let kept = opened.get(path);
+  if (kept === undefined || kept.stamp !== stamp) {
+    const replaced = kept;
+    kept = { stamp, entry: openArchive(path) };
+    opened.set(path, kept);
+    // A retired file nobody asks for again is noticed when the next one opens.
+    for (const other of opened.keys()) if (other !== path) void stat(other).catch(() => drop(other));
+    void replaced?.entry.then((entry) => entry.handle.close()).catch(() => undefined);
+  }
+  try {
+    return await kept.entry;
+  } catch (caught) {
+    // Not kept: the next tile tries the file again.
+    if (opened.get(path) === kept) opened.delete(path);
+    throw caught;
+  }
 }
 
 function tileBounds(z: number, x: number, y: number): { minLon: number; minLat: number; maxLon: number; maxLat: number } {
