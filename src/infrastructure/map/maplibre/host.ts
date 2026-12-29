@@ -1167,9 +1167,9 @@ export async function createMapLibreHost(
     options.basemap === "mapbox" && isPublicMapboxToken(options.mapboxToken) && !mapboxRecentlyRefused()
       ? options.mapboxToken.trim()
       : null;
-  // The photo is chosen apart from the road map: without a Mapbox token, or on
-  // another road map, the satellite look and the ride still have their ground.
-  const photoToken = options.mapboxToken ?? process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
+  // The photo is chosen apart from the road map. Choosing another road map must
+  // not keep a Mapbox bill running unseen, so there Mapbox photos need naming.
+  const photoToken = options.mapboxToken ?? (process.env.NEXT_PUBLIC_OGV_PHOTO?.trim().toLowerCase() === "mapbox" ? process.env.NEXT_PUBLIC_MAPBOX_TOKEN : undefined);
   let photo = resolvePhotoSupplier(process.env.NEXT_PUBLIC_OGV_PHOTO, mapboxRecentlyRefused() ? null : photoToken);
   /** Only over a real hosted map: the test and picture-tile maps ask nobody for anything. */
   const photoSupplier = () => (activeBasemap === "mapbox" || activeBasemap === "openfreemap" ? photo : null);

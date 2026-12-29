@@ -26,7 +26,7 @@ import { mapboxRequestUrl } from "@/infrastructure/map/basemap";
 import { useElevationProfile } from "@/ui/planner/useElevationProfile";
 import { ElevationProfileChart } from "@/ui/planner/ElevationProfileChart";
 import { formatFeet, formatLongDuration } from "@/application/planner/measurements";
-import { staticRouteMapUrl } from "@/application/map/static-map";
+import { routePicturesOff, staticRouteMapUrl } from "@/application/map/static-map";
 import { createRideRepository } from "@/infrastructure/storage/ride-repository";
 import { TrailMedia, PhotoThumb } from "@/ui/explore/TrailMedia";
 import { TrailContext } from "@/ui/explore/TrailContext";
@@ -170,7 +170,8 @@ function TrailThumb({ feature, mapboxToken }: { feature: TrailFeature | null; ma
   const theme = useResolvedTheme();
   const longest = feature === null ? [] : linesOf(feature).reduce<readonly Coordinate[]>((best, line) => line.length > best.length ? line : best, []);
   const url = mapboxToken === undefined ? null : staticRouteMapUrl(longest, { token: mapboxToken, width: 104, height: 104, color: theme === "night" ? "c9a98c" : "776353", night: theme === "night" });
-  if (url === null) return <TrailMap feature={feature} thumbnail {...(mapboxToken ? { mapboxToken } : {})} />;
+  // Pictures switched off must not become a live Mapbox map on every card.
+  if (url === null) return <TrailMap feature={feature} thumbnail {...(mapboxToken && !routePicturesOff() ? { mapboxToken } : {})} />;
   return <div className="og-hike__thumb" role="img" aria-label="Map of trail">
     {/* eslint-disable-next-line @next/next/no-img-element -- a remote static map; next/image would proxy it. */}
     <img src={url} alt="" width={104} height={104} loading="lazy" decoding="async" /></div>;

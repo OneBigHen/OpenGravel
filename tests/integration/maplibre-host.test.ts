@@ -2855,6 +2855,16 @@ describe("the aerial photo, chosen apart from the road map", () => {
     }
   });
 
+  it("sends the free road map no Mapbox photo unless Mapbox is named", async () => {
+    vi.stubEnv("NEXT_PUBLIC_MAPBOX_TOKEN", TOKEN);
+    for (const [setting, host_] of [["", "basemap.nationalmap.gov"], ["mapbox", "api.mapbox.com"]] as const) {
+      vi.stubEnv("NEXT_PUBLIC_OGV_PHOTO", setting);
+      const { host, map } = await open({ basemap: "openfreemap" });
+      expect(photoOf(map)?.tiles[0]).toContain(host_);
+      host.dispose();
+    }
+  });
+
   it("asks nobody for a photo over the test map or the picture-tile map", async () => {
     for (const basemap of ["empty", "osm"] as const) {
       const { host, map } = await open({ basemap, mapboxToken: TOKEN });
