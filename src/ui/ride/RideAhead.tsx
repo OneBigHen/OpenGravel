@@ -11,6 +11,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { aheadFacts, isAheadReport, isWetNow, pointsAhead, type AheadFact, type AheadReport } from "@/application/ride-ahead/sky";
 import { sunsetOnDepartureDay } from "@/application/long-trip/daylight";
+import type { RideItemId } from "@/application/ride-session/ride-shown";
 import type { WaterCrossings } from "@/application/water/crossings";
 import { haversine } from "@/domain/geometry/analysis";
 import type { LineStretch } from "@/application/route-intelligence/line-check";
@@ -34,12 +35,16 @@ export interface RideAheadInput {
   readonly work?: readonly LineStretch[] | undefined;
   /** The water crossings mapped on it, kept the same way. */
   readonly water?: WaterCrossings | null;
+  /** What the rider switched off. */
+  readonly hidden: ReadonlySet<RideItemId>;
+  /** Told of each new answer: the voice asks it whether the sun is out. */
+  readonly onSky?: ((report: AheadReport) => void) | undefined;
   readonly say: (text: string) => void;
 }
 
 const newsOf = ({ kind, nth }: AheadFact): string => (nth === undefined ? kind : `${kind}:${nth}`);
 
-export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingSeconds, work, water, say }: RideAheadInput): { readonly facts: readonly AheadFact[]; readonly wetNow: boolean } {
+export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingSeconds, work, water, hidden, onSky, say }: RideAheadInput): { readonly facts: readonly AheadFact[]; readonly wetNow: boolean } {
   const [report, setReport] = useState<AheadReport | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const along = useMemo(() => { const meters = [0]; for (let at = 1; at < line.length; at += 1) meters.push(meters[at - 1]! + haversine(line[at - 1]!, line[at]!)); return meters; }, [line]);
@@ -52,6 +57,7 @@ export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingS
   }, [on]);
 
   const body = useEffectEvent((): string | null => (here === null ? null : JSON.stringify({ points: pointsAhead({ here, line, along, alongMeters, remainingSeconds }).map(({ lon, lat, inSeconds }) => [lon, lat, inSeconds]) })));
+  const heard = useEffectEvent((told: AheadReport) => onSky?.(told));
   // A new line is a new way ahead: ask again.
   useEffect(() => {
     if (!on || noSignal || !located) return;
@@ -64,7 +70,7 @@ export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingS
       if (controller.signal.aborted) return;
       const good = isAheadReport(answer);
       // The phone's own clock counts it down.
-      if (good) { const at = Date.now(); setReport({ ...answer, askedAtMs: at }); setNowMs(at); }
+      if (good) { const at = Date.now(); const told = { ...answer, askedAtMs: at }; setReport(told); setNowMs(at); heard(told); }
       timer = setTimeout(() => { void ask(); }, good ? ASK_EVERY_MS : AGAIN_MS);
     };
     void ask();
@@ -74,8 +80,8 @@ export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingS
   const facts = useMemo(() => {
     if (!on) return [];
     const sunset = here === null ? null : sunsetOnDepartureDay(here, new Date(nowMs).toISOString());
-    return aheadFacts(report, { nowMs, sunsetMs: sunset === null ? null : Date.parse(sunset.sunset), endsMs: remainingSeconds === null ? null : nowMs + remainingSeconds * 1000, work, water, alongMeters });
-  }, [on, here, nowMs, remainingSeconds, report, work, water, alongMeters]);
+    return aheadFacts(report, { nowMs, sunsetMs: sunset === null ? null : Date.parse(sunset.sunset), endsMs: remainingSeconds === null ? null : nowMs + remainingSeconds * 1000, work, water, alongMeters, hidden });
+  }, [on, here, nowMs, remainingSeconds, report, work, water, alongMeters, hidden]);
 
   // Each kind of trouble is said once on a ride, and each road work and ford once; a changing number is not news.
   const told = useRef(new Set<string>());
@@ -84,6 +90,7 @@ export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingS
     const news = facts.filter((fact) => fact.say !== null && !told.current.has(newsOf(fact)));
     if (news.length === 0) return;
     for (const fact of news) told.current.add(newsOf(fact));
+    if (hidden.has("say-ahead")) return;
     say(news.map(({ say: words }) => words).join(" "));
   });
   useEffect(() => { if (due !== "") speak(); }, [due]);

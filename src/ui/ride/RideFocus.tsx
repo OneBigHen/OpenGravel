@@ -156,6 +156,9 @@ import { RideNoSignalChip, RideNoSignalRows } from "@/ui/ride/RideNoSignal";
 import { RideMetricPicker } from "@/ui/ride/RideMetricPicker";
 import { RouteOutline } from "./RouteOutline";
 import "./ride-look.css";
+import { RideShownRow, RideVoiceRow, useRideHidden } from "@/ui/ride/RideShown";
+import type { RideVoices } from "@/application/ride-session/voice-choice";
+import type { AheadReport } from "@/application/ride-ahead/sky";
 import { RideMarkPicker } from "@/ui/ride/RideMarkPicker";
 import { RideMetricStrip } from "@/ui/ride/RideMetricStrip";
 import { atTurn, turnSize as turnSizeFor, type TurnSize } from "@/ui/ride/turn-size";
@@ -178,6 +181,10 @@ export interface RideFocusProps {
   readonly ridePacks?: RidePackLookup;
   /** Told the lanes marked along the guided route once they are known, for the voice. */
   readonly onLanes?: (routeId: string, lanes: readonly LaneApproach[]) => void;
+  /** Told each answer about the coming hour's sky, for the voice. */
+  readonly onSky?: (report: AheadReport) => void;
+  /** The device's voices, to pick one and hear it. */
+  readonly voices?: RideVoices;
   /** The road the rider kept in this ride, drawn on its line. */
   readonly readKeptRoad?: KeptRoadReader;
   /** The renderer factory, supplied by the composition root (05 §2). */
@@ -394,6 +401,8 @@ export function RideFocus({
   usableRangeMiles = null,
   ridePacks,
   onLanes,
+  onSky,
+  voices,
   readKeptRoad,
 }: RideFocusProps) {
   const status = useStore(store, (state) => state.status);
@@ -766,7 +775,9 @@ export function RideFocus({
   const lanesAlong = roadAhead.water?.lanes;
   useEffect(() => { if (guidedRouteId !== null && lanesAlong !== undefined) onLanes?.(guidedRouteId, lanesAlong); }, [guidedRouteId, lanesAlong, onLanes]);
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
+  const hidden = useRideHidden();
   const { facts: comingHour, wetNow } = useRideAhead({
+    hidden, onSky,
     on: terminal === null && navigation !== null, noSignal: noSignalRide.noSignal, here: navigation?.position.coordinate ?? null,
     line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, work: roadAhead.check?.work, water: roadAhead.water, say: (text) => store.getState().sayRoadNews(text),
   });
@@ -1114,7 +1125,8 @@ export function RideFocus({
     );
   }
 
-  const { guidance, position, progress, secondary, warnings, controls, recording, speedLimit, surfaceAhead } = viewModel;
+  const { guidance, position, progress, secondary, warnings, controls, recording, surfaceAhead } = viewModel;
+  const speedLimit = hidden.has("limit") ? null : viewModel.speedLimit;
   const followingBreadcrumb = breadcrumbWaypoints !== null && (navigation?.activity === "track" || navigation?.resumeActivity === "track");
   const breadcrumbPosition = navigation?.position.quality === "fresh-good" || navigation?.position.quality === "fresh-poor" ? navigation.position.coordinate : null;
   const breadcrumbAlong = progress.fraction === null || breadcrumbWaypoints === null ? 0 : progress.fraction * (breadcrumbWaypoints.at(-1)?.distanceAlongMeters ?? 0);
@@ -1177,7 +1189,7 @@ export function RideFocus({
     : { ...slot, hidden: false, caption: stat.caption, spokenValue: `${stat.spoken}.`, reading: roadReading(slot.reading, stat) });
   const metrics = { ...viewModel.metrics, slots: [roadSlot(viewModel.metrics.slots[0]), roadSlot(viewModel.metrics.slots[1]), roadSlot(viewModel.metrics.slots[2])] as const };
   // The speed readout replaces the bubble; the posted-limit sign stays (§13.1).
-  const speedShown = metrics.shownIds.includes("speed.current");
+  const speedShown = metrics.shownIds.includes("speed.current") || hidden.has("speed");
   const closePicker = (): void => {
     const slot = pickerSlot;
     setPickerSlot(null);
@@ -1461,11 +1473,11 @@ export function RideFocus({
                   has none and this row is absent, never a guess). Display-only
                   like the "then" line, so the 1 Hz card does not read it out.
                 */}
-                {arrived || nextTurnSize === "small" ? null : (
+                {arrived || nextTurnSize === "small" || hidden.has("lanes") ? null : (
                   <RideLanes approaches={lanesAlong} turnMeters={alongMeters === null || !onRoute ? null : alongMeters + guidance.maneuver.distanceMeters} riderMeters={alongMeters} glyph={guidance.maneuver.glyph} />
                 )}
                 <div className="og-ride__maneuver-road-ahead" aria-hidden="true">
-                  {surfaceAhead === null || surfaceAhead.inMeters > SURFACE_SOON_METERS ? null : (
+                  {surfaceAhead === null || hidden.has("surface") || surfaceAhead.inMeters > SURFACE_SOON_METERS ? null : (
                     <p
                       className="og-ride__maneuver-surface"
                       data-testid="ride-surface-ahead"
@@ -1736,7 +1748,7 @@ export function RideFocus({
         ) : roadNews !== null && onRoute && !sheetVisible && terminal === null && alert === null ? (
           <RoadNewsCard news={roadNews} busy={rerouteBusy} onRideOn={rideOn}
             onTake={(way): void => { void store.getState().takeWayOff(way); }} />
-        ) : stopAhead.shown !== null && worthTheMap(stopAhead.shown.stop) && !stopHeld && !sheetVisible && terminal === null && alert === null && !saveTroubleLasts ? (
+        ) : stopAhead.shown !== null && !hidden.has("stops") && worthTheMap(stopAhead.shown.stop) && !stopHeld && !sheetVisible && terminal === null && alert === null && !saveTroubleLasts ? (
           <RideStopAheadCard shown={stopAhead.shown} memory={stopAheadMemory} onOpen={openStopRow} />
         ) : null}
       </header>
@@ -2600,6 +2612,7 @@ export function RideFocus({
                 <span className="og-ride__switch-knob" />
               </span>
             </button>
+            <RideVoiceRow voices={voices} />
           </div>
         )}
 
@@ -2615,7 +2628,7 @@ export function RideFocus({
             <details className="og-ride__more og-ride__style" data-testid="ride-style">
               <summary className="og-ride__sheet-row">
                 <span className="og-ride__sheet-row-label">Screen</span>
-                <span className="og-ride__sheet-row-hint">Day or night, your bike, 3D</span>
+                <span className="og-ride__sheet-row-hint">Show or hide, day or night, 3D</span>
               </summary>
               <div className="og-ride__display" data-testid="ride-display" role="group" aria-label="Screen">
                 {DISPLAY_CHOICES.map((choice) => (
@@ -2644,6 +2657,7 @@ export function RideFocus({
                   <span className="og-ride__switch-knob" />
                 </span>
               </button>
+              <RideShownRow />
               <RideMarkPicker />
               <button
                 type="button"

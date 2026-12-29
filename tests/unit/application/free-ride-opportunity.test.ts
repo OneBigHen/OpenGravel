@@ -93,6 +93,6 @@ describe("Free Ride opportunity copy (§5, §6)", () => {
         novelty: unknownEvidence<number>("No ride history."),
       },
     }), 800)).toBe("Ridge Road, left in half a mile. Curvier, more gravel, about 9 minutes.");
-    expect(spokenOpportunity(suggestion({ durationSeconds: undefined }), 1_300)).toBe("Ridge Road, left in 0.8 miles.");
+    expect(spokenOpportunity(suggestion({ durationSeconds: undefined }), 1_300)).toBe("Ridge Road, left in three quarters of a mile.");
   });
 });

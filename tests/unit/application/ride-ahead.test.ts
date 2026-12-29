@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AHEAD_KEEP_MS, aheadFacts, isAheadReport, isWetNow, pointsAhead, type AheadReport, type SkySample } from "@/application/ride-ahead/sky";
+import { AHEAD_KEEP_MS, aheadFacts, isAheadReport, isWetNow, pointsAhead, sunShows, type AheadReport, type SkySample } from "@/application/ride-ahead/sky";
 
 const NOW = Date.UTC(2026, 6, 4, 18);
 const MIN = 60_000;
@@ -31,6 +31,21 @@ describe("the coming hour", () => {
     expect(isWetNow(report({ sky: hour({ 2: { snow: true } }) }), NOW)).toBe(false);
     expect(isWetNow(now, NOW + AHEAD_KEEP_MS)).toBe(false);
     expect([isWetNow(null, NOW), isWetNow(report({ sky: null }), NOW)]).toEqual([false, false]);
+  });
+
+  it("knows the sun is out only from a forecast that says so", () => {
+    const sky = (over: Partial<SkySample>) => report({ sky: hour({ 0: over }) });
+    expect(sunShows(sky({ cloudPct: 20 }), NOW, NOW)).toBe(true);
+    for (const over of [{ cloudPct: 100 }, { cloudPct: null }, {}, { cloudPct: 20, rainMm: 1 }]) expect(sunShows(sky(over), NOW, NOW)).toBe(false);
+    expect(sunShows(null, NOW, NOW)).toBe(false);
+    expect(sunShows(sky({ cloudPct: 20 }), NOW + AHEAD_KEEP_MS, NOW + AHEAD_KEEP_MS)).toBe(false);
+  });
+
+  it("leaves out what the rider switched off, and the next thing takes its place", () => {
+    const busy = report({ sky: hour({ 2: { thunder: true, rainMm: 4, gustMph: 48 } }), warnings: [{ event: "Severe Thunderstorm Warning", inSeconds: 1200 }] });
+    expect(texts(busy, { hidden: new Set(["weather"]) })).toEqual(["Severe Thunderstorm Warning in 20 min"]);
+    expect(texts(busy, { hidden: new Set(["storms"]) })).toEqual(["Rain in 20 min", "Gusts to 48 mph"]);
+    expect(texts(report(), { hidden: new Set(["weather"]) })).toEqual([]);
   });
 
   it("puts the worst first and never more than two", () => {
@@ -67,7 +82,7 @@ describe("the coming hour", () => {
     // Each one is news of its own.
     const news = [8_400, 19_000].map((alongMeters) => aheadFacts(null, { nowMs: NOW, sunsetMs: null, endsMs: null, work, alongMeters })[0]!);
     expect(news.map(({ nth }) => nth)).toEqual([10_000, 20_000]);
-    expect(news[0]!.say).toBe("Road work reported in 1 mile.");
+    expect(news[0]!.say).toBe("Road work reported in a mile.");
   });
 
   it("names the water across the road from a mile out, a run of fords once, and never that it can be ridden", () => {

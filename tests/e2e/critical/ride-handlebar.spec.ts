@@ -312,7 +312,7 @@ for (const theme of ["day", "night"] as const) {
         }, token[kind]);
         expect(await swatch.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe(expected);
       }
-      await expect.poll(() => spoken.filter((text) => /^Gravel for .+ ahead\.$/.test(text))).toHaveLength(1);
+      await expect.poll(() => spoken.filter((text) => /^Gravel ahead, for .+\.$/.test(text))).toHaveLength(1);
       const [box] = await visibleBoxes(page, '[data-testid="ride-surface-swatch"]');
       expect(box?.width).toBeLessThanOrEqual(24);
     });

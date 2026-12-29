@@ -15,7 +15,7 @@ import {
 import { spokenManeuver } from "@/application/ride-session/ride-focus-view-model";
 import { createSurfaceVoice } from "@/application/ride-session/surface-ahead";
 import { mutableSpeech, setVoiceMuted } from "@/application/ride-session/voice-mute";
-import { createSpeechCoordinator, type SpeechCue } from "@/application/ride-session/speech";
+import { createSpeechCoordinator, lastCallMeters, type SpeechCue } from "@/application/ride-session/speech";
 import type { RideFocusEnvironmentSnapshot } from "@/application/ride-session/ports/ride-focus-environment";
 import { deriveSessionNavigation } from "@/domain/ride-session/navigation";
 import { newRideId } from "@/domain/ride/ids";
@@ -93,8 +93,8 @@ function observedAt(seconds: number): string {
 
 describe("RideSession navigation engine", () => {
   it.each([
-    ["imperial", false, ["Gravel for 2 miles ahead."]],
-    ["metric", false, ["Gravel for 3.2 kilometers ahead."]],
+    ["imperial", false, ["Gravel ahead, for 2 miles."]],
+    ["metric", false, ["Gravel ahead, for 3.2 kilometers."]],
     ["imperial", true, []],
   ] as const)("announces a surface once with %s units and mute=%s", async (units, muted, expected) => {
     const binding = { planningGeneration: 7, routeId: asRouteCandidateId("route_surface") };
@@ -169,6 +169,34 @@ describe("RideSession navigation engine", () => {
     expect((await said("route_other")).join(" ")).not.toContain("lane");
   });
 
+  it("says how long the road is the rider's after a turn, once, and tells two close turns together", async () => {
+    const binding = { planningGeneration: 1, routeId: asRouteCandidateId("route_long") };
+    const now = tickingClock();
+    const controller = createRideSessionController({ now });
+    await controller.start({ activity: "guided", rideId: newRideId(), rideRevision: 1, route: binding, at: "2026-09-21T11:59:59.000Z" });
+    const positions = fakePositionSource();
+    const words: string[] = [];
+    const turn = (id: string, roadName: string, atDistanceMeters: number, maneuver: "left" | "right") => ({ instructionId: asSessionInstructionId(id), kind: "turn", maneuver, roadName, targetStopId: null, atDistanceMeters }) as const;
+    const engine = createRideNavigationEngine({
+      session: controller, positionSource: positions.source, now,
+      route: {
+        mode: "guided", binding,
+        geometry: [position(lonAt(0), observedAt(0)).coordinate, position(lonAt(12_000), observedAt(0)).coordinate],
+        maneuvers: [turn("instr_a", "Ridge Road", 500, "right"), turn("instr_b", "PA 23", 9_000, "left"), turn("instr_c", "Hill Road", 9_120, "right")],
+      },
+      speech: { speak: (cue) => { words.push(spokenManeuver(cue)); }, speakText: (text) => { words.push(text); } },
+    });
+    await engine.start();
+    for (const [nth, meters] of [100, 700, 900, 8_200].entries()) {
+      positions.position(position(lonAt(meters), observedAt(nth * 60)));
+      await engine.flush();
+    }
+    await engine.stop();
+    expect(words[0]).toMatch(/turn right onto Ridge Road\.$/);
+    expect(words.filter((said) => /^Stay on Ridge Road for .* miles\.$/.test(said))).toHaveLength(1);
+    expect(words.at(-1)).toMatch(/^In half a mile, turn left onto Route 23, then turn right onto Hill Road\.$/);
+  });
+
   it("says a turn first met just over half a mile out once, with its lane, and then at the last call", async () => {
     const spoken: number[] = [];
     const speech = createSpeechCoordinator({ speak: (cue) => { spoken.push(cue.distanceMeters); } });
@@ -179,6 +207,13 @@ describe("RideSession navigation engine", () => {
     for (const distanceMeters of [1_400, 1_100, 800, 90]) await speech.announce({ ...cue, instructionId: asSessionInstructionId("instr_far"), distanceMeters });
     expect(spoken.slice(2)).toEqual([1_400, 800, 90]);
     expect(spokenManeuver({ ...cue, distanceMeters: 800 })).toBe("In half a mile, turn left onto State Street.");
+    // At 60 mph the last call comes in time to brake; straight on is only told at the junction.
+    for (const distanceMeters of [1_400, 800, 230]) await speech.announce({ ...cue, instructionId: asSessionInstructionId("instr_fast"), distanceMeters, lastCallMeters: lastCallMeters(27) });
+    expect(spoken.slice(5)).toEqual([1_400, 800]);
+    for (const distanceMeters of [210, 90]) await speech.announce({ ...cue, instructionId: asSessionInstructionId("instr_fast"), distanceMeters, lastCallMeters: lastCallMeters(27) });
+    expect(spoken.slice(5)).toEqual([1_400, 800, 210]);
+    for (const distanceMeters of [3_000, 700, 95]) await speech.announce({ ...cue, kind: "continue", instructionId: asSessionInstructionId("instr_on"), distanceMeters });
+    expect(spoken.slice(8)).toEqual([95]);
   });
 
   it("dispatches fixes and one routed instruction through the existing controller", async () => {

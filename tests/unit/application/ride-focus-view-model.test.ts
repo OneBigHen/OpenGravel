@@ -754,25 +754,25 @@ describe("then row and junction guidance (08 §2, §6)", () => {
         instruction({ kind: "roundabout", maneuver: null, roadName: "PA-23", exitNumber: 2 }),
         200,
       ),
-    ).toBe("In 650 feet, take the 2nd exit onto PA-23.");
+    ).toBe("In 700 feet, take the 2nd exit onto Route 23.");
     expect(
       spokenManeuver(
         instruction({ kind: "roundabout", maneuver: null, roadName: null }),
         200,
       ),
-    ).toBe("In 650 feet, enter the roundabout.");
+    ).toBe("In 700 feet, enter the roundabout.");
     expect(
       spokenManeuver(
         instruction({ kind: "keep-left", maneuver: null, roadName: "PA-23" }),
         200,
       ),
-    ).toBe("In 650 feet, keep left onto PA-23.");
+    ).toBe("In 700 feet, keep left onto Route 23.");
     expect(
       spokenManeuver(
         instruction({ kind: "keep-right", maneuver: null, roadName: null }),
         200,
       ),
-    ).toBe("In 650 feet, keep right.");
+    ).toBe("In 700 feet, keep right.");
   });
 });
 

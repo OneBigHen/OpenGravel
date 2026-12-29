@@ -3,6 +3,7 @@
 import type { StopId } from "@/domain/ride/ids";
 import type { SessionInstructionId } from "@/domain/ride-session/ids";
 import type { SessionInstruction } from "@/domain/ride-session/types";
+import type { SpokenNext } from "./ride-focus-view-model";
 
 /**
  * The distance bands (metres) one maneuver is announced in, farthest first: two
@@ -38,7 +39,19 @@ export interface SpeechCue {
   readonly targetStopId: StopId | null;
   /** "Use the right lane", where the lanes before this turn are mapped; said after it. */
   readonly lanes?: string;
+  /** The turn straight after this one, too close behind it to be told in time. */
+  readonly next?: SpokenNext;
+  /** Where the last call belongs at this speed; a hundred metres when unknown. */
+  readonly lastCallMeters?: number;
 }
+
+const LAST_CALL_METERS = 100;
+const LAST_CALL_SECONDS = 8;
+/** Eight seconds before the turn: time to hear it, look, and brake. A hundred metres is four at 55 mph. */
+export const lastCallMeters = (speedMps: number | null): number =>
+  speedMps === null || !Number.isFinite(speedMps) ? LAST_CALL_METERS : Math.round(Math.min(250, Math.max(LAST_CALL_METERS, speedMps * LAST_CALL_SECONDS)));
+/** First told this close to its last call, a turn is told once: the same words a moment later are noise. */
+const LAST_CALL_MARGIN = 1.5;
 
 export interface SpeechPort {
   speak(cue: SpeechCue): Promise<void> | void;
@@ -175,15 +188,17 @@ export function createSpeechCoordinator(port: SpeechPort | null): SpeechCoordina
         bands = { instructionId: cue.instructionId, spoken: new Set() };
       }
       const current = bands;
-      const crossed = SPEECH_STAGES_METERS.filter(
-        (threshold) => cue.distanceMeters <= threshold,
-      );
+      const lastCall = cue.lastCallMeters ?? LAST_CALL_METERS;
+      const reached = (threshold: number): boolean => cue.distanceMeters <= (threshold === LAST_CALL_METERS ? lastCall : threshold);
+      // Going straight on asks nothing of the rider until the junction.
+      const crossed = SPEECH_STAGES_METERS.filter((threshold) => reached(threshold) && (cue.kind !== "continue" || threshold === LAST_CALL_METERS));
       if (crossed.every((threshold) => current.spoken.has(threshold))) return false;
       return enqueue(cue, () => {
         // Count a band only when playback starts. A dropped cue can be
         // offered again, and a failed adapter still cannot spam the rider.
         for (const threshold of crossed) current.spoken.add(threshold);
         if (cue.distanceMeters <= HALF_MILE_SAID_METERS) current.spoken.add(805);
+        if (cue.distanceMeters <= lastCall * LAST_CALL_MARGIN) current.spoken.add(LAST_CALL_METERS);
         return port.speak(cue);
       }, stillWanted);
     },

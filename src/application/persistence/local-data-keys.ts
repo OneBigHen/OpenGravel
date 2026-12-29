@@ -57,6 +57,11 @@ export const HOME_BY_STORAGE_KEY = "og-home-by";
 /** Early ways home found for the ride being ridden, for when there is no signal (`ways-off-memory.ts`). */
 export const WAYS_OFF_STORAGE_KEY = "og-ways-off";
 
+/** What the rider took off the ride screen or out of the voice, as a comma list (`ride-shown.ts`). */
+export const RIDE_HIDDEN_STORAGE_KEY = "og-ride-hidden";
+/** The device voice the rider picked to read the turns. */
+export const VOICE_CHOICE_STORAGE_KEY = "og-voice";
+
 /** What stopped a library ride the last time its roads were checked, for its row in the list. */
 export const ROAD_NEWS_STORAGE_KEY = "opengravel.library.road-news";
 

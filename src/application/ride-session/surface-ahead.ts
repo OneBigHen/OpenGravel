@@ -25,6 +25,7 @@
  * distance along the route in metres.
  */
 
+import { distanceWords } from "./spoken-words";
 import type { UnitSystem } from "@/application/ride-metrics/rider-settings";
 import type { SpeechPort } from "./speech";
 
@@ -185,11 +186,9 @@ export function surfaceWord(kind: SurfaceKind): string {
 }
 
 function spokenStretch(meters: number, units: UnitSystem): string {
-  const metric = units === "metric";
-  const largeUnit = metric ? 1000 : 1609.344;
-  const rounded = Math.round(meters / largeUnit * 10) / 10;
-  const unit = metric ? "kilometer" : "mile";
-  return `${rounded} ${unit}${rounded === 1 ? "" : "s"}`;
+  if (units !== "metric") return distanceWords(meters);
+  const rounded = Math.round(meters / 100) / 10;
+  return `${rounded} kilometer${rounded === 1 ? "" : "s"}`;
 }
 
 type SurfaceSpeech = {
@@ -220,7 +219,7 @@ export function createSurfaceVoice(runs: readonly SurfaceRunSpan[], units: () =>
     announced.add(change.startMeters);
     try {
       const spoken = await speech.speakText(
-        `${surfaceWord(change.kind)} for ${spokenStretch(change.forMeters, units())} ahead.`,
+        `${surfaceWord(change.kind)} ahead, for ${spokenStretch(change.forMeters, units())}.`,
         (currentProgress) => {
           const current = surfaceAheadAtProgress(runs, currentProgress);
           return current !== null && current.startMeters === change.startMeters &&

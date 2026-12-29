@@ -38,6 +38,15 @@ export function subscribeVoiceMuted(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** On the ride screen this port speaks; with the phone locked or another app in front the app's own navigator does, and this one is still. */
+export function speechOnScreen(port: SpeechPort, onScreen: () => boolean): SpeechPort {
+  return {
+    speak: (cue) => (onScreen() ? port.speak(cue) : undefined),
+    ...(port.speakText === undefined ? {} : { speakText: (text: string) => (onScreen() ? port.speakText?.(text) : undefined) }),
+    ...(port.cancel === undefined ? {} : { cancel: () => port.cancel?.() }),
+  };
+}
+
 /** A speech port that says nothing while the rider has muted the voice. */
 export function mutableSpeech(port: SpeechPort): SpeechPort {
   return {

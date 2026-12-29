@@ -41,7 +41,7 @@ describe("spoken low sun on the ride", () => {
     const line = [...away, ...leg(away.at(-1)!, sun.azimuth, 10).slice(1)];
     const total = 20_000;
     let clock = LOW_SUN;
-    const voice = createGlareVoice(line, total / SPEED, () => clock);
+    const voice = createGlareVoice(line, total / SPEED, () => clock, () => true);
     const { spoken, speech } = speaker();
 
     // Five kilometres before the turn: too early to say anything.
@@ -60,10 +60,10 @@ describe("spoken low sun on the ride", () => {
   it("says it at once when the ride starts with the sun ahead, and says nothing at night", async () => {
     const line = leg(START, sun.azimuth, 12);
     const { spoken, speech } = speaker();
-    expect(await createGlareVoice(line, 12_000 / SPEED, () => LOW_SUN)(0, speech)).toBe(true);
+    expect(await createGlareVoice(line, 12_000 / SPEED, () => LOW_SUN, () => true)(0, speech)).toBe(true);
     expect(spoken[0]).toMatch(/^Low sun in your eyes for the next \d+ minutes\.$/);
     const night = speaker();
-    expect(await createGlareVoice(line, 12_000 / SPEED, () => MIDNIGHT)(0, night.speech)).toBe(false);
+    expect(await createGlareVoice(line, 12_000 / SPEED, () => MIDNIGHT, () => true)(0, night.speech)).toBe(false);
     expect(night.spoken).toEqual([]);
   });
 
@@ -71,7 +71,7 @@ describe("spoken low sun on the ride", () => {
     const line = leg(START, sun.azimuth, 12);
     const total = 12_000;
     let clock = LOW_SUN;
-    const voice = createGlareVoice(line, total / SPEED, () => clock);
+    const voice = createGlareVoice(line, total / SPEED, () => clock, () => true);
     const { spoken, speech } = speaker();
     for (let meters = 0; meters <= 6_000; meters += 350) {
       clock = LOW_SUN + (meters / SPEED) * 1000;
@@ -83,16 +83,27 @@ describe("spoken low sun on the ride", () => {
   it("lets the surface line speak when the low-sun sentence was dropped", async () => {
     const line = leg(START, sun.azimuth, 12);
     const dropped = { speakText: vi.fn(async () => false) };
-    expect(await createGlareVoice(line, 600, () => LOW_SUN)(0, dropped)).toBe(false);
+    expect(await createGlareVoice(line, 600, () => LOW_SUN, () => true)(0, dropped)).toBe(false);
   });
 
   it("keeps what it said across an engine restart on the same route", async () => {
     const line = leg(START, sun.azimuth, 12);
     const cache = createGlareVoiceCache(() => LOW_SUN);
     const { spoken, speech } = speaker();
-    await cache("ride-1", line, 600)(0, speech);
-    await cache("ride-1", line, 600)(0.01, speech);
+    await cache("ride-1", line, 600, () => true)(0, speech);
+    await cache("ride-1", line, 600, () => true)(0.01, speech);
     expect(spoken).toHaveLength(1);
+  });
+
+  it("says nothing under cloud, and speaks once the sky opens", async () => {
+    const line = leg(START, sun.azimuth, 12);
+    let clear = false;
+    const voice = createGlareVoice(line, 12_000 / SPEED, () => LOW_SUN, () => clear);
+    const { spoken, speech } = speaker();
+    expect(await voice(0, speech)).toBe(false);
+    expect(spoken).toEqual([]);
+    clear = true;
+    expect(await voice(0.01, speech)).toBe(true);
   });
 
   it("words the minutes the way a rider hears them", () => {

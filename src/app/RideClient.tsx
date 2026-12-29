@@ -42,9 +42,13 @@ import { createLibraryService } from "@/application/library/library-service";
 import { createBrowserPositionSource } from "@/infrastructure/ride/browser-position-source";
 import { createBrowserSpeech } from "@/infrastructure/ride/browser-speech";
 import { createCurveVoiceCache } from "@/application/ride-session/curves-ahead";
+import { readRideHidden } from "@/application/ride-session/ride-shown";
+import type { RideVoices } from "@/application/ride-session/voice-choice";
+import { createSkyMemory } from "@/application/ride-ahead/sky";
+import { loadDeviceVoices } from "@/infrastructure/ride/device-voices";
 import { createGlareVoiceCache } from "@/application/ride-session/glare-ahead";
 import { createSurfaceVoiceCache, type SurfaceVoice } from "@/application/ride-session/surface-ahead";
-import { isVoiceMuted, mutableSpeech, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
+import { isVoiceMuted, speechOnScreen, mutableSpeech, subscribeVoiceMuted } from "@/application/ride-session/voice-mute";
 import { readNavScreen } from "@/ui/navigation/nav-screen";
 import { LIVE_ACTIVITY_CHANGE_EVENT, readLiveActivityEnabled } from "@/ui/navigation/live-activity-setting";
 import { getActivityMode } from "@/application/map/activity-mode";
@@ -150,6 +154,9 @@ function clearRecordingStartIntentFromUrl(): void {
   window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
 }
 
+/** The app is what the rider is looking at: not locked, not behind another app. */
+const onScreen = (): boolean => document.visibilityState !== "hidden";
+
 export function RideClient({
   basemap,
   assetBasePath,
@@ -206,6 +213,23 @@ export function RideClient({
   // The ride screen finds the lanes; the voice says them. Kept with the route they are along, so a new one never gets the old lanes.
   const lanesRef = useRef<{ readonly routeId: string; readonly lanes: readonly LaneApproach[] } | null>(null);
   const keepLanes = useCallback((routeId: string, lanes: readonly LaneApproach[]): void => { lanesRef.current = { routeId, lanes }; }, []);
+  const sky = useMemo(() => createSkyMemory(), []);
+  const voices = useMemo((): RideVoices => ({
+    list: () => loadDeviceVoices(),
+    hear: () => { void Promise.resolve((nativeShellSpeech() ?? createBrowserSpeech())?.speakText?.("In half a mile, turn left onto Ridge Road.")).catch(() => undefined); },
+    onPhone: inNativeShell(),
+  }), []);
+  // The best voice on the device is found before the first turn, and again after a trip to the phone's settings.
+  useEffect(() => {
+    const load = (): void => { if (onScreen()) void loadDeviceVoices(); };
+    load();
+    document.addEventListener("visibilitychange", load);
+    window.speechSynthesis?.addEventListener?.("voiceschanged", load);
+    return () => {
+      document.removeEventListener("visibilitychange", load);
+      window.speechSynthesis?.removeEventListener?.("voiceschanged", load);
+    };
+  }, []);
   const requestMotion = useCallback(async () => {
     const answer = await crashMotion.requestPermission();
     // Permission can arrive after the share started: subscribe now.
@@ -380,15 +404,16 @@ export function RideClient({
           const duration = routeFacts?.routeDurationSeconds;
           const glare = duration === undefined || !(duration > 0)
             ? undefined
-            : glareVoiceFor(JSON.stringify([state.sessionId, routeId, planningGeneration]), routeLine, duration);
+            : glareVoiceFor(JSON.stringify([state.sessionId, routeId, planningGeneration]), routeLine, duration, sky.sunShows);
           const surface = announceSurface;
           // One sentence slot: a bend (nearer, and time-critical) goes first,
           // then the low sun; the surface line waits for the next fix rather
           // than evicting either.
           announceSurface = async (progress, speech) => {
-            if (await curves(progress, speech)) return;
-            if (glare !== undefined && await glare(progress, speech)) return;
-            await surface?.(progress, speech);
+            const hidden = readRideHidden();
+            if (!hidden.has("say-bends") && await curves(progress, speech)) return;
+            if (glare !== undefined && !hidden.has("say-sun") && await glare(progress, speech)) return;
+            if (!hidden.has("say-surface")) await surface?.(progress, speech);
           };
         } else if (activity === "track" && routeLine.length >= 2) {
           route = { mode: "track", geometry: routeLine };
@@ -398,6 +423,13 @@ export function RideClient({
         // its progress and the recording through the one position pipeline.
         const nativeNavigation = route?.mode === "guided" ? nativeNavigationBridge() : undefined;
         let nativeSource: PositionSource | null = null;
+        // On our own ride screen our voice reads the turns, with the lanes, the
+        // bends and the turn after; Ferrostar's takes over while the phone is
+        // locked or another app is in front, where a page may be put to sleep.
+        const port = nativeShellSpeech() ?? createBrowserSpeech();
+        let nativeRuns = true;
+        const nativeScreen = readNavScreen() === "native";
+        const oursSpeaks = (): boolean => !nativeRuns || (!nativeScreen && port !== undefined && onScreen());
         if (nativeNavigation !== undefined && route !== null) {
           try {
             nativeSource = createFerrostarPositionSource({
@@ -407,8 +439,16 @@ export function RideClient({
                 routeFacts?.routeDurationSeconds,
               ),
               simulate: fixturePosition,
-              presentation: readNavScreen() === "native" ? "native" : "headless",
-              voiceMute: { read: isVoiceMuted, subscribe: subscribeVoiceMuted },
+              presentation: nativeScreen ? "native" : "headless",
+              voiceMute: {
+                read: () => isVoiceMuted() || oursSpeaks(),
+                subscribe: (listener) => {
+                  const stop = subscribeVoiceMuted(listener);
+                  document.addEventListener("visibilitychange", listener);
+                  return () => { stop(); document.removeEventListener("visibilitychange", listener); };
+                },
+              },
+              onRefused: () => { nativeRuns = false; },
               fallback: nativeShellPositionSource() ?? createBrowserPositionSource(),
               // Closing the native screen pauses the ride; Resume reopens it.
               onNativeEnded: (reason) => {
@@ -420,7 +460,7 @@ export function RideClient({
             nativeSource = null;
           }
         }
-        const spoken = nativeSource !== null ? undefined : nativeShellSpeech() ?? createBrowserSpeech();
+        const spoken = port === undefined || nativeSource === null ? port : speechOnScreen(port, oursSpeaks);
         const voice = spoken === undefined ? undefined : mutableSpeech(spoken);
         // In the app, a spoken turn is also felt (a firm tap) and lights the
         // Lock Screen, as Apple Maps does.
@@ -436,7 +476,7 @@ export function RideClient({
           progressMemory,
           ...(speech === undefined ? {} : { speech }),
           ...(announceSurface === undefined ? {} : { surfaceVoice: announceSurface }),
-          lanesOf: (routeId) => (lanesRef.current?.routeId === routeId ? lanesRef.current.lanes : undefined),
+          lanesOf: (routeId) => (lanesRef.current?.routeId === routeId && !readRideHidden().has("lanes") ? lanesRef.current.lanes : undefined),
           route,
           positionSource: nativeSource ?? (fixturePosition
             ? createFixturePositionSource({
@@ -637,6 +677,8 @@ export function RideClient({
       usableRangeMiles={usableFuelRange}
       ridePacks={ridePacks}
       onLanes={keepLanes}
+      onSky={sky.keep}
+      voices={voices}
       readKeptRoad={readKeptRoad}
       milesFor={milesFor}
       discoverSource={discoverSource}

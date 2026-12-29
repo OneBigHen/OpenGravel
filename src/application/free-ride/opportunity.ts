@@ -7,6 +7,7 @@
  * sentence, said once.
  */
 
+import { distanceWords } from "@/application/ride-session/spoken-words";
 import { isUsableEvidence } from "@/domain/evidence/types";
 import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
@@ -107,13 +108,7 @@ export function opportunityReasons(suggestion: LiveSuggestionCandidate): readonl
 
 /** A distance as it is said: "half a mile", "2 miles". */
 export function spokenDistance(meters: number): string {
-  if (meters >= 700 && meters < 900) return "half a mile";
-  const formatted = formatManeuverDistance(meters);
-  if (formatted === "now") return "now";
-  return formatted
-    .replace(/^1 mi$/, "1 mile")
-    .replace(/ mi$/, " miles")
-    .replace(/ ft$/, " feet");
+  return formatManeuverDistance(meters) === "now" ? "now" : distanceWords(meters);
 }
 
 /** "Oak Hollow Road, left in half a mile. Curvier, about 5 minutes." */

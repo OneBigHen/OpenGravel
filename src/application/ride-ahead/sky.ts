@@ -10,6 +10,7 @@ import type { LineStretch } from "@/application/route-intelligence/line-check";
 import { spokenDistance } from "@/application/free-ride/opportunity";
 import { formatManeuverDistance } from "@/application/ride-session/ride-focus-view-model";
 import type { WaterCrossings } from "@/application/water/crossings";
+import type { RideItemId } from "@/application/ride-session/ride-shown";
 import type { Coordinate } from "@/domain/ride/types";
 
 export interface AheadPoint extends Coordinate { readonly inSeconds: number }
@@ -23,6 +24,8 @@ export interface SkySample {
   readonly snow: boolean;
   readonly thunder: boolean;
   readonly gustMph: number | null;
+  /** Cloud thick enough to hide the sun, 0 to 100; absent from an older answer. */
+  readonly cloudPct?: number | null;
 }
 /** The coldest road surface measured by a roadside station near the ride. */
 export interface ColdRoad { readonly inSeconds: number; readonly tempF: number; readonly dry: boolean; readonly name: string }
@@ -85,7 +88,14 @@ export interface AheadContext {
   /** The water crossings mapped on this ride. */
   readonly water?: WaterCrossings | null | undefined;
   readonly alongMeters?: number | null;
+  /** What the rider switched off. The next thing takes its place on the line. */
+  readonly hidden?: ReadonlySet<string>;
 }
+
+const GROUP: Readonly<Record<AheadFact["kind"], RideItemId>> = {
+  warning: "storms", thunder: "storms", water: "hazards", work: "hazards", rails: "hazards", deck: "hazards",
+  ice: "weather", snow: "weather", rain: "weather", wind: "weather", dark: "weather", deer: "weather", fair: "weather",
+};
 
 const METERS_PER_MILE = 1609.344;
 /** Time to slow down and look, and near enough to matter. */
@@ -177,9 +187,30 @@ export function isWetNow(report: AheadReport | null, nowMs: number): boolean {
   return now !== undefined && wet(now) && report!.askedAtMs + now.inSeconds * 1000 < nowMs + 5 * 60_000;
 }
 
+/** More cloud than this, and a low sun is more likely hidden than not. */
+const SUN_THROUGH_PCT = 45;
+/** Whether the sun can be seen from the road at that time. Only a forecast that says so is a yes: no answer, or an old one, is not. */
+export function sunShows(report: AheadReport | null, atMs: number, nowMs: number): boolean {
+  if (report === null || nowMs - report.askedAtMs >= AHEAD_KEEP_MS) return false;
+  const off = (sample: SkySample): number => Math.abs(report.askedAtMs + sample.inSeconds * 1000 - atMs);
+  const nearest = [...report.sky ?? []].sort((a, b) => off(a) - off(b))[0];
+  return nearest !== undefined && off(nearest) <= 15 * 60_000 && !wet(nearest) && nearest.cloudPct != null && nearest.cloudPct <= SUN_THROUGH_PCT;
+}
+
+/** The last answer about the sky, kept where the voice can ask it. */
+export function createSkyMemory() {
+  let last: AheadReport | null = null;
+  return {
+    keep(report: AheadReport): void { last = report; },
+    sunShows: (atMs: number, nowMs: number): boolean => sunShows(last, atMs, nowMs),
+  };
+}
+
 export function aheadFacts(report: AheadReport | null, context: AheadContext): readonly AheadFact[] {
   const { nowMs, sunsetMs, endsMs } = context;
-  const facts: AheadFact[] = [];
+  const wanted = ({ kind }: Pick<AheadFact, "kind">): boolean => context.hidden?.has(GROUP[kind]) !== true;
+  const all: AheadFact[] = [];
+  const facts = { get length() { return all.length; }, push: (...more: readonly AheadFact[]) => { all.push(...more.filter(wanted)); } };
   const fresh = report !== null && nowMs - report.askedAtMs < AHEAD_KEEP_MS ? report : null;
   const sky = skyToCome(report, nowMs);
   const wetNow = isWetNow(report, nowMs);
@@ -197,7 +228,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
       facts.push({ kind: "ice", tone: "warn", text: `Road ${degrees}°F${later(at(road.inSeconds))}, could be icy`, say: `The road ${at(road.inSeconds) < 5 ? "here" : "ahead"} measures ${degrees} degrees. It could be icy.` });
     }
     const first = sky.findIndex(wet);
-    if (first >= 0 && thunder === undefined) {
+    if (first >= 0 && (thunder === undefined || !wanted({ kind: "thunder" }))) {
       const { snow, inSeconds } = sky[first]!;
       const [kind, name] = snow ? ["snow", "Snow"] as const : ["rain", "Rain"] as const;
       const ends = sky.slice(first).find((sample) => sample.rainMm !== null && !wet(sample));
@@ -218,7 +249,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
     const dry = facts.length === 0 && sky.length > 3 && sky.every((sample) => sample.rainMm !== null && !wet(sample));
     facts.push({ kind: "fair", tone: "plain", text: dry ? `${degrees}, no rain for an hour` : degrees, say: null });
   }
-  return facts.slice(0, 2);
+  return all.slice(0, 2);
 }
 
 const STEP_SECONDS = 10 * 60;

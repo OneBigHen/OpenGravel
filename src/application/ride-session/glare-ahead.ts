@@ -10,9 +10,10 @@
  *
  * Honest limits, on purpose:
  *
- * - **Geometry, not weather.** The sun is low and in front whether or not a
- *   cloud covers it, so the words say where the sun is, never that it will be
- *   blinding.
+ * - **Only under a sky known to be open.** The sun is low and in front whether
+ *   or not a cloud covers it, and a warning under an overcast sky is plain
+ *   wrong (owner, 2026-12-28). `sunShows` asks the coming hour's forecast; with
+ *   no answer the voice stays quiet rather than guess.
  * - **Glances stay quiet.** A stretch under a minute is not spoken; the card's
  *   own rule already drops anything under 45 seconds.
  * - **Once per stretch.** A stretch is remembered by its span on the route, so
@@ -73,7 +74,7 @@ function cut(line: readonly Coordinate[], cumulative: readonly number[], fromMet
  * route's planned time, which sets the pace; `now` is the real clock.
  * Resolves true when it offered a sentence (so a surface line waits).
  */
-export function createGlareVoice(line: readonly Coordinate[], durationSeconds: number, now: () => number) {
+export function createGlareVoice(line: readonly Coordinate[], durationSeconds: number, now: () => number, sunShows: (atMs: number, nowMs: number) => boolean) {
   const cumulative: number[] = [0];
   for (let index = 1; index < line.length; index += 1) cumulative.push(cumulative[index - 1]! + haversine(line[index - 1]!, line[index]!));
   const total = cumulative.at(-1) ?? 0;
@@ -116,6 +117,8 @@ export function createGlareVoice(line: readonly Coordinate[], durationSeconds: n
     if (startsIn > GLARE_SPEAK_AHEAD_SECONDS || lasts < GLARE_MIN_SPOKEN_SECONDS) return false;
     // The same stretch, re-measured from further along (or with the sun a little lower), is not news.
     if (announced.some((span) => next.fromMeters >= span.from - SAME_STRETCH_METERS && next.fromMeters <= span.to + SAME_STRETCH_METERS)) return false;
+    // Asked again on the next fix: the clouds may part before the rider is there.
+    if (!sunShows(clock + startsIn * 1000, clock)) return false;
     const span = { from: next.fromMeters, to: next.toMeters };
     announced.push(span);
     try {
@@ -136,11 +139,11 @@ export function createGlareVoice(line: readonly Coordinate[], durationSeconds: n
 /** Keep what was spoken for this ride and route when its GPS engine restarts. */
 export function createGlareVoiceCache(now: () => number = Date.now) {
   let current: { readonly key: string; readonly announce: ReturnType<typeof createGlareVoice> } | undefined;
-  return (key: string, line: readonly Coordinate[], durationSeconds: number) => {
+  return (key: string, line: readonly Coordinate[], durationSeconds: number, sunShows: (atMs: number, nowMs: number) => boolean) => {
     // The line is part of the identity: a reroute that reuses a candidate id is a new road.
     const first = line[0], last = line.at(-1);
     key = `${key}|${line.length}|${first?.lon},${first?.lat}|${last?.lon},${last?.lat}|${Math.round(durationSeconds)}`;
-    if (current?.key !== key) current = { key, announce: createGlareVoice(line, durationSeconds, now) };
+    if (current?.key !== key) current = { key, announce: createGlareVoice(line, durationSeconds, now, sunShows) };
     return current.announce;
   };
 }
