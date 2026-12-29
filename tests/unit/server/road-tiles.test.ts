@@ -1,4 +1,6 @@
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -66,6 +68,43 @@ describe("our road tile handler", () => {
   it("refuses what is not a tile or not a build's name", async () => {
     expect((await handleRoadTile(ask(), { version: "20261229", z: "3", x: "8", y: "0" }, deps)).status).toBe(400);
     expect((await handleRoadTile(ask(), { version: "../secret", z: "3", x: "0", y: "0" }, deps)).status).toBe(400);
+  });
+});
+
+describe("a build kept at a web address", () => {
+  const bytes = readFileSync(join(root, "20261229.pmtiles"));
+  const asked: string[] = [];
+  const servers: Server[] = [];
+  const serve = async (answers: boolean): Promise<string> => {
+    const server = createServer((request, response) => {
+      asked.push(request.url ?? "");
+      if (!answers) return;
+      const [from, to] = /bytes=(\d+)-(\d+)/.exec(request.headers.range ?? "")!.slice(1).map(Number) as [number, number];
+      const part = bytes.subarray(from, to + 1);
+      response.writeHead(206, { "content-range": `bytes ${from}-${from + part.length - 1}/${bytes.length}`, "content-length": part.length });
+      response.end(part);
+    });
+    servers.push(server);
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}/files/roads`;
+  };
+  afterAll(() => servers.forEach((server) => { server.closeAllConnections(); server.close(); }));
+
+  it("gives the same tile as the file on disk", async () => {
+    const far = await serve(true);
+    const [web, disk] = await Promise.all([handleRoadTile(ask(), at(14, ...INSIDE), { ...deps, root: far }), handleRoadTile(ask(), at(14, ...INSIDE), deps)]);
+    expect(web.status).toBe(200);
+    expect(Buffer.from(await web.arrayBuffer())).toEqual(Buffer.from(await disk.arrayBuffer()));
+    expect(asked[0]).toBe("/files/roads/20261229.pmtiles");
+  });
+
+  it("hands over to OpenFreeMap when the address hangs, then leaves it alone", async () => {
+    const dead = await serve(false);
+    const gone = { ...deps, root: dead, waitMs: 100 };
+    expect((await handleRoadTile(ask(), at(14, ...INSIDE), gone)).status).toBe(307);
+    const after = asked.length;
+    expect((await handleRoadTile(ask(), at(14, ...INSIDE), gone)).status).toBe(307);
+    expect(asked.length).toBe(after);
   });
 });
 
