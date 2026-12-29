@@ -78,29 +78,33 @@ async function archives(root: string): Promise<readonly OpenArchive[]> {
   }
   const result: OpenArchive[] = [];
   for (const name of names) {
-    const path = join(root, name);
     try {
-      const info = await stat(path);
-      const stamp = `${info.size}-${info.mtimeMs}`;
-      let kept = opened.get(path);
-      if (kept === undefined || kept.stamp !== stamp) {
-        const replaced = kept;
-        kept = { stamp, entry: openArchive(path) };
-        opened.set(path, kept);
-        void replaced?.entry.then((entry) => entry.handle.close()).catch(() => undefined);
-      }
-      try {
-        result.push(await kept.entry);
-      } catch (caught) {
-        // Not kept: the next tile tries the file again.
-        if (opened.get(path) === kept) opened.delete(path);
-        throw caught;
-      }
+      result.push(await keptArchive(join(root, name)));
     } catch {
       // An unreadable archive covers nothing.
     }
   }
   return result;
+}
+
+/** One archive, held open and reopened when the file is replaced. Throws when it cannot be read. */
+export async function keptArchive(path: string): Promise<OpenArchive> {
+  const info = await stat(path);
+  const stamp = `${info.size}-${info.mtimeMs}`;
+  let kept = opened.get(path);
+  if (kept === undefined || kept.stamp !== stamp) {
+    const replaced = kept;
+    kept = { stamp, entry: openArchive(path) };
+    opened.set(path, kept);
+    void replaced?.entry.then((entry) => entry.handle.close()).catch(() => undefined);
+  }
+  try {
+    return await kept.entry;
+  } catch (caught) {
+    // Not kept: the next tile tries the file again.
+    if (opened.get(path) === kept) opened.delete(path);
+    throw caught;
+  }
 }
 
 function tileBounds(z: number, x: number, y: number): { minLon: number; minLat: number; maxLon: number; maxLat: number } {

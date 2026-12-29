@@ -2,8 +2,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+# The region is a file in ../regions: `fetch-osm.sh riding-area`.
+REGION="${1:-pa-nj}"
 # shellcheck source=/dev/null
-source "$ROOT/infra/maps/regions/pa-nj.env"
+source "$ROOT/infra/maps/regions/$REGION.env"
 
 DATA_ROOT="${OGV_MAP_DATA_ROOT:-$ROOT/infra/maps/data}"
 SOURCE_DIR="$DATA_ROOT/source"
@@ -17,7 +19,17 @@ need() {
 }
 
 need curl
-need osmium
+
+# osmium from this machine, or from a throwaway container where it is not installed.
+osm() {
+  if command -v osmium >/dev/null 2>&1; then
+    (cd "$SOURCE_DIR" && osmium "$@")
+  else
+    need docker
+    docker run --rm -v "$SOURCE_DIR:/data" -w /data debian:bookworm-slim sh -c \
+      'apt-get update -qq && apt-get install -qq -y osmium-tool >/dev/null && osmium "$@"' osmium "$@"
+  fi
+}
 
 fetch() {
   local url="$1"
@@ -33,16 +45,16 @@ fetch() {
   mv "$tmp" "$dest"
 }
 
-PA="$SOURCE_DIR/pennsylvania-latest.osm.pbf"
-NJ="$SOURCE_DIR/new-jersey-latest.osm.pbf"
+PARTS=()
+for url in $OSM_URLS; do
+  fetch "$url" "$SOURCE_DIR/${url##*/}"
+  PARTS+=("${url##*/}")
+done
+
 MERGED="$SOURCE_DIR/$REGION_ID.osm.pbf"
-
-fetch "$OSM_URL_PA" "$PA"
-fetch "$OSM_URL_NJ" "$NJ"
-
-echo "merging PA + NJ -> $MERGED"
-osmium merge --overwrite "$PA" "$NJ" -o "$MERGED"
+echo "merging ${#PARTS[@]} extracts -> $MERGED"
+osm merge --overwrite "${PARTS[@]}" -o "$REGION_ID.osm.pbf"
 
 echo "checking merged PBF"
-osmium fileinfo "$MERGED" | sed -n '1,30p'
+osm fileinfo "$REGION_ID.osm.pbf" | sed -n '1,30p'
 echo "ready: $MERGED"

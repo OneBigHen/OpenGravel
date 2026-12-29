@@ -6,13 +6,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA_ROOT = Path(os.environ.get("OGV_MAP_DATA_ROOT", ROOT / "infra/maps/data"))
 OUT = DATA_ROOT / "out"
-REGION_ENV = ROOT / "infra/maps/regions/pa-nj.env"
+REGION_ENV = ROOT / "infra/maps/regions" / f"{sys.argv[1] if len(sys.argv) > 1 else 'pa-nj'}.env"
 
 
 def parse_env(path: Path) -> dict[str, str]:
@@ -36,7 +37,7 @@ def sha256(path: Path) -> str:
 
 env = parse_env(REGION_ENV)
 artifacts = []
-for path in sorted(OUT.glob("*.pmtiles")):
+for path in sorted(OUT.glob(f"ogv-{env['REGION_ID']}-*.pmtiles")):
     artifacts.append(
         {
             "name": path.name,
@@ -46,7 +47,7 @@ for path in sorted(OUT.glob("*.pmtiles")):
     )
 
 if not artifacts:
-    raise SystemExit(f"no PMTiles artifacts found in {OUT}")
+    raise SystemExit(f"no PMTiles artifacts for {env['REGION_ID']} in {OUT}")
 
 manifest = {
     "schemaVersion": 1,
@@ -65,7 +66,7 @@ manifest = {
         "planetiler": env["PLANETILER_IMAGE"],
     },
     "sources": {
-        "osm": [env["OSM_URL_PA"], env["OSM_URL_NJ"]],
+        "osm": env["OSM_URLS"].split(),
     },
     "artifacts": artifacts,
 }
