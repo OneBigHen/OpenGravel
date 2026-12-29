@@ -53,6 +53,7 @@
  * placement armed — the behaviour the 4.0 review found.
  */
 
+import { IN_FULL_LEAF, dayOfYear, leafSeason } from "@/application/map/leaf-season";
 import { SEASON_CREDIT, SEASON_MAX_ZOOM, SEASON_MIN_ZOOM, type MapSeason } from "@/application/map/seasons";
 import { getActivityMode, subscribeActivityMode } from "@/application/map/activity-mode";
 import { solarPositionAt, type SolarPosition } from "@/application/map/solar-position";
@@ -203,6 +204,7 @@ import {
   rideReliefLayerSpec,
   rideReliefSourceSpec,
   rideSky,
+  rideHour,
 } from "@/infrastructure/map/maplibre/ride-scenery";
 import { RIDE_TREES_LAYER_ID, createRideTrees, treeLook, type RideTreesLayer } from "@/infrastructure/map/maplibre/ride-trees-layer";
 import { RIDE_ROOFS_LAYER_ID, createRideRoofsLayer, type RideRoofsLayer } from "./ride-roofs-layer";
@@ -260,7 +262,12 @@ const OPEN_ON_FOLLOW_MAX_MS = 8_000;
  * them. The card at the top does not count: it grows and shrinks through a ride,
  * and the arrow used to slide with it.
  */
-const FOLLOW_RIDER_RISE = 0.17;
+const FOLLOW_RIDER_RISE = 0.18;
+/** And this much higher at a junction. */
+const TURN_RIDER_RISE = 0.05;
+/** The most a slope is made up for, in pixels, and how old a frame may be to learn from. */
+const MOST_DRIFT = 110;
+const DRIFT_STALE_MS = 6_000;
 /** How often a following camera reports its viewport to what loads for it. */
 const FOLLOW_VIEWPORT_MS = 8_000;
 /** A press that moves this far over a following map is the rider panning. */
@@ -2469,7 +2476,11 @@ export async function createMapLibreHost(
       && (activeBasemap === "mapbox" || activeBasemap === "openfreemap");
     const { sun } = wanted ? sunOverMap(map) : { sun: null };
     const lighting = sunLighting(sun, basemapLook === "night");
-    const key = wanted ? `${terrainOn}|${wetSky()}|${basemapLook}|${lighting.tone}|${sun === null ? "" : Math.round(sun.altitude)}` : "off";
+    const hour = rideHour(basemapLook, lighting.tone);
+    const today = dayOfYear(new Date());
+    const over = wanted ? map.getCenter?.() : undefined;
+    const leaves = over === undefined ? IN_FULL_LEAF : leafSeason(today, { lat: over.lat, lon: over.lng });
+    const key = wanted ? `${terrainOn}|${wetSky()}|${today}|${basemapLook}|${lighting.tone}|${sun === null ? "" : Math.round(sun.altitude)}` : "off";
     if (sceneryApplied === null ? !wanted : sceneryApplied.map === map && sceneryApplied.key === key && (!wanted || map.getLayer(RIDE_RELIEF_LAYER_ID) !== undefined)) return;
     if (sceneryApplied?.map !== map) { rideRepainted = new Map(); rideMoved = []; }
     sceneryApplied = { map, key };
@@ -2504,24 +2515,24 @@ export async function createMapLibreHost(
       const styleLayers = map.getStyle?.()?.layers ?? [];
       if (mapboxToken !== null) {
         if (map.getSource(RIDE_PHOTO_ID) === undefined) map.addSource(RIDE_PHOTO_ID, ridePhotoSourceSpec(mapboxSatelliteTiles(mapboxToken)));
-        map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone, wetSky()), belowOverlay(map, hillshadeBeforeId(styleLayers)));
+        map.addLayer(ridePhotoLayerSpec(basemapLook, lighting.tone, wetSky(), leaves), belowOverlay(map, hillshadeBeforeId(styleLayers)));
         for (const spec of rideWaterLayerSpecs(styleLayers, basemapLook)) map.addLayer(spec as unknown as MapLibreLayerSpec, belowOverlay(map, hillshadeBeforeId(styleLayers)));
       }
-      map.addLayer(rideReliefLayerSpec(basemapLook, lighting.tone, terrainOn ? lighting.hillshade.direction : null), belowOverlay(map, hillshadeBeforeId(styleLayers)));
+      map.addLayer(rideReliefLayerSpec(basemapLook, hour, terrainOn ? lighting.hillshade.direction : null), belowOverlay(map, hillshadeBeforeId(styleLayers)));
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) === undefined) {
         const insertion = buildingInsertion(styleLayers);
         if (insertion !== null) map.addLayer(buildingExtrusionLayerSpec(insertion.source, basemapLook === "night"), belowOverlay(map, insertion.beforeId));
       }
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) {
         map.setLayoutProperty?.(BUILDING_EXTRUSION_LAYER_ID, "visibility", "visible");
-        for (const [property, value] of Object.entries(rideBuildingPaint(basemapLook, wetSky() && lighting.tone === "golden" ? "day" : lighting.tone))) {
+        for (const [property, value] of Object.entries(rideBuildingPaint(basemapLook, wetSky() && hour === "golden" ? "day" : hour))) {
           const key = `${BUILDING_EXTRUSION_LAYER_ID}|${property}`;
           if (!rideRepainted.has(key)) rideRepainted.set(key, { id: BUILDING_EXTRUSION_LAYER_ID, property, value: map.getPaintProperty?.(BUILDING_EXTRUSION_LAYER_ID, property) });
           map.setPaintProperty?.(BUILDING_EXTRUSION_LAYER_ID, property, value);
         }
       }
       if (terrainOn) {
-        const look = treeLook(basemapLook, lighting.tone, wetSky(), sun?.azimuth ?? null);
+        const look = treeLook(basemapLook, hour, wetSky(), sun?.azimuth ?? null, today, leaves[0]);
         if (map.getLayer(RIDE_TREES_LAYER_ID) === undefined) {
           rideTrees = createRideTrees(look);
           rideTreesRoute = "";
@@ -2529,9 +2540,9 @@ export async function createMapLibreHost(
           rideRoofSource = buildingInsertion(styleLayers)?.source ?? null;
           const anchor = belowOverlay(map, standingAnchor(styleLayers));
           if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined) map.moveLayer(BUILDING_EXTRUSION_LAYER_ID, anchor);
-          ridePitched = createRideRoofsLayer(look, rideRoofLight(basemapLook, lighting.tone));
+          ridePitched = createRideRoofsLayer(look, rideRoofLight(basemapLook, hour));
           rideShade = createRideShadows(look, rideTrees, ridePitched);
-          rideWalls = createRideWalls(look, rideRoofLight(basemapLook, lighting.tone), basemapLook === "night", ridePitched, { shops: () => shopsAround(map), road: () => rideRoad });
+          rideWalls = createRideWalls(look, rideRoofLight(basemapLook, hour), basemapLook === "night", ridePitched, { shops: () => shopsAround(map), road: () => rideRoad });
           for (const id of [RIDE_ROOFS_LAYER_ID, RIDE_WALLS_LAYER_ID, RIDE_SHADOWS_LAYER_ID]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
           map.addLayer(rideShade, map.getLayer(BUILDING_EXTRUSION_LAYER_ID) !== undefined ? BUILDING_EXTRUSION_LAYER_ID : anchor);
           map.addLayer(rideWalls, anchor);
@@ -2540,8 +2551,8 @@ export async function createMapLibreHost(
         } else {
           rideTrees?.setLook(look);
           rideShade?.setLook(look);
-          rideWalls?.setLook(look, rideRoofLight(basemapLook, lighting.tone), basemapLook === "night");
-          ridePitched?.setLook(look, rideRoofLight(basemapLook, lighting.tone));
+          rideWalls?.setLook(look, rideRoofLight(basemapLook, hour), basemapLook === "night");
+          ridePitched?.setLook(look, rideRoofLight(basemapLook, hour));
         }
       }
       if (map.getLayer(MAP_LAYER_IDS.routeLater) !== undefined) {
@@ -2561,7 +2572,7 @@ export async function createMapLibreHost(
         map.addLayer(rideNameGapLayerSpec(MAP_SOURCE_IDS.routes, ROUTE_ARROW_IMAGE_ID) as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeArrow);
       }
       map.setLight?.(rideLight(lighting.light, wetSky()));
-      for (const { id, property, value } of rideLandPaint(map.getStyle?.()?.layers ?? [], basemapLook, lighting.tone)) {
+      for (const { id, property, value } of rideLandPaint(map.getStyle?.()?.layers ?? [], basemapLook, hour, leaves)) {
         const key = `${id}|${property}`;
         if (!rideRepainted.has(key)) rideRepainted.set(key, { id, property, value: map.getPaintProperty?.(id, property) });
         map.setPaintProperty?.(id, property, value);
@@ -2670,6 +2681,8 @@ export async function createMapLibreHost(
   /** Where the arrow last stood: what the next step starts from, as the camera starts from its last frame. */
   let puckDrawn: PuckSpot | null = null;
   let puckFrame: number | null = null;
+  /** Where on the screen the last follow frame meant the rider to be, where they were last drawn, and what was added to make up for it. */
+  let puckAim: { readonly y: number; readonly drift: number; readonly at: number; drawn: number | null } | null = null;
 
   function stopPuck(): void {
     if (puckFrame !== null) cancelAnimationFrame(puckFrame);
@@ -2714,7 +2727,9 @@ export async function createMapLibreHost(
       marker.hide();
       return;
     }
-    marker.place({ ...map.project([lon, lat]), turn: (spot.heading ?? 0) - (map.getBearing?.() ?? 0), pitch: map.getPitch?.() ?? 0, strong: spot.confidence === "good" });
+    const at = map.project([lon, lat]);
+    if (puckAim !== null) puckAim.drawn = at.y;
+    marker.place({ ...at, turn: (spot.heading ?? 0) - (map.getBearing?.() ?? 0), pitch: map.getPitch?.() ?? 0, strong: spot.confidence === "good" });
   }
 
   /** Riding, with a direction: the arrow lies over the map. Anything else is the map's own dot. */
@@ -3347,6 +3362,7 @@ export async function createMapLibreHost(
   function riderTookCamera(): void {
     latestFollow = null;
     riderHasCamera = true;
+    puckAim = null;
     emit({ type: "camera-changed" });
   }
 
@@ -3562,10 +3578,18 @@ export async function createMapLibreHost(
     const left = column(followInsets.left);
     const openWidth = Math.max(1, width - left - column(followInsets.right));
     const openHeight = Math.max(1, height - followInsets.top - followInsets.bottom);
-    const x = left + openWidth / 2 - width / 2;
+    const room = Math.max(0, openWidth / 2 - 88);
+    const x = left + openWidth / 2 + Math.min(room, Math.max(-room, camera.shift ?? 0)) - width / 2;
     const floor = height - followInsets.bottom;
     // A card that fills the screen still leaves the rider in the lower half of what is open.
-    const y = Math.max(floor - floor * FOLLOW_RIDER_RISE, followInsets.top + openHeight / 2) - height / 2;
+    const aim = Math.max(floor - floor * (FOLLOW_RIDER_RISE + TURN_RIDER_RISE * (camera.approach ?? 0)), followInsets.top + openHeight / 2);
+    // On a slope the ground under the rider is not at the height the camera was aimed at, and they drift up or
+    // down the screen, once behind the strip. What the last glide missed by comes off the next one.
+    const ran = puckAim !== null && terrainOn && animate && puckStep !== null && performance.now() - puckAim.at < DRIFT_STALE_MS;
+    const missed = ran && puckAim?.drawn != null ? puckAim.drawn - puckAim.y : 0;
+    const drift = !ran ? 0 : Math.min(MOST_DRIFT, Math.max(-MOST_DRIFT, puckAim!.drift - (Math.abs(missed) < 12 ? 0 : Math.min(40, Math.max(-40, missed * 0.5)))));
+    puckAim = { y: aim, drift, at: performance.now(), drawn: null };
+    const y = aim + drift - height / 2;
     const duration = !animate || options.reducedMotion === true ? 0 : glideFor(camera.center);
     // The camera starts from its last frame at this moment, so the arrow does too.
     if (puckStep !== null && puckStep.ms > 0 && puckStep.to.coordinate.lat === camera.center.lat && puckStep.to.coordinate.lon === camera.center.lon) stepPuck(puckStep.to, duration);
@@ -3594,6 +3618,7 @@ export async function createMapLibreHost(
     stopPuck();
     puckStep = null;
     puckDrawn = null;
+    puckAim = null;
     marker?.remove();
     marker = null;
     // The arrows' drift loop belongs to this renderer: stop it before the map goes.

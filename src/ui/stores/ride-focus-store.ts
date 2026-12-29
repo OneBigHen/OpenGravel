@@ -862,6 +862,8 @@ export function createRideFocusStore(
     let autoFollowArmed = true;
     let lastBearing: number | null = null;
     let lastCameraKey: string | null = null;
+    /** How far into a turn the last frame was, so the next one eases out of it. */
+    let lastApproach: { readonly approach: number; readonly at: number } | null = null;
     let snapBackTimer: ReturnType<typeof setTimeout> | null = null;
     let zoomHoldTimer: ReturnType<typeof setTimeout> | null = null;
     /** DV-07: the start question is asked once, until answered or the rider joins the line. */
@@ -918,21 +920,27 @@ export function createRideFocusStore(
       followedAt = null;
       autoFollowArmed = false;
       const navigation = current.navigation;
+      const instant = Date.parse(now());
+      const matched = navigation?.offRouteState === "on-route" && position.quality === "fresh-good";
       const camera = rideCameraFor({
         position: position.coordinate,
         headingDegrees: navigation?.position.headingDegrees ?? null,
         speedMps: navigation?.position.speedMps ?? null,
         routeLine: current.routeLine,
-        maneuverMeters: navigation?.instruction?.distanceMeters ?? null,
+        // The same distance the turn card shows, not the one the instruction was issued at.
+        maneuverMeters: viewModel?.guidance.kind === "maneuver" ? viewModel.guidance.maneuver.distanceMeters : null,
+        alongMeters: matched ? navigationEngine?.snapshot().frame?.distanceAlongMeters ?? null : null,
+        previousApproach: lastApproach === null ? null : { approach: lastApproach.approach, seconds: (instant - lastApproach.at) / 1_000 },
         roaming: navigation?.activity === "free" && current.suggestions === "on",
         previousBearing: lastBearing,
       });
       lastBearing = camera.bearing;
+      lastApproach = { approach: camera.approach ?? 0, at: instant };
       // Two rider choices outlive a single fix: a zoom they pressed (until it
       // goes stale) and a north-up map. Both are applied here, in the one place
       // a follow frame is decided, so nothing can disagree about them.
       const heldZoom =
-        current.zoomHold !== null && current.zoomHold.untilMs > Date.parse(now())
+        current.zoomHold !== null && current.zoomHold.untilMs > instant
           ? current.zoomHold.zoom
           : camera.zoom;
       const bearing = current.northUp ? 0 : camera.bearing;
@@ -941,6 +949,8 @@ export function createRideFocusStore(
         camera.center.lat.toFixed(6),
         bearing === null ? "-" : Math.round(bearing),
         heldZoom.toFixed(1),
+        Math.round(camera.hillPitch),
+        Math.round((camera.shift ?? 0) / 4),
       ].join(",");
       if (!force && key === lastCameraKey && current.follow && current.rideCamera !== null) return;
       lastCameraKey = key;

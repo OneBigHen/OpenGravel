@@ -82,7 +82,7 @@ type Houses = Pick<RideRoofsLayer, "houses" | "version">;
 type Trees = Pick<RideTreesLayer, "eachTree" | "leanAt" | "version">;
 
 /** Writes the shadows near `middle` (a spot on the zoom 16 map) into `data`, in shares of the tile `from`; answers how many. */
-export function writeShadows(data: Float32Array, trees: Trees, houses: Iterable<Standing>, middle: { readonly x: number; readonly y: number }, from: TreeTile, sun: TreeLook["sun"]): number {
+export function writeShadows(data: Float32Array, trees: Trees, houses: Iterable<Standing>, middle: { readonly x: number; readonly y: number }, from: TreeTile, sun: TreeLook["sun"], bare = 0): number {
   const wide = metersPerTile(from);
   const most = Math.floor(data.length / FLOATS);
   const flat = Math.hypot(sun[0], sun[1]) || 1;
@@ -111,7 +111,7 @@ export function writeShadows(data: Float32Array, trees: Trees, houses: Iterable<
       put(spot.x + east / wide, spot.y + south / wide, house.walls, ground + east * lean[0] + south * lean[1], lean, [(right - left) / 2, (bottom - top) / 2], angle, Math.min(4, 1.6 + house.walls * 0.25), 1);
     }
   }
-  trees.eachTree((tile, { x, y, height, radius }, ground, lean) => put(tile.x + x, tile.y + y, height, ground, lean, [radius * 0.25, radius * 0.25], 0, radius * 1.15, 0.8));
+  trees.eachTree((tile, { x, y, height, radius, point }, ground, lean) => put(tile.x + x, tile.y + y, height, ground, lean, [radius * 0.25, radius * 0.25], 0, radius * 1.15, 0.8 * (1 - (point > 0.5 ? 0.1 : 0.35) * bare)));
   return count;
 }
 
@@ -188,7 +188,7 @@ export function createRideShadows(initial: TreeLook, trees: Trees, houses: House
       else if (late) {
         data ??= new Float32Array(MOST_SHADOWS * FLOATS);
         from = { x: Math.floor(middle.x), y: Math.floor(middle.y) };
-        count = writeShadows(data, trees, houses.houses(), middle, from, look.sun);
+        count = writeShadows(data, trees, houses.houses(), middle, from, look.sun, look.bare);
         [built, version, sunX, at] = [now, newest, look.sun[0], middle];
         if (count > 0) {
           gl.bindBuffer(gl.ARRAY_BUFFER, buffer);

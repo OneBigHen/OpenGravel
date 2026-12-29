@@ -36,7 +36,7 @@ export function isSeasonTile(z: number, x: number, y: number): boolean {
   return [z, x, y].every(Number.isInteger) && z >= SEASON_MIN_ZOOM && z <= SEASON_MAX_ZOOM && x >= 0 && y >= 0 && x < 2 ** z && y < 2 ** z;
 }
 
-export function createSeasonTiles(fetchImpl: typeof fetch = fetch, now: () => number = Date.now) {
+export function createSeasonTiles(fetchImpl: typeof fetch = fetch, now: () => number = Date.now, mayAsk: () => boolean = () => true) {
   const searches = new Map<MapSeason, { readonly at: number; readonly id: Promise<string> }>();
 
   const register = async (season: MapSeason): Promise<string> => {
@@ -61,6 +61,8 @@ export function createSeasonTiles(fetchImpl: typeof fetch = fetch, now: () => nu
   };
 
   const draw = async (season: MapSeason, z: number, x: number, y: number): Promise<ArrayBuffer | null> => {
+    // Only a tile the service has to draw counts against the day; a kept one costs it nothing.
+    if (!mayAsk()) throw new Error("Asked enough today");
     const query = new URLSearchParams({ assets: "visual", asset_bidx: "visual|1,2,3", nodata: "0", collection: "sentinel-2-l2a", format: "webp", color_formula: LOOK });
     const response = await fetchImpl(`${MOSAIC}/${await searchId(season)}/tiles/WebMercatorQuad/${z}/${x}/${y}@2x?${query}`, { signal: AbortSignal.timeout(20_000) });
     if (response.ok) return response.arrayBuffer();
