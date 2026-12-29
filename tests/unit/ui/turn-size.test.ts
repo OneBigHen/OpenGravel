@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { turnSize } from "@/ui/ride/turn-size";
+import { atTurn, turnSize } from "@/ui/ride/turn-size";
 
 describe("how big the turn card is", () => {
   it("is one line far from the turn and large within 500 m", () => {
@@ -21,5 +21,13 @@ describe("how big the turn card is", () => {
 
   it("stays large when nobody measured the distance", () => {
     expect(turnSize(Number.NaN, 20, "small")).toBe("large");
+  });
+
+  it("clears the shops only in the last stretch, a little sooner at speed, without flicker", () => {
+    expect(atTurn(260, 10, false)).toBe(false);
+    expect(atTurn(200, 10, false)).toBe(true);
+    expect(atTurn(260, 30, false)).toBe(true);
+    expect(atTurn(260, 10, true)).toBe(true);
+    expect(atTurn(Number.NaN, 10, true)).toBe(false);
   });
 });

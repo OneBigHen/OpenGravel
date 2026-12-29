@@ -671,6 +671,8 @@ function thenOf(
   };
   const copy = maneuverCopy(facts);
   const roadName = roadNameOf(following);
+  // Straight on along the road the first line already names is not a second thing to do.
+  if (["straight", "continue"].includes(glyphOf(facts)) && roadName !== null && roadName === roadNameOf(instruction)) return null;
   return {
     glyph: glyphOf(facts),
     actionText: copy.actionText,

@@ -40,6 +40,13 @@ const SOURCES = ["maplibre-gl-worker.mjs", "maplibre-gl-shared.mjs"];
 
 const { version } = JSON.parse(readFileSync(path.join(dist, "..", "package.json"), "utf8"));
 
+/**
+ * MapLibre reads a height tile from a picture (1 MB) and leaves the picture for the
+ * browser to find, which Safari does late: a ride's memory grew past what iOS
+ * allows (2026-12-28). The worker draws a picture only to read it, once.
+ */
+const RELEASE_PICTURES = `{const p=self.OffscreenCanvasRenderingContext2D?.prototype;if(p&&self.ImageBitmap){const draw=p.drawImage;p.drawImage=function(picture,...at){draw.call(this,picture,...at);if(picture instanceof ImageBitmap)picture.close()}}}`;
+
 /** The one file, as it should be for the installed version. */
 export async function workerInOneFile() {
   const made = SOURCES.map((name) => ` * ${name} sha256=${createHash("sha256").update(readFileSync(path.join(dist, name))).digest("hex")}`);
@@ -54,7 +61,7 @@ export async function workerInOneFile() {
     legalComments: "inline",
     // MapLibre's own files carry source map links to files that are not served.
     sourcemap: false,
-    banner: { js: [`/* maplibre-gl ${version}, one file made by scripts/vendor-maplibre-worker.mjs from`, ...made, " */"].join("\n") },
+    banner: { js: [`/* maplibre-gl ${version}, one file made by scripts/vendor-maplibre-worker.mjs from`, ...made, " */", RELEASE_PICTURES].join("\n") },
   });
   return outputFiles[0].text;
 }

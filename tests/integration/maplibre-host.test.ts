@@ -827,8 +827,8 @@ describe("MapLibreHost — the real host against a fake renderer", () => {
     host.applyScene(scene());
     const planner = sky();
     host.applyScene(scene({ mode: "ride" }));
-    expect(sky()["fog-ground-blend"]).toBe(0.7);
-    expect(planner["fog-ground-blend"]).not.toBe(0.7);
+    expect(sky()["horizon-fog-blend"]).toBe(0.94);
+    expect(planner["horizon-fog-blend"]).not.toBe(0.94);
     expect(element.style.getPropertyValue("--og-ride-fade")).toBe("none");
     expect((map as unknown as { getLayer(id: string): unknown }).getLayer("ogv-ride-shadow")).toBeDefined();
     const riding = route();
@@ -842,7 +842,7 @@ describe("MapLibreHost — the real host against a fake renderer", () => {
     expect(fake.state.easeCalls.at(-1)).toMatchObject({ pitch: 60 });
     host.setTerrain3d?.(true);
     host.applyScene(scene());
-    expect(sky()["fog-ground-blend"]).toBe(planner["fog-ground-blend"]);
+    expect(sky()["horizon-fog-blend"]).toBe(planner["horizon-fog-blend"]);
     expect((map as unknown as { getLayer(id: string): unknown }).getLayer("ogv-ride-shadow")).toBeUndefined();
     expect(route()).not.toBe(riding);
     host.dispose();

@@ -485,12 +485,13 @@ export function usePlaceFlow({ services, search, rider, locateStart, rideStore, 
     return shown.map((place) => ({ id: asPlaceId(`search:${place.id}`), kind: "search", glyph: searchPinGlyph(place.name, place.context, places.some((item) => item.id === place.id) ? results?.chip.id ?? null : null), coordinate: place.coordinate, pill: place.name, tone: "soon" as const, priority: 1000, selected: selection?.place.id === place.id }));
   }, [results, selection]);
   const intercept = useCallback((intent: MapIntent): boolean => {
-    if (intent.type === "map-click") close();
+    // A tap that places a stop belongs to that stop: the list it was opened from stays.
+    if (intent.type === "map-click" && uiStore.getState().placementTool === "idle") close();
     if (intent.type !== "place-click" || !intent.placeId.startsWith("search:")) return false;
     const match = results?.places.find((place) => `search:${place.id}` === intent.placeId);
     if (match !== undefined && selection?.place.id !== match.id) openResult(match);
     return true;
-  }, [close, results, selection, openResult]);
+  }, [uiStore, close, results, selection, openResult]);
   const overlayPlace = useCallback((place: NearbyPlace) => open({ id: place.id, name: place.name, label: place.name, context: [place.category, place.address || place.city].filter(Boolean).join(" · "), coordinate: place.coordinate, provider: "places" }), [open]);
   const place = selection?.place;
   const travelKey = place === undefined || rider === null ? null : `${place.id}:${rider.lat}:${rider.lon}`;

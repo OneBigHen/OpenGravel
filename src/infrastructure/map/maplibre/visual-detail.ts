@@ -22,6 +22,18 @@ export const MAPTERHORN_TILEJSON_URL = "https://tiles.mapterhorn.com/tilejson.js
 /** Realistic relief. Navigation readability matters more than dramatic mountains. */
 export const TERRAIN_EXAGGERATION = 1.1;
 
+/**
+ * Squares a side of the net the hills are drawn on, per tile. MapLibre's own 128
+ * made two million triangles a frame and held an iPhone at 30 frames a second while
+ * riding (measured 2026-12-28); at 64 a square is still as small as the heights.
+ */
+export const GROUND_NET = 64;
+/** To be called right after `setTerrain`, before the net is first made. */
+export function thinGround(map: object): void {
+  const terrain = (map as { readonly terrain?: { meshSize?: number } | null }).terrain;
+  if (typeof terrain?.meshSize === "number") terrain.meshSize = GROUND_NET;
+}
+
 export interface HostedStyleLayer {
   readonly id: string;
   readonly type: string;
@@ -189,7 +201,7 @@ export function buildingExtrusionLayerSpec(source: string, night = false): Reado
         : ["interpolate", ["linear"], height, 0, "#dcd5c6", 40, "#e6e0d3", 150, "#f1ede4"],
       "fill-extrusion-opacity": 0.9,
       "fill-extrusion-vertical-gradient": true,
-      "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, height],
+      "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, ["coalesce", ["feature-state", "walls"], height]],
       "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 14, 0, 15.5, base],
     },
   };

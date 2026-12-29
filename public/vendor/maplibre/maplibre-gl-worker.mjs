@@ -2,6 +2,7 @@
  * maplibre-gl-worker.mjs sha256=7d5ebf88ec25a72cc48cc320d374f41d921e5105d2f1fc774d463a4b68164227
  * maplibre-gl-shared.mjs sha256=0996a0ff2ecb2807afc3f053992539ff7fe45c1678a02304b2b33120136f81f3
  */
+{const p=self.OffscreenCanvasRenderingContext2D?.prototype;if(p&&self.ImageBitmap){const draw=p.drawImage;p.drawImage=function(picture,...at){draw.call(this,picture,...at);if(picture instanceof ImageBitmap)picture.close()}}}
 /**
 * MapLibre GL JS
 * @license 3-Clause BSD. Full text of license: https://github.com/maplibre/maplibre-gl-js/blob/v6.10.0/LICENSE.txt

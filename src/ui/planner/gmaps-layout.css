@@ -282,7 +282,7 @@
   border-radius: var(--og-radius-pill);
   font-size: var(--og-text-meta);
   font-weight: 700;
-  white-space: nowrap;
+  white-space: nowrap; line-height: 24px;
 }
 
 /* Start leads; Save and Share sit beside it, one tap each. */

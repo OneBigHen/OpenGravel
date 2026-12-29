@@ -156,7 +156,7 @@ import { RouteOutline } from "./RouteOutline";
 import "./ride-look.css";
 import { RideMarkPicker } from "@/ui/ride/RideMarkPicker";
 import { RideMetricStrip } from "@/ui/ride/RideMetricStrip";
-import { turnSize as turnSizeFor, type TurnSize } from "@/ui/ride/turn-size";
+import { atTurn, turnSize as turnSizeFor, type TurnSize } from "@/ui/ride/turn-size";
 import { RideMusicEntry } from "@/ui/ride/RideMusicEntry";
 import { RideSafetyOverlay, RideSafetyPanel } from "@/ui/ride/RideSafetyPanel";
 import { EmergencyCard } from "@/ui/safety/EmergencyCard";
@@ -479,6 +479,7 @@ export function RideFocus({
   // The sheet shows the stop finder alone, opened from the map's search button.
   const [finding, setFinding] = useState(false);
   const [turnSize, setTurnSize] = useState<TurnSize>("large");
+  const [turnClose, setTurnClose] = useState(false);
   /** "Add a stop" is showing its list or its picker, so the sheet must wait. */
   const [stopFinderHold, setStopFinderHold] = useState(false);
   /** The finish card's GPX download failed, said in the card rather than swallowed. */
@@ -758,7 +759,7 @@ export function RideFocus({
     keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const { news: roadNews, rideOn } = useRoadNews({ road: roadAhead, context: roadContext, say: (text) => store.getState().sayRoadNews(text) });
-  const comingHour = useRideAhead({
+  const { facts: comingHour, wetNow } = useRideAhead({
     on: terminal === null && navigation !== null, noSignal: noSignalRide.noSignal, here: navigation?.position.coordinate ?? null,
     line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, work: roadAhead.check?.work, water: roadAhead.water, say: (text) => store.getState().sayRoadNews(text),
   });
@@ -890,14 +891,16 @@ export function RideFocus({
       return {
       ...projected,
       ...(nextTurn === null ? {} : { turn: nextTurn }),
+      ...(nextTurn === null || !turnClose ? {} : { turnClose: true }),
       ...(bendsShown.length === 0 ? {} : { bends: bendsShown }),
+      ...(wetNow ? { wetSky: true } : {}),
       roadSpans: keptRoad,
       routes: breadcrumbWaypoints === null || recordedLine.length < 2 || navigation?.recordingId === null ? projected.routes : [{ id: asRouteCandidateId("route_recording"), role: null, geometry: recordedLine, state: "travelled" as const }, ...projected.routes],
       // Optional like the rest of `MapScene`: a ride with nothing to show
       // along it stays exactly the scene it was before OGV#13.
       ...(rideInterest.scenePlaces.length === 0 ? {} : { places: rideInterest.scenePlaces }),
     }; },
-    [availableRouteLine, bendsShown, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, nextTurn, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, viewModel],
+    [availableRouteLine, bendsShown, breadcrumbWaypoints, keptRoad, liveSuggestion, navigation, nextTurn, onRoute, progressFraction, recordedLine, rideBearing, rideInterest.scenePlaces, rideOffer, suggestionPreviewLine, surfaceRuns, turnClose, viewModel, wetNow],
   );
 
   const selectRideInterest = rideInterest.select;
@@ -1315,6 +1318,8 @@ export function RideFocus({
   const turnWordsHidden = guidance.kind === "maneuver" && guidance.maneuver.roadName !== null &&
     (nextTurnSize === "small" || (guidance.maneuver.glyph !== "roundabout" && guidance.maneuver.glyph !== "uturn" && guidance.maneuver.glyph !== "continue"));
   if (nextTurnSize !== turnSize) setTurnSize(nextTurnSize);
+  const nextTurnClose = guidance.kind === "maneuver" && atTurn(guidance.maneuver.distanceMeters, navigation?.position.speedMps ?? null, turnClose);
+  if (nextTurnClose !== turnClose) setTurnClose(nextTurnClose);
   // A turn close by, a reroute, road news: each matters more than a nice stop.
   const stopHeld = (guidance.kind === "maneuver" && nextTurnSize === "large") || guidance.kind === "suspended"
     || farFromStart !== null || rerouteBusy || toast !== null || roadNews !== null || roadAhead.shut !== null

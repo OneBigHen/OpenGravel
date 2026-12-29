@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AHEAD_KEEP_MS, aheadFacts, isAheadReport, pointsAhead, type AheadReport, type SkySample } from "@/application/ride-ahead/sky";
+import { AHEAD_KEEP_MS, aheadFacts, isAheadReport, isWetNow, pointsAhead, type AheadReport, type SkySample } from "@/application/ride-ahead/sky";
 
 const NOW = Date.UTC(2026, 6, 4, 18);
 const MIN = 60_000;
@@ -22,6 +22,15 @@ describe("the coming hour", () => {
     expect(texts(rain, { nowMs: NOW + 15 * MIN })[0]).toBe("Rain in 15 min");
     expect(texts(report({ sky: hour({ 0: { rainMm: 0.6 }, 1: { rainMm: 0.6 } }) }))[0]).toBe("Rain, dry in 20 min");
     expect(texts(report({ sky: hour({ 0: { rainMm: 0.1, snow: true } }) }))[0]).toBe("Snow, dry in 10 min");
+  });
+
+  it("knows rain on the rider from rain to come, and an old or missing answer from both", () => {
+    const now = report({ sky: hour({ 0: { rainMm: 0.6 } }) });
+    expect(isWetNow(now, NOW)).toBe(true);
+    expect(isWetNow(now, NOW + 12 * MIN)).toBe(false);
+    expect(isWetNow(report({ sky: hour({ 2: { snow: true } }) }), NOW)).toBe(false);
+    expect(isWetNow(now, NOW + AHEAD_KEEP_MS)).toBe(false);
+    expect([isWetNow(null, NOW), isWetNow(report({ sky: null }), NOW)]).toEqual([false, false]);
   });
 
   it("puts the worst first and never more than two", () => {

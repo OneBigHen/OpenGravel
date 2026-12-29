@@ -78,6 +78,13 @@ export interface PlaceIndex {
   stopsWithin(area: PlaceArea, kind: StopKind, limit: number, anyWord?: readonly string[]): readonly IndexedPlace[] | null;
   /** Stops in the squares a line passes through or beside; the caller measures how far off it each one is. */
   stopsBeside(line: readonly (readonly [lon: number, lat: number])[], kind: StopKind): readonly IndexedPlace[] | null;
+  /**
+   * Everything in an area with a sign out front: these kinds, and of the rest the
+   * types named in `alsoWhat`. No hours: a name on the map claims none. `null`
+   * when the area is wholly outside the file's ground. Reads `most` listings,
+   * the best known first: a city loses its least known.
+   */
+  namesWithin(area: PlaceArea, kinds: readonly string[], alsoWhat: readonly string[], most: number): readonly { readonly place: IndexedPlace; readonly kind: string }[] | null;
   /** The town a point is in or near, or `null` far from any. */
   townAt(coordinate: Coordinate): PlaceMatch | null;
 }
@@ -605,6 +612,23 @@ export function openPlaceIndex(path: string, hours?: PlaceHours): PlaceIndex | n
       }
       try {
         return inCells(names, kind, limit, (row) => row.lat >= view.south && row.lat <= view.north && row.lon >= view.west && row.lon <= view.east, anyWord);
+      } catch {
+        return null;
+      }
+    },
+    namesWithin(view, kinds, alsoWhat, most) {
+      if (view.south > area.north || view.north < area.south || view.west > area.east || view.east < area.west) return null;
+      const cells: string[] = [];
+      for (let y = Math.floor(view.south * 20); y <= Math.floor(view.north * 20); y += 1) {
+        for (let x = Math.floor(-view.east * 20); x <= Math.floor(-view.west * 20); x += 1) cells.push(`f${y}x${x}`);
+      }
+      const inView = (row: Row): boolean => row.lat >= view.south && row.lat <= view.north && row.lon >= view.west && row.lon <= view.east;
+      const [wanted, also] = [new Set(kinds), new Set(alsoWhat)];
+      const words = [...kinds.map((kind) => `"k${kind}"`), ...alsoWhat.map((what) => `(${plainWords(what).split(" ").map((word) => `"${word}"`).join(" AND ")})`)];
+      try {
+        return rowsFor(`more:(${words.join(" OR ")}) AND cells:(${cells.join(" OR ")})`, most)
+          .filter((row) => (wanted.has(row.kind) || also.has(row.what)) && inView(row) && isReal(row))
+          .map((row) => ({ kind: row.kind, place: { id: `og:${row.id}`, name: row.name, what: row.what, town: row.town, region: row.region, street: row.street, brand: row.brand, coordinate: { lat: row.lat, lon: row.lon }, weight: row.weight } }));
       } catch {
         return null;
       }
