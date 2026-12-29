@@ -38,6 +38,7 @@ import {
   type SpeechCue,
   type SpeechPort,
   type SpeechState,
+  HALF_MILE_SAID_METERS,
 } from "./speech";
 import type { SurfaceVoice } from "./surface-ahead";
 import { laneWords, lanesForTurn, type LaneApproach } from "@/application/water/lanes";
@@ -63,8 +64,7 @@ export interface RideProgressMemory {
 /** Remembered again once this much further along (or back). */
 const REMEMBER_EVERY_METERS = 100;
 
-/** The lane is said with the turn from half a mile out, and no longer when it is too late to change. */
-const LANES_FROM_METERS = 805;
+/** The lane is said with the half-mile call, and no longer when it is too late to change. */
 const LANES_UNTIL_METERS = 120;
 
 export interface RideNavigationEngineOptions {
@@ -383,7 +383,7 @@ export function createRideNavigationEngine(
     const routeId = options.route?.binding?.routeId;
     if (nextManeuver === null || routeId === undefined) return null;
     if (turnSince?.instructionId !== nextManeuver.instructionId) turnSince = { instructionId: nextManeuver.instructionId, fromMeters: distanceAlongMeters };
-    if (distanceMeters > LANES_FROM_METERS || distanceMeters < LANES_UNTIL_METERS) return null;
+    if (distanceMeters > HALF_MILE_SAID_METERS || distanceMeters < LANES_UNTIL_METERS) return null;
     const approaches = options.lanesOf?.(routeId);
     if (approaches === undefined) return null;
     const lanes = lanesForTurn(approaches, distanceAlongMeters + distanceMeters, turnSince.fromMeters, glyphOf(nextManeuver));

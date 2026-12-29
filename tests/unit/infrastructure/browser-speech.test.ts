@@ -11,7 +11,7 @@ function instruction(overrides: Partial<SessionInstruction> = {}): SessionInstru
 describe("spokenManeuver", () => {
   it("speaks the banner's words as one sentence with units spelled out", () => {
     expect(spokenManeuver(instruction())).toBe("In 800 feet, turn left onto 1st Avenue.");
-    expect(spokenManeuver(instruction({ maneuver: "slight-right", roadName: "PA-23", distanceMeters: 804.672 }))).toBe("In 0.5 miles, bear right onto PA-23.");
+    expect(spokenManeuver(instruction({ maneuver: "slight-right", roadName: "PA-23", distanceMeters: 804.672 }))).toBe("In half a mile, bear right onto PA-23.");
     expect(spokenManeuver(instruction({ distanceMeters: 1609.344 }))).toBe("In 1 mile, turn left onto 1st Avenue.");
     expect(spokenManeuver(instruction({ kind: "continue", maneuver: null, roadName: "Valley Forge Road", distanceMeters: 3218.7 }))).toBe("In 2 miles, go straight onto Valley Forge Road.");
     expect(spokenManeuver(instruction({ kind: "arrive", maneuver: null, roadName: null, distanceMeters: 5 }))).toBe("Arrive at your destination now.");

@@ -15,7 +15,7 @@ import {
 import { spokenManeuver } from "@/application/ride-session/ride-focus-view-model";
 import { createSurfaceVoice } from "@/application/ride-session/surface-ahead";
 import { mutableSpeech, setVoiceMuted } from "@/application/ride-session/voice-mute";
-import type { SpeechCue } from "@/application/ride-session/speech";
+import { createSpeechCoordinator, type SpeechCue } from "@/application/ride-session/speech";
 import type { RideFocusEnvironmentSnapshot } from "@/application/ride-session/ports/ride-focus-environment";
 import { deriveSessionNavigation } from "@/domain/ride-session/navigation";
 import { newRideId } from "@/domain/ride/ids";
@@ -167,6 +167,18 @@ describe("RideSession navigation engine", () => {
     expect(own.map((words) => words.includes("Use the right lane."))).toEqual([false, true, false]);
     expect(own[1]).toMatch(/^In .*, turn right onto Welsh Road\. Use the right lane\.$/);
     expect((await said("route_other")).join(" ")).not.toContain("lane");
+  });
+
+  it("says a turn first met just over half a mile out once, with its lane, and then at the last call", async () => {
+    const spoken: number[] = [];
+    const speech = createSpeechCoordinator({ speak: (cue) => { spoken.push(cue.distanceMeters); } });
+    const cue = { instructionId: asSessionInstructionId("instr_once"), kind: "turn", maneuver: "left", roadName: "State Street", targetStopId: null } as const;
+    for (const distanceMeters of [877, 800, 400, 99, 50]) await speech.announce({ ...cue, distanceMeters });
+    expect(spoken).toEqual([877, 99]);
+    // Met farther out, the half-mile call still comes.
+    for (const distanceMeters of [1_400, 1_100, 800, 90]) await speech.announce({ ...cue, instructionId: asSessionInstructionId("instr_far"), distanceMeters });
+    expect(spoken.slice(2)).toEqual([1_400, 800, 90]);
+    expect(spokenManeuver({ ...cue, distanceMeters: 800 })).toBe("In half a mile, turn left onto State Street.");
   });
 
   it("dispatches fixes and one routed instruction through the existing controller", async () => {

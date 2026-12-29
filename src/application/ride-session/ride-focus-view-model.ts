@@ -712,6 +712,7 @@ export function spokenManeuver(
   const distance = formatManeuverDistance(distanceMeters);
   if (distance === "now" || distance === UNKNOWN_VALUE) return `${copy.actionText}${road}${distance === "now" ? " now" : ""}.`;
   const spokenDistance = distance
+    .replace(/^0\.5 mi$/, "half a mile")
     .replace(/^1 mi$/, "1 mile")
     .replace(/ mi$/, " miles")
     .replace(/ ft$/, " feet");
