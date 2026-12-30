@@ -775,7 +775,7 @@ the primary button.
 - 2026-12-28: **Woods keep the time of year.** Bare grey-brown crowns and leaf litter in winter, evergreens green, colour in autumn; worked out from date, latitude and height for the Mid-Atlantic only. It never draws snow: a date is not a snow report.
 - 2026-12-28: **One light for the whole ground.** Day chosen after dark is a readable, cool day map, not half night; golden hour is less orange; night valleys are no longer black.
 - 2026-12-28: **Only the stretch being ridden looks like a road to follow.** Replaced 2026-12-29.
-- 2026-12-29: **The whole route stays purple and edged, as far as it can be seen.** The part past the next stretch is only a little slimmer and a shade deeper. Thin and grey, it read as the route ending.
+- 2026-12-29: **The whole route stays purple and edged, as far as it can be seen.** The part past the next stretch is drawn exactly like the near part. Thin and grey, it read as the route ending.
 - 2026-12-29: **The road is drawn as it is** (owner, over a Google Maps screenshot: "we need to beat out Google with the detail"). On the ride: the road's real width and lanes, lane paint, turn arrows, marked crossings, traffic lights and stop signs, from OpenStreetMap. Paint only where lanes are recorded (on a minor road, the pavement or the paint too); asphalt only where the surface is; a zebra only where the crossing is recorded as marked. Dusk stays a map you can read, and the sun's orange is only a touch on the buildings.
 
 ## Open proposals

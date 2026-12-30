@@ -107,8 +107,9 @@ export function roadDetailLayerSpecs(look: BasemapLook, tone: SunTone): readonly
     turn("og-detail-turn-forward", "turn_forward", TWO_WAY, 90),
     turn("og-detail-turn-back", "turn_backward", TWO_WAY, -90),
     {
+    // Mapped one per approach: where they would pile on each other, a junction shows one.
       id: "og-detail-control", type: "symbol", source: ROAD_DETAIL_SOURCE_ID, "source-layer": "control", minzoom: 15,
-      layout: { "icon-image": ["match", ["get", "kind"], "stop", "og-stop", "og-signal"], "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.55, 17, 0.9, 19, 1.15], "icon-anchor": "bottom", "icon-padding": 0, "icon-allow-overlap": true, "icon-ignore-placement": true },
+      layout: { "icon-image": ["match", ["get", "kind"], "stop", "og-stop", "og-signal"], "icon-size": ["interpolate", ["linear"], ["zoom"], 15, 0.55, 17, 0.9, 19, 1.15], "icon-anchor": "bottom", "icon-padding": 8, "icon-allow-overlap": false },
     },
   ];
 }

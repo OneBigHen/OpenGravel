@@ -304,17 +304,6 @@ export function rideShadowLayerSpec(source: string): Readonly<Record<string, unk
   };
 }
 
-/**
- * The way on after the stretch being ridden: the same line, a little slimmer and
- * edged all the way out. Thin and grey, it read as the route ending.
- */
-export function rideLaterPaint(look: BasemapLook): Readonly<Record<"line" | "edge", Readonly<Record<string, unknown>>>> {
-  return {
-    line: { "line-color": look === "night" ? "#b697e6" : "#8a55d6", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 6, 14, 6, 15, 7, 16, 9, 17, 11] },
-    edge: { "line-color": rideLinePaint(look).edge, "line-width": ["interpolate", ["linear"], ["zoom"], 12, 10, 14, 10, 15, 11, 16, 13.5, 17, 16], "line-opacity": 0.9 },
-  };
-}
-
 /** Sheds and houses in timber and brick, taller ones in stone, towers in concrete. */
 const BUILDINGS: Readonly<Record<"night" | SunTone, readonly [string, string, string, string]>> = {
   day: ["#b9a591", "#c9bba8", "#bdbab0", "#a5afb4"],
