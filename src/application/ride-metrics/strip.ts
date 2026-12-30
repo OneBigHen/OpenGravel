@@ -21,7 +21,6 @@ import type { RecordingSummary } from "@/domain/recording/types";
 import type { RecordingTelemetry } from "@/domain/recording/telemetry";
 import type { LeanMetricSnapshot } from "@/domain/motion/lean";
 import {
-  MOVING_SPEED_MPS,
   RIDE_METRIC_IDS,
   RIDE_METRIC_REGISTRY,
   defaultMetricSlots,
@@ -159,10 +158,9 @@ function liveTelemetryOf(input: RideMetricStripInput, mode: RideMetricMode): Rec
   return mode === "recording" ? null : input.liveTelemetry ?? null;
 }
 
-function customizableNow(navigation: SessionNavigationState, speed: RideMetricReading): boolean {
-  if (navigation.activity === "completed") return false;
-  if (navigation.activity === "paused") return true;
-  return speed.state === "ready" && typeof speed.rawValue === "number" && speed.rawValue <= MOVING_SPEED_MPS;
+/** The rider's call, moving or not (owner, 2026-12-30). A finished ride has nothing to change. */
+function customizableNow(navigation: SessionNavigationState): boolean {
+  return navigation.activity !== "completed";
 }
 
 /** Drawn only once there is something to show. */
@@ -206,8 +204,6 @@ export function buildRideMetricStrip(input: RideMetricStripInput): RideMetricStr
       hidden: ABSENT_UNTIL_KNOWN.includes(reading.id) && reading.state === "waiting",
     };
   };
-  // The lock reads a fresh speed whether or not the strip can show one: a guided ride has it on the badge.
-  const speed = resolveRideMetric("speed.current", { ...context, mode: "free-ride" });
   return {
     mode,
     sources,
@@ -217,7 +213,7 @@ export function buildRideMetricStrip(input: RideMetricStripInput): RideMetricStr
     page,
     pages: pages.length,
     preset: presetMatching(pages[page]!),
-    customizable: customizableNow(input.navigation, speed),
+    customizable: customizableNow(input.navigation),
     overLimit: input.overLimit === true && shownIds.includes("speed.current"),
   };
 }

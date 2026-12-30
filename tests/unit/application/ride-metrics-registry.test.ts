@@ -705,16 +705,10 @@ describe("the strip model", () => {
     ]);
   });
 
-  it("allows customizing while paused, or on a fresh speed at or under 5 mph", () => {
+  it("lets the rider change the readouts, moving or not, until the ride is over", () => {
     expect(strip(navigation({ activity: "paused" })).customizable).toBe(true);
-    expect(strip(navigation({ position: { ...FRESH, speedMps: 2 } })).customizable).toBe(true);
-    expect(strip(navigation({ position: { ...FRESH, speedMps: 2.3 } })).customizable).toBe(false);
-    expect(strip(navigation()).customizable).toBe(false);
-  });
-
-  it("never treats a stale or missing speed as stopped", () => {
-    expect(strip(navigation({ position: { ...FRESH, speedMps: 0, ageMs: 9_000 } })).customizable).toBe(false);
-    expect(strip(navigation({ position: { ...FRESH, speedMps: null } })).customizable).toBe(false);
+    expect(strip(navigation()).customizable).toBe(true);
+    expect(strip(navigation({ position: { ...FRESH, speedMps: null } })).customizable).toBe(true);
     expect(strip(navigation({ activity: "completed" })).customizable).toBe(false);
   });
 

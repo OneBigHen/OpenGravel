@@ -327,6 +327,10 @@ const LOOP_LENGTHS = [60, 120, 180] as const;
 const SHEET_AUTO_CLOSE_MS = 8_000;
 /** How far down a finger has to travel on the sheet to put it away. */
 const SWIPE_CLOSE_PX = 64;
+/** A swipe this far up takes End off the bar; "End ride" stays in the Menu. */
+const SWIPE_AWAY_PX = 32;
+/** A readout picker nobody is using gives the map back while the bike moves. */
+const PICKER_IDLE_MS = 12_000;
 /** How long points have to go unsaved before the map says so. */
 const SAVE_TROUBLE_MS = 15_000;
 
@@ -524,6 +528,9 @@ export function RideFocus({
   const [touchedAt, setTouchedAt] = useState(0);
   /** The readout slot whose picker is open (RIDE-INSTRUMENT-STRIP §2.2), or `null`. */
   const [pickerSlot, setPickerSlot] = useState<number | null>(null);
+  const [endAway, setEndAway] = useState(false);
+  const endFrom = useRef<number | null>(null);
+  const endPulled = useRef(false);
   /** The last rider-made readout change, for the polite live region (§15). */
   const [metricAnnouncement, setMetricAnnouncement] = useState("");
   const slotButtons = useRef<(HTMLButtonElement | null)[]>([]);
@@ -695,9 +702,15 @@ export function RideFocus({
     return () => window.clearTimeout(timer);
   }, [sheetOpen, sheetHeld, touchedAt]);
 
-  // §2.2: the picker exists only while the rider may customize. Starting to
-  // move (or the ride ending) closes it during render, so it never paints at
-  // speed and does not come back by itself at the next stop.
+  // A picker opened on the move and left alone does not stay over the road.
+  const rolling = viewModel?.activity !== "paused";
+  useEffect(() => {
+    if (pickerSlot === null || !rolling) return;
+    const timer = window.setTimeout(() => setPickerSlot(null), PICKER_IDLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [pickerSlot, rolling, touchedAt]);
+
+  // The picker goes with the ride: once it has ended there is nothing to change.
   const metricsCustomizable = viewModel?.metrics.customizable ?? false;
   if (pickerSlot !== null && (!metricsCustomizable || terminal !== null)) setPickerSlot(null);
 
@@ -1703,7 +1716,7 @@ export function RideFocus({
           </p>
         )}
 
-        {terminal !== null || sheetVisible || alert !== null ? null : <RideAheadLine facts={comingHour} />}
+        <RideAheadLine facts={comingHour} covered={terminal !== null || sheetVisible || alert !== null} />
 
         {alert !== null || !saveTroubleLasts || sheetVisible ? null : (
           <button type="button" className="og-ride__alert" data-testid="ride-save-alert" onClick={openSheet}>
@@ -2781,9 +2794,7 @@ export function RideFocus({
                     </div>
                   )}
                   <p className="og-ride__metrics-hint" data-testid="ride-metrics-hint">
-                    {metrics.customizable
-                      ? "Tap a readout below to change it."
-                      : "You can change the readouts when you're stopped."}
+                    Tap a readout below to change it.
                   </p>
                 </div>
               </details>
@@ -2906,22 +2917,29 @@ export function RideFocus({
                 Menu button's twin, named and never red, and it asks "End this
                 ride?" (Save / Discard / Keep riding): a brushed tap never ends
                 a ride. */}
-            <button
+            {endAway ? null : <button
               type="button"
               className="og-ride-metrics__toggle"
               data-testid="ride-end"
+              onPointerDown={(event): void => { endPulled.current = false; endFrom.current = event.clientY; event.currentTarget.setPointerCapture?.(event.pointerId); }}
+              onPointerUp={(event): void => {
+                if (endFrom.current !== null && endFrom.current - event.clientY >= SWIPE_AWAY_PX) { endPulled.current = true; setEndAway(true); }
+                endFrom.current = null;
+              }}
               ref={endRef}
               data-held={stopConfirm ? "true" : undefined}
               aria-label="End ride"
               disabled={!controls.finish.enabled && !controls.discard.enabled}
               onClick={(): void => {
+                // The lift that ends a swipe is not a press on End.
+                if (endPulled.current) return;
                 setPickerSlot(null);
                 store.getState().beginStop();
               }}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
               <span className="og-ride-metrics__toggle-label" aria-hidden="true">End</span>
-            </button>
+            </button>}
             <RideMetricStrip
               model={metrics}
               slotRef={slotRef}

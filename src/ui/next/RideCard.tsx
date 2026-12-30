@@ -62,7 +62,7 @@ export const rideLetter = (index: number): string => String.fromCharCode(65 + in
 const LEAST_SEEN = 0.025;
 
 /** The ride from start to finish as one strip. A stretch nobody measured stays hatched, never pavement. */
-function RoadStrip({ card }: { readonly card: RouteCardVm }) {
+export function RoadStrip({ card }: { readonly card: RouteCardVm }) {
   const runs = card.surfaceRuns?.length ? card.surfaceRuns : [{ kind: "unknown" as const, from: 0, to: 1 }];
   const seen = runs.map((run) => {
     const short = run.kind === "paved" ? 0 : Math.max(0, LEAST_SEEN - (run.to - run.from)) / 2;

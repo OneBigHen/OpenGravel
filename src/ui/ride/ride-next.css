@@ -53,14 +53,8 @@
 .og-ride__sheet-close svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .og-ride__recording .og-ride__stats { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--og-space-2); }
 
-/* An upright phone: the speed stands on the bar it belongs to, and the map's buttons are one stack. */
+/* An upright phone: the map's buttons are one stack. */
 @media (max-width: 760px) and (min-height: 501px) {
-  .og-ride[data-layout="next"] .og-ride__float-end { margin-left: auto; }
-  .og-ride[data-layout="next"] .og-ride__speeds { position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%); gap: var(--og-space-2); padding: var(--og-space-2) var(--og-space-3) var(--og-space-1); border-radius: var(--og-radius-card) var(--og-radius-card) 0 0; background: var(--og-surface); box-shadow: var(--og-shadow-float); }
-  .og-ride[data-layout="next"] .og-ride__speeds .og-ride__speed { display: flex; align-items: baseline; justify-content: center; gap: var(--og-space-1); width: auto; min-width: 92px; height: 56px; padding: 0 var(--og-space-2); border-radius: var(--og-radius-control); background: transparent; box-shadow: none; line-height: 56px; }
-  .og-ride[data-layout="next"] .og-ride__speeds .og-ride__speed strong { font-size: var(--og-ride-text-maneuver); letter-spacing: -0.02em; }
-  .og-ride[data-layout="next"] .og-ride__speeds .og-ride__speed[data-over="true"] { background: var(--og-danger); }
-  .og-ride[data-layout="next"] .og-ride__speeds .og-ride__limit { height: 56px; margin: 0; box-shadow: none; }
   .og-ride[data-layout="next"] .og-ride__rail { gap: 0; border-radius: var(--og-radius-card); background: var(--og-surface); box-shadow: var(--og-shadow-float); }
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-button { border-radius: var(--og-radius-card); background: transparent; box-shadow: none; }
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-extra ~ * + * { border-top: 1px solid var(--og-line); border-top-left-radius: 0; border-top-right-radius: 0; }
@@ -75,3 +69,5 @@
   .og-ride[data-layout="next"] .og-ride__sheet .og-ride__recording { display: contents; }
   .og-ride[data-layout="next"] .og-ride__sheet .og-ride__stats { order: -1; padding: var(--og-space-3); border-radius: var(--og-radius-control); background: var(--og-surface-2); font-variant-numeric: tabular-nums; }
 }
+/* End can be swiped up and away; the swipe is the button's, not the page's. */
+.og-ride[data-layout="next"] [data-testid="ride-end"] { touch-action: none; }

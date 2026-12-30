@@ -22,8 +22,8 @@ const ASK_EVERY_MS = 5 * 60_000;
 /** After an answer that never came. */
 const AGAIN_MS = 60_000;
 const CLOCK_MS = 30_000;
-/** Calm weather is worth a glance, not a place on the map for the whole ride. */
-const FAIR_SHOWN_MS = 30_000;
+/** Worth a glance, not a place on the map for the whole ride (owner, 2026-12-30). */
+const SHOWN_MS = 30_000;
 
 export interface RideAheadInput {
   /** Off when no ride is on. */
@@ -99,15 +99,16 @@ export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingS
   return { facts, wetNow: on && isWetNow(report, nowMs) };
 }
 
-export function RideAheadLine({ facts }: { readonly facts: readonly AheadFact[] }) {
-  const fair = facts.length > 0 && facts.every(({ kind }) => kind === "fair");
-  const [seen, setSeen] = useState(false);
+/** The line leaves after a glance and comes back when there is news: another kind of trouble, not another count. */
+export function RideAheadLine({ facts, covered = false }: { readonly facts: readonly AheadFact[]; readonly covered?: boolean }) {
+  const news = facts.map((fact) => `${newsOf(fact)}/${fact.tone}`).join();
+  const [seen, setSeen] = useState<string | null>(null);
   useEffect(() => {
-    if (!fair) return;
-    const timer = setTimeout(() => setSeen(true), FAIR_SHOWN_MS);
-    return () => { clearTimeout(timer); setSeen(false); };
-  }, [fair]);
-  if (facts.length === 0 || (fair && seen)) return null;
+    if (news === "") return;
+    const timer = setTimeout(() => setSeen(news), SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [news]);
+  if (covered || facts.length === 0 || seen === news) return null;
   return (
     <p className="og-ride-ahead" data-testid="ride-ahead" data-tone={facts[0]!.tone}>
       {facts.map(({ kind, text, tone }) => <span key={kind} data-kind={kind} data-tone={tone}>{text}</span>)}
