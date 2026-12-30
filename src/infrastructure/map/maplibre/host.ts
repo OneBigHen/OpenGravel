@@ -2547,9 +2547,11 @@ export async function createMapLibreHost(
         if (map.getSource(ROAD_DETAIL_SOURCE_ID) === undefined) map.addSource(ROAD_DETAIL_SOURCE_ID, roadDetailSourceSpec(`${window.location.origin}/api/map-tiles/roads/${detailBuild}/{z}/{x}/{y}`));
         drawDetailImages(map);
         // Over the map's own roads, under its names and everything that stands.
-        // Lights and stop signs go over the trees and the ride line, or a junction hides its own light.
-        const onTop = map.getLayer(MAP_LAYER_IDS.routeArrow) !== undefined ? MAP_LAYER_IDS.routeArrow : undefined;
-        for (const spec of roadDetailLayerSpecs(basemapLook, hour)) map.addLayer(spec as unknown as MapLibreLayerSpec, spec["type"] === "symbol" && spec["source-layer"] === "control" ? onTop : belowOverlay(map, standingAnchor(styleLayers)));
+        // Lights and stop signs go over the trees, the ride line and the arrows along it: placed
+        // below the arrows' name gaps, the lights on the rider's own road are the ones dropped.
+        const layerIds = (map.getStyle?.()?.layers ?? []).map((layer) => layer.id);
+        const overArrows = layerIds.includes(MAP_LAYER_IDS.routeArrow) ? layerIds[layerIds.indexOf(MAP_LAYER_IDS.routeArrow) + 1] : undefined;
+        for (const spec of roadDetailLayerSpecs(basemapLook, hour)) map.addLayer(spec as unknown as MapLibreLayerSpec, spec["type"] === "symbol" && spec["source-layer"] === "control" ? overArrows : belowOverlay(map, standingAnchor(styleLayers)));
       }
       if (map.getLayer(BUILDING_EXTRUSION_LAYER_ID) === undefined) {
         const insertion = buildingInsertion(styleLayers);
