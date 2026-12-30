@@ -2102,6 +2102,11 @@ export function RideFocus({
               <span className="og-ride__sheet-row-hint">Where am I, call 911</span>
             </button>
           </div>
+          {sheetHeld ? null : (
+            <button type="button" className="og-ride__sheet-close" data-testid="ride-menu-close" aria-label="Close the menu" onClick={dismissSheet}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          )}
           </div>
         )}
         {terminal !== null ? null : <RoadBlockedMenuRow state={roadBlocked} onOpened={(): void => setSheetOpen(false)} />}
@@ -2276,7 +2281,7 @@ export function RideFocus({
             needs the rider stays. */}
         {recording === null || (recapShown && recording.saveWarningText === null) ? null : (
           <section className="og-ride__recording" aria-label="Recording summary" data-testid="recording-hud">
-            {recapShown ? null : <><div>
+            {recapShown ? null : <div className="og-ride__stats"><div>
               <span>Moving</span>
               <strong data-testid="recording-timer">{recording.movingTimeText}</strong>
             </div>
@@ -2292,7 +2297,7 @@ export function RideFocus({
               <span>Average</span>
               <strong data-testid="recording-average-speed">{recording.averageSpeedText}</strong>
             </div>
-            <p data-testid="recording-elapsed">{recording.elapsedTimeText} total</p></>}
+            <p data-testid="recording-elapsed">{recording.elapsedTimeText} total</p></div>}
             {terminal === null ? <button type="button" className="og-ride__action" data-testid="breadcrumb-back-to-start" disabled={backtrackBusy || recordedLine.length < 2 || navigation?.activity === "paused"} onClick={() => { if (navigation?.activity === "guided" && !leavingRide) { setLeavingRide(true); return; } setLeavingRide(false); void store.getState().backToStart(); }}>{backtrackBusy ? "Preparing return…" : leavingRide ? "Leave this ride and go back" : "Back the way I came"}</button> : null}
             {recording.waitingForFix && terminal === null ? <p role="status">Waiting for the first GPS fix.</p> : null}
             {recording.saveWarningText === null ? null : (

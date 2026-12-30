@@ -19,14 +19,39 @@
 
 /* One Resume stands out: the card's. The menu's is a row like the others. */
 .og-ride[data-layout="next"] [data-testid="ride-resume"] { background: transparent; color: var(--og-ink); }
-/* The menu's actions are tiles a glove can hit, two across. An odd one out, and what ends the ride, take the row. */
-.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] { display: grid; grid-template-columns: 1fr 1fr; gap: var(--og-space-2); overflow: visible; background: none; }
-.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row { flex-direction: column; justify-content: center; align-items: flex-start; gap: var(--og-space-1); min-height: 80px; border: 0; border-radius: var(--og-radius-card); background: var(--og-glass-well); }
+/* The menu's actions: one list, a 60 px row each, its picture at the left where the eye runs down. */
+.og-ride__sheet .og-ride__menu-group :is(.og-ride__sheet-row, .og-ride__switch-row), .og-ride__sheet [data-testid="breadcrumb-back-to-start"] { position: relative; min-height: 60px; padding-left: 52px; text-align: left; }
+.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row { flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; }
 .og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row > span { margin: 0; text-align: left; line-height: 1.2; }
 .og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row > .og-ride__sheet-row-label, .og-ride__sheet [data-testid="ride-menu-road-blocked"] .og-ride__sheet-row-label { font-size: var(--og-text-headline); font-weight: 800; }
-.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row--danger { background: color-mix(in srgb, var(--og-danger) 12%, transparent); }
-.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > :is([data-testid="ride-stop"], :nth-last-child(2):nth-child(odd)) { grid-column: 1 / -1; min-height: 64px; }
-.og-ride__sheet [data-testid="ride-menu-road-blocked"] .og-ride__sheet-row { min-height: 64px; }
+.og-ride__sheet .og-ride__menu-group:is([data-testid="ride-menu-road-blocked"], [data-testid="ride-menu-emergency"]) .og-ride__sheet-row { flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; }
+.og-ride__sheet .og-ride__menu-group:is([data-testid="ride-menu-road-blocked"], [data-testid="ride-menu-emergency"]) .og-ride__sheet-row-hint { margin: 0; text-align: left; }
+.og-ride__sheet [data-testid="breadcrumb-back-to-start"] { justify-content: flex-start; }
+.og-ride__sheet [data-testid="ride-emergency"]::before,
+.og-ride__sheet [data-testid="ride-menu-road-blocked-row"]::before,
+.og-ride__sheet [data-testid="ride-pause"]::before,
+.og-ride__sheet [data-testid="ride-resume"]::before,
+.og-ride__sheet [data-testid="ride-skip-stop"]::before,
+.og-ride__sheet [data-testid="ride-retry-location"]::before,
+.og-ride__sheet [data-testid="continue-free-ride"]::before,
+.og-ride__sheet [data-testid="ride-recording-toggle"]::before,
+.og-ride__sheet [data-testid="ride-stop"]::before,
+.og-ride__sheet [data-testid="breadcrumb-back-to-start"]::before { content: ""; position: absolute; top: 50%; left: var(--og-space-4); width: 24px; height: 24px; transform: translateY(-50%); background: currentColor; -webkit-mask: var(--og-row-icon) center / contain no-repeat; mask: var(--og-row-icon) center / contain no-repeat; }
+.og-ride__sheet [data-testid="ride-emergency"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 3 20h18L12 4Zm0 6v4m0 3h.01'/%3E%3C/svg%3E"); }
+.og-ride__sheet [data-testid="ride-menu-road-blocked-row"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h18v7H3zM6 15v5M18 15v5M8 8l-4 6M14 8l-5 7M19 8l-5 7'/%3E%3C/svg%3E"); }
+.og-ride__sheet [data-testid="ride-pause"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 5v14M16 5v14'/%3E%3C/svg%3E"); }
+.og-ride__sheet [data-testid="ride-resume"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 5l12 7-12 7Z'/%3E%3C/svg%3E"); }
+.og-ride__sheet [data-testid="ride-skip-stop"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5l9 7-9 7ZM19 5v14'/%3E%3C/svg%3E"); }
+.og-ride__sheet [data-testid="ride-retry-location"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='6'/%3E%3Cpath d='M12 2v4M12 18v4M2 12h4M18 12h4'/%3E%3C/svg%3E"); }
+.og-ride__sheet [data-testid="continue-free-ride"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 15l-2 2a4 4 0 0 1-6-6M15 9l2-2a4 4 0 0 1 6 6M4 4l16 16'/%3E%3C/svg%3E"); }
+.og-ride__sheet [data-testid="ride-recording-toggle"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Ccircle cx='12' cy='12' r='3' fill='black'/%3E%3C/svg%3E"); }
+.og-ride__sheet [data-testid="ride-stop"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 21V4h12l-3 4 3 4H6'/%3E%3C/svg%3E"); }
+.og-ride__sheet [data-testid="breadcrumb-back-to-start"] { --og-row-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9H4V4M4 9c3-4 8-5 12-2s5 9 0 13'/%3E%3C/svg%3E"); }
+.og-ride__sheet-pin { display: flex; align-items: stretch; gap: var(--og-space-2); }
+.og-ride__sheet-pin > .og-ride__menu-group { flex: 1; min-width: 0; }
+.og-ride__sheet-close { display: grid; place-items: center; flex: none; width: var(--og-touch-ride); border: 0; border-radius: var(--og-radius-card); background: var(--og-surface-2); color: var(--og-ink); cursor: pointer; }
+.og-ride__sheet-close svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.og-ride__recording .og-ride__stats { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--og-space-2); }
 
 /* An upright phone: the speed stands on the bar it belongs to, and the map's buttons are one stack. */
 @media (max-width: 760px) and (min-height: 501px) {
@@ -39,4 +64,14 @@
   .og-ride[data-layout="next"] .og-ride__rail { gap: 0; border-radius: var(--og-radius-card); background: var(--og-surface); box-shadow: var(--og-shadow-float); }
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-button { border-radius: var(--og-radius-card); background: transparent; box-shadow: none; }
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-extra ~ * + * { border-top: 1px solid var(--og-line); border-top-left-radius: 0; border-top-right-radius: 0; }
+}
+/* An upright phone: the menu is a drawer from the right, under the turn sign, its numbers first. */
+@media (max-width: 760px) and (min-height: 501px) {
+  .og-ride[data-layout="next"] .og-ride__sheet:not(:has(.og-ride__terminal, .og-ride__confirm), [data-finding]) { top: calc(var(--og-ride-top-h, 120px) + var(--og-space-2)); right: 0; left: auto; bottom: calc(max(var(--og-ride-gap), var(--og-safe-bottom)) + var(--og-ride-strip-live-h)); width: min(356px, calc(100% - var(--og-space-4))); max-height: none; border-radius: var(--og-radius-card) 0 0 var(--og-radius-card); border-right: 0; }
+  .og-ride[data-layout="next"] .og-ride__sheet:not(:has(.og-ride__terminal))::before { display: none; }
+  .og-ride[data-layout="next"] .og-ride__sheet-pin { order: -2; }
+  /* The drawer leaves a narrow strip of map: the map's own two buttons stand one above the other in it. */
+  .og-ride[data-layout="next"][data-sheet="open"] .og-layers { top: calc(var(--og-ride-top-h, 100px) + var(--og-space-2) * 2 + var(--og-touch-ride)); left: max(var(--og-ride-gap), var(--og-safe-left)); }
+  .og-ride[data-layout="next"] .og-ride__sheet .og-ride__recording { display: contents; }
+  .og-ride[data-layout="next"] .og-ride__sheet .og-ride__stats { order: -1; padding: var(--og-space-3); border-radius: var(--og-radius-control); background: var(--og-surface-2); font-variant-numeric: tabular-nums; }
 }
