@@ -1,3 +1,6 @@
+import { useMemo } from "react";
+import type { Coordinate } from "@/domain/ride/types";
+import { rideShape } from "@/ui/next/ride-shape";
 import type { KeptVerdict } from "@/application/planner/keep-stretch";
 import { shortFit, type HomeFit } from "@/application/planner/home-by";
 import type { RouteCardVm } from "@/application/planner/planner-view-model";
@@ -76,13 +79,16 @@ function RoadStrip({ card }: { readonly card: RouteCardVm }) {
 }
 
 /** One ride in the row: which line it is, how long, and how much of what was asked for. The rides stand side by side to be compared. */
-export function RideCard({ card, letter, fact, best, fit, kept, words, warning, chosen, onChoose }: {
+export function RideCard({ card, outline, letter, fact, best, alike, fit, kept, words, warning, chosen, onChoose }: {
   readonly card: RouteCardVm;
+  readonly outline: readonly Coordinate[] | undefined;
   /** Absent when there is only the one ride. */
   readonly letter: string | null;
   readonly fact: AskedFact;
   /** It has the most of what was asked for. */
   readonly best: boolean;
+  /** Every ride here is pavement, so saying it on each card tells the rider nothing. */
+  readonly alike: boolean;
   /** How it stands against the time to be back; `null` when there is none, or it is not known. */
   readonly fit: HomeFit | null;
   /** How it stands to the road the rider keeps; `null` when every ride here keeps it, or there is none. */
@@ -92,6 +98,7 @@ export function RideCard({ card, letter, fact, best, fit, kept, words, warning, 
   readonly chosen: boolean;
   readonly onChoose: () => void;
 }) {
+  const path = useMemo(() => outline && rideShape(outline, undefined)[0]?.path, [outline]);
   const time = clockLength(card.durationSeconds ?? 0);
   const surface = surfaceLine(card);
   const unknown = unknownMilesWords(card.surfaceMeters);
@@ -106,11 +113,14 @@ export function RideCard({ card, letter, fact, best, fit, kept, words, warning, 
       aria-pressed={chosen} aria-label={label} onClick={onChoose}>
       <span className="og-next__nums">
         <span>{letter === null ? null : <i>{letter}</i>}<b>{card.durationSeconds === undefined ? card.durationLabel : time.value}</b> {time.unit}</span>
+        {letter === null || fact.unit === "mi" || card.distanceMeters === undefined ? null : <span>{milesWords(card.distanceMeters)} mi</span>}
         {spare === null ? null : <span data-tone={fit!.verdict === "fits" ? "fits" : "warn"}>{shortFit(fit!)}</span>}
-        <span data-best={best || undefined}>{fact.value === null ? fact.unit : <>{fact.value} {fact.unit.startsWith("mi ") ? <><span className="og-next__mi">mi </span>{fact.unit.slice(3)}</> : fact.unit}</>}</span>
+        {alike ? null : <span data-best={best || undefined}>{fact.value === null ? fact.unit : <>{fact.value} {fact.unit.startsWith("mi ") ? <><span className="og-next__mi">mi </span>{fact.unit.slice(3)}</> : fact.unit}</>}</span>}
+        {letter === null || words.trait === "" ? null : <span className="og-next__trait">{words.trait}</span>}
         {unknown === null || /bends/.test(fact.unit) ? null : <small>{unknown} <span className="og-next__mi">mi </span>unknown</small>}
         {kept === null ? null : <small data-kept={kept} data-testid="next-card-kept">{KEPT_SHORT[kept]}</small>}
       </span>
+      {path ? <svg className="og-next__shape" viewBox="0 0 100 100" aria-hidden="true"><path d={path} /></svg> : null}
       <RoadStrip card={card} />
     </button>
   );

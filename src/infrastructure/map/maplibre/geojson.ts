@@ -113,7 +113,7 @@ export function routeFeatureCollection(asked: MapScene): GeoJsonFeatureCollectio
         tint: route.tint ?? 0,
         ...(scene.comparing === true && route.state === "alternative" ? { compare: true } : {}),
         ...(scene.quietChoices === true && route.state === "alternative" ? { quiet: true } : {}),
-        ...(scene.showcase === true && route.state === "overview" ? { showcase: true } : {}),
+        ...(scene.showcase === true && route.state === "overview" ? { showcase: true, named: route.label !== undefined } : {}),
         selected: isSelected(scene.selectedObject, { kind: "route", routeId: route.id }),
         ...(surface === null ? {} : { surface }),
       },

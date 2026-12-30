@@ -225,9 +225,14 @@ test.describe("the redesigned home", () => {
   test("the first map has rides on it, and a tap on one opens its page", async ({ page }) => {
     const id = "sample-ridge-loop";
     const line = Array.from({ length: 21 }, (_, step) => ({ lon: -76.4 + step * 0.05, lat: 40.8 }));
-    await page.route("**/api/route-library/opening", (route) => route.fulfill({ json: { rides: [{ id, gravel: true, line: encodeLine(line) }] } }));
+    await page.route("**/api/route-library/opening", (route) => route.fulfill({ json: { rides: [{ id, gravel: true, line: encodeLine(line) }, { id: "road", gravel: false, line: encodeLine(line.map(p => ({ ...p, lat: 41.2 }))) }] } }));
     await page.goto("/");
-    await expect(page.getByTestId("next-empty")).toContainText("a ready-made ride on the map: road or gravel");
+    const group = page.getByRole("group", { name: "Rides on the map" });
+    await expect(group.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("next-empty")).toContainText("2 rides to explore");
+    await group.getByRole("button", { name: "Gravel" }).click();
+    await expect(page.getByTestId("next-empty")).toContainText("1 ride to explore");
+    await expect(group.getByRole("button", { name: "Gravel" })).toHaveAttribute("aria-pressed", "true");
     await clickMapAtCoordinate(page, line[10]!);
     await expect(page).toHaveURL(new RegExp(`/explore/${id}$`));
   });

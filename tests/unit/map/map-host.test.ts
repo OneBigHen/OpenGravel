@@ -811,7 +811,7 @@ describe("the cartography table", () => {
     expect(overview?.paint?.["line-color"]).toEqual(["case", showcase,
       ["case", ["==", ["get", "tint"], 1], DEFAULT_MAP_PALETTE.trailBrown, DEFAULT_MAP_PALETTE.routePlum], DEFAULT_MAP_PALETTE.routeAlt]);
     expect(lineWidthAtLeast(overview?.paint?.["line-width"])).toBeLessThan(lineWidthAtLeast(alternative?.paint?.["line-width"]));
-    expect(overview?.paint?.["line-opacity"]).toEqual(["case", showcase, 0.95, 0.6]);
+    expect(overview?.paint?.["line-opacity"]).toEqual(["case", showcase, ["case", ["==", ["get", "named"], true], 1, 0.7], 0.6]);
     // There is no overview casing: only the thin line is drawn.
     expect([...byId.values()].filter((layer) => layer.filter !== undefined && JSON.stringify(layer.filter).includes("overview"))).toHaveLength(1);
   });

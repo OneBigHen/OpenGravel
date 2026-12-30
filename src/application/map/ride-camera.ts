@@ -214,12 +214,37 @@ export function roadAhead(line: readonly Coordinate[], alongMeters: number | nul
   };
 }
 
+/** At walking speed GPS course is noisy. At a light, keep looking at
+ * the junction until we actually turn. At crossings use the matched pass. */
+function slowBearing(input: RideCameraInput): number | null {
+  const { routeLine, alongMeters, maneuverMeters, previousBearing } = input;
+  const nearTurn = maneuverMeters !== null && maneuverMeters <= ROUTE_LOOKAHEAD_METERS;
+  if (alongMeters != null && Number.isFinite(alongMeters) && routeLine.length >= 2) {
+    const chain = chainOf(routeLine);
+    const here = spotAlong(routeLine, chain, alongMeters);
+    const reach = Math.min(ROUTE_LOOKAHEAD_METERS, maneuverMeters ?? Infinity);
+    const ahead = spotAlong(routeLine, chain, alongMeters + Math.max(0, reach));
+    if (haversine(here, ahead) >= 1) {
+      const incoming = bearingBetween(here, ahead);
+      // Ignore small changes at the light, but follow a new leg between
+      // closely spaced turns even before GPS course becomes reliable.
+      if (nearTurn && previousBearing !== null && Math.abs(signed(incoming - previousBearing)) < 15) return previousBearing;
+      return incoming;
+    }
+    if (nearTurn && previousBearing !== null) return previousBearing;
+    const behind = spotAlong(routeLine, chain, alongMeters - 15);
+    if (haversine(behind, here) >= 1) return bearingBetween(behind, here);
+  }
+  if (nearTurn && previousBearing !== null) return previousBearing;
+  return routeBearingAt(routeLine, input.position) ?? previousBearing;
+}
+
 export function rideCameraFor(input: RideCameraInput): RideCamera {
   const speed = input.speedMps !== null && Number.isFinite(input.speedMps) ? Math.max(0, input.speedMps) : 0;
   const course = speed >= COURSE_MIN_SPEED_MPS && input.headingDegrees !== null && Number.isFinite(input.headingDegrees)
     ? ((input.headingDegrees % 360) + 360) % 360
     : null;
-  const bearing = course ?? routeBearingAt(input.routeLine, input.position) ?? input.previousBearing;
+  const bearing = course ?? slowBearing(input);
   const nearing = input.maneuverMeters === null ? 0 : 1 - smooth(TURN_NEAR_METERS, Math.max(TURN_FAR_METERS, speed * TURN_FAR_SECONDS), input.maneuverMeters);
   const settling = input.previousApproach == null ? 0 : input.previousApproach.approach - Math.max(0, input.previousApproach.seconds) * SETTLE_PER_SECOND;
   const approach = Math.min(1, Math.max(nearing, settling, 0));

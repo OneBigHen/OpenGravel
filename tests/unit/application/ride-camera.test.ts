@@ -136,3 +136,14 @@ describe("ride camera (DV-10)", () => {
     expect(Math.round(seconds(5))).toBe(73);
   });
 });
+
+it("holds the incoming heading at a stop before a turn and follows the matched pass of a crossing", () => {
+  const origin = { lon: 0, lat: 0 };
+  const north = { lon: 0, lat: 0.001 };
+  const east = { lon: 0.001, lat: 0.001 };
+  const input = { position: { lon: 0, lat: 0.00098 }, headingDegrees: 255, speedMps: 0, routeLine: [origin, north, east], alongMeters: 109, maneuverMeters: 2, previousBearing: 3 };
+  expect(rideCameraFor(input).bearing).toBe(3);
+  expect(rideCameraFor({ ...input, position: north, alongMeters: 113, maneuverMeters: 25 }).bearing).toBeCloseTo(90, 0);
+  expect(rideCameraFor({ ...input, previousBearing: null }).bearing).toBeCloseTo(0, 0);
+  expect(rideCameraFor({ ...input, routeLine: [origin, north, east, north, { lon: -0.001, lat: 0.001 }], position: north, alongMeters: 334, maneuverMeters: null }).bearing).toBeCloseTo(270, 0);
+});
