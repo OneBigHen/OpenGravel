@@ -120,7 +120,11 @@ test.describe("the rider's own roads", () => {
     await star.click();
     await expect(star).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("next-road-told")).toContainText("River Rd saved");
-    await page.keyboard.press("Escape");
+    // Where to? stands in the top bar, which comes back with the sheet down: a tap or two on the handle.
+    await expect(async () => {
+      if (await page.getByTestId("next-planner").getAttribute("data-sheet") !== "low") await page.getByTestId("next-grip").click();
+      await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "low", { timeout: 500 });
+    }).toPass({ timeout: 10_000 });
     await page.getByTestId("next-where-open").click();
     const saved = page.getByTestId("next-saved-roads").getByRole("button", { name: /^Find loops along River Rd/ });
     await expect(saved).toBeVisible();

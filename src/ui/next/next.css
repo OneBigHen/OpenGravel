@@ -185,7 +185,7 @@ body:has(.og-map-point-menu, .og-layers__panel, .og-place-search__panel:not([hid
   .og-next--home .og-next__top .og-next__tools .og-next__icon { width: 22px; height: 22px; }
   /* At rest the three rides are a row to switch between; pulled up, each shows its whole comparison. */
   .og-next--home[data-sheet="low"] .og-next__pager .og-next__card:has(.og-next__shape) { min-height: 44px; padding: 0 var(--og-space-2); align-content: center; justify-items: center; }
-  .og-next--home[data-sheet="low"] .og-next__pager .og-next__card .og-next__nums > :not(:first-child, [data-tone], [data-kept]), .og-next--home[data-sheet="low"] .og-next__pager :is(.og-next__shape, .og-next__strip), .og-next--home[data-sheet="low"] .og-next__pager[data-testid="next-rides"] > :only-child { display: none; }
+  .og-next--home[data-sheet="low"] .og-next__pager .og-next__card .og-next__nums > :not(:first-child, [data-tone], [data-kept]), .og-next--home[data-sheet="low"] .og-next__pager :is(.og-next__shape, .og-next__strip) { display: none; }
   .og-next--home[data-sheet="low"] .og-next__pager .og-next__card .og-next__nums { align-self: center; }
   /* At rest every line of the sheet is map given up: the note is a plain line, the chips sit close. */
   .og-next--home[data-sheet="low"] .og-next__none { min-height: 0; margin-top: var(--og-space-1); padding: 0; background: none; }

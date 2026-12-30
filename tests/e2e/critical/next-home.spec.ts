@@ -730,8 +730,8 @@ test.describe("the redesigned home", () => {
     if (await page.getByTestId("next-planner").getAttribute("data-sheet") === "low") await page.getByTestId("next-grip").click();
     await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "mid");
     await expect.poll(async () => {
-      const [note, to] = await Promise.all([page.getByTestId("next-resume").boundingBox(), page.getByTestId("next-where-open").boundingBox()]);
-      return to!.y - (note!.y + note!.height);
+      const [note, find] = await Promise.all([page.getByTestId("next-resume").boundingBox(), page.getByTestId("next-find").boundingBox()]);
+      return find!.y - (note!.y + note!.height);
     }).toBeGreaterThanOrEqual(0);
     await page.getByTestId("next-resume").click();
     await expect(page.getByTestId("ride-focus")).toBeVisible();
