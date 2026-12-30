@@ -28,6 +28,16 @@ describe("ride set words", () => {
     expect(rideSetWords(rides, true).map((ride) => ride.name)).toEqual(["Pine Hill Rd loop", "Fritz Valley Rd loop", "West loop"]);
   });
 
+  it("passes over a street name half the towns have", () => {
+    const main = entry("m", { curvyMi: 4, unpavedMi: 0, addedMinutes: 0, roads: [step("Main Street", 9), step("Fritz Valley Road", 4)] });
+    expect(rideSetWords([main], true)[0]!.name).toBe("Fritz Valley Rd loop");
+    expect(rideSetWords([entry("n", { curvyMi: 4, unpavedMi: 0, addedMinutes: 0, roads: [step("East Main Street", 9)] })], true)[0]!.name).toBe("East Main St loop");
+  });
+
+  it("says on each card the one thing that sets the ride apart", () => {
+    expect(rideSetWords(rides, true).map((ride) => ride.trait)).toEqual(["Most bends", "Most gravel", "Home soonest"]);
+  });
+
   it("says one measured reason per ride", () => {
     expect(rideSetWords(rides, true).map((ride) => ride.reason)).toEqual(["Heads north · most bends", "Heads east · most gravel", "Heads west · home soonest"]);
   });

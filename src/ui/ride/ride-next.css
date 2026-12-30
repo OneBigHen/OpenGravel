@@ -16,3 +16,11 @@
 
 /* One Resume stands out: the card's. The menu's is a row like the others. */
 .og-ride[data-layout="next"] [data-testid="ride-resume"] { background: transparent; color: var(--og-ink); }
+/* The menu's actions are tiles a glove can hit, two across. An odd one out, and what ends the ride, take the row. */
+.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] { display: grid; grid-template-columns: 1fr 1fr; gap: var(--og-space-2); overflow: visible; background: none; }
+.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row { flex-direction: column; justify-content: center; align-items: flex-start; gap: var(--og-space-1); min-height: 80px; border: 0; border-radius: var(--og-radius-card); background: var(--og-glass-well); }
+.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row > span { margin: 0; text-align: left; line-height: 1.2; }
+.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row > .og-ride__sheet-row-label, .og-ride__sheet [data-testid="ride-menu-road-blocked"] .og-ride__sheet-row-label { font-size: var(--og-text-headline); font-weight: 800; }
+.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row--danger { background: color-mix(in srgb, var(--og-danger) 12%, transparent); }
+.og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > :is([data-testid="ride-stop"], :nth-last-child(2):nth-child(odd)) { grid-column: 1 / -1; min-height: 64px; }
+.og-ride__sheet [data-testid="ride-menu-road-blocked"] .og-ride__sheet-row { min-height: 64px; }

@@ -45,7 +45,14 @@ export interface RideSetWords {
   /** "Via River Rd", when the name is the place the ride goes to. */
   readonly via: string | null;
   readonly reason: string;
+  /** The one thing that sets this ride apart, short enough for its card: "Most bends", "12 mi bends". */
+  readonly trait: string;
 }
+
+/** Half the towns in the country have one, so it says nothing about where a ride goes. */
+const COMMON_STREET = /^((north|south|east|west|[nsew]\.?) )?(main|church|mill|market|broad|front|center|centre|high|park|state|water|school)( (street|road|avenue|st|rd|ave))?$/i;
+/** How far down a ride's longest roads a telling name is looked for. */
+const NAMING_ROADS = 4;
 
 /** The name a ride is saved and shared under: "New Hope via River Rd". */
 export function fullName(words: RideSetWords | undefined): string {
@@ -105,7 +112,8 @@ export function rideSetWords(rides: readonly RideSetEntry[], loop: boolean, titl
     const heading = loop ? headsToward(ride.line) : null;
     const own = roads[index] ?? [];
     const fallback = heading === null ? (loop ? `Loop ${index + 1}` : rides.length === 1 ? "Your route" : `Way ${index + 1}`) : `${capital(heading)} loop`;
-    const road = own.find((name) => !beside.has(name) && !used.has(name)) ?? own.find((name) => !used.has(name));
+    const telling = own.slice(0, NAMING_ROADS).filter((name) => !COMMON_STREET.test(name));
+    const road = telling.find((name) => !beside.has(name) && !used.has(name)) ?? own.find((name) => !beside.has(name) && !used.has(name)) ?? own.find((name) => !used.has(name));
     const named = index === 0 ? title?.trim() || null : null;
     const name = named !== null ? named : asked !== null ? [asked, ...(road === undefined ? [] : [road])].map(shortRoad).join(" and ") : road === undefined ? fallback : loop ? `${shortRoad(road)} loop` : `Via ${shortRoad(road)}`;
     if (road !== undefined && named === null) used.add(road);
@@ -116,7 +124,7 @@ export function rideSetWords(rides: readonly RideSetEntry[], loop: boolean, titl
       heading === null ? null : `Heads ${heading}`,
       word ?? (bends !== null && bends > 0 ? `${bends} mi of bends` : null),
     ].filter((part): part is string => part !== null);
-    return { name: place ?? name, via: place === null || road === undefined ? null : name, reason: capital(parts.join(" · ")) };
+    return { name: place ?? name, via: place === null || road === undefined ? null : name, reason: capital(parts.join(" · ")), trait: capital(word ?? (bends !== null && bends > 0 ? `${bends} mi bends` : heading ?? "")) };
   });
 }
 

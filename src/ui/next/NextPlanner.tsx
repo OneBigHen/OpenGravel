@@ -209,6 +209,7 @@ export function NextPlanner({
   const taste = tasteOf(document.intent);
   const facts = useMemo(() => rides.map(({ card }) => askedFact(card, taste, loop)), [rides, taste, loop]);
   const best = bestOf(facts);
+  const alike = facts.length > 1 && facts.every(({ value, amount }) => value === null && amount === 0);
   // While more may come the first ride is already A, so it never changes its look when they do.
   const lettered = rides.length > 1 || planning;
   const none = useMemo(() => (planning ? null : noGravel(rides.map(({ card }) => card), taste, loop)), [planning, rides, taste, loop]);
@@ -642,9 +643,11 @@ export function NextPlanner({
                   {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
                 </span>
               </button>}
+              {none !== null ? <p className="og-next__none" data-testid="next-no-gravel"><span>{none}</span>
+                {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt", homeBy: null }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}
               <div className="og-next__pager" role="group" aria-label="Rides to choose from" data-testid="next-rides">
                 {rides.map(({ card, line }, index) => (
-                  <RideCard outline={rides.length === 2 ? line : undefined} key={card.routeId} card={card} letter={lettered ? rideLetter(index) : null} fact={facts[index]!} best={index === best} fit={fits[index] ?? null} kept={kept === null || allKeep ? null : verdicts[index]?.verdict ?? null} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
+                  <RideCard outline={rides.length > 1 ? line : undefined} key={card.routeId} card={card} letter={lettered ? rideLetter(index) : null} fact={facts[index]!} best={index === best} alike={alike} fit={fits[index] ?? null} kept={kept === null || allKeep ? null : verdicts[index]?.verdict ?? null} words={words[index]!} warning={warningFor(card.durationSeconds)} chosen={index === chosen}
                     onChoose={() => { if (index !== chosen) select(card.routeId); else if (!wide) step(); }} />
                 ))}
                 {planning && rides.length < MAX_ROUTE_CARDS ? <span className="og-next__card og-next__card--wait" aria-hidden="true">Checking more roads</span> : null}
@@ -683,8 +686,6 @@ export function NextPlanner({
             {findWith ? <button type="button" data-testid="next-with-it" onClick={() => { setLevel("low"); void ask(currentAsk, document.intent.loopHeading); }}>Find more with it</button> : null}
             </>}
           </div>}
-          {none !== null ? <p className="og-next__none" data-testid="next-no-gravel"><span>{none}</span>
-            {more === null ? null : <button type="button" data-testid="next-more-gravel" onClick={() => { setLevel("low"); void ask({ ...currentAsk, minutes: more.minutes, taste: "dirt", homeBy: null }, document.intent.loopHeading); }}>{`${more.minutes / 60} h: ${milesWords(more.unpavedMeters)} mi unpaved`}</button>}</p> : null}
           {rides.length > 0 && (problem !== null || refusal !== null) ? <p className="og-next__problem" role="alert">{problem ?? refusal}</p> : null}
           {trouble ? <button type="button" className="og-next__problem" onClick={onEdit}>This ride could not be saved on this phone. Open it to fix that</button> : null}
           {locateNote === null ? null : <button type="button" className="og-next__problem" role="status" data-testid="next-locate-failure" onClick={() => setLocateSeen(aim?.token ?? 0)}>{locateNote}</button>}

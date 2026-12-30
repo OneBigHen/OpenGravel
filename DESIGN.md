@@ -783,3 +783,5 @@ the primary button.
 ## Open proposals
 
 (none)
+- 2026-12-29 **Rides are told apart at a glance** (owner: "redesign it all", full say on buttons). Each ride card carries the loop's own drawing and one line that sets it apart; "paved" is left off when every ride is paved (unknown miles still show). A common street name (Main, Church) does not name a ride when a more telling road is there. "No mapped gravel" stands above the cards.
+- 2026-12-29 **The ride menu's actions are glove tiles**, two across, End ride on its own row. Calm weather leaves the map after 30 seconds; warnings stay.

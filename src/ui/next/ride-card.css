@@ -10,6 +10,11 @@
 .og-next__nums i { margin-right: 6px; font-style: normal; font-weight: 700; color: var(--og-ink-2); }
 .og-next__card[aria-pressed="true"] .og-next__nums i { color: var(--og-selected-ring); }
 .og-next__nums [data-best] { font-weight: 700; color: var(--og-ink); }
+.og-next__nums .og-next__trait { font-weight: 700; color: var(--og-ink); }
+/* Each ride's own shape, small, beside its time: told apart before a word is read. */
+.og-next .og-next__pager .og-next__card:has(.og-next__shape) { position: relative; grid-template-columns: minmax(0, 1fr); }
+.og-next__pager .og-next__shape { position: absolute; top: 24px; right: 6px; width: 36px; height: 34px; pointer-events: none; }
+.og-next__pager .og-next__shape path { stroke-width: 7; }
 .og-next__pager .og-next__nums { grid-column: 1; flex-direction: column; align-items: start; align-self: start; gap: 2px; }
 .og-next .og-next__pager .og-next__card:has(.og-next__key) { min-height: 44px; padding: 0; }
 .og-next__nums [data-tone="fits"] { color: var(--og-ink); font-weight: 700; }
@@ -60,6 +65,7 @@
 }
 .og-next__pager:has(> :nth-child(3)) .og-next__mi { display: none; }
 @media (max-width: 360px) {
+  .og-next__pager:has(> :nth-child(3)) .og-next__shape { display: none; }
   .og-next--home .og-next__pager .og-next__nums > :nth-child(n + 2) { font-size: var(--og-text-caption); }
 }
 @media (prefers-reduced-motion: reduce) { .og-next .og-next__pager .og-next__card--wait { animation: none; } }

@@ -22,6 +22,8 @@ const ASK_EVERY_MS = 5 * 60_000;
 /** After an answer that never came. */
 const AGAIN_MS = 60_000;
 const CLOCK_MS = 30_000;
+/** Calm weather is worth a glance, not a place on the map for the whole ride. */
+const FAIR_SHOWN_MS = 30_000;
 
 export interface RideAheadInput {
   /** Off when no ride is on. */
@@ -98,7 +100,14 @@ export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingS
 }
 
 export function RideAheadLine({ facts }: { readonly facts: readonly AheadFact[] }) {
-  if (facts.length === 0) return null;
+  const fair = facts.length > 0 && facts.every(({ kind }) => kind === "fair");
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (!fair) return;
+    const timer = setTimeout(() => setSeen(true), FAIR_SHOWN_MS);
+    return () => { clearTimeout(timer); setSeen(false); };
+  }, [fair]);
+  if (facts.length === 0 || (fair && seen)) return null;
   return (
     <p className="og-ride-ahead" data-testid="ride-ahead" data-tone={facts[0]!.tone}>
       {facts.map(({ kind, text, tone }) => <span key={kind} data-kind={kind} data-tone={tone}>{text}</span>)}
