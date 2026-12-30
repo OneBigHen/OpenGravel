@@ -774,7 +774,9 @@ the primary button.
 - 2026-12-28: **The ride camera looks at the road, not at the compass** (with Astra). It reads the next eight seconds of the rider's own line: turns up to 18 degrees toward a bend, steps aside for its exit, comes up over a junction and takes four seconds to go back down. It uses the same distance the turn card shows. On a slope the arrow is brought back to its place instead of sliding under the bottom strip.
 - 2026-12-28: **Woods keep the time of year.** Bare grey-brown crowns and leaf litter in winter, evergreens green, colour in autumn; worked out from date, latitude and height for the Mid-Atlantic only. It never draws snow: a date is not a snow report.
 - 2026-12-28: **One light for the whole ground.** Day chosen after dark is a readable, cool day map, not half night; golden hour is less orange; night valleys are no longer black.
-- 2026-12-28: **Only the stretch being ridden looks like a road to follow.** The rest of the route is a thin muted line close up and the ride's own width again from far out.
+- 2026-12-28: **Only the stretch being ridden looks like a road to follow.** Replaced 2026-12-29.
+- 2026-12-29: **The whole route stays purple and edged, as far as it can be seen.** The part past the next stretch is the same width in a deeper shade: thin and grey it read as the route ending, and identical it hid which way to go at a crossing. The next stretch ends before the line comes back to a place it has been.
+- 2026-12-29: **The road is drawn as it is** (owner, over a Google Maps screenshot: "we need to beat out Google with the detail"). On the ride: the road's real width and lanes, lane paint, turn arrows, marked crossings, traffic lights and stop signs, from OpenStreetMap. Paint only where lanes are recorded (on a minor road, the pavement or the paint too); asphalt only where the surface is; a zebra only where the crossing is recorded as marked. Dusk stays a map you can read, and the sun's orange is only a touch on the buildings.
 
 ## Open proposals
 

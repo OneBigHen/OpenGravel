@@ -253,7 +253,7 @@ function followedRoutes(
   const ahead = split?.ahead ?? routeLine;
   if (!isDrawableLine(ahead)) return [];
   const aheadSurface = surface === undefined || split === null ? surface : cutSurfaceRuns(surface, input.progressFraction ?? 0);
-  const nowShare = NOW_METERS / Math.max(1, lineMeters(ahead));
+  const nowShare = nowMeters(ahead) / Math.max(1, lineMeters(ahead));
   const parts = splitRouteAtProgress(ahead, nowShare);
   const drawn = (geometry: readonly Coordinate[], state: "selected" | "later", runs: readonly RouteSurfaceRunScene[] | undefined): RouteScene => ({
     id: routeId, role: null, tint: RIDE_ROUTE_TINT, geometry, state, ...(runs === undefined ? {} : { surface: runs }),
@@ -267,10 +267,44 @@ function followedRoutes(
   ];
 }
 
-/** How much of the road ahead is "now": more than a riding view shows, and too little to come round and cross itself. */
+/** How much of the road ahead is "now" at the most: more than a riding view shows. */
 export const NOW_METERS = 2_000;
 
 const lineMeters = (line: readonly Coordinate[]): number => line.reduce((sum, point, at) => (at === 0 ? 0 : sum + haversine(line[at - 1]!, point)), 0);
+
+/** A later pass is set apart this far before it gets back, so its way in to a crossing reads as later too. */
+const RETURN_LEAD_METERS = 150;
+/** Ground this close to ground already covered is the same place, once the line has been this long away. */
+const SAME_PLACE_METERS = 20;
+const AWAY_METERS = 150;
+const SAMPLE_METERS = 15;
+const LEAST_NOW_METERS = 100;
+
+/**
+ * How much of the line ahead is ridden before it comes back: to a crossing it has
+ * been through, or along the road it went out on. Without this, both passes of a
+ * junction a short loop goes through twice are drawn as the way on now.
+ */
+export function nowMeters(ahead: readonly Coordinate[]): number {
+  const seen: { readonly at: number; readonly point: Coordinate }[] = [];
+  let travelled = 0;
+  let next = 0;
+  for (let index = 1; index < ahead.length && next <= NOW_METERS + RETURN_LEAD_METERS; index += 1) {
+    const from = ahead[index - 1]!;
+    const to = ahead[index]!;
+    const span = haversine(from, to);
+    for (; next <= travelled + span && next <= NOW_METERS + RETURN_LEAD_METERS; next += SAMPLE_METERS) {
+      const share = span > 0 ? (next - travelled) / span : 0;
+      const point = { lon: from.lon + (to.lon - from.lon) * share, lat: from.lat + (to.lat - from.lat) * share };
+      if (seen.some((past) => next - past.at > AWAY_METERS && haversine(past.point, point) < SAME_PLACE_METERS)) {
+        return Math.min(NOW_METERS, Math.max(LEAST_NOW_METERS, next - RETURN_LEAD_METERS));
+      }
+      seen.push({ at: next, point });
+    }
+    travelled += span;
+  }
+  return NOW_METERS;
+}
 
 /** The band's part before `toShare`, as shares of that part. */
 function firstSurfaceRuns(runs: readonly RouteSurfaceRunScene[], toShare: number): readonly RouteSurfaceRunScene[] | undefined {

@@ -47,11 +47,15 @@ interface TreeMap extends GroundMap {
 
 export interface TreeLook { readonly shade: Rgb; readonly lit: Rgb; readonly sun: readonly [number, number, number]; /** What far crowns fade into. */ readonly air: Rgb; /** How dark a shadow lies. */ readonly shadow: number; /** The day of the year, or `null` for leaves as the photo shows them. */ readonly day: number | null; /** How far out of leaf the woods are, 0 to 1: their shadow goes with the leaves. */ readonly bare: number }
 
+/** What winter does to a crown's colour: red and blue up against the green, which makes a green crown brown. */
+export const BARE_WINTER_INK: Rgb = [1.34, 1.0, 1.32];
+
 const LOOKS: Readonly<Record<"night" | "wet" | SunTone, readonly [Rgb, Rgb, Rgb, number]>> = {
   day: [[0.17, 0.23, 0.14], [0.45, 0.55, 0.35], [0.81, 0.87, 0.89], 0.42],
   unknown: [[0.17, 0.23, 0.14], [0.45, 0.55, 0.35], [0.81, 0.87, 0.89], 0.42],
-  golden: [[0.16, 0.19, 0.17], [0.52, 0.52, 0.35], [0.89, 0.83, 0.75], 0.42],
-  dusk: [[0.13, 0.16, 0.17], [0.31, 0.34, 0.33], [0.6, 0.6, 0.66], 0.36],
+  golden: [[0.16, 0.19, 0.13], [0.52, 0.52, 0.35], [0.89, 0.83, 0.75], 0.42],
+  // Dusk crowns stay a green: out of leaf they are reddened and blued (the winter share below), and a grey one turned purple.
+  dusk: [[0.15, 0.2, 0.13], [0.4, 0.47, 0.32], [0.74, 0.76, 0.78], 0.38],
   night: [[0.03, 0.06, 0.06], [0.12, 0.18, 0.18], [0.17, 0.24, 0.31], 0.28],
   wet: [[0.19, 0.23, 0.17], [0.43, 0.48, 0.35], [0.68, 0.73, 0.75], 0.24],
 };
@@ -122,7 +126,7 @@ void main() {
   v_far = 0.14 * smoothstep(300.0, 820.0, away);
   v_up = up;
   v_light = fract(a_kind.z * 13.0);
-  vec3 year = u_season.x * vec3(1.34, 1.0, 1.32) + u_season.y * vec3(1.09, 1.02, 0.9) + u_season.z * vec3(1.0)
+  vec3 year = u_season.x * vec3(${BARE_WINTER_INK.join(", ")}) + u_season.y * vec3(1.09, 1.02, 0.9) + u_season.z * vec3(1.0)
     + u_season.w * mix(vec3(1.22, 0.93, 0.72), vec3(1.5, 0.74, 0.6), a_kind.z);
   v_tint = mix(a_tint, vec3(1.0), 0.85 * v_bare) * mix(year, vec3(0.94, 0.97, 1.03), mix(keep, 1.0, u_season.z));
 }`;

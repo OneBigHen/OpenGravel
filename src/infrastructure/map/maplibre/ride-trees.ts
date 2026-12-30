@@ -64,7 +64,8 @@ const USUAL: Rgb = [0.96, 1.08, 0.76];
 export function tintOf(colour: Rgb): Rgb {
   const luma = Math.max(12, lumaOf(colour));
   const [red, green, blue] = colour.map((part, at) => (part / luma / USUAL[at]!) ** 0.5) as [number, number, number];
-  const purple = colour[0] > colour[1] * 1.08;
+  // Red over green alone is also every brown field and bare wood: a maple is blue over brown too.
+  const purple = colour[0] > colour[1] * 1.2 && colour[2] > colour[1] * 0.92;
   const bright = Math.min(1.15, Math.max(0.84, (luma / 70) ** 0.3));
   const within = (value: number, least: number, most: number): number => bright * Math.min(most, Math.max(least, value));
   return purple ? [within(red * 1.12, 0.9, 1.35), within(green * 0.82, 0.6, 1), within(blue, 0.8, 1.2)] : [within(red, 0.88, 1.12), within(green, 0.94, 1.06), within(blue, 0.8, 1.02)];
@@ -93,8 +94,9 @@ export function clearOfRoad(tile: TreeTile, trees: readonly Tree[], routes: read
 export function roofOf([red, seen, blue]: Rgb): Rgb {
   const green = Math.min(seen, (red + blue) / 2 + 3);
   const luma = Math.max(1, lumaOf([red, green, blue]));
-  const level = 0.38 + 0.4 * Math.min(1, luma / 200);
-  return [red, green, blue].map((part) => Math.min(1, level * (1 + 0.8 * (part / luma - 1)))) as unknown as Rgb;
+  // Pale and only half as coloured as the photo: a town of saturated brown lids was heavier than the road.
+  const level = 0.54 + 0.34 * Math.min(1, luma / 200);
+  return [red, green, blue].map((part) => Math.min(1, level * (1 + 0.42 * (part / luma - 1)))) as unknown as Rgb;
 }
 
 type Spot = readonly [number, number];

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { middleOf, createRideRoofs } from "@/infrastructure/map/maplibre/ride-roofs";
 import { TREE_ZOOM, clearOfRoad, colourOf, metersPerTile, readTrees, roofOf, tileSpot, tintOf, type Photo } from "@/infrastructure/map/maplibre/ride-trees";
-import { crownShape, eyeOf, heightAt, tileMatrix, treeLook } from "@/infrastructure/map/maplibre/ride-trees-layer";
+import { BARE_WINTER_INK, crownShape, eyeOf, heightAt, tileMatrix, treeLook } from "@/infrastructure/map/maplibre/ride-trees-layer";
 import { groundInOneRun, quietOnRide, standingAnchor } from "@/infrastructure/map/maplibre/ride-scenery";
 
 const tile = { x: 18_511, y: 25_100 };
@@ -43,6 +43,10 @@ describe("trees measured from above", () => {
     const [maple, oak] = [tintOf([95, 60, 62]), tintOf([45, 47, 44])];
     expect(maple[0]).toBeGreaterThan(maple[1] * 1.3);
     expect(Math.abs(oak[0] - oak[1])).toBeLessThan(0.15);
+    // Brown winter ground is red over green as well, and is no maple.
+    const brown = tintOf([120, 100, 82]);
+    expect(brown[0]).toBeLessThanOrEqual(1.15 * 1.12);
+    expect(brown[0] / brown[1]).toBeLessThan(1.2);
   });
 });
 
@@ -92,6 +96,19 @@ describe("how the trees are drawn", () => {
     const matrix = tileMatrix(main, tile);
     expect(matrix[12]).toBeCloseTo(tile.x / 2 ** TREE_ZOOM, 6);
     expect(matrix[13]).toBeCloseTo(tile.y / 2 ** TREE_ZOOM, 6);
+  });
+
+  it("never turns a bare winter wood purple, at any hour of daylight", () => {
+    for (const tone of ["day", "golden", "dusk", "unknown"] as const) {
+      for (const wet of [false, true]) {
+        const look = treeLook("map", tone, wet, 180, 1, 1);
+        for (const ink of [look.lit, look.shade]) {
+          const [red, green, blue] = ink.map((part, at) => part * BARE_WINTER_INK[at]!);
+          // Purple is red and blue both standing over green.
+          expect(red! > green! * 1.05 && blue! > green! * 1.05, `${tone} ${wet ? "wet" : "dry"}`).toBe(false);
+        }
+      }
+    }
   });
 
   it("is duller in the rain by day, and at night the same either way", () => {
