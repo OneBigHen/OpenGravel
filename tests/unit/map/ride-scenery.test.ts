@@ -101,6 +101,7 @@ it("keeps street names readable at a tilt across both styles without flattening 
   const layers = ["road-label", "highway-name-minor", "highway-name-major", "highway_name_other", "road_shield_us", "poi"].map(id => ({ id, type: "symbol" }));
   const layout = rideRoadLayout(layers);
   expect(layout.filter(p => p.property === "text-pitch-alignment" && p.value === "viewport").map(p => p.id)).toEqual(["road-label", "highway-name-minor", "highway-name-major", "highway_name_other"]);
+  expect(layout.filter(p => p.property === "text-max-angle" && p.value === 22)).toHaveLength(4);
   expect(layout.some(p => p.id === "poi" || p.id === "road_shield_us")).toBe(false);
   expect(rideLandPaint(layers, "night", "night").filter(p => p.property === "text-halo-width")).toHaveLength(4);
 });

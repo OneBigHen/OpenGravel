@@ -25,6 +25,8 @@ export const ROUTE_LABEL_IMAGE_IDS = [
 /** The new home's time tags: no dot, the picked ride's filled in its own colour. */
 export const ROUTE_TIME_IMAGE_IDS = { picked: "ogv-route-time-picked", other: "ogv-route-time-other" } as const;
 
+export const OPENING_IMAGE_IDS = { road: "ogv-opening-road", gravel: "ogv-opening-gravel" } as const;
+
 export interface PlaceImageData {
   readonly width: number;
   readonly height: number;
@@ -130,6 +132,14 @@ export function createPlacePillImages(palette: MapPalette): readonly PlacePillIm
     content: [23, 6, 67, 34] as const,
   };
   const timeOptions = { ...options, content: [5, 6, 67, 34] as const };
+  // A coloured edge remains the same width as the label stretches.
+  const opening = (color: Rgb) => {
+    const pill = image(paper);
+    for (let y = 2; y <= 35; y++) {
+      for (let x = 2; x < 11; x++) if (insideRoundRect(x, y)) put(pill.data, x, y, color);
+    }
+    return pill;
+  };
   return [
     { id: PLACE_IMAGE_IDS.live, data: image(liveFill, goldenHour), options },
     { id: PLACE_IMAGE_IDS.soon, data: image(paper), options },
@@ -143,6 +153,8 @@ export function createPlacePillImages(palette: MapPalette): readonly PlacePillIm
       data: image(paper, parseColor(color, [22, 29, 28])),
       options,
     })),
+    { id: OPENING_IMAGE_IDS.gravel, data: opening(parseColor(palette.trailBrown, [119, 99, 83])), options: timeOptions },
+    { id: OPENING_IMAGE_IDS.road, data: opening(parseColor(palette.routePlum, [123, 79, 160])), options: timeOptions },
     { id: ROUTE_TIME_IMAGE_IDS.picked, data: image(parseColor(palette.routePlum, [123, 79, 160])), options: timeOptions },
     { id: ROUTE_TIME_IMAGE_IDS.other, data: image(paper), options: timeOptions },
   ];

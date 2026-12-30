@@ -28,7 +28,7 @@
 import { INFO_SOURCE_ID, infoLayerSpecs } from "./info-layers";
 import { alternativeTintMatch } from "@/application/map/route-colors";
 import { assetUrl } from "@/application/map/asset-path";
-import { ALTERNATIVE_COLORS, PLACE_IMAGE_IDS, ROUTE_LABEL_IMAGE_IDS, ROUTE_TIME_IMAGE_IDS } from "./place-images";
+import { ALTERNATIVE_COLORS, OPENING_IMAGE_IDS, PLACE_IMAGE_IDS, ROUTE_LABEL_IMAGE_IDS, ROUTE_TIME_IMAGE_IDS } from "./place-images";
 
 export { ALTERNATIVE_COLORS };
 import { PUCK_IMAGE_ID } from "./puck-image";
@@ -453,8 +453,9 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         "line-color": ["case", ["==", ["get", "showcase"], true], ["case", ["==", ["get", "tint"], 1], palette.trailBrown, palette.routePlum], palette.routeAlt],
         // Told apart by shape too: gravel is broken, pavement is whole.
         "line-dasharray": ["case", ["all", ["==", ["get", "showcase"], true], ["==", ["get", "tint"], 1]], ["literal", [2.2, 1.6]], ["literal", [1, 0]]],
-        "line-width": 3,
-        "line-opacity": ["case", ["==", ["get", "showcase"], true], 0.95, 0.6],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.5, 9, 3],
+        "line-opacity": ["case", ["==", ["get", "showcase"], true],
+          ["case", equals("named", true), 1, 0.7], 0.6],
       },
     },
     {
@@ -684,7 +685,7 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
         // The chosen ride's tag carries a plum dot, the others a grey one.
         // Where the lines carry no colours of their own, neither do the tags.
         "icon-image": ["case",
-          ["==", ["get", "showcase"], true], ROUTE_TIME_IMAGE_IDS.other,
+          ["==", ["get", "showcase"], true], ["case", ["==", ["get", "tint"], 1], OPENING_IMAGE_IDS.gravel, OPENING_IMAGE_IDS.road],
           ["==", ["get", "quiet"], true], ["case", equals("state", "selected"), ROUTE_TIME_IMAGE_IDS.picked, ROUTE_TIME_IMAGE_IDS.other],
           equals("state", "selected"), ROUTE_LABEL_IMAGE_IDS[0],
           alternativeTintMatch([ROUTE_LABEL_IMAGE_IDS[1], ROUTE_LABEL_IMAGE_IDS[2], ROUTE_LABEL_IMAGE_IDS[3]])],
@@ -697,8 +698,8 @@ export function routeLayers(palette: MapPalette): readonly MapLayerSpec[] {
       paint: {
         "text-color": ["case", ["all", ["==", ["get", "quiet"], true], equals("state", "selected")], palette.paper, palette.ink],
         // Alternatives' names recede a step, as their lines do.
-        "icon-opacity": ["case", equals("state", "selected"), 1, 0.92],
-        "text-opacity": ["case", equals("state", "selected"), 1, 0.82],
+        "icon-opacity": ["case", equals("showcase", true), 1, equals("state", "selected"), 1, 0.92],
+        "text-opacity": ["case", equals("showcase", true), 1, equals("state", "selected"), 1, 0.82],
       },
     },
     {

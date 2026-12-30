@@ -114,6 +114,7 @@ export function rideRoadLayout(layers: readonly HostedStyleLayer[]): readonly La
     if (id === "ogv-route-arrow") return [{ id, property: "symbol-spacing", value: 210 }];
     if (!STREET_NAME.test(id)) return [];
     return [
+      { id, property: "text-max-angle", value: 22 },
       { id, property: "text-pitch-alignment", value: "viewport" },
       { id, property: "text-size", value: ["interpolate", ["linear"], ["zoom"], 12, 12, 15, 14, 17, 16] },
       { id, property: "symbol-spacing", value: 360 },

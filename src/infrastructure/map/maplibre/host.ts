@@ -98,6 +98,7 @@ import type {
 import type { PlaceId } from "@/application/places/types";
 import { RADAR_ATTRIBUTION } from "@/application/map-layers/radar";
 import { meanWindArrowDirectionDeg } from "@/application/map-layers/wind";
+import { layoutOpening } from "./opening-layout";
 import { clampInsetsToViewport, type MapInsets } from "@/application/map/insets";
 import { MAX_MAP_PITCH, type RideCamera } from "@/application/map/ride-camera";
 import { metersPerPixelAt } from "@/application/map/scale";
@@ -2830,6 +2831,18 @@ export async function createMapLibreHost(
     puckFrame = requestAnimationFrame(step);
   }
 
+  function openingData(map: MapLibreMap, scene: MapScene) {
+    const { clientWidth: width, clientHeight: height } = container;
+    const padding = measuredInsets && clampInsetsToViewport(measuredInsets, { width, height });
+    const frame = {
+      left: padding?.left ?? 0, top: padding?.top ?? 0,
+      right: width - (padding?.right ?? 0), bottom: height - (padding?.bottom ?? 0),
+    };
+    return routeFeatureCollection({
+      ...scene, routes: layoutOpening(scene.routes, point => map.project(point), frame, map.getZoom?.() ?? 7),
+    });
+  }
+
   function syncScene(current: HostAttempt, scene: MapScene): void {
     syncRideDeclutter(current, scene.mode === "ride");
     const plan = planSceneSync(current.fingerprints, scene);
@@ -2860,7 +2873,8 @@ export async function createMapLibreHost(
     ];
     for (const [sourceId, changed] of parts) {
       if (!changed) continue;
-      const data = sourceData(sourceId, scene);
+      const data = scene.showcase && sourceId === MAP_SOURCE_IDS.routes
+        ? openingData(current.map, scene) : sourceData(sourceId, scene);
       current.map.getSource(sourceId)?.setData(data);
       if (PLANNING_SOURCES.has(sourceId)) hideWhenEmpty(current.map, overlayLayers(palette), sourceId, data);
     }
@@ -3462,6 +3476,9 @@ export async function createMapLibreHost(
     current.viewportSettled = true;
     publishCamera(current.map);
     publishViewport(current.map);
+    if (current.styleReady && latestScene?.showcase) {
+      current.map.getSource(MAP_SOURCE_IDS.routes)?.setData(openingData(current.map, latestScene));
+    }
     // A long pan changes the sun's angle over the ground now on screen.
     const centre = current.map.getCenter?.();
     if (

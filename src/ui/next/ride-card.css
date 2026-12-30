@@ -3,18 +3,18 @@
 .og-next .og-next__pager .og-next__card { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; min-height: 54px; padding: 7px 7px 8px; border-radius: var(--og-radius-control); }
 .og-next .og-next__pager .og-next__card[aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring); }
 /* The others are a hairline outline on the sheet, not filled blocks: only the picked ride has a fill. */
-.og-next .og-next__pager .og-next__card:not([aria-pressed="true"], .og-next__card--wait) { background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); }
-.og-next .og-next__pager .og-next__card--wait { animation: og-next-wait 1.4s ease-in-out infinite alternate; }
-.og-next .og-next__pager .og-next__card--wait { align-content: center; color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.25; }
+.og-next .og-next__pager .og-next__card:not([aria-pressed="true"], .og-next__card--wait) { --og-outline: var(--og-route-alt); background: transparent; box-shadow: inset 0 0 0 1px var(--og-line-strong); }
+.og-next__pager .og-next__nums b { font-size: var(--og-text-headline); }
+.og-next .og-next__pager .og-next__card--wait { animation: og-next-wait 1.4s ease-in-out infinite alternate; align-content: center; color: var(--og-ink-2); font-size: var(--og-text-meta); line-height: 1.25; }
 .og-next__pager .og-next__nums > :nth-child(n + 2) { letter-spacing: -0.035em; white-space: nowrap; }
 .og-next__nums i { margin-right: 6px; font-style: normal; font-weight: 700; color: var(--og-ink-2); }
 .og-next__card[aria-pressed="true"] .og-next__nums i { color: var(--og-selected-ring); }
 .og-next__nums [data-best] { font-weight: 700; color: var(--og-ink); }
-.og-next__pager .og-next__nums { flex-direction: column; align-items: start; align-self: start; gap: 2px; }
-.og-next__pager .og-next__nums b { font-size: var(--og-text-headline); }
+.og-next__pager .og-next__nums { grid-column: 1; flex-direction: column; align-items: start; align-self: start; gap: 2px; }
+.og-next .og-next__pager .og-next__card:has(.og-next__key) { min-height: 44px; padding: 0; }
 .og-next__nums [data-tone="fits"] { color: var(--og-ink); font-weight: 700; }
 :is(.og-next__nums, .og-next__way) [data-tone="warn"] { color: var(--og-warn); font-weight: 700; }
-.og-next__strip { align-self: end; width: 100%; height: 6px; }
+.og-next__strip { grid-column: 1 / -1; align-self: end; width: 100%; height: 6px; }
 .og-next__strip path { fill: none; stroke: var(--og-surface-paved); stroke-width: 6; vector-effect: non-scaling-stroke; }
 .og-next__strip :is([data-surface="gravel"], [data-surface="dirt"]) { stroke: var(--og-map-gold); }
 .og-next__strip [data-surface="unknown"] { stroke: var(--og-surface-unknown); stroke-dasharray: 2 2; }
