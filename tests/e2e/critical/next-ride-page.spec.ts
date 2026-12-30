@@ -240,7 +240,7 @@ test.describe("a library ride's page in the redesign", () => {
     await openOnHome(page);
     const card = page.getByTestId("next-ride-card").first();
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
-    const [id, numbers] = [await card.getAttribute("data-route-id"), await card.locator(".og-next__nums").innerText()];
+    const [id, numbers] = [await card.getAttribute("data-route-id"), await card.locator(".og-next__nums").textContent()];
     let planned = 0;
     page.on("request", (request) => { if (request.url().includes("/api/route-plan")) planned += 1; });
     // All the way up: half open, an answer about the weather can push the times below the edge.
@@ -256,7 +256,8 @@ test.describe("a library ride's page in the redesign", () => {
     await page.waitForTimeout(1_500);
     expect(planned).toBe(0);
     expect(await card.getAttribute("data-route-id")).toBe(id);
-    expect(await card.locator(".og-next__nums").innerText()).toBe(numbers);
+    // The words, not what shows: the slim row at rest writes less than the card pulled up.
+    expect(await card.locator(".og-next__nums").textContent()).toBe(numbers);
   });
 
   test("a finger on the card or on Start pulls the sheet up, not only the handle", async ({ page, browserName }) => {

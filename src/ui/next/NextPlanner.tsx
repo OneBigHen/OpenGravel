@@ -90,6 +90,7 @@ import { plannerUiStore } from "@/ui/stores/planner-ui-store";
 const NearbyRides = dynamic(onDemand(() => import("@/ui/next/NearbyRides").then((mod) => mod.NearbyRides), null));
 const RideDetails = dynamic(onDemand(() => import("@/ui/next/RideDetails").then((mod) => mod.RideDetails), "The details need a signal."), { loading: () => <p role="status">Opening the details…</p> });
 
+const RideProfile = dynamic(onDemand(() => import("@/ui/next/RideProfile").then((mod) => mod.RideProfile), null));
 const SharePanel = dynamic(onDemand(() => import("@/ui/next/SharePanel").then((mod) => mod.SharePanel), "Sharing needs a signal."));
 const SendToPhone = dynamic(onDemand(() => import("@/ui/sharing/SendToPhone").then((mod) => mod.SendToPhone), "Sending to your phone needs a signal."));
 
@@ -342,7 +343,8 @@ export function NextPlanner({
         const at = rides.findIndex((entry) => entry.card.routeId === route.id);
         const seconds = rides[at]?.card.durationSeconds;
         const time = seconds === undefined ? null : clockLength(seconds);
-        const text = time === null ? "" : `${rideLetter(at)}  ${time.value}${time.unit === "h" ? "" : ` ${time.unit}`}`;
+        const meters = rides[at]?.card.distanceMeters;
+        const text = time === null ? "" : `${rideLetter(at)}  ${time.value} ${time.unit}${meters === undefined ? "" : `\n${tripMiles(meters)} mi`}`;
         // A ride on its own has nothing to keep clear of: its name stands halfway round.
         const spot = route.label?.at ?? (route.geometry.length < 2 ? undefined : route.geometry[Math.floor(route.geometry.length / 2)]);
         return { ...route, label: !lettered || spot === undefined || time === null ? undefined : { text, at: spot }, ...(note === undefined || route.id !== shownId ? {} : { note }) };
@@ -578,6 +580,9 @@ export function NextPlanner({
   // Anything to say brings the home back; a ride still being read is not refused yet.
   const handing = mounted && handingOver && problem === null && gate.question === null && (refusal === null || rides.length === 0);
 
+  const [asked, ...kind] = title.split(" · ");
+  // What sets the ride apart stands in large type above; its reason does not say it again.
+  const said = (words[chosen]?.reason ?? "").split(" · ").filter((part) => part.toLowerCase() !== words[chosen]?.trait.toLowerCase()).join(" · ");
   return (
     <main id="main" className="og-next og-next--home" data-testid="next-planner" data-sheet={wide ? "low" : level} data-ready={rides.length > 0}>
       <h1 className="og-visually-hidden">OpenGravel</h1>
@@ -591,9 +596,13 @@ export function NextPlanner({
       {handing ? <div className="og-ride og-next__starting" data-layout="next" data-testid="next-starting"><RideOpening line={libraryLine ?? activeRoute?.geometry} /></div> : null}
 
       <header className="og-next__top">
-        <button type="button" className="og-next__pill" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}><span>{title}</span><Icon name="down" /></button>
-        <nav aria-label="Main"><Link className="og-next__pill" href="/explore"><Icon name="library" /><span>Library</span></Link></nav>
-        <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
+        <button type="button" className="og-next__pill" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}>
+          <span className="og-next__asked">{asked}{kind.length === 0 ? null : <><span className="og-next__sep"> · </span><small>{kind.join(" · ")}</small></>}</span><Icon name="down" /></button>
+        <div className="og-next__tools">
+          <nav aria-label="Main"><Link className="og-next__pill" href="/explore"><Icon name="library" /><span>Library</span></Link></nav>
+          {composerSearch === undefined ? null : <button type="button" className="og-next__pill og-next__to" data-testid="next-where-open" aria-haspopup="dialog" onClick={() => setFinding("trip")}><Icon name="search" /><span>Where to?</span></button>}
+          <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
+        </div>
       </header>
       {/* The open ride's own Resume stands on its card; with no card (no signal, nothing planned) this is the way back. */}
       {linked.offer !== null ? <PassingNote key="linked" role="status" data-testid="next-linked" onGone={linked.dismiss}><button type="button" className="og-next__back" onClick={linked.accept}><span>Ride there: {linked.offer.name}</span></button></PassingNote>
@@ -616,7 +625,6 @@ export function NextPlanner({
           <Icon name={away ? "frame" : "here"} />
         </button>
         {air === null ? null : <div className="og-next__air"><ConditionsPill at={air} /></div>}
-        {composerSearch === undefined ? null : <button type="button" className="og-next__pill og-next__to" data-testid="next-where-open" aria-haspopup="dialog" onClick={() => setFinding("trip")}><Icon name="search" /><span>Where to?</span></button>}
         <div ref={headRef} onPointerDown={onPointerDown}>
           <button type="button" className="og-next__grip" data-testid="next-grip" aria-expanded={level !== "low"} disabled={ride === undefined} onClick={step}
             aria-label={level === "low" ? "More about this ride" : level === "mid" ? "Everything about this ride" : "Back to the map"}>{ride === undefined ? null : <i />}</button>
@@ -629,17 +637,21 @@ export function NextPlanner({
           {rides.length > 0 ? (
             <>
               {ride === undefined ? null : <button type="button" className="og-next__lead" data-testid="next-ride-lead" aria-expanded={level !== "low"} onClick={wide ? undefined : step}>
-                <strong>{words[chosen]!.name}</strong>
+                <strong data-letter={lettered ? rideLetter(chosen) : undefined}>{words[chosen]!.name}</strong>
+                <span className="og-next__big">
+                  {ride.card.durationSeconds === undefined ? null : <span><b>{clockLength(ride.card.durationSeconds).value}</b> {clockLength(ride.card.durationSeconds).unit}</span>}
+                  {ride.card.distanceMeters === undefined ? null : <span><b>{tripMiles(ride.card.distanceMeters)}</b> mi</span>}
+                  {words[chosen]!.trait === "" ? null : <em>{words[chosen]!.trait}</em>}
+                </span>
                 <span className="og-next__facts">
                   {leaveLine === null ? null : <span>{leaveLine}</span>}
-                  {ride.card.distanceMeters === undefined ? null : <span>{`${tripMiles(ride.card.distanceMeters)} mi`}</span>}
                   {words[chosen]!.via === null ? null : <span>{words[chosen]!.via}</span>}
                   <span>{surfaceLine(ride.card).replace(/^[a-z]/, (letter) => letter.toUpperCase())}</span>
                   {fit === null || home === null || fit.verdict === "fits" ? null : <span data-testid="next-fit" data-tone="warn">{fitWords(fit, home)}</span>}
                   {kept === null || keptWarning(verdicts[chosen], kept.name) === null ? null : <span data-testid="next-kept-warning" data-tone="warn">{keptWarning(verdicts[chosen], kept.name)}</span>}
                   {shut === null ? null : <span data-testid="next-shut" data-tone="warn">{shut}</span>}
                   {neverOn === null ? null : <span data-testid="next-never-warning" data-tone="warn">{neverOn}</span>}
-                  {warningFor(ride.card.durationSeconds) === null ? words[chosen]!.reason === "" ? null : <span>{words[chosen]!.reason}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
+                  {warningFor(ride.card.durationSeconds) === null ? said === "" ? null : <span>{said}</span> : <span data-tone="warn">{warningFor(ride.card.durationSeconds)}</span>}
                   {ride.card.notices?.map((notice) => <span key={notice} data-testid="next-notice">{notice}</span>)}
                 </span>
               </button>}
@@ -652,6 +664,8 @@ export function NextPlanner({
                 ))}
                 {planning && rides.length < MAX_ROUTE_CARDS ? <span className="og-next__card og-next__card--wait" aria-hidden="true">Checking more roads</span> : null}
               </div>
+              {level !== "low" || wide || ride === undefined || activeRoute?.routeId !== ride.card.routeId || preparationProviders?.elevationProfile === undefined ? null
+                : <RideProfile card={ride.card} line={activeRoute.geometry} source={preparationProviders.elevationProfile} />}
             </>
           ) : showFilters ? (
             <div data-testid="next-empty">
@@ -694,12 +708,12 @@ export function NextPlanner({
             onChange={(avoid) => { setLevel("low"); void avoidTolls(avoid); }} />}
           <div className="og-next__act">
             {ride !== undefined ? <>
-              <StartButton disabled={refusal !== null || rideStart.state === "starting"} onPress={handleStartPressed}>
-                {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}
-                {endsAt === null || rideStart.state === "starting" ? null : <small data-testid="next-ends-at">{endsAt}</small>}</StartButton>
               <SaveButton onError={setSaveError} key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={shareName} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
+              <StartButton disabled={refusal !== null || rideStart.state === "starting"} onPress={handleStartPressed}>
+                {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}
+                {endsAt === null || rideStart.state === "starting" ? null : <small data-testid="next-ends-at">{endsAt}</small>}</StartButton>
             </> : tooFar && road !== null && keptScene?.geometry[0] !== undefined ? <button type="button" className="og-next__go" data-testid="next-from-road" disabled={waiting} onClick={() => void ask(currentAsk, "any", keptScene.geometry[0]!)}>{waiting ? "One moment…" : "Loops that start there"}</button>
               : keptInTheWay ? <button type="button" className="og-next__go" data-testid="next-let-go" onClick={() => void ask(currentAsk, document.intent.loopHeading, undefined, kept.id)}>Let {kept.name} go</button>
               : outside ? <Link className="og-next__go" data-testid="next-library-near" href="/explore">More in the Library</Link> : <>

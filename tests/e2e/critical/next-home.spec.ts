@@ -418,7 +418,8 @@ test.describe("the redesigned home", () => {
       await openNext(page);
       const lead = cards(page).first();
       await expect(lead).toBeVisible({ timeout: 20_000 });
-      const miles = async (): Promise<string> => (await page.locator('[data-testid="next-ride-card"][aria-pressed="true"]').innerText()).replace(/.* after sunset\n?/, "");
+      // The lead's time and miles read the same at either height of the sheet; the switch row below does not.
+      const miles = async (): Promise<string> => (await page.getByTestId("next-ride-lead").locator(".og-next__big").textContent()) ?? "";
       const read = await miles();
       if (act === "saving") {
         await page.getByTestId("next-save").click();
@@ -729,8 +730,8 @@ test.describe("the redesigned home", () => {
     if (await page.getByTestId("next-planner").getAttribute("data-sheet") === "low") await page.getByTestId("next-grip").click();
     await expect(page.getByTestId("next-planner")).toHaveAttribute("data-sheet", "mid");
     await expect.poll(async () => {
-      const [note, to] = await Promise.all([page.getByTestId("next-resume").boundingBox(), page.getByTestId("next-where-open").boundingBox()]);
-      return to!.y - (note!.y + note!.height);
+      const [note, find] = await Promise.all([page.getByTestId("next-resume").boundingBox(), page.getByTestId("next-find").boundingBox()]);
+      return find!.y - (note!.y + note!.height);
     }).toBeGreaterThanOrEqual(0);
     await page.getByTestId("next-resume").click();
     await expect(page.getByTestId("ride-focus")).toBeVisible();

@@ -721,6 +721,22 @@ export function changedSpanFeatureCollection(scene: MapScene): GeoJsonFeatureCol
 }
 
 /** The next turn's arrow (its shaft along the road, its head turned the way out) and the edges of the bends ahead. */
+/** Past this an arrow through one junction is a mistake in the line, not something to fill with dots. */
+const MOST_TURN_DOTS = 400;
+
+/** Spots a metre apart along the line: close enough that round dots on them read as one stroke. */
+function everyMeter(path: readonly Coordinate[]): readonly Coordinate[] {
+  const spots: Coordinate[] = [];
+  path.slice(1).forEach((to, index) => {
+    const from = path[index]!;
+    const steps = Math.max(1, Math.ceil(haversine(from, to)));
+    for (let step = 0; step < steps && spots.length < MOST_TURN_DOTS; step += 1) {
+      spots.push({ lat: from.lat + ((to.lat - from.lat) * step) / steps, lon: from.lon + ((to.lon - from.lon) * step) / steps });
+    }
+  });
+  return spots;
+}
+
 export function turnFeatureCollection(scene: MapScene): GeoJsonFeatureCollection {
   const features: GeoJsonFeature[] = (scene.bends ?? []).filter((bend) => isDrawableLine(bend.geometry)).map((bend, index) => ({
     type: "Feature", id: 2 + index, properties: { id: "bend", side: bend.outside === "left" ? -1 : 1, hairpin: bend.hairpin }, geometry: { type: "LineString", coordinates: line(bend.geometry) },
@@ -733,6 +749,7 @@ export function turnFeatureCollection(scene: MapScene): GeoJsonFeatureCollection
     features.push(
       { type: "Feature", id: 0, properties: { id: "turn" }, geometry: { type: "LineString", coordinates: line(turn) } },
       { type: "Feature", id: 1, properties: { id: "turn-head", bearing: bearingBetween(from, end) }, geometry: { type: "Point", coordinates: position(end) } },
+      ...everyMeter(turn).map((spot, nth): GeoJsonFeature => ({ type: "Feature", id: 1_000 + nth, properties: { id: "turn-dot" }, geometry: { type: "Point", coordinates: position(spot) } })),
     );
   }
   return features.length === 0 ? EMPTY : { type: "FeatureCollection", features };

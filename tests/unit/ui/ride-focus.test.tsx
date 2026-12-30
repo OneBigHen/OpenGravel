@@ -2960,21 +2960,23 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     expect(screen.getByTestId("ride-speed-bubble")).toBeInTheDocument();
   });
 
-  it("opens the sheet, never a picker, when a readout is tapped while moving", async () => {
-    await harness({ position: "fresh" });
-    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "closed");
-    fireEvent.click(screen.getByTestId("ride-metric-slot-1"));
-    expect(screen.queryByTestId("ride-metric-picker")).toBeNull();
-    expect(screen.getByTestId("ride-focus")).toHaveAttribute("data-sheet", "open");
-    expect(screen.getByTestId("ride-metrics-hint")).toHaveTextContent("when you're stopped");
-  });
-
-  it("refuses a slot change from the store while moving", async () => {
+  it("opens the picker when a readout is tapped while moving, and saves the choice", async () => {
     const settings = settingsDouble();
     const { store } = await harness({ position: "fresh", riderSettings: settings });
-    expect(store.getState().setRideMetric(1, "route.eta")).toBe(false);
-    expect(store.getState().applyRideMetricPreset("navigate")).toBe(false);
-    expect(settings.saved).toHaveLength(0);
+    fireEvent.click(screen.getByTestId("ride-metric-slot-1"));
+    expect(screen.getByTestId("ride-metric-picker")).toBeInTheDocument();
+    expect(store.getState().setRideMetric(1, "route.progress")).toBe(true);
+    expect(settings.saved).toHaveLength(1);
+  });
+
+  it("takes End off the bar with a swipe up, and leaves a tap meaning End", async () => {
+    await harness({ position: "fresh" });
+    const end = screen.getByTestId("ride-end");
+    fireEvent.pointerDown(end, { clientY: 800 });
+    fireEvent.pointerUp(end, { clientY: 740 });
+    expect(screen.queryByTestId("ride-end")).toBeNull();
+    fireEvent.click(screen.getByTestId("ride-menu"));
+    expect(screen.getByTestId("ride-stop")).toBeInTheDocument();
   });
 
   it("changes one readout from the picker while paused, saves it and announces it", async () => {
@@ -3033,23 +3035,14 @@ describe("the instrument strip (RIDE-INSTRUMENT-STRIP §2, §15, §17.8)", () =>
     expect(settings.saved).toHaveLength(0);
   });
 
-  it("closes an open picker by itself once the rider is moving", async () => {
-    const { store, controller } = await harness({ autoResume: false });
-    // No fix yet, so the speed slot is hidden (OG-20); any shown readout opens it.
+  it("closes a picker nobody is using while the bike moves", async () => {
+    await harness({ position: "fresh" });
+    vi.useFakeTimers();
     fireEvent.click(screen.getByTestId("ride-metric-slot-1"));
     expect(screen.getByTestId("ride-metric-picker")).toBeInTheDocument();
-    await act(async () => {
-      await store.getState().resume();
-      await controller.dispatch(
-        positionUpdatedEvent(
-          { coordinate: { lon: -75.4385, lat: 40.1385 }, observedAt: NOW, accuracyMeters: 6, headingDegrees: 212, speedMps: 14.2 },
-          NOW,
-        ),
-      );
-      await store.getState().setMapReady(true);
-    });
-    expect(screen.getByTestId("ride-metric-strip")).toHaveAttribute("data-customizable", "false");
+    await act(async () => { await vi.advanceTimersByTimeAsync(13_000); });
     expect(screen.queryByTestId("ride-metric-picker")).toBeNull();
+    vi.useRealTimers();
   });
 
   it("keeps the rider's choice across a reload", async () => {

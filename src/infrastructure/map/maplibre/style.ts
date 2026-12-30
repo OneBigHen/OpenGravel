@@ -187,6 +187,8 @@ export const MAP_LAYER_IDS = {
   turnEdge: "ogv-turn-edge",
   turnShaft: "ogv-turn-shaft",
   turnHead: "ogv-turn-head",
+  turnThroughEdge: "ogv-turn-through-edge",
+  turnThrough: "ogv-turn-through",
   changedSpan: "ogv-changed-span",
   pointShaping: "ogv-point-shaping",
   pointStop: "ogv-point-stop",
@@ -1270,6 +1272,10 @@ export function turnLayers(): readonly MapLayerSpec[] {
   const beside = (gap: number): unknown => width3((stop) => ["*", ["get", "side"], stop + gap]);
   const width3 = (of: (half: number) => unknown): unknown => ["interpolate", ["linear"], ["zoom"], 15, of(8), 16, of(10.5), 17, of(12)];
   const flat = { "line-join": "round", "line-cap": "butt" } as const;
+  const through = (id: string, colour: string, radius: unknown): MapLayerSpec => ({
+    id, type: "circle", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: equals("id", "turn-dot"),
+    paint: { "circle-color": colour, "circle-radius": radius, "circle-pitch-alignment": "map" },
+  });
   return [
     { id: MAP_LAYER_IDS.bendEdge, type: "line", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: equals("id", "bend"), layout: flat,
       paint: { "line-color": BEND_INK, "line-width": width([7, 9, 10]), "line-offset": beside(4.5) } },
@@ -1282,6 +1288,10 @@ export function turnLayers(): readonly MapLayerSpec[] {
     { id: MAP_LAYER_IDS.turnGap, type: "symbol", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: shaft,
       layout: { "symbol-placement": "line", "symbol-spacing": 14, "icon-image": ROUTE_ARROW_IMAGE_ID, "icon-allow-overlap": true, "icon-ignore-placement": false, "icon-padding": 0 },
       paint: { "icon-opacity": 0 } },
+    // The shaft again as dots: a line lies on the ground, so a building downtown hid the
+    // way round the corner. Circles stand over buildings, and where the line shows they match it.
+    through(MAP_LAYER_IDS.turnThroughEdge, TURN_INK.edge, width([4.5, 6.5, 8])),
+    through(MAP_LAYER_IDS.turnThrough, TURN_INK.fill, width([2.5, 4, 5])),
     { id: MAP_LAYER_IDS.turnHead, type: "symbol", source: MAP_SOURCE_IDS.turn, minzoom: TURN_ZOOM, filter: equals("id", "turn-head"),
       layout: {
         "icon-image": TURN_HEAD_IMAGE_ID, "icon-rotate": ["get", "bearing"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "map",
