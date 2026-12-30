@@ -1,9 +1,12 @@
-/* The redesigned ride screen: a slate turn card, one line far from
-   the turn and large near it. Today's ride screen never matches these rules. */
+/* The redesigned ride screen: a turn sign, pale by day and slate by night, one line
+   far from the turn and large near it. Today's ride screen never matches these rules. */
 .og-ride[data-layout="next"] .og-ride__maneuver:not([data-kind="suspended"], [data-kind="waiting"]) { background: var(--og-turn); color: var(--og-on-turn); }
 .og-ride[data-layout="next"] .og-ride__maneuver:not([data-kind="suspended"], [data-kind="waiting"]) .og-ride__gps-badge { color: var(--og-on-turn); }
 .og-ride[data-layout="next"] .og-ride__maneuver[data-kind="maneuver"] .og-ride__maneuver-symbol { background: none; color: inherit; }
-.og-ride[data-layout="next"] .og-ride__maneuver-then { background: color-mix(in srgb, var(--og-turn) 72%, black); }
+.og-ride[data-layout="next"] .og-ride__maneuver-then { border-top: 1px solid var(--og-line-strong); background: var(--og-surface-2); color: var(--og-ink); }
+/* A road sign: square at the left, its right edge cut on a slant. */
+.og-ride[data-layout="next"] .og-ride__maneuver[data-kind="maneuver"] { padding-right: calc(var(--og-space-4) + 14px); border-radius: var(--og-radius-control); clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
+.og-ride[data-layout="next"] .og-ride__maneuver[data-kind="maneuver"] .og-ride__maneuver-then { margin-right: calc(-1 * (var(--og-space-4) + 14px)); }
 .og-ride[data-layout="next"] .og-ride__maneuver:has(.og-ride__gps-badge) .og-ride__maneuver-then { margin-right: calc(-1 * (var(--og-touch-ride) + var(--og-space-2))); }
 .og-ride[data-layout="next"] .og-ride__surface-swatch { box-shadow: 0 0 0 2px var(--og-on-turn); }
 
@@ -24,3 +27,16 @@
 .og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row--danger { background: color-mix(in srgb, var(--og-danger) 12%, transparent); }
 .og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > :is([data-testid="ride-stop"], :nth-last-child(2):nth-child(odd)) { grid-column: 1 / -1; min-height: 64px; }
 .og-ride__sheet [data-testid="ride-menu-road-blocked"] .og-ride__sheet-row { min-height: 64px; }
+
+/* An upright phone: the speed stands on the bar it belongs to, and the map's buttons are one stack. */
+@media (max-width: 760px) and (min-height: 501px) {
+  .og-ride[data-layout="next"] .og-ride__float-end { margin-left: auto; }
+  .og-ride[data-layout="next"] .og-ride__speeds { position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%); gap: var(--og-space-2); padding: var(--og-space-2) var(--og-space-3) var(--og-space-1); border-radius: var(--og-radius-card) var(--og-radius-card) 0 0; background: var(--og-surface); box-shadow: var(--og-shadow-float); }
+  .og-ride[data-layout="next"] .og-ride__speeds .og-ride__speed { display: flex; align-items: baseline; justify-content: center; gap: var(--og-space-1); width: auto; min-width: 92px; height: 56px; padding: 0 var(--og-space-2); border-radius: var(--og-radius-control); background: transparent; box-shadow: none; line-height: 56px; }
+  .og-ride[data-layout="next"] .og-ride__speeds .og-ride__speed strong { font-size: var(--og-ride-text-maneuver); letter-spacing: -0.02em; }
+  .og-ride[data-layout="next"] .og-ride__speeds .og-ride__speed[data-over="true"] { background: var(--og-danger); }
+  .og-ride[data-layout="next"] .og-ride__speeds .og-ride__limit { height: 56px; margin: 0; box-shadow: none; }
+  .og-ride[data-layout="next"] .og-ride__rail { gap: 0; border-radius: var(--og-radius-card); background: var(--og-surface); box-shadow: var(--og-shadow-float); }
+  .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-button { border-radius: var(--og-radius-card); background: transparent; box-shadow: none; }
+  .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-extra ~ * + * { border-top: 1px solid var(--og-line); border-top-left-radius: 0; border-top-right-radius: 0; }
+}
