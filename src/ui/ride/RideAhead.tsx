@@ -104,10 +104,11 @@ export function RideAheadLine({ facts, covered = false }: { readonly facts: read
   const news = facts.map((fact) => `${newsOf(fact)}/${fact.tone}`).join();
   const [seen, setSeen] = useState<string | null>(null);
   useEffect(() => {
-    if (news === "") return;
+    // Only time on the screen counts: under the menu it has not been seen.
+    if (news === "" || covered) return;
     const timer = setTimeout(() => setSeen(news), SHOWN_MS);
     return () => clearTimeout(timer);
-  }, [news]);
+  }, [news, covered]);
   if (covered || facts.length === 0 || seen === news) return null;
   return (
     <p className="og-ride-ahead" data-testid="ride-ahead" data-tone={facts[0]!.tone}>
