@@ -13,7 +13,7 @@ import type { BasemapLook } from "@/infrastructure/map/night-contrast-style";
 
 import { IN_FULL_LEAF, type LeafSeason } from "@/application/map/leaf-season";
 
-import { MAPTERHORN_TILES } from "./visual-detail";
+import { MAPTERHORN_TILES, type HostedStyleLayer } from "./visual-detail";
 import type { SunTone } from "./sun-lighting";
 
 export const RIDE_RELIEF_SOURCE_ID = "og-ride-relief-dem";
@@ -104,6 +104,23 @@ export function rideRoadInk(look: BasemapLook, tone: SunTone): Pick<LandInk, "ro
 
 export interface LandPaint { readonly id: string; readonly property: string; readonly value: unknown }
 
+const STREET_NAME = /^(road-label|highway-name-(minor|major)|highway_name_(other|motorway))$/;
+
+/** Keep letters upright on the tilted ground while still following each street.
+ * Give the single arrow through the junction priority over repeated chevrons. */
+export function rideRoadLayout(layers: readonly HostedStyleLayer[]): readonly LandPaint[] {
+  return layers.flatMap(({ id, type }): LandPaint[] => {
+    if (type !== "symbol") return [];
+    if (id === "ogv-route-arrow") return [{ id, property: "symbol-spacing", value: 210 }];
+    if (!STREET_NAME.test(id)) return [];
+    return [
+      { id, property: "text-pitch-alignment", value: "viewport" },
+      { id, property: "text-size", value: ["interpolate", ["linear"], ["zoom"], 12, 12, 15, 14, 17, 16] },
+      { id, property: "symbol-spacing", value: 360 },
+    ];
+  });
+}
+
 /** The hosted map's ground, repainted for the ride. Only layers it knows; the rest keep their paint. */
 export function rideLandPaint(layers: readonly { readonly id: string; readonly type: string }[], look: BasemapLook, tone: SunTone, leaves: LeafSeason = IN_FULL_LEAF): readonly LandPaint[] {
   const hour = LAND[look === "night" ? "night" : tone];
@@ -113,6 +130,27 @@ export function rideLandPaint(layers: readonly { readonly id: string; readonly t
     if (type === "background" && !id.startsWith("ogv-")) return [{ id, property: "background-color", value: ink.land }];
     if (id === "landcover" || id === "landuse") return [{ id, property: "fill-color", value: cover }];
     if (id === "landcover_wood") return [{ id, property: "fill-color", value: ink.forest }];
+    // OpenFreeMap's Liberty and Dark styles have different road classes.
+    // Keep painted surfaces intact, and keep service tracks at their own width.
+    const street = /^(?:road|bridge)_(minor|secondary_tertiary|trunk_primary|motorway)(_casing)?$/.exec(id)
+      ?? /^highway_(minor|major|motorway)(_casing|_inner)?$/.exec(id);
+    if (type === "line" && street) {
+      const extra = street[2] === "_casing" ? 2 : 0;
+      const minor = street[1] === "minor";
+      const width = minor ? 9 : street[1] === "secondary_tertiary" || street[1] === "major" ? 13 : 17;
+      // Dark groups service lanes and tracks into highway_minor. Give only
+      // ordinary streets the full width, without asserting a surface.
+      const at = (size: number) => id === "highway_minor"
+        ? ["match", ["get", "class"], "minor", size, size * 0.45] : size;
+      const changes: LandPaint[] = [{ id, property: "line-width", value: [
+        "interpolate", ["exponential", 1.5], ["zoom"], 6, 0.5, 12, minor ? 1 : 2 + extra,
+        14, at(width / 3 + extra), 16, at(width + extra), 18, at(width * 3 + extra),
+      ] }];
+      if (minor && extra) changes.push({ id, property: "line-color", value: "#a49e8b" });
+      if (id === "highway_minor") changes.push({ id, property: "line-color", value: "#48595e" });
+      if (id === "highway_major_inner") changes.push({ id, property: "line-color", value: "#647578" });
+      return changes;
+    }
     // The photo shows every parking aisle already; drawn white they outshone the road being ridden.
     if (/^(road|bridge)-minor(?!-link)/.test(id)) return [{ id, property: "line-opacity", value: ["match", ["get", "class"], "service", 0, 0.85] }];
     if (/^(road|bridge)-(path|steps|pedestrian)/.test(id) && type === "line") return [{ id, property: "line-opacity", value: 0 }];
@@ -132,7 +170,7 @@ export function rideLandPaint(layers: readonly { readonly id: string; readonly t
     const highway = look === "night" ? null : /^(?:road|bridge)-(?:motorway-trunk|major-link)(?:-2)?(-case)?$/.exec(id);
     if (highway !== null) return [{ id, property: "line-color", value: highway[1] === undefined ? ["match", ["get", "surface"], "paved", ink.asphalt, "unpaved", ink.gravel, ink.road] : HIGHWAY_EDGE }];
     // Over a photo a street's name has to stand out before a shop's.
-    if (id === "road-label" && type === "symbol") return look === "night"
+    if (STREET_NAME.test(id) && type === "symbol") return look === "night"
       ? [{ id, property: "text-color", value: "#eaf2f5" }, { id, property: "text-halo-color", value: "#0d1820" }, { id, property: "text-halo-width", value: 1.8 }]
       : [{ id, property: "text-color", value: "#182b38" }, { id, property: "text-halo-color", value: "#f7f9f8" }, { id, property: "text-halo-width", value: 1.8 }];
     if (/^water(way|-line|-point)-label$/.test(id) && type === "symbol") return look === "night"

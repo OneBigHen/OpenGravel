@@ -189,6 +189,8 @@ import {
   type GroundMove,
   rideRoofLight,
   rideLandPaint,
+  rideRoadLayout,
+  type LandPaint,
   rideLight,
   rideLinePaint,
   quietOnRide,
@@ -2420,6 +2422,7 @@ export async function createMapLibreHost(
   /** The flat layers this ride moved under the names, and where each lay. */
   let rideMoved: readonly GroundMove[] = [];
   /** The basemap's own ground and road colours, given back when the ride ends. */
+  let rideLayout: LandPaint[] = [];
   let rideRepainted = new Map<string, { readonly id: string; readonly property: string; readonly value: unknown }>();
   /** The ride is cut in new places at every fix; the trees are planted again only for another road. */
   function clearTreesFromRoad(scene: MapScene): void {
@@ -2514,7 +2517,7 @@ export async function createMapLibreHost(
     const leaves = over === undefined ? IN_FULL_LEAF : leafSeason(today, { lat: over.lat, lon: over.lng });
     const key = wanted ? `${terrainOn}|${wetSky()}|${today}|${basemapLook}|${lighting.tone}|${sun === null ? "" : Math.round(sun.altitude)}` : "off";
     if (sceneryApplied === null ? !wanted : sceneryApplied.map === map && sceneryApplied.key === key && (!wanted || map.getLayer(RIDE_RELIEF_LAYER_ID) !== undefined)) return;
-    if (sceneryApplied?.map !== map) { rideRepainted = new Map(); rideMoved = []; }
+    if (sceneryApplied?.map !== map) { rideRepainted = new Map(); rideMoved = []; rideLayout = []; }
     sceneryApplied = { map, key };
     try {
       for (const id of [...ROAD_DETAIL_LAYER_IDS, RIDE_RELIEF_LAYER_ID, RIDE_PHOTO_ID, ...RIDE_WATER_LAYER_IDS, RIDE_NAME_GAP_LAYER_ID, RIDE_SHADOW_LAYER_ID, ...(wanted && terrainOn ? [] : [RIDE_TREES_LAYER_ID, RIDE_ROOFS_LAYER_ID, RIDE_WALLS_LAYER_ID, RIDE_SHADOWS_LAYER_ID])]) if (map.getLayer(id) !== undefined) map.removeLayer(id);
@@ -2536,6 +2539,8 @@ export async function createMapLibreHost(
         }
         for (const id of rideQuiet) if (map.getLayer(id) !== undefined) map.setLayoutProperty?.(id, "visibility", "visible");
         rideQuiet = [];
+        for (const { id, property, value } of rideLayout) if (map.getLayer(id) !== undefined) map.setLayoutProperty?.(id, property, value);
+        rideLayout = [];
         for (const { id, property, value } of rideRepainted.values()) if (map.getLayer(id) !== undefined) map.setPaintProperty?.(id, property, value);
         rideRepainted = new Map();
         // The planner's own route colours and sky come back.
@@ -2624,6 +2629,12 @@ export async function createMapLibreHost(
         map.addLayer(rideNameGapLayerSpec(MAP_SOURCE_IDS.routes, ROUTE_ARROW_IMAGE_ID) as unknown as MapLibreLayerSpec, MAP_LAYER_IDS.routeArrow);
       }
       map.setLight?.(rideLight(lighting.light, wetSky()));
+      if (rideLayout.length === 0) {
+        for (const { id, property, value } of rideRoadLayout(styleLayers)) {
+          rideLayout.push({ id, property, value: styleLayers.find(layer => layer.id === id)?.layout?.[property] });
+          map.setLayoutProperty?.(id, property, value);
+        }
+      }
       for (const { id, property, value } of rideLandPaint(map.getStyle?.()?.layers ?? [], basemapLook, hour, leaves)) {
         const key = `${id}|${property}`;
         if (!rideRepainted.has(key)) rideRepainted.set(key, { id, property, value: map.getPaintProperty?.(id, property) });
@@ -3836,6 +3847,7 @@ export async function createMapLibreHost(
     if (disposed || attempt !== current) return;
     current.fingerprints = null;
     rideQuiet = [];
+    rideLayout = [];
     rideRepainted = new Map();
     // The style carried the light: the next sync has to set it again.
     sunApplied = null;

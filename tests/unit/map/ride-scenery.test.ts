@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { keepAboveGround, missedGround } from "@/infrastructure/map/maplibre/follow-ground";
-import { rideLight, rideLandPaint, rideWaterLayerSpecs, RIDE_WATER_LAYER_IDS, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky } from "@/infrastructure/map/maplibre/ride-scenery";
+import { rideLight, rideRoadLayout, rideLandPaint, rideWaterLayerSpecs, RIDE_WATER_LAYER_IDS, rideNameGapLayerSpec, ridePhotoLayerSpec, rideSky } from "@/infrastructure/map/maplibre/ride-scenery";
 
 describe("the ride map's land", () => {
   const layers = [
@@ -95,4 +95,21 @@ describe("the light on the buildings", () => {
     expect(soft).toEqual({ color: "#ffb3b3", intensity: 0.3 });
     expect(rideLight({ color: "#ff0000", intensity: 0.5 }, true)).toEqual({ color: "#dfe6ec", intensity: 0.3 });
   });
+});
+
+it("keeps street names readable at a tilt across both styles without flattening route shields or POIs", () => {
+  const layers = ["road-label", "highway-name-minor", "highway-name-major", "highway_name_other", "road_shield_us", "poi"].map(id => ({ id, type: "symbol" }));
+  const layout = rideRoadLayout(layers);
+  expect(layout.filter(p => p.property === "text-pitch-alignment" && p.value === "viewport").map(p => p.id)).toEqual(["road-label", "highway-name-minor", "highway-name-major", "highway_name_other"]);
+  expect(layout.some(p => p.id === "poi" || p.id === "road_shield_us")).toBe(false);
+  expect(rideLandPaint(layers, "night", "night").filter(p => p.property === "text-halo-width")).toHaveLength(4);
+});
+
+it("distinguishes side streets, main roads and their edges in both OpenFreeMap styles", () => {
+  for (const [minor, major, edge] of [["road_minor", "road_secondary_tertiary", "road_secondary_tertiary_casing"], ["highway_minor", "highway_major_inner", "highway_major_casing"]] as const) {
+    const layers = [minor, major, edge, "road_service_track"].map(id => ({ id, type: "line" }));
+    const paint = rideLandPaint(layers, minor === "highway_minor" ? "night" : "map", "day");
+    const widths = paint.filter(p => p.property === "line-width").map(p => (p.value as unknown[]).at(-3));
+    expect(widths).toEqual([minor === "highway_minor" ? ["match", ["get", "class"], "minor", 9, 4.05] : 9, 13, 15]);
+  }
 });

@@ -777,6 +777,7 @@ the primary button.
 - 2026-12-28: **Only the stretch being ridden looks like a road to follow.** Replaced 2026-12-29.
 - 2026-12-29: **The whole route stays purple and edged, as far as it can be seen.** The part past the next stretch is the same width in a deeper shade: thin and grey it read as the route ending, and identical it hid which way to go at a crossing. The next stretch ends before the line comes back to a place it has been.
 - 2026-12-29: **The road is drawn as it is** (owner, over a Google Maps screenshot: "we need to beat out Google with the detail"). On the ride: the road's real width and lanes, lane paint, turn arrows, marked crossings, traffic lights and stop signs, from OpenStreetMap. Paint only where lanes are recorded (on a minor road, the pavement or the paint too); asphalt only where the surface is; a zebra only where the crossing is recorded as marked. Dusk stays a map you can read, and the sun's orange is only a touch on the buildings.
+- 2026-12-29: On a ride, street names follow the street while their letters stay upright against the tilted ground. The small arrows stand farther apart so the white turn arrow stands out. When stopped at a junction the camera holds the incoming heading. On a loop it uses the rider's matched pass through a crossing.
 
 ## Open proposals
 
