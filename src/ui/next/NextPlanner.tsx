@@ -637,7 +637,7 @@ export function NextPlanner({
           {rides.length > 0 ? (
             <>
               {ride === undefined ? null : <button type="button" className="og-next__lead" data-testid="next-ride-lead" aria-expanded={level !== "low"} onClick={wide ? undefined : step}>
-                <strong>{lettered ? <i>{rideLetter(chosen)}</i> : null}{words[chosen]!.name}</strong>
+                <strong data-letter={lettered ? rideLetter(chosen) : undefined}>{words[chosen]!.name}</strong>
                 <span className="og-next__big">
                   {ride.card.durationSeconds === undefined ? null : <span><b>{clockLength(ride.card.durationSeconds).value}</b> {clockLength(ride.card.durationSeconds).unit}</span>}
                   {ride.card.distanceMeters === undefined ? null : <span><b>{tripMiles(ride.card.distanceMeters)}</b> mi</span>}

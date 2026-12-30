@@ -418,7 +418,8 @@ test.describe("the redesigned home", () => {
       await openNext(page);
       const lead = cards(page).first();
       await expect(lead).toBeVisible({ timeout: 20_000 });
-      const miles = async (): Promise<string> => (await page.locator('[data-testid="next-ride-card"][aria-pressed="true"]').innerText()).replace(/.* after sunset\n?/, "");
+      // The lead's time and miles read the same at either height of the sheet; the switch row below does not.
+      const miles = async (): Promise<string> => (await page.getByTestId("next-ride-lead").locator(".og-next__big").textContent()) ?? "";
       const read = await miles();
       if (act === "saving") {
         await page.getByTestId("next-save").click();

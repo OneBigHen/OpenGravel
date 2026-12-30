@@ -152,8 +152,8 @@ body:has(.og-map-point-menu, .og-layers__panel, .og-place-search__panel:not([hid
   .og-next__nums b { font-size: var(--og-text-headline); }
 }
 @media (prefers-reduced-motion: reduce) { :is(.og-next__blank i, .og-next__spin) { animation: none; } }
-/* The ride being read about leads: its letter, then time and miles large enough to compare at a glance. */
-.og-next__lead strong i { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: var(--og-space-2); border-radius: var(--og-space-1); background: var(--og-route); vertical-align: 0.08em; color: var(--og-surface); font: 800 var(--og-text-body)/1 var(--og-face-display); font-style: normal; }
+/* The ride being read about leads: its letter (drawn, so the name stays the name), then time and miles large. */
+.og-next__lead strong[data-letter]::before { content: attr(data-letter); display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: var(--og-space-2); border-radius: var(--og-space-1); background: var(--og-route); vertical-align: 0.08em; color: var(--og-surface); font: 800 var(--og-text-body)/1 var(--og-face-display); }
 .og-next__big { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--og-space-4); color: var(--og-ink); font-weight: 700; }
 .og-next__big b { font: 800 var(--og-text-headline)/1.3 var(--og-face-display); font-variant-numeric: tabular-nums; }
 .og-next__big em { color: var(--og-ink-2); font-style: normal; }
@@ -185,7 +185,7 @@ body:has(.og-map-point-menu, .og-layers__panel, .og-place-search__panel:not([hid
   .og-next--home .og-next__top .og-next__tools .og-next__icon { width: 22px; height: 22px; }
   /* At rest the three rides are a row to switch between; pulled up, each shows its whole comparison. */
   .og-next--home[data-sheet="low"] .og-next__pager .og-next__card:has(.og-next__shape) { min-height: 44px; padding: 0 var(--og-space-2); align-content: center; justify-items: center; }
-  .og-next--home[data-sheet="low"] .og-next__pager .og-next__card .og-next__nums > :not(:first-child), .og-next--home[data-sheet="low"] .og-next__pager :is(.og-next__shape, .og-next__strip) { display: none; }
+  .og-next--home[data-sheet="low"] .og-next__pager .og-next__card .og-next__nums > :not(:first-child, [data-tone], [data-kept]), .og-next--home[data-sheet="low"] .og-next__pager :is(.og-next__shape, .og-next__strip), .og-next--home[data-sheet="low"] .og-next__pager[data-testid="next-rides"] > :only-child { display: none; }
   .og-next--home[data-sheet="low"] .og-next__pager .og-next__card .og-next__nums { align-self: center; }
   /* At rest every line of the sheet is map given up: the note is a plain line, the chips sit close. */
   .og-next--home[data-sheet="low"] .og-next__none { min-height: 0; margin-top: var(--og-space-1); padding: 0; background: none; }
