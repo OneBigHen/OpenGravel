@@ -255,8 +255,9 @@ export function rideLight(light: Readonly<Record<string, unknown>>, wetSky: bool
 }
 
 /** The road being ridden, bright enough to lead the eye across a dark forest. */
-export function rideLinePaint(look: BasemapLook): { readonly line: string; readonly edge: string } {
-  return look === "night" ? { line: "#cda6f7", edge: "#170b26" } : { line: "#9355ea", edge: "#321059" };
+export function rideLinePaint(look: BasemapLook): { readonly line: string; readonly later: string; readonly edge: string } {
+  // `later` is the same ride, further on than the next stretch: still purple and full width, never the way on now.
+  return look === "night" ? { line: "#cda6f7", later: "#8660c4", edge: "#170b26" } : { line: "#9355ea", later: "#c0a5f2", edge: "#321059" };
 }
 
 export const RIDE_NAME_GAP_LAYER_ID = "og-ride-name-gap";

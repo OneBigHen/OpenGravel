@@ -207,6 +207,17 @@ describe("a ride that crosses itself", () => {
     expect(later!.geometry.at(-1)).toEqual(CROSSING.at(-1));
   });
 
+  it("keeps a second pass through the same crossing out of the stretch ridden now", () => {
+    // East 500 m, round a block, then south over the first leg 250 m along it.
+    const block = [{ lon: 0, lat: 0 }, { lon: 0.0045, lat: 0 }, { lon: 0.0045, lat: 0.0027 }, { lon: 0.00225, lat: 0.0027 }, { lon: 0.00225, lat: -0.0027 }, { lon: 0.00225, lat: -0.02 }];
+    const [now, later] = buildRideScene({ routeId: ROUTE_ID, routeLine: block, progressFraction: 0, onRoute: true, position: { coordinate: block[0]!, quality: "fresh-good" } }).routes;
+    const crossing = { lon: 0.00225, lat: 0 };
+    expect(metersOf(now!.geometry)).toBeGreaterThan(800);
+    expect(metersOf(now!.geometry)).toBeLessThan(1_300);
+    expect(haversine(now!.geometry.at(-1)!, crossing)).toBeGreaterThan(100);
+    expect(later!.geometry.some(({ lat }) => lat < 0)).toBe(true);
+  });
+
   it("does so from the first moment, before any road is behind the rider", () => {
     expect(ride(0).map(({ state }) => state)).toEqual(["selected", "later"]);
   });

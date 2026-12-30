@@ -2592,11 +2592,11 @@ export async function createMapLibreHost(
       const ink = rideLinePaint(basemapLook);
       const core = { "line-color": ink.line, "line-width": RIDE_LINE_WIDTHS.line };
       const edge = { "line-color": ink.edge, "line-width": RIDE_LINE_WIDTHS.edge, "line-opacity": 0.9 };
-      // One route while riding: past the next stretch it is drawn exactly the same, because
-      // thin and grey read as the route ending. Each property is remembered first, so leaving
-      // the ride gives the planner its own line back.
+      // One full-width route while riding, because a thin grey far part read as the route ending.
+      // What comes after the next stretch is a deeper shade, so at a crossing the way on now stands out.
+      // Each property is remembered first, so leaving the ride gives the planner its own line back.
       for (const [id, paint] of [
-        [MAP_LAYER_IDS.routeLater, core],
+        [MAP_LAYER_IDS.routeLater, { ...core, "line-color": ink.later }],
         [MAP_LAYER_IDS.routeLaterCasing, edge],
         [MAP_LAYER_IDS.routeSelected, core],
         [MAP_LAYER_IDS.routeCasing, edge],
