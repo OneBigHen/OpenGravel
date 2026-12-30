@@ -20,6 +20,12 @@ const STYLE = "mapbox/outdoors-v12";
  * under Night chrome.
  */
 const NIGHT_STYLE = "mapbox/dark-v11";
+/** `NEXT_PUBLIC_OGV_ROUTE_PICTURES=none` asks Mapbox for no still pictures, whatever draws the live map. */
+export function routePicturesOff(): boolean {
+  return process.env.NEXT_PUBLIC_OGV_ROUTE_PICTURES?.trim().toLowerCase() === "none";
+}
+/** Only a public token draws a picture: an empty one must not become a request. */
+const usable = (token: string | undefined): token is string => token?.startsWith("pk.") === true && !routePicturesOff();
 const MAX_POINTS = 80;
 const ROUTE_COLOR = "d65a36";
 
@@ -66,7 +72,7 @@ export interface StaticRouteMapOptions {
 
 /** The image URL, or `null` when the line cannot be drawn. */
 export function staticRouteMapUrl(line: readonly Coordinate[], options: StaticRouteMapOptions): string | null {
-  if (line.length < 2) return null;
+  if (!usable(options.token) || line.length < 2) return null;
   const encoded = encodeURIComponent(encodePolyline(thin(line)));
   // A white casing under the ember line, so the route reads over any terrain.
   const casing = options.night === true ? "1b2421" : "ffffff";
@@ -84,7 +90,7 @@ export function staticRouteMapUrl(line: readonly Coordinate[], options: StaticRo
  * start in Signal Blue, stops in Golden Hour, finish in Ember.
  */
 export function staticPointsMapUrl(points: readonly Coordinate[], options: StaticRouteMapOptions): string | null {
-  if (points.length === 0) return null;
+  if (!usable(options.token) || points.length === 0) return null;
   const pins = points.slice(0, 12).map((point, index) => {
     const color = index === 0 ? "397c96" : index === points.length - 1 ? ROUTE_COLOR : "c99a46";
     return `pin-s+${color}(${point.lon.toFixed(5)},${point.lat.toFixed(5)})`;
@@ -139,7 +145,7 @@ export function staticAreaMap(
   const lon = (middle.x * 360 - 180).toFixed(5);
   const lat = ((Math.atan(Math.sinh(Math.PI * (1 - 2 * middle.y))) * 180) / Math.PI).toFixed(5);
   return {
-    url: options.token === undefined ? null
+    url: !usable(options.token) ? null
       : `https://api.mapbox.com/styles/v1/${options.night === true ? NIGHT_STYLE : STYLE}/static/${lon},${lat},${zoom}/${width}x${height}@2x`
         + `?logo=false&attribution=false&access_token=${encodeURIComponent(options.token)}`,
     project: (point) => ({ x: (across(point) - middle.x) * world + width / 2, y: (down(point) - middle.y) * world + height / 2 }),

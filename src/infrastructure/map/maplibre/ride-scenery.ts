@@ -8,6 +8,7 @@
  * building shapes the basemap already downloaded.
  */
 
+import type { PhotoSupplier } from "@/infrastructure/map/basemap";
 import type { BasemapLook } from "@/infrastructure/map/night-contrast-style";
 
 import { IN_FULL_LEAF, type LeafSeason } from "@/application/map/leaf-season";
@@ -26,7 +27,8 @@ export function rideReliefSourceSpec(): Readonly<Record<string, unknown>> {
     encoding: "terrarium",
     tileSize: 512,
     maxzoom: 13,
-    attribution: "<a href='https://mapterhorn.com/attribution'>© Mapterhorn</a>",
+    // The trees and roofs are credited here: they stand whether or not there is a photo.
+    attribution: "<a href='https://mapterhorn.com/attribution'>© Mapterhorn</a> · Tree heights © Meta, World Resources Institute (CC BY 4.0) · Colours USGS",
   };
 }
 
@@ -168,8 +170,8 @@ export function rideReliefLayerSpec(look: BasemapLook, tone: SunTone, sunAzimuth
 export const RIDE_PHOTO_ID = "og-ride-photo";
 
 /** Two photo dots to a point: trees, fields and driveways hold their edges on a phone. */
-export function ridePhotoSourceSpec(tiles: string): Readonly<Record<string, unknown>> {
-  return { type: "raster", tiles: [tiles], tileSize: 256, maxzoom: 18, attribution: "© Mapbox © Maxar · Tree heights © Meta, World Resources Institute (CC BY 4.0) · Colours USGS" };
+export function ridePhotoSourceSpec(photo: Pick<PhotoSupplier, "tiles" | "credit" | "ride">): Readonly<Record<string, unknown>> {
+  return { type: "raster", tiles: [photo.tiles], tileSize: photo.ride.tileSize, maxzoom: photo.ride.maxzoom, attribution: photo.credit };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { encodePolyline, staticPointsMapUrl, staticAreaMap, staticRouteMapUrl } from "@/application/map/static-map";
 
@@ -70,5 +70,19 @@ describe("the map around a ride's own line", () => {
     expect(area.url).toBeNull();
     expect(area.project({ lon: -75, lat: 40 })).toEqual({ x: 270, y: 135 });
     expect(staticAreaMap([{ lon: -75, lat: 40 }], { token: "pk.x", ...box })).toBeNull();
+  });
+});
+
+describe("NEXT_PUBLIC_OGV_ROUTE_PICTURES=none", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("asks Mapbox for no still picture of any kind", () => {
+    vi.stubEnv("NEXT_PUBLIC_OGV_ROUTE_PICTURES", " None ");
+    const line = [{ lat: 40.87, lon: -75.73 }, { lat: 40.9, lon: -75.7 }];
+    const options = { token: "pk.test-public-token-123456", width: 320, height: 200 };
+    expect(staticRouteMapUrl(line, options)).toBeNull();
+    expect(staticPointsMapUrl(line, options)).toBeNull();
+    // The ride's own line is still placed, on no background.
+    expect(staticAreaMap(line, { ...options, padding: 8 })?.url).toBeNull();
   });
 });

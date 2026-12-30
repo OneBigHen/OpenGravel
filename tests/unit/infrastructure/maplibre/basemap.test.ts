@@ -28,6 +28,8 @@ import {
   isPublicMapboxToken,
   mapboxRequestUrl,
   mapboxSatelliteTiles,
+  resolvePhotoSupplier,
+  USGS_PHOTO_TILES,
   MAPBOX_OUTDOORS_STYLE_URL,
   resolveBasemapMode,
 } from "@/infrastructure/map/basemap";
@@ -142,5 +144,44 @@ describe("describeBasemap", () => {
     expect(spec.rasterTiles).toBeNull();
     expect(spec.attribution).toBeNull();
     expect(spec.needsNetwork).toBe(false);
+  });
+});
+
+describe("resolvePhotoSupplier: the photo is chosen apart from the road map", () => {
+  const token = "pk.test-public-token-123456";
+
+  it("keeps Mapbox while there is a public token, at the sizes it was drawn with", () => {
+    expect(resolvePhotoSupplier(undefined, token)).toMatchObject({ provider: "mapbox", tiles: mapboxSatelliteTiles(token), credit: "© Mapbox © Maxar", underRide: true, satellite: { tileSize: 512, maxzoom: 19 }, ride: { tileSize: 256, maxzoom: 18 } });
+  });
+
+  it("still has a photo without a token, and asks Mapbox for nothing", () => {
+    for (const none of [undefined, null, "", "sk.secret-token-123456"]) {
+      const photo = resolvePhotoSupplier(undefined, none);
+      // Good enough for the satellite look, not for under the ride's streets.
+      expect(photo).toMatchObject({ provider: "usgs", tiles: USGS_PHOTO_TILES, underRide: false, ride: { maxzoom: 16 } });
+      expect(JSON.stringify(photo)).not.toContain("mapbox");
+    }
+  });
+
+  it("obeys the setting even with a token", () => {
+    expect(resolvePhotoSupplier(" USGS ", token)).toMatchObject({ provider: "usgs", underRide: true });
+    expect(resolvePhotoSupplier("none", token)).toBeNull();
+    // Asking for Mapbox without a token cannot work, so it is the free photo.
+    expect(resolvePhotoSupplier("mapbox", undefined)?.provider).toBe("usgs");
+  });
+
+  it("draws the state photos from our own server, bare already, when its address is given", () => {
+    const own = "https://tiles.example.test/photo/{z}/{x}/{y}.jpg";
+    const photo = resolvePhotoSupplier("state", token, own);
+    expect(photo).toMatchObject({ provider: "state", tiles: own, underRide: true, leafOff: true, ride: { maxzoom: 18 } });
+    expect(photo?.credit).toContain("PASDA");
+    expect(JSON.stringify(photo)).not.toContain("mapbox");
+    // No address, or one that is not a tile address over https: read as unset.
+    for (const bad of [undefined, "", "http://tiles.example.test/{z}/{x}/{y}.jpg", "https://tiles.example.test/photo"]) {
+      expect(resolvePhotoSupplier("state", token, bad)?.provider).toBe("mapbox");
+      expect(resolvePhotoSupplier("state", undefined, bad)?.provider).toBe("usgs");
+    }
+    // The address alone changes nothing: the setting chooses.
+    expect(resolvePhotoSupplier(undefined, token, own)?.provider).toBe("mapbox");
   });
 });
