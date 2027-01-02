@@ -1,14 +1,11 @@
-/* The redesign's Library. Only pages marked data-layout="next" match. */
-
-.og-library-tabs { flex: 1; display: grid; max-width: 480px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: var(--og-radius-card); background: var(--og-surface-2); }
-.og-library-tabs a { display: grid; place-items: center; min-height: 44px; border-radius: calc(var(--og-radius-card) - 3px); color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 700; text-decoration: none; }
-.og-library-tabs a[aria-current] { background: var(--og-surface); color: var(--og-ink); box-shadow: 0 0 0 1.5px var(--og-ink); }
+.og-library-tabs { flex: 1; display: grid; max-width: 480px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-bottom: 1px solid var(--og-line); }
+.og-library-tabs a { display: grid; place-items: center; min-height: 44px; color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 700; text-decoration: none; }
+.og-library-tabs a[aria-current] { color: var(--og-primary-text); box-shadow: inset 0 -3px var(--og-primary); }
 
 .og-row-nums { display: grid; flex: none; justify-items: end; }
 .og-row-miles, .og-row-time { flex: none; color: var(--og-ink-2); font-size: var(--og-text-caption); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .og-row-miles b { color: var(--og-ink); font-family: var(--og-face-display); font-size: var(--og-text-headline); line-height: 1.1; }
 
-/* The same bar as the home's: one look in both places. */
 [data-places="2"] .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Rows, not cards: a hairline apart, so more rides fit and the miles line up. */
@@ -53,9 +50,12 @@ body:has(:is(.og-explore, .og-rides)[data-layout="next"])::after { content: none
 .og-explore[data-layout="next"] .og-select > select { min-width: 112px; padding: 0 40px 0 16px; }
 
 @media (max-width: 1180px) and (min-height: 501px) {
-  .og-appbar .og-planner__nav-shell[data-places="2"] { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); justify-content: center; padding-block: 0; background: var(--og-surface); }
-  .og-appbar [data-places="2"] .og-planner__nav a { flex-direction: row; gap: 9px; min-height: 56px; font-size: var(--og-text-body); font-weight: 700; }
-  .og-appbar [data-places="2"] .og-planner__nav a[aria-current="page"] { color: var(--og-ink); }
+  .og-appbar .og-planner__nav-shell[data-places="2"] { display: grid; grid-template-columns: repeat(3, minmax(0, 180px)); justify-content: center; padding-block: 0; background: var(--og-surface); }
+  .og-appbar [data-places="2"] :is(.og-planner__nav a, .og-planner__settings-link) { display: flex; flex-direction: column; gap: 2px; min-height: 56px; font-size: var(--og-text-caption); font-weight: 700; }
+  .og-appbar [data-places="2"] .og-nav__icon { width: 24px; height: 24px; padding: 0; }
+  .og-appbar [data-places="2"] [aria-current="page"]::before { content: ""; position: absolute; inset: 0 24% auto; height: 3px; background: currentColor; }
+  .og-appbar [data-places="2"] .og-nav__label--tab-only { display: block; }
+  .og-appbar [data-places="2"] [aria-current="page"] { position: relative; color: var(--og-primary-text); }
   .og-rides[data-layout="next"] { padding-bottom: calc(var(--og-tabbar-h) + var(--og-space-5)); }
 }
 @media (max-width: 760px) and (min-height: 501px) {

@@ -582,7 +582,7 @@ export function NextPlanner({
 
   const [asked, ...kind] = title.split(" · ");
   // What sets the ride apart stands in large type above; its reason does not say it again.
-  const said = (words[chosen]?.reason ?? "").split(" · ").filter((part) => part.toLowerCase() !== words[chosen]?.trait.toLowerCase()).join(" · ");
+  const said = (words[chosen]?.reason ?? "").split(" · ").filter((part) => part.toLowerCase().replace(" mi of ", " mi ") !== words[chosen]?.trait.toLowerCase()).join(" · ");
   return (
     <main id="main" className="og-next og-next--home" data-testid="next-planner" data-sheet={wide ? "low" : level} data-ready={rides.length > 0}>
       <h1 className="og-visually-hidden">OpenGravel</h1>
@@ -599,8 +599,8 @@ export function NextPlanner({
         <button type="button" className="og-next__pill" data-testid="next-ask-open" aria-haspopup="dialog" onClick={() => setAsking(true)}>
           <span className="og-next__asked">{asked}{kind.length === 0 ? null : <><span className="og-next__sep"> · </span><small>{kind.join(" · ")}</small></>}</span><Icon name="down" /></button>
         <div className="og-next__tools">
-          <nav aria-label="Main"><Link className="og-next__pill" href="/explore"><Icon name="library" /><span>Library</span></Link></nav>
           {composerSearch === undefined ? null : <button type="button" className="og-next__pill og-next__to" data-testid="next-where-open" aria-haspopup="dialog" onClick={() => setFinding("trip")}><Icon name="search" /><span>Where to?</span></button>}
+          <nav aria-label="Main"><Link className="og-next__pill" href="/explore"><Icon name="library" /><span>Library</span></Link></nav>
           <Link className="og-next__round" href="/settings" aria-label="Settings"><Icon name="gear" /></Link>
         </div>
       </header>
@@ -638,7 +638,7 @@ export function NextPlanner({
             <>
               {ride === undefined ? null : <button type="button" className="og-next__lead" data-testid="next-ride-lead" aria-expanded={level !== "low"} onClick={wide ? undefined : step}>
                 <strong data-letter={lettered ? rideLetter(chosen) : undefined}>{words[chosen]!.name}</strong>
-                <span className="og-next__big">
+                <span className="og-next__big" data-compare={lettered || undefined}>
                   {ride.card.durationSeconds === undefined ? null : <span><b>{clockLength(ride.card.durationSeconds).value}</b> {clockLength(ride.card.durationSeconds).unit}</span>}
                   {ride.card.distanceMeters === undefined ? null : <span><b>{tripMiles(ride.card.distanceMeters)}</b> mi</span>}
                   {words[chosen]!.trait === "" ? null : <em>{words[chosen]!.trait}</em>}
@@ -712,7 +712,7 @@ export function NextPlanner({
               {shareService === undefined ? null : <button type="button" className="og-next__square" data-testid="next-share" aria-label="Share this ride" aria-haspopup="dialog"
                 disabled={shareSource === null} onClick={() => { select(ride.card.routeId); setSharing("panel"); }}><Icon name="share" /></button>}
               <StartButton disabled={refusal !== null || rideStart.state === "starting"} onPress={handleStartPressed}>
-                {rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}
+                <span><Icon name="here" />{rideStart.state === "starting" ? "Starting…" : rideStart.resuming ? "Resume" : "Start"}</span>
                 {endsAt === null || rideStart.state === "starting" ? null : <small data-testid="next-ends-at">{endsAt}</small>}</StartButton>
             </> : tooFar && road !== null && keptScene?.geometry[0] !== undefined ? <button type="button" className="og-next__go" data-testid="next-from-road" disabled={waiting} onClick={() => void ask(currentAsk, "any", keptScene.geometry[0]!)}>{waiting ? "One moment…" : "Loops that start there"}</button>
               : keptInTheWay ? <button type="button" className="og-next__go" data-testid="next-let-go" onClick={() => void ask(currentAsk, document.intent.loopHeading, undefined, kept.id)}>Let {kept.name} go</button>

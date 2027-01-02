@@ -1,4 +1,4 @@
-/* The home's rides, side by side: the picked one is outlined, and the strip under each says where its gravel is. */
+/* The home's rides, one under the other: the picked one is outlined, and the strip under each says where its gravel is. */
 .og-next__pager { display: flex; gap: 6px; padding: 10px 16px 0; }
 .og-next .og-next__pager .og-next__card { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; min-height: 54px; padding: 7px 7px 8px; border-radius: var(--og-radius-control); }
 .og-next .og-next__pager .og-next__card[aria-pressed="true"] { background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring); }
@@ -9,15 +9,20 @@
 .og-next__pager .og-next__nums > :nth-child(n + 2) { letter-spacing: -0.035em; white-space: nowrap; }
 .og-next__nums i { margin-right: 6px; font-style: normal; font-weight: 700; color: var(--og-ink-2); }
 .og-next__card[aria-pressed="true"] .og-next__nums i { color: var(--og-selected-ring); }
-.og-next__nums [data-best] { font-weight: 700; color: var(--og-ink); }
-.og-next__nums .og-next__trait { font-weight: 700; color: var(--og-ink); }
-/* Each ride's own shape, small, beside its time: told apart before a word is read. */
+.og-next__nums :is([data-best], .og-next__trait, [data-tone="fits"]) { font-weight: 700; color: var(--og-ink); }
 .og-next .og-next__pager .og-next__card:has(.og-next__shape) { position: relative; grid-template-columns: minmax(0, 1fr); }
-.og-next__pager .og-next__shape { position: absolute; top: 24px; right: 6px; width: 36px; height: 34px; pointer-events: none; }
+.og-next__pager .og-next__shape { position: absolute; top: 8px; right: 10px; width: 44px; height: 40px; pointer-events: none; }
 .og-next__pager .og-next__shape path { stroke-width: 7; }
 .og-next__pager .og-next__nums { grid-column: 1; flex-direction: column; align-items: start; align-self: start; gap: 2px; }
+/* Compared line by line: time and miles in one column, what sets each apart beneath, its drawing clear of the words. */
+.og-next--home .og-next__pager:has(.og-next__shape) { flex-direction: column; }
+.og-next--home .og-next__pager .og-next__card:has(.og-next__shape) { flex: none; padding: 8px 10px 9px; }
+.og-next--home .og-next__card:has(.og-next__shape) .og-next__nums { flex-flow: row wrap; align-items: baseline; gap: 1px 12px; padding-right: 54px; }
+.og-next--home .og-next__card:has(.og-next__shape) .og-next__compare-miles { display: block; flex: 1 0 50%; font-size: var(--og-text-body); font-weight: 700; color: var(--og-ink); }
 .og-next .og-next__pager .og-next__card:has(.og-next__key) { min-height: 44px; padding: 0; }
-.og-next__nums [data-tone="fits"] { color: var(--og-ink); font-weight: 700; }
+/* The only ride: its numbers lead the panel already, so here is just its road. */
+.og-next--home .og-next__pager .og-next__card[aria-pressed="true"]:only-child { min-height: 24px; padding: 0; background: none; box-shadow: none; }
+.og-next--home .og-next__pager .og-next__card:only-child .og-next__nums > :not([data-tone], [data-kept]) { display: none; }
 :is(.og-next__nums, .og-next__way) [data-tone="warn"] { color: var(--og-warn); font-weight: 700; }
 .og-next__strip { grid-column: 1 / -1; align-self: end; width: 100%; height: 6px; }
 .og-next__strip path { fill: none; stroke: var(--og-surface-paved); stroke-width: 6; vector-effect: non-scaling-stroke; }
@@ -62,10 +67,5 @@
   .og-next__sheet[data-side] .og-ride-page__note { margin-top: 8px; }
   .og-next .og-next__sheet[data-side] .og-next__card { padding-inline: 7px; }
   .og-next__sheet[data-side] .og-next__nums > * { white-space: normal; }
-}
-.og-next__pager:has(> :nth-child(3)) .og-next__mi { display: none; }
-@media (max-width: 360px) {
-  .og-next__pager:has(> :nth-child(3)) .og-next__shape { display: none; }
-  .og-next--home .og-next__pager .og-next__nums > :nth-child(n + 2) { font-size: var(--og-text-caption); }
 }
 @media (prefers-reduced-motion: reduce) { .og-next .og-next__pager .og-next__card--wait { animation: none; } }

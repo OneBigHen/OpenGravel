@@ -14,6 +14,15 @@ afterEach(() => {
 });
 
 describe("settings surface", () => {
+  it("links each settings shortcut to its own section", () => {
+    render(<SettingsSurface garage={createGarage()} onGarageChange={vi.fn()} />);
+    const shortcuts = within(screen.getByRole("navigation", { name: "Jump to settings" }));
+    for (const label of ["Bikes", "Home", "Display", "Data", "More"]) {
+      const link = shortcuts.getByRole("link", { name: label });
+      expect(document.querySelector(link.getAttribute("href")!)?.tagName).toBe("H2");
+    }
+  });
+
   it("holds the side features the map's first screen no longer shows: hike switch, music, Ask and cameras", () => {
     render(<SettingsSurface garage={createGarage()} onGarageChange={vi.fn()} spotifySetup={<section aria-label="Music"><button type="button">Connect Spotify</button></section>} />);
     // The page leads with riding things; the side settings are behind More.
