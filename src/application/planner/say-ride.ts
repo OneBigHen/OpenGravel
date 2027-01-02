@@ -224,7 +224,7 @@ const LONG_WAY = /\b(?:long|longer|scenic|pretty|fun) (?:way|route|road)\b/;
 /** What was understood; an empty object when nothing was. */
 export function rideSaid(words: string, nowMs: number): SaidRide {
   const whole = words.toLowerCase().replace(/[’]/g, "'").replace(/[,;!?]|\.(?!\d|m\b)/g, " , ").replace(/\s+/g, " ").trim()
-    .replace(THROUGH, (said: string, by: string, rest: string) => { const name = nameIn(rest); return name === null || nameIn(by) !== by.trim() ? said : `to ${name} via ${by}${rest.replace(/^the /, "").slice(name.length)}`; });
+    .replace(THROUGH, (said: string, by: string, rest: string) => { const name = nameIn(rest); return name === null || nameIn(by) !== by.trim() || A_ROAD.test(by) || /\broads?$/.test(by) || NO_PLACE.test(by) || [...STOPS, ...TASTES].some(([says]) => says.test(by)) ? said : `to ${name} via ${by}${rest.replace(/^the /, "").slice(name.length)}`; });
   const going = GO_TO.exec(whole) ?? ROADS_TO.exec(whole);
   const to = going === null ? null : nameIn(going[1]!);
   // A name is not a wish: "Coffee Run Road" asks for no coffee.

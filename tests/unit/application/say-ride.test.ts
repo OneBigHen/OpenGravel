@@ -133,6 +133,10 @@ describe("where to, said the way riders say it", () => {
     ["get me home by five", { backBy: at(15, 17) }],
     ["go through Palmerton to Lehighton", { to: "Lehighton", via: ["Palmerton"] }],
     ["through Palmerton to Lehighton, back by 5", { to: "Lehighton", via: ["Palmerton"], backBy: at(15, 17) }],
+    // A road or a kind of road is not a place on the way.
+    ["ride via back roads to Kempton", { to: "Kempton" }],
+    ["via dirt roads to Kempton", { taste: "mixed", to: "Kempton" }],
+    ["go through some twisties to Kempton", { taste: "curvy", to: "Kempton" }],
     // Things to do, and no place.
     ["find me some dirt to ride", { taste: "mixed" }],
     ["two hours of back roads to explore", { minutes: 120 }],
