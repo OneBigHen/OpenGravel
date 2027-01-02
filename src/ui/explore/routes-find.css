@@ -149,7 +149,7 @@
   color: var(--og-ink-2);
 }
 
-.og-routes__strip-body > .og-routes__strip-credit { overflow: hidden; font-size: var(--og-text-caption); text-overflow: ellipsis; white-space: nowrap; }
+.og-routes__strip-body > .og-routes__strip-credit { font-size: var(--og-text-caption); overflow-wrap: anywhere; text-wrap: balance; }
 
 .og-routes__strip-body > strong {
   display: -webkit-box;
