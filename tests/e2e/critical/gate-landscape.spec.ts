@@ -79,10 +79,22 @@ test("turning the phone sideways mid-ride keeps the ride controls reachable", as
 
   // The Menu opens and its actions can be reached by scrolling inside it (it closes itself after 8 s idle).
   await openRideSheet(page);
+  // Nothing covers the way out or Emergency: the turn card used to lie over both on its side.
+  await expectReachable(page, page.getByTestId("ride-menu-close"), "Close the menu");
+  await expectReachable(page, page.getByTestId("ride-emergency"), "Emergency");
   for (const id of ["ride-pause", "ride-stop"]) {
     const control = page.getByTestId(id);
     if ((await control.count()) === 0) continue;
     await control.scrollIntoViewIfNeeded();
     await expectReachable(page, control, id);
   }
+
+  // And End asks with every answer in the open: Save was under the turn card.
+  await openRideSheet(page);
+  await page.getByTestId("ride-menu-close").click();
+  await page.getByTestId("ride-end").click();
+  await expect(page.getByTestId("ride-stop-confirm")).toBeVisible();
+  await settleChrome(page);
+  await expectReachable(page, page.getByTestId("ride-finish"), "Save ride");
+  await expectReachable(page, page.getByRole("button", { name: "Keep riding" }), "Keep riding");
 });

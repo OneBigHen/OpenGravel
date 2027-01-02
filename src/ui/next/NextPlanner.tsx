@@ -302,7 +302,8 @@ export function NextPlanner({
     element.parentElement?.style.setProperty("--og-next-covered", wide ? "44px" : `${covered}px`);
     if (at === "full" && !wide) return;
     plannerUiStore.getState().setInsets(wide
-      ? { top: 32, right: 72, bottom: 40, left: Math.round(box.right + 28) }
+      // A phone on its side has pills along the top and the weather at the bottom: the ride is drawn between them, whole.
+      ? { ...(window.innerHeight <= 500 ? { top: 68, bottom: 100 } : { top: 32, bottom: 40 }), right: 72, left: Math.round(box.right + 28) }
       : { top: at === "mid" ? 28 : 76, right: 30, bottom: Math.round(Math.min(covered + ABOVE_SHEET_PX, window.innerHeight - 140)), left: 30 });
   }, []);
   const { sheetRef, headRef, bodyRef, level, setLevel, step, onPointerDown, justDragged } = useRideSheet(onRest);

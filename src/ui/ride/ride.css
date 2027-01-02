@@ -1019,15 +1019,18 @@
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-
-  .og-ride__sheet {
-    right: auto;
-    width: min(360px, 44vw);
-  }
-
-  .og-ride__sheet {
-    top: max(var(--og-ride-gap), var(--og-safe-top));
+  /* Sideways every sheet is a full-height drawer from the right, beside the turn card: under it, Save and the way out could not be reached. */
+  .og-ride .og-ride__sheet {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    z-index: calc(var(--og-z-float) + 1);
+    width: calc(min(360px, 50vw) + var(--og-safe-right));
     max-height: none;
+    padding-right: max(12px, var(--og-safe-right));
+    border-width: 0;
+    border-radius: var(--og-radius-sheet) 0 0 var(--og-radius-sheet);
   }
 
   .og-ride .og-places-control,
