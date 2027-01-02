@@ -191,8 +191,8 @@ export function BestStrip({ best, sources }: { readonly best: readonly IndexRow[
                 <span className="og-routes__strip-body">
                   <strong>{row.n}</strong>
                   <span>{qualityAndType(row)}</span>
-                  <span>{[length, statesWord(row.st)].filter((part) => part !== null && part !== "").join(" · ")}</span>
-                  {credit === null ? null : <span className="og-routes__strip-credit">{credit}</span>}
+                  {length === null || length === "" ? null : <span>{length.replace("about ", "~")}</span>}
+                  <span className="og-routes__strip-credit">{[statesWord(row.st), credit].filter((part) => part !== null && part !== "").join(" · ")}</span>
                 </span>
               </Link>
             </li>

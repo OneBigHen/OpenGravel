@@ -116,9 +116,7 @@ body:has(.og-settings)::after { content: none; }
   cursor: pointer;
 }
 
-.og-settings__row--button:hover {
-  background: var(--og-press);
-}
+.og-settings__row--button:is(:hover, :active) .og-settings__row-text { opacity: 0.72; }
 
 .og-settings__row--button:disabled {
   cursor: not-allowed;
@@ -299,8 +297,10 @@ body:has(.og-settings)::after { content: none; }
   display: grid;
   gap: var(--og-space-3);
   padding: var(--og-space-4);
+  border-radius: var(--og-radius-card);
   background: var(--og-surface-2);
 }
+.og-settings .og-settings__editor :is(input:not([type="checkbox"]), select, textarea) { background: var(--og-surface); } /* white on the well: grey on grey was no field at all */
 
 .og-settings__editor h3 {
   font-size: var(--og-text-body);
