@@ -58,12 +58,12 @@
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-button { border-radius: var(--og-radius-card); background: transparent; box-shadow: none; }
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-extra ~ * + * { border-top: 1px solid var(--og-line); border-top-left-radius: 0; border-top-right-radius: 0; }
 }
-/* An upright phone: the menu is a drawer from the right, under the turn sign, its numbers first. */
+/* An upright phone: the menu is a card between the turn sign and the strip, as wide as both, its numbers first. */
 @media (max-width: 760px) and (min-height: 501px) {
-  .og-ride[data-layout="next"] .og-ride__sheet:not(:has(.og-ride__terminal, .og-ride__confirm), [data-finding]) { top: calc(var(--og-ride-top-h, 120px) + var(--og-space-2) * 2 + var(--og-touch-ride)); right: 0; left: auto; bottom: calc(max(var(--og-ride-gap), var(--og-safe-bottom)) + var(--og-ride-strip-live-h)); width: min(356px, calc(100% - var(--og-space-4))); max-height: none; border-radius: var(--og-radius-card) 0 0 var(--og-radius-card); border-right: 0; }
+  .og-ride[data-layout="next"] .og-ride__sheet:not(:has(.og-ride__terminal, .og-ride__confirm), [data-finding]) { top: calc(var(--og-ride-top-h, 120px) + var(--og-space-2) * 2 + var(--og-touch-ride)); bottom: calc(max(var(--og-ride-gap), var(--og-safe-bottom)) + var(--og-ride-strip-live-h) + var(--og-space-2)); max-height: none; border: 0; }
   .og-ride[data-layout="next"] .og-ride__sheet:not(:has(.og-ride__terminal))::before { display: none; }
   .og-ride[data-layout="next"] .og-ride__sheet-pin { order: -2; }
-  /* The map's own two buttons stand side by side above the drawer, whole. */
+  /* The map's own two buttons stand side by side above the menu, whole. */
   .og-ride[data-layout="next"][data-sheet="open"] .og-layers { top: calc(var(--og-ride-top-h, 100px) + var(--og-space-2)); left: calc(max(var(--og-ride-gap), var(--og-safe-left)) + var(--og-touch-ride) + var(--og-space-2)); }
   .og-ride[data-layout="next"] .og-ride__sheet .og-ride__recording { display: contents; }
   .og-ride[data-layout="next"] .og-ride__sheet .og-ride__stats { order: -1; padding: var(--og-space-3); border-radius: var(--og-radius-card); background: var(--og-glass-well); font-variant-numeric: tabular-nums; }

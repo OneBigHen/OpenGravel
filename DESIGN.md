@@ -805,3 +805,6 @@ the primary button.
 - 2027-01-02: **Sideways, a ride sheet stands beside the turn card.** On a phone on its side the menu and End ride opened
   under the turn card, with Save, Emergency and the close button out of reach. Every ride sheet is now a full-height drawer
   from the right. Rides near each other say their shared weather once, with the spread of highs ("Sun dry, 37 to 41°").
+- 2027-01-02 **The ride menu is a rounded card, as wide as the turn card.** It was a 356 px drawer against the right edge: on a
+  full-size iPhone that left a sliver of map and half the speed dial showing beside it. Upright it now has the same side gaps as
+  Stops ahead and the turn card; sideways it stays a drawer. Found in iPhone Safari, not in Chrome at 390.
