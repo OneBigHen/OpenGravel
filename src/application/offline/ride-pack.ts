@@ -24,6 +24,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import type { RouteEvidence, RouteInstruction, SpeedLimitSpan } from "@/domain/route/types";
 import type { SurfaceRunSpan } from "@/application/ride-session/surface-ahead";
 import type { WaterCrossings } from "@/application/water/crossings";
+import type { BendCrashes } from "@/application/water/bend-crashes";
 import type { RoadGrip } from "@/application/water/grip";
 import type { LaneApproach } from "@/application/water/lanes";
 import type { WayOff } from "@/application/ride-session/ways-off";
@@ -195,7 +196,7 @@ export interface KeepSource {
   /** Gas, food and coffee along the line. */
   readonly stops?: (signal: AbortSignal) => Promise<readonly RideInterestPoint[]>;
   /** How far along the line each mapped water crossing is, and its angled tracks and steel decks. */
-  readonly water?: (signal: AbortSignal) => Promise<Pick<WaterCrossings, "alongMeters" | "grip" | "lanes"> | null>;
+  readonly water?: (signal: AbortSignal) => Promise<Pick<WaterCrossings, "alongMeters" | "grip" | "bends" | "lanes"> | null>;
 }
 
 /** One kept ride on the device. */
@@ -221,6 +222,8 @@ export interface RidePackRecord {
   readonly water?: readonly number[];
   /** Where rails cross it at a sharp angle and where a bridge has a steel deck. */
   readonly grip?: RoadGrip;
+  /** Its bends with repeated motorcycle crashes, when it has any. */
+  readonly bends?: BendCrashes;
   /** The lanes painted before its junctions. */
   readonly lanes?: readonly LaneApproach[];
   /** The tile URLs this ride needs, as `rideTilePath` gives them. */
@@ -559,6 +562,7 @@ export function createRidePackService(deps: RidePackServiceDeps): RidePackServic
         ...(stops === null || stops.length === 0 ? {} : { stops }),
         ...(water === null || water.alongMeters.length === 0 ? {} : { water: water.alongMeters }),
         ...(water?.grip === undefined ? {} : { grip: water.grip }),
+        ...(water?.bends === undefined ? {} : { bends: water.bends }),
         ...(water?.lanes === undefined ? {} : { lanes: water.lanes }),
         tiles,
         bytes,

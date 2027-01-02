@@ -32,3 +32,9 @@ StormScope is Copyright © 2026 SysAdminDoc and is available under the
 The camera feeds themselves remain subject to their originating providers'
 terms and attribution; StormScope's normalized metadata does not relicense
 upstream camera imagery or video.
+
+## Pennsylvania crash reports
+
+`src/server/water/bend-crashes.data.json` is made from the public crash files of the
+[Pennsylvania Department of Transportation](https://crashinfo.penndot.pa.gov/) (reportable crashes, 2018 to 2025).
+It holds places and whether a crash was serious, nothing about the people in it. PennDOT does not endorse OpenGravel.

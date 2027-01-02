@@ -35,6 +35,7 @@ export interface RideAheadInput {
   readonly remainingSeconds: number | null;
   /** Road work reported on this ride; kept on the phone, so it needs no signal. */
   readonly work?: readonly LineStretch[] | undefined;
+  readonly trouble?: readonly LineStretch[] | undefined;
   /** The water crossings mapped on it, kept the same way. */
   readonly water?: WaterCrossings | null;
   /** What the rider switched off. */
@@ -46,7 +47,7 @@ export interface RideAheadInput {
 
 const newsOf = ({ kind, nth }: AheadFact): string => (nth === undefined ? kind : `${kind}:${nth}`);
 
-export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingSeconds, work, water, hidden, onSky, say }: RideAheadInput): { readonly facts: readonly AheadFact[]; readonly wetNow: boolean } {
+export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingSeconds, work, trouble, water, hidden, onSky, say }: RideAheadInput): { readonly facts: readonly AheadFact[]; readonly wetNow: boolean } {
   const [report, setReport] = useState<AheadReport | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const along = useMemo(() => { const meters = [0]; for (let at = 1; at < line.length; at += 1) meters.push(meters[at - 1]! + haversine(line[at - 1]!, line[at]!)); return meters; }, [line]);
@@ -82,8 +83,8 @@ export function useRideAhead({ on, noSignal, here, line, alongMeters, remainingS
   const facts = useMemo(() => {
     if (!on) return [];
     const sunset = here === null ? null : sunsetOnDepartureDay(here, new Date(nowMs).toISOString());
-    return aheadFacts(report, { nowMs, sunsetMs: sunset === null ? null : Date.parse(sunset.sunset), endsMs: remainingSeconds === null ? null : nowMs + remainingSeconds * 1000, work, water, alongMeters, hidden });
-  }, [on, here, nowMs, remainingSeconds, report, work, water, alongMeters, hidden]);
+    return aheadFacts(report, { nowMs, sunsetMs: sunset === null ? null : Date.parse(sunset.sunset), endsMs: remainingSeconds === null ? null : nowMs + remainingSeconds * 1000, work, trouble, water, alongMeters, hidden });
+  }, [on, here, nowMs, remainingSeconds, report, work, trouble, water, alongMeters, hidden]);
 
   // Each kind of trouble is said once on a ride, and each road work and ford once; a changing number is not news.
   const told = useRef(new Set<string>());

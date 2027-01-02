@@ -9,25 +9,28 @@
 
 /** Night token values, written out because MapLibre cannot read CSS. */
 const NIGHT = {
-  bg: "#0b100e",
-  ground: "#0e1512",
-  green: "#121b16",
-  building: "#161e1b",
-  water: "#0f1d24",
-  waterLabel: "#7f9aa6",
-  minor: "#2b3531",
-  path: "#252f2b",
-  major: "#3d4945",
-  motorway: "#5d6964",
-  rail: "#2a3330",
-  boundary: "#3d4945",
-  ink: "#ecf1ee",
-  ink2: "#a2aea8",
+  bg: "#0d171d",
+  ground: "#122029",
+  green: "#15302c",
+  building: "#1c2b34",
+  water: "#12384d",
+  waterLabel: "#86b4cb",
+  minor: "#34464f",
+  path: "#2b3b43",
+  major: "#566b76",
+  motorway: "#8a9ea8",
+  rail: "#2f3d45",
+  boundary: "#455761",
+  ink: "#eef3f5",
+  ink2: "#a9b7bf",
 } as const;
 
 interface StyleLayer {
   readonly id: string;
   readonly type: string;
+  readonly source?: string;
+  readonly "source-layer"?: string;
+  minzoom?: number;
   paint?: Record<string, unknown>;
 }
 
@@ -45,7 +48,11 @@ export function toNightLegible<T extends StyleDocument>(style: T): T {
     const id = layer.id;
     if (layer.type === "background") paint(layer, { "background-color": NIGHT.bg });
     else if (layer.type === "fill") {
-      if (id === "water") paint(layer, { "fill-color": NIGHT.water });
+      // Woods from the first look, in plain colour: stock `dark` starts them at z10, as a faint pattern.
+      if (id === "landcover_wood") {
+        layer.minzoom = 0;
+        layer.paint = { "fill-color": NIGHT.green, "fill-opacity": 0.75, "fill-antialias": false };
+      } else if (id === "water") paint(layer, { "fill-color": NIGHT.water });
       else if (/wood|park|grass/.test(id)) paint(layer, { "fill-color": NIGHT.green });
       else if (id === "building") paint(layer, { "fill-color": NIGHT.building });
       else if (/residential|landuse|landcover/.test(id)) paint(layer, { "fill-color": NIGHT.ground });

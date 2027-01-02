@@ -746,7 +746,7 @@ describe("dark chrome and honest states", () => {
     // secondary ink on the surface, never white on white.
     const disabled = ruleIn("", ".og-ride__action:disabled");
     expect(disabled).toMatch(/color:\s*var\(--og-ink-2\)/);
-    expect(disabled).toMatch(/background:\s*var\(--og-surface\)/);
+    expect(disabled).toMatch(/background:\s*var\(--og-surface-2\)/);
   });
 
   it("draws the route line and the rider position into the map scene", async () => {

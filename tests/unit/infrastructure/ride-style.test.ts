@@ -42,12 +42,12 @@ describe("OpenGravel's native ride basemap", () => {
 
   it("repaints Dark in the Night palette with gravel tan a step back", () => {
     const style = toRideNight(dark());
-    expect(paintOf(style, "background")["background-color"]).toBe("#0b100e");
+    expect(paintOf(style, "background")["background-color"]).toBe("#0d171d");
     const minor = paintOf(style, "highway_minor");
     expect(colourFor(minor["line-color"], "unpaved")).toBe(NIGHT_CONTRAST.unpaved);
     expect(colourFor(minor["line-color"], "paved")).not.toBe(NIGHT_CONTRAST.unpaved);
     expect(colourFor(minor["line-opacity"], "unpaved")).toBe(NIGHT_CONTRAST.unpavedOpacity);
-    expect(contrastRatio(NIGHT_CONTRAST.unpaved, "#0b100e")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(NIGHT_CONTRAST.unpaved, "#0d171d")).toBeGreaterThanOrEqual(4.5);
   });
 
   it("leaves a zoom-curved road colour stock instead of writing an invalid style", () => {

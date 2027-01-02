@@ -23,6 +23,7 @@ export type RoadAuthorityEffect =
       readonly effect: "warn";
       readonly code:
         | "road-work-on-route"
+        | "road-trouble-on-route"
         | "road-restriction-on-route"
         | "road-closure-reported"
         | "seasonal-access-unverified";
@@ -133,5 +134,7 @@ export function roadAuthorityEffect(
   if (record.kind === "restriction") {
     return { effect: "warn", code: "road-restriction-on-route", message: news(record) };
   }
-  return { effect: "warn", code: "road-work-on-route", message: news(record) };
+  // A flood or an icy road is not road work, and is never told as it.
+  const trouble = record.kind === "incident" || record.kind === "winter-condition";
+  return { effect: "warn", code: trouble ? "road-trouble-on-route" : "road-work-on-route", message: news(record) };
 }

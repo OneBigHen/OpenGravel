@@ -31,50 +31,39 @@
   font-size: var(--og-text-caption);
 }
 
-/* Browse by state: three across at 390, two at 320. */
+/* Two ways into the library, without requiring a location. */
+.og-routes__entry { display: flex; flex-wrap: wrap; gap: var(--og-space-2); }
+.og-routes__entry > * { flex: 1 0 auto; }
+.og-routes__entry a {
+  display: grid; place-items: center; min-height: 48px; padding-inline: 10px;
+  border-radius: var(--og-radius-pill); background: var(--og-surface);
+  color: var(--og-ink); text-decoration: none; font-weight: 700;
+}
+#home-states { scroll-margin-top: calc(var(--og-safe-top) + 200px); }
+.og-routes__state-search {
+  width: 100%; min-height: 48px; padding-inline: 18px; font: inherit;
+  border: 0; border-radius: var(--og-radius-pill);
+  background: var(--og-surface); color: var(--og-ink);
+}
 .og-routes__tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: var(--og-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: repeat(auto-fill, minmax(min(162px, 100%), 1fr));
+  gap: 0 var(--og-space-4);
+  margin: 0; padding: 0; list-style: none;
 }
-
 .og-routes__tile {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  width: 100%;
-  min-height: 56px;
-  padding: var(--og-space-2) var(--og-space-3);
-  border: 1px solid var(--og-line-strong);
-  border-radius: var(--og-radius-control);
-  background: var(--og-surface);
-  color: var(--og-ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; gap: var(--og-space-2);
+  width: 100%; min-height: 48px; padding: var(--og-space-1) 0;
+  border: 0; border-bottom: 1px solid var(--og-line);
+  background: transparent; color: var(--og-ink);
+  font: inherit; font-size: var(--og-text-meta); text-align: left; cursor: pointer;
 }
-
-.og-routes__tile-code {
-  font-family: var(--og-face-display);
-  font-size: var(--og-text-headline);
-  font-weight: 700;
-}
-
-.og-routes__tile-count {
-  justify-self: end;
-  font-size: var(--og-text-meta);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.og-routes__tile-name {
-  grid-column: 1 / -1;
-  color: var(--og-ink-2);
-  font-size: var(--og-text-caption);
-}
+.og-routes__tile:is(:hover, :focus-visible) { background: var(--og-press); }
+.og-routes__tile-code { font-weight: 700; color: var(--og-primary-text); }
+.og-routes__tile-count { grid-column: 3; grid-row: 1; color: var(--og-ink-2); font-variant-numeric: tabular-nums; }
+.og-routes__tile-name { overflow-wrap: anywhere; }
 
 /* Best rides near the view: one glass panel above the Map / List pill, cards that scroll sideways. */
 .og-routes__stripwrap {
@@ -160,7 +149,13 @@
   color: var(--og-ink-2);
 }
 
+.og-routes__strip-body > .og-routes__strip-credit { font-size: var(--og-text-caption); overflow-wrap: anywhere; text-wrap: balance; }
+
 .og-routes__strip-body > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-family: var(--og-face-display);
   font-size: var(--og-text-body);
   line-height: 1.2;

@@ -247,6 +247,26 @@ export function weekendWeatherPhrase(label: string, allPeriods: readonly Weather
   return `${label}: dry, ${Math.round(Math.max(...temperatures))}°`;
 }
 
+/**
+ * One sky for rides near each other, or `null` when they differ by more than
+ * the thermometer: "Sun: dry, 41°" and "Sun: dry, 37°" are "Sun: dry, 37 to 41°".
+ */
+export function sharedSky(rides: readonly (readonly string[])[]): readonly string[] | null {
+  const first = rides[0];
+  if (first === undefined || rides.length < 2) return null;
+  const shared: string[] = [];
+  for (const [day, phrase] of first.entries()) {
+    const words = phrase.replace(/-?\d+°$/, "");
+    const said = rides.map((ride) => ride[day] ?? "");
+    if (rides.some((ride) => ride.length !== first.length) || said.some((text) => text.replace(/-?\d+°$/, "") !== words)) return null;
+    const highs = said.flatMap((text) => /(-?\d+)°$/.exec(text)?.[1] ?? []).map(Number);
+    const low = Math.min(...highs);
+    const high = Math.max(...highs);
+    shared.push(highs.length === 0 || low === high ? phrase : `${words}${low} to ${high}°`);
+  }
+  return shared;
+}
+
 /** The dampest hour named in a candidate's forecast, or `Infinity` without one. */
 function wetness(forecasts: WeekendPicksInput["forecasts"], entryId: string): number {
   const days = forecasts?.get(entryId);

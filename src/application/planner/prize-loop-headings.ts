@@ -91,7 +91,7 @@ interface Anchor {
   readonly prize: number;
 }
 
-function kmBetween(a: Coordinate, b: Coordinate): number {
+export function kmBetween(a: Coordinate, b: Coordinate): number {
   const radians = Math.PI / 180;
   const dLat = (b.lat - a.lat) * radians;
   const dLon = (b.lon - a.lon) * radians;
@@ -119,13 +119,13 @@ function prizeOf(cell: PrizeCell | undefined, kind: PrizeKind): number {
 }
 
 /** 1 in open country, {@link TOWN_WORTH} in a town. Empty land counts as open. */
-function openness(cell: PrizeCell | undefined): number {
+export function openness(cell: PrizeCell | undefined): number {
   const streets = ((cell?.roadMeters ?? 0) - OPEN_CELL_METERS) / (TOWN_CELL_METERS - OPEN_CELL_METERS);
   return Math.max(TOWN_WORTH, Math.min(1, 1 - streets));
 }
 
 /** The prize at a point: its cell in full and the eight around it at half. */
-function prizeNear(index: PrizeIndexPort, point: Coordinate, kind: PrizeKind): number {
+export function prizeNear(index: PrizeIndexPort, point: Coordinate, kind: PrizeKind): number {
   const [row, column] = prizeCellOf(point);
   let prize = 0;
   for (let di = -1; di <= 1; di += 1) {
@@ -161,7 +161,7 @@ function anchorsAround(index: PrizeIndexPort, origin: Coordinate, maxKm: number,
 }
 
 /** How open the country is, and the prize, road and busy metres, within about a cell of a loop's straight legs. */
-function corridorOf(index: PrizeIndexPort, corners: readonly Coordinate[], kind: PrizeKind) {
+export function corridorOf(index: PrizeIndexPort, corners: readonly Coordinate[], kind: PrizeKind) {
   let prize = 0;
   let road = 0;
   let busy = 0;

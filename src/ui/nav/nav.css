@@ -123,9 +123,7 @@
     gap: 0;
     padding: 4px calc(var(--og-space-2) + var(--og-safe-right)) max(6px, calc(var(--og-safe-bottom) - 14px)) calc(var(--og-space-2) + var(--og-safe-left));
     border-top: 1px solid var(--og-line);
-    background: var(--og-glass-dense);
-    -webkit-backdrop-filter: var(--og-glass-blur);
-    backdrop-filter: var(--og-glass-blur);
+    background: var(--og-surface);
   }
 
   .og-planner__nav {

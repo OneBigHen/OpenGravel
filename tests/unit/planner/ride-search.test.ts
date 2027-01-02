@@ -55,7 +55,7 @@ describe("ride budget", () => {
 });
 
 describe("A-to-B in one wave", () => {
-  it("sends at most five single-route calls, all started before any finishes", async () => {
+  it("sends its single-route calls together, all started before any finishes", async () => {
     const started: ProviderRouteRequest[] = [];
     const release: (() => void)[] = [];
     const provider: RouteCandidateProvider = {
@@ -65,18 +65,19 @@ describe("A-to-B in one wave", () => {
         release.push(() => resolve({ candidates: [route(60 + started.length, 0)] }));
       }),
     };
-    const anchors = [{ lat: 41.2, lon: -77.5 }, { lat: 41.3, lon: -77.6 }, { lat: 41.35, lon: -77.62 }];
-    const members = waveMembers({ request, ownProfile: "motorcycle_adventure", fastestProfile: "motorcycle_fastest", graph: null, anchors });
-    expect(members).toHaveLength(MAX_WAVE_CALLS);
+    const detours = [[{ lat: 41.2, lon: -77.5 }], [{ lat: 41.3, lon: -77.6 }, { lat: 41.35, lon: -77.62 }], [{ lat: 41.1, lon: -77.4 }]];
+    const members = waveMembers({ request, ownProfile: "motorcycle_adventure", fastestProfile: "motorcycle_fastest", graph: null, detours });
     const running = runWave(members, provider, new AbortController().signal);
     await Promise.resolve();
     // Every call is in flight while none has answered.
-    expect(started).toHaveLength(5);
+    expect(started).toHaveLength(6);
     release.forEach(done => done());
     const answers = await running;
     expect(answers.every(answer => answer.candidates.length === 1)).toBe(true);
     expect(started.every(sent => sent.options.includeAlternatives === false)).toBe(true);
-    expect(started.map(sent => sent.shaping.length)).toEqual([0, 0, 0, 0, 1]);
+    expect(started.map(sent => sent.shaping.length)).toEqual([0, 0, 0, 0, 1, 2]);
+    // The quick way there and on: the fastest call's own request through the points.
+    expect(started[4]).toEqual({ ...started[0], shaping: detours[0] });
   });
 
   it("is four calls without a detour source: fastest, the first answer's own request, strong, gentle", () => {
@@ -98,12 +99,12 @@ describe("A-to-B in one wave", () => {
     expect(noScenic.map(m => m.role)).not.toContain("gentle");
   });
 
-  it("adds one engine alternatives call to curvy A-to-B only, in the fifth slot, never past five calls", () => {
+  it("adds one engine alternatives call to curvy A-to-B only, in the fifth slot, before the detours", () => {
     const profiles = ["motorcycle_fastest", "motorcycle_twisty", "motorcycle_scenic"];
-    const anchors = [{ lat: 41.2, lon: -77.5 }];
-    const members = waveMembers({ request: curvy, ownProfile: "motorcycle_twisty", fastestProfile: "motorcycle_fastest", graph: null, profiles, anchors, supportsAlternatives: true });
+    const detours = [[{ lat: 41.2, lon: -77.5 }], [{ lat: 41.3, lon: -77.6 }]];
+    const members = waveMembers({ request: curvy, ownProfile: "motorcycle_twisty", fastestProfile: "motorcycle_fastest", graph: null, profiles, detours, supportsAlternatives: true });
     expect(members).toHaveLength(MAX_WAVE_CALLS);
-    expect(members.map(m => m.role)).toEqual(["fastest", "own", "strong", "gentle", "alternatives"]);
+    expect(members.map(m => m.role)).toEqual(["fastest", "own", "strong", "gentle", "alternatives", "detour", "detour"]);
     // The rider's own request, asking the engine for its alternative routes.
     expect(members[4]!.request).toEqual({ ...members[1]!.request, options: { ...members[1]!.request.options, includeAlternatives: true } });
     expect(members.filter(m => m.request.options.includeAlternatives)).toHaveLength(1);
@@ -113,9 +114,9 @@ describe("A-to-B in one wave", () => {
     // A router without alternatives is not asked.
     const none = waveMembers({ request: curvy, ownProfile: "motorcycle_twisty", fastestProfile: "motorcycle_fastest", graph: null, profiles, supportsAlternatives: false });
     expect(none.map(m => m.role)).not.toContain("alternatives");
-    // Dirt keeps its detour slot and no alternatives call.
-    const dirt = waveMembers({ request, ownProfile: "motorcycle_adventure", fastestProfile: "motorcycle_fastest", graph: null, anchors, supportsAlternatives: true });
-    expect(dirt.map(m => m.role)).toEqual(["fastest", "own", "strong", "gentle", "detour"]);
+    // Dirt has its detours and no alternatives call.
+    const dirt = waveMembers({ request, ownProfile: "motorcycle_adventure", fastestProfile: "motorcycle_fastest", graph: null, detours, supportsAlternatives: true });
+    expect(dirt.map(m => m.role)).toEqual(["fastest", "own", "strong", "gentle", "detour", "detour"]);
   });
 
   it("asks curvy 'strong' through og_curve only when the graph lists it", () => {
@@ -206,6 +207,29 @@ describe("pick once", () => {
     expect(pick.overBudget).toBe(false);
     // A rider line that fits is no fallback.
     expect(pickRide({ eligible: [fastest, over, entry(route(70, 0.2), "gentle")], reference: fastest.candidate, mode: "dirt", protectBusy: true }).fellBackToFastest).toBe(false);
+  });
+
+  it("names the longer ride it left out, and only one the scenic budget then picks", () => {
+    const good = entry(route(95, 0.3), "detour");
+    const tooLong = entry(route(120, 0.9), "strong");
+    const input = { eligible: [fastest, good, tooLong], reference: fastest.candidate, mode: "dirt", protectBusy: true } as const;
+    const pick = pickRide(input);
+    expect(pick.chosen).toBe(fastest);
+    expect(pick.longer).toMatchObject({ candidate: good.candidate, extraSeconds: good.candidate.durationSeconds - fastest.candidate.durationSeconds });
+    expect(pick.longer?.goodMeters).toBeCloseTo(candidateGoodMeters(good.candidate, "dirt"));
+    // Taking the offer gives exactly that ride, and offers nothing more.
+    const taken = pickRide({ ...input, budget: "scenic" });
+    expect(taken.chosen).toBe(good);
+    expect(taken.longer).toBeNull();
+  });
+
+  it("offers no longer ride for a few more metres, past every budget, or for Efficient", () => {
+    const some = entry(route(70, 0.2), "own");
+    const offer = (other: WaveCandidate, mode: "dirt" | "time" = "dirt") => pickRide({ eligible: [fastest, some, other], reference: fastest.candidate, mode, protectBusy: true }).longer;
+    expect(offer(entry(route(90, 0.17)))).toBeNull();
+    expect(offer(entry(route(120, 0.9)))).toBeNull();
+    expect(offer(entry(route(95, 0.5)), "time")).toBeNull();
+    expect(offer(entry(route(95, 0.5)))).not.toBeNull();
   });
 
   it("Efficient takes the quickest line", () => {

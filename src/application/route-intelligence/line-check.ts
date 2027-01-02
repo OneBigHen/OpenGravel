@@ -30,6 +30,8 @@ export interface LineCheck {
   readonly blocks?: readonly LineBlock[];
   /** Where the ride runs through reported road work, first to last. */
   readonly work?: readonly LineStretch[];
+  /** Where a crash, a flood, ice or the like is reported on it, first to last. */
+  readonly trouble?: readonly LineStretch[];
 }
 
 /** A part of the ride, in meters from its start. */
@@ -45,9 +47,10 @@ const ORDER: Readonly<Record<LineNotice["code"], number>> = {
   "road-closure-reported": 1,
   "access-prohibited": 2,
   "road-restriction-on-route": 3,
-  "road-work-on-route": 4,
-  "seasonal-access-unverified": 5,
-  "road-authority-unavailable": 6,
+  "road-trouble-on-route": 4,
+  "road-work-on-route": 5,
+  "seasonal-access-unverified": 6,
+  "road-authority-unavailable": 7,
 };
 const MAX_NOTICES = 12;
 
@@ -88,8 +91,8 @@ function blocksOf(verdict: RoadAuthorityVerdict, samples: readonly Sample[]): re
 const SAME_WORK_METERS = 2_000;
 const MAX_WORK = 60;
 
-function workOf(verdict: RoadAuthorityVerdict, samples: readonly Sample[]): readonly LineStretch[] {
-  const all = (verdict.places ?? []).filter(({ code }) => code === "road-work-on-route")
+function stretchesOf(wanted: "road-work-on-route" | "road-trouble-on-route", verdict: RoadAuthorityVerdict, samples: readonly Sample[]): readonly LineStretch[] {
+  const all = (verdict.places ?? []).filter(({ code }) => code === wanted)
     .flatMap(({ geometry }) => riddenOf(geometry, samples, WORKED_METERS).map((ridden): LineStretch => ({ fromMeters: Math.round(ridden[0]!.meters), toMeters: Math.round(ridden.at(-1)!.meters) })))
     .sort((left, right) => left.fromMeters - right.fromMeters);
   const jobs: LineStretch[] = [];
@@ -105,10 +108,12 @@ export function lineCheckOf(verdict: RoadAuthorityVerdict, route: readonly Coord
   const line = route.map((point): LngLat => [point.lon, point.lat]);
   const samples = (verdict.places ?? []).length === 0 ? [] : sampled(route);
   const blocks = blocksOf(verdict, samples);
-  const work = workOf(verdict, samples);
+  const work = stretchesOf("road-work-on-route", verdict, samples);
+  const trouble = stretchesOf("road-trouble-on-route", verdict, samples);
   return {
     ...(blocks.length === 0 ? {} : { blocks }),
     ...(work.length === 0 ? {} : { work }),
+    ...(trouble.length === 0 ? {} : { trouble }),
     closures: verdict.evidence.closures,
     access: verdict.evidence.access,
     notices: [...verdict.failures, ...verdict.warnings]

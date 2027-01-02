@@ -6,8 +6,9 @@
  * (USFS MVUM, PA Game Commission roads, PA DCNR seasonal forest roads,
  * NJ Fish & Wildlife WMA roads, PennDOT's closed bridges, and every keyless state WZDx feed in the
  * USDOT registry) are live; the Pennsylvania Turnpike WZDx feed is composed
- * only when `PTC_WZDX_API_KEY` is set, so a deployment without the key never
- * asks for it and never reports it as a failure.
+ * only when `PTC_WZDX_API_KEY` is set, and PennDOT's live road reports only
+ * with both halves of their login, so a deployment without them never asks for
+ * them and never reports them as a failure.
  */
 
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -28,6 +29,7 @@ import {
   type ClosedBridgeList,
   type ClosedBridgeSnapshot,
 } from "@/infrastructure/route-intelligence/pa-bridges/closed-bridges";
+import { createRcrsSource } from "@/infrastructure/route-intelligence/pa-rcrs/rcrs-source";
 import { createNjWmaRoadsSource } from "@/infrastructure/route-intelligence/nj-wma/wma-road-source";
 import { createMvumSource } from "@/infrastructure/route-intelligence/usfs-mvum/mvum-source";
 import { graphHopperUrlFromEnv } from "@/infrastructure/routing/graphhopper/config";
@@ -111,6 +113,13 @@ export function closedBridgeSpotsFromEnv(env: Env): (() => Promise<readonly Coor
   };
 }
 
+/** PennDOT's login, or `null` unless both halves are set. */
+function rcrsLogin(env: Env): { readonly username: string; readonly password: string } | null {
+  const username = env["PENNDOT_RCRS_USERNAME"]?.trim();
+  const password = env["PENNDOT_RCRS_PASSWORD"]?.trim();
+  return username && password ? { username, password } : null;
+}
+
 export function roadAuthoritySourcesFromEnv(env: Env): readonly RoadAuthoritySource[] {
   const userAgent = userAgentFrom(env);
   const directory = cacheDirectoryFrom(env);
@@ -146,6 +155,8 @@ export function roadAuthoritySourcesFromEnv(env: Env): readonly RoadAuthoritySou
       ...(directory === null ? {} : { store: fileStore<AuthorityFeedSnapshot>(directory, "wzdx-ptc") }),
     }));
   }
+  const rcrs = rcrsLogin(env);
+  if (rcrs !== null) sources.push(createRcrsSource({ ...rcrs, userAgent }));
   return sources;
 }
 
@@ -158,6 +169,7 @@ export function roadAuthorityFromEnv(env: Env): RoadAuthorityCoordinator | null 
     env["OGV_ROAD_AUTHORITY"],
     env["OGV_ROAD_AUTHORITY_CACHE_DIR"],
     env["PTC_WZDX_API_KEY"] === undefined ? "" : "ptc",
+    rcrsLogin(env) === null ? "" : "rcrs",
   ].join("|");
   if (shared?.key !== key) {
     shared = { key, coordinator: isOn(env) ? createRoadAuthorityCoordinator({ sources: roadAuthoritySourcesFromEnv(env) }) : null };

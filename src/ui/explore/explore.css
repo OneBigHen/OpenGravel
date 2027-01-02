@@ -67,10 +67,9 @@
   width: 100%;
   min-height: var(--og-touch);
   padding: 0 var(--og-space-4) 0 44px;
-  border: 1px solid var(--og-glass-edge);
-  border-radius: var(--og-radius-control);
-  background: var(--og-glass);
-  box-shadow: var(--og-glass-highlight);
+  border: 0;
+  border-radius: var(--og-radius-pill);
+  background: var(--og-glass-well);
   color: var(--og-ink);
   font: inherit;
   font-size: var(--og-text-body);
@@ -115,10 +114,9 @@
   min-height: 44px;
   margin: 2px 0;
   padding: 0 var(--og-space-4);
-  border: 1px solid var(--og-glass-edge);
+  border: 0;
   border-radius: var(--og-radius-pill);
-  background: var(--og-glass);
-  box-shadow: var(--og-glass-highlight);
+  background: var(--og-glass-well);
   color: var(--og-ink);
   font: inherit;
   font-size: var(--og-text-meta);
@@ -341,19 +339,16 @@
 }
 
 .og-explore__empty:not(.og-empty-state) {
-  display: flex;
-  flex-wrap: wrap; overflow-wrap: anywhere;
-  align-items: center;
-  gap: var(--og-space-2) var(--og-space-4);
+  display: grid;
+  justify-items: start; overflow-wrap: anywhere;
+  gap: var(--og-space-3);
   padding: var(--og-space-4) var(--og-space-5);
   border-radius: var(--og-radius-card);
   background: var(--og-glass-dense);
   color: var(--og-ink);
 }
 
-.og-explore__empty:not(.og-empty-state) .og-secondary {
-  margin-left: auto;
-}
+.og-explore__search ::-webkit-search-cancel-button { filter: grayscale(1); }
 
 .og-explore__empty a {
   color: var(--og-primary-text);
@@ -512,6 +507,8 @@
 /* Shared by Explore, My rides, and the planner comparison. */
 .og-ride-fact-line { font-variant-numeric: tabular-nums; }
 .og-ride-fact-line__separator { color: var(--og-ink-2); }
+.og-weekend .og-ride-fact-line__separator { display: none; } /* Here each dot stands before its fact and is clipped at the line start: no wrapped line ends in a stray dot. */
+.og-weekend .og-ride-fact-line > span:not(.og-ride-fact-line__separator)::before { display: inline-block; width: 1em; content: "·"; text-align: center; }
 
 .og-explore-card__source,
 .og-explore-card__byline,
@@ -776,9 +773,9 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    border-bottom: 1px solid var(--og-glass-edge);
-    background: var(--og-glass-dense);
-    box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
+    background: color-mix(in srgb, var(--og-bg) 86%, transparent);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
     pointer-events: none;
   }
 
@@ -893,11 +890,10 @@
     grid-template-areas: "map" "list" "attribution";
     gap: var(--og-space-3);
   }
+  .og-explore__split > .og-explore-map-panel { position: static; } /* one column: a pinned map lay over the rows it leads */
   .og-explore__split > .og-explore__attribution { grid-area: attribution; } /* the credit follows the rows it credits */
 
-  .og-explore__split .og-explore-map {
-    height: 240px;
-  }
+  .og-explore__split .og-explore-map { height: 240px; min-height: min(380px, 62dvh); }
 
   /* The count and Fit routes ride the top-left, clear of the map's own
      bottom-corner control and of the expand button top-right. */

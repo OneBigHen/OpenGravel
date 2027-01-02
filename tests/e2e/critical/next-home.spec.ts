@@ -139,6 +139,44 @@ test.describe("the redesigned home", () => {
     expect(((await without).postDataJSON() as { request: { stops?: unknown[] } }).request.stops ?? []).toHaveLength(0);
   });
 
+  test("several places said in one line are picked one by one, then planned once in that order (#534)", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    const trips: { stops?: { label?: string }[] }[] = [];
+    page.on("request", (request) => {
+      if (!request.url().endsWith("/api/route-plan")) return;
+      const { request: asked } = request.postDataJSON() as { request: { stops?: { label?: string }[] } };
+      if ((asked.stops ?? []).length > 0) trips.push(asked);
+    });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("take me to Allentown, then Hawk Mountain, then Jim Thorpe");
+    await expect(page.getByTestId("next-say-heard")).toContainText("To Allentown, then Hawk Mountain, then Jim Thorpe, you pick which");
+    await page.getByTestId("next-ask-go").click();
+    const field = page.getByTestId("next-where").getByRole("combobox");
+    for (const [words, step] of [["Allentown", "Place 1 of 3, then Hawk Mountain, Jim Thorpe"], ["Hawk Mountain", "Place 2 of 3, then Jim Thorpe"], ["Jim Thorpe", "Place 3 of 3"]] as const) {
+      await expect(page.getByTestId("next-where-step")).toHaveText(step);
+      await expect(field).toHaveValue(words);
+      await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    }
+    await expect(page.getByTestId("next-where")).toHaveCount(0);
+    await expect.poll(() => trips.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    expect(trips[0]?.stops).toHaveLength(2);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  });
+
+  test("the long way to a place is asked for with the extra time its roads need", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("take the long way to Hawk Mountain");
+    await expect(page.getByTestId("next-say-heard")).toHaveText("To Hawk Mountain, you pick which · Extra time for good roads");
+    await page.getByTestId("next-ask-go").click();
+    const asked = page.waitForRequest((request) => request.url().endsWith("/api/route-plan"));
+    await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    expect(((await asked).postDataJSON() as { request: { options: { rideBudget?: string } } }).request.options.rideBudget).toBe("scenic");
+    await expect(page.getByTestId("next-longer")).toContainText("extra time", { timeout: 20_000 });
+  });
+
   test("says so when a ride starts somewhere else than the rider stands", async ({ page }) => {
     const notice = "Starts 0.2 mi away. The road at your start isn't open to motorcycles.";
     await page.route("**/api/route-plan", async (route) => {
@@ -362,6 +400,38 @@ test.describe("the redesigned home", () => {
     await toll.getByRole("button", { name: "Avoid it" }).click();
     await expect(toll).toContainText("saves about 51 mi", { timeout: 20_000 });
     expect(asked.at(-1)).toBe("avoid");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  test("a longer ride with the roads asked for is offered, taken, and given back", async ({ page }) => {
+    const asked: (string | undefined)[] = [];
+    await page.route("**/api/route-plan", async (route) => {
+      const budget = (route.request().postDataJSON() as RoutePlanRequestBody).request.options.rideBudget;
+      asked.push(budget);
+      const response = await route.fetch();
+      const body = await response.json();
+      if (budget !== "scenic") for (const candidate of body.bundle?.candidates ?? []) candidate.warnings = [...candidate.warnings, { id: "ride:longer", code: "longer-ride", severity: "info", message: "11 mi of dirt road if you ride 39 min longer." }];
+      await route.fulfill({ response, json: body });
+    });
+    await openNext(page);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    const longer = page.getByTestId("next-longer");
+    // A loop already has its own time.
+    await expect(longer).toHaveCount(0);
+    const go = async (place: string) => {
+      await page.getByTestId("next-where-open").click();
+      await page.getByRole("combobox").fill(place);
+      await page.getByTestId("place-option").first().click();
+    };
+    await go("Jim Thorpe");
+    await expect(longer).toContainText("11 mi of dirt road if you ride 39 min longer.", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeInViewport({ ratio: 1 });
+    await longer.getByRole("button", { name: "Take it" }).click();
+    await expect(longer).toContainText("extra time for its roads", { timeout: 20_000 });
+    expect(asked.at(-1)).toBe("scenic");
+    await longer.getByRole("button", { name: "Shorter" }).click();
+    await expect(longer).toContainText("39 min longer", { timeout: 20_000 });
+    expect(asked.at(-1)).toBe("balanced");
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
@@ -916,7 +986,7 @@ test.describe("the redesigned home", () => {
     await page.getByTestId("map-layers").getByRole("button", { name: /Layers/ }).first().click();
     await expect(page.getByRole("heading", { name: "Layers" })).toBeVisible();
     // Nothing is on until the rider turns it on: the rides are the map.
-    await expect(page.getByText("0 active")).toBeVisible();
+    await expect(page.getByText(/\d active/)).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("start-ride")).toBeVisible();
   });

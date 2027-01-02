@@ -31,7 +31,7 @@ import { breadcrumbIssues, reverseBreadcrumb } from "@/domain/breadcrumb/route";
  *
  * | `false` (metadata only)                        | `true` |
  * | ---------------------------------------------- | ------ |
- * | `longTrip.set` (no routing consumer until 7.5) | `bike.set`, `tollPolicy.set` (eligibility/cost), `departure.set`, `time.set` (traffic + time budget), `loopHeading.set` (which way the loop is asked to go), `ride.reverse`, `ride.clear`, `ride.create`, `point.convert` (the request moves between stops and shaping) |
+ * | `longTrip.set` (no routing consumer until 7.5) | `bike.set`, `tollPolicy.set` (eligibility/cost), `rideBudget.set` (how long a detour may be), `departure.set`, `time.set` (traffic + time budget), `loopHeading.set` (which way the loop is asked to go), `ride.reverse`, `ride.clear`, `ride.create`, `point.convert` (the request moves between stops and shaping) |
  * | `stop.arrivalIntent.set` (no routing consumer yet; the itinerary wave owns it) | `proposal.apply` with any inner `true` |
  * | `avoidArea.update` changing only `name`        | |
  * | a `proposal.apply` whose inner ops all say `false` | |
@@ -74,6 +74,7 @@ import type {
   StopArrivalIntent,
   StopPoint,
   TerrainIntent,
+  RideBudget,
   TollPolicy,
   TrafficPreference,
 } from "./types";
@@ -101,6 +102,7 @@ const TRAFFIC_PREFERENCES: readonly TrafficPreference[] = [
   "protect-ride",
   "minimize-delay",
 ];
+const RIDE_BUDGETS: readonly RideBudget[] = ["direct", "balanced", "scenic"];
 const TOLL_POLICIES: readonly TollPolicy[] = ["avoid", "allow-with-warning"];
 const RIDE_SHAPES: readonly RideIntent["shape"][] = ["destination", "loop", "open"];
 const STOP_ARRIVAL_INTENTS: readonly StopArrivalIntent[] = [
@@ -265,6 +267,11 @@ function noBreadcrumb(intent: RideIntent): { readonly breadcrumb?: null } {
   return intent.breadcrumb == null ? {} : { breadcrumb: null };
 }
 
+/** "Take longer" was said of one trip: a new one starts at the usual limit. */
+function usualBudget(intent: RideIntent): { readonly rideBudget?: "balanced" } {
+  return intent.rideBudget === undefined ? {} : { rideBudget: "balanced" };
+}
+
 function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOutcome {
   switch (command.type) {
     case "ride.create": {
@@ -294,7 +301,7 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
       // A cleared loop is no longer a loop either: × on the route goes back to
       // the home screen (Google's close), and Undo clear brings the loop back.
       return applyChange(
-        { ...intent, shape: intent.shape === "loop" ? "destination" : intent.shape, start: keepStart ? intent.start : null, finish: null, stops: [], shaping: [], roadSpans: withoutKept(intent), sketch: null, ...noBreadcrumb(intent) },
+        { ...intent, shape: intent.shape === "loop" ? "destination" : intent.shape, start: keepStart ? intent.start : null, finish: null, stops: [], shaping: [], roadSpans: withoutKept(intent), sketch: null, ...noBreadcrumb(intent), ...usualBudget(intent) },
         true,
       );
     }
@@ -374,6 +381,7 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
         if (at !== undefined && !stops.some((stop) => stop.id === at)) return fail("unknown-stop-id", `no stop "${at}" to arrive at`);
       }
       return applyChange({ ...intent, shape: "destination", sketch: null, roadSpans: withoutKept(intent), ...noBreadcrumb(intent),
+        ...(command.keepWaypoints === true ? {} : usualBudget(intent)),
         start: command.start === null ? null : { ...command.start, kind: "start" },
         finish: { ...command.finish, kind: "finish" },
         stops,
@@ -388,7 +396,7 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
       const invalid = validateTimeIntent(time);
       if (invalid.length) return fail("invalid-time", invalid.join("; "));
       if (pick && !LOOP_HEADINGS.includes(pick.heading)) return fail("invalid-loop-heading", "Unknown loop heading");
-      return applyChange({ ...intent, shape: "loop", sketch: null, ...noBreadcrumb(intent),
+      return applyChange({ ...intent, shape: "loop", sketch: null, ...noBreadcrumb(intent), ...usualBudget(intent),
         ...(pick ? { loopHeading: pick.heading, departure: { kind: "now" as const } } : {}),
         // A kept road goes with the rider's next loop from here, not from two counties away: unless the loop starts at the road, or this is the first there is.
         ...(intent.start === null || haversine(intent.start.coordinate, command.start.coordinate) < SAME_PLACE_METERS || startsAtKept(intent, command.start.coordinate) ? {} : { roadSpans: withoutKept(intent) }),
@@ -767,6 +775,13 @@ function applyOperation(intent: RideIntent, command: RideCommandOp): OperationOu
         );
       }
       return applyChange({ ...intent, tollPolicy: command.tollPolicy }, true);
+    }
+
+    case "rideBudget.set": {
+      if (!RIDE_BUDGETS.includes(command.rideBudget)) {
+        return fail("invalid-ride-budget", `ride budget "${command.rideBudget}" is not a known budget`);
+      }
+      return applyChange({ ...intent, rideBudget: command.rideBudget }, true);
     }
 
     case "bike.set": {

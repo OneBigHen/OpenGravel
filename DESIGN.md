@@ -32,10 +32,12 @@ glossy app. The map is the hero; chrome is calm and solid.
   `--og-surface` cards with a `--og-line` border on the fixed topographic backdrop
   (`public/textures/topo.svg`); tokens.css turns the glass tokens solid on those pages. Solid
   also when the browser has no backdrop blur or the rider asks for reduced transparency.
-- **Selected is neutral; green is the action (2026-11-10).** Green fill only on the one
-  primary action of a screen, a switch that is on, the maneuver card and the home Loop pill.
-  A chosen option among several uses `--og-selected` fill, `--og-ink` text at 700 and a 1.5px
-  `--og-selected-ring`. A disabled primary action is green at 45% opacity, never a grey slab.
+- **Selected is a solid fill (2027-01-02).** A chosen option among several is filled: dark slate by day, pale at
+  night (`--og-selected` with `--og-on-selected`), never an outline. A chosen ride is the exception: it wears its line's
+  plum. The action colour fills only the one primary action of a screen and a switch that is on. A disabled primary
+  action is the same colour at 45% opacity, never a grey slab.
+- **Shape (2027-01-02).** Buttons, chips and search fields are pills; cards 20, sheets 30. Options and quiet buttons
+  are soft wells (`--og-glass-well`) with no outline. No cut corners or slanted edges.
 No glow, no gradients on controls.
 - **No dead space.** The tab bar is docked (Google Maps layout, 2026-10-27) and the Plan
   sheet sits flush on it; lists are compact rows (Explore: 96px thumbnail rows); wide screens use their
@@ -68,18 +70,18 @@ Colour (semantic names; values per theme):
 
 | token | job | Day | Night |
 |---|---|---|---|
-| `--og-bg` | app background behind pages | `#f4f3ee` | `#0b100e` |
-| `--og-surface` | sheets, cards, tab bar | `#fdfcf9` | `#131a17` |
-| `--og-surface-2` | wells, inputs, selected rows | `#ebede8` | `#1d2724` |
-| `--og-ink` | primary text | `#0f1a15` | `#ecf1ee` |
-| `--og-ink-2` | secondary text (≥4.5:1 on surface) | `#46524c` | `#a2aea8` |
+| `--og-bg` | app background behind pages | `#eaeef1` | `#0b1318` |
+| `--og-surface` | sheets, cards, tab bar | `#fafbfc` | `#15212a` |
+| `--og-surface-2` | wells, inputs, selected rows | `#e2e8ec` | `#22313b` |
+| `--og-ink` | primary text | `#13202a` | `#eef3f5` |
+| `--og-ink-2` | secondary text (≥4.5:1 on surface) | `#43525c` | `#a9b7bf` |
 | `--og-line` | hairlines | `rgb(15 26 21 / 12%)` | `rgb(255 255 255 / 9%)` |
 | `--og-line-strong` | input borders, dividers that must show | `rgb(15 26 21 / 24%)` | `rgb(255 255 255 / 16%)` |
-| `--og-primary` | the primary action, switches on, maneuver card | `#13703f` | `#1c7f49` |
-| `--og-selected` | fill of a chosen option among several | `#fdfcf9` | `#2b3833` |
-| `--og-selected-ring` | 1.5px ring on a chosen option (≥3:1 on the track) | `#0f1a15` | `#9aa19d` |
-| `--og-on-primary` | text on primary | `#ffffff` | `#ffffff` |
-| `--og-primary-text` | green used as text/icon | `#0a5c31` | `#6fe3a3` |
+| `--og-primary` | the primary action, switches on, maneuver card | `#9a3412` | `#ff9a5c` |
+| `--og-selected` | solid fill of a chosen option among several | `#1a2a35` | `#dce5e9` |
+| `--og-on-selected` | words on that fill (`--og-on-selected-2` for the second line) | `#ffffff` | `#13202a` |
+| `--og-on-primary` | text on primary | `#ffffff` | `#25120a` |
+| `--og-primary-text` | green used as text/icon | `#8c2f10` | `#ffb083` |
 | `--og-route` | the chosen route line + its row tint | `#7b4fa0` | `#b48ae0` |
 | `--og-route-alt` | alternative routes | `#7d8a84` | `#7d8a84` |
 | `--og-record` | recording dot, live track | `#d65a36` | `#f0805c` |
@@ -106,8 +108,7 @@ Phone layout: small-screen-v2 §2–§6 (map ≥ 60 % while planning, ≥ 80 % r
 with peek/half/full; ≤ 2 floating map controls; glass tab bar docked to the bottom edge,
 hidden while riding and while a route is on the map).
 
-Navigation: two places, **Ride · Library**. Settings and the Day / Night switch live behind a
-named **Menu** button (AppMenu) in the top bar.
+On phones, Library and Settings share a **Ride · Library · Settings** bar. The menu also offers Day / Night. Home keeps navigation over the map.
 
 Home: one question on top, one sheet with up to three rides from where the rider is, one Start.
 The map runs behind the sheet.
@@ -787,3 +788,23 @@ the primary button.
 - 2026-12-29 **The ride menu's actions are glove tiles**, two across, End ride on its own row. Calm weather leaves the map after 30 seconds; warnings stay.
 - 2026-12-30 **Home and ride screens redrawn by Astra** (owner: "call in astra to help you do the designs"). Home: the question on two lines at the top left; Library, Where to? and Settings in one bar; each loop labelled with letter, time and miles; the panel leads with the chosen ride, keeps a slim A/B/C row (map labels can hide each other), shows its hills over what is known of its surface, and puts Start under the right thumb with two corners cut. Ride: the turn sign is pale by day and slate by night with a slanted edge; the map's buttons are one stack; the menu is a drawer from the right with 911 pinned on top. This replaces the slate-in-both-themes turn card (12-22) and the glove tiles (12-29).
 - 2026-12-30 **Owner, on the new ride screen:** speed stays at the left. Any of the three readouts can be tapped and swapped, moving or not (a picker left alone closes after 12 s). End can be swiped up off the bar; "End ride" stays in the menu and End is back next ride. The weather line leaves after 30 s, whatever it says, and returns when there is news.
+- 2026-12-31 **Rider layouts.** Home names destination search and Library. Compare time and miles together in each route button. Keep conditions, warnings and the elevation strip above the action row. Where to shows all six stop categories before typing. Library leads with rides and offers a direct path to a searchable state directory. Settings links to each main group.
+- 2027-01-02: **Rides are compared line by line.** With the panel up, and on a wide screen, each ride is a full-width row: time and miles, then what sets it apart, with its drawing at the right clear of the words and its road underneath. Three narrow columns put the drawing on top of the words. At rest they stay three small buttons. A ride that stands alone shows only its road there: its numbers lead the panel already.
+- 2027-01-02: **Bends where motorcycles crashed again and again are named** (three or more police reports within one set of bends, PennDOT 2018 to 2025): one line in the ride's details and "Crash bends in 0.4 mi" with the other road warnings, about one per 300 miles. It gives the count, the years and the source, and nothing is said of bends without reports or outside Pennsylvania.
+- 2027-01-02: **Sleek glass** (owner: "a sleek glass theme with rounded corners, not blocky"). Cool slate replaces the
+  cream. Chrome over the map is 66% glass with a 28px blur, the ride panel 74%, with a bright rim. Outlines become soft
+  wells, a chosen option is a solid fill, buttons are pills, and the cut-corner Start and slanted turn sign are gone.
+  This replaces the 1.5px ring (2026-11-10) and the corners of 2026-12-30. Three things stay solid on purpose:
+  anything along the bottom edge that is not the ride panel (2026-10-27), question sheets over a dimmed map, where glass
+  goes muddy, and everything on the ride screen, which is read at a glance in sun. Night maps without Mapbox show
+  woods from the first zoom. Take screenshots with reduced transparency off: the Mac has it on and hides the glass.
+- 2027-01-02: **A longer ride is offered, never taken for granted.** Asked for dirt or bends, a trip whose good roads need
+  more than the usual extra time came back as the plain quickest way and said nothing. One line above Start now says what
+  the longer ride has and costs ("11 mi of dirt road if you ride 39 min longer") with "Take it"; once taken, "Shorter" gives
+  the time back. It is only said of a ride that was found and passed every check, and the next trip starts at the usual limit.
+- 2027-01-02: **Sideways, a ride sheet stands beside the turn card.** On a phone on its side the menu and End ride opened
+  under the turn card, with Save, Emergency and the close button out of reach. Every ride sheet is now a full-height drawer
+  from the right. Rides near each other say their shared weather once, with the spread of highs ("Sun dry, 37 to 41°").
+- 2027-01-02 **The ride menu is a rounded card, as wide as the turn card.** It was a 356 px drawer against the right edge: on a
+  full-size iPhone that left a sliver of map and half the speed dial showing beside it. Upright it now has the same side gaps as
+  Stops ahead and the turn card; sideways it stays a drawer. Found in iPhone Safari, not in Chrome at 390.

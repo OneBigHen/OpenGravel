@@ -47,6 +47,7 @@ import type {
   SurfaceIntent,
   TerrainIntent,
   TimeIntent,
+  RideBudget,
   TollPolicy,
   TrafficPreference,
   RidePoint,
@@ -160,6 +161,7 @@ export type RideCommand =
     })
   | (RideCommandBase<"highwayPolicy.set"> & { readonly avoid: boolean })
   | (RideCommandBase<"tollPolicy.set"> & { readonly tollPolicy: TollPolicy })
+  | (RideCommandBase<"rideBudget.set"> & { readonly rideBudget: RideBudget })
   | (RideCommandBase<"bike.set"> & { readonly bike: BikeConstraintSnapshot })
   | (RideCommandBase<"avoidArea.create"> & { readonly area: AvoidArea })
   | (RideCommandBase<"avoidArea.update"> & {
@@ -244,6 +246,7 @@ export const RIDE_COMMAND_TYPES = {
   "trafficPreference.set": true,
   "highwayPolicy.set": true,
   "tollPolicy.set": true,
+  "rideBudget.set": true,
   "bike.set": true,
   "avoidArea.create": true,
   "avoidArea.update": true,

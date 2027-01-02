@@ -171,6 +171,9 @@ export type TerrainIntent =
 export type TrafficPreference = "protect-ride" | "minimize-delay";
 
 /** Toll policy (§3). */
+/** How much longer than the quickest way an A-to-B ride may take for the roads asked for. */
+export type RideBudget = "direct" | "balanced" | "scenic";
+
 export type TollPolicy = "avoid" | "allow-with-warning";
 
 /**
@@ -368,6 +371,8 @@ export interface RideIntent {
   readonly traffic: TrafficPreference;
   readonly avoidHighways: boolean;
   readonly tollPolicy: TollPolicy;
+  /** Absent means "balanced", as every ride saved before it. */
+  readonly rideBudget?: RideBudget;
   readonly bike: BikeConstraintSnapshot;
   readonly avoidAreas: readonly AvoidArea[];
   readonly roadSpans: readonly RoadSpanConstraint[];

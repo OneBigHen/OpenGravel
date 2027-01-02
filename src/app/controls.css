@@ -47,7 +47,7 @@
 :is(.og-primary, .og-secondary, .og-chip):active:not(:disabled) { transform: scale(var(--og-press-scale)); }
 
 .og-primary {
-  border: 0;
+  border: 0; border-radius: var(--og-radius-pill);
   background: var(--og-primary);
   color: var(--og-on-primary);
   font-size: var(--og-text-body);
@@ -66,14 +66,14 @@
 }
 
 .og-secondary {
-  border: 1px solid var(--og-line-strong);
-  background: var(--og-surface);
+  border: 1px solid transparent; border-radius: var(--og-radius-pill);
+  background: var(--og-surface-2);
   color: var(--og-ink);
 }
 
 .og-secondary:hover:not(:disabled),
 .og-chip:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--og-surface) 92%, var(--og-ink));
+  background: color-mix(in srgb, var(--og-surface-2) 92%, var(--og-ink));
 }
 
 .og-secondary:disabled,
@@ -83,7 +83,7 @@
 }
 
 .og-chip {
-  border: 1px solid var(--og-line);
+  border: 1px solid transparent; border-radius: var(--og-radius-pill);
   background: var(--og-surface);
   color: var(--og-ink);
 }
@@ -100,7 +100,7 @@
   outline-offset: var(--og-focus-offset);
 }
 
-/* A chosen option: neutral with a ring; green is only the action (DESIGN.md 2026-11-10). */
+/* A chosen option: solid, dark by day and light at night, never an outline (DESIGN.md 2027-01-02). */
 .og-ride-interest__filter[aria-pressed="true"],
 .og-ride .og-places-control__option[aria-pressed="true"],
 .og-layers__option[aria-pressed="true"],
@@ -112,9 +112,9 @@
 .og-search-chips button[aria-pressed="true"] {
   border-color: transparent;
   background: var(--og-selected);
-  color: var(--og-ink);
+  color: var(--og-on-selected);
   font-weight: 700;
-  box-shadow: 0 0 0 1.5px var(--og-selected-ring);
+  box-shadow: var(--og-shadow-action);
 }
 
 /* A native select with a drawn chevron. */

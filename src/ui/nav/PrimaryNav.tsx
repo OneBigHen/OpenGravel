@@ -27,7 +27,7 @@ export interface PrimaryNavProps {
 }
 
 /** Decoration: the link's own label names it. */
-function SettingsIcon() {
+export function SettingsIcon() {
   return (
     <svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="og-nav__icon">
       <circle cx="12" cy="12" r="3" />

@@ -1019,15 +1019,18 @@
   }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-
-  .og-ride__sheet {
-    right: auto;
-    width: min(360px, 44vw);
-  }
-
-  .og-ride__sheet {
-    top: max(var(--og-ride-gap), var(--og-safe-top));
+  /* Sideways every sheet is a full-height drawer from the right, beside the turn card: under it, Save and the way out could not be reached. */
+  main.og-ride .og-ride__sheet {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: auto;
+    z-index: calc(var(--og-z-float) + 1);
+    width: calc(min(360px, 50vw) + var(--og-safe-right));
     max-height: none;
+    padding-right: max(12px, var(--og-safe-right));
+    border-width: 0;
+    border-radius: var(--og-radius-sheet) 0 0 var(--og-radius-sheet);
   }
 
   .og-ride .og-places-control,
@@ -1378,9 +1381,9 @@
   text-decoration: none;
   cursor: pointer;
   color: var(--og-ink);
-  background: var(--og-surface-2);
-  border: 1px solid var(--og-line-strong);
-  border-radius: var(--og-radius-control);
+  background: var(--og-glass-well);
+  border: 1px solid transparent;
+  border-radius: var(--og-radius-pill);
 }
 .og-ride__actions .og-ride__action { flex: 1 1 132px; }
 
@@ -1395,8 +1398,7 @@
 .og-ride__action:disabled {
   cursor: not-allowed;
   color: var(--og-ink-2);
-  background: var(--og-surface);
-  border-color: var(--og-line-strong);
+  background: var(--og-surface-2); border-color: transparent;
 }
 
 .og-ride__action:focus-visible {
@@ -1508,9 +1510,9 @@
   align-items: center;
   gap: 10px;
   padding: 6px 6px 6px 12px;
-  border: 1px solid var(--og-line-strong);
+  border: 0;
   border-radius: var(--og-radius-card);
-  background: var(--og-surface);
+  background: var(--og-glass-well);
 }
 
 .og-ride__fuel-ahead {
@@ -2608,7 +2610,7 @@
   left: 0;
   height: calc(var(--og-ride-strip-live-h) + max(var(--og-ride-gap), var(--og-safe-bottom)));
   padding: var(--og-space-1) max(var(--og-space-3), var(--og-safe-right)) max(var(--og-ride-gap), var(--og-safe-bottom)) max(var(--og-space-3), var(--og-safe-left));
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0;
   box-shadow: 0 -6px 24px rgb(0 0 0 / 0.22);
 }
 
@@ -2639,7 +2641,7 @@
 
 /* Keep the full glove target on narrow bars. */
 @media (max-width: 360px) {
-  .og-ride__recording { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .og-ride__recording { grid-template-columns: repeat(2, minmax(0, 1fr)); } .og-ride .og-ride__recording .og-ride__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .og-ride__strip { column-gap: 2px; padding-left: max(var(--og-space-1), var(--og-safe-left)); padding-right: max(var(--og-space-1), var(--og-safe-right)); }
 }
 
@@ -2760,8 +2762,6 @@
 }
 
 .og-ride__sheet .og-ride__actions .og-ride__action:not(.og-ride__action--primary) {
-  border-color: transparent;
-  border-radius: var(--og-radius-card);
   background: var(--og-glass-well);
 }
 

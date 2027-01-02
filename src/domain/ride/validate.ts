@@ -65,6 +65,8 @@ const NOVELTY_PREFERENCES = [
   "prefer-familiar",
 ] as const;
 
+const RIDE_BUDGETS: readonly NonNullable<RideIntent["rideBudget"]>[] = ["direct", "balanced", "scenic"];
+
 const LOOP_HEADINGS: readonly NonNullable<RideIntent["loopHeading"]>[] = [
   "any",
   "north",
@@ -427,6 +429,7 @@ export function validateRideIntent(intent: RideIntent): string[] {
     ...(intent.loopHeading === undefined
       ? []
       : [["loopHeading", intent.loopHeading, LOOP_HEADINGS] as const]),
+    ...(intent.rideBudget === undefined ? [] : [["rideBudget", intent.rideBudget, RIDE_BUDGETS] as const]),
     ["terrain.level", intent.terrain.level, TERRAIN_LEVELS],
     ["traffic", intent.traffic, TRAFFIC_PREFERENCES],
     ["tollPolicy", intent.tollPolicy, TOLL_POLICIES],

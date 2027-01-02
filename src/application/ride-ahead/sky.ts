@@ -52,7 +52,7 @@ export function isAheadReport(value: unknown): value is AheadReport {
 }
 
 export interface AheadFact {
-  readonly kind: "warning" | "thunder" | "water" | "work" | "rails" | "deck" | "ice" | "snow" | "rain" | "wind" | "dark" | "deer" | "fair";
+  readonly kind: "warning" | "thunder" | "water" | "work" | "trouble" | "bends" | "rails" | "deck" | "ice" | "snow" | "rain" | "wind" | "dark" | "deer" | "fair";
   readonly text: string;
   readonly tone: "danger" | "warn" | "plain";
   /** Said aloud once; `null`: shown only. */
@@ -85,6 +85,8 @@ export interface AheadContext {
   readonly endsMs: number | null;
   /** Road work reported on this ride, and how far along it the rider is. */
   readonly work?: readonly LineStretch[] | undefined;
+  /** Crashes, floods, ice and the like reported on it. */
+  readonly trouble?: readonly LineStretch[] | undefined;
   /** The water crossings mapped on this ride. */
   readonly water?: WaterCrossings | null | undefined;
   readonly alongMeters?: number | null;
@@ -93,7 +95,7 @@ export interface AheadContext {
 }
 
 const GROUP: Readonly<Record<AheadFact["kind"], RideItemId>> = {
-  warning: "storms", thunder: "storms", water: "hazards", work: "hazards", rails: "hazards", deck: "hazards",
+  warning: "storms", thunder: "storms", water: "hazards", work: "hazards", trouble: "hazards", bends: "hazards", rails: "hazards", deck: "hazards",
   ice: "weather", snow: "weather", rain: "weather", wind: "weather", dark: "weather", deer: "weather", fair: "weather",
 };
 
@@ -104,14 +106,16 @@ const WORK_AHEAD_METERS = 2 * METERS_PER_MILE;
 const WORK_PAST_METERS = 150;
 const HERE_METERS = 150;
 
-/** The next reported road work. Work nobody reported is never called clear. */
-function workFact({ work, alongMeters }: AheadContext): AheadFact | null {
-  if (work === undefined || alongMeters == null) return null;
-  const job = work.find(({ toMeters }) => toMeters + WORK_PAST_METERS > alongMeters);
+/** The next reported road work, or trouble on the road. What nobody reported is never called clear. */
+function reportedFact(kind: "work" | "trouble", context: AheadContext): AheadFact | null {
+  const { [kind]: reported, alongMeters } = context;
+  const name = kind === "work" ? "Road work" : "Road trouble";
+  if (reported === undefined || alongMeters == null) return null;
+  const job = reported.find(({ toMeters }) => toMeters + WORK_PAST_METERS > alongMeters);
   if (job === undefined || job.fromMeters - alongMeters > WORK_AHEAD_METERS) return null;
   const [away, left] = [job.fromMeters - alongMeters, job.toMeters - alongMeters];
-  const text = away > HERE_METERS ? `Road work in ${formatDistance(away)}` : left > METERS_PER_MILE / 2 ? `Road work for ${formatDistance(left)}` : "Road work here";
-  return { kind: "work", tone: "warn", nth: job.fromMeters, text, say: `Road work reported ${away > HERE_METERS ? `in ${spokenDistance(away)}` : "here"}.` };
+  const text = away > HERE_METERS ? `${name} in ${formatDistance(away)}` : left > METERS_PER_MILE / 2 ? `${name} for ${formatDistance(left)}` : `${name} here`;
+  return { kind, tone: "warn", nth: job.fromMeters, text, say: `${name} reported ${away > HERE_METERS ? `in ${spokenDistance(away)}` : "here"}.` };
 }
 
 const WATER_AHEAD_METERS = METERS_PER_MILE;
@@ -169,6 +173,23 @@ function gripFact({ water, alongMeters }: AheadContext, wetNow: boolean): AheadF
   };
 }
 
+/** Time to roll off before the first of them. */
+const BENDS_AHEAD_METERS = METERS_PER_MILE / 2;
+
+/** The next bends where motorcycles crashed again and again. What the reports say, and nothing about the rest of the road. */
+function bendsFact({ water, alongMeters }: AheadContext, wetNow: boolean): AheadFact | null {
+  if (water?.bends === undefined || alongMeters == null) return null;
+  const spot = water.bends.spots.find(({ toMeters }) => toMeters > alongMeters);
+  if (spot === undefined || spot.fromMeters - alongMeters > BENDS_AHEAD_METERS) return null;
+  const away = spot.fromMeters - alongMeters;
+  const near = formatManeuverDistance(Math.max(0, away)) === "now";
+  return {
+    kind: "bends", tone: "warn", nth: spot.fromMeters,
+    text: `Crash bends ${near ? "here" : `in ${formatManeuverDistance(away)}`}${wetNow ? ", wet" : ""}`,
+    say: `Take care on the bends ${near ? "here" : `in ${spokenDistance(away)}`}. ${spot.crashes} motorcycle crashes were reported there.${wetNow ? " It could be wet." : ""}`,
+  };
+}
+
 /** Deer move at dusk, and most in the fall. */
 function deerHour({ nowMs, sunsetMs }: AheadContext): boolean {
   const month = new Date(nowMs).getMonth();
@@ -214,7 +235,7 @@ export function aheadFacts(report: AheadReport | null, context: AheadContext): r
   const fresh = report !== null && nowMs - report.askedAtMs < AHEAD_KEEP_MS ? report : null;
   const sky = skyToCome(report, nowMs);
   const wetNow = isWetNow(report, nowMs);
-  const onRoad = [waterFact(context), gripFact(context, wetNow), workFact(context)].filter((fact) => fact !== null);
+  const onRoad = [waterFact(context), bendsFact(context, wetNow), gripFact(context, wetNow), reportedFact("trouble", context), reportedFact("work", context)].filter((fact) => fact !== null);
   if (fresh !== null) {
     const at = (inSeconds: number): number => minutesUntil(inSeconds, fresh, nowMs);
     const warning = fresh.warnings?.[0];

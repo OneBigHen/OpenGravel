@@ -78,6 +78,7 @@ const DOCUMENTED_COMMAND_TYPES: readonly string[] = [
   "trafficPreference.set",
   "highwayPolicy.set",
   "tollPolicy.set",
+  "rideBudget.set",
   "bike.set",
   "avoidArea.create",
   "avoidArea.update",
@@ -874,6 +875,19 @@ describe(".set commands", () => {
     expect(applied.intent.traffic).toBe("minimize-delay");
     expect(applied.intent.tollPolicy).toBe("allow-with-warning");
     expect(applied.revision).toBe(4);
+  });
+
+  it("lets one trip take longer, and starts the next one at the usual limit", () => {
+    const document = fixture();
+    expect(document.intent.rideBudget).toBeUndefined();
+    const longer = expectApplied(applyRideCommand(document, { ...base(document), type: "rideBudget.set", rideBudget: "scenic" }));
+    expect(longer.document.intent.rideBudget).toBe("scenic");
+    const go = (keepWaypoints: boolean) => expectApplied(applyRideCommand(longer.document, {
+      ...base(longer.document), type: "ride.directions", start: null, finish: finishPoint({ coordinate: { lat: 41.5, lon: -77.1 } }), ...(keepWaypoints ? { keepWaypoints } : {}),
+    })).document.intent.rideBudget;
+    expect(go(false)).toBe("balanced");
+    expect(go(true)).toBe("scenic");
+    expectInvalid(applyRideCommand(document, { ...base(document), type: "rideBudget.set", rideBudget: "forever" as "scenic" }));
   });
 
   it("rejects unknown enum values reaching the reducer as untrusted input", () => {

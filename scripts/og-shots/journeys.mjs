@@ -83,8 +83,11 @@ export async function journey(driver, state, target, local) {
   if (state === "explore" || state === "rides-library" || state === "settings") {
     const path = state === "rides-library" ? "/rides" : `/${state}`;
     await driver.goto(target + path);
-    const title = state === "rides-library" ? "My rides" : state === "explore" ? "Explore" : "Settings";
-    await wait(driver, `${title} heading`, `return [...document.querySelectorAll('h1,h2')].some(e=>e.textContent.includes(${JSON.stringify(title)}));`);
+    if (state === "settings") await visible(driver, ".og-settings h1");
+    else {
+      const tab = state === "rides-library" ? "Saved" : "Rides";
+      await wait(driver, tab + " library tab", `return document.querySelector('[data-testid="library-tabs"] [aria-current="page"]')?.textContent === ${JSON.stringify(tab)};`);
+    }
     await wait(driver, "loading skeletons gone", `return !document.querySelector('.og-skeleton,[aria-busy="true"]');`, 60000);
     await sleep(500);
     if (state === "explore" && await driver.evaluate("return !!document.querySelector('[data-testid=\"planner-map\"]')")) await mapReady(driver);

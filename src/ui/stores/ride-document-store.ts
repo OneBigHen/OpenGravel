@@ -1319,6 +1319,18 @@ export function tollPolicyCommand(
   };
 }
 
+/** How much longer than the quickest way this trip may take for its roads. */
+export function rideBudgetCommand(
+  document: RideDocument,
+  rideBudget: NonNullable<RideDocument["intent"]["rideBudget"]>,
+): Extract<RideCommand, { type: "rideBudget.set" }> {
+  return {
+    ...commandBase(document, "rider", rideBudget === "scenic" ? "Allow a longer ride" : "Keep the ride shorter"),
+    type: "rideBudget.set",
+    rideBudget,
+  };
+}
+
 /** When the ride leaves (M4, OGV-D-266): read by the route briefing's weather window. */
 export function departureCommand(
   document: RideDocument,

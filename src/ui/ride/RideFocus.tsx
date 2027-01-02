@@ -783,7 +783,7 @@ export function RideFocus({
   const roadAhead = useRoadAhead({
     store, stoodMinutes, routeKey: terminal === null ? guidedRouteId : null, rideId: navigation?.plan.rideId ?? null, line: availableRouteLine, surfaceRuns,
     onRoute, speedMps: navigation?.position.speedMps ?? null, noSignal: noSignalRide.noSignal, ...roadContext,
-    keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, keptLanes: noSignalRide.stored?.lanes, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
+    keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, keptBends: noSignalRide.stored?.bends, keptLanes: noSignalRide.stored?.lanes, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const lanesAlong = roadAhead.water?.lanes;
   useEffect(() => { if (guidedRouteId !== null && lanesAlong !== undefined) onLanes?.(guidedRouteId, lanesAlong); }, [guidedRouteId, lanesAlong, onLanes]);
@@ -792,7 +792,7 @@ export function RideFocus({
   const { facts: comingHour, wetNow } = useRideAhead({
     hidden, onSky,
     on: terminal === null && navigation !== null, noSignal: noSignalRide.noSignal, here: navigation?.position.coordinate ?? null,
-    line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, work: roadAhead.check?.work, water: roadAhead.water, say: (text) => store.getState().sayRoadNews(text),
+    line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, work: roadAhead.check?.work, trouble: roadAhead.check?.trouble, water: roadAhead.water, say: (text) => store.getState().sayRoadNews(text),
   });
   const rideInterest = useRideInterest({
     discoverSource,

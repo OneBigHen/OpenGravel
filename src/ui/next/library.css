@@ -1,18 +1,15 @@
-/* The redesign's Library. Only pages marked data-layout="next" match. */
-
-.og-library-tabs { flex: 1; display: grid; max-width: 480px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 3px; border-radius: var(--og-radius-card); background: var(--og-surface-2); }
-.og-library-tabs a { display: grid; place-items: center; min-height: 44px; border-radius: calc(var(--og-radius-card) - 3px); color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 700; text-decoration: none; }
-.og-library-tabs a[aria-current] { background: var(--og-surface); color: var(--og-ink); box-shadow: 0 0 0 1.5px var(--og-ink); }
+.og-library-tabs { flex: 1; display: grid; max-width: 480px; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 3px; border-radius: var(--og-radius-pill); background: var(--og-surface-2); }
+.og-library-tabs a { display: grid; place-items: center; min-height: 44px; border-radius: var(--og-radius-pill); color: var(--og-ink-2); font-size: var(--og-text-meta); font-weight: 700; text-decoration: none; }
+.og-library-tabs a[aria-current] { background: var(--og-selected); color: var(--og-on-selected); box-shadow: var(--og-shadow-action); }
 
 .og-row-nums { display: grid; flex: none; justify-items: end; }
 .og-row-miles, .og-row-time { flex: none; color: var(--og-ink-2); font-size: var(--og-text-caption); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .og-row-miles b { color: var(--og-ink); font-family: var(--og-face-display); font-size: var(--og-text-headline); line-height: 1.1; }
 
-/* The same bar as the home's: one look in both places. */
 [data-places="2"] .og-next__icon { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Rows, not cards: a hairline apart, so more rides fit and the miles line up. */
-.og-explore[data-layout="next"] .og-explore__list:has(.og-explore-card--ride), .og-rides[data-layout="next"] .og-library__list { gap: 0; border-top: 0; }
+.og-explore[data-layout="next"] .og-explore__list:has(.og-explore-card--ride), .og-rides[data-layout="next"] .og-library__list { gap: 0; border-top: 0; padding: 4px 14px; border-radius: var(--og-radius-card); background: var(--og-surface); }
 .og-explore[data-layout="next"] .og-explore-card--ride, .og-rides[data-layout="next"] .og-library__row { padding: 0; border: 0; border-radius: 0; background: linear-gradient(var(--og-line), var(--og-line)) 74px 100% / calc(100% - 74px) 1px no-repeat; } /* The rule starts at the words, as iOS lists do. */
 .og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__link { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 10px; min-height: 76px; padding: 6px 0; border-radius: var(--og-radius-control); }
 .og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__preview, .og-rides[data-layout="next"] .og-rides__thumb { width: 64px; height: 64px; border-radius: var(--og-radius-control); background: var(--og-surface-2); } /* Each line sits on its own tile. */
@@ -22,10 +19,10 @@
 .og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__body { gap: 1px; }
 .og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__title { font-size: var(--og-text-body); line-height: 1.25; }
 .og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__facts { display: block; font-size: var(--og-text-caption); text-overflow: ellipsis; white-space: nowrap; }
-.og-weekend-row__weather { overflow: hidden; font-size: var(--og-text-caption); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.og-weekend-row__weather { font-size: var(--og-text-caption); font-weight: 700; }
 .og-weekend-row__weather > span + span::before { content: " · "; }
 .og-explore[data-layout="next"] :is(.og-weekend, .og-routes__section) { gap: var(--og-space-1); margin-block: 0; }
-.og-explore[data-layout="next"] :is(.og-weekend__head, .og-routes__head) { min-height: 44px; align-items: center; }
+.og-explore[data-layout="next"] .og-routes__head { min-height: 44px; align-items: center; } .og-explore[data-layout="next"] .og-weekend__head { display: grid; gap: 2px; margin-block: var(--og-space-2); }
 .og-explore[data-layout="next"] .og-routes__note { margin-top: calc(-1 * var(--og-space-2)); }
 .og-explore[data-layout="next"] #og-explore-panel { display: grid; gap: var(--og-space-4); }
 .og-explore[data-layout="next"] { gap: var(--og-space-1); }
@@ -36,8 +33,7 @@
 .og-explore[data-layout="next"] .og-routes__home { gap: var(--og-space-4); }
 .og-explore[data-layout="next"] .og-weekend .og-explore__list { column-gap: var(--og-space-5); }
 @media (max-width: 360px) {
-  .og-weekend[data-rows] .og-weekend__count { max-width: 56px; text-align: right; }
-  .og-weekend-row__weather, .og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__facts { white-space: normal; }
+  .og-explore[data-layout="next"] .og-explore-card--ride .og-explore-card__facts { white-space: normal; } .og-routes__row .og-explore-card__fact { display: block; } .og-routes__row .og-explore-card__fact::before { display: none; }
 }
 /* The contour sheet is behind quiet pages; behind a dense list it is noise. */
 body:has(:is(.og-explore, .og-rides)[data-layout="next"])::after { content: none; }
@@ -53,9 +49,11 @@ body:has(:is(.og-explore, .og-rides)[data-layout="next"])::after { content: none
 .og-explore[data-layout="next"] .og-select > select { min-width: 112px; padding: 0 40px 0 16px; }
 
 @media (max-width: 1180px) and (min-height: 501px) {
-  .og-appbar .og-planner__nav-shell[data-places="2"] { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); justify-content: center; padding-block: 0; background: var(--og-surface); }
-  .og-appbar [data-places="2"] .og-planner__nav a { flex-direction: row; gap: 9px; min-height: 56px; font-size: var(--og-text-body); font-weight: 700; }
-  .og-appbar [data-places="2"] .og-planner__nav a[aria-current="page"] { color: var(--og-ink); }
+  .og-appbar .og-planner__nav-shell[data-places="2"] { display: grid; grid-template-columns: repeat(3, minmax(0, 180px)); justify-content: center; padding-block: 0; background: var(--og-surface); }
+  .og-appbar [data-places="2"] :is(.og-planner__nav a, .og-planner__settings-link) { display: flex; flex-direction: column; gap: 2px; min-height: 56px; font-size: var(--og-text-caption); font-weight: 700; }
+  .og-appbar [data-places="2"] .og-nav__icon { width: 24px; height: 24px; padding: 0; }
+  .og-appbar [data-places="2"] .og-nav__label--tab-only { display: block; }
+  .og-appbar [data-places="2"] [aria-current="page"] { position: relative; color: var(--og-primary-text); }
   .og-rides[data-layout="next"] { padding-bottom: calc(var(--og-tabbar-h) + var(--og-space-5)); }
 }
 @media (max-width: 760px) and (min-height: 501px) {

@@ -535,9 +535,9 @@
   display: grid;
   gap: var(--og-space-1);
   padding: var(--og-space-4);
-  border: 1px dashed var(--og-primary);
-  border-radius: var(--og-radius-control);
-  background: var(--og-primary-soft);
+  border: 0;
+  border-radius: var(--og-radius-card);
+  background: var(--og-glass-well);
   cursor: pointer;
 }
 
@@ -681,10 +681,6 @@
 .og-import__more {
   display: grid;
   gap: var(--og-space-3);
-  padding: var(--og-space-3);
-  border: 1px solid var(--og-line);
-  border-radius: var(--og-radius-control);
-  background: var(--og-surface-2);
 }
 
 .og-import__save-how {

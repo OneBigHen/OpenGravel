@@ -26,7 +26,7 @@ const DAY_WINDOW = new RegExp(`${WHEN}\\s+thru\\s+(\\d{1,2}):(\\d{2})\\s*([AP]M)
 const RANGE = new RegExp(`${WHEN}\\s+thru\\s+${WHEN}`, "i");
 
 /** A wall-clock time in `timeZone` as an ISO instant. */
-function zonedIso(year: number, month: number, day: number, hour: number, minute: number, timeZone: string): string | null {
+export function zonedIso(year: number, month: number, day: number, hour: number, minute: number, timeZone: string): string | null {
   if (month < 0 || day < 1 || day > 31 || hour > 23 || minute > 59) return null;
   const guess = Date.UTC(year, month, day, hour, minute);
   const parts = new Intl.DateTimeFormat("en-US", {

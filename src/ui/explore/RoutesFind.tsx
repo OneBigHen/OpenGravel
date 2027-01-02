@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { sortBest, type LibraryChip } from "@/application/route-library/client";
 import { ridesNear, stateTiles, worthTheTrip, type NearResult } from "@/application/route-library/discover";
@@ -39,18 +39,28 @@ function SectionHead({ id, title, count, onAll }: { readonly id: string; readonl
 /** One tile per state that has rides: the code, the ride count and the name. */
 export function StateTiles({ rows, onPick }: { readonly rows: readonly IndexRow[]; readonly onPick: (code: string) => void }) {
   const tiles = useMemo(() => stateTiles(rows), [rows]);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const exact = tiles.find(({ code }) => code.toLowerCase() === term);
+  const names = tiles.filter((tile) => tile !== exact && (` ${tile.name.toLowerCase()}`).includes(` ${term}`));
+  const matches = exact ? [exact, ...names] : names;
   return (
-    <ul className="og-routes__tiles" aria-label="States" data-testid="state-tiles">
-      {tiles.map((tile) => (
-        <li key={tile.code}>
-          <button type="button" className="og-routes__tile" data-testid={`state-${tile.code}`} aria-label={`${tile.name}, ${tile.count} ${tile.count === 1 ? "ride" : "rides"}`} onClick={() => onPick(tile.code)}>
-            <span className="og-routes__tile-code" aria-hidden="true">{tile.code}</span>
-            <span className="og-routes__tile-count" aria-hidden="true">{tile.count.toLocaleString("en-US")}</span>
-            <span className="og-routes__tile-name" aria-hidden="true">{tile.name}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      <input type="search" aria-label="Find a state" placeholder="State name or abbreviation"
+        className="og-routes__state-search" value={query} onChange={(event) => setQuery(event.target.value)} />
+      {matches.length === 0 ? <p role="status">No matching states</p> : null}
+      <ul className="og-routes__tiles" aria-label="States" data-testid="state-tiles">
+        {matches.map((tile) => (
+          <li key={tile.code}>
+            <button type="button" className="og-routes__tile" data-testid={`state-${tile.code}`} aria-label={`${tile.name}, ${tile.count} ${tile.count === 1 ? "ride" : "rides"}`} onClick={() => onPick(tile.code)}>
+              <span className="og-routes__tile-code" aria-hidden="true">{tile.code}</span>
+              <span className="og-routes__tile-count" aria-hidden="true">{tile.count.toLocaleString("en-US")}</span>
+              <span className="og-routes__tile-name" aria-hidden="true">{tile.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -97,8 +107,11 @@ export function RoutesHome({ rows, sources, origin, onNarrow, onLocate, location
       {origin !== undefined || onLocate === undefined ? null : (
         <section className="og-routes__section" aria-labelledby="home-ask">
           <h2 id="home-ask" className="og-road-discovery__title">Rides near you</h2>
-          <p className="og-routes__note" role={locationFailed ? "status" : undefined}>{locationFailed ? "Your phone didn't say where you are. Pick your state below instead." : "Share where you are, or pick your state below."}</p>
-          <button type="button" className="og-primary" data-testid="library-locate" onClick={onLocate}>Use my location</button>
+          <p className="og-routes__note" role={locationFailed ? "status" : undefined}>{locationFailed ? "Your phone didn't say where you are. Pick your state below instead." : "Share your location or browse by state."}</p>
+          <div className="og-routes__entry">
+            <button type="button" className="og-primary" data-testid="library-locate" onClick={onLocate}>Use my location</button>
+            <a href="#home-states">Pick a state</a>
+          </div>
         </section>
       )}
       {near === null || near.rows.length === 0 ? null : (
@@ -107,12 +120,11 @@ export function RoutesHome({ rows, sources, origin, onNarrow, onLocate, location
           <LibraryRows rows={near.rows} sources={sources} label="Rides near you" origin={origin} preview={SECTION_ROWS} />
         </section>
       )}
-      {origin === undefined ? null : standoutSection}
+      {standoutSection}
       <section className="og-routes__section" aria-labelledby="home-states">
         <SectionHead id="home-states" title="Browse by state" />
         <StateTiles rows={rows} onPick={(state) => onNarrow({ state })} />
       </section>
-      {origin === undefined ? standoutSection : null}
       {trips.length === 0 ? null : (
         <section className="og-routes__section" aria-labelledby="home-trips">
           <SectionHead id="home-trips" title="Big trips" count={trips.length} onAll={() => onNarrow({ types: ["trips"] })} />
@@ -179,8 +191,8 @@ export function BestStrip({ best, sources }: { readonly best: readonly IndexRow[
                 <span className="og-routes__strip-body">
                   <strong>{row.n}</strong>
                   <span>{qualityAndType(row)}</span>
-                  <span>{[length, statesWord(row.st)].filter((part) => part !== null && part !== "").join(" · ")}</span>
-                  {credit === null ? null : <span className="og-routes__strip-credit">{credit}</span>}
+                  {length === null || length === "" ? null : <span>{length.replace("about ", "~")}</span>}
+                  <span className="og-routes__strip-credit">{[statesWord(row.st), credit].filter((part) => part !== null && part !== "").join(" · ")}</span>
                 </span>
               </Link>
             </li>

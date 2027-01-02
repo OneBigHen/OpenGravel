@@ -5,7 +5,7 @@ import { rideBudgetFactor } from "./ride-budget";
 import type { ProviderCandidate, ProviderGraphFacts, ProviderRouteRequest, RouteCandidateProvider } from "./route-provider";
 
 /**
- * A-to-B in one wave (RM-4): at most five single-route calls, sent together,
+ * A-to-B in one wave (RM-4): at most seven single-route calls, sent together,
  * then one pick. Replaces the curvy, balanced and dirt searches with their
  * three caps; the ride budget (`ride-budget.ts`) is the only detour limit and
  * good miles (`good-miles.ts`) the only score. Hard gates stay the caller's:
@@ -20,10 +20,10 @@ export const STRONG_BUSY_FACTOR = 3;
 export const GENTLE_DIRT_FACTOR = 2;
 /** The "gentle" curvy line: the scenic profile, milder than twisty. */
 export const GENTLE_CURVY_PROFILE = "motorcycle_scenic";
-/** At most this many detours through a known good road join the wave (RM-5 fills the one slot left). */
-export const MAX_WAVE_DETOURS = 1;
-/** Wave calls: fastest, the rider's profile, strong, gentle, and one more (curvy: the engine's alternatives; others: a detour). */
-export const MAX_WAVE_CALLS = 5;
+/** At most this many ways through known good roads join the wave (`prize-trip-detours`). */
+export const MAX_WAVE_DETOURS = 2;
+/** Wave calls: fastest, the rider's profile, strong, gentle, the engine's alternatives (curvy), and the detours. */
+export const MAX_WAVE_CALLS = 5 + MAX_WAVE_DETOURS;
 
 /** What a pick optimises: dirt metres, bend metres, or (for Efficient) time alone. */
 export type RidePickMode = GoodMilesMode | "time";
@@ -35,16 +35,6 @@ export interface WaveMember {
   readonly request: ProviderRouteRequest;
   /** The rider-mode strength the request carries, for diagnostics and live traffic. */
   readonly factor: number;
-}
-
-/** Known good roads a detour may pass through (RM-5 provides the source). */
-export interface DetourAnchorsPort {
-  anchorsFor(input: {
-    readonly origin: Coordinate;
-    readonly destination: Coordinate;
-    readonly mode: RidePickMode;
-    readonly budgetFactor: number;
-  }, signal: AbortSignal): Promise<readonly Coordinate[]>;
 }
 
 /** A gravel, dual-sport or dirt-preferred request scores dirt. */
@@ -73,7 +63,8 @@ export function waveMembers(input: {
   readonly ownProfile: string;
   readonly fastestProfile: string;
   readonly graph: ProviderGraphFacts | null;
-  readonly anchors?: readonly Coordinate[];
+  /** Ways through known good roads: the points each passes, in order. */
+  readonly detours?: readonly (readonly Coordinate[])[];
   /** The profiles the provider offers; the gentle curvy line needs scenic. */
   readonly profiles?: readonly string[];
   /** Whether the provider can return engine alternatives (curvy's fifth call). */
@@ -114,13 +105,14 @@ export function waveMembers(input: {
   // Curvy only (not Balanced): one engine "alternative routes" call on the rider's own
   // request, as main's plan asked it. It finds bendy lines the single-path
   // calls miss (Doylestown to New Hope: 0.59 bendy miles against 0.38). One
-  // more candidate under the same pick rule. It takes the wave's fifth slot,
-  // so a curvy ride has no room for a detour.
+  // more candidate under the same pick rule.
   if (mode === "curvy" && options.roadCharacter === "curvy" && input.supportsAlternatives !== false) {
     members.push({ role: "alternatives", factor: options.riderModeFactor ?? 1, request: { ...own, options: { ...own.options, includeAlternatives: true } } });
   }
-  for (const anchor of (input.anchors ?? []).slice(0, MAX_WAVE_DETOURS)) {
-    members.push({ role: "detour", factor: options.riderModeFactor ?? 1, request: { ...own, shaping: [anchor] } });
+  // The quick way to a good road and on from it: the rider's own profile takes
+  // slow roads all the way there and spends the time the good road needs.
+  for (const points of (input.detours ?? []).slice(0, MAX_WAVE_DETOURS)) {
+    members.push({ role: "detour", factor: 0, request: { ...members[0]!.request, shaping: points } });
   }
   return members.slice(0, MAX_WAVE_CALLS);
 }
@@ -171,8 +163,24 @@ export interface RidePickEntry {
   readonly exposureOk: boolean;
 }
 
+export interface LongerRide {
+  readonly candidate: ProviderCandidate;
+  readonly goodMeters: number;
+  /** Against the ride that was picked. */
+  readonly extraSeconds: number;
+}
+
+/** How many more good metres a longer ride must have before it is worth saying. */
+const LONGER_RIDE_GAIN: Readonly<Record<GoodMilesMode, number>> = { dirt: 1_609, curvy: 805 };
+
 export interface RidePick {
   readonly chosen: WaveCandidate | null;
+  /**
+   * The ride the scenic budget would pick from these same lines, when it has
+   * clearly more of the roads asked for. Only ever a ride that exists and
+   * passed every gate, so the offer can be kept.
+   */
+  readonly longer: LongerRide | null;
   /** True when nothing fitted the budget and the closest was taken. */
   readonly overBudget: boolean;
   /**
@@ -212,7 +220,7 @@ export function pickRide(input: {
   readonly protectBusy: boolean;
 }): RidePick {
   const { eligible, mode } = input;
-  if (eligible.length === 0) return { chosen: null, overBudget: false, fellBackToFastest: false, referenceSeconds: null, budgetSeconds: null, entries: [] };
+  if (eligible.length === 0) return { chosen: null, longer: null, overBudget: false, fellBackToFastest: false, referenceSeconds: null, budgetSeconds: null, entries: [] };
   const reference = input.reference ?? [...eligible].sort((a, b) => a.candidate.durationSeconds - b.candidate.durationSeconds)[0]!.candidate;
   const referenceSeconds = Math.min(reference.durationSeconds, ...(input.all ?? []).map(candidate => candidate.durationSeconds), ...eligible.map(entry => entry.candidate.durationSeconds));
   const budgetSeconds = referenceSeconds * rideBudgetFactor(input.budget);
@@ -235,17 +243,26 @@ export function pickRide(input: {
   const fellBack = (chosen: WaveCandidate): boolean => mode !== "time" && chosen.member.role === "fastest" &&
     entries.some(entry => !entry.fits && entry.exposureOk && entry.entry.member.role !== "fastest" &&
       entry.goodMeters >= (entries.find(item => item.entry === chosen)?.goodMeters ?? 0) + 1);
+  const longerThan = (chosen: WaveCandidate): LongerRide | null => {
+    if (mode === "time" || input.budget === "scenic") return null;
+    const best = entries.filter(entry => entry.exposureOk && entry.entry.candidate.durationSeconds <= referenceSeconds * rideBudgetFactor("scenic") + 1e-6).sort(better)[0];
+    const now = entries.find(item => item.entry === chosen)?.goodMeters ?? 0;
+    const extraSeconds = (best?.entry.candidate.durationSeconds ?? 0) - chosen.candidate.durationSeconds;
+    if (best === undefined || extraSeconds < 60 || best.goodMeters - now < LONGER_RIDE_GAIN[mode] || best.goodMeters < now * 1.5) return null;
+    return { candidate: best.entry.candidate, goodMeters: best.goodMeters, extraSeconds };
+  };
   if (fitting.length > 0) {
     const chosen = [...fitting].sort(better)[0]!.entry;
-    return { chosen, overBudget: false, fellBackToFastest: fellBack(chosen), referenceSeconds, budgetSeconds, entries };
+    return { chosen, longer: longerThan(chosen), overBudget: false, fellBackToFastest: fellBack(chosen), referenceSeconds, budgetSeconds, entries };
   }
   const shortest = (pool: readonly RidePickEntry[]): WaveCandidate => [...pool].sort((a, b) => a.entry.candidate.durationSeconds - b.entry.candidate.durationSeconds)[0]!.entry;
   const inBudget = entries.filter(entry => entry.fits);
   if (inBudget.length > 0) {
     const chosen = shortest(inBudget);
-    return { chosen, overBudget: false, fellBackToFastest: fellBack(chosen), referenceSeconds, budgetSeconds, entries };
+    return { chosen, longer: longerThan(chosen), overBudget: false, fellBackToFastest: fellBack(chosen), referenceSeconds, budgetSeconds, entries };
   }
-  return { chosen: shortest(entries), overBudget: true, fellBackToFastest: false, referenceSeconds, budgetSeconds, entries };
+  const chosen = shortest(entries);
+  return { chosen, longer: longerThan(chosen), overBudget: true, fellBackToFastest: false, referenceSeconds, budgetSeconds, entries };
 }
 
 /** One line per wave candidate, for diagnostics and the scorecard's row table. */

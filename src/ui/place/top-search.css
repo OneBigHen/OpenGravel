@@ -411,7 +411,7 @@
 }
 
 .og-conditions__pill[data-tone="warn"] .og-conditions__note {
-  color: #b45309;
+  color: var(--og-warn);
 }
 
 .og-conditions__pill[data-tone="info"] .og-conditions__note {

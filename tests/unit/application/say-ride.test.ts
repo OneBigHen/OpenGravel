@@ -77,6 +77,25 @@ describe("a ride said in the rider's own words (#534)", () => {
     ["ride to Coffee Run tomorrow at 9", { to: "Coffee Run", leaveAt: at(16, 9) }],
     ["head up to the Water Gap avoiding tolls", { to: "Water Gap", noTolls: true }],
     ["go to five points for lunch", { to: "Five Points", stops: [food] }],
+    ["to Hawk Mountain then Kutztown", { to: "Kutztown", via: ["Hawk Mountain"] }],
+    ["take me to New Hope and absolutely no tolls", { to: "New Hope", noTolls: true }],
+    ["take me to New Hope, then to 123 Main Street", { to: "123 Main Street", via: ["New Hope"] }],
+    ["to get gas", { stops: [expect.objectContaining({ words: "gas" })] }],
+    ["take me to Hawk Mountain, then Jim Thorpe, then Lehighton", { to: "Lehighton", via: ["Hawk Mountain", "Jim Thorpe"] }],
+    ["Take me to Hawk Mountain, Jim Thorpe and Lehighton, back by five", { to: "Lehighton", via: ["Hawk Mountain", "Jim Thorpe"], backBy: at(15, 17) }],
+    ["go to Kempton and then head over to Hawk Mountain, some gravel", { to: "Hawk Mountain", via: ["Kempton"], taste: "mixed" }],
+    ["take me to Hawk Mountain, then lunch in Kempton, then on to Jim Thorpe", { to: "Jim Thorpe", via: ["Hawk Mountain"], stops: [{ ...food, words: "food in Kempton", near: "Kempton" }] }],
+    ["ride to Jim Thorpe via Hawk Mountain and Kempton, no tolls", { to: "Jim Thorpe", via: ["Hawk Mountain", "Kempton"], noTolls: true }],
+    ["ride to Jim Thorpe via Hawk Mountain, then Lehighton", { to: "Lehighton", via: ["Hawk Mountain", "Jim Thorpe"] }],
+    ["take me to Hawk Mountain, then to South Bend", { to: "South Bend", via: ["Hawk Mountain"] }],
+    ["take me to Hawk Mountain then back home", { to: "Home", via: ["Hawk Mountain"] }],
+    ["take me to Hawk Mountain, then home by 5", { to: "Hawk Mountain", backBy: at(15, 17) }],
+    ["take me to Hawk Mountain via River Road", { to: "Hawk Mountain" }],
+    ["take me to Hawk Mountain via Route 309", { to: "Hawk Mountain" }],
+    ["take me to Hawk Mountain, nice and easy", { to: "Hawk Mountain" }],
+    ["take me to Hawk Mountain and make it twisty", { to: "Hawk Mountain", taste: "curvy" }],
+    ["take me to Hawk Mountain and back", { to: "Hawk Mountain" }],
+    ["take me to Hawk Mountain, two and a half hours", { to: "Hawk Mountain", minutes: 120 }],
     ["go to somewhere nice", {}],
     ["take me to the Holiday Diner on sunday", { to: "Holiday Diner", leaveAt: at(17, 9) }],
     ["going to be out two hours", { minutes: 120 }],
@@ -102,4 +121,46 @@ describe("a ride said in the rider's own words (#534)", () => {
     expect(isStopKind("gas", "Hawk Mountain")).toBe(false);
     expect(isStopKind("stop", "Hawk Mountain")).toBe(false);
   });
+});
+
+describe("where to, said the way riders say it", () => {
+  it.each<[string, ReturnType<typeof rideSaid>]>([
+    ["take the long way to Lehighton", { to: "Lehighton", longWay: true }],
+    ["fastest way to Allentown", { to: "Allentown" }],
+    ["gravel to Bowmanstown, back by 4", { taste: "mixed", to: "Bowmanstown", backBy: at(15, 16) }],
+    ["coffee stop then back roads to Kempton", { stops: [coffee], to: "Kempton" }],
+    ["get me home the fun way", { to: "Home", longWay: true }],
+    ["get me home by five", { backBy: at(15, 17) }],
+    ["go through Palmerton to Lehighton", { to: "Lehighton", via: ["Palmerton"] }],
+    ["through Palmerton to Lehighton, back by 5", { to: "Lehighton", via: ["Palmerton"], backBy: at(15, 17) }],
+    // A road or a kind of road is not a place on the way.
+    ["ride via back roads to Kempton", { to: "Kempton" }],
+    ["via dirt roads to Kempton", { taste: "mixed", to: "Kempton" }],
+    ["go through some twisties to Kempton", { taste: "curvy", to: "Kempton" }],
+    // Things to do, and no place.
+    ["find me some dirt to ride", { taste: "mixed" }],
+    ["two hours of back roads to explore", { minutes: 120 }],
+    ["show me a good way to go", {}],
+  ])("%s", (words, understood) => {
+    expect(rideSaid(words, now)).toEqual(understood);
+  });
+});
+
+describe("a length said in miles", () => {
+  it.each<[string, ReturnType<typeof rideSaid>]>([
+    ["something like 60 miles", { minutes: 120 }],
+    ["a hundred miles, twisty", { minutes: 180, taste: "curvy" }],
+    ["2 hours, 20 miles of gravel", { minutes: 120, taste: "mixed" }],
+    ["20 miles of gravel", { taste: "mixed" }],
+    ["anything within 50 miles", {}],
+  ])("%s", (words, understood) => {
+    expect(rideSaid(words, now)).toEqual(understood);
+  });
+});
+
+it("leaves in the morning when nine has just gone, and at night only when told", () => {
+  const late = new Date(2026, 4, 15, 9, 5).getTime();
+  expect(rideSaid("leave at 9 and be back by noon", late)).toEqual({ leaveAt: at(16, 9), backBy: at(16, 12) });
+  expect(rideSaid("leave at 9 pm", late)).toEqual({ leaveAt: at(15, 21) });
+  expect(rideSaid("leave at 6", late)).toEqual({ leaveAt: at(15, 18) });
 });

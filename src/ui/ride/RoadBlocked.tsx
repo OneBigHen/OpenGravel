@@ -103,12 +103,15 @@ export function RoadBlockedMenuRow({ state, onOpened }: { readonly state: RoadBl
   );
 }
 
-/** The two-choice modal lives outside the maneuver header. */
+/** The two-choice modal lives outside the maneuver header. Its panel is mounted when it opens, so focus and Escape have it. */
 export function RoadBlockedOverlay({ state }: { readonly state: RoadBlockedState }) {
+  return state.sheetOpen ? <RoadBlockedPanel state={state} /> : null;
+}
+
+function RoadBlockedPanel({ state }: { readonly state: RoadBlockedState }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const headingId = useId();
   useDialogFocus(panelRef, state.cancel);
-  if (!state.sheetOpen) return null;
   return (
     <div className="og-emergency" data-testid="road-blocked-layer">
       <div className="og-emergency__scrim" aria-hidden="true" />

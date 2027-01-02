@@ -27,6 +27,7 @@ import {
 } from "@/application/map-layers";
 
 import { MAP_SEASONS, SEASON_CREDIT, type MapSeason } from "@/application/map/seasons";
+import { Icon } from "@/ui/next/icons";
 import { routePicturesOff } from "@/application/map/static-map";
 
 import type { MapLayerStatus } from "./useMapLayers";
@@ -367,14 +368,14 @@ export function MapLayersPanel({
         <section className="og-layers__panel" id={panelId} aria-label="Map layers">
           <header className="og-layers__head">
             <h2>Layers</h2>
-            <span className="og-layers__active" aria-live="polite">{active} active</span>
+            <span className="og-layers__active" aria-live="polite">{active === 0 ? "" : `${active} active`}</span>
             {active === 0 ? null : (
               <button type="button" className="og-layers__clear" onClick={onClearAll}>
                 Clear all
               </button>
             )}
             <button type="button" className="og-layers__close" aria-label="Close map layers" onClick={() => setOpen(false)}>
-              ×
+              <Icon name="remove" />
             </button>
           </header>
           <div className="og-layers__body">

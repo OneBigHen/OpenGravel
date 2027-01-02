@@ -939,5 +939,13 @@ describe("planRide — A-to-B in one wave (RM-4)", () => {
     expect(best?.durationSeconds).toBe(6_000);
     const note = best?.warnings.find(warning => warning.code === "ride-over-budget");
     expect(note?.message).toContain("quickest way");
+    // The 2 h 30 ride with the most dirt is the one the scenic budget would take.
+    expect(best?.warnings.find(warning => warning.code === "longer-ride")?.message).toBe("37 mi of dirt road if you ride 50 min longer.");
+    const taken = await planRide(input({ request: { ...dirtRequest, options: { ...dirtRequest.options, rideBudget: "scenic" } } }), { provider, roadAuthority: null, env: { OGV_RIDER_MODES: "on", OGV_TRAFFIC_LIVE_AVOID: "off" } });
+    expect(taken.ok).toBe(true);
+    if (!taken.ok) return;
+    const ride = taken.bundle.candidates.find(entry => entry.id === taken.bundle.roles["best-ride"]);
+    expect(ride?.durationSeconds).toBe(9_000);
+    expect(ride?.warnings.some(warning => warning.code === "longer-ride" || warning.code === "ride-over-budget")).toBe(false);
   });
 });

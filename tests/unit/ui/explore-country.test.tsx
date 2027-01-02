@@ -54,8 +54,8 @@ describe("Explore across the country", () => {
   it("opens on the ways in, then the curated rides, then every ride best first with the quality word, the type and the credit", () => {
     render(<ExplorePanel entries={[curated]} library={library(rows)} />);
     const home = screen.getByTestId("routes-home");
-    // Nobody knows where the rider is: that is asked first, and the country's best is called that, after the states.
-    expect(within(home).getAllByRole("heading").map((heading) => heading.textContent).slice(0, 3)).toEqual(["Rides near you", "Browse by state", "Standouts across the country"]);
+    // Nobody knows where the rider is: that is asked first, and the country's best is called that, ahead of the full state directory.
+    expect(within(home).getAllByRole("heading").map((heading) => heading.textContent).slice(0, 3)).toEqual(["Rides near you", "Standouts across the country", "Browse by state"]);
     expect(within(home).getByRole("heading", { name: "Browse by state" })).toBeInTheDocument();
     const section = screen.getByTestId("routes-section");
     expect(within(section).getByRole("heading", { name: "Across the country" })).toBeInTheDocument();
@@ -69,6 +69,20 @@ describe("Explore across the country", () => {
     expect(document.body.textContent).not.toMatch(/★|stars/i);
     const all = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
     expect(all.lastIndexOf("/explore/route-1")).toBeLessThan(all.lastIndexOf("/explore/a"));
+  });
+
+  it("filters the state directory locally by name or code and recovers from no matches", () => {
+    render(<ExplorePanel entries={[curated]} library={library([...rows, row("tx", { st: ["TX"] }), row("mi", { st: ["MI", "MN"] })])} />);
+    const field = screen.getByRole("searchbox", { name: "Find a state" });
+    fireEvent.change(field, { target: { value: "tex" } });
+    expect(within(screen.getByTestId("state-tiles")).getAllByRole("button")).toEqual([screen.getByTestId("state-TX")]);
+    fireEvent.change(field, { target: { value: "mi" } });
+    expect(within(screen.getByTestId("state-tiles")).getAllByRole("button")).toEqual([screen.getByTestId("state-MI"), screen.getByTestId("state-MN")]);
+    fireEvent.change(field, { target: { value: "xyz" } });
+    expect(screen.getByText("No matching states")).toBeInTheDocument();
+    fireEvent.change(field, { target: { value: " tx " } });
+    expect(screen.getByTestId("state-TX")).toHaveAccessibleName("Texas, 1 ride");
+    expect(window.location.search).toBe("");
   });
 
   it("a state tile lists that state's rides, best first, and says what it is listing", async () => {

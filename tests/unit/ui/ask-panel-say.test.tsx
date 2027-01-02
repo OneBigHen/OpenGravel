@@ -14,6 +14,16 @@ const open = (onAsk = vi.fn()) => {
 const say = (value: string): void => { fireEvent.change(screen.getByTestId("next-say"), { target: { value } }); };
 
 describe("the ride question, in the rider's own words (#534)", () => {
+  it("can dismiss unsent changes without planning another ride", () => {
+    const onClose = vi.fn();
+    const onAsk = vi.fn();
+    render(<AskPanel ask={ask} sunsetFor={() => null} onAsk={onAsk} onDraw={() => undefined} onFreeRide={undefined} onClose={onClose} />);
+    say("one hour");
+    fireEvent.click(screen.getByRole("button", { name: "Close ride preferences" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
   it("asks for the same ride as the same choices tapped", () => {
     const said = open();
     say("two hours, some gravel");
@@ -27,6 +37,24 @@ describe("the ride question, in the rider's own words (#534)", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Some gravel/ }));
     fireEvent.click(screen.getByTestId("next-ask-go"));
     expect(said.mock.calls[0]![0]).toEqual(tapped.mock.calls[0]![0]);
+  });
+
+  it("a bare place name is somewhere to go, and words that are neither say so", () => {
+    const onAsk = open();
+    for (const [words, name] of [["Hawk Mountain", "Hawk Mountain"], ["new hope", "New Hope"], ["World's End State Park", "World's End State Park"]] as const) {
+      say(words);
+      expect(screen.getByTestId("next-ask-go")).toHaveTextContent(`Find ${name}`);
+    }
+    for (const words of ["surprise me", "something fun", "avoid highways"]) {
+      say(words);
+      expect(screen.getByTestId("next-say-heard")).toHaveTextContent("Not sure what that means.");
+      expect(screen.getByTestId("next-ask-go")).toHaveTextContent("Show rides");
+    }
+    // The choices below still answer it.
+    fireEvent.click(screen.getByRole("radio", { name: /1 h/ }));
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent("1 h");
+    fireEvent.click(screen.getByTestId("next-ask-go"));
+    expect((onAsk.mock.calls[0]![0] as RideAsk).to).toBeUndefined();
   });
 
   it("keeps the stop for later, and forgets what was taken back", () => {
