@@ -41,8 +41,8 @@
 }
 #home-states { scroll-margin-top: calc(var(--og-safe-top) + 200px); }
 .og-routes__state-search {
-  width: 100%; min-height: 48px; padding-inline: var(--og-space-3); font: inherit;
-  border-radius: var(--og-radius-pill); background: var(--og-surface);
+  width: 100%; min-height: 48px; padding-inline: 18px; font: inherit;
+  border: 0; border-radius: var(--og-radius-pill);
   background: var(--og-surface); color: var(--og-ink);
 }
 .og-routes__tiles {

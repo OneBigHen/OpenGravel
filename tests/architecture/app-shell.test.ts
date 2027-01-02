@@ -98,8 +98,8 @@ describe("phone tab bar", () => {
     // It reaches under the home indicator and keeps its tabs above it.
     expect(shell["padding"]).toContain("max(6px, calc(var(--og-safe-bottom) - 14px))");
     expect(shell["border-top"]).toBe("1px solid var(--og-line)");
-    expect(shell["background"]).toBe("var(--og-glass-dense)");
-    expect(shell["backdrop-filter"]).toBe("var(--og-glass-blur)");
+    // Solid: words along the bottom were hard to read through glass (owner, 2026-10-27).
+    expect(shell["background"]).toBe("var(--og-surface)");
   });
 
   it("spaces every page and the planner dock by the bar's measured height", () => {

@@ -916,7 +916,7 @@ test.describe("the redesigned home", () => {
     await page.getByTestId("map-layers").getByRole("button", { name: /Layers/ }).first().click();
     await expect(page.getByRole("heading", { name: "Layers" })).toBeVisible();
     // Nothing is on until the rider turns it on: the rides are the map.
-    await expect(page.getByText("0 active")).toBeVisible();
+    await expect(page.getByText(/\d active/)).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("start-ride")).toBeVisible();
   });

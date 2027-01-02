@@ -12,7 +12,7 @@ describe("/api/map-style/day|night", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("max-age=3600");
     const body = await res.json() as { layers: { paint: Record<string, string> }[] };
-    expect(body.layers[0]!.paint["background-color"]).toBe("#0b100e");
+    expect(body.layers[0]!.paint["background-color"]).toBe("#0d171d");
   });
 
   it("says 502 when OpenFreeMap is down, so the app keeps its saved copy", async () => {

@@ -25,7 +25,7 @@
 .og-ride__sheet .og-ride__menu-group[data-testid="ride-controls"] > .og-ride__sheet-row > .og-ride__sheet-row-label, .og-ride__sheet [data-testid="ride-menu-road-blocked"] .og-ride__sheet-row-label { font-size: var(--og-text-headline); font-weight: 800; }
 .og-ride__sheet .og-ride__menu-group:is([data-testid="ride-menu-road-blocked"], [data-testid="ride-menu-emergency"]) .og-ride__sheet-row { flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; }
 .og-ride__sheet .og-ride__menu-group:is([data-testid="ride-menu-road-blocked"], [data-testid="ride-menu-emergency"]) .og-ride__sheet-row-hint { margin: 0; text-align: left; }
-.og-ride__sheet [data-testid="breadcrumb-back-to-start"] { justify-content: flex-start; }
+.og-ride__sheet [data-testid="breadcrumb-back-to-start"] { justify-content: flex-start; border-radius: var(--og-radius-card); }
 .og-ride__sheet [data-testid="ride-emergency"]::before,
 .og-ride__sheet [data-testid="ride-menu-road-blocked-row"]::before,
 .og-ride__sheet [data-testid="ride-pause"]::before,
@@ -54,7 +54,7 @@
 
 /* An upright phone: the map's buttons are one stack. */
 @media (max-width: 760px) and (min-height: 501px) {
-  .og-ride[data-layout="next"] .og-ride__rail { gap: 0; border-radius: var(--og-radius-sheet); background: var(--og-glass-dense); box-shadow: var(--og-shadow-float); }
+  .og-ride[data-layout="next"] .og-ride__rail { gap: 0; border-radius: var(--og-radius-sheet); background: var(--og-surface); box-shadow: var(--og-shadow-float); }
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-button { border-radius: var(--og-radius-card); background: transparent; box-shadow: none; }
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-extra ~ * + * { border-top: 1px solid var(--og-line); border-top-left-radius: 0; border-top-right-radius: 0; }
 }

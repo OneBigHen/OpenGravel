@@ -13,7 +13,7 @@
 }
 
 .og-settings__header { margin-block: var(--og-space-5) var(--og-space-4); }
-.og-settings__header h1 { font: 700 var(--og-text-title)/1.15 var(--og-face-display); letter-spacing: -0.02em; }
+.og-settings__header h1 { font-family: var(--og-face-display); font-size: var(--og-text-title); font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
 .og-settings__jump {
   display: flex; gap: var(--og-space-2); margin: var(--og-space-3) calc(-1 * var(--og-space-4)) 0; padding-inline: var(--og-space-4);
   overflow-x: auto; scrollbar-width: none;

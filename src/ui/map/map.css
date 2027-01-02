@@ -107,7 +107,7 @@
   width: 24px;
   height: 24px;
   border-radius: var(--og-radius-pill);
-  background-color: transparent;
+  background-color: transparent; opacity: 0.55;
 }
 
 .og-map .maplibregl-ctrl-attrib-button::after {

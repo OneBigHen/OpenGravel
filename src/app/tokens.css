@@ -42,9 +42,9 @@
 
   /* Glass (DESIGN.md §2): --og-glass for chrome on the map, --og-glass-dense for
      panels with sentences and ride numbers. Text on either stays at full ink. */
-  /* 2027-01-02 (owner): sleek glass. Chrome 66%, panels with words 82%, a bright rim, no outlines inside. */
+  /* 2027-01-02 (owner): sleek glass. Chrome 66%, panels with words 74%, a bright rim, no outlines inside. */
   --og-glass: hsl(204 36% 98% / 66%);
-  --og-glass-dense: hsl(204 36% 98% / 82%);
+  --og-glass-dense: hsl(204 36% 98% / 74%);
   --og-glass-blur: blur(28px) saturate(180%);
   --og-glass-edge: rgb(255 255 255 / 62%);
   --og-glass-highlight: inset 0 1px 0 hsl(0 0% 100% / 90%);
@@ -111,7 +111,7 @@
   --og-shadow-action: 0 2px 5px rgb(0 0 0 / 28%), 0 8px 18px -8px rgb(0 0 0 / 45%);
 
   --og-glass: hsl(204 34% 11% / 62%);
-  --og-glass-dense: hsl(204 34% 11% / 80%);
+  --og-glass-dense: hsl(204 34% 11% / 72%);
   --og-glass-blur: blur(28px) saturate(170%);
   --og-glass-edge: rgb(255 255 255 / 14%);
   --og-glass-highlight: inset 0 1px 0 hsl(0 0% 100% / 12%);

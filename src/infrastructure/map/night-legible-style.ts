@@ -28,6 +28,9 @@ const NIGHT = {
 interface StyleLayer {
   readonly id: string;
   readonly type: string;
+  readonly source?: string;
+  readonly "source-layer"?: string;
+  minzoom?: number;
   paint?: Record<string, unknown>;
 }
 
@@ -45,7 +48,11 @@ export function toNightLegible<T extends StyleDocument>(style: T): T {
     const id = layer.id;
     if (layer.type === "background") paint(layer, { "background-color": NIGHT.bg });
     else if (layer.type === "fill") {
-      if (id === "water") paint(layer, { "fill-color": NIGHT.water });
+      // Woods from the first look, in plain colour: stock `dark` starts them at z10, as a faint pattern.
+      if (id === "landcover_wood") {
+        layer.minzoom = 0;
+        layer.paint = { "fill-color": NIGHT.green, "fill-opacity": 0.75, "fill-antialias": false };
+      } else if (id === "water") paint(layer, { "fill-color": NIGHT.water });
       else if (/wood|park|grass/.test(id)) paint(layer, { "fill-color": NIGHT.green });
       else if (id === "building") paint(layer, { "fill-color": NIGHT.building });
       else if (/residential|landuse|landcover/.test(id)) paint(layer, { "fill-color": NIGHT.ground });
