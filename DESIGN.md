@@ -106,8 +106,7 @@ Phone layout: small-screen-v2 §2–§6 (map ≥ 60 % while planning, ≥ 80 % r
 with peek/half/full; ≤ 2 floating map controls; glass tab bar docked to the bottom edge,
 hidden while riding and while a route is on the map).
 
-Navigation: two places, **Ride · Library**. Settings and the Day / Night switch live behind a
-named **Menu** button (AppMenu) in the top bar.
+On phones, Library and Settings share a **Ride · Library · Settings** bar. The menu also offers Day / Night. Home keeps navigation over the map.
 
 Home: one question on top, one sheet with up to three rides from where the rider is, one Start.
 The map runs behind the sheet.
@@ -787,3 +786,5 @@ the primary button.
 - 2026-12-29 **The ride menu's actions are glove tiles**, two across, End ride on its own row. Calm weather leaves the map after 30 seconds; warnings stay.
 - 2026-12-30 **Home and ride screens redrawn by Astra** (owner: "call in astra to help you do the designs"). Home: the question on two lines at the top left; Library, Where to? and Settings in one bar; each loop labelled with letter, time and miles; the panel leads with the chosen ride, keeps a slim A/B/C row (map labels can hide each other), shows its hills over what is known of its surface, and puts Start under the right thumb with two corners cut. Ride: the turn sign is pale by day and slate by night with a slanted edge; the map's buttons are one stack; the menu is a drawer from the right with 911 pinned on top. This replaces the slate-in-both-themes turn card (12-22) and the glove tiles (12-29).
 - 2026-12-30 **Owner, on the new ride screen:** speed stays at the left. Any of the three readouts can be tapped and swapped, moving or not (a picker left alone closes after 12 s). End can be swiped up off the bar; "End ride" stays in the menu and End is back next ride. The weather line leaves after 30 s, whatever it says, and returns when there is news.
+
+- 2026-12-31 **Rider layouts.** Home names destination search and Library. Compare time and miles together in each route button. Keep conditions, warnings and the elevation strip above the action row. Where to shows all six stop categories before typing. Library leads with rides and offers a direct path to a searchable state directory. Settings links to each main group.

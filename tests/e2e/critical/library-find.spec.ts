@@ -76,15 +76,19 @@ for (const size of SIZES) {
         // The three ways in the rider sees without scrolling: near me, the types, the Standout rides.
         for (const id of ["chip-near", "chip-standout", "chip-twisty"]) await expect(page.getByTestId(id)).toBeInViewport();
         await expect(page.getByRole("heading", { name: "Standout rides" })).toBeVisible();
-        // State tiles: three across at 390, two at 320, each with its count.
+        // State directory: two columns at 390, one at 320, each with its count.
         const tiles = page.getByTestId("state-tiles").locator("button");
         await tiles.first().scrollIntoViewIfNeeded();
         const lefts = await tiles.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().left)));
-        expect(new Set(lefts.slice(0, 6)).size).toBe(size.width >= 390 ? 3 : 2);
+        expect(new Set(lefts.slice(0, 6)).size).toBe(size.width >= 390 ? 2 : 1);
         await expect(page.getByTestId("state-NC")).toHaveAccessibleName("North Carolina, 2 rides");
         expect(await audit(page, { scope: ".og-explore__toolbar, .og-routes__section, [data-testid='primary-nav']", inlineLinks: INLINE })).toEqual([]);
         await shot(page, "home", size.name, theme);
         await shot(page, "home-full", size.name, theme, true);
+        const filter = page.getByRole("searchbox", { name: "Find a state" });
+        await filter.fill("nc");
+        await expect(tiles).toHaveCount(1);
+        await expect(tiles.first()).toHaveAccessibleName("North Carolina, 2 rides");
       });
 
       test("by state in two taps, by type in two, by name in two, near me in two", async ({ page }) => {

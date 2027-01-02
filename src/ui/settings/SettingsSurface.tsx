@@ -284,6 +284,11 @@ export function SettingsSurface({
       <AppBar current="/settings" />
       <header className="og-settings__header">
         <h1>Settings</h1>
+        <nav className="og-settings__jump" aria-label="Jump to settings">
+          {["Bikes", "Home", "Display", "Data", "More"].map((section) => (
+            <a key={section} href={`#settings-${section.toLowerCase()}-title`}>{section}</a>
+          ))}
+        </nav>
       </header>
 
       <div className="og-settings__layout" key={`local-data-${localDataEpoch}`}>

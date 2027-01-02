@@ -143,9 +143,12 @@ export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw
     <dialog ref={ref} className="og-next__ask" aria-labelledby="og-next-ask-title" data-testid="next-ask"
       onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="og-next__ask-body">
-        <h2 id="og-next-ask-title" tabIndex={-1} autoFocus>What kind of ride?</h2>
+        <header className="og-next__ask-title">
+          <h2 id="og-next-ask-title" tabIndex={-1} autoFocus>What kind of ride?</h2>
+          <button type="button" onClick={onClose} aria-label="Close ride preferences"><Icon name="remove" /></button>
+        </header>
         <div className="og-next__say">
-          <input ref={field} type="text" enterKeyHint="done" autoComplete="off" aria-label="Say or type the ride you want" data-testid="next-say" placeholder={changing ? "Shorter, more gravel, add coffee" : "2 hours, some gravel, back by 5"} value={said}
+          <input ref={field} type="text" enterKeyHint="done" autoComplete="off" aria-label="Say or type the ride you want" data-testid="next-say" placeholder={changing ? "Shorter, more gravel" : "2 hours, some gravel"} value={said}
             onChange={(event) => say(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} />
           <button type="button" aria-label="Talk: opens the keyboard, then tap its microphone" onClick={() => field.current?.focus()}><Icon name="mic" /></button>
         </div>

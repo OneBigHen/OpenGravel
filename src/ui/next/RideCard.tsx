@@ -113,7 +113,7 @@ export function RideCard({ card, outline, letter, fact, best, alike, fit, kept, 
       aria-pressed={chosen} aria-label={label} onClick={onChoose}>
       <span className="og-next__nums">
         <span>{letter === null ? null : <i>{letter}</i>}<b>{card.durationSeconds === undefined ? card.durationLabel : time.value}</b> {time.unit}</span>
-        {letter === null || fact.unit === "mi" || card.distanceMeters === undefined ? null : <span>{milesWords(card.distanceMeters)} mi</span>}
+        {letter === null || card.distanceMeters === undefined ? null : <span className="og-next__compare-miles" data-repeat={fact.unit === "mi" || undefined}>{milesWords(card.distanceMeters)} mi</span>}
         {spare === null ? null : <span data-tone={fit!.verdict === "fits" ? "fits" : "warn"}>{shortFit(fit!)}</span>}
         {alike ? null : <span data-best={best || undefined}>{fact.value === null ? fact.unit : <>{fact.value} {fact.unit.startsWith("mi ") ? <><span className="og-next__mi">mi </span>{fact.unit.slice(3)}</> : fact.unit}</>}</span>}
         {letter === null || words.trait === "" ? null : <span className="og-next__trait">{words.trait}</span>}

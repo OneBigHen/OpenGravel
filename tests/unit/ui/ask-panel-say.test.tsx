@@ -14,6 +14,16 @@ const open = (onAsk = vi.fn()) => {
 const say = (value: string): void => { fireEvent.change(screen.getByTestId("next-say"), { target: { value } }); };
 
 describe("the ride question, in the rider's own words (#534)", () => {
+  it("can dismiss unsent changes without planning another ride", () => {
+    const onClose = vi.fn();
+    const onAsk = vi.fn();
+    render(<AskPanel ask={ask} sunsetFor={() => null} onAsk={onAsk} onDraw={() => undefined} onFreeRide={undefined} onClose={onClose} />);
+    say("one hour");
+    fireEvent.click(screen.getByRole("button", { name: "Close ride preferences" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onAsk).not.toHaveBeenCalled();
+  });
+
   it("asks for the same ride as the same choices tapped", () => {
     const said = open();
     say("two hours, some gravel");
