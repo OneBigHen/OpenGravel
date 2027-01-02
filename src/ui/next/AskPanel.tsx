@@ -21,7 +21,7 @@ export interface RideAsk {
   /** Stops said in the rider's own words: each picked from real places once there is a ride to put it on. */
   readonly stops?: readonly SaidStop[] | undefined;
   /** Somewhere to go, said by name: picked from real places first. `taste` only when a kind of road was said with it. */
-  readonly to?: { readonly name: string; /** The places before it, in riding order. */ readonly via?: readonly string[]; readonly taste?: RoadTaste } | undefined;
+  readonly to?: { readonly name: string; /** The places before it, in riding order. */ readonly via?: readonly string[]; readonly taste?: RoadTaste; /** "The long way": with the extra time good roads need. */ readonly longWay?: true } | undefined;
   /** "Skip the coffee": the kind of stop to take off this ride. */
   readonly drop?: string | undefined;
   readonly noTolls?: true | undefined;
@@ -119,7 +119,7 @@ export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw
     const loopSaid = heard.minutes !== undefined || heard.length !== undefined || heard.backBy !== undefined || heard.leaveAt !== undefined || heard.to !== undefined;
     setDraft({
       minutes, taste: taste ?? ask.taste, sameTrip: trip === undefined || loopSaid ? undefined : taste, leaveAt, stops: heard.stops, drop: heard.drop, noTolls: heard.noTolls,
-      to: heard.to === undefined ? undefined : { name: heard.to, ...(heard.via === undefined ? {} : { via: heard.via }), ...(heard.taste === undefined ? {} : { taste: heard.taste }) },
+      to: heard.to === undefined ? undefined : { name: heard.to, ...(heard.via === undefined ? {} : { via: heard.via }), ...(heard.taste === undefined ? {} : { taste: heard.taste }), ...(heard.longWay === undefined ? {} : { longWay: heard.longWay }) },
       homeBy: back ?? (heard.minutes !== undefined || heard.length !== undefined || ask.homeBy === null ? null : withDeparture(ask.homeBy, leaveMsOf(ask.leaveAt), leaveMsOf(leaveAt), sunsetFor(leaveAt))),
     });
   };
@@ -128,7 +128,7 @@ export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw
   const only = changing && sameTrip === undefined && (draft.drop !== undefined || draft.noTolls !== undefined || draft.stops !== undefined)
     && draft.minutes === ask.minutes && draft.taste === ask.taste && draft.leaveAt === ask.leaveAt && homeBy === ask.homeBy;
   const understood = said.trim() === "" ? null : [
-    ...(to !== undefined ? [`To ${[...(to.via ?? []), to.name].join(", then ")}, you pick which`, ...(to.taste === undefined ? [] : [ROAD_TASTES[to.taste].label])] : sameTrip !== undefined && trip !== undefined ? [`Still to ${trip}`, ROAD_TASTES[sameTrip].label] : only ? ["This ride"] : [...(homeBy?.rideMinutes === undefined ? [] : [`${homeBy.rideMinutes / 60} h`]), homeBy !== null ? `Back by ${homeBy.at === "" ? "a time" : clockWords(homeBy.at)}` : `${draft.minutes / 60} h`, ROAD_TASTES[draft.taste].label]),
+    ...(to !== undefined ? [`To ${[...(to.via ?? []), to.name].join(", then ")}, you pick which`, ...(to.longWay === undefined ? [] : ["Extra time for good roads"]), ...(to.taste === undefined ? [] : [ROAD_TASTES[to.taste].label])] : sameTrip !== undefined && trip !== undefined ? [`Still to ${trip}`, ROAD_TASTES[sameTrip].label] : only ? ["This ride"] : [...(homeBy?.rideMinutes === undefined ? [] : [`${homeBy.rideMinutes / 60} h`]), homeBy !== null ? `Back by ${homeBy.at === "" ? "a time" : clockWords(homeBy.at)}` : `${draft.minutes / 60} h`, ROAD_TASTES[draft.taste].label]),
     ...(draft.leaveAt === null ? [] : [`Leave ${leaveWords(draft.leaveAt, openedMs)}`]), ...(draft.stops ?? []).map((stop) => `${stop.label.charAt(0).toUpperCase()}${stop.label.slice(1)} stop${stop.near === undefined ? stop.halfway === true ? " about halfway" : "" : ` in ${stop.near}`}, you pick where`),
     ...(draft.drop === undefined || !changing ? [] : [draft.drop === "all" ? "No stops" : draft.drop === "stop" ? "Without that stop" : `Without the ${draft.drop} stop`]), ...(draft.noTolls === undefined ? [] : ["No toll roads"]),
   ].join(" · ");

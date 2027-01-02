@@ -291,7 +291,7 @@ export function useRideAsk(input: {
   }, [rideDocumentStore, geometryStore, leaveOpenRide, locate, recorder, begin]);
 
   /** "Go to a place", or to a spot on the map: the way there from the rider, planned at once. */
-  const goTo = useCallback(async (place: PlaceMatch | Coordinate, said?: { readonly taste?: RoadTaste | undefined; readonly leaveAt: string | null; readonly noTolls?: true | undefined }, via: readonly PlaceMatch[] = []): Promise<void> => {
+  const goTo = useCallback(async (place: PlaceMatch | Coordinate, said?: { readonly taste?: RoadTaste | undefined; readonly leaveAt: string | null; readonly noTolls?: true | undefined; readonly longWay?: true | undefined }, via: readonly PlaceMatch[] = []): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { revision } = rideDocumentStore.getState().document;
@@ -315,6 +315,7 @@ export function useRideAsk(input: {
     }
     if (said !== undefined) run((current) => departureCommand(current, departureAt(said.leaveAt)));
     if (said?.noTolls === true) run((current) => tollPolicyCommand(current, true));
+    if (said?.longWay === true) run((current) => rideBudgetCommand(current, "scenic"));
     done();
     // The way to a place has its own arrival, and no loop to be back from.
     setHomeBy(String(rideDocumentStore.getState().document.rideId), null);

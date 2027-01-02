@@ -125,11 +125,11 @@ describe("a ride said in the rider's own words (#534)", () => {
 
 describe("where to, said the way riders say it", () => {
   it.each<[string, ReturnType<typeof rideSaid>]>([
-    ["take the long way to Lehighton", { to: "Lehighton" }],
+    ["take the long way to Lehighton", { to: "Lehighton", longWay: true }],
     ["fastest way to Allentown", { to: "Allentown" }],
     ["gravel to Bowmanstown, back by 4", { taste: "mixed", to: "Bowmanstown", backBy: at(15, 16) }],
     ["coffee stop then back roads to Kempton", { stops: [coffee], to: "Kempton" }],
-    ["get me home the fun way", { to: "Home" }],
+    ["get me home the fun way", { to: "Home", longWay: true }],
     ["get me home by five", { backBy: at(15, 17) }],
     ["go through Palmerton to Lehighton", { to: "Lehighton", via: ["Palmerton"] }],
     ["through Palmerton to Lehighton, back by 5", { to: "Lehighton", via: ["Palmerton"], backBy: at(15, 17) }],

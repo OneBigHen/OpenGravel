@@ -164,6 +164,19 @@ test.describe("the redesigned home", () => {
     await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
   });
 
+  test("the long way to a place is asked for with the extra time its roads need", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("take the long way to Hawk Mountain");
+    await expect(page.getByTestId("next-say-heard")).toHaveText("To Hawk Mountain, you pick which · Extra time for good roads");
+    await page.getByTestId("next-ask-go").click();
+    const asked = page.waitForRequest((request) => request.url().endsWith("/api/route-plan"));
+    await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    expect(((await asked).postDataJSON() as { request: { options: { rideBudget?: string } } }).request.options.rideBudget).toBe("scenic");
+    await expect(page.getByTestId("next-longer")).toContainText("extra time", { timeout: 20_000 });
+  });
+
   test("says so when a ride starts somewhere else than the rider stands", async ({ page }) => {
     const notice = "Starts 0.2 mi away. The road at your start isn't open to motorcycles.";
     await page.route("**/api/route-plan", async (route) => {

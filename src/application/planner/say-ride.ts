@@ -24,6 +24,8 @@ export interface SaidRide {
   readonly to?: string;
   /** "To Hawk Mountain, then Jim Thorpe": the places before `to`, in the order they are ridden. */
   readonly via?: readonly string[];
+  /** "The long way to Lehighton": the ride there may take the extra time its good roads need. */
+  readonly longWay?: true;
   /** "Skip the coffee": the kind of stop to take off, or "stop" for any, "all" for every one. */
   readonly drop?: string;
   readonly noTolls?: true;
@@ -217,6 +219,8 @@ function milesIn(text: string): number | null {
   return said === undefined ? null : estimatedRideMinutesForMiles(/hundred/.test(said) ? (said.startsWith("two") ? 200 : 100) : Number(said));
 }
 
+const LONG_WAY = /\b(?:long|longer|scenic|pretty|fun) (?:way|route|road)\b/;
+
 /** What was understood; an empty object when nothing was. */
 export function rideSaid(words: string, nowMs: number): SaidRide {
   const whole = words.toLowerCase().replace(/[’]/g, "'").replace(/[,;!?]|\.(?!\d|m\b)/g, " , ").replace(/\s+/g, " ").trim()
@@ -251,7 +255,7 @@ export function rideSaid(words: string, nowMs: number): SaidRide {
     ...(step === undefined || length !== null ? {} : { length: step }), ...(less ? { gravel: "less" as const } : {}),
     ...(taste === undefined ? {} : { taste }), ...(leaveAt === null ? {} : { leaveAt }),
     ...(backBy === null ? {} : { backBy }), ...(stops.length === 0 ? {} : { stops }),
-    ...(places === null ? {} : { to: titled(places.names.at(-1)!), ...(places.names.length < 2 ? {} : { via: places.names.slice(0, -1).map(titled) }) }), ...(noTolls ? { noTolls: true as const } : {}),
+    ...(places === null ? {} : { to: titled(places.names.at(-1)!), ...(places.names.length < 2 ? {} : { via: places.names.slice(0, -1).map(titled) }) }), ...(places !== null && LONG_WAY.test(whole) ? { longWay: true as const } : {}), ...(noTolls ? { noTolls: true as const } : {}),
     ...(dropped === undefined ? {} : { drop: /^stops$/.test(dropped) ? "all" : dropped }),
   };
 }
