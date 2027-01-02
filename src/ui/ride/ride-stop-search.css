@@ -24,9 +24,9 @@
   font: inherit;
   font-size: max(16px, var(--og-text-body));
   color: var(--og-ink);
-  background: var(--og-surface-2);
-  border: 1px solid var(--og-line-strong);
-  border-radius: var(--og-radius-control);
+  background: var(--og-glass-well);
+  border: 1px solid transparent;
+  border-radius: var(--og-radius-pill);
 }
 
 .og-ride-search__field::placeholder {
@@ -75,8 +75,8 @@
   font: inherit;
   text-align: left;
   color: var(--og-ink);
-  background: var(--og-surface);
-  border: 1px solid var(--og-line-strong);
+  background: var(--og-glass-well);
+  border: 0;
   border-radius: var(--og-radius-card);
   cursor: pointer;
 }

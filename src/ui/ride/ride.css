@@ -1020,7 +1020,7 @@
 }
 @media (orientation: landscape) and (max-height: 500px) {
   /* Sideways every sheet is a full-height drawer from the right, beside the turn card: under it, Save and the way out could not be reached. */
-  .og-ride .og-ride__sheet {
+  main.og-ride .og-ride__sheet {
     top: 0;
     right: 0;
     bottom: 0;
@@ -1510,9 +1510,9 @@
   align-items: center;
   gap: 10px;
   padding: 6px 6px 6px 12px;
-  border: 1px solid var(--og-line-strong);
+  border: 0;
   border-radius: var(--og-radius-card);
-  background: var(--og-surface);
+  background: var(--og-glass-well);
 }
 
 .og-ride__fuel-ahead {

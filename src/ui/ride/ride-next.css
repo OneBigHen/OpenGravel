@@ -70,3 +70,4 @@
 }
 /* End can be swiped up and away; the swipe is the button's, not the page's. */
 .og-ride[data-layout="next"] [data-testid="ride-end"] { touch-action: none; }
+.og-emergency__panel > .og-ride__sheet-row { flex: none; justify-content: center; border: 0; border-radius: var(--og-radius-pill); background: var(--og-glass-well); } .og-emergency__panel > [data-testid="road-blocked-cancel"] { background: none; }

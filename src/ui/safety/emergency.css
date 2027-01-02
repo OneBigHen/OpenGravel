@@ -85,9 +85,9 @@
   block-size: var(--og-touch);
   min-height: var(--og-touch);
   padding: 0;
-  border: 1px solid var(--og-line);
+  border: 0;
   border-radius: var(--og-radius-pill);
-  background: var(--og-surface-2);
+  background: var(--og-glass-well);
   color: var(--og-ink);
   cursor: pointer;
 }
@@ -126,9 +126,9 @@
   justify-content: space-between;
   gap: var(--og-space-2);
   padding: var(--og-space-2);
-  border: 1px solid var(--og-line);
+  border: 0;
   border-radius: var(--og-radius-card);
-  background: var(--og-surface-2);
+  background: var(--og-glass-well);
 }
 
 .og-emergency__row-text {
@@ -164,8 +164,8 @@
   gap: 6px;
   min-height: var(--og-touch);
   padding: 0 var(--og-space-2);
-  border: 1px solid var(--og-line-strong);
-  border-radius: var(--og-radius-control);
+  border: 0;
+  border-radius: var(--og-radius-pill);
   background: var(--og-surface);
   color: var(--og-ink);
   font: inherit;
@@ -196,7 +196,7 @@
   min-width: 0;
   padding: var(--og-space-2);
   border-radius: var(--og-radius-card);
-  background: var(--og-surface-2);
+  background: var(--og-glass-well);
 }
 
 .og-emergency__fact--wide {
@@ -251,7 +251,7 @@
   min-height: 64px;
   padding: var(--og-space-2) var(--og-space-3);
   border: 0;
-  border-radius: var(--og-radius-control);
+  border-radius: var(--og-radius-pill);
   font: inherit;
   font-size: var(--og-text-headline);
   font-weight: 700;
@@ -266,8 +266,8 @@
 }
 
 .og-emergency__share {
-  border: 1px solid var(--og-line-strong);
-  background: var(--og-surface-2);
+  border: 0;
+  background: var(--og-glass-well);
   color: var(--og-ink);
   font-size: var(--og-text-body);
 }
