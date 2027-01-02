@@ -58,7 +58,7 @@
 .og-next__ask .og-next__back-at [aria-pressed="true"] { --og-ink: var(--og-on-selected); --og-ink-2: var(--og-on-selected-2); background: var(--og-selected); color: var(--og-on-selected); }
 /* A phone on its side: the whole panel scrolls, so the weather and the climb can be reached, and Start stays under the thumb. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .og-next .og-next__sheet[data-side] { inset: 72px auto auto 16px; max-height: calc(100% - 80px); padding-top: 11px; overflow-y: auto; overscroll-behavior: contain; }
+  .og-next .og-next__sheet[data-side] { inset: 72px auto auto 16px; max-height: calc(100% - 80px); padding-top: 11px; overflow-y: auto; overscroll-behavior: contain; background: var(--og-surface); } .og-next__sheet[data-side]::before { display: none; } /* This sheet scrolls itself: the glass layer scrolled away with the words. */
   .og-next__sheet[data-side] > div:has(> .og-next__grip) { display: contents; }
   .og-next__sheet[data-side] > div > * { flex: none; }
   .og-next__sheet[data-side] > .og-next__more { order: 1; flex: none; padding-bottom: 8px; overflow: visible; }
