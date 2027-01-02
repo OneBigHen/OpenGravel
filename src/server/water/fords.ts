@@ -106,7 +106,7 @@ export function loadGrip(): Promise<GripLists> {
 export interface Crossing { readonly alongMeters: number; readonly coordinate: Coordinate }
 
 /** Every time the line runs over one of the list's places the way its road runs: which one, and how far along. */
-function passesOn(line: readonly Coordinate[], { places, runs, cells }: FordList, sameWay: (turned: number) => boolean): ReadonlyMap<number, readonly { readonly along: number }[]> {
+export function passesOn(line: readonly Coordinate[], { places, runs, cells }: FordList, sameWay: (turned: number) => boolean): ReadonlyMap<number, readonly { readonly along: number }[]> {
   const found = new Map<number, { off: number; along: number }[]>();
   let along = 0;
   for (let index = 1; index < line.length; index += 1) {

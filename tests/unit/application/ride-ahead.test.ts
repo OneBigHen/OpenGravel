@@ -115,6 +115,19 @@ describe("the coming hour", () => {
     expect(aheadFacts(null, { nowMs: NOW, sunsetMs: null, endsMs: null, water: { ...water, alongMeters: [30_100] }, alongMeters: 29_990 }).map(({ kind }) => kind)).toEqual(["water", "rails"]);
   });
 
+  it("names bends with repeated motorcycle crashes from half a mile, until the last of them is behind", () => {
+    const bends = { fromYear: 2018, toYear: 2025, spots: [{ fromMeters: 10_000, toMeters: 10_200, crashes: 5, severe: 2 }] };
+    const water = { alongMeters: [], river: null, riversRead: false, bends };
+    const at = (alongMeters: number, said: AheadReport | null = null, hidden: ReadonlySet<string> = new Set()) => aheadFacts(said, { nowMs: NOW, sunsetMs: null, endsMs: null, water, alongMeters, hidden })[0];
+    expect(at(9_000)).toBeUndefined();
+    expect(at(9_600)).toMatchObject({ kind: "bends", text: "Crash bends in 0.2 mi", tone: "warn", nth: 10_000 });
+    expect(at(9_600)!.say).toMatch(/^Take care on the bends in .+\. 5 motorcycle crashes were reported there\.$/);
+    expect(at(10_100)!.text).toBe("Crash bends here");
+    expect(at(9_600, report({ sky: hour({ 0: { rainMm: 1 } }) }))!.text).toBe("Crash bends in 0.2 mi, wet");
+    expect(at(10_250)).toBeUndefined();
+    expect(at(9_600, null, new Set(["hazards"]))).toBeUndefined();
+  });
+
   it("refuses an answer in another shape", () => {
     expect(isAheadReport(report())).toBe(true);
     for (const bad of [null, {}, { ...report(), sky: [{ inSeconds: 0, tempF: "71" }] }, { ...report(), warnings: "none" }]) expect(isAheadReport(bad)).toBe(false);

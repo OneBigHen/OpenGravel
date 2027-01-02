@@ -783,7 +783,7 @@ export function RideFocus({
   const roadAhead = useRoadAhead({
     store, stoodMinutes, routeKey: terminal === null ? guidedRouteId : null, rideId: navigation?.plan.rideId ?? null, line: availableRouteLine, surfaceRuns,
     onRoute, speedMps: navigation?.position.speedMps ?? null, noSignal: noSignalRide.noSignal, ...roadContext,
-    keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, keptLanes: noSignalRide.stored?.lanes, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
+    keptHomes: noSignalRide.stored?.waysHome, keptWater: noSignalRide.stored?.water, keptGrip: noSignalRide.stored?.grip, keptBends: noSignalRide.stored?.bends, keptLanes: noSignalRide.stored?.lanes, onHomes: (homes, fromMeters) => { void ridePacks?.keepWaysHome?.(availableRouteLine, homes, fromMeters).catch(() => undefined); },
   });
   const lanesAlong = roadAhead.water?.lanes;
   useEffect(() => { if (guidedRouteId !== null && lanesAlong !== undefined) onLanes?.(guidedRouteId, lanesAlong); }, [guidedRouteId, lanesAlong, onLanes]);
