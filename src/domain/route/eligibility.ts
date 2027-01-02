@@ -72,8 +72,9 @@ export type EligibilityWarningCode =
   | "surface-evidence-unverifiable"
   | "road-character-mismatch"
   | "weather-preference-mismatch"
-  /** Route intelligence (RI-1): road work, a restriction, or a closure a non-authoritative source reports. */
+  /** Route intelligence (RI-1): road work, trouble on the road, a restriction, or a closure a non-authoritative source reports. */
   | "road-work-on-route"
+  | "road-trouble-on-route"
   | "road-restriction-on-route"
   | "road-closure-reported"
   | "seasonal-access-unverified"

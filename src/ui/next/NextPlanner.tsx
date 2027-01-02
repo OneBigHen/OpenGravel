@@ -504,13 +504,17 @@ export function NextPlanner({
   /** "Add a stop" on a ride's own page: the search opens by itself, as soon as that ride's line is here. */
   const [stopNext, setStopNext] = useState(stopAskedFor);
   const finding = searching ?? (stopNext && chosenLine.length > 1 && !restoring ? "stop" : null);
-  const closeFinding = (): void => { stopAskDone(); setStopNext(false); setFinding(null); setWantedTo(null); };
+  const closeFinding = (): void => { stopAskDone(); setStopNext(false); setFinding(null); setWantedTo(null); setPickedVia([]); };
   /** Stops said with the ride ("gas, then coffee halfway"), each until its place is picked. */
   const [wantedStops, setWantedStops] = useState<readonly SaidStop[]>([]);
   const wantedStop = wantedStops[0];
   const nextWanted = (): void => setWantedStops((left) => left.slice(1));
   /** Somewhere to go, said by name, until the real one is picked. */
   const [wantedTo, setWantedTo] = useState<Pick<RideAsk, "leaveAt" | "noTolls"> & NonNullable<RideAsk["to"]> | null>(null);
+  /** The places before it that are picked already ("to Hawk Mountain, then Jim Thorpe"). */
+  const [pickedVia, setPickedVia] = useState<readonly PlaceMatch[]>([]);
+  const wantedNames = wantedTo === null ? [] : [...(wantedTo.via ?? []), wantedTo.name];
+  const wantedName = wantedNames[pickedVia.length];
   /** What each picked stop is for: "skip the coffee" has to know which one that is. */
   const kinds = useRef(new Map<string, string>());
   const dropStop = (kind: string): void => {
@@ -739,17 +743,17 @@ export function NextPlanner({
       {sharing !== null && shareSource !== null && shareService !== undefined ? (sharing === "panel"
         ? <SharePanel service={shareService} source={shareSource} waypoints={waypointsFromIntent(document.intent)} onClose={() => setSharing(null)} onPhone={wide ? () => setSharing("phone") : undefined} />
         : <SendToPhone service={shareService} source={shareSource} onClose={() => setSharing(null)} />) : null}
-      {finding !== null && composerSearch !== undefined ? <WhereTo search={composerSearch} from={spotFrom} onClose={() => closeFinding()} wanted={wantedTo !== null ? { words: wantedTo.name } : finding === "stop" ? wantedStop : undefined} saved={{ marks, joins: joinsRoads, onRide: rideSaved }}
+      {finding !== null && composerSearch !== undefined ? <WhereTo key={pickedVia.length} search={composerSearch} from={spotFrom} onClose={() => closeFinding()} wanted={wantedName !== undefined ? { words: wantedName, ...(wantedNames.length < 2 ? {} : { step: `Place ${pickedVia.length + 1} of ${wantedNames.length}${pickedVia.length + 1 === wantedNames.length ? "" : `, then ${wantedNames.slice(pickedVia.length + 1).join(", ")}`}` }) } : finding === "stop" ? wantedStop : undefined} saved={{ marks, joins: joinsRoads, onRide: rideSaved }}
         roads={mapLayers === undefined || ride === undefined || start === null ? undefined : { source: mapLayers, from: start, minutes: currentAsk.minutes, inRide, onRide: (entry, exit, name) => { closeFinding(); joinRoad(entry, exit, name); } }}
         ride={ride === undefined || chosenLine.length < 2 ? undefined : { line: chosenLine, first: finding === "stop", onTheWay: !loop || document.title !== null,
           onJoin: (place) => { if (place.provider !== "home") places?.memory?.record(place); closeFinding(); const kind = place.kind ?? (finding === "stop" ? wantedStop?.label : undefined); if (kind !== undefined) kinds.current.set(place.name, kind); if (finding === "stop") nextWanted(); joinStop(place.coordinate, place.name); } }}
-        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); const said = wantedTo; closeFinding(); if (said === null) setWantedStops([]); setLevel("low"); setGoingTo(place); void goTo(place, said ?? undefined); }} /> : null}
+        onGo={(place) => { if (place.provider !== "home") places?.memory?.record(place); if (pickedVia.length + 1 < wantedNames.length) { setPickedVia([...pickedVia, place]); return; } const said = wantedTo; const via = pickedVia; closeFinding(); if (said === null) setWantedStops([]); setLevel("low"); setGoingTo(place); void goTo(place, said ?? undefined, via); }} /> : null}
       {gate.question === null ? null : <RoadGate question={gate.question} around={gate.around} />}
       {asking ? <AskPanel ask={currentAsk} sunsetFor={sunsetFor} onClose={() => setAsking(false)} onDraw={() => { setAsking(false); onDraw("new", cameraUserOwned && seen.current !== null ? aboveSheet(seen.current, insets.bottom / window.innerHeight) : undefined); }}
         changing={ride !== undefined} trip={ride !== undefined && !loop && !exactLine && document.intent.finish !== null ? viewModel.finishLabel : undefined}
         onAsk={(wanted) => {
           setAsking(false); setWantedStops(wanted.stops ?? []); setLevel("low");
-          if (wanted.to !== undefined && composerSearch !== undefined) { setWantedTo({ ...wanted.to, leaveAt: wanted.leaveAt, noTolls: wanted.noTolls }); setFinding("trip"); return; }
+          if (wanted.to !== undefined && composerSearch !== undefined) { setWantedTo({ ...wanted.to, leaveAt: wanted.leaveAt, noTolls: wanted.noTolls }); setPickedVia([]); setFinding("trip"); return; }
           if (wanted.sameTrip !== undefined) { void changeRoads(wanted.sameTrip, wanted.noTolls === true); return; }
           // Only said of the ride there is: it stays, and loses a stop, keeps off tolls or takes a new stop in.
           if (chosenLine.length > 1 && (["minutes", "taste", "leaveAt", "homeBy"] as const).every((each) => wanted[each] === currentAsk[each])) {

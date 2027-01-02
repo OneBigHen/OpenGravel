@@ -35,6 +35,8 @@ export interface Wanted {
   readonly halfway?: true;
   /** Asked for in a town by name, so it is looked for there and not along the ride. */
   readonly near?: string;
+  /** One of several places said together: which this is, and what comes after it. */
+  readonly step?: string;
 }
 
 /** The ride on the map, which a place can become a stop of. */
@@ -121,6 +123,7 @@ export function WhereTo({ search, from, saved, roads, ride, wanted: said, onGo, 
           {...(stop === undefined ? {} : { restoredQuery: stop })} {...(from === undefined ? {} : { from })}
           {...(near === undefined ? {} : { bias: near })} {...(search.remembered === undefined ? {} : { remembered: search.remembered })} />
         <div className="og-next__where-how">
+          {wanted?.step === undefined ? null : <p className="og-next__told" role="status" data-testid="next-where-step">{wanted.step}</p>}
           {ride === undefined ? null : (
             // Focus stays in the field here too, so the list is asked again and not closed.
             <div className="og-next__join" role="group" aria-label="What to do with the place">

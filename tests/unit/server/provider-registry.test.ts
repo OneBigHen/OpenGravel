@@ -40,11 +40,11 @@ describe("provider registry", () => {
   });
 
   it("requires Places credentials and reports camera/authority composition without credentials", async () => {
-    const states = await providerStates({ OGV_PLACES_API_URL: "https://secret-service.invalid", TOMTOM_TRAFFIC_API_KEY: "secret-value", OGV_ROAD_AUTHORITY: " ON ", PTC_WZDX_API_KEY: "secret-value", TRAFFIC_CAMERAS_ENABLED: "1", TRAFFIC_CAMERAS_STATES: "PA,OH" });
+    const states = await providerStates({ OGV_PLACES_API_URL: "https://secret-service.invalid", TOMTOM_TRAFFIC_API_KEY: "secret-value", OGV_ROAD_AUTHORITY: " ON ", PTC_WZDX_API_KEY: "secret-value", PENNDOT_RCRS_USERNAME: "secret-value", PENNDOT_RCRS_PASSWORD: "secret-value", TRAFFIC_CAMERAS_ENABLED: "1", TRAFFIC_CAMERAS_STATES: "PA,OH" });
     expect(states.find((state) => state.id === "places")).toMatchObject({ configured: false, status: "unconfigured" });
     expect(states.find((state) => state.id === "tomtom")).toMatchObject({ configured: true, status: "unknown" });
     expect(states.find((state) => state.id === "traffic-cameras")?.activeSources).toEqual(["PA"]);
-    expect(states.find((state) => state.id === "road-authority")?.activeSources).toEqual(["usfs-mvum", "pa-pgc-seasonal-roads", "pa-dcnr-seasonal-roads", "nj-wma-roads", "pa-closed-bridges", "wzdx-states", "wzdx-ptc"]);
+    expect(states.find((state) => state.id === "road-authority")?.activeSources).toEqual(["usfs-mvum", "pa-pgc-seasonal-roads", "pa-dcnr-seasonal-roads", "nj-wma-roads", "pa-closed-bridges", "wzdx-states", "wzdx-ptc", "pa-rcrs"]);
     expect(JSON.stringify(states)).not.toMatch(/secret-value|secret-service/);
   });
 

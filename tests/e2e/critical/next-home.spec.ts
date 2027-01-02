@@ -139,6 +139,31 @@ test.describe("the redesigned home", () => {
     expect(((await without).postDataJSON() as { request: { stops?: unknown[] } }).request.stops ?? []).toHaveLength(0);
   });
 
+  test("several places said in one line are picked one by one, then planned once in that order (#534)", async ({ page }) => {
+    await openNext(page);
+    await expect(page.getByTestId("next-checking")).toHaveCount(0, { timeout: 20_000 });
+    const trips: { stops?: { label?: string }[] }[] = [];
+    page.on("request", (request) => {
+      if (!request.url().endsWith("/api/route-plan")) return;
+      const { request: asked } = request.postDataJSON() as { request: { stops?: { label?: string }[] } };
+      if ((asked.stops ?? []).length > 0) trips.push(asked);
+    });
+    await page.getByTestId("next-ask-open").click();
+    await page.getByTestId("next-say").fill("take me to Allentown, then Hawk Mountain, then Jim Thorpe");
+    await expect(page.getByTestId("next-say-heard")).toContainText("To Allentown, then Hawk Mountain, then Jim Thorpe, you pick which");
+    await page.getByTestId("next-ask-go").click();
+    const field = page.getByTestId("next-where").getByRole("combobox");
+    for (const [words, step] of [["Allentown", "Place 1 of 3, then Hawk Mountain, Jim Thorpe"], ["Hawk Mountain", "Place 2 of 3, then Jim Thorpe"], ["Jim Thorpe", "Place 3 of 3"]] as const) {
+      await expect(page.getByTestId("next-where-step")).toHaveText(step);
+      await expect(field).toHaveValue(words);
+      await page.getByTestId("next-place-search-results").getByTestId("place-option").first().click();
+    }
+    await expect(page.getByTestId("next-where")).toHaveCount(0);
+    await expect.poll(() => trips.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    expect(trips[0]?.stops).toHaveLength(2);
+    await expect(page.getByTestId("start-ride")).toBeEnabled({ timeout: 20_000 });
+  });
+
   test("says so when a ride starts somewhere else than the rider stands", async ({ page }) => {
     const notice = "Starts 0.2 mi away. The road at your start isn't open to motorcycles.";
     await page.route("**/api/route-plan", async (route) => {

@@ -21,6 +21,8 @@ export interface SaidRide {
   readonly stops?: readonly SaidStop[];
   /** Somewhere to go, in the rider's words: the place search finds the real one. */
   readonly to?: string;
+  /** "To Hawk Mountain, then Jim Thorpe": the places before `to`, in the order they are ridden. */
+  readonly via?: readonly string[];
   /** "Skip the coffee": the kind of stop to take off, or "stop" for any, "all" for every one. */
   readonly drop?: string;
   readonly noTolls?: true;
@@ -66,6 +68,48 @@ const nameIn = (said: string): string | null => {
   return name.length < 2 || NO_NAME.test(said.trim()) || /^(?:coffee|gas|fuel|food|lunch|breakfast|dinner|eat|home)$/.test(name) ? null : name;
 };
 const titled = (name: string): string => name.replace(/(^|[ -])([a-z])/g, (_, gap: string, letter: string) => gap + letter.toUpperCase());
+
+/** What joins one place to the next: "then", "and", a comma, "via". */
+const JOINS = /((?:\s*(?:,|\b(?:and|then|after that|finally|lastly|via|by way of)\b))+)\s*/;
+/** "Then on to", "and finish at". */
+const ONWARD = /^(?:(?:go|going|head|heading|ride|riding|continue|carry|on|over|up|down|out|finish|finishing|end|ending) )*(to|at|in) /;
+/** Said after a place, and no place: a wish, an order, a time. */
+const NO_PLACE = new RegExp(`^(?:${NUMBER}|go|make|stop|get|grab|find|add|skip|avoid|don't|do|keep|come|be|it|i|i'm|we|you|have|take|use|see|show|some|more|less|most|mostly|back|home|return|leave|leaving|start|end|finish|stay|nice|easy|relaxed|gentle|fun|good|pretty|slow|fast|quick|scenic|only|just|all|lots|plenty|maybe|sunset|sunrise|dark)\\b`);
+/** A road is not somewhere to stop: "via Route 309". */
+const A_ROAD = /^(?:(?:route|rte?|us|pa|sr|i|highway|hwy|interstate)[ -]?)?\d|\b(?:road|rd|street|pike|turnpike|highway|hwy|avenue|ave|lane|drive)$/;
+const MAX_PLACES = 8;
+
+/** The places said one after another, in riding order, and what else was said. */
+function placesIn(first: string, after: string): { readonly names: readonly string[]; readonly rest: string } {
+  const [lead = "", ...parts] = after.split(JOINS);
+  const said = Array.from({ length: parts.length / 2 }, (_, index) => {
+    const [join, words] = [parts[index * 2]!.trim(), parts[index * 2 + 1]!.trim()];
+    const onward = ONWARD.exec(words);
+    const told = (onward === null ? words : words.slice(onward[0].length)).replace(/^the /, "");
+    const home = /^(?:back )?home$/.exec(told)?.[0];
+    const name = home ?? nameIn(told);
+    // "Then to Overlook Park" says it is a place; "then lunch" and "then twisty roads" do not.
+    const place = name !== null && !A_ROAD.test(name)
+      && (home !== undefined || onward?.[1] === "to" || (!NO_PLACE.test(told) && ![...STOPS, ...TASTES].some(([says]) => says.test(name))));
+    return { join, words, left: name === null ? "" : told.slice(name.length), name: !place ? null : home === undefined ? name : "home", via: /via|by way of/.test(join), joins: join !== "," || onward !== null };
+  });
+  // A comma alone joins nothing ("Hawk Mountain, nice and easy"); before an "and" or a "then" it does ("A, B and C").
+  const taken = new Set<number>();
+  for (let index = said.length - 1; index >= 0; index -= 1) {
+    const { name, joins } = said[index]!;
+    if (name !== null && (joins || taken.has(index + 1))) taken.add(index);
+  }
+  const names = [first];
+  let passing = false;
+  let rest = lead;
+  said.forEach(({ join, words, left, name, via }, index) => {
+    if (name === null || !taken.has(index) || names.length >= MAX_PLACES) { rest += ` ${join} ${words}`; return; }
+    passing = via || (passing && !/then|after|lastly|finally/.test(join));
+    if (passing) names.splice(names.length - 1, 0, name); else names.push(name);
+    rest += ` , ${left}`;
+  });
+  return { names, rest };
+}
 
 const DROP = /\b(?:no|skip|drop|remove|cancel|lose|forget|without|don't need|take (?:off|out))(?: more)?(?: the| that| my| any| all)*(?: last| first)? (coffees?|cafe|gas|fuel|food|lunch|breakfast|dinner|overlooks?|views?|stops?)\b/;
 const NO_TOLLS = /\b(?:no|avoid|avoiding|without|skip|stay off)(?: the| any| all)* (?:toll(?: ?roads?|s)?|turnpikes?|pike)\b/;
@@ -160,7 +204,8 @@ export function rideSaid(words: string, nowMs: number): SaidRide {
   const going = GO_TO.exec(whole);
   const to = going === null ? null : nameIn(going[1]!);
   // A name is not a wish: "Coffee Run Road" asks for no coffee.
-  const clauses = to === null || going === null ? whole : `${whole.slice(0, going.index)}, ${going[1]!.replace(/^the /, "").slice(to.length)}`;
+  const places = to === null || going === null ? null : placesIn(to, going[1]!.replace(/^the /, "").slice(to.length));
+  const clauses = places === null ? whole : `${whole.slice(0, going!.index)}, ${places.rest}`.replace(/\s+/g, " ");
   // "No coffee" and "skip the gas" are not stops.
   const dropped = DROP.exec(clauses)?.[1];
   const wanted = clauses.replace(new RegExp(DROP, "g"), "");
@@ -184,7 +229,7 @@ export function rideSaid(words: string, nowMs: number): SaidRide {
     ...(step === undefined || length !== null ? {} : { length: step }), ...(less ? { gravel: "less" as const } : {}),
     ...(taste === undefined ? {} : { taste }), ...(leaveAt === null ? {} : { leaveAt }),
     ...(backBy === null ? {} : { backBy }), ...(stops.length === 0 ? {} : { stops }),
-    ...(to === null ? {} : { to: titled(to) }), ...(noTolls ? { noTolls: true as const } : {}),
+    ...(places === null ? {} : { to: titled(places.names.at(-1)!), ...(places.names.length < 2 ? {} : { via: places.names.slice(0, -1).map(titled) }) }), ...(noTolls ? { noTolls: true as const } : {}),
     ...(dropped === undefined ? {} : { drop: /^stops$/.test(dropped) ? "all" : dropped }),
   };
 }

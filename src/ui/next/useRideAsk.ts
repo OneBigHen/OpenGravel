@@ -291,7 +291,7 @@ export function useRideAsk(input: {
   }, [rideDocumentStore, geometryStore, leaveOpenRide, locate, recorder, begin]);
 
   /** "Go to a place", or to a spot on the map: the way there from the rider, planned at once. */
-  const goTo = useCallback(async (place: PlaceMatch | Coordinate, said?: { readonly taste?: RoadTaste | undefined; readonly leaveAt: string | null; readonly noTolls?: true | undefined }): Promise<void> => {
+  const goTo = useCallback(async (place: PlaceMatch | Coordinate, said?: { readonly taste?: RoadTaste | undefined; readonly leaveAt: string | null; readonly noTolls?: true | undefined }, via: readonly PlaceMatch[] = []): Promise<void> => {
     setFailure(null);
     await leaveOpenRide();
     const { revision } = rideDocumentStore.getState().document;
@@ -305,6 +305,8 @@ export function useRideAsk(input: {
     run((current) => ("lon" in place
       ? { ...directionsCommand(current, { coordinate: place, label: "", provider: "map" }, fix), finish: placeFinishCommand(current, place).point } as RideCommand
       : directionsCommand(current, { ...place, placeId: place.id }, fix)));
+    // Places said before it ("to Hawk Mountain, then Jim Thorpe") are its stops, in that order.
+    for (const { coordinate, name } of via) run((current) => { const command = insertStopCommand(current, coordinate, undefined); return { ...command, stop: { ...command.stop, label: name } }; });
     // What was said with the place ("the curvy way, leaving at nine") is part of the same step.
     if (said?.taste !== undefined) {
       const { roadCharacter, surface } = ROAD_TASTES[said.taste];

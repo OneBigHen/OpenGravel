@@ -14,8 +14,6 @@
 .og-ride[data-layout="next"] .og-ride__maneuver[data-size="small"] .og-ride__maneuver-distance { font-size: var(--og-ride-text-readout); }
 .og-ride[data-layout="next"] .og-ride__maneuver[data-size="small"] .og-ride__maneuver-action { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* The places button lay under the turn card, its colour showing at the corner; the search button finds stops. */
-.og-ride[data-layout="next"] .og-places-control { display: none; }
 /* One Resume stands out: the card's. The menu's is a row like the others. */
 .og-ride[data-layout="next"] [data-testid="ride-resume"] { background: transparent; color: var(--og-ink); }
 /* The menu's actions: one list, a 60 px row each, its picture at the left where the eye runs down. */
@@ -54,6 +52,8 @@
 
 /* An upright phone: the map's buttons are one stack. */
 @media (max-width: 760px) and (min-height: 501px) {
+  /* On a phone the places button lay under the turn card, its colour showing at the corner; the search button finds stops. */
+  .og-ride[data-layout="next"] .og-places-control { display: none; }
   .og-ride[data-layout="next"] .og-ride__rail { gap: 0; border-radius: var(--og-radius-sheet); background: var(--og-surface); box-shadow: var(--og-shadow-float); }
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-button { border-radius: var(--og-radius-card); background: transparent; box-shadow: none; }
   .og-ride[data-layout="next"] .og-ride__rail > .og-ride__rail-extra ~ * + * { border-top: 1px solid var(--og-line); border-top-left-radius: 0; border-top-right-radius: 0; }

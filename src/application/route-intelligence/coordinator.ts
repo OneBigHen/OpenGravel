@@ -35,6 +35,7 @@ export const ROAD_AUTHORITY_SETTLE_MS = 4_000;
 export type RoadAuthorityFailureCode = "road-closed" | "access-prohibited";
 export type RoadAuthorityWarningCode =
   | "road-work-on-route"
+  | "road-trouble-on-route"
   | "road-restriction-on-route"
   | "road-closure-reported"
   | "seasonal-access-unverified"
@@ -250,7 +251,7 @@ function createAssessment(at: string, outcomes: readonly SourceOutcome[]): RoadA
             closedBy ??= outcomes.find((outcome) => outcome.info.id === record.sourceId);
           }
           if (effect.code === "road-restriction-on-route") closureRisk = Math.max(closureRisk, 0.6);
-          if (effect.code === "road-work-on-route") closureRisk = Math.max(closureRisk, 0.3);
+          if (effect.code === "road-work-on-route" || effect.code === "road-trouble-on-route") closureRisk = Math.max(closureRisk, 0.3);
         }
       }
 

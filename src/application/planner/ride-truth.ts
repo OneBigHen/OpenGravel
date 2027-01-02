@@ -81,6 +81,7 @@ const CLOSED_RISK = 0.9;
 const ROAD_WARNING_CODES = {
   closure: "road-closure-reported",
   restriction: "road-restriction-on-route",
+  trouble: "road-trouble-on-route",
   work: "road-work-on-route",
   seasonal: "seasonal-access-unverified",
 } as const;
@@ -91,6 +92,9 @@ const ROAD_WARNING_CODES = {
  * seasonal road that prevented the access check from being clear.
  */
 const ACCESS_UNCONFIRMED_REASON = "does not establish motorcycle access";
+
+const RESTRICTED: RideTruthLine = { tone: "warn", text: "A road restriction was reported on this route" };
+const TROUBLE: RideTruthLine = { tone: "warn", text: "Trouble was reported on a road on this route" };
 
 const CLOCK = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 
@@ -262,6 +266,7 @@ function seasonalCopy(input: RideTruthInput): string | null {
 }
 
 function checkedLine(input: RideTruthInput): RideTruthLine {
+  const codes = new Set((input.warnings ?? []).map((warning) => warning.code));
   const closures = input.evidence?.["closures"];
   // Never asked: an imported line or a ready-made ride is ridden as it is, not planned.
   if (closures === undefined) return { tone: "unknown", text: "Closures not checked for this ride" };
@@ -270,6 +275,10 @@ function checkedLine(input: RideTruthInput): RideTruthLine {
     // No feed for the area is not a failure: saying "did not answer" on every
     // ride read as something broken (live QA, 2026-12-12). Still never "open".
     const reason = closures.reason ?? "";
+    // What one source reported is news, even where no source can speak for the whole ride.
+    if (codes.has(ROAD_WARNING_CODES.restriction)) return RESTRICTED;
+    if (codes.has(ROAD_WARNING_CODES.trouble)) return TROUBLE;
+    if (/^No closure feed covers .*PennDOT live road reports/.test(reason)) return { tone: "unknown", text: "State roads checked, not local ones" };
     if (/^No closure feed covers .*Checked: PennDOT closed bridges/.test(reason)) return { tone: "unknown", text: "Checked for closed PA bridges, not every closure" };
     if (/^No closure feed covers this route/.test(reason)) return { tone: "unknown", text: "No closure feed for this area" };
     if (/^No closure feed covers all of this route/.test(reason)) return { tone: "unknown", text: "Closures checked on part of this route only" };
@@ -277,17 +286,17 @@ function checkedLine(input: RideTruthInput): RideTruthLine {
   }
 
   const risk = Math.max(0, closures.value);
-  const codes = new Set((input.warnings ?? []).map((warning) => warning.code));
   if (risk >= CLOSED_RISK || codes.has(ROAD_WARNING_CODES.closure)) {
     return { tone: "bad", text: "A road closure was reported on this route" };
   }
   if (codes.has(ROAD_WARNING_CODES.restriction)) {
-    return { tone: "warn", text: "A road restriction was reported on this route" };
+    return RESTRICTED;
   }
+  if (codes.has(ROAD_WARNING_CODES.trouble)) return TROUBLE;
   if (codes.has(ROAD_WARNING_CODES.work)) {
     return { tone: "warn", text: "Road work was reported on this route" };
   }
-  if (risk > 0) return { tone: "warn", text: "A road restriction was reported on this route" };
+  if (risk > 0) return RESTRICTED;
 
   const seasonal = seasonalCopy(input);
   if (seasonal !== null) return { tone: "warn", text: seasonal };

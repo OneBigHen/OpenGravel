@@ -45,9 +45,10 @@ const ORDER: Readonly<Record<LineNotice["code"], number>> = {
   "road-closure-reported": 1,
   "access-prohibited": 2,
   "road-restriction-on-route": 3,
-  "road-work-on-route": 4,
-  "seasonal-access-unverified": 5,
-  "road-authority-unavailable": 6,
+  "road-trouble-on-route": 4,
+  "road-work-on-route": 5,
+  "seasonal-access-unverified": 6,
+  "road-authority-unavailable": 7,
 };
 const MAX_NOTICES = 12;
 
