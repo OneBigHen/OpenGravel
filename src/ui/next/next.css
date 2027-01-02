@@ -181,18 +181,18 @@ body:has(.og-map-point-menu, .og-layers__panel, .og-place-search__panel:not([hid
   .og-next--home .og-next__tools :is(.og-next__pill, .og-next__round):focus-visible { outline-offset: -3px; }
   /* Each option owns its time and distance. The heading carries the route and road conditions. */
   .og-next--home[data-sheet="low"] .og-next__big[data-compare] > span { display: none; }
-  .og-next--home[data-sheet="low"] :is(.og-next__big[data-compare], .og-next__big[data-compare] + .og-next__facts) { display: inline; }
-  .og-next--home[data-sheet="low"] .og-next__big[data-compare] + .og-next__facts > span::before { content: " · "; position: static; } .og-next--home[data-sheet="low"] .og-next__big[data-compare]:not(:has(em)) + .og-next__facts > :first-child::before { content: none; }
-  .og-next--home[data-sheet="low"] .og-next__pager .og-next__card:has(.og-next__shape) { min-height: 48px; padding: 4px; align-content: center; justify-items: center; }
+  .og-next--home[data-sheet="low"] .og-next__lead :is(.og-next__big[data-compare], .og-next__big[data-compare] + .og-next__facts, .og-next__big[data-compare] + .og-next__facts > span) { display: inline; }
+  .og-next--home[data-sheet="low"] .og-next__big[data-compare] + .og-next__facts > span::before { content: none; }
+  .og-next--home[data-sheet="low"] .og-next__lead :is(.og-next__big[data-compare] em, .og-next__big[data-compare] + .og-next__facts > span:not(:last-child))::after { content: " · "; }
+  .og-next--home[data-sheet="low"] .og-next__pager .og-next__card:has(.og-next__shape) { flex: 1 1 0; min-height: 48px; padding: 4px; align-content: center; justify-items: center; }
   .og-next--home[data-sheet="low"] .og-next__pager .og-next__nums > :not(:first-child, .og-next__compare-miles, [data-tone], [data-kept]), .og-next--home[data-sheet="low"] .og-next__pager :is(.og-next__shape, .og-next__strip) { display: none; }
-  .og-next--home[data-sheet="low"] .og-next__pager .og-next__nums { align-items: center; align-self: center; gap: 1px; }
+  .og-next--home[data-sheet="low"] .og-next__pager .og-next__card:has(.og-next__shape) .og-next__nums { flex-flow: column; align-items: center; align-self: center; gap: 1px; padding: 0; }
   .og-next--home[data-sheet="low"] .og-next__nums b { font-size: var(--og-text-body); }
-  .og-next--home[data-sheet="low"] .og-next__compare-miles { display: block; font-size: var(--og-text-caption); }
+  .og-next--home[data-sheet="low"] .og-next__card:has(.og-next__shape) .og-next__compare-miles { flex: none; font-size: var(--og-text-caption); font-weight: 600; color: inherit; }
   .og-next--home[data-sheet="low"] .og-next__pager .og-next__card[aria-pressed="true"] { background: var(--og-route-soft); box-shadow: inset 0 0 0 2px var(--og-route); }
-  .og-next--home[data-sheet="low"] .og-next__card[aria-pressed="true"] i { color: var(--og-route); }
   .og-next--home .og-next__hills { height: 24px; }
   .og-next--home[data-sheet="low"] .og-next__none { min-height: 0; margin-top: var(--og-space-1); padding: 0; background: none; }
-  .og-next--home[data-sheet="low"] .og-next__pager { padding-top: var(--og-space-2); }
+  .og-next--home[data-sheet="low"] .og-next__pager:is(:has(.og-next__shape), *) { flex-direction: row; padding-top: var(--og-space-2); }
   .og-next--home[data-sheet="low"] .og-next__clock { padding-top: 0; }
 }
 @media (max-width: 360px) {

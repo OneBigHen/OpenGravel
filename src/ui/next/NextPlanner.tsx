@@ -582,7 +582,7 @@ export function NextPlanner({
 
   const [asked, ...kind] = title.split(" · ");
   // What sets the ride apart stands in large type above; its reason does not say it again.
-  const said = (words[chosen]?.reason ?? "").split(" · ").filter((part) => part.toLowerCase() !== words[chosen]?.trait.toLowerCase()).join(" · ");
+  const said = (words[chosen]?.reason ?? "").split(" · ").filter((part) => part.toLowerCase().replace(" mi of ", " mi ") !== words[chosen]?.trait.toLowerCase()).join(" · ");
   return (
     <main id="main" className="og-next og-next--home" data-testid="next-planner" data-sheet={wide ? "low" : level} data-ready={rides.length > 0}>
       <h1 className="og-visually-hidden">OpenGravel</h1>
