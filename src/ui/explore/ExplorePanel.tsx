@@ -371,6 +371,9 @@ function anyFilterOn(query: ExploreQuery): boolean {
     || (query.types?.length ?? 0) > 0;
 }
 
+/** As long as a page may take to open on a poor signal. */
+const LEAVING_MS = 10_000;
+
 export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], initialQuery, map, mapboxToken, weekendBike, hiddenIds, library, things }: ExplorePanelProps) {
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   // Search, the distance chips and one Filters button; every other filter is
@@ -385,6 +388,16 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
   const [timeLens, setTimeLens] = useState<TimeLens>("now");
   const [rideDate, setRideDate] = useState(() => localDateValue(new Date()));
   const [query, setQuery] = useState<ExploreQuery>(initialQuery ?? { sort: "recommended" });
+  /** When a link to another page was last tapped. */
+  const leftAt = useRef(-LEAVING_MS);
+  useEffect(() => {
+    const onClick = (event: MouseEvent): void => {
+      const href = event.target instanceof Element ? event.target.closest("a[href]")?.getAttribute("href") : undefined;
+      if (href?.startsWith("/") === true && !event.metaKey && !event.ctrlKey && !event.shiftKey) leftAt.current = performance.now();
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, []);
   const readUrlOnMount = useRef(initialQuery === undefined);
   /** The address bar has been read: the library map opens where it says. */
   const [urlRead, setUrlRead] = useState(initialQuery !== undefined);
@@ -412,7 +425,8 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
     if (window.location.search !== nextSearch) {
       const url = `${window.location.pathname}${nextSearch}`;
       if (pushNext.current) window.history.pushState({}, "", url);
-      else window.history.replaceState({}, "", url);
+      // A map that settles just after a ride was tapped must not rewrite the address: that cancels the ride opening.
+      else if (performance.now() - leftAt.current > LEAVING_MS) window.history.replaceState({}, "", url);
     }
     pushNext.current = false;
   }, [query]);
