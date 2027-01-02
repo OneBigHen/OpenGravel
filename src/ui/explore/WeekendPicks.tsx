@@ -19,7 +19,7 @@ import type { WeatherSnapshot } from "@/application/preparation/providers";
 import {
   localDayKey,
   weekendDayPlan,
-  weekendPicks,
+  sharedSky, weekendPicks,
   weekendStripTitle,
   type WeekendPick,
   type WeekendPickBike,
@@ -182,7 +182,7 @@ export function WeekendPicks({ entries, origin, bike, hiddenIds }: WeekendPicksP
     : new Date(fetchedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
   // Near each other they share a sky: said once above them, so each row says what is different about its ride.
-  const sameSky = picks !== null && picks.length > 1 && picks.every(({ weather }) => weather.join() === picks[0]!.weather.join());
+  const sky = picks === null ? null : sharedSky(picks.map(({ weather }) => weather));
 
   // Their roads are asked about once the rows are up: a closed one is said here, not only after a tap.
   const ids = picks?.map(({ entry }) => entry.id).join(",") ?? "";
@@ -207,9 +207,9 @@ export function WeekendPicks({ entries, origin, bike, hiddenIds }: WeekendPicksP
         <h2 id="weekend-picks-title">{title}</h2>
         {readAt === "" ? null : <span className="og-weekend__count" data-testid="weekend-forecast-read">Forecast {readAt}</span>}
       </div>
-      {sameSky ? <p className="og-weekend__sky"><Sky phrases={picks[0]!.weather} testId="weekend-sky" /></p> : null}
+      {sky !== null ? <p className="og-weekend__sky"><Sky phrases={sky} testId="weekend-sky" /></p> : null}
       <ul className="og-explore__list" aria-label={title}>
-        {picks.map((pick) => <PickRow key={pick.entry.id} pick={pick} sameSky={sameSky} />)}
+        {picks.map((pick) => <PickRow key={pick.entry.id} pick={pick} sameSky={sky !== null} />)}
       </ul>
     </section>
   );

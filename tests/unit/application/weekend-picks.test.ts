@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  sharedSky,
   weekendDayPlan,
   weekendPicks,
   weekendStripTitle,
@@ -257,5 +258,21 @@ describe("the strip's own clock", () => {
     expect(monday[1]?.dayKey).toBe("2026-11-15");
     const sunday = weekendDayPlan(new Date(2026, 10, 15, 12));
     expect(sunday).toEqual([{ label: "Sun", dayKey: "2026-11-15" }]);
+  });
+});
+
+describe("one sky for rides near each other", () => {
+  it("says the sky once when only the thermometer differs", () => {
+    expect(sharedSky([["Sat: snow from 8 AM", "Sun: dry, 41°"], ["Sat: snow from 8 AM", "Sun: dry, 37°"]]))
+      .toEqual(["Sat: snow from 8 AM", "Sun: dry, 37 to 41°"]);
+    expect(sharedSky([["Sun: dry, -3°"], ["Sun: dry, 2°"]])).toEqual(["Sun: dry, -3 to 2°"]);
+    expect(sharedSky([["Sun: dry, 41°"], ["Sun: dry, 41°"]])).toEqual(["Sun: dry, 41°"]);
+  });
+
+  it("keeps each ride's own sky when the words differ or there is one ride", () => {
+    expect(sharedSky([["Sun: dry, 41°"], ["Sun: rain after 2 PM"]])).toBeNull();
+    expect(sharedSky([["Sun: dry, 41°"], ["Sun: dry"]])).toBeNull();
+    expect(sharedSky([["Sun: dry, 41°"], ["Forecast not available"]])).toBeNull();
+    expect(sharedSky([["Sun: dry, 41°"]])).toBeNull();
   });
 });

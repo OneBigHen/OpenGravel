@@ -17,7 +17,7 @@ afterEach(cleanup);
 describe("what stopped a ride, in its row", () => {
   it("says the closure with the age of the answer, and nothing about a ride nobody checked", () => {
     rememberRoadNews("a", check([closed]), NOON);
-    expect(roadNewsWords("a", NOON + 60_000)).toBe("Closed at mile 12 · checked just now");
+    expect(roadNewsWords("a", NOON + 60_000)).toBe("Closed at mile 12 · checked now");
     expect(roadNewsWords("a", NOON + 2.5 * HOUR)).toBe("Closed at mile 12 · checked 2 h ago");
     expect(roadNewsWords("b", NOON)).toBeNull();
   });
@@ -74,6 +74,6 @@ describe("what stopped a ride, in its row", () => {
     render(<Row />);
     expect(screen.getByText("nothing said")).toBeInTheDocument();
     act(() => rememberRoadNews("a", check([closed]), Date.now()));
-    expect(screen.getByText("Closed at mile 12 · checked just now")).toBeInTheDocument();
+    expect(screen.getByText("Closed at mile 12 · checked now")).toBeInTheDocument();
   });
 });

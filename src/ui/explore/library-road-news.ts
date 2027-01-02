@@ -52,7 +52,7 @@ export function rememberRoadNews(id: string, check: LineCheck, at: number): void
 
 function ago(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
-  return minutes < 2 ? "just now" : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+  return minutes < 2 ? "now" : minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
 }
 
 /** "Closed at mile 12 · checked 2 h ago", or `null`. */

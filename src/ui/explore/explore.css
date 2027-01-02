@@ -510,6 +510,8 @@
 /* Shared by Explore, My rides, and the planner comparison. */
 .og-ride-fact-line { font-variant-numeric: tabular-nums; }
 .og-ride-fact-line__separator { color: var(--og-ink-2); }
+.og-weekend .og-ride-fact-line__separator { display: none; } /* Here each dot stands before its fact and is clipped at the line start: no wrapped line ends in a stray dot. */
+.og-weekend .og-ride-fact-line > span:not(.og-ride-fact-line__separator)::before { display: inline-block; width: 1em; content: "·"; text-align: center; }
 
 .og-explore-card__source,
 .og-explore-card__byline,
