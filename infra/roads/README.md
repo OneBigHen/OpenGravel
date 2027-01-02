@@ -26,5 +26,5 @@ says its date. A lane nobody mapped an arrow for stays blank. Data © OpenStreet
 
 `python3 -I build-bend-crashes.py FOLDER` downloads PennDOT's public crash files for 2018 to 2025 (about 200 MB, no
 account) and writes `src/server/water/bend-crashes.data.json`, which ships with the app. Each summer PennDOT adds a
-year: move `YEARS` on and run it again. Only Pennsylvania publishes them this way in our area, and the app says
-nothing about bends in other states. Places sit on our roads: half within 1 m and 95 % within 5 m (400 checked).
+year: move `YEARS` on and run it again. Only Pennsylvania's are read so far (other states publish theirs in
+other shapes), and the app says nothing about bends elsewhere. Places sit on our roads: half within 1 m and 95 % within 5 m (400 checked).
