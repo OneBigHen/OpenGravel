@@ -131,6 +131,8 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
   const [insets, setInsets] = useState(REST);
   const [moved, setMoved] = useState(false);
   const onMoved = useCallback((): void => setMoved(true), []);
+  // "Add a stop" floats over the panel's edge: the ride's start is not to hide behind it.
+  const above = stop === null || stop === undefined ? 24 : 78;
   const onRest = useCallback((covered: number, at: SheetLevel, element: HTMLElement): void => {
     const wide = hasSidePanel();
     if (at === "full" && !wide) return;
@@ -138,9 +140,9 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
     const short = window.innerHeight < 640;
     const next = wide ? { top: 32, right: 72, bottom: 40, left: Math.round(element.getBoundingClientRect().right + 28) }
       : short ? { top: 18, right: 76, bottom: Math.round(covered + 14), left: 76 }
-      : { top: 88, right: 30, bottom: Math.round(Math.min(covered + 24, window.innerHeight - 200)), left: 30 };
+      : { top: 88, right: 30, bottom: Math.round(Math.min(covered + above, window.innerHeight - 200)), left: 30 };
     setInsets((now) => (now.bottom === next.bottom && now.left === next.left && now.right === next.right ? now : next));
-  }, []);
+  }, [above]);
   const { sheetRef, headRef, tabsRef, bodyRef, level, setLevel, step, onPointerDown, justDragged } = useRideSheet(onRest);
   const wide = useSidePanel();
   /** A tap on the map wants the map. */
