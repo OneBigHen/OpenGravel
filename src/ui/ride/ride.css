@@ -2641,7 +2641,7 @@
 
 /* Keep the full glove target on narrow bars. */
 @media (max-width: 360px) {
-  .og-ride__recording { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .og-ride__recording { grid-template-columns: repeat(2, minmax(0, 1fr)); } .og-ride .og-ride__recording .og-ride__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .og-ride__strip { column-gap: 2px; padding-left: max(var(--og-space-1), var(--og-safe-left)); padding-right: max(var(--og-space-1), var(--og-safe-right)); }
 }
 
