@@ -8,18 +8,18 @@
 :root[data-theme="day"] {
   color-scheme: light;
 
-  --og-bg: #f0ece2;
-  --og-surface: #fbf8f1;
-  --og-surface-2: #e8e2d6;
-  --og-ink: #17252e;
-  --og-ink-2: #3c4a50;
-  --og-line: rgb(15 26 21 / 12%);
-  --og-line-strong: rgb(15 26 21 / 24%);
-  --og-primary: #803313;
+  --og-bg: #eaeef1;
+  --og-surface: #fafbfc;
+  --og-surface-2: #e2e8ec;
+  --og-ink: #13202a;
+  --og-ink-2: #43525c;
+  --og-line: rgb(16 32 44 / 9%);
+  --og-line-strong: rgb(16 32 44 / 20%);
+  --og-primary: #9a3412;
   --og-on-primary: #ffffff;
-  --og-primary-text: #71300e;
-  --og-turn: #fbf8f1;
-  --og-on-turn: #17252e;
+  --og-primary-text: #8c2f10;
+  --og-turn: #fafbfc;
+  --og-on-turn: #13202a;
   --og-route: #7b4fa0;
   --og-route-alt: #7d8a84;
   --og-record: #d65a36;
@@ -31,31 +31,31 @@
   /* Surface strip ends (QA-10): paved green, unknown grey, drawn as a hatch. */
   --og-surface-paved: #2f6b50;
   --og-surface-unknown: #6f7a75;
-  --og-selected: #fbf8f1;
-  --og-selected-ring: #17252e;
+  --og-selected: #1a2a35;
+  --og-selected-ring: #1a2a35; --og-on-selected: #ffffff; --og-on-selected-2: #c4d0d7;
   --og-route-soft: color-mix(in srgb, var(--og-route) 10%, var(--og-surface));
   --og-press: color-mix(in srgb, var(--og-ink) 6%, transparent);
-  --og-scrim: rgb(15 26 21 / 36%);
+  --og-scrim: rgb(10 20 28 / 34%);
 
-  --og-shadow-float: 0 1px 2px rgb(15 26 21 / 6%), 0 12px 32px -10px rgb(15 26 21 / 24%);
-  --og-shadow-action: 0 1px 2px rgb(23 37 46 / 18%), 0 6px 12px -8px rgb(23 37 46 / 36%);
+  --og-shadow-float: 0 1px 2px rgb(16 32 44 / 6%), 0 14px 34px -12px rgb(16 32 44 / 28%);
+  --og-shadow-action: 0 1px 2px rgb(16 32 44 / 14%), 0 8px 18px -8px rgb(16 32 44 / 34%);
 
   /* Glass (DESIGN.md §2): --og-glass for chrome on the map, --og-glass-dense for
      panels with sentences and ride numbers. Text on either stays at full ink. */
-  /* 2026-12-25 (owner): real frosted glass, chrome 74%, panels with words 88%. */
-  --og-glass: hsl(42 45% 98% / 74%);
-  --og-glass-dense: hsl(42 45% 98% / 88%);
-  --og-glass-blur: blur(22px) saturate(170%);
-  --og-glass-edge: rgb(23 37 46 / 10%);
-  --og-glass-highlight: inset 0 1px 0 hsl(0 0% 100% / 80%);
-  --og-glass-shadow: 0 1px 2px hsl(155 35% 7% / 6%), 0 14px 36px -12px hsl(155 35% 7% / 26%);
-  --og-glass-well: rgb(23 37 46 / 6%);
+  /* 2027-01-02 (owner): sleek glass. Chrome 66%, panels with words 82%, a bright rim, no outlines inside. */
+  --og-glass: hsl(204 36% 98% / 66%);
+  --og-glass-dense: hsl(204 36% 98% / 82%);
+  --og-glass-blur: blur(28px) saturate(180%);
+  --og-glass-edge: rgb(255 255 255 / 62%);
+  --og-glass-highlight: inset 0 1px 0 hsl(0 0% 100% / 90%);
+  --og-glass-shadow: 0 1px 2px hsl(205 40% 12% / 8%), 0 16px 40px -14px hsl(205 40% 12% / 32%);
+  --og-glass-well: rgb(19 46 64 / 7%);
 
   /* The page backdrop behind non-map screens: a quiet topographic sheet so
      the glass has terrain to frost (public/textures/topo.svg). */
   --og-topo-ink: rgb(23 37 46 / 12%);
-  --og-backdrop-wash: radial-gradient(100% 85% at 0% 0%, hsl(30 45% 72% / 34%), transparent 65%);
-  --og-shadow-sheet: 0 -1px 0 rgb(15 26 21 / 5%), 0 -12px 40px -8px rgb(15 26 21 / 18%);
+  --og-backdrop-wash: radial-gradient(120% 70% at 0% 0%, hsl(262 50% 78% / 26%), transparent 62%), radial-gradient(110% 60% at 100% 6%, hsl(20 70% 74% / 26%), transparent 60%);
+  --og-shadow-sheet: 0 -1px 0 rgb(255 255 255 / 50%), 0 -16px 44px -10px rgb(16 32 44 / 22%);
 
   /* The map's palette (read by the MapLibre host). */
   --og-map-ink: #17252e;
@@ -80,18 +80,18 @@
 :root[data-theme="night"] {
   color-scheme: dark;
 
-  --og-bg: #10191f;
-  --og-surface: #17232b;
-  --og-surface-2: #23313a;
-  --og-ink: #f6efe0;
-  --og-ink-2: #bdc7c8;
-  --og-line: rgb(255 255 255 / 9%);
-  --og-line-strong: rgb(255 255 255 / 16%);
-  --og-primary: #f5ad77;
-  --og-on-primary: #26170e;
-  --og-primary-text: #ffbd90;
+  --og-bg: #0b1318;
+  --og-surface: #15212a;
+  --og-surface-2: #22313b;
+  --og-ink: #eef3f5;
+  --og-ink-2: #a9b7bf;
+  --og-line: rgb(255 255 255 / 8%);
+  --og-line-strong: rgb(255 255 255 / 17%);
+  --og-primary: #ff9a5c;
+  --og-on-primary: #25120a;
+  --og-primary-text: #ffb083;
   --og-turn: #24333c;
-  --og-on-turn: #f6efe0;
+  --og-on-turn: #eef3f5;
   --og-route: #b48ae0;
   --og-route-alt: #7d8a84;
   --og-record: #f0805c;
@@ -101,8 +101,8 @@
   --og-primary-soft: color-mix(in srgb, var(--og-primary) 22%, var(--og-surface));
   --og-surface-paved: #74c79b;
   --og-surface-unknown: #8a958f;
-  --og-selected: #2d3d46;
-  --og-selected-ring: #b9c6c8;
+  --og-selected: #dce5e9;
+  --og-selected-ring: #dce5e9; --og-on-selected: #13202a; --og-on-selected-2: #43525c;
   --og-route-soft: color-mix(in srgb, var(--og-route) 16%, var(--og-surface));
   --og-press: color-mix(in srgb, var(--og-ink) 8%, transparent);
   --og-scrim: rgb(0 0 0 / 55%);
@@ -110,16 +110,16 @@
   --og-shadow-float: 0 1px 2px rgb(0 0 0 / 35%), 0 14px 36px -10px rgb(0 0 0 / 60%);
   --og-shadow-action: 0 2px 5px rgb(0 0 0 / 28%), 0 8px 18px -8px rgb(0 0 0 / 45%);
 
-  --og-glass: hsl(203 30% 12% / 72%);
-  --og-glass-dense: hsl(203 30% 12% / 86%);
-  --og-glass-blur: blur(22px) saturate(160%);
-  --og-glass-edge: rgb(240 238 229 / 12%);
-  --og-glass-highlight: inset 0 1px 0 hsl(145 25% 92% / 9%);
+  --og-glass: hsl(204 34% 11% / 62%);
+  --og-glass-dense: hsl(204 34% 11% / 80%);
+  --og-glass-blur: blur(28px) saturate(170%);
+  --og-glass-edge: rgb(255 255 255 / 14%);
+  --og-glass-highlight: inset 0 1px 0 hsl(0 0% 100% / 12%);
   --og-glass-shadow: 0 1px 2px hsl(0 0% 0% / 30%), 0 12px 32px -6px hsl(0 0% 0% / 45%);
-  --og-glass-well: rgb(240 238 229 / 7%);
+  --og-glass-well: rgb(226 238 245 / 8%);
 
   --og-topo-ink: rgb(176 195 203 / 12%);
-  --og-backdrop-wash: radial-gradient(105% 80% at 0% 0%, hsl(209 32% 27% / 46%), transparent 68%);
+  --og-backdrop-wash: radial-gradient(120% 70% at 0% 0%, hsl(262 42% 40% / 26%), transparent 62%), radial-gradient(110% 60% at 100% 6%, hsl(20 60% 38% / 20%), transparent 60%);
   --og-shadow-sheet: 0 -1px 0 rgb(255 255 255 / 6%), 0 -12px 40px -8px rgb(0 0 0 / 55%);
 
   /* Night cartography: the route and pins sit on a dark basemap. */
@@ -174,9 +174,9 @@
   --og-space-6: 32px;
 
   /* Radius (2026-12-25): rounder, the way an iPhone draws its own controls. */
-  --og-radius-control: 12px;
-  --og-radius-card: 18px;
-  --og-radius-sheet: 26px;
+  --og-radius-control: 14px;
+  --og-radius-card: 20px;
+  --og-radius-sheet: 30px;
   --og-radius-pill: 999px;
 
   /* Touch. */

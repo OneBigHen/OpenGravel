@@ -22,7 +22,7 @@ describe("the Night basemap without Mapbox (OpenFreeMap dark, repainted)", () =>
     const style = toNightLegible(darkStyle());
     const paint = (id: string) => style.layers.find((layer) => layer.id === id)?.paint as unknown as Record<string, string | number>;
     const ground = paint("background")["background-color"] as string;
-    expect(ground).toBe("#0b100e");
+    expect(ground).toBe("#0d171d");
     // Town and city names clear body-text contrast on the ground, with a halo.
     expect(contrastRatio(paint("place_town")["text-color"] as string, ground)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(paint("place_city")["text-color"] as string, ground)).toBeGreaterThanOrEqual(7);

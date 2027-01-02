@@ -55,11 +55,11 @@
   padding-inline: var(--og-space-4);
   pointer-events: auto;
 }
+.og-routes__chrome .og-explore__quick-chip { background: var(--og-surface); box-shadow: var(--og-shadow-float); }
 
 .og-routes__chip[aria-pressed="true"] {
-  border-color: var(--og-selected-ring);
-  box-shadow: inset 0 0 0 0.5px var(--og-selected-ring);
-  background: var(--og-selected);
+  border-color: transparent;
+  background: var(--og-selected); color: var(--og-on-selected);
   font-weight: 700;
 }
 

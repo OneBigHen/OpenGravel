@@ -36,13 +36,13 @@
 .og-routes__entry > * { flex: 1 0 auto; }
 .og-routes__entry a {
   display: grid; place-items: center; min-height: 48px; padding-inline: 10px;
-  border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-control);
+  border-radius: var(--og-radius-pill); background: var(--og-surface);
   color: var(--og-ink); text-decoration: none; font-weight: 700;
 }
 #home-states { scroll-margin-top: calc(var(--og-safe-top) + 200px); }
 .og-routes__state-search {
   width: 100%; min-height: 48px; padding-inline: var(--og-space-3); font: inherit;
-  border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-control);
+  border-radius: var(--og-radius-pill); background: var(--og-surface);
   background: var(--og-surface); color: var(--og-ink);
 }
 .og-routes__tiles {

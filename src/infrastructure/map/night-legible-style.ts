@@ -9,20 +9,20 @@
 
 /** Night token values, written out because MapLibre cannot read CSS. */
 const NIGHT = {
-  bg: "#0b100e",
-  ground: "#0e1512",
-  green: "#121b16",
-  building: "#161e1b",
-  water: "#0f1d24",
-  waterLabel: "#7f9aa6",
-  minor: "#2b3531",
-  path: "#252f2b",
-  major: "#3d4945",
-  motorway: "#5d6964",
-  rail: "#2a3330",
-  boundary: "#3d4945",
-  ink: "#ecf1ee",
-  ink2: "#a2aea8",
+  bg: "#0d171d",
+  ground: "#122029",
+  green: "#15302c",
+  building: "#1c2b34",
+  water: "#12384d",
+  waterLabel: "#86b4cb",
+  minor: "#34464f",
+  path: "#2b3b43",
+  major: "#566b76",
+  motorway: "#8a9ea8",
+  rail: "#2f3d45",
+  boundary: "#455761",
+  ink: "#eef3f5",
+  ink2: "#a9b7bf",
 } as const;
 
 interface StyleLayer {

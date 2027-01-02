@@ -2608,7 +2608,7 @@
   left: 0;
   height: calc(var(--og-ride-strip-live-h) + max(var(--og-ride-gap), var(--og-safe-bottom)));
   padding: var(--og-space-1) max(var(--og-space-3), var(--og-safe-right)) max(var(--og-ride-gap), var(--og-safe-bottom)) max(var(--og-space-3), var(--og-safe-left));
-  border-radius: 24px 24px 0 0;
+  border-radius: var(--og-radius-sheet) var(--og-radius-sheet) 0 0;
   box-shadow: 0 -6px 24px rgb(0 0 0 / 0.22);
 }
 

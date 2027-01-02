@@ -70,8 +70,8 @@
 }
 
 .og-layers[data-open="true"] .og-layers__button { /* Open is a chosen state (DESIGN §2), not a rust action. */
-  background: var(--og-selected); box-shadow: inset 0 0 0 1.5px var(--og-selected-ring), var(--og-glass-shadow);
-  color: var(--og-ink);
+  background: var(--og-selected); box-shadow: var(--og-glass-shadow);
+  color: var(--og-on-selected);
 }
 
 .og-layers__badge {
@@ -307,7 +307,7 @@
 }
 
 .og-layers__look[data-on="true"] .og-layers__look-art {
-  box-shadow: 0 0 0 1.5px var(--og-selected-ring), var(--og-shadow-float);
+  box-shadow: 0 0 0 2px var(--og-surface), 0 0 0 4px var(--og-route);
 }
 
 .og-layers__look[data-on="true"] .og-layers__name,

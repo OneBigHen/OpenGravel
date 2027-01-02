@@ -25,6 +25,7 @@ import type { Coordinate } from "@/domain/ride/types";
 import type { RouteCandidateId } from "@/domain/route/ids";
 import type { ExploreMapConfig } from "@/ui/explore/ExploreMap";
 import { PlannerMap } from "@/ui/map/PlannerMap";
+import { SettingsIcon } from "@/ui/nav/PrimaryNav";
 import { Icon } from "@/ui/next/icons";
 import { clockLength, storedSurface } from "@/ui/next/ride-numbers";
 import { isMapTap, useRideSheet, type SheetLevel } from "@/ui/next/useRideSheet";
@@ -196,6 +197,7 @@ export function RidePage({ entry, line, rating = null, kind, surface, curves, aw
       <nav ref={tabsRef} className="og-next__tabs" aria-label="Main">
         <Link href="/"><Icon name="ride" />Ride</Link>
         <Link href="/explore" aria-current={place === "library" ? "page" : undefined} onClick={() => setLevel("low")}><Icon name="library" />Library</Link>
+        <Link href="/settings"><SettingsIcon />Settings</Link>
       </nav>
       {overlay}
     </main>

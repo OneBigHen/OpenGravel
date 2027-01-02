@@ -67,10 +67,9 @@
   width: 100%;
   min-height: var(--og-touch);
   padding: 0 var(--og-space-4) 0 44px;
-  border: 1px solid var(--og-glass-edge);
-  border-radius: var(--og-radius-control);
-  background: var(--og-glass);
-  box-shadow: var(--og-glass-highlight);
+  border: 0;
+  border-radius: var(--og-radius-pill);
+  background: var(--og-glass-well);
   color: var(--og-ink);
   font: inherit;
   font-size: var(--og-text-body);
@@ -115,10 +114,9 @@
   min-height: 44px;
   margin: 2px 0;
   padding: 0 var(--og-space-4);
-  border: 1px solid var(--og-glass-edge);
+  border: 0;
   border-radius: var(--og-radius-pill);
-  background: var(--og-glass);
-  box-shadow: var(--og-glass-highlight);
+  background: var(--og-glass-well);
   color: var(--og-ink);
   font: inherit;
   font-size: var(--og-text-meta);
@@ -776,9 +774,9 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    border-bottom: 1px solid var(--og-glass-edge);
-    background: var(--og-glass-dense);
-    box-shadow: var(--og-glass-highlight), var(--og-glass-shadow);
+    background: color-mix(in srgb, var(--og-bg) 86%, transparent);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
     pointer-events: none;
   }
 

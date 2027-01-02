@@ -41,8 +41,8 @@ export const THEME_CHANGE_EVENT = "og-theme-change";
 
 /** The browser chrome colour for each theme (status bar, PWA title bar). */
 export const THEME_COLOR: Readonly<Record<ResolvedTheme, string>> = {
-  day: "#F0ECE2",
-  night: "#10191F",
+  day: "#EAEEF1",
+  night: "#0B1318",
 };
 
 export function isAppearanceMode(value: unknown): value is AppearanceMode {
