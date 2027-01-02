@@ -21,3 +21,10 @@ what the shape of the road is, nothing about its surface today, its traffic or w
 `python3 build-turn-lanes.py` asks OpenStreetMap (Overpass) for the painted lane arrows in PA, NJ, MD, DE, DC, NY, VA
 and WV and writes `src/server/water/lanes.data.json`, which ships with the app. Run it again to refresh them; the file
 says its date. A lane nobody mapped an arrow for stays blank. Data © OpenStreetMap contributors, ODbL.
+
+# Motorcycle crashes on bends
+
+`python3 -I build-bend-crashes.py FOLDER` downloads PennDOT's public crash files for 2018 to 2025 (about 200 MB, no
+account) and writes `src/server/water/bend-crashes.data.json`, which ships with the app. Each summer PennDOT adds a
+year: move `YEARS` on and run it again. Only Pennsylvania publishes them this way in our area, and the app says
+nothing about bends in other states. Places sit on our roads: half within 1 m and 95 % within 5 m (400 checked).

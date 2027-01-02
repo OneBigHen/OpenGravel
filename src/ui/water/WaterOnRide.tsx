@@ -3,10 +3,11 @@
 import { Fragment, useEffect, useState } from "react";
 
 import { crossingsLine, firstCrossingStretch, isWaterCrossings, riverLine, type WaterCrossings } from "@/application/water/crossings";
+import { bendLine } from "@/application/water/bend-crashes";
 import { gripLines } from "@/application/water/grip";
 import type { Coordinate } from "@/domain/ride/types";
 
-/** The water crossings on a ride, how the rivers run today, and the tracks and steel decks that take grip. Says nothing when none are mapped or nobody answered. */
+/** The water crossings on a ride, how the rivers run today, the tracks and steel decks that take grip, and the bends riders crashed on. Says nothing when none are mapped or nobody answered. */
 export function WaterOnRide({ line, onShowStretch }: {
   readonly line: readonly Coordinate[];
   /** Shows a stretch of the ride on the map. */
@@ -25,7 +26,8 @@ export function WaterOnRide({ line, onShowStretch }: {
   if (found === null || found.line !== line) return null;
   const { water } = found;
   const grip = water.grip === undefined ? [] : gripLines(water.grip);
-  if (water.alongMeters.length + grip.length === 0) return null;
+  const bends = water.bends === undefined ? null : bendLine(water.bends);
+  if (water.alongMeters.length + grip.length === 0 && bends === null) return null;
   const river = riverLine(water);
   const told = (text: string, stretch: { readonly fromMeters: number; readonly toMeters: number }) => {
     const words = <><span className="og-truth__dot" data-tone="warn" aria-hidden="true" /><span className="og-truth__text">{text}</span></>;
@@ -40,6 +42,7 @@ export function WaterOnRide({ line, onShowStretch }: {
           <p className="og-truth__line"><span className="og-truth__dot" data-tone={river.tone} aria-hidden="true" /><span className="og-truth__text">{river.text}</span></p>
         </div>
       )}
+      {bends === null ? null : <div className="og-truth" data-testid="ride-bends">{told(bends.text, firstCrossingStretch([bends.fromMeters]))}</div>}
       {grip.length === 0 ? null : (
         <div className="og-truth" data-testid="ride-grip">
           {grip.map(({ kind, text, fromMeters }) => <Fragment key={kind}>{told(text, firstCrossingStretch([fromMeters]))}</Fragment>)}

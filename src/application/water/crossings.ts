@@ -1,3 +1,4 @@
+import { isBendCrashes, type BendCrashes } from "./bend-crashes";
 import { isRoadGrip, type RoadGrip } from "./grip";
 import { isLaneApproaches, type LaneApproach } from "./lanes";
 
@@ -26,6 +27,8 @@ export interface WaterCrossings {
   readonly riversRead: boolean;
   /** Tracks and steel decks on the same line, told by the same map; left out when there are none. */
   readonly grip?: RoadGrip;
+  /** Bends on it where motorcycles crashed again and again; left out when no report says so. */
+  readonly bends?: BendCrashes;
   /** The lanes painted before the junctions on it; left out when none are mapped. */
   readonly lanes?: readonly LaneApproach[];
 }
@@ -35,6 +38,7 @@ export const isWaterCrossings = (value: unknown): value is WaterCrossings => {
   return typeof said === "object" && said !== null && Array.isArray(said.alongMeters) && said.alongMeters.every((meters) => typeof meters === "number")
     && typeof said.riversRead === "boolean" && (said.river === null || typeof said.river?.name === "string")
     && (said.grip === undefined || isRoadGrip(said.grip))
+    && (said.bends === undefined || isBendCrashes(said.bends))
     && (said.lanes === undefined || isLaneApproaches(said.lanes));
 };
 

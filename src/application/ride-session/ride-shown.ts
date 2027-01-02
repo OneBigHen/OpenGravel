@@ -14,7 +14,7 @@ export type RideItemId =
 export const SCREEN_ITEMS: readonly RideItem[] = [
   { id: "weather", label: "Weather and sunset" },
   { id: "storms", label: "Storm warnings" },
-  { id: "hazards", label: "Road work, water and tracks" },
+  { id: "hazards", label: "Road work, bends, water and tracks" },
   { id: "stops", label: "Nice stops ahead" },
   { id: "lanes", label: "Lanes at a turn" },
   { id: "surface", label: "Surface coming up" },
