@@ -363,7 +363,7 @@ export function PlaceSearchField({
       : state.phase === "searching"
       ? "Searching…"
       : state.phase === "unavailable"
-        ? state.reason
+        ? typeof navigator !== "undefined" && navigator.onLine === false ? "No signal. You can still set the point on the map." : state.reason
         : state.phase === "done" && state.places.length === 0
           ? `No places match “${state.query}”.`
           : currentLocation?.locating === true
@@ -371,6 +371,9 @@ export function PlaceSearchField({
             : (currentLocation?.failure ?? null);
   const showList = open && options.length > 0;
   const activeId = showList ? options[activeIndex]?.id : undefined;
+  /** Where a place is, without the distance some sources add: the row's own end says it. */
+  const contextOf = (place: PlaceMatch): string => place.alongMeters === undefined && from === undefined ? place.context
+    : place.context.split(" · ").filter((part) => !/^[\d.,]+ mi$/.test(part)).join(" · ");
   const milesTo = (place: PlaceMatch): ReactNode => {
     // Looked for along a ride, a place is where the ride reaches it.
     if (place.alongMeters !== undefined) return <span className="og-place-search__miles">{place.alongMeters < METERS_PER_MILE / 2 ? "At the start" : `Mile ${Math.round(place.alongMeters / METERS_PER_MILE)}`}</span>;
@@ -502,7 +505,7 @@ export function PlaceSearchField({
                 <span className="og-place-search__context">
                   {[
                     mark === undefined ? REMEMBERED_NOTE[option.entry.kind] : "",
-                    option.entry.kind === "home" ? option.entry.place.label : option.entry.place.context,
+                    option.entry.kind === "home" ? option.entry.place.label : contextOf(option.entry.place),
                   ]
                     .filter((part) => part !== "" && part !== "Home")
                     .join(" · ")}
@@ -514,8 +517,8 @@ export function PlaceSearchField({
                 {mark?.(option.place.kind ?? "place")}
                 <span className="og-place-search__name">{option.place.name}</span>
                 <span className="og-place-search__context">
-                  <PlaceOpen place={option.place} after={option.place.context === "" ? "" : " · "} />
-                  {option.place.context}
+                  <PlaceOpen place={option.place} after={contextOf(option.place) === "" ? "" : " · "} />
+                  {contextOf(option.place)}
                 </span>
                 {milesTo(option.place)}
               </>

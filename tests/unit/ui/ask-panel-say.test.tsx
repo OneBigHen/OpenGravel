@@ -39,6 +39,24 @@ describe("the ride question, in the rider's own words (#534)", () => {
     expect(said.mock.calls[0]![0]).toEqual(tapped.mock.calls[0]![0]);
   });
 
+  it("a bare place name is somewhere to go, and words that are neither say so", () => {
+    const onAsk = open();
+    for (const [words, name] of [["Hawk Mountain", "Hawk Mountain"], ["new hope", "New Hope"], ["World's End State Park", "World's End State Park"]] as const) {
+      say(words);
+      expect(screen.getByTestId("next-ask-go")).toHaveTextContent(`Find ${name}`);
+    }
+    for (const words of ["surprise me", "something fun", "avoid highways"]) {
+      say(words);
+      expect(screen.getByTestId("next-say-heard")).toHaveTextContent("Not sure what that means.");
+      expect(screen.getByTestId("next-ask-go")).toHaveTextContent("Show rides");
+    }
+    // The choices below still answer it.
+    fireEvent.click(screen.getByRole("radio", { name: /1 h/ }));
+    expect(screen.getByTestId("next-say-heard")).toHaveTextContent("1 h");
+    fireEvent.click(screen.getByTestId("next-ask-go"));
+    expect((onAsk.mock.calls[0]![0] as RideAsk).to).toBeUndefined();
+  });
+
   it("keeps the stop for later, and forgets what was taken back", () => {
     const onAsk = open();
     say("one hour, stop for coffee");

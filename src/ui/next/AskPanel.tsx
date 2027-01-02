@@ -81,6 +81,15 @@ function nextLength(minutes: number, way: "shorter" | "longer"): number {
   return (way === "longer" ? RIDE_HOURS.find((each) => each > minutes) : [...RIDE_HOURS].reverse().find((each) => each < minutes)) ?? minutes;
 }
 
+/** Words about a ride, or about no particular place: never looked up as a name. */
+const RIDE_WORDS = /\b(?:a|an|any\w*|avoid|no|not|some\w*|ride|road|route|loop|trip|fun|nice|surprise|me|my|i|we|twist\w*|curv\w*|dirt|gravel|paved?|pavement|scenic|fast\w*|slow\w*|long(?:er|est)?$|short\w*|more|less|hours?|hrs?|min\w*|miles?|mi|today|tomorrow|tonight|now|morning|afternoon|evening|stop|back|leave)\b/i;
+
+/** "Hawk Mountain" on its own, no other word understood: most likely somewhere to go. `null` when it reads as no name. */
+function bareName(words: string): string | null {
+  const name = words.trim().replace(/\s+/g, " ").replace(/[.!?,]+$/, "");
+  return name.length < 4 || !/[a-z]{3}/i.test(name) || RIDE_WORDS.test(name) ? null : name.replace(/(^|\s)[a-z]/g, (letter) => letter.toUpperCase());
+}
+
 /** The one question the home asks: how long, and what kind of road. */
 export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw, onFreeRide, onClose }: {
   readonly ask: RideAsk;
@@ -109,7 +118,9 @@ export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw
   const say = (words: string): void => {
     setSaid(words);
     // Every word again from what the question opened with: a word taken back is taken back below too.
-    const heard = rideSaid(words, openedMs);
+    const plain = rideSaid(words, openedMs);
+    const name = Object.keys(plain).length === 0 ? bareName(words) : null;
+    const heard = name === null ? plain : { ...plain, to: name };
     const leaveAt = heard.leaveAt === undefined ? ask.leaveAt : heard.leaveAt === "now" ? null : heard.leaveAt;
     const dark = heard.backBy !== "dark" ? null : sunsetFor(leaveAt);
     const back = heard.backBy === undefined || (heard.backBy === "dark" && dark === null) ? null
@@ -127,7 +138,9 @@ export function AskPanel({ ask, changing = false, trip, sunsetFor, onAsk, onDraw
   /** Something said of the ride there is that leaves its length and roads alone. */
   const only = changing && sameTrip === undefined && (draft.drop !== undefined || draft.noTolls !== undefined || draft.stops !== undefined)
     && draft.minutes === ask.minutes && draft.taste === ask.taste && draft.leaveAt === ask.leaveAt && homeBy === ask.homeBy;
-  const understood = said.trim() === "" ? null : [
+  const lost = said.trim().length > 2 && Object.keys(rideSaid(said, openedMs)).length === 0 && to === undefined
+    && draft.minutes === ask.minutes && draft.taste === ask.taste && draft.leaveAt === ask.leaveAt && homeBy === ask.homeBy;
+  const understood = said.trim() === "" ? null : lost ? "Not sure what that means. Try a place, or “2 hours, more gravel”." : [
     ...(to !== undefined ? [`To ${[...(to.via ?? []), to.name].join(", then ")}, you pick which`, ...(to.longWay === undefined ? [] : ["Extra time for good roads"]), ...(to.taste === undefined ? [] : [ROAD_TASTES[to.taste].label])] : sameTrip !== undefined && trip !== undefined ? [`Still to ${trip}`, ROAD_TASTES[sameTrip].label] : only ? ["This ride"] : [...(homeBy?.rideMinutes === undefined ? [] : [`${homeBy.rideMinutes / 60} h`]), homeBy !== null ? `Back by ${homeBy.at === "" ? "a time" : clockWords(homeBy.at)}` : `${draft.minutes / 60} h`, ROAD_TASTES[draft.taste].label]),
     ...(draft.leaveAt === null ? [] : [`Leave ${leaveWords(draft.leaveAt, openedMs)}`]), ...(draft.stops ?? []).map((stop) => `${stop.label.charAt(0).toUpperCase()}${stop.label.slice(1)} stop${stop.near === undefined ? stop.halfway === true ? " about halfway" : "" : ` in ${stop.near}`}, you pick where`),
     ...(draft.drop === undefined || !changing ? [] : [draft.drop === "all" ? "No stops" : draft.drop === "stop" ? "Without that stop" : `Without the ${draft.drop} stop`]), ...(draft.noTolls === undefined ? [] : ["No toll roads"]),

@@ -319,8 +319,8 @@ function RideExploreClient({ detailId, basemap, mapboxToken, assetBasePath, libr
   return (
     <ExplorePanel
       catalogNotice={status === "error" ? (
-        <p role="alert" className="og-explore-status">
-          Couldn’t load the library rides.{" "}
+        <p role="alert" className="og-explore__empty">
+          Couldn’t load the library rides.
           <button type="button" className="og-secondary" onClick={() => { setStatus("loading"); setCatalogAttempt((last) => last + 1); }}>Try again</button>
         </p>
       ) : null}

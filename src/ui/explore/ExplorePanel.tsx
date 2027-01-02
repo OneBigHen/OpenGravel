@@ -824,7 +824,6 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
   return (
     <main id="main" className="og-explore" data-layout="next">
       <AppBar current="/explore" />
-      {catalogNotice}
       <header className="og-explore__header">
         <div className="og-explore__heading-row">
         {/* The bar at the bottom already says Library: on screen the tabs are the title. */}
@@ -992,6 +991,7 @@ export function ExplorePanel({ catalogNotice, entries, roadCandidates = [], init
           {...(mapboxToken === undefined ? {} : { mapboxToken })}
         />}
         {locationNote !== null && !(libraryOn && !libraryNarrowed && origin === undefined) ? <p className="og-explore__note" role="status">{locationNote}</p> : null}
+        {catalogNotice}
         {noRidesAtAll && !catalogNotice ? (
           // Nothing to browse yet: say what is missing and offer the one action.
           <section className="og-empty-state" aria-labelledby="explore-empty-title">
