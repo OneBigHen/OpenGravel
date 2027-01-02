@@ -186,11 +186,12 @@ describe("prize trip detours", () => {
     }
   });
 
-  it("asks for nothing when nothing good is near, the trip is short, or there is no index", () => {
+  it("asks for nothing when nothing good is near, the trip is very short or long, or there is no index", () => {
     const index = syntheticIndex((centre) => (centre.lat > 41.2 ? 1_500 : 0));
     expect(prizeTripDetours({ index, origin: START, destination, kind: "dirt" })).toEqual([]);
     const everywhere = syntheticIndex(() => 1_500);
     expect(prizeTripDetours({ index: everywhere, origin: START, destination: { lat: 40.53, lon: -76.68 }, kind: "dirt" })).toEqual([]);
+    expect(prizeTripDetours({ index: everywhere, origin: START, destination: { lat: 40.5, lon: -74.9 }, kind: "dirt" })).toEqual([]);
     expect(prizeTripDetours({ index: prizeIndexFromCells(new Map()), origin: START, destination, kind: "curvy" })).toEqual([]);
   });
 });

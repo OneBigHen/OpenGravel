@@ -14,6 +14,8 @@ import { corridorOf, kmBetween, openness, prizeNear } from "./prize-loop-heading
 
 /** Shorter trips have no room for a detour worth the name. */
 const MIN_TRIP_KM = 8;
+/** Two points change little of a longer one, and weighing them holds the server for half a second. */
+const MAX_TRIP_KM = 130;
 /** An anchor this near an end is the end. */
 const MIN_ANCHOR_KM = 2;
 const ANCHOR_SPACING_KM = 3;
@@ -40,7 +42,7 @@ export interface PrizeTripInput {
 /** At most one way per entry of {@link DETOUR_LENGTHS}: the points to pass, in riding order. */
 export function prizeTripDetours({ index, origin, destination, kind }: PrizeTripInput): readonly (readonly Coordinate[])[] {
   const direct = kmBetween(origin, destination);
-  if (!index.availability().available || direct < MIN_TRIP_KM) return [];
+  if (!index.availability().available || direct < MIN_TRIP_KM || direct > MAX_TRIP_KM) return [];
   const longest = direct * DETOUR_LENGTHS[0];
 
   // Every anchor inside the ellipse the longest way allows, the strongest first.
