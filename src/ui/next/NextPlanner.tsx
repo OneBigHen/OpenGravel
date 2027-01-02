@@ -48,6 +48,7 @@ import { ConditionsPill } from "@/ui/place/ConditionsPill";
 import { KeepChip, KeptEnds, keptWarning } from "@/ui/next/KeepStretch";
 import { useKeepStretch, type MovingEnds } from "@/ui/next/useKeepStretch";
 import { shutOnArrival } from "@/ui/next/shut-on-arrival";
+import { LongerLine } from "@/ui/next/LongerLine";
 import { TollLine } from "@/ui/next/TollLine";
 import { WhereTo } from "@/ui/next/WhereTo";
 import { stopAskedFor, stopAskDone } from "@/ui/next/add-stop";
@@ -230,7 +231,7 @@ export function NextPlanner({
   const inProgress = rideActions?.inProgress;
   const riding = useCallback(async (): Promise<boolean> => (await inProgress?.(String(rideDocumentStore.getState().document.rideId))) === true, [inProgress, rideDocumentStore]);
   const [incoming, setIncoming] = useIncomingDestination();
-  const { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, dropBack, close, replaced, offRoad, rideWithout, otherWay, locating, asking: setting, failure, tooFar } = useRideAsk({
+  const { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, takeLonger, goBack, dropBack, close, replaced, offRoad, rideWithout, otherWay, locating, asking: setting, failure, tooFar } = useRideAsk({
     document, rideDocumentStore, planningSessionStore, geometryStore, plannerUiStore, locateStart, quietFix, markRevisionAttempted, riding, settled: !restoring, leftBehind: incoming === null && longAway && restoreStatus.state === "restored" && restoreStatus.asked !== true,
     // A ride brought back from last time is planned as it was, not asked for again.
     idle: incoming === null && !restoring && bundle === null && !planning && session.error === null && !(restoreStatus.state === "restored" && viewModel.canPlan),
@@ -710,6 +711,8 @@ export function NextPlanner({
           <MapFailure status={mapLoad} retry={() => plannerUiStore.getState().requestMapRetry()} />
           {ride === undefined || waiting || exactLine || rideStart.resuming ? null : <TollLine intent={document.intent} hasToll={selectedCandidate?.warnings.some(({ code }) => code === "toll-on-route") === true}
             onChange={(avoid) => { setLevel("low"); void avoidTolls(avoid); }} />}
+          {ride === undefined || waiting || exactLine || rideStart.resuming ? null : <LongerLine intent={document.intent} offer={selectedCandidate?.warnings.find(({ code }) => code === "longer-ride")?.message ?? null}
+            onChange={(longer) => { setLevel("low"); void takeLonger(longer); }} />}
           <div className="og-next__act">
             {ride !== undefined ? <>
               <SaveButton onError={setSaveError} key={ride.card.routeId} document={document} libraryService={libraryService} route={offlineRoute} savedFrom={savedFrom} name={shareName} onKeep={() => select(ride.card.routeId)} onSaved={setKeptAs} />

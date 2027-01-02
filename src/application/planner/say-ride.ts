@@ -60,7 +60,7 @@ const STOPS: readonly (readonly [RegExp, SaidStop])[] = [
 
 /** A place name ends where the next thing said begins. */
 const NAME_ENDS = /,|\b(?:and|then|with|for|via|by|before|after|but|please|leav(?:e|ing)|start(?:ing)?|stop(?:ping)?|back|home by|avoid(?:ing)?|without|no|on the way|along the way|halfway|tomorrow|today|tonight|this|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|at \d.*|the (?:curvy|twisty|scenic|long|fast(?:est)?|quick(?:est)?|dirt|gravel) way|in (?:\d|an? |the )|using|taking)\b/;
-const GO_TO = /\b(?:take (?:me|us)|bring (?:me|us)|get (?:me|us)|go|going|ride|riding|run|trip|head|heading|directions|navigate|route me)(?: (?:out|over|up|down))? to (.+)/;
+const GO_TO = /(?:\b(?:take (?:me|us)|bring (?:me|us)|get (?:me|us)|go|going|ride|riding|run|trip|head|heading|directions|navigate|route me)(?: (?:out|over|up|down))? |^)to (.+)/;
 /** "To somewhere nice", "to the start", "to get gas": no place the search could know. */
 const NO_NAME = /^(?:some(?:where|place)?|any(?:where)?|a|an|be|do|get|see|find|the (?:start|end|finish)|where|my)\b/;
 const nameIn = (said: string): string | null => {

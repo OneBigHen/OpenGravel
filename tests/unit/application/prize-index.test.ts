@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { prizeLoopHeadings, angleBetween, roundTripOpenness, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
+import { DETOUR_LENGTHS, prizeTripDetours } from "@/application/planner/prize-trip-detours";
 import {
   PRIZE_INDEX_COLUMNS,
   parsePrizeIndex,
@@ -9,6 +10,7 @@ import {
   prizeIndexFromCells,
   type PrizeCell,
 } from "@/application/roads/prize-index";
+import { haversine } from "@/domain/geometry/analysis";
 import type { Coordinate } from "@/domain/ride/types";
 
 const HEADER = PRIZE_INDEX_COLUMNS.join("\t");
@@ -163,5 +165,32 @@ describe("prize loop headings", () => {
     expect(roundTripOpenness(index, start, 0, 60)).toBeGreaterThan(roundTripOpenness(index, start, 180, 60) * 3);
     const [best] = prizeLoopHeadings({ index, origin: start, targetMinutes: 120, kind: "mixed", avoidTowns: true, count: 1 });
     expect(angleBetween(best!, 0)).toBeLessThan(60);
+  });
+});
+
+describe("prize trip detours", () => {
+  const destination: Coordinate = { lat: 40.505, lon: -76.2065 };
+  const lengthOf = (points: readonly Coordinate[]): number => [START, ...points, destination].reduce((sum, point, at, all) => at === 0 ? 0 : sum + haversine(all[at - 1]!, point), 0);
+
+  it("swings a trip through the good roads beside it, never longer than asked", () => {
+    // Dirt in a band north of the straight line, none on it or south of it.
+    const index = syntheticIndex((centre) => (centre.lat > 40.55 && centre.lat < 40.62 ? 1_500 : 0));
+    const ways = prizeTripDetours({ index, origin: START, destination, kind: "dirt" });
+    expect(ways.length).toBeGreaterThan(0);
+    expect(ways.length).toBeLessThanOrEqual(DETOUR_LENGTHS.length);
+    for (const way of ways) {
+      expect(lengthOf(way)).toBeLessThanOrEqual(haversine(START, destination) * DETOUR_LENGTHS[0] * 1.001);
+      for (const point of way) expect(point.lat).toBeGreaterThan(40.55);
+      // Passed in riding order, never back and forth.
+      expect([...way].sort((a, b) => a.lon - b.lon)).toEqual(way);
+    }
+  });
+
+  it("asks for nothing when nothing good is near, the trip is short, or there is no index", () => {
+    const index = syntheticIndex((centre) => (centre.lat > 41.2 ? 1_500 : 0));
+    expect(prizeTripDetours({ index, origin: START, destination, kind: "dirt" })).toEqual([]);
+    const everywhere = syntheticIndex(() => 1_500);
+    expect(prizeTripDetours({ index: everywhere, origin: START, destination: { lat: 40.53, lon: -76.68 }, kind: "dirt" })).toEqual([]);
+    expect(prizeTripDetours({ index: prizeIndexFromCells(new Map()), origin: START, destination, kind: "curvy" })).toEqual([]);
   });
 });

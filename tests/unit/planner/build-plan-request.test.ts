@@ -843,6 +843,14 @@ describe("intentIdentity — canonical route-affecting identity (02-ARCHITECTURE
   });
 });
 
+describe("a ride that may take longer", () => {
+  it("sends the budget and is a ride of its own; the usual limit keeps the fingerprint it had", () => {
+    const intent = fullIntent();
+    expect(intentIdentity({ ...intent, rideBudget: "balanced" }, VERSIONS)).toBe(intentIdentity(intent, VERSIONS));
+    expect(intentIdentity({ ...intent, rideBudget: "scenic" }, VERSIONS)).not.toBe(intentIdentity(intent, VERSIONS));
+  });
+});
+
 /** Independent reference: the same algorithm fed by `TextEncoder` bytes. */
 function fnv1a64OverUtf8Bytes(value: string): string {
   let hash = 0xcbf29ce484222325n;

@@ -390,6 +390,38 @@ test.describe("the redesigned home", () => {
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
+  test("a longer ride with the roads asked for is offered, taken, and given back", async ({ page }) => {
+    const asked: (string | undefined)[] = [];
+    await page.route("**/api/route-plan", async (route) => {
+      const budget = (route.request().postDataJSON() as RoutePlanRequestBody).request.options.rideBudget;
+      asked.push(budget);
+      const response = await route.fetch();
+      const body = await response.json();
+      if (budget !== "scenic") for (const candidate of body.bundle?.candidates ?? []) candidate.warnings = [...candidate.warnings, { id: "ride:longer", code: "longer-ride", severity: "info", message: "11 mi of dirt road if you ride 39 min longer." }];
+      await route.fulfill({ response, json: body });
+    });
+    await openNext(page);
+    await expect(cards(page).first()).toBeVisible({ timeout: 20_000 });
+    const longer = page.getByTestId("next-longer");
+    // A loop already has its own time.
+    await expect(longer).toHaveCount(0);
+    const go = async (place: string) => {
+      await page.getByTestId("next-where-open").click();
+      await page.getByRole("combobox").fill(place);
+      await page.getByTestId("place-option").first().click();
+    };
+    await go("Jim Thorpe");
+    await expect(longer).toContainText("11 mi of dirt road if you ride 39 min longer.", { timeout: 20_000 });
+    await expect(page.getByTestId("start-ride")).toBeInViewport({ ratio: 1 });
+    await longer.getByRole("button", { name: "Take it" }).click();
+    await expect(longer).toContainText("extra time for its roads", { timeout: 20_000 });
+    expect(asked.at(-1)).toBe("scenic");
+    await longer.getByRole("button", { name: "Shorter" }).click();
+    await expect(longer).toContainText("39 min longer", { timeout: 20_000 });
+    expect(asked.at(-1)).toBe("balanced");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("a road typed in the search finds the ready-made ride on it, above the places", async ({ page }) => {
     await page.route("**/api/route-library/manifest", (route) => route.fulfill({ json: { version: "t1" } }));
     await page.route("**/api/route-library/t1/index.json*", (route) => route.fulfill({ json: encodeIndex({ version: "t1", precision: 5, sources: ["BestBikingRoads"], stateCounts: { PA: 1 },

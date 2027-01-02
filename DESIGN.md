@@ -798,3 +798,7 @@ the primary button.
   anything along the bottom edge that is not the ride panel (2026-10-27), question sheets over a dimmed map, where glass
   goes muddy, and everything on the ride screen, which is read at a glance in sun. Night maps without Mapbox show
   woods from the first zoom. Take screenshots with reduced transparency off: the Mac has it on and hides the glass.
+- 2027-01-02: **A longer ride is offered, never taken for granted.** Asked for dirt or bends, a trip whose good roads need
+  more than the usual extra time came back as the plain quickest way and said nothing. One line above Start now says what
+  the longer ride has and costs ("11 mi of dirt road if you ride 39 min longer") with "Take it"; once taken, "Shorter" gives
+  the time back. It is only said of a ride that was found and passed every check, and the next trip starts at the usual limit.

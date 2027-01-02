@@ -77,6 +77,8 @@ describe("a ride said in the rider's own words (#534)", () => {
     ["ride to Coffee Run tomorrow at 9", { to: "Coffee Run", leaveAt: at(16, 9) }],
     ["head up to the Water Gap avoiding tolls", { to: "Water Gap", noTolls: true }],
     ["go to five points for lunch", { to: "Five Points", stops: [food] }],
+    ["to Hawk Mountain then Kutztown", { to: "Kutztown", via: ["Hawk Mountain"] }],
+    ["to get gas", { stops: [expect.objectContaining({ words: "gas" })] }],
     ["take me to Hawk Mountain, then Jim Thorpe, then Lehighton", { to: "Lehighton", via: ["Hawk Mountain", "Jim Thorpe"] }],
     ["Take me to Hawk Mountain, Jim Thorpe and Lehighton, back by five", { to: "Lehighton", via: ["Hawk Mountain", "Jim Thorpe"], backBy: at(15, 17) }],
     ["go to Kempton and then head over to Hawk Mountain, some gravel", { to: "Hawk Mountain", via: ["Kempton"], taste: "mixed" }],

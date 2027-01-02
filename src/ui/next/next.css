@@ -170,7 +170,8 @@ body:has(.og-map-point-menu, .og-layers__panel, .og-place-search__panel:not([hid
 @media (max-width: 760px) and (min-height: 501px) {
   .og-next--home .og-next__top { gap: 6px; inset-inline: 10px; }
   .og-next--home .og-next__top > .og-next__pill { flex: 1 1 auto; justify-content: space-between; padding-inline: 20px 12px; gap: 2px; height: 52px; border-radius: var(--og-radius-pill); text-align: left; }
-  .og-next--home .og-next__asked { display: grid; min-width: 0; line-height: 1.25; }
+  .og-next--home .og-next__asked { min-width: 0; line-height: 1.25; } .og-next--home .og-next__asked small { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .og-next--home .og-next__asked:not(:has(small)) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; } /* A place's name alone has both lines. */
   .og-next--home .og-next__asked .og-next__sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .og-next--home .og-next__asked small { font-size: var(--og-text-meta); font-weight: 600; color: var(--og-ink-2); }
   .og-next--home .og-next__tools { display: flex; flex: none; height: 52px; overflow: hidden; border: 1px solid var(--og-glass-edge); border-radius: var(--og-radius-pill); background: var(--og-glass); box-shadow: var(--og-glass-highlight), var(--og-glass-shadow); }

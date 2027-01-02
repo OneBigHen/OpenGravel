@@ -3,6 +3,7 @@ import { countDeadEndSpurs } from "@/domain/geometry/dead-end-spurs";
 import { rideWithoutDeadEnds } from "@/domain/sketch/follow-line";
 import { planHike } from "./hike-plan";
 import { geometryFunRecommendation } from "@/application/planner/geometry-fun";
+import type { GoodMilesMode } from "@/domain/route/good-miles";
 import { loopDirtTarget } from "@/application/planner/atlas-dirt-loops";
 import { createAtlasGenerators, observedUnpavedShare } from "@/application/planner/atlas-generators";
 import { corridorsInReachableEllipse, type GravelAtlasPort } from "@/application/roads/gravel-atlas";
@@ -10,6 +11,7 @@ import { gravelAtlasFromEnv } from "@/server/roads/gravel-atlas";
 import type { PrizeIndexPort, PrizeKind } from "@/application/roads/prize-index";
 import { prizeIndexFromEnv } from "@/server/roads/prize-index";
 import { angleBetween, prizeLoopHeadings, roundTripOpenness, roundTripPoints, roundTripReaches, spreadHeadings } from "@/application/planner/prize-loop-headings";
+import { prizeTripDetours } from "@/application/planner/prize-trip-detours";
 import { prizeRoundTripDistanceMeters } from "@/infrastructure/routing/graphhopper/request-builder";
 import type { LoopHeadingPreference } from "@/application/planner/loop-heading";
 import { riderRoadEligibility } from "@/application/planner/rider-road-eligibility";
@@ -28,7 +30,7 @@ import {
   waveCandidates,
   waveMembers,
   waveTrials,
-  type DetourAnchorsPort,
+  type LongerRide,
   type WaveCandidate,
   type WaveTrial,
 } from "@/application/planner/ride-search";
@@ -117,9 +119,17 @@ const RIDER_SEARCH_CALLS = 2;
 const RIDER_SEARCH_DEADLINE_MS = 12_000;
 /** A loop's curve searches started beside its lanes get a lane's own time. */
 const EARLY_SWEEP_DEADLINE_MS = 20_000;
-/** A Mixed loop's gravel lead has at least this much of it, and replaces a pick that has less. */
+/** "11 mi of dirt road if you ride 39 min longer." */
+function longerRideMessage(ride: LongerRide, mode: GoodMilesMode): string {
+  const miles = ride.goodMeters / 1609.344;
+  const minutes = Math.max(1, Math.round(ride.extraSeconds / 60));
+  const time = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 === 0 ? "" : ` ${minutes % 60} min`}`;
+  return `${miles < 10 ? miles.toFixed(1) : Math.round(miles)} mi of ${mode === "dirt" ? "dirt road" : "bends"} if you ride ${time} longer.`;
+}
+
 /** Said on the ride itself: tolls are avoided unless the rider allowed them. */
 const HAS_TOLL = { code: "toll-on-route", message: "Has a toll" } as const;
+/** A Mixed loop's gravel lead has at least this much of it, and replaces a pick that has less. */
 const MIXED_LOOP_MIN_GRAVEL_METERS = 1_600;
 /** The dirt-loop atlas probes' own deadline. */
 const ATLAS_DEADLINE_MS = 12_000;
@@ -237,18 +247,13 @@ export interface PlanServiceDeps {
    */
   readonly knownRoads?: KnownRoadsPort;
   readonly gravelAtlas?: GravelAtlasPort;
-  /** Where the good roads lie, for a Curvy or Dirt loop's directions (`prize-loop-headings`). */
+  /** Where the good roads lie, for a Curvy or Dirt loop's directions (`prize-loop-headings`) and a trip's detours (`prize-trip-detours`). */
   readonly prizeIndex?: PrizeIndexPort;
   /**
    * Road authority (route intelligence RI-1): closures and legal access. The
    * deployment's coordinator by default, `null` when `OGV_ROAD_AUTHORITY` is off.
    */
   readonly roadAuthority?: RoadAuthorityCoordinator | null;
-  /**
-   * Known good roads an A-to-B wave may detour through (RM-5 provides the
-   * source). Absent: the wave is fastest, the rider's profile and strong.
-   */
-  readonly detourAnchors?: DetourAnchorsPort;
   /**
    * Basic routing (Valhalla) for rides our graph cannot answer. On by default
    * for the deployment provider; `null` turns it off. Off when a provider is
@@ -1014,7 +1019,7 @@ async function planRideAttempt(
   const riderEnv = deps.env ?? process.env;
   const riderEnabled = riderEnv["OGV_RIDER_MODES"] !== "off" && fixture === null;
   // A-to-B in one wave (RM-4): the full plan of a plain A-to-B ride sends its
-  // whole search at once, at most five single-route calls, and picks once.
+  // whole search at once, at most seven single-route calls, and picks once.
   const oneWave = fullPlan && riderEnabled && waveApplies(parsed.value.request);
   const pickMode = ridePickMode(parsed.value.request.options);
   let wave: { readonly all: readonly WaveCandidate[]; readonly calls: number } | null = null;
@@ -1063,16 +1068,10 @@ async function planRideAttempt(
     const capabilities = provider.capabilities();
     const ownProfile = resolveLanes({ capabilities, intent, requestedProfile: request.profile, includeAlternatives: false })[0]?.profile ?? request.profile;
     const fastestProfile = capabilities.profiles.length === 0 || capabilities.profiles.includes("motorcycle_fastest") ? "motorcycle_fastest" : request.profile;
-    let anchors: readonly Coordinate[] = [];
-    if (deps.detourAnchors !== undefined) {
-      try {
-        anchors = await deps.detourAnchors.anchorsFor({ origin: request.origin, destination: request.destination, mode: pickMode, budgetFactor: rideBudgetFactor(request.options.rideBudget) }, signal);
-      } catch {
-        if (signal.aborted) throw signal.reason;
-        // An optional source never blocks the ride: the wave goes without detours.
-      }
-    }
-    const members = waveMembers({ request, ownProfile, fastestProfile, graph, anchors, profiles: capabilities.profiles, supportsAlternatives: capabilities.supportsAlternatives });
+    const detours = pickMode === "time" ? [] : prizeTripDetours({
+      index: deps.prizeIndex ?? prizeIndexFromEnv(riderEnv), origin: request.origin, destination: request.destination, kind: pickMode,
+    });
+    const members = waveMembers({ request, ownProfile, fastestProfile, graph, detours, profiles: capabilities.profiles, supportsAlternatives: capabilities.supportsAlternatives });
     const answers = await runWave(members, provider, signal);
     const all = waveCandidates(answers);
     wave = { all, calls: members.length };
@@ -1188,6 +1187,7 @@ async function planRideAttempt(
   let riderTrials: readonly (WaveTrial | import("@/application/planner/rider-mode-search").RiderModeTrial)[] = [];
   let overBudgetLine: readonly Coordinate[] | null = null;
   let fallbackLine: readonly Coordinate[] | null = null;
+  let longerRide: { readonly than: readonly Coordinate[]; readonly message: string } | null = null;
 
 
   // Lane A (ROUTE-INTELLIGENCE-PROVIDER-MESH §6): closures and legal access,
@@ -1414,6 +1414,7 @@ async function planRideAttempt(
         riderFactor = chosen.member.factor;
         if (pick.overBudget) overBudgetLine = chosen.candidate.geometry;
         if (pick.fellBackToFastest) fallbackLine = chosen.candidate.geometry;
+        if (pick.longer !== null && pickMode !== "time") longerRide = { than: chosen.candidate.geometry, message: longerRideMessage(pick.longer, pickMode) };
       }
     }
   } else if (fullPlan && riderEnabled && pipeline.candidates.length > 0) {
@@ -1686,9 +1687,13 @@ async function planRideAttempt(
         message: "The roads you asked for run past the detour you allowed, so this is the quickest way.",
       }],
     } : base;
-    return approachNotice === null ? wire : {
+    const offered = longerRide === null || !sameLine(candidate.geometry, longerRide.than) ? wire : {
       ...wire,
-      warnings: [...wire.warnings, {
+      warnings: [...wire.warnings, { id: "ride:longer", code: "longer-ride", severity: "info" as const, message: longerRide.message }],
+    };
+    return approachNotice === null ? offered : {
+      ...offered,
+      warnings: [...offered.warnings, {
         id: "destination:final-approach", code: "destination-final-approach", severity: "warning" as const,
         message: finalApproachMessage(candidate.geometry.at(-1)!, parsed.value.request.destination, approachNotice.accessBlocked, parsed.value.request.destinationLabel),
       }],

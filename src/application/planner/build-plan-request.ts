@@ -451,6 +451,7 @@ export async function buildProviderRequest(
     includeAlternatives: context.includeAlternatives ?? false,
     avoidHighways: intent.avoidHighways,
     tollPolicy: intent.tollPolicy,
+    ...(intent.rideBudget === undefined ? {} : { rideBudget: intent.rideBudget }),
     surfacePreference: intent.surface.preference,
     targetUnpavedShare: intent.surface.targetUnpavedShare?.target ?? intent.surface.targetUnpavedShare?.min,
     bike: { category: intent.bike.category, maintainedGravel: intent.bike.maintainedGravel, roughTracks: intent.bike.roughTracks },
@@ -634,6 +635,8 @@ function canonicalIntentStructure(
     traffic: intent.traffic,
     avoidHighways: intent.avoidHighways,
     tollPolicy: intent.tollPolicy,
+    // Only when asked for, so a ride planned before it keeps its fingerprint.
+    ...(intent.rideBudget === undefined || intent.rideBudget === "balanced" ? {} : { rideBudget: intent.rideBudget }),
     bike: [
       canonicalText(intent.bike.bikeId),
       intent.bike.category,

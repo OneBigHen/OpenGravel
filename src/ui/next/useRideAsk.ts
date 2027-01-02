@@ -23,7 +23,7 @@ import type { PlannerUiStore } from "@/ui/stores/planner-ui-store";
 import type { PlanningSessionStore } from "@/ui/stores/planning-session-store";
 import {
   clearRideCommand, departureCommand, directionsCommand, insertStopCommand, loopFromCommand, placeFinishCommand, removeStopCommand, loopHeadingCommand, loopTimeCommand, reverseRideCommand, rideShapeCommand, roadCharacterCommand, tollPolicyCommand,
-  surfacePreferenceCommand, surpriseLoopCommand, type RideDocumentStore,
+  rideBudgetCommand, surfacePreferenceCommand, surpriseLoopCommand, type RideDocumentStore,
 } from "@/ui/stores/ride-document-store";
 
 /** A ride with a name or places of its own: not one this screen made up. */
@@ -470,6 +470,16 @@ export function useRideAsk(input: {
     void begin();
   }, [leaveOpenRide, recorder, begin]);
 
+  /** The same trip, given the time its good roads need, or held to the usual limit again. */
+  const takeLonger = useCallback(async (longer: boolean): Promise<void> => {
+    setFailure(null);
+    await leaveOpenRide();
+    const { run, done } = recorder();
+    run((current) => rideBudgetCommand(current, longer ? "scenic" : "balanced"));
+    done(true);
+    void begin();
+  }, [leaveOpenRide, recorder, begin]);
+
   /** The same trip on another kind of road ("make it twistier"), with its places as they are. */
   const changeRoads = useCallback(async (taste: RoadTaste, noTolls: boolean): Promise<void> => {
     setFailure(null);
@@ -570,7 +580,7 @@ export function useRideAsk(input: {
     void ask(askOf(current), NEXT_WAY[current.intent.loopHeading ?? "any"]);
   }, [ask, rideDocumentStore]);
 
-  return { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, goBack, dropBack, close, rideWithout, ...(replaced?.revision === document.revision ? { replaced: replaced.name, offRoad: replaced.offRoad ?? null } : { replaced: null, offRoad: null }), otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
+  return { ask, goTo, addStop, rideRoad, removeStop, changeRoads, leaveAt, turnRound, takeHome, avoidTolls, takeLonger, goBack, dropBack, close, rideWithout, ...(replaced?.revision === document.revision ? { replaced: replaced.name, offRoad: replaced.offRoad ?? null } : { replaced: null, offRoad: null }), otherWay, locating, asking, failure, tooFar: far !== null && far === keptIn(document.intent)?.id };
 }
 
 export function askLabel(ask: RideAsk, nowMs: number): string {
