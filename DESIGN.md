@@ -802,3 +802,6 @@ the primary button.
   more than the usual extra time came back as the plain quickest way and said nothing. One line above Start now says what
   the longer ride has and costs ("11 mi of dirt road if you ride 39 min longer") with "Take it"; once taken, "Shorter" gives
   the time back. It is only said of a ride that was found and passed every check, and the next trip starts at the usual limit.
+- 2027-01-02: **Sideways, a ride sheet stands beside the turn card.** On a phone on its side the menu and End ride opened
+  under the turn card, with Save, Emergency and the close button out of reach. Every ride sheet is now a full-height drawer
+  from the right. Rides near each other say their shared weather once, with the spread of highs ("Sun dry, 37 to 41°").

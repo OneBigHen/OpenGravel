@@ -137,7 +137,7 @@ body:has(.og-map-point-menu, .og-layers__panel, .og-place-search__panel:not([hid
   .og-next__top, .og-next[data-sheet="full"] .og-next__top { top: calc(var(--og-safe-top) + 16px); right: auto; left: 16px; width: var(--og-next-side); opacity: 1; visibility: visible; pointer-events: auto; }
   .og-next .og-next__find { position: fixed; top: auto; right: 16px; bottom: 40px; }
   /* Where to? is the other half of the question at its left: how long and what kind, or a place. */
-  .og-next .og-next__to { position: fixed; top: 16px; right: auto; left: calc(var(--og-next-side) + 32px); height: 44px; }
+  .og-next .og-next__to { position: fixed; top: 16px; right: auto; left: calc(var(--og-next-side) + 32px); height: 44px; } .og-ride-page .og-next__to { top: auto; right: 76px; bottom: 40px; left: auto; height: 52px; } /* On a ride's page the tabs have the top right. */
   .og-next__tabs, .og-next:not([data-sheet="low"]) .og-next__tabs { inset: 16px 16px auto auto; width: min(260px, calc(100% - var(--og-next-side) - 40px)); height: 52px; padding: 0; border: 0; border-radius: var(--og-radius-pill); transform: none; visibility: visible; box-shadow: var(--og-shadow-float); }
   .og-next .maplibregl-ctrl-bottom-right { left: calc(var(--og-next-side) + 28px); }
 }

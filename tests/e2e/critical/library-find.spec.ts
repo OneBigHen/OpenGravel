@@ -240,3 +240,14 @@ test("in the new home's Library, Map is in the head and never on a ride, and com
   await expect(rows.filter({ hasText: name }).first()).toBeInViewport();
   await expect.poll(async () => Math.abs(await page.evaluate(() => window.scrollY) - y)).toBeLessThan(80);
 });
+
+test("on a phone on its side the rides can be tapped and Add a stop is not under the tabs", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/explore?view=list");
+  // The map used to be pinned over the rows in one column, so a tap on a ride hit the map.
+  await page.getByTestId("library-row").first().click();
+  await expect(page.getByTestId("ride-page")).toBeVisible();
+  const stop = page.getByRole("button", { name: "Add a stop" }).first();
+  await expect(stop).toBeVisible();
+  await stop.click({ trial: true });
+});

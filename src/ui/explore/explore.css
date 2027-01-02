@@ -893,11 +893,10 @@
     grid-template-areas: "map" "list" "attribution";
     gap: var(--og-space-3);
   }
+  .og-explore__split > .og-explore-map-panel { position: static; } /* one column: a pinned map lay over the rows it leads */
   .og-explore__split > .og-explore__attribution { grid-area: attribution; } /* the credit follows the rows it credits */
 
-  .og-explore__split .og-explore-map {
-    height: 240px;
-  }
+  .og-explore__split .og-explore-map { height: 240px; min-height: min(380px, 62dvh); }
 
   /* The count and Fit routes ride the top-left, clear of the map's own
      bottom-corner control and of the expand button top-right. */
