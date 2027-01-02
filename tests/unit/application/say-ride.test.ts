@@ -122,3 +122,41 @@ describe("a ride said in the rider's own words (#534)", () => {
     expect(isStopKind("stop", "Hawk Mountain")).toBe(false);
   });
 });
+
+describe("where to, said the way riders say it", () => {
+  it.each<[string, ReturnType<typeof rideSaid>]>([
+    ["take the long way to Lehighton", { to: "Lehighton" }],
+    ["fastest way to Allentown", { to: "Allentown" }],
+    ["gravel to Bowmanstown, back by 4", { taste: "mixed", to: "Bowmanstown", backBy: at(15, 16) }],
+    ["coffee stop then back roads to Kempton", { stops: [coffee], to: "Kempton" }],
+    ["get me home the fun way", { to: "Home" }],
+    ["get me home by five", { backBy: at(15, 17) }],
+    ["go through Palmerton to Lehighton", { to: "Lehighton", via: ["Palmerton"] }],
+    ["through Palmerton to Lehighton, back by 5", { to: "Lehighton", via: ["Palmerton"], backBy: at(15, 17) }],
+    // Things to do, and no place.
+    ["find me some dirt to ride", { taste: "mixed" }],
+    ["two hours of back roads to explore", { minutes: 120 }],
+    ["show me a good way to go", {}],
+  ])("%s", (words, understood) => {
+    expect(rideSaid(words, now)).toEqual(understood);
+  });
+});
+
+describe("a length said in miles", () => {
+  it.each<[string, ReturnType<typeof rideSaid>]>([
+    ["something like 60 miles", { minutes: 120 }],
+    ["a hundred miles, twisty", { minutes: 180, taste: "curvy" }],
+    ["2 hours, 20 miles of gravel", { minutes: 120, taste: "mixed" }],
+    ["20 miles of gravel", { taste: "mixed" }],
+    ["anything within 50 miles", {}],
+  ])("%s", (words, understood) => {
+    expect(rideSaid(words, now)).toEqual(understood);
+  });
+});
+
+it("leaves in the morning when nine has just gone, and at night only when told", () => {
+  const late = new Date(2026, 4, 15, 9, 5).getTime();
+  expect(rideSaid("leave at 9 and be back by noon", late)).toEqual({ leaveAt: at(16, 9), backBy: at(16, 12) });
+  expect(rideSaid("leave at 9 pm", late)).toEqual({ leaveAt: at(15, 21) });
+  expect(rideSaid("leave at 6", late)).toEqual({ leaveAt: at(15, 18) });
+});

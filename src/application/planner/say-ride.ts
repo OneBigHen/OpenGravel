@@ -6,6 +6,7 @@
  * picks the real one.
  */
 
+import { estimatedRideMinutesForMiles } from "@/application/explore/ride-time-estimate";
 import { nextClockTime } from "@/application/planner/home-by";
 import { RIDE_HOURS, type RoadTaste } from "@/application/planner/ride-set";
 
@@ -61,6 +62,12 @@ const STOPS: readonly (readonly [RegExp, SaidStop])[] = [
 /** A place name ends where the next thing said begins. */
 const NAME_ENDS = /,|\b(?:and|then|with|for|via|by|before|after|but|please|leav(?:e|ing)|start(?:ing)?|stop(?:ping)?|back|home by|avoid(?:ing)?|without|no|on the way|along the way|halfway|tomorrow|today|tonight|this|(?:on )?(?:mon|tues|wednes|thurs|fri|satur|sun)day|at \d.*|the (?:curvy|twisty|scenic|long|fast(?:est)?|quick(?:est)?|dirt|gravel) way|in (?:\d|an? |the )|using|taking)\b/;
 const GO_TO = /(?:\b(?:take (?:me|us)|bring (?:me|us)|get (?:me|us)|go|going|ride|riding|run|trip|head|heading|directions|navigate|route me)(?: (?:out|over|up|down))? |^)to (.+)/;
+/** "The long way to Lehighton", "gravel to Bowmanstown": somewhere to go as well, unless what follows is a thing to do. */
+const ROADS_TO = /\b(?:ways?|roads|route|gravel|dirt|twisties|curves|pavement) to (?!(?:ride|take|go|start|finish|end|explore|avoid|enjoy|try|look|spend|burn|kill|make|stop|eat|use|pass|cover|cruise)\b)(.+)/;
+/** "Get me home the fun way" goes home; "get me home by five" is a ride that is back by then. */
+const GO_HOME = /\b(?:take|get|bring|route|navigate) (?:me|us) (?:back )?home\b(?! (?:by|before|at|around|for)\b)/;
+/** "Through Palmerton to Lehighton" is said the other way round: to Lehighton, via Palmerton. */
+const THROUGH = /\b(?:(?:go|going|ride|riding|head|heading) )?(?:through|via|by way of) ([a-z][a-z' ]*?) to (?=[a-z])(.+)/;
 /** "To somewhere nice", "to the start", "to get gas": no place the search could know. */
 const NO_NAME = /^(?:some(?:where|place)?|any(?:where)?|a|an|be|do|get|see|find|the (?:start|end|finish)|where|my)\b/;
 const nameIn = (said: string): string | null => {
@@ -181,7 +188,13 @@ function leaveIn(text: string, nowMs: number): string | null {
   morning.setHours(day === 0 ? morning.getHours() : 5, day === 0 ? morning.getMinutes() : 0, 0, 0);
   const at = new RegExp(`\\b(?:leav(?:e|ing)|start(?:ing)?|go(?:ing)?|head(?:ing)? out|set(?:ting)? off|roll(?:ing)? out|(?:tomorrow|${DAYS.join("|")})(?: morning| afternoon)?)(?: \\w+day| tomorrow)?(?: morning)? (?:at|around|about) (.+)`).exec(text);
   const clock = at === null ? null : clockIn(at[1]!, morning.getTime());
-  if (clock !== null) return clock;
+  if (clock !== null) {
+    // "Leave at nine", said at ten past nine or in the evening, is tomorrow morning and not tonight.
+    const late = new Date(clock);
+    const bare = !/^(?:around |about )?\S+(?: \S+)? ?(?:pm|p\.m|in the evening|tonight)|^(?:1[3-9]|2[0-3])\b/.test(at![1]!);
+    if (bare && !/\btonight\b/.test(text) && late.getHours() >= 20 && late.getHours() < 24) late.setHours(late.getHours() + 12);
+    return late.toISOString();
+  }
   if (day === 0) return null;
   morning.setHours(/\bafternoon\b/.test(text) ? 13 : 9);
   return morning.toISOString();
@@ -198,14 +211,22 @@ function minutesIn(text: string): number | null {
   return minutes === null ? null : tens[minutes[1]!] ?? numberOf(minutes[1]!);
 }
 
+/** "60 miles" is a length too, at the pace the app states. "20 miles of gravel" and "within 50 miles" are not the ride's length. */
+function milesIn(text: string): number | null {
+  const said = /(?<!\b(?:within|first|last|next|every) )\b(\d{2,3}|a hundred|one hundred|two hundred)[ -]*(?:mi|miles?|milers?)\b(?! (?:of|away|from|out|in|ahead|longer|shorter|more|less|off)\b)/.exec(text)?.[1];
+  return said === undefined ? null : estimatedRideMinutesForMiles(/hundred/.test(said) ? (said.startsWith("two") ? 200 : 100) : Number(said));
+}
+
 /** What was understood; an empty object when nothing was. */
 export function rideSaid(words: string, nowMs: number): SaidRide {
-  const whole = words.toLowerCase().replace(/[’]/g, "'").replace(/[,;!?]|\.(?!\d|m\b)/g, " , ").replace(/\s+/g, " ").trim();
-  const going = GO_TO.exec(whole);
+  const whole = words.toLowerCase().replace(/[’]/g, "'").replace(/[,;!?]|\.(?!\d|m\b)/g, " , ").replace(/\s+/g, " ").trim()
+    .replace(THROUGH, (said: string, by: string, rest: string) => { const name = nameIn(rest); return name === null || nameIn(by) !== by.trim() ? said : `to ${name} via ${by}${rest.replace(/^the /, "").slice(name.length)}`; });
+  const going = GO_TO.exec(whole) ?? ROADS_TO.exec(whole);
   const to = going === null ? null : nameIn(going[1]!);
   // A name is not a wish: "Coffee Run Road" asks for no coffee.
-  const places = to === null || going === null ? null : placesIn(to, going[1]!.replace(/^the /, "").slice(to.length));
-  const clauses = places === null ? whole : `${whole.slice(0, going!.index)}, ${places.rest}`.replace(/\s+/g, " ");
+  const home = to === null ? GO_HOME.exec(whole) : null;
+  const places = home !== null ? { names: ["home"], rest: whole.slice(home.index + home[0].length) } : to === null || going === null ? null : placesIn(to, going[1]!.replace(/^the /, "").slice(to.length));
+  const clauses = places === null ? whole : `${whole.slice(0, (home ?? going)!.index)}${home === null ? /^(?:gravel|dirt|twisties|curves|pavement)/.exec(going![0])?.[0] ?? "" : ""}, ${places.rest}`.replace(/\s+/g, " ");
   // "No coffee" and "skip the gas" are not stops.
   const dropped = DROP.exec(clauses)?.[1];
   const wanted = clauses.replace(new RegExp(DROP, "g"), "");
@@ -221,7 +242,8 @@ export function rideSaid(words: string, nowMs: number): SaidRide {
   const backBy = back === null ? null : /^(?:dark|sunset|sundown|the sun|it'?s dark|it gets dark|nightfall)/.test(back[1]!) ? "dark" : clockIn(back[1]!, from);
   const step = SHORTER.test(asked) ? "shorter" as const : LONGER.test(asked) ? "longer" as const : undefined;
   // "An hour longer" is not an hour's ride.
-  const length = minutesIn(asked.replace(LONGER, " ").replace(SHORTER, " "));
+  const long = asked.replace(LONGER, " ").replace(SHORTER, " ");
+  const length = minutesIn(long) ?? (places === null ? milesIn(long) : null);
   const less = LESS_GRAVEL.test(text);
   const taste = less ? undefined : TASTES.find(([says]) => says.test(text))?.[1];
   return {
