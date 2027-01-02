@@ -143,11 +143,11 @@
 }
 
 .og-layers__close { /* A round, quiet close like the home's, not a bare glyph. */
-  min-width: 36px; min-height: 36px; margin: 4px; padding: 0; background: var(--og-surface-2);
-  color: var(--og-ink-2); font-size: var(--og-text-headline);
-  line-height: 1;
+  min-width: 36px; min-height: 36px; display: grid; place-items: center; margin: 4px; padding: 0; background: var(--og-surface-2);
+  color: var(--og-ink);
 }
 
+.og-layers__close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .og-layers__body {
   overflow-y: auto;
   overscroll-behavior: contain;

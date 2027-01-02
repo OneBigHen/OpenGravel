@@ -2,7 +2,7 @@
 .og-explore__toolbar:has(> .og-routes__pillbar--docked) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--og-space-2); align-items: center; }
 .og-explore__toolbar:has(> .og-routes__pillbar--docked) > :not(.og-explore__search, .og-routes__pillbar--docked) { grid-column: 1 / -1; }
 .og-explore .og-routes__pillbar--docked { position: static; }
-.og-routes__pillbar--docked .og-routes__pill { padding: 0 var(--og-space-4); border: 1px solid var(--og-line-strong); background: var(--og-surface); color: var(--og-ink); box-shadow: none; }
+.og-routes__pillbar--docked .og-routes__pill { padding: 0 var(--og-space-4); border: 0; background: var(--og-surface); color: var(--og-ink); box-shadow: none; }
 .og-explore .og-explore__search input { text-overflow: ellipsis; }
 /* One sky for rides near each other; a closed road on the ride it closes. */
 .og-weekend__sky { margin: calc(-1 * var(--og-space-2)) 0 var(--og-space-2); }

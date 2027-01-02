@@ -102,7 +102,7 @@ button.og-next__lead strong { margin-right: 78px; }
 .og-next__choices[data-kind="time"] { grid-template-columns: repeat(4, 1fr); }
 .og-next__choices[data-kind="leave"] { grid-template-columns: repeat(3, 1fr); }
 .og-next__ask-title { display: flex; gap: 8px; justify-content: space-between; align-items: center; }
-.og-next__choices .og-next__when { position: static; grid-column: 1 / -1; -webkit-appearance: none; appearance: none; min-width: 0; height: 52px; padding: 0 14px; border: 1px solid var(--og-line-strong); border-radius: var(--og-radius-control); background: var(--og-surface); color: var(--og-ink); font: inherit; opacity: 1; }
+.og-next__choices .og-next__when { position: static; grid-column: 1 / -1; -webkit-appearance: none; appearance: none; min-width: 0; height: 52px; padding: 0 14px; border: 0; border-radius: var(--og-radius-control); background: var(--og-glass-well); color: var(--og-ink); font: inherit; opacity: 1; }
 .og-next__choices legend { margin-bottom: 8px; padding: 0; font-size: var(--og-text-meta); font-weight: 600; color: var(--og-ink-2); } /* Quiet section names under one title. */
 .og-next__choices label { position: relative; display: block; }
 .og-next__choices input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -194,7 +194,7 @@ body:has(.og-map-point-menu, .og-layers__panel, .og-place-search__panel:not([hid
   .og-next--home .og-next__hills { height: 24px; }
   .og-next--home[data-sheet="low"] .og-next__none { min-height: 0; margin-top: var(--og-space-1); padding: 0; background: none; }
   .og-next--home[data-sheet="low"] .og-next__pager:is(:has(.og-next__shape), *) { flex-direction: row; padding-top: var(--og-space-2); }
-  .og-next--home[data-sheet="low"] .og-next__clock { padding-top: 0; }
+  .og-next--home[data-sheet="low"] .og-next__clock:not(:has(.og-next__keep)) { padding-top: 0; }
 }
 @media (max-width: 360px) {
   .og-next--home .og-next__top .og-next__tools button.og-next__to { width: 70px; flex-direction: column; gap: 0; font-size: var(--og-text-caption); }

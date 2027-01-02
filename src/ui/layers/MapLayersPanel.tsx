@@ -27,6 +27,7 @@ import {
 } from "@/application/map-layers";
 
 import { MAP_SEASONS, SEASON_CREDIT, type MapSeason } from "@/application/map/seasons";
+import { Icon } from "@/ui/next/icons";
 import { routePicturesOff } from "@/application/map/static-map";
 
 import type { MapLayerStatus } from "./useMapLayers";
@@ -374,7 +375,7 @@ export function MapLayersPanel({
               </button>
             )}
             <button type="button" className="og-layers__close" aria-label="Close map layers" onClick={() => setOpen(false)}>
-              ×
+              <Icon name="remove" />
             </button>
           </header>
           <div className="og-layers__body">

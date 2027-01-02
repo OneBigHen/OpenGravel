@@ -46,15 +46,15 @@
 .og-next .og-next__clock button + button { flex: none; margin-left: auto; padding: 0 14px; border-radius: var(--og-radius-card); background: var(--og-surface-2); color: var(--og-ink); font-weight: 700; }
 .og-next__choices [data-wide] { grid-column: 1 / -1; }
 .og-next__choices[data-kind="time"] [data-wide] > span { min-height: 48px; font-size: var(--og-text-body); }
-.og-next__choices[data-kind="minutes"] { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 8px; padding-left: 76px; }
-.og-next__choices[data-kind="minutes"] legend { float: left; width: 72px; margin: 0 0 0 -76px; font-size: var(--og-text-meta); line-height: 44px; }
+.og-next__choices[data-kind="minutes"] { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; position: relative; margin-top: 8px; padding-left: 76px; }
+.og-next__choices[data-kind="minutes"] legend { position: absolute; top: 0; left: 0; width: 72px; margin: 0; font-size: var(--og-text-meta); line-height: 44px; }
 /* However long the question gets, its answer is in reach. */
 .og-next__ask-foot { position: sticky; z-index: 1; bottom: 0; margin: 12px -16px 0; padding: 0 16px calc(var(--og-safe-bottom) + 10px); background: linear-gradient(transparent, var(--og-surface) 22px); }
 .og-next__ask .og-next__ask-foot .og-next__go { margin-top: 8px; }
 .og-next__choices[data-kind="minutes"] label > span { min-height: 44px; padding: 0 4px; justify-content: center; font-weight: 700; color: var(--og-ink); }
 .og-next__back-at { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
 .og-next__ask .og-next__back-at > * { min-width: 0; white-space: nowrap; height: 52px; padding: 0 8px; border-radius: var(--og-radius-control); background: var(--og-glass-well); color: var(--og-ink); font: 700 var(--og-text-body)/1 var(--og-face-body); }
-.og-next__ask .og-next__back-at input { -webkit-appearance: none; appearance: none; border: 1px solid var(--og-line-strong); background: var(--og-surface); }
+.og-next__ask .og-next__back-at input { -webkit-appearance: none; appearance: none; border: 0; background: var(--og-glass-well); }
 .og-next__ask .og-next__back-at [aria-pressed="true"] { --og-ink: var(--og-on-selected); --og-ink-2: var(--og-on-selected-2); background: var(--og-selected); color: var(--og-on-selected); }
 /* A phone on its side: the whole panel scrolls, so the weather and the climb can be reached, and Start stays under the thumb. */
 @media (orientation: landscape) and (max-height: 500px) {
