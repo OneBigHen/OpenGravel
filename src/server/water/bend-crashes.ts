@@ -24,14 +24,16 @@ export function loadBendCrashes(): Promise<BendCrashList> {
 export function bendCrashesOn(line: readonly Coordinate[], { fromYear, toYear, places, severe }: BendCrashList): BendCrashes | null {
   // A report names the place and not the way ridden, and none of these is at an intersection: any direction counts.
   const along = [...passesOn(line, places, () => true)]
-    .flatMap(([at, passes]) => passes.map((pass) => ({ meters: pass.along, severe: severe[at / 2]! })))
+    .flatMap(([at, passes]) => passes.map((pass) => ({ report: at, meters: pass.along, severe: severe[at / 2]! })))
     .sort((a, b) => a.meters - b.meters);
   const spots: BendCrashSpot[] = [];
   for (let from = 0; from < along.length;) {
     let to = from;
     while (to + 1 < along.length && along[to + 1]!.meters - along[to]!.meters <= SAME_BENDS_METERS) to += 1;
     const here = along.slice(from, to + 1);
-    if (here.length >= OFTEN) spots.push({ fromMeters: Math.round(here[0]!.meters), toMeters: Math.round(here.at(-1)!.meters), crashes: here.length, severe: here.reduce((sum, one) => sum + one.severe, 0) });
+    // A ride that winds past one report three times has still met one crash.
+    const reports = [...new Map(here.map((one) => [one.report, one])).values()];
+    if (reports.length >= OFTEN) spots.push({ fromMeters: Math.round(here[0]!.meters), toMeters: Math.round(here.at(-1)!.meters), crashes: reports.length, severe: reports.reduce((sum, one) => sum + one.severe, 0) });
     from = to + 1;
   }
   return spots.length === 0 ? null : { fromYear, toYear, spots };

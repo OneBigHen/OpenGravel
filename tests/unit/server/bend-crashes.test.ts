@@ -33,6 +33,12 @@ describe("bends where motorcycles crashed again and again", () => {
     expect(found.spots.map(({ crashes }) => crashes)).toEqual([3, 3]);
   });
 
+  it("counts a report once, however often the ride winds past it", () => {
+    const [near, past] = [{ lat: 41.5, lon: -77.4502 }, { lat: 41.5, lon: -77.4498 }];
+    const winding = [line[0]!, near, past, near, past, near, past, line.at(-1)!];
+    expect(bendCrashesOn(winding, crashesAt([41.5, -77.45]))).toBeNull();
+  });
+
   it("carries Pennsylvania's reports", async () => {
     const list = await loadBendCrashes();
     expect(list.severe.length).toBeGreaterThan(5_000);

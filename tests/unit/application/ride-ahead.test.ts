@@ -85,6 +85,14 @@ describe("the coming hour", () => {
     expect(news[0]!.say).toBe("Road work reported in a mile.");
   });
 
+  it("names reported trouble on the road as trouble, before road work, and lets the rider hide both", () => {
+    const spot = [{ fromMeters: 10_000, toMeters: 10_000 }];
+    const context = { nowMs: NOW, sunsetMs: null, endsMs: null, work: spot, trouble: spot, alongMeters: 8_400 };
+    expect(aheadFacts(null, context).map(({ text }) => text)).toEqual(["Road trouble in 1 mi", "Road work in 1 mi"]);
+    expect(aheadFacts(null, context)[0]!.say).toBe("Road trouble reported in a mile.");
+    expect(aheadFacts(null, { ...context, hidden: new Set(["hazards"] as const) })).toEqual([]);
+  });
+
   it("names the water across the road from a mile out, a run of fords once, and never that it can be ridden", () => {
     const river = { name: "Pine Creek", level: "normal" as const, awayMeters: 5_000 };
     const water = { alongMeters: [10_000, 10_400, 10_900, 30_000], river, riversRead: true };

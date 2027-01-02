@@ -14,7 +14,9 @@ export function LongerLine({ intent, offer, onChange }: {
   readonly onChange: (longer: boolean) => void;
 }) {
   const longer = intent.rideBudget === "scenic";
-  if (intent.shape !== "destination" || (!longer && offer === null)) return null;
+  // With a stop or a pulled line the rider shapes the way, and the limit no longer picks it.
+  const shaped = intent.stops.length > 0 || intent.shaping.length > 0;
+  if (intent.shape !== "destination" || shaped || (!longer && offer === null)) return null;
   return (
     <div className="og-next__toll" data-testid="next-longer">
       <span>{longer ? "You gave this ride extra time for its roads." : offer}</span>

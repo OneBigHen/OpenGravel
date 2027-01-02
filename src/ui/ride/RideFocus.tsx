@@ -792,7 +792,7 @@ export function RideFocus({
   const { facts: comingHour, wetNow } = useRideAhead({
     hidden, onSky,
     on: terminal === null && navigation !== null, noSignal: noSignalRide.noSignal, here: navigation?.position.coordinate ?? null,
-    line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, work: roadAhead.check?.work, water: roadAhead.water, say: (text) => store.getState().sayRoadNews(text),
+    line: availableRouteLine, alongMeters, remainingSeconds: roadContext.remainingSeconds, work: roadAhead.check?.work, trouble: roadAhead.check?.trouble, water: roadAhead.water, say: (text) => store.getState().sayRoadNews(text),
   });
   const rideInterest = useRideInterest({
     discoverSource,

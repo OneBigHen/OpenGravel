@@ -278,7 +278,7 @@ function checkedLine(input: RideTruthInput): RideTruthLine {
     // What one source reported is news, even where no source can speak for the whole ride.
     if (codes.has(ROAD_WARNING_CODES.restriction)) return RESTRICTED;
     if (codes.has(ROAD_WARNING_CODES.trouble)) return TROUBLE;
-    if (/^No closure feed covers .*PennDOT live road reports/.test(reason)) return { tone: "unknown", text: "State roads checked, not local ones" };
+    if (/^No closure feed covers .*PennDOT live road reports/.test(reason)) return { tone: "unknown", text: "Only Pennsylvania's state roads were checked" };
     if (/^No closure feed covers .*Checked: PennDOT closed bridges/.test(reason)) return { tone: "unknown", text: "Checked for closed PA bridges, not every closure" };
     if (/^No closure feed covers this route/.test(reason)) return { tone: "unknown", text: "No closure feed for this area" };
     if (/^No closure feed covers all of this route/.test(reason)) return { tone: "unknown", text: "Closures checked on part of this route only" };

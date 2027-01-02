@@ -18,7 +18,7 @@
 .og-next--home .og-next__pager:has(.og-next__shape) { flex-direction: column; }
 .og-next--home .og-next__pager .og-next__card:has(.og-next__shape) { flex: none; padding: 8px 10px 9px; }
 .og-next--home .og-next__card:has(.og-next__shape) .og-next__nums { flex-flow: row wrap; align-items: baseline; gap: 1px 12px; padding-right: 54px; }
-.og-next--home .og-next__card:has(.og-next__shape) .og-next__compare-miles { display: block; flex: 1 0 calc(100% - 110px); font-size: var(--og-text-body); font-weight: 700; color: var(--og-ink); }
+.og-next--home .og-next__card:has(.og-next__shape) .og-next__compare-miles:not([data-repeat]) { display: block; flex: 1 0 calc(100% - 110px); font-size: var(--og-text-body); font-weight: 700; color: var(--og-ink); }
 .og-next .og-next__pager .og-next__card:has(.og-next__key) { min-height: 44px; padding: 0; }
 /* The only ride: its numbers lead the panel already, so here is just its road. */
 .og-next--home .og-next__pager .og-next__card[aria-pressed="true"]:only-child { min-height: 24px; padding: 0; background: none; box-shadow: none; }

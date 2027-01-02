@@ -74,7 +74,7 @@ const JOINS = /((?:\s*(?:,|\b(?:and|then|after that|finally|lastly|via|by way of
 /** "Then on to", "and finish at". */
 const ONWARD = /^(?:(?:go|going|head|heading|ride|riding|continue|carry|on|over|up|down|out|finish|finishing|end|ending) )*(to|at|in) /;
 /** Said after a place, and no place: a wish, an order, a time. */
-const NO_PLACE = new RegExp(`^(?:${NUMBER}|go|make|stop|get|grab|find|add|skip|avoid|don't|do|keep|come|be|it|i|i'm|we|you|have|take|use|see|show|some|more|less|most|mostly|back|home|return|leave|leaving|start|end|finish|stay|nice|easy|relaxed|gentle|fun|good|pretty|slow|fast|quick|scenic|only|just|all|lots|plenty|maybe|sunset|sunrise|dark)\\b`);
+const NO_PLACE = new RegExp(`^(?:${NUMBER}|go|make|stop|get|grab|find|add|skip|avoid|don't|do|keep|come|be|it|i|i'm|we|you|have|take|use|see|show|some|more|less|most|mostly|back|home|return|leave|leaving|start|end|finish|stay|nice|easy|relaxed|gentle|fun|good|pretty|slow|fast|quick|scenic|only|just|all|lots|plenty|maybe|absolutely|definitely|really|please|preferably|ideally|sunset|sunrise|dark)\\b`);
 /** A road is not somewhere to stop: "via Route 309". */
 const A_ROAD = /^(?:(?:route|rte?|us|pa|sr|i|highway|hwy|interstate)[ -]?)?\d|\b(?:road|rd|street|pike|turnpike|highway|hwy|avenue|ave|lane|drive)$/;
 const MAX_PLACES = 8;
@@ -88,9 +88,9 @@ function placesIn(first: string, after: string): { readonly names: readonly stri
     const told = (onward === null ? words : words.slice(onward[0].length)).replace(/^the /, "");
     const home = /^(?:back )?home$/.exec(told)?.[0];
     const name = home ?? nameIn(told);
-    // "Then to Overlook Park" says it is a place; "then lunch" and "then twisty roads" do not.
-    const place = name !== null && !A_ROAD.test(name)
-      && (home !== undefined || onward?.[1] === "to" || (!NO_PLACE.test(told) && ![...STOPS, ...TASTES].some(([says]) => says.test(name))));
+    // "Then to Overlook Park" or "to 123 Main Street" says it is a place; "then lunch" and "then twisty roads" do not.
+    const place = name !== null
+      && (home !== undefined || onward?.[1] === "to" || (!A_ROAD.test(name) && !NO_PLACE.test(told) && ![...STOPS, ...TASTES].some(([says]) => says.test(name))));
     return { join, words, left: name === null ? "" : told.slice(name.length), name: !place ? null : home === undefined ? name : "home", via: /via|by way of/.test(join), joins: join !== "," || onward !== null };
   });
   // A comma alone joins nothing ("Hawk Mountain, nice and easy"); before an "and" or a "then" it does ("A, B and C").

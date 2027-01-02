@@ -116,7 +116,7 @@ describe("PennDOT live road reports", () => {
     expect(flood.warnings.map((warning) => warning.code)).toEqual(["road-trouble-on-route"]);
     expect(rideTruth({ evidence: { closures: flood.evidence.closures }, warnings: flood.warnings }).map((line) => line.text)).toContain("Trouble was reported on a road on this route");
     const quiet = await evaluate({ Values: [] });
-    expect(rideTruth({ evidence: { closures: quiet.evidence.closures } }).map((line) => line.text)).toContain("State roads checked, not local ones");
+    expect(rideTruth({ evidence: { closures: quiet.evidence.closures } }).map((line) => line.text)).toContain("Only Pennsylvania's state roads were checked");
     expect(quiet.evidence.closures.status).toBe("unknown");
   });
 
